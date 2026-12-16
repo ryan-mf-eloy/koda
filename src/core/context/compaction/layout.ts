@@ -95,9 +95,10 @@ function render(e: HistoryEntry) {
     ].join('\n');
   return [
     'Assistant: ' + e.text,
-    ...e.toolCalls.map(
-      (c) => c.toolName + target(c) + ' [' + c.stepId + ']: ' + resultTextOf(c).text,
-    ),
+    // A summary can cross models even when the first attempt uses the same provider.
+    ...e.toolCalls
+      .filter((c) => c.toolName !== 'web_search')
+      .map((c) => c.toolName + target(c) + ' [' + c.stepId + ']: ' + resultTextOf(c).text),
   ].join('\n');
 }
 export function turns(entries: readonly HistoryEntry[]) {

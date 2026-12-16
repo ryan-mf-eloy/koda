@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { expect, it, onTestFinished } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
-import { anthropicSearchReply, searchFrames } from '../../../../test/fixtures/anthropic-search';
+import {
+  anthropicSearchReply,
+  searchFrames,
+  compactionAttempts,
+} from '../../../../test/fixtures/anthropic-search';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { tempDir } from '../../kernel/testing';
 import {
@@ -81,13 +85,13 @@ async function open(supported = true) {
   const agent = (await client.agents.create({ form: tableForm(conn.id, { modelId }) })).value;
   const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
   const db = t.core.db.conn;
-  async function send(search = false) {
+  async function send(search = false, text = 'Find a paper') {
     const before = server.requests.length;
     server.script('POST', '/v1/messages', search ? anthropicSearchReply() : reply([], 0));
     const { runId } = (
       await client.sessions.send({
         conversationId: dm.id,
-        text: 'Find a paper',
+        text,
         uploadIds: [],
         delivery: 'queue',
       })
@@ -115,7 +119,27 @@ async function open(supported = true) {
       json: { error: { message: 'Insufficient credits' } },
     });
   }
-  return { db, send, client, agent, useFallback };
+  function window(id: string, limit = 16384) {
+    t.core.db.write(({ conn }) => {
+      conn
+        .prepare(
+          "update models set profile_json=json_set(profile_json,'$.contextWindow',?,'$.maxInput',?) where id=?",
+        )
+        .run(limit, limit, id);
+    });
+  }
+  return {
+    db,
+    send,
+    client,
+    agent,
+    useFallback,
+    server,
+    dm,
+    fallbackModelId,
+    providerConnectionId: conn.id,
+    window,
+  };
 }
 it('L08 §5.10: one admitted provider search reaches audit, provenance, ledger and same-model replay once', async () => {
   const { db, send } = await open();
@@ -195,6 +219,41 @@ it('L04 §5.9: a fallback cannot inherit another model’s search evidence', asy
   expect(history).not.toContain(id);
   expect(db.prepare('select count(*) from tool_calls').pluck().get()).toBe(1);
 });
+it('L07 AC 27: compaction after switching models keeps native search receipts out of every summary attempt', async () => {
+  const h = await open();
+  await h.send(true);
+  await h.send(false, ' pear'.repeat(4000));
+  await h.client.providers.setModelEnabled({ modelId: h.fallbackModelId, enabled: true });
+  await h.client.conversations.switchModel({
+    id: h.dm.id,
+    modelId: h.fallbackModelId,
+    providerConnectionId: h.providerConnectionId,
+  });
+  h.window(h.fallbackModelId);
+  const start = h.server.requests.length;
+  h.server.script('POST', '/v1/messages', ...compactionAttempts(fallback));
+  const { value } = await h.client.context.compact({ conversationId: h.dm.id });
+  await expect
+    .poll(() =>
+      h.db.prepare('select status from compactions where id=?').pluck().get(value.compactionId),
+    )
+    .not.toBe('running');
+  const summaries = h.server.requests
+    .slice(start)
+    .filter((r) => r.path === '/v1/messages')
+    .map((r) => JSON.parse(r.body) as RequestBody)
+    .filter((b) => !b.stream);
+  expect(summaries.length).toBeGreaterThanOrEqual(4);
+  expect(summaries.every((s) => s.model === fallback)).toBe(true);
+  const text = JSON.stringify(summaries.map((s) => s.messages));
+  expect(text).toContain('New finding.');
+  expect(text.includes('yesterday')).toBe(false);
+  expect(text.includes('tides')).toBe(false);
+  expect(
+    h.db.prepare('select status,tainted from compactions where id=?').get(value.compactionId),
+  ).toMatchObject({ status: 'applied', tainted: 1 });
+});
+
 it.each(['ask', 'disabled'])(
   'L09 §5.2: %s withholds native search at the HTTP boundary',
   async (mode) => {

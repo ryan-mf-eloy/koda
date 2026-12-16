@@ -375,6 +375,11 @@ attempt separately. An overflow with automatic compacting disabled or a second o
 ends the turn with `context.window_exceeded`. Recover interrupted compactions before
 dispatch. Kill aborts active jobs and settles scheduled jobs. Normal drain waits for them.
 
+Never serialize a native `web_search` action or receipt into a portable transcript, including
+the map and reduce stages or a retry on a different model. Preserve the assistant response
+and the original turn's taint. Only same-model chat replay may use the validated evidence
+under ADR 0040 (R452).
+
 Compaction stays: every provider has a finite window, long agent sessions exceed it, and a
 server-side transcript cannot be assumed. Layers 2–4 always run with the local estimate; layer 1
 runs per model profile (core#43). Layers run in order until the projected input is at or below
