@@ -78,7 +78,16 @@ export function createKillSwitch(deps: KillSwitchDeps): KillSwitchService {
   const rowStmt = deps.db.conn.prepare(
     'select kill_engaged, engaged_at, engaged_by, epoch, review_pending from guardrail_state where id = 1',
   );
-  const row = () => rowStmt.get() as StateRow;
+  // A deleted singleton remains readable until the integrity service recreates it. On cold
+  // start no in-memory switch state survives, so missing state starts engaged.
+  const row = (): StateRow =>
+    (rowStmt.get() as StateRow | undefined) ?? {
+      kill_engaged: 1,
+      engaged_at: 0,
+      engaged_by: 'system',
+      epoch: 0,
+      review_pending: 1,
+    };
   const overlay = () =>
     narrowings.of(STATE_TABLE, STATE_KEY).find((n) => n.col === COL && n.value === 1);
   let engaged = row().kill_engaged === 1 || overlay() !== undefined;

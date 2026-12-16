@@ -5,7 +5,7 @@ import type { FaultPoints } from '../../kernel/faults';
 import type { CoveredRows } from '../covered-rows';
 import { anchorUnavailable, type AnchorStore } from './anchor';
 import { rowMacKey, signRow } from './mac';
-import { STATE_TABLE, copyVersions, readState, signState, stateHash, writeState } from './state';
+import { nextState, readState, signState, stateHash, stateMacValid, writeState } from './state';
 import type { Trusted } from './trusted';
 import type { CoveredChangeInput, CoveredValue, StateRow } from './types';
 
@@ -22,6 +22,7 @@ import type { CoveredChangeInput, CoveredValue, StateRow } from './types';
 export const UNUSED_TICKET_MS = 5_000;
 
 export interface ProtocolKeys {
+  keyFor(keyId: string): Buffer | undefined;
   requireSigning(): void;
   activeKey(): { id: string; key: Buffer };
 }
@@ -43,6 +44,7 @@ export interface ProtocolDeps {
 export interface PrepareOptions {
   /** The load's rewrite after a reset case or a full failure: `row_versions` starts from `{}`. */
   replaceVersions?: boolean;
+  verifiedEpoch?: number;
   /**
    * The load (and "Confirm these permissions") judges the stored state itself against the anchor;
    * every other write must start from the state this process verified or signed last.
@@ -62,6 +64,8 @@ export interface CoveredTicket {
 
 interface TicketState {
   epoch: number;
+  priorHash: string;
+  priorMac: string;
   next: Omit<StateRow, 'mac'>;
   nextHash: string;
   changes: Map<string, CoveredChangeInput['op']>;
@@ -72,8 +76,6 @@ interface TicketState {
   release: () => void;
   cancel: CancelTimer;
 }
-
-const STATE_COLUMNS = ['kill_engaged', 'engaged_at', 'engaged_by', 'review_pending'] as const;
 
 export function createProtocol(deps: ProtocolDeps) {
   const tickets = new WeakMap<CoveredTicket, TicketState>();
@@ -92,36 +94,6 @@ export function createProtocol(deps: ProtocolDeps) {
     });
   }
 
-  function nextState(
-    state: StateRow,
-    changes: readonly CoveredChangeInput[],
-    replaceVersions: boolean,
-  ) {
-    const versions = replaceVersions ? {} : copyVersions(state.row_versions);
-    const next: Omit<StateRow, 'mac'> = {
-      ...state,
-      epoch: state.epoch + 1,
-      row_versions: versions,
-    };
-    for (const change of changes) {
-      if (change.table === STATE_TABLE) {
-        for (const column of STATE_COLUMNS) {
-          const value = change.values?.[column];
-          if (value !== undefined) (next as Record<string, unknown>)[column] = value;
-        }
-        continue;
-      }
-      if (!deps.registry.get(change.table)) {
-        throw new KodaError('core.internal', { detail: `not a covered table: ${change.table}` });
-      }
-      const rows = (versions[change.table] ??= {});
-      if (change.op === 'delete') delete rows[change.key];
-      else rows[change.key] = next.epoch;
-    }
-    const { mac: _mac, ...plain } = next as StateRow;
-    return plain;
-  }
-
   async function prepare(
     changes: readonly CoveredChangeInput[],
     options: PrepareOptions = {},
@@ -136,7 +108,7 @@ export function createProtocol(deps: ProtocolDeps) {
       if (
         options.fromLoad !== true &&
         snap?.mode === 'versions' &&
-        snap.hash !== stateHash(state)
+        (snap.hash !== stateHash(state) || !stateMacValid(state, deps.keys.keyFor))
       ) {
         // `guardrail_state` was changed outside this process since the load (adv-m3 tools #2):
         // never sign on top of it. The load judges it against the anchor; the owner retries.
@@ -146,7 +118,12 @@ export function createProtocol(deps: ProtocolDeps) {
       if (options.expectStateHash !== undefined && options.expectStateHash !== stateHash(state)) {
         throw new KodaError('db.conflict', { detail: 'guardrail state moved during the load' });
       }
-      const next = nextState(state, changes, options.replaceVersions === true);
+      const next = nextState(
+        deps.registry,
+        { ...state, epoch: options.verifiedEpoch ?? state.epoch },
+        changes,
+        options.replaceVersions === true,
+      );
       const nextHash = stateHash(next);
       if (store.kind === 'bridge') {
         await store.writeAsync({
@@ -160,6 +137,8 @@ export function createProtocol(deps: ProtocolDeps) {
       const ticket: CoveredTicket = { epoch: state.epoch };
       const ts: TicketState = {
         epoch: state.epoch,
+        priorHash: stateHash(state),
+        priorMac: state.mac,
         next,
         nextHash,
         changes: new Map(changes.map((c) => [`${c.table}\u0000${c.key}`, c.op])),
@@ -238,8 +217,19 @@ export function createProtocol(deps: ProtocolDeps) {
   function apply(tx: WriteTx, ticket: unknown): TicketState {
     const ts = stateOf(ticket);
     if (ts.status === 'applied') return ts;
-    if (ts.status === 'done' || readState(tx.conn).epoch !== ts.epoch) {
-      throw new KodaError('db.conflict', { detail: 'guardrail epoch moved' });
+    const current = readState(tx.conn);
+    if (
+      ts.status === 'done' ||
+      current.epoch !== ts.epoch ||
+      current.mac !== ts.priorMac ||
+      stateHash(current) !== ts.priorHash
+    ) {
+      if (ts.status === 'issued') {
+        ts.cancel();
+        finish(ts, false);
+        deps.onTamper();
+      }
+      throw new KodaError('db.conflict', { detail: 'guardrail state moved' });
     }
     const active = deps.keys.activeKey();
     writeState(tx.conn, { ...ts.next, mac: signState(active.id, rowMacKey(active.key), ts.next) });

@@ -327,4 +327,6 @@ export interface AgentCoveredWrites {
     values: Readonly<Record<string, unknown>>,
     by: Principal,
   ): void;
+  /** Retires the agent and covered FK children in the owner's final delete transaction. */
+  remove<T>(agentId: string, by: Principal, commit: (tx: WriteTx) => T): Promise<T>;
 }

@@ -443,6 +443,11 @@ Order (each step idempotent, resumed at boot while `state = 'deleting'`):
 | 16  | Templates saved from the agent                                                           | kept (independent copies)                                                                                                                                                                                               |
 | 17  | Agent row                                                                                | deleted; tombstone written; `agent.deleted` emitted                                                                                                                                                                     |
 
+The final transaction retires the signed versions of the agent and every budget and guardrail
+rule removed by its foreign-key cascade. When signing is unavailable it marks each key as an
+expected deletion for the next unlock (L03 §5.14 item 1). This prevents the integrity repair
+from restoring rows of an agent the user removed.
+
 The confirm string is compared after trim, case-sensitive, to the stored name. Deleting the
 workspace lead is refused with `agent.is_lead` while another non-archived agent exists (§5.11).
 

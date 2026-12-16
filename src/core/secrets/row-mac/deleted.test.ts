@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { canonicalRow, derivedSelect, keyOf, macColumnOf } from '../covered-rows';
 import type { Secrets } from '../create-secrets';
-import { boot, insertRule, seedBootFacts, setUp, signedWrite } from './test-harness';
+import { boot, epoch, insertRule, seedBootFacts, setUp, signedWrite } from './test-harness';
 import type { Row } from './types';
 
 /**
@@ -102,6 +102,112 @@ describe('a covered row deleted after unlock does not widen (round 2 tools N9)',
     expect(s.rowMac.reader.missing('budgets')).toEqual([]);
   });
 
+  it('a restored budget and a pending narrowing merge into one signed insert', async () => {
+    const { t, s } = await start();
+    const key = 'bud_00000000000000000000000001';
+    await ownerWrite(s, t, 'budgets', key, { limit_micro_usd: 1_000_000 });
+    t.db.write((tx) =>
+      s.vault.narrowCovered(tx, 'budgets', key, 'limit_micro_usd', 500_000, 'system'),
+    );
+    foreignDelete(s, t, 'budgets', key);
+    await s.rowMac.load();
+    expect(stored(s, t, 'budgets', key)).toMatchObject({ limit_micro_usd: 500_000 });
+    expect(verified(s, t, 'budgets', key)).toBe(true);
+  });
+
+  it('a narrowing just signed by the merge is the reference for a subsequent deletion', async () => {
+    const { t, s } = await start();
+    const key = 'bud_00000000000000000000000001';
+    t.db.write((tx) =>
+      s.vault.narrowCovered(tx, 'budgets', key, 'limit_micro_usd', 500_000, 'system'),
+    );
+    await s.rowMac.load();
+    expect(stored(s, t, 'budgets', key)).toMatchObject({ limit_micro_usd: 500_000 });
+    foreignDelete(s, t, 'budgets', key);
+    expect(s.rowMac.reader.missing('budgets')).toEqual([
+      expect.objectContaining({ limit_micro_usd: 500_000 }),
+    ]);
+    await s.rowMac.load();
+    expect(stored(s, t, 'budgets', key)).toMatchObject({ limit_micro_usd: 500_000 });
+  });
+
+  it('keeps the last restrictions and reports a missing singleton through full failure', async () => {
+    const { t, s } = await start();
+    const id = 'bud_00000000000000000000000001';
+    await ownerWrite(s, t, 'budgets', id, { limit_micro_usd: 1_000_000 });
+    const before = epoch(t.db);
+    foreignDelete(s, t, 'guardrail_state', '1');
+    foreignDelete(s, t, 'budgets', id);
+    expect(s.rowMac.reader.capAtAsk()).toBe(true);
+    expect(s.rowMac.reader.missing('budgets')).toEqual([
+      expect.objectContaining({ id, limit_micro_usd: 1_000_000 }),
+    ]);
+    await s.rowMac.load();
+    expect(epoch(t.db)).toBeGreaterThan(before);
+    expect(stored(s, t, 'budgets', id)).toMatchObject({ limit_micro_usd: 1_000_000 });
+    expect(verified(s, t, 'budgets', id)).toBe(true);
+    expect(resetsOf(s)).toContainEqual({ table: 'guardrail_state', id: '1', cause: 'deleted' });
+    expect(resetsOf(s)).toContainEqual({ table: 'budgets', id, cause: 'deleted' });
+    expect(await s.rowMac.load()).toBe('verified');
+  });
+
+  it('a pending kill overlay survives a missing state row and an unlocked repair', async () => {
+    const { t, s } = await start();
+    t.db.write((tx) =>
+      s.vault.narrowCovered(tx, 'guardrail_state', '1', 'kill_engaged', 1, 'system'),
+    );
+    foreignDelete(s, t, 'guardrail_state', '1');
+    await s.rowMac.load();
+    expect(stored(s, t, 'guardrail_state', '1')).toMatchObject({
+      kill_engaged: 1,
+      review_pending: 1,
+    });
+  });
+
+  it('the second failure within one second gets a trailing repair without another read', async () => {
+    const { t, s } = await start();
+    const id = 'bud_00000000000000000000000001';
+    await ownerWrite(s, t, 'budgets', id, { limit_micro_usd: 1_000_000 });
+    foreignDelete(s, t, 'budgets', id);
+    s.rowMac.reader.missing('budgets');
+    await s.rowMac.load();
+    await s.rowMac.review({ reviewed: true });
+    foreignDelete(s, t, 'budgets', id);
+    s.rowMac.reader.missing('budgets');
+    expect(s.rowMac.reader.capAtAsk()).toBe(true);
+    t.clock.advance(1_001);
+    await expect
+      .poll(() => stored(s, t, 'budgets', id))
+      .toMatchObject({ limit_micro_usd: 1_000_000 });
+    expect(resetsOf(s)).toContainEqual({ table: 'budgets', id, cause: 'deleted' });
+  });
+
+  it('detects replacement of the state MAC even if all visible flags remain unchanged', async () => {
+    const { t, s } = await start();
+    expect(s.rowMac.reader.capAtAsk()).toBe(false);
+    t.db.conn.prepare("update guardrail_state set mac = 'unsigned'").run();
+    expect(s.rowMac.reader.capAtAsk()).toBe(true);
+    await expect
+      .poll(() => resetsOf(s))
+      .toContainEqual({ table: 'guardrail_state', id: '1', cause: 'unsigned' });
+  });
+  it('moving a row to a different scope cannot hide the signed budget from the original scope', async () => {
+    const { t, s } = await start();
+    const key = 'bud_00000000000000000000000001';
+    await ownerWrite(s, t, 'budgets', key, { limit_micro_usd: 1_000_000 });
+    t.db.conn
+      .prepare("update budgets set scope = 'workspace-month', limit_tokens = null where id = ?")
+      .run(key);
+    expect(s.rowMac.reader.missing('budgets')).toEqual([
+      expect.objectContaining({ id: key, scope: 'run', limit_micro_usd: 1_000_000 }),
+    ]);
+    await s.rowMac.load();
+    expect(stored(s, t, 'budgets', key)).toMatchObject({
+      scope: 'run',
+      limit_micro_usd: 1_000_000,
+    });
+  });
+
   it('settings: a guardrails.* value deleted reads as its last value, then is restored', async () => {
     const { t, s } = await start();
     const key = 'guardrails.denylistExtra';
@@ -141,6 +247,7 @@ describe('a covered row deleted after unlock does not widen (round 2 tools N9)',
     await ownerWrite(s, t, 'guardrail_rules', 'rul_allow', { enabled: 1 });
     foreignDelete(s, t, 'guardrail_rules', 'rul_allow');
     expect(s.rowMac.reader.missing('guardrail_rules')).toEqual([]);
+    expect(s.rowMac.reader.capAtAsk()).toBe(true);
     await s.rowMac.load();
     expect(stored(s, t, 'guardrail_rules', 'rul_allow')).toBeUndefined();
     expect(resetsOf(s)).toEqual([{ table: 'guardrail_rules', id: 'rul_allow', cause: 'deleted' }]);
@@ -163,6 +270,50 @@ describe('a covered row deleted after unlock does not widen (round 2 tools N9)',
     expect(stored(s, t, 'unsandboxed_targets', 'local')).toMatchObject({ allow_unsandboxed: 0 });
   });
 
+  it('unsandboxed_targets (win32): changing deny to the implicit default cannot restore access', async () => {
+    const { t, s } = await start('win32');
+    t.db.conn
+      .prepare(
+        "insert into unsandboxed_targets (target_key, allow_unsandboxed) values ('local', 0)",
+      )
+      .run();
+    await ownerWrite(s, t, 'unsandboxed_targets', 'local', { allow_unsandboxed: 0 });
+    t.db.conn
+      .prepare("update unsandboxed_targets set allow_unsandboxed = 1 where target_key = 'local'")
+      .run();
+    const row = stored(s, t, 'unsandboxed_targets', 'local');
+    expect(s.rowMac.reader.effective('unsandboxed_targets', row ?? {})).toMatchObject({
+      allow_unsandboxed: 0,
+    });
+    await s.rowMac.load();
+    expect(stored(s, t, 'unsandboxed_targets', 'local')).toMatchObject({ allow_unsandboxed: 0 });
+  });
+
+  it('deleting a wider unsandboxed target cannot reissue the acknowledgement on repair', async () => {
+    const { t, s } = await start();
+    t.db.conn
+      .prepare(
+        "insert into unsandboxed_targets (target_key, allow_unsandboxed) values ('local', 1)",
+      )
+      .run();
+    await ownerWrite(s, t, 'unsandboxed_targets', 'local', {
+      allow_unsandboxed: 1,
+      ack_at: 2,
+      ack_source: 'guardrails',
+    });
+    foreignDelete(s, t, 'unsandboxed_targets', 'local');
+    expect(
+      s.rowMac.reader.absent('unsandboxed_targets', {
+        target_key: 'local',
+        allow_unsandboxed: 0,
+        ack_at: null,
+        ack_source: null,
+      }),
+    ).toMatchObject({ allow_unsandboxed: 0, ack_at: null });
+    await s.rowMac.load();
+    expect(stored(s, t, 'unsandboxed_targets', 'local')).toBeUndefined();
+  });
+
   it('egress_hosts: a deleted host is gone (narrower) and reported', async () => {
     const { t, s } = await start();
     t.db.conn
@@ -174,18 +325,24 @@ describe('a covered row deleted after unlock does not widen (round 2 tools N9)',
     await ownerWrite(s, t, 'egress_hosts', '1000', { class: 'fetch-only' });
     foreignDelete(s, t, 'egress_hosts', '1000');
     expect(s.rowMac.reader.missing('egress_hosts')).toEqual([]);
+    expect(s.rowMac.reader.capAtAsk()).toBe(true);
     await s.rowMac.load();
     expect(stored(s, t, 'egress_hosts', '1000')).toBeUndefined();
     expect(resetsOf(s)).toEqual([{ table: 'egress_hosts', id: '1000', cause: 'deleted' }]);
   });
 
-  it('model_defaults / provider_credentials consents: a deleted row is consent withheld', async () => {
+  it('model_defaults: a deleted singleton is seeded with crossing consent withheld', async () => {
     const { t, s } = await start();
     await ownerWrite(s, t, 'model_defaults', '1', { fallback_allow_crossing: 0 });
     foreignDelete(s, t, 'model_defaults', '1');
     expect(s.rowMac.reader.missing('model_defaults')).toEqual([]);
+    expect(s.rowMac.reader.capAtAsk()).toBe(true);
     await s.rowMac.load();
-    expect(stored(s, t, 'model_defaults', '1')).toBeUndefined();
+    expect(stored(s, t, 'model_defaults', '1')).toMatchObject({
+      fallback_model_id: null,
+      fallback_allow_crossing: 0,
+    });
+    expect(verified(s, t, 'model_defaults', '1')).toBe(true);
     expect(resetsOf(s)).toEqual([{ table: 'model_defaults', id: '1', cause: 'deleted' }]);
   });
 });

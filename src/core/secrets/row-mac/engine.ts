@@ -71,18 +71,28 @@ export function createRowMac(deps: RowMacDeps) {
   // reports it (L03 §5.14 item 2 "whenever verification fails later"; adv-m3 tools #2). At most
   // one load is queued at a time, and not more than once per second.
   let reloadQueued = false;
+  let reloadTimer: CancelTimer | undefined;
   let suspect = false;
   let lastReload = Number.NEGATIVE_INFINITY;
   const reverify = () => {
     if (keys.state() !== 'unlocked' || !isStarted) return;
     // Every mode is capped at `ask` until the load has reset and reported what failed.
     suspect = true;
-    if (reloadQueued || clock.now() - lastReload < 1_000) return;
+    if (reloadQueued || reloadTimer) return;
+    const delay = lastReload + 1_000 - clock.now();
+    if (delay > 0) {
+      reloadTimer = clock.setTimer(delay, () => {
+        reloadTimer = undefined;
+        reverify();
+      });
+      return;
+    }
     reloadQueued = true;
     lastReload = clock.now();
-    void loadNow().finally(() => {
+    void loadNow().then((status) => {
       reloadQueued = false;
-      suspect = false;
+      if (status === 'pending') reverify();
+      else suspect = false;
     });
   };
   const protocol = createProtocol({
@@ -114,6 +124,7 @@ export function createRowMac(deps: RowMacDeps) {
   };
   const integrity = createIntegrity({
     ...loadDeps,
+    onUnverified: reverify,
     vaultState: keys.state,
     requireSigning: keys.requireSigning,
     confirm: async (titleKey, detailKey, params) =>
@@ -217,6 +228,8 @@ export function createRowMac(deps: RowMacDeps) {
       trusted.clear();
     },
     close() {
+      isStarted = false;
+      reloadTimer?.();
       retry?.();
     },
   };

@@ -250,6 +250,7 @@ export const modelDefaultsEntry: CoveredEntry = defaultEntry({
   key: ['id'],
   columns: ['fallback_allow_crossing', 'fallback_model_id'],
   defaults: { fallback_allow_crossing: 0 },
+  seeded: () => [{ id: 1, fallback_model_id: null, fallback_allow_crossing: 0 }],
   // A deleted row reads as consent withheld (N9).
   restoresDeleted: () => false,
   // An overlay cannot replace the model. The reset revokes only the permission to cross.

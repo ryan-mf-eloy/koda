@@ -205,6 +205,29 @@ describe('M3 wave-1 wiring (composed Core)', () => {
     expect((await client.agents.get({ id })).storage.extraDirs).toEqual([]);
   });
 
+  it.each(['agents', 'provider_credentials'])(
+    '%s: a deleted row is reported on the first integrity read and no grant is recreated',
+    async (table) => {
+      let client = await open();
+      const model = await connectFakeOllama(client, server.url);
+      await client.agents.create({ form: form(model) });
+      client = await reload();
+      const db = t?.core.db;
+      if (!db) throw new Error('no core');
+      const mac = table === 'agents' ? 'perm_mac' : 'mac';
+      await expect
+        .poll(() => db.conn.prepare(`select ${mac} from ${table} limit 1`).pluck().get())
+        .toMatch(/^vk_/);
+      const id = String(db.conn.prepare(`select id from ${table} limit 1`).pluck().get());
+      db.conn.prepare(`delete from ${table} where id = ?`).run(id);
+      expect((await client.guardrails.state({})).integrity.reviewPending).toBe(true);
+      await expect
+        .poll(async () => (await client.guardrails.state({})).integrity.resets)
+        .toContainEqual({ table, id, cause: 'deleted' });
+      expect(db.conn.prepare(`select id from ${table} where id = ?`).get(id)).toBeUndefined();
+    },
+  );
+
   it('L03 AC 38: agents, settings, rules, egress hosts and consents written by their owners verify at load', async () => {
     let client = await open();
     const model = await connectFakeOllama(client, server.url);
@@ -297,4 +320,77 @@ describe('M3 wave-1 wiring (composed Core)', () => {
       expect(hello.capabilities).toContain(`${path}@0.4`);
     }
   });
+});
+
+function signed(table: string, id: string): boolean {
+  return (
+    t?.core.db.conn
+      .prepare('select 1 from guardrail_state g, json_each(g.row_versions, ?) r where r.key = ?')
+      .get(`$.${table}`, id) !== undefined
+  );
+}
+
+describe('covered owner deletions', () => {
+  it.each([false, true])(
+    'removes all signed versions of an agent cascade (locked = %s)',
+    async (locked) => {
+      let client = await open();
+      const model = await connectFakeOllama(client, server.url);
+      const agent = (await client.agents.create({ form: form(model) })).value;
+      const budget = (
+        await client.guardrails.setBudget({
+          scope: 'run',
+          agentId: agent.id,
+          limitMicroUsd: 1_000_000,
+        })
+      ).value;
+      const rule = (
+        await client.guardrails.createRule({
+          rule: {
+            effect: 'ask',
+            matcher: { kind: 'host', host: 'api.example.org' },
+            toolName: null,
+            agentId: agent.id,
+            appliesUnattended: false,
+          },
+        })
+      ).value;
+      client = await reload();
+      await expect.poll(() => signed('agents', agent.id)).toBe(true);
+      expect(signed('budgets', budget.id)).toBe(true);
+      expect(signed('guardrail_rules', rule.id)).toBe(true);
+      if (locked) {
+        t?.close();
+        client = await open(false);
+      }
+      await client.agents.delete({ id: agent.id, confirmName: agent.name });
+      if (locked) await client.vault.unlock({ passphrase: PASS });
+      await expect.poll(() => signed('agents', agent.id)).toBe(false);
+      expect(signed('budgets', budget.id)).toBe(false);
+      expect(signed('guardrail_rules', rule.id)).toBe(false);
+      expect((await client.guardrails.state({})).integrity.resets).toEqual([]);
+      expect((await client.guardrails.state({})).integrity.reviewPending).toBe(false);
+    },
+  );
+
+  it.each(['credential', 'connection'])(
+    'deleting a %s retires its credential version without an integrity reset',
+    async (target) => {
+      let client = await open();
+      const model = await connectFakeOllama(client, server.url);
+      client = await reload();
+      const id = String(
+        t?.core.db.conn
+          .prepare('select id from provider_credentials where connection_id = ?')
+          .pluck()
+          .get(model.providerId),
+      );
+      await expect.poll(() => signed('provider_credentials', id)).toBe(true);
+      if (target === 'credential') await client.providers.removeCredential({ id });
+      else await client.providers.removeConnection({ id: model.providerId, force: true });
+      await expect.poll(() => signed('provider_credentials', id)).toBe(false);
+      expect((await client.guardrails.state({})).integrity.resets).toEqual([]);
+      expect((await client.guardrails.state({})).integrity.reviewPending).toBe(false);
+    },
+  );
 });

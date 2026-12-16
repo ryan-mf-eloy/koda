@@ -2,8 +2,9 @@ import type Database from 'better-sqlite3';
 import { Buffer } from 'node:buffer';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
+import type { CoveredRows } from '../covered-rows';
 import { sha256Hex, signRow, verifyRow } from './mac';
-import type { RowVersions, StateRow } from './types';
+import type { CoveredChangeInput, RowVersions, StateRow } from './types';
 
 /**
  * `guardrail_state` (L09 §2.4) as the row MAC sees it: the guardrail epoch, `row_versions` and its
@@ -13,6 +14,7 @@ import type { RowVersions, StateRow } from './types';
 
 export const STATE_TABLE = 'guardrail_state';
 export const STATE_KEY = '1';
+export const MISSING_STATE = 'missing';
 
 const VersionsSchema = z.record(
   z.string().min(1).max(64),
@@ -37,7 +39,18 @@ export function readState(conn: Database.Database): StateRow {
          from guardrail_state where id = 1`,
     )
     .get() as RawState | undefined;
-  if (!raw) throw new KodaError('core.internal', { detail: 'guardrail_state row missing' });
+  // The singleton is itself covered. A deletion must reach the full-failure repair path even
+  // at cold boot, when the previous switch state and epoch cannot be read from the database.
+  if (!raw)
+    return {
+      kill_engaged: 1,
+      engaged_at: 0,
+      engaged_by: 'system',
+      epoch: 0,
+      row_versions: {},
+      review_pending: 1,
+      mac: MISSING_STATE,
+    };
   let versions: RowVersions = {};
   try {
     const parsed = VersionsSchema.safeParse(JSON.parse(raw.row_versions));
@@ -92,8 +105,13 @@ export function stateMacValid(state: StateRow, keyFor: (id: string) => Buffer | 
 export function writeState(conn: Database.Database, state: StateRow): void {
   conn
     .prepare(
-      `update guardrail_state set kill_engaged = ?, engaged_at = ?, engaged_by = ?, epoch = ?,
-         row_versions = ?, review_pending = ?, mac = ? where id = 1`,
+      `insert into guardrail_state
+         (id, kill_engaged, engaged_at, engaged_by, epoch, row_versions, review_pending, mac)
+         values (1, ?, ?, ?, ?, ?, ?, ?)
+         on conflict (id) do update set kill_engaged = excluded.kill_engaged,
+         engaged_at = excluded.engaged_at, engaged_by = excluded.engaged_by,
+         epoch = excluded.epoch, row_versions = excluded.row_versions,
+         review_pending = excluded.review_pending, mac = excluded.mac`,
     )
     .run(
       state.kill_engaged,
@@ -109,4 +127,37 @@ export function writeState(conn: Database.Database, state: StateRow): void {
 /** A deep copy of `row_versions`. */
 export function copyVersions(versions: RowVersions): RowVersions {
   return Object.fromEntries(Object.entries(versions).map(([t, rows]) => [t, { ...rows }]));
+}
+
+const STATE_COLUMNS = ['kill_engaged', 'engaged_at', 'engaged_by', 'review_pending'] as const;
+
+export function nextState(
+  registry: CoveredRows,
+  state: StateRow,
+  changes: readonly CoveredChangeInput[],
+  replaceVersions: boolean,
+) {
+  const versions = replaceVersions ? {} : copyVersions(state.row_versions);
+  const next: Omit<StateRow, 'mac'> = {
+    ...state,
+    epoch: state.epoch + 1,
+    row_versions: versions,
+  };
+  for (const change of changes) {
+    if (change.table === STATE_TABLE) {
+      for (const column of STATE_COLUMNS) {
+        const value = change.values?.[column];
+        if (value !== undefined) (next as Record<string, unknown>)[column] = value;
+      }
+      continue;
+    }
+    if (!registry.get(change.table)) {
+      throw new KodaError('core.internal', { detail: `not a covered table: ${change.table}` });
+    }
+    const rows = (versions[change.table] ??= {});
+    if (change.op === 'delete') delete rows[change.key];
+    else rows[change.key] = next.epoch;
+  }
+  const { mac: _mac, ...plain } = next as StateRow;
+  return plain;
 }

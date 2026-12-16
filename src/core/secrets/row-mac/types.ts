@@ -50,6 +50,10 @@ export interface CoveredEntry extends CoveredEntryShape<Row> {
    * plus the key are in `known`); `null` or absent: the load only reports it.
    */
   restoreRow?(conn: Database.Database, known: Row): Row | null;
+  /** A second uniqueness constraint whose scope must stay with the verified key (`budgets`). */
+  scopeOf?(row: Row): string;
+  /** Whether a proposed overlay value belongs to the column's domain for this row. */
+  acceptsOverlay?(row: Row, column: string, value: CoveredValue): boolean;
   /** `guardrail_state`: holds the epoch and `row_versions`; verified first, never in them. */
   role?: 'state';
   /**

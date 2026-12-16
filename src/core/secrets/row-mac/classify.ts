@@ -19,7 +19,7 @@ export type Judgement =
   /** Reset case (sealed state with the anchor's marker): every row is an inserted row. */
   | { mode: 'reset_case' }
   /** Full failure: every row fails. */
-  | { mode: 'full_failure' }
+  | { mode: 'full_failure'; versions?: RowVersions }
   /** Anchor unreadable: rows checked by MAC only. */
   | { mode: 'mac_only' };
 
@@ -98,7 +98,7 @@ export function classify(
       seen.add(key);
       findings.push({ entry, key, row, ...judgeRow(entry, row, mac, judgement, keyFor) });
     }
-    if (judgement.mode !== 'verified') continue;
+    if (!('versions' in judgement) || !judgement.versions) continue;
     for (const key of Object.keys(judgement.versions[entry.table] ?? {})) {
       if (seen.has(key)) continue;
       const expected = isRevoked(overlay, entry.table, key);
@@ -112,4 +112,32 @@ export function classify(
     }
   }
   return findings;
+}
+
+/**
+ * Absence is invisible to a caller iterating the remaining rows. Check the signed key sets at
+ * the integrity gate too, including tables whose lost rows can only remove grants. The version
+ * map comes from the process and each existence check uses the registered primary key.
+ */
+export function unexpectedAbsence(
+  conn: Database.Database,
+  registry: CoveredRows,
+  versions: RowVersions,
+) {
+  return registry.rowEntries().some((entry) => {
+    const expected = versions[entry.table];
+    if (!expected) return false;
+    const column = entry.key[0] ?? 'id';
+    return (
+      conn
+        .prepare(
+          `select 1 from json_each(?) expected
+        where not exists (select 1 from ${entry.table} t
+          where t.${column} = expected.key${entry.where ? ` and (${entry.where})` : ''})
+          and not exists (select 1 from guardrail_narrowings
+            where tbl = ? and row_key = expected.key and col = '*') limit 1`,
+        )
+        .get(JSON.stringify(expected), entry.table) !== undefined
+    );
+  });
 }

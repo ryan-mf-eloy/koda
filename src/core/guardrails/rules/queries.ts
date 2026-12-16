@@ -63,7 +63,9 @@ export function compiledRules(
     .all(agentId, automationId ?? '') as RuleRow[];
   const unlocked = covered.unlocked();
   // An `ask` rule deleted after the load keeps applying until the load restores it (N9).
-  const deleted = (covered.missing?.('guardrail_rules') ?? [])
+  const missing = covered.missing?.('guardrail_rules') ?? [];
+  const replaced = new Set(missing.map((r) => r.id));
+  const deleted = missing
     .map((r) => ({ ...r, mac: 'unsigned' }) as unknown as RuleRow)
     .filter(
       (r) =>
@@ -73,7 +75,7 @@ export function compiledRules(
         (r.agent_id === null || r.agent_id === agentId) &&
         (r.automation_id === null || r.automation_id === (automationId ?? '')),
     );
-  return [...rows, ...deleted]
+  return [...rows.filter((row) => !replaced.has(row.id)), ...deleted]
     .filter((row) => {
       if (row.effect === 'ask') return true;
       if (!unlocked || row.mac === 'unsigned' || revoked(db, row.id)) return false;

@@ -46,6 +46,7 @@ export interface ProvidersDeps {
    * credential verifies now. Absent (tests without a row MAC): the stored value is used.
    */
   rotationConsent?: (credentialId: string) => boolean;
+  removeConsents?: NonNullable<ProvidersContext['removeConsents']>;
 }
 
 export interface Providers {

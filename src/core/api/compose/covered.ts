@@ -67,6 +67,12 @@ export interface CoveredSigning {
     values: Readonly<Record<string, unknown>>,
     by: Principal,
   ): void;
+  /** The keys removed by an owner and its FK cascades, in the same transaction. */
+  remove<T>(
+    keys: (conn: WriteTx['conn']) => readonly { table: string; key: string }[],
+    by: Principal,
+    commit: (tx: WriteTx) => T,
+  ): Promise<T>;
 }
 
 export type Row = Record<string, string | number | null>;
@@ -182,7 +188,10 @@ export function createCoveredSigning(deps: {
     verifyStored(table, key) {
       const entry = entryOf(registry, table);
       const row = readRow(deps.db.conn, entry, key);
-      if (!row) return false;
+      if (!row) {
+        vault.missingCovered(table);
+        return false;
+      }
       const mac = row[macColumn(entry)];
       if (typeof mac !== 'string' || mac === 'unsigned') return false;
       try {
@@ -196,7 +205,10 @@ export function createCoveredSigning(deps: {
     effective(table, key) {
       const entry = entryOf(registry, table);
       const row = readRow(deps.db.conn, entry, key);
-      if (!row) return undefined;
+      if (row === undefined) {
+        vault.missingCovered(table);
+        return undefined;
+      }
       const verified = vault.effectiveCovered(table, row);
       if (
         table === 'model_defaults' &&
@@ -215,6 +227,40 @@ export function createCoveredSigning(deps: {
         if (!entry.columns.includes(column)) continue;
         vault.narrowCovered(tx, table, key, column, asValue(value), by);
       }
+    },
+    async remove(keys, by, commit) {
+      if (vault.state() === 'uninitialized') return deps.db.write(commit);
+      const changes = keys(deps.db.conn).map((row) => ({ ...row, op: 'delete' as const }));
+      if (vault.state() === 'unlocked') {
+        try {
+          const ticket = await vault.prepareCovered(changes);
+          return deps.db.write((tx) => {
+            const live = keys(tx.conn);
+            if (
+              live.length !== changes.length ||
+              live.some((row, i) => row.table !== changes[i]?.table || row.key !== changes[i]?.key)
+            ) {
+              throw new KodaError('db.conflict', {
+                detail: 'covered deletion changed during prepare',
+              });
+            }
+            vault.applyCovered(tx, ticket);
+            return commit(tx);
+          });
+        } catch (error) {
+          if (
+            !isKodaError(error) ||
+            (error.code !== 'vault.locked' && error.code !== 'db.conflict')
+          )
+            throw error;
+        }
+      }
+      // System deletes survive a locked vault or an unavailable anchor. Use the actual set of
+      // rows in this transaction, including any FK children changed during the anchor call.
+      return deps.db.write((tx) => {
+        for (const { table, key } of keys(tx.conn)) vault.revokeCovered(tx, table, key, by);
+        return commit(tx);
+      });
     },
   };
 }
