@@ -330,6 +330,12 @@ owns link authentication, mirror association and delivery at reconnect.
 `source` into `user` (the person now owns the text). Pin and unpin are the user's; an agent's pin
 is only ever a request the user approves (§5.2 step 3a).
 
+A user edit of a pending agent proposal transfers ownership before issuing its replacement
+approval (R456). The entry stays pending and retains the run's taint and provenance. Approval
+activates the reviewed version with the user as its owner. Later agent writes cannot overwrite
+it and agent deletion always needs approval. An edited pending import remains an import and
+requires `memory.reviewImported` (§5.11).
+
 ### 5.4 Normalisation and dedupe
 
 `content_hash = sha256(kind + '\n' + fold(title) + '\n' + fold(content))`, where `fold` is NFC,

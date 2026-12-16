@@ -155,3 +155,21 @@ it('L11 AC 4: editing a proposal replaces its approval and refuses the stale ans
     pinned: true,
   });
 });
+
+it('L11 §5.3: editing a tainted proposal preserves its origin and blocks automatic deletion after approval', async () => {
+  const h = setup();
+  h.t.db.conn.exec("UPDATE runs SET instruction_source='external'");
+  const { memory_id: id } = await h.remember();
+  await h.library.update({ id, patch: { title: 'my own note' } }, caller);
+  await h.answer();
+  h.t.db.conn.exec("UPDATE runs SET instruction_source='owner'");
+  const result = await h.writes.forget({ memory_id: id }, h.context());
+  expect(result.status).toBe('pending_approval');
+  expect(h.last().reasonCodes).toContain('protected_record');
+  expect(await h.get(id)).toMatchObject({
+    status: 'active',
+    tainted: true,
+    source: 'user',
+    title: 'my own note',
+  });
+});
