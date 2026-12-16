@@ -21,7 +21,8 @@ export async function serveLocalFrames(
     {
       clock: realMainClock,
       clientForWindow: (id) => supervisor.clientForWindow(id),
-      setProxy: (pacScript) => session.defaultSession.setProxy({ mode: 'pac_script', pacScript }),
+      platform: process.platform,
+      setProxy: (config) => session.defaultSession.setProxy(config),
       callCore: (method, params, timeout) => supervisor.callCore(method, params, timeout),
     },
     devServerUrl,

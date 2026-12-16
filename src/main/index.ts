@@ -42,6 +42,8 @@ const startDesktop = claimSingleInstance(
 if (!startDesktop) {
   app.quit();
 } else {
+  // Blink may issue a DNS hint before a document's mutation observer can remove it.
+  app.commandLine.appendSwitch('blink-settings', 'dnsPrefetchingEnabled=false');
   registerAppScheme();
   const override = app.isPackaged ? undefined : process.env['KODA_DATA_DIR'];
   const dataDir = override || app.getPath('userData');
