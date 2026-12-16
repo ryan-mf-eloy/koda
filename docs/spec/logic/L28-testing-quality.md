@@ -326,6 +326,9 @@ runs in the `check` job on the `ubuntu-latest` leg only, after `pnpm build`: fir
 - In the interrupted-stream scenario, verify the recovered transcript before resuming. It
   retains the user's message, the stopped partial reply and the effort adjustment notice
   from the fake Ollama model (L04 §5.4, L06 §3.4).
+- Exercise rewind in a disposable home. Change a generated file both before and after the
+  overwrite prompt, verify each change survives until the user confirms the latest preview,
+  then clear the session and reopen its messages after reloading the window (L06 §5.6).
 
 ### 5.7 Invariants (run after every integration and e2e scenario)
 
