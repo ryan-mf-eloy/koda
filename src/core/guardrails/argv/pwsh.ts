@@ -1,3 +1,4 @@
+import { CONTROL, UNSAFE_QUOTED, isAscii } from './types';
 import type { Word } from './types';
 
 /**
@@ -47,10 +48,6 @@ const ENCODED_COMMAND = 'encodedcommand';
  * character (tab, CR, newline …) anywhere, or a separator, format or control character inside a
  * string, makes the line opaque.
  */
-const CONTROL = /[\u0000-\u001f\u007f]/;
-const UNSAFE_QUOTED = /[\p{Z}\p{C}]/u;
-const isAscii = (c: string) => c.charCodeAt(0) < 0x80;
-
 export interface PwshTokens {
   words: Word[];
   opaque: boolean;

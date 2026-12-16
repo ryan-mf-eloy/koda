@@ -1,3 +1,4 @@
+import { CONTROL, UNSAFE_QUOTED, isAscii } from './types';
 import type { RedirectOp, Word } from './types';
 
 /**
@@ -23,12 +24,6 @@ const SPECIAL_PARAM = /[?$#@*!\-0-9]/;
 /** `${NAME}`, `${#NAME}`, `${1}`, `${@}`: a parameter with no operator. */
 const SIMPLE_PARAM = /^#?([A-Za-z_][A-Za-z0-9_]*|[0-9]+|[@*#?$!-])$/;
 const META = new Set([' ', '\t', '\n', '\r', '|', '&', ';', '<', '>', '(', ')']);
-/** Control characters (C0, DEL): bash reads CR as a word character, other tools differ. */
-const CONTROL = /[\u0000-\u001f\u007f]/;
-/** Inside quotes a non-ASCII character is data, unless it is a separator, format or control. */
-const UNSAFE_QUOTED = /[\p{Z}\p{C}]/u;
-const isAscii = (c: string) => c.charCodeAt(0) < 0x80;
-
 export interface LexResult {
   tokens: Token[];
   opaque: boolean;
