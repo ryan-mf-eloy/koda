@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SessionViewSchema } from '../entities/session';
 import { RewindInputSchema } from './sessions';
 import { rewindAccessFor } from './sessions-meta';
 
@@ -15,6 +16,32 @@ describe('sessions.rewind access (L06 AC 56)', () => {
       undefined,
       'device:dev_x',
     );
+
+  it('L06 AC 28: distinguish inherited history from the last active session', () => {
+    const id = '01JABCDEFGHJKMNPQRSTVWXYZ';
+    const session = {
+      id: 'ses_' + id + '1',
+      conversationId: 'cnv_' + id + '2',
+      reason: 'rewind',
+      seed: 'inherit',
+      status: 'active',
+      createdAt: '2026-12-01T00:00:00.000Z',
+      closedAt: null,
+      messageCount: 0,
+      syncState: null,
+      notEnforced: [],
+    };
+    expect(SessionViewSchema.parse(session)).toEqual(session);
+    const links = {
+      ...session,
+      parentSessionId: 'ses_' + id + '3',
+      predecessorSessionId: 'ses_' + id + '4',
+    };
+    expect(SessionViewSchema.parse(links)).toEqual(links);
+    expect(
+      SessionViewSchema.safeParse({ ...links, parentSessionId: session.conversationId }).success,
+    ).toBe(false);
+  });
 
   it('L06 AC 22: a forced restore can name the exact conflict set the person reviewed', () => {
     const id = '01JABCDEFGHJKMNPQRSTVWXYZ0';
