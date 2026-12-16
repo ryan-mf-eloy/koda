@@ -1563,6 +1563,12 @@ describe(
         });
         runs.push(sent.value.runId);
       }
+      // No token is due during asynchronous dispatch. Freeze time until all four requests
+      // reach the player, then advance one common clock for the full 240-token sample.
+      await expect
+        .poll(async () => (await h.calls()).length, { timeout: 5000, interval: 2 })
+        .toBe(4);
+      expect(subs.every((sub) => sub.frames.length === 0)).toBe(true);
       const start = h.clock.now();
       const done = () => runs.every((id) => h.status(id) === 'completed');
       await expect

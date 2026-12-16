@@ -1224,6 +1224,12 @@ inside the mock Core, which emits the same `sessions.events` and `agents.live` i
 
 ### 5.15 Stream coalescing
 
+For the deterministic four-stream test (R359), freeze virtual time through dispatch until
+all four requests reach the scripted provider. Start the delivery clock before the first token
+is due. Measure every token against its scheduled delivery time at 50 tokens/s per stream,
+including delays from backpressure. Check the exact text and frame count for each stream.
+Measure wall time to first reply and process CPU separately.
+
 | Stage                                     | Rule                                                                                                                                   |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | Runtime → engine                          | deltas appended to the in-memory block                                                                                                 |
