@@ -298,6 +298,14 @@ and decodes before admission. An undecodable image returns `upload.image_too_lar
 pixel limit. File size caps stated in MB use decimal bytes. The original blob is always kept; the display rendition
 (`display-image`, long edge ≤ 4 096 px) is what the UI shows.
 
+A transcription choice supplied with a send is specific to its caller, run, message, ordinal,
+verified blob and complete destination model id. The Core retains this permission in memory
+after the send commits and consumes it before one provider call. A copied message does not
+inherit the permission. A restart, end of the turn or import discards unused permission. Stored
+flags may identify an existing transcript for that exact message and destination. If there is
+no such derivative, only normal reachability or a fresh choice permits a call. Bridge voice
+notes follow §5.11, including when added to a later context.
+
 ### 5.5 Voice
 
 - **Dictation** (composer mic): available when `voice.capabilities.dictation` is true, i.e. a

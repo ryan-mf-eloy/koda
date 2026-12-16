@@ -145,6 +145,14 @@ export function createDerivatives(deps: UploadResources) {
         blobs.removeRef(tx, id, { kind: 'derivative', id: `${source}:${kind}:${params}` });
     });
   }
-  return { image, get, text, expire };
+  async function cachedText(key: Key, check: Guard) {
+    check();
+    const id = lookup(key);
+    if (!id) return undefined;
+    const data = await readBlob(deps, id);
+    check();
+    return data.toString('utf8');
+  }
+  return { image, get, text, cachedText, expire };
 }
 export type Derivatives = ReturnType<typeof createDerivatives>;

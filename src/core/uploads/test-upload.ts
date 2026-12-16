@@ -1,3 +1,4 @@
+import { CHUNK_BYTES } from '@koda/contracts/entities/uploads';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
@@ -101,9 +102,13 @@ export function testUpload(t: {
       const {
         value: { uploadId },
       } = await api.uploads.begin({ name, size: bytes.byteLength }, caller);
-      if (bytes.byteLength > 0)
+      for (let offset = 0; offset < bytes.byteLength; offset += CHUNK_BYTES)
         await api.uploads.append(
-          { uploadId, offset: 0, bytes: Buffer.from(bytes).toString('base64') },
+          {
+            uploadId,
+            offset,
+            bytes: Buffer.from(bytes.subarray(offset, offset + CHUNK_BYTES)).toString('base64'),
+          },
           caller,
         );
       return (await api.uploads.commit({ uploadId, sha256: hashOf(bytes) }, caller)).value;

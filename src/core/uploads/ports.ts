@@ -1,10 +1,13 @@
 import type { Readable } from 'node:stream';
+import type { User } from '@koda/contracts/entities/profile';
+import type { MessageEntity } from '@koda/contracts/entities/message';
+import type { AudioBlock } from './voice-ports';
 import type { UploadRef } from '@koda/contracts/entities/uploads';
 import type { ModelProfile } from '@koda/contracts/entities/model';
 import type { MainCallParams, MainCallResult } from '@koda/contracts/host-bridge';
 import type { Principal } from '@koda/contracts/principal';
 import type { ContextService } from '@koda/contracts/rpc/context-service';
-import type { WriteTx } from '../db';
+import type { CommandResult, WriteTx } from '../db';
 import type { BlobOwner } from '../storage';
 
 export interface UploadClaims {
@@ -24,11 +27,33 @@ export interface AttachmentRead {
   pages?: string;
 }
 
+export interface AdaptOptions {
+  modelId?: string;
+  principal?: Principal;
+  imageSlots?: number;
+  runId?: string;
+}
+export type AttachmentModel = Pick<ModelProfile, 'input' | 'pdfLimits'>;
 export interface Attachments {
-  attach(tx: WriteTx, principal: Principal, messageId: string, uploads: readonly UploadRef[]): void;
+  attach(
+    tx: WriteTx,
+    principal: Principal,
+    messageId: string,
+    uploads: readonly UploadRef[],
+    transcribeWith?: ReadonlyMap<number, string>,
+    runId?: string,
+  ): void;
+  endTurn(runId: string): void;
   release(tx: WriteTx, messageId: string): void;
   copy(tx: WriteTx, sourceId: string, messageId: string): void;
-  parts(messageId: string, model: ModelProfile, signal?: AbortSignal): Promise<AttachmentPart[]>;
+  list(messageId: string): NonNullable<MessageEntity['attachments']>;
+  audio(messageId: string): AudioBlock[];
+  parts(
+    messageId: string,
+    model: AttachmentModel,
+    signal?: AbortSignal,
+    options?: AdaptOptions,
+  ): Promise<AttachmentPart[]>;
   read(input: AttachmentRead): Promise<string>;
 }
 
@@ -48,7 +73,10 @@ export interface UploadsModule {
   claims: UploadClaims;
   attachments: Attachments;
   streams: BlobStreams;
-  resolve(input: MainCallParams<'blobs.resolve'>): MainCallResult<'blobs.resolve'>;
+  resolve(input: MainCallParams<'blobs.resolve'>): Promise<MainCallResult<'blobs.resolve'>>;
+  clearAvatar(): Promise<CommandResult<User>>;
+  recover(): Promise<void>;
+  close(): Promise<void>;
   reconcile(): Promise<void>;
   expire(): Promise<void>;
 }
