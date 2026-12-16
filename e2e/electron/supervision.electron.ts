@@ -84,3 +84,17 @@ test('quitting drains the Core: a clean shutdown is recorded and the lock releas
   expect(existsSync(join(dataDir, 'koda.lock.json'))).toBe(false);
   expect(lastShutdown(dataDir)).toContain('clean');
 });
+
+test('L01 §5.1: the driver observes the initial document before renderer navigation', async ({
+  desktop,
+}) => {
+  let attached: Awaited<ReturnType<typeof mainWindow>> | undefined;
+  const app = await desktop.launch({
+    observeInitial: (page) => {
+      attached = page;
+    },
+  });
+  expect(attached).toBeDefined();
+  expect(await mainWindow(app)).toBe(attached);
+  expect(await app.evaluate(() => 'kodaFirstNavigation' in globalThis)).toBe(false);
+});

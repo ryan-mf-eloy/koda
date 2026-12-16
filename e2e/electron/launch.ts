@@ -1,3 +1,4 @@
+import type { BrowserWindow } from 'electron';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { type Electron, expect, type ElectronApplication, type Page } from '@playwright/test';
@@ -51,9 +52,62 @@ export async function launch(
   replies: unknown[],
   args: string[] = [],
 ): Promise<ElectronApplication> {
-  const app = await electron.launch({ args: [...desktopArgs(profile), ...args], env });
+  const app = await electron.launch({
+    args: [...desktopArgs(profile), '--koda-test-wait-for-window', ...args],
+    env,
+  });
   repliesByApp.set(app, replies);
   return app;
+}
+
+/** Attach the observer to the real application target before releasing its first load. */
+export async function startObservedWindow(app: ElectronApplication): Promise<Page> {
+  await app.firstWindow();
+  const id = await app.evaluate(
+    () => (globalThis as { kodaFirstNavigation?: { id: number } }).kodaFirstNavigation?.id,
+  );
+  if (!id) throw new Error('Missing first desktop navigation barrier');
+  let observed: Page | undefined;
+  const seen = new Set<number | undefined>();
+  await expect
+    .poll(
+      async () => {
+        for (const candidate of app.windows()) {
+          if (candidate.isClosed()) continue;
+          const window = await app.browserWindow(candidate).catch((error) => {
+            if (!candidate.isClosed()) throw error;
+            return undefined;
+          });
+          if (!window) continue;
+          try {
+            const windowId = await window.evaluate((target: BrowserWindow | null) => target?.id);
+            seen.add(windowId);
+            if (windowId === id) {
+              observed = candidate;
+              return true;
+            }
+          } finally {
+            await window.dispose();
+          }
+        }
+        return { id, watched: [...seen], pages: app.windows().length };
+      },
+      { timeout: 30_000 },
+    )
+    .toBe(true);
+  if (!observed) throw new Error('Application target closed before observation');
+  const target: Page = observed;
+  const attached = await app.evaluate(({ BrowserWindow }, expected) => {
+    const gate = (globalThis as { kodaFirstNavigation?: { id: number; start(): void } })
+      .kodaFirstNavigation;
+    if (gate?.id !== expected) return false;
+    const url = BrowserWindow.fromId(expected)?.webContents.getURL();
+    if (url !== '' && url !== 'about:blank') return false;
+    gate.start();
+    return true;
+  }, id);
+  if (!attached) throw new Error('Unexpected first desktop document');
+  return target;
 }
 
 /**
@@ -85,7 +139,11 @@ export async function mainWindow(app: ElectronApplication, timeout = 30_000): Pr
         }),
       )
       .catch(() => null);
-    throw new Error(`Desktop navigation failed: ${JSON.stringify(state)}`, { cause });
+    const pages = app.windows().map((page) => ({
+      document: APP_URL.test(page.url()) ? 'app' : page.url() === 'about:blank' ? 'blank' : 'other',
+      closed: page.isClosed(),
+    }));
+    throw new Error(`Desktop navigation failed: ${JSON.stringify({ state, pages })}`, { cause });
   }
   const page = find();
   if (!page) throw new Error('no window reached the app');
