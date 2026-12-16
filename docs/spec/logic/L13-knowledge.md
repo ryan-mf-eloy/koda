@@ -440,6 +440,20 @@ filtering, cosine floor, RRF with k = 60) over the agent's chunks in partition `
 `limit`, at most 2 chunks per document, adjacent chunks of the same document merged. Text-only mode when no
 space is active. Each result gets a run-local `ref` (`k1`, `k2`, …) stable within the run.
 
+For a search without an item filter, take the nearest 50 vectors in the agent partition
+and include any ties at the cutoff. Check each candidate against the current item owner,
+item status and document status. If fewer than 50 eligible rows survive before the cosine
+floor, repeat the exact search over eligible rows. An explicit item selection always uses
+the eligible set first (R399).
+
+New knowledge tables allocate blocks of 192 vectors. Each block holds 288 KiB of E5
+float32 data. Existing tables and memory tables keep their original block size. To make
+ties independent of block boundaries, the worker requests two pages of 50 hits plus a sentinel.
+It orders hits by distance, then by most recent update and highest sequence number.
+If the 50th distance also reaches the sentinel, one exact cosine query sorts the eligible
+set with the same criteria. This covers even ties beyond the extension's KNN limit.
+Only the top 50 enter rank fusion. The worker returns scores and IDs (R415).
+
 ### 5.6 Auto-injection
 
 When `agents.knowledge_auto_inject = 1` (default) and the agent has at least one `indexed` item, at
@@ -601,6 +615,107 @@ Run `KODA_KNOWLEDGE_BENCH=1 pnpm exec vitest run --project node --silent=false s
 for the full local workload. It uses temporary SQLite, FTS5, sqlite-vec, real parsing workers
 and deterministic provider vectors. The 100-page PDF is synthetic. This fixture measures
 pipeline costs separately from the pinned local model and the four-core release benchmark.
+
+### Local ingestion and hybrid search (R395)
+
+After `pnpm build`, set `KODA_INFERENCE_CACHE` to a verified offline model cache and run
+`KODA_KNOWLEDGE_BENCH=local pnpm exec vitest run --project node --silent=false --reporter=verbose src/core/knowledge/workload.test.ts`.
+The test starts with a migrated temporary workspace and stored consent, opens the cached
+E5 model read-only and fails if a download or provider embedding is attempted.
+
+- Generate [the B14 report](../../../src/core/knowledge/workload-data.ts) in memory. Each of its
+  100 pages has text and a generated chart. A test pins the SHA-256 of the 20,000,000 bytes.
+  Time `knowledge.addFiles` through the last ingestion job and pending embedding work, including
+  model startup. Exclude generating and uploading the file and the initial cache check. Require
+  every page marker in the indexed text and one 384-value vector per chunk. Observe synchronous
+  writer calls including commit. Count inserted rows after each call, outside its timer.
+- In another workspace seed 1,000 documents of 100 chunks each for one agent. Reuse vectors
+  only for identical text and heading pairs across documents. The built E5 worker encodes
+  1,000 distinct passages before timing. Measure the full `knowledge_search` call for 33
+  distinct queries, including query encoding, worker ranking and result assembly. Require
+  both FTS and vector matches every time. Report the first query separately, then nearest-rank
+  p95 of 32 warm queries. Run the first 20 warm requests again on each ranking channel alone.
+  The additional bare partition scan omits document eligibility and is diagnostic only.
+- Time an unchanged sync of 5,000 generated Markdown files after initial indexing. This
+  exercises the stat check in text-only mode. Upload claims and quota use test adapters.
+
+Baseline on 2026-12-16 with the production code at `9be70a4d`. One complete instrumented
+process per platform. Both used the same ARM64 Apple M4 Pro host. Linux ran offline in
+Colima with CPU affinity 0–3, verified inside the container. All times are milliseconds.
+
+| Platform                                     |  PDF | Max write | First search | Warm p95 | Worker rank p95 | Re-sync |
+| -------------------------------------------- | ---: | --------: | -----------: | -------: | --------------: | ------: |
+| Darwin 27.2.0, 14 CPUs, 48 GiB, Node 26.10.0 | 7595 |      9.03 |       164.56 |    93.84 |           89.00 |     170 |
+| Linux 6.8.0, 4 CPUs, 11.7 GiB, Node 24.24.0  | 9654 |      9.78 |       161.29 |   106.03 |           98.03 |     400 |
+
+Both indexed all 103 chunks in embedding batches of up to 64 and a single chunk insert
+batch. Both missed the search and write budgets. The slowest of 15 writes added vectors.
+The p95 times for lexical ranking, vector ranking and the isolated partition scan were
+2.12, 88.22 and 26.53 ms on Darwin and 2.45, 98.86 and 38.38 ms on Linux. These are
+development measurements. Windows and concurrent streaming and report queries in B14
+remain separate release checks.
+
+The first repeat used the same setup after the scoped candidate check (R399) and
+transaction-local statement reuse (R400).
+
+| Platform |  PDF | Max write | First search | Warm p95 | Worker rank p95 | Re-sync |
+| -------- | ---: | --------: | -----------: | -------: | --------------: | ------: |
+| Darwin   | 7598 |      9.22 |       118.37 |    50.25 |           45.41 |     171 |
+| Linux    | 9817 |     10.85 |       114.64 |    60.14 |           54.35 |     398 |
+
+All 33 searches on both hosts had lexical and vector matches. The worker's vector-only
+p95 fell to 43.30 ms and 56.37 ms respectively. The Linux search still exceeded 60 ms.
+Both platforms exceeded the 8 ms ingestion bound on a vector write. The separate
+5,000-file initial import also had one 9.36 ms maximum on Linux.
+
+For the real storage ledger set `KODA_KNOWLEDGE_BENCH=accounted` in the same command.
+This includes the initial usage scan of a separate temporary output folder, in-transaction
+charges and change notifications. Check that the measured knowledge bytes equal the PDF
+plus indexed UTF-8 text plus 384 float32 values per chunk. The upload claim is still a
+test adapter. The timer covers commit and all synchronous callbacks. The test also records
+time from the end of the writer body to the first after-commit callback.
+
+After switching the worker to the L02 reader settings (R414) and grouping consecutive
+knowledge charges in each writer transaction (R401), the measured values were
+
+| Platform |   PDF | Max write | First search | Warm p95 | Worker rank p95 | Re-sync |
+| -------- | ----: | --------: | -----------: | -------: | --------------: | ------: |
+| Darwin   |  7601 |      8.40 |       109.46 |    31.98 |           27.40 |     169 |
+| Linux    | 10184 |     16.93 |       109.58 |    44.99 |           39.04 |     387 |
+
+Both met the search, ingestion time and re-sync budgets. Each exceeded 8 ms while
+publishing the first eight cached vectors. The commit occupied 6.44 ms on Darwin and
+14.10 ms on Linux. The next 64 vectors took 1.18 and 1.08 ms including commit.
+
+A trial with 256-vector knowledge blocks and a 257-candidate tie window met the four
+budgets on Darwin. It missed search and write on Linux, where even the separate
+5,000-file initial import had a maximum write of 8.90 ms.
+
+| Platform |   PDF | Max write | First search | Warm p95 | Worker rank p95 | Re-sync |
+| -------- | ----: | --------: | -----------: | -------: | --------------: | ------: |
+| Darwin   |  7897 |      7.08 |       134.28 |    52.98 |           48.09 |     182 |
+| Linux    | 10018 |      8.44 |       143.20 |    80.52 |           74.43 |     435 |
+
+A Linux trial with 128-vector blocks and 129 candidates reduced the maximum PDF write
+to 6.50 ms. Warm p95 remained over budget at 68.82 ms. The PDF took 10,770 ms,
+the first search 144.27 ms, ranking p95 62.35 ms and re-sync 445 ms. One of the
+10,009 initial folder writes reached 53.98 ms.
+
+With 192 vectors per block and two pages of candidates plus a sentinel, the results were
+
+| Platform |   PDF | Max write | First search | Warm p95 | Worker rank p95 | Re-sync |
+| -------- | ----: | --------: | -----------: | -------: | --------------: | ------: |
+| Darwin   |  7875 |      7.56 |       130.47 |    41.04 |           35.65 |     176 |
+| Linux    | 10373 |      6.83 |       126.92 |    55.58 |           49.20 |     401 |
+
+Including the first search, the nearest-rank p95 over all 33 calls was 41.23 ms on
+Darwin and 56.11 ms on Linux. All 103 vectors and their storage charges matched a fresh
+recount. These runs use a single agent with no item selection. The case with more than 4,096
+tied rows tests ordering and visibility separately from the timing fixture.
+
+The initial folder import recorded a maximum write of 4.39 ms on Darwin and
+13.61 ms on Linux. The Linux maximum exceeds 8 ms, so the measurements do not
+establish that bound across all ingestion workloads.
 
 ## 9. UI mapping
 

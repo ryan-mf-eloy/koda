@@ -1,4 +1,4 @@
-export { pdf } from '../../../test/fixtures/scanned-pdf';
+export { pdf, reportPdf } from '../../../test/fixtures/scanned-pdf';
 
 export function pcm(seconds: number) {
   const n = seconds * 32000,

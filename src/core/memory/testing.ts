@@ -90,30 +90,7 @@ export function embeddingFixture(
       );
     });
   }
-  function chunk(tokens = 3, text = 'pessoal', headingPath = 'title', hash = 'hash') {
-    return t.db.write(() => {
-      const item = t.ids.next('kno');
-      conn
-        .prepare(
-          `INSERT INTO knowledge_items(id,agent_id,kind,origin,name,location,status,added_at,updated_at)
- VALUES(?,?,'file','upload','note','local','indexed',0,0)`,
-        )
-        .run(item, agentId);
-      const doc = conn
-        .prepare(
-          `INSERT INTO knowledge_docs(item_id,external_id,title,mime,size_bytes,content_hash,markdown_hash,status) VALUES(?,'ext','note','text/plain',1,'ch','md','indexed')`,
-        )
-        .run(item);
-      const seq = Number(
-        conn
-          .prepare(
-            `INSERT INTO knowledge_chunks(doc_id,item_id,agent_id,ord,heading_path,text,tokens,chunk_hash) VALUES(?,?,?,0,?,?,?,?)`,
-          )
-          .run(doc.lastInsertRowid, item, agentId, headingPath, text, tokens, hash).lastInsertRowid,
-      );
-      return { item, seq };
-    });
-  }
+  const chunk = testChunk.bind(undefined, t, agentId);
   return {
     t,
     conn,
@@ -262,4 +239,36 @@ export function proposalFixture(
     get,
     approvals,
   };
+}
+
+export function testChunk(
+  t: Pick<Fixture, 'ids' | 'db'>,
+  agentId: string,
+  tokens = 3,
+  text = 'pessoal',
+  headingPath = 'title',
+  hash = 'hash',
+) {
+  return t.db.write(({ conn }) => {
+    const item = t.ids.next('kno');
+    conn
+      .prepare(
+        `INSERT INTO knowledge_items(id,agent_id,kind,origin,name,location,status,added_at,updated_at)
+ VALUES(?,?,'file','upload','note','local','indexed',0,0)`,
+      )
+      .run(item, agentId);
+    const doc = conn
+      .prepare(
+        `INSERT INTO knowledge_docs(item_id,external_id,title,mime,size_bytes,content_hash,markdown_hash,status) VALUES(?,'ext','note','text/plain',1,'ch','md','indexed')`,
+      )
+      .run(item);
+    const seq = Number(
+      conn
+        .prepare(
+          `INSERT INTO knowledge_chunks(doc_id,item_id,agent_id,ord,heading_path,text,tokens,chunk_hash) VALUES(?,?,?,0,?,?,?,?)`,
+        )
+        .run(doc.lastInsertRowid, item, agentId, headingPath, text, tokens, hash).lastInsertRowid,
+    );
+    return { item, seq };
+  });
 }

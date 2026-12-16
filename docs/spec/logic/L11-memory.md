@@ -76,10 +76,17 @@ days, max 20 per entry.
 At most one `active` and one `building` space at a time.
 
 The writer and the isolated retrieval worker use the same bundled extension loader and version
-probe (L02). The worker opens the workspace database read-only with trusted schema disabled.
+probe (L02). The worker opens the workspace database read-only with the query-only reader
+settings in L02 §5.2 (R414). Its 16 MiB page cache and optional mapping of up to 256 MiB
+serve the same queries when SQLite disables mapping. The worker sees the latest committed
+snapshot on each new search.
 
 **`vec_memory_<ems>`** — `sqlite-vec` `vec0` table per space: `rowid` = `memories.seq`,
 `embedding float[<dimensions>]`, partition key `agent_key TEXT` (`agent_id` or `'ws'`).
+
+Knowledge and memory retain the same float32 representation and distance measure.
+For the allocation size of new knowledge tables and deterministic cutoff ties,
+see [L13 §5.5](L13-knowledge.md#55-retrieval) (R415).
 
 Projection: the `memory` preview inside the `Agent` view (L10 §5.6).
 
@@ -493,6 +500,18 @@ keep using the old `active` space until backfill completes, then the switch is o
 the old space is `retired` and its tables are dropped 24 h later. If a provider space's provider is
 disconnected, the system switches to the local default and starts a rebuild; text-only mode
 applies meanwhile. Vectors are never compared across spaces.
+
+After inference, recheck the batch within the writer transaction. Read eligible missing
+rows once per corpus using one JSON array of sequence numbers. Compare the owner, hash,
+text and heading to the input snapshot. Keep the original order and reuse prepared
+statements for vector and cache writes. A quota failure rolls back the entire batch.
+A stale row remains eligible for a later pass if it still needs a vector (R400).
+
+For each consecutive group of knowledge vectors with the same owner, check quota against
+the sum of the actual vector bytes before inserting any of them. Apply one usage delta
+for the group in the same transaction. A change of agent or a memory row ends the group.
+Existing reservations still reduce the available space. Cache reuse follows the same
+rule as backfill (R401).
 
 ### 5.10 Memory snapshot for automations installed on a host (R62)
 

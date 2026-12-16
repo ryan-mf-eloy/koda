@@ -38,19 +38,23 @@ interface Hit {
   cosine?: number;
 }
 const CANDIDATES = 50;
+const LOOKAHEAD = CANDIDATES * 2 + 1;
+type Vector = NonNullable<RankRequest['vector']>;
 const RRF_K = 60;
 
-function scope(input: RankRequest | Retrieval) {
-  if (input.corpus === 'knowledge') {
-    return {
-      source: `SELECT c.id seq,i.updated_at updated FROM knowledge_chunks c JOIN knowledge_items i ON c.item_id=i.id
+function knowledgeScope(input: RankRequest | Retrieval) {
+  return {
+    source: `SELECT c.id seq,i.updated_at updated FROM knowledge_chunks c JOIN knowledge_items i ON c.item_id=i.id
  JOIN knowledge_docs d ON d.id=c.doc_id WHERE c.agent_id=? AND i.agent_id=c.agent_id AND i.status!='deleting'
  AND d.status='indexed' ${input.itemIds ? 'AND c.item_id IN (SELECT value FROM json_each(?))' : ''}`,
-      args: input.itemIds ? [input.agentId, JSON.stringify(input.itemIds)] : [input.agentId],
-      owners: [input.agentId],
-      fts: 'knowledge_chunks_fts',
-    };
-  }
+    args: input.itemIds ? [input.agentId, JSON.stringify(input.itemIds)] : [input.agentId],
+    owners: [input.agentId],
+    fts: 'knowledge_chunks_fts',
+  };
+}
+
+function scope(input: RankRequest | Retrieval) {
+  if (input.corpus === 'knowledge') return knowledgeScope(input);
   const owners = input.workspaceOnly
     ? ['ws']
     : input.includeWorkspace
@@ -87,22 +91,69 @@ function lexical(conn: Connection, input: RankRequest): Hit[] {
     .all(...args, query) as Hit[];
 }
 
+// vec0 can truncate a tie differently across physical blocks. Keep two pages
+// and a sentinel in the worker. A tie that reaches the sentinel needs an
+// explicit sort across the entire eligible set, independent of vec0's k cap.
+function resolveTies(conn: Connection, input: RankRequest, vector: Vector) {
+  const { source, args } = knowledgeScope(input);
+  const index = table('knowledge', vector.id);
+  return conn
+    .prepare(
+      `WITH eligible AS MATERIALIZED (${source}), distances AS MATERIALIZED (
+ SELECT seq,updated,1-vec_distance_cosine(v.embedding,?) cosine
+ FROM ${index} v JOIN eligible ON seq=v.rowid WHERE v.agent_id=?)
+ SELECT seq,updated,cosine FROM distances WHERE cosine>=?
+ ORDER BY cosine DESC,updated DESC,seq DESC LIMIT ${CANDIDATES}`,
+    )
+    .all(...args, vector.embedding, input.agentId, vector.floor) as Hit[];
+}
+
+function partitionHits(conn: Connection, input: RankRequest, vector: Vector) {
+  const { source, args } = knowledgeScope(input);
+  const index = table('knowledge', vector.id);
+  // Ignore the lookahead tail unless its distance ties the 50th candidate.
+  // The exact scope must still supply 50 visible hits before the cosine floor.
+  const hits = conn
+    .prepare(
+      `WITH raw AS MATERIALIZED (
+ SELECT rowid,distance FROM ${index} WHERE embedding MATCH ? AND k=${LOOKAHEAD}
+ AND agent_id=? ORDER BY distance), boundary AS MATERIALIZED (
+ SELECT rowid,distance FROM raw WHERE distance <= (
+ SELECT distance FROM raw ORDER BY distance LIMIT 1 OFFSET ${CANDIDATES - 1}))
+ SELECT seq,updated,1-distance cosine,(SELECT count(*) FROM boundary) n
+ FROM boundary CROSS JOIN (${source}) ON seq=boundary.rowid
+ ORDER BY distance,updated DESC,seq DESC LIMIT ${CANDIDATES}`,
+    )
+    .all(vector.embedding, input.agentId, ...args) as (Required<Hit> & { n: number })[];
+  if (hits.length !== CANDIDATES) return;
+  if (hits[0]?.n === LOOKAHEAD) return resolveTies(conn, input, vector);
+  return hits.filter((hit) => hit.cosine >= vector.floor);
+}
+
 function nearest(conn: Connection, input: RankRequest): Hit[] {
   const vector = input.vector;
   if (!vector) return [];
   const { source, args, owners } = scope(input);
   const owner = partition(input.corpus);
+  const index = table(input.corpus, vector.id);
+  if (input.corpus === 'knowledge' && !input.itemIds) {
+    const hits = partitionHits(conn, input, vector);
+    if (hits) return hits;
+  }
+  const limit = input.corpus === 'knowledge' ? LOOKAHEAD : CANDIDATES;
   const rows = conn
     .prepare(
       `WITH eligible AS MATERIALIZED (${source}),
- hits AS MATERIALIZED (SELECT rowid,distance FROM ${table(input.corpus, vector.id)}
- WHERE embedding MATCH ? AND k=${CANDIDATES} AND ${owner} IN (${owners.map(() => '?').join(',')})
+ hits AS MATERIALIZED (SELECT rowid,distance FROM ${index}
+ WHERE embedding MATCH ? AND k=${limit} AND ${owner} IN (${owners.map(() => '?').join(',')})
  AND rowid IN (SELECT seq FROM eligible) ORDER BY distance)
  SELECT seq,updated,1-distance cosine FROM hits JOIN eligible ON seq=hits.rowid
  WHERE 1-distance>=? ORDER BY distance,updated DESC,seq DESC`,
     )
-    .all(...args, vector.embedding, ...owners, vector.floor);
-  return rows as Hit[];
+    .all(...args, vector.embedding, ...owners, vector.floor) as Required<Hit>[];
+  if (rows.length === LOOKAHEAD && rows[LOOKAHEAD - 1]?.cosine === rows[CANDIDATES - 1]?.cosine)
+    return resolveTies(conn, input, vector);
+  return rows.slice(0, CANDIDATES);
 }
 
 export function rank(conn: Connection, input: RankRequest) {
