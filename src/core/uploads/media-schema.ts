@@ -53,7 +53,7 @@ export const MediaTask = z.discriminatedUnion('task', [
   z.strictObject({
     task: z.literal('pdf'),
     bytes,
-    pages: z.array(z.int().positive()).max(100).optional(),
+    pages: z.array(z.int().positive()).max(999_999).optional(),
   }),
   z.strictObject({ task: z.literal('markdown'), bytes, format: DocumentFormat }),
 ]);

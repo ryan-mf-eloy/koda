@@ -23,19 +23,23 @@ function formatOf(mime: string) {
 }
 
 function pages(range: string, pageCount: number) {
-  const selected = new Set<number>();
   if (range.length > 1000) throw new KodaError('rpc.invalid_input');
-  for (const part of range.split(',')) {
+  const intervals = range.split(',').map((part) => {
     const match = /^\s*(\d{1,6})(?:\s*-\s*(\d{1,6}))?\s*$/.exec(part);
     if (!match) throw new KodaError('rpc.invalid_input');
     const first = Number(match[1]);
     const last = Number(match[2] ?? first);
-    if (first < 1 || last < first || last > pageCount || last - first >= 100)
-      throw new KodaError('rpc.invalid_input');
-    for (let n = first; n <= last; n++) selected.add(n);
-    if (selected.size > 100) throw new KodaError('rpc.invalid_input');
+    if (first < 1 || last < first || last > pageCount) throw new KodaError('rpc.invalid_input');
+    return { first, last };
+  });
+  // Expand disjoint intervals only once, even for a list of overlapping large ranges.
+  let next = 1;
+  const selected: number[] = [];
+  for (const { first, last } of intervals.sort((a, b) => a.first - b.first)) {
+    next = Math.max(next, first);
+    while (next <= last) selected.push(next++);
   }
-  return Array.from(selected);
+  return selected;
 }
 export function nativePdf(file: FileRow, model: AttachmentModel) {
   return (
@@ -74,7 +78,7 @@ export function createDocumentParts(
     const { blobId: source, mime } = file;
     if (mime === 'application/pdf') {
       const selected = range === undefined ? undefined : pages(range, file.pageCount ?? 0);
-      const params = selected?.join(',') ?? 'all';
+      const params = range?.replace(/\s+/g, '') ?? 'all';
       const value = await cache.text(
         { source, kind: 'pdf-text', params },
         async () => {

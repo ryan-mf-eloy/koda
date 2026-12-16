@@ -163,3 +163,44 @@ it('L14 AC 36 scopes explicit transcription consent to one attached ordinal and 
   expect(await parts(messageId)).toEqual([{ type: 'text', text: 'Transcribed words' }]);
   expect(f.calls.map((call) => call.modelId)).toEqual([f.remote, f.nearby]);
 });
+
+it('L14 AC 7 reads a valid requested page range independently of the native model cap', async () => {
+  const file = await u.put(pdf(300), 'report.pdf');
+  t.db.write((tx) => att.attach(tx, desktop.principal, messageId, [file]));
+  const text = await att.read({
+    conversationId: m.conversationId,
+    messageId,
+    ord: 0,
+    pages: '150-260,230-275',
+  });
+  expect(text).toContain('Example page 150');
+  expect(text).toContain('Example page 275');
+  expect(text).not.toContain('Example page 276');
+  expect(text.match(/Example page 250/g)).toHaveLength(1);
+});
+
+it('L14 AC 36 does not replay live permission after a copy, restart or end of turn', async () => {
+  f.paths.transcription = f.remote;
+  const runId = t.ids.next('run');
+  const fork = addMessage(u, m);
+  const file = await u.put(pcm(), 'voice.wav');
+  t.db.write((tx) => {
+    att.attach(tx, desktop.principal, messageId, [file], new Map([[0, f.remote]]), runId);
+    att.copy(tx, messageId, fork);
+  });
+  const reboot = createAttachments(u.deps, u.api.claims, createBlobAccess(u.deps, accessible), {
+    visibility: accessible,
+    provider: f.provider,
+    truncate: (text) => ({ text, truncated: false }),
+  });
+  const expectBlocked = async (service: typeof att, id: string) => {
+    expect(
+      await service.parts(id, { input: ['text'] }, undefined, { runId, modelId: f.local }),
+    ).toMatchObject([{ text: expect.stringContaining('[audio') }]);
+  };
+  await expectBlocked(att, fork);
+  await expectBlocked(reboot, messageId);
+  att.endTurn(runId);
+  await expectBlocked(att, messageId);
+  expect(f.calls).toHaveLength(0);
+});

@@ -304,6 +304,10 @@ pixel limit. File size caps stated in MB use decimal bytes. The original blob is
 request this raster derivative for images, including SVG. The download action can still
 request the original by blob id.
 
+A requested PDF page range can exceed the native model's 100-page cap. The reader validates
+the range against the stored page count, combines overlapping selections and returns the
+requested text in page order within the worker's output limit of eight million characters.
+
 The Core checks the Office package signature and archive limits again when opening a stored
 attachment. This also covers restored rows. DOCX conversion uses Mammoth with external file
 access disabled. HTML extraction runs offline with Defuddle and LinkeDOM. Turndown converts
