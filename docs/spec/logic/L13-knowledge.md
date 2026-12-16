@@ -253,7 +253,9 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      ref starting with `-` fails `git.invalid_ref`.
      Repository transfers require an L03-approved public address pinned to the requested HTTPS
      host and port. Refuse redirects, URL userinfo, query strings, transport overrides and missing
-     pins. A private source needs the selected account's own short-lived credential helper. Without
+     pins. Restrict the authority to an IP literal or DNS labels and a nonzero port so the
+     name cannot supply wildcard or option syntax to the resolver. A private source needs the
+     selected `acc` ID's own short-lived credential helper. Without
      that grant the sync fails with `integrations.account_expired`. The reader has no access to the
      token. Git uses a private home and the restricted environment of L03 §5.5.
      Read committed regular blobs in Git tree order, skipping symlinks, gitlinks, denied paths,

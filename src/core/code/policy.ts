@@ -1,5 +1,6 @@
 import { lstat, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative } from 'node:path';
+import { isId } from '@koda/contracts/ids';
 import { bareHost, classifyAddress } from '@koda/contracts/security/ip';
 import { KodaError } from '../kernel';
 import { buildChildEnv, gitEnv, GIT_HARDENING_ARGS } from '../secrets';
@@ -28,11 +29,20 @@ export function validateRef(ref: string) {
     throw new KodaError('git.invalid_ref');
 }
 
+function validHost(hostname: string) {
+  const name = bareHost(hostname);
+  if (classifyAddress(name)) return true;
+  return (
+    name.length <= 253 &&
+    name.split('.').every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
+  );
+}
+
 export function httpsRepository(raw: string) {
   if (!/^https:\/\/[^/@?#]+\//i.test(raw) || /[\p{Cc}\\?#\s]/u.test(raw) || !URL.canParse(raw))
     throw scheme();
   const url = new URL(raw);
-  if (url.hostname.startsWith('-') || url.username || url.password) throw scheme();
+  if (!validHost(url.hostname) || url.port === '0' || url.username || url.password) throw scheme();
   // Inspect the unnormalized input too. URL parsing folds escaped dot components.
   const path = raw.slice(raw.indexOf('/', 8) + 1);
   let parts: string[];
@@ -53,11 +63,12 @@ export function httpsRepository(raw: string) {
 async function credential(accountId: string | undefined, grant: GitAuthorization) {
   const helper = grant.credential;
   if (!helper && accountId === undefined) return [];
-  if (!accountId || !helper || accountId !== helper.accountId) throw invalidAccount();
+  if (!isId('acc', accountId) || !helper || accountId !== helper.accountId) throw invalidAccount();
   const path = helper.helperPath;
   // Git interprets helpers as command lines. Only a verified, absolute Core executable
   // can cross this boundary. Its account channel remains private to the grant.
-  if (!isAbsolute(path) || !/^[A-Za-z0-9 _./:\\-]+$/.test(path)) throw invalidAccount();
+  if (!isAbsolute(path) || /^[\\/]{2}/.test(path) || !/^[A-Za-z0-9 _./:\\-]+$/.test(path))
+    throw invalidAccount();
   const stat = await lstat(path).catch(() => undefined);
   if (!stat?.isFile() || relative(path, await realpath(path)) !== '') throw invalidAccount();
   const executable = path.replaceAll('\\', '/').replaceAll(' ', '\\ ');

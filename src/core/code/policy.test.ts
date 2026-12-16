@@ -46,6 +46,11 @@ describe('L13 AC 19: repository transport and revision inputs', () => {
     'ssh://forge.invalid/x',
     'git@forge.invalid:x',
     'https://-forge.invalid/x',
+    'https://+forge.invalid/x',
+    'https://*.invalid/x',
+    'https://forge,other.invalid/x',
+    'https://forge.invalid:0/repo',
+    'https://forge..invalid/x',
     'https://forge.invalid/-x',
     'https://user@forge.invalid/x',
     'https://forge.invalid/x?q=param',
@@ -79,6 +84,14 @@ describe('L13 AC 19: repository transport and revision inputs', () => {
     await expect(authorized(url, undefined, route)).resolves.toContain(
       'http.curloptResolve=forge.invalid:443:8.8.8.8',
     );
+  });
+  it('rejects an invalid account id even when a helper claims it', async () => {
+    await expect(
+      authorized(url, 'forged', {
+        ...route,
+        credential: { accountId: 'forged', helperPath: process.execPath, dispose() {} },
+      }),
+    ).rejects.toMatchObject({ code: 'integrations.account_expired' });
   });
   it('uses system binaries but no inherited repository, credentials, proxy or user profile', () => {
     const dir = tempDir();
