@@ -1,3 +1,4 @@
+import { clearConsent, rememberPause } from './consent';
 import { publishEvent, type WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import type { JobContext } from '../storage';
@@ -37,7 +38,13 @@ function sync(
   publishEvent(d, tx, 'sync_job.changed', 'system', { id });
   invalidate(d, tx, i.agent_id);
 }
-export function enqueue(d: KnowledgeDeps, tx: WriteTx, i: Item, force = false, confirm = false) {
+export function enqueue(
+  d: KnowledgeDeps,
+  tx: WriteTx,
+  i: Item,
+  mode: 'incremental' | 'force' | 'resume' = 'incremental',
+) {
+  if (mode !== 'resume') clearConsent(tx.conn, i.id);
   const syncing = i.last_synced_at !== null;
   tx.conn
     .prepare(
@@ -50,7 +57,7 @@ export function enqueue(d: KnowledgeDeps, tx: WriteTx, i: Item, force = false, c
       kind: syncing ? 'knowledge.sync' : 'knowledge.ingest',
       maxAttempts: 5,
       dedupKey: key(i.id),
-      payload: { itemId: i.id, force, confirm },
+      payload: { itemId: i.id, force: mode !== 'incremental' },
     },
     tx,
   );
@@ -111,6 +118,7 @@ export function success(task: Task, tx: WriteTx, source: Fetch, plan?: Plan) {
       i.id,
     );
   clearCheckpoints(d, i.id);
+  clearConsent(tx.conn, i.id);
   sync(d, tx, i, 'idle', due);
   if (i.last_synced_at === null)
     publishEvent(d, tx, 'knowledge.indexed', 'system', {
@@ -131,6 +139,7 @@ export function success(task: Task, tx: WriteTx, source: Fetch, plan?: Plan) {
 export function fail(d: KnowledgeDeps, tx: WriteTx, i: Item, error: KodaError | Pause) {
   if (error instanceof Pause) {
     const { reason, tokens, costMicro } = error.estimate;
+    rememberPause(d, tx, i.id, error.estimate, error.remainder);
     tx.conn
       .prepare(
         "UPDATE knowledge_items SET status='paused',stage=null,paused_reason=?,estimated_tokens=?,estimated_cost_micro=?,warning_codes=?,next_sync_at=null,updated_at=? WHERE id=?",
@@ -140,6 +149,7 @@ export function fail(d: KnowledgeDeps, tx: WriteTx, i: Item, error: KodaError | 
     publishEvent(d, tx, 'knowledge.budget_paused', 'system', { ...payload(i), reason });
     return;
   }
+  clearConsent(tx.conn, i.id);
   const keep = i.last_synced_at !== null && error.code !== 'integrations.account_expired';
   const due = keep ? next(d, i) : null;
   tx.conn

@@ -44,7 +44,7 @@ describe('L13 §5.4 real upload, PDF worker, admission and usage', { timeout: 60
     await awaitStatus(t, id, 'confirm');
     const check = async () => {
       const item = await t.client.knowledge.get({ id });
-      expect(item.paused).toMatchObject({ reason: 'confirm', tokens: 0 });
+      expect(item.paused).toMatchObject({ reason: 'confirm', tokens: 0, pages: 201 });
       expect(chunks(t, id)).toEqual([]);
       expect(ocrLedger(t)).toEqual([]);
       expect(item.docs.items).toEqual([]);

@@ -512,6 +512,10 @@ backfill each batch first checks the workspace-month budget (L09 §5.13); a batc
 it pauses the build with reason `budget` until the user raises the limit and resumes. Queries keep
 using the old space while paused.
 
+For L13 ingestion, check a separate quote against the active space, its revision and the
+ordered uncached inputs before the first provider batch. After a budget stop, only a
+matching approved remainder may continue without another large-work prompt (R478).
+
 Until the first space is `active` (download not accepted, pending, failed, or a paused provider
 build), retrieval runs in `text-only` mode and `memory.embeddingStatus.mode` says so.
 
@@ -629,7 +633,27 @@ Run `pnpm exec vitest run --project node src/core/memory/workload.test.ts --repo
 for the SQLite workload. Its annotation reports the first sample and the warm p95 separately.
 The fixture measures text-only writes near the agent limit and reads with 2,000 agent notes,
 500 workspace notes and 384-dimensional synthetic vectors. The fused time excludes inference
-and worker transport. Validate the warm model target separately with the pinned assets.
+and worker transport. For the offline extension (R493), run `pnpm build`, set `KODA_MEMORY_BENCH=local` and
+`KODA_INFERENCE_CACHE` to a verified asset directory and run the same test with the
+repository's local `CI=1` Vitest limits. The ordinary fixture remains model-free.
+With explicit consent in a temporary database, measure startup through activation
+of 2,500 persisted local vectors, then 51 distinct run-start queries. Report first
+and warm p95 separately. Check every query reaches the hybrid worker. Include the
+loaded process RSS and its change from before startup, and distinguish worker
+ranking time from the full recall path. Use timing as evidence, never as a CI gate.
+
+For the offline RSS control (R506), use the same build and verified cache. Run
+`node --experimental-strip-types test/smoke/worker-rss.ts` in three fresh Node 24
+processes. The probe runs the built worker without Vitest, the Core services or a
+database. Measure process RSS before launch, at the first protocol rejection (ready
+without E5), after the first real query, after eight more queries, after 640 and 2,500
+short passages, and after termination. Use 39 batches of 64 and one of four with
+production slices of eight for this input width. Compare paired deltas with the L27
+250 MB allowance. Worker V8 counters describe allocations, not thread RSS. The
+first query includes asset verification, model loading and one inference.
+On the R493 build, median RSS growth from ready to first query alone reached
+662.34 MB on macOS and 476.10 MB on Linux with four CPUs (three runs each),
+above the proxy budget on both platforms.
 
 With 2,500 persisted local vectors (R493, R505), the median warm recall p95
 was 7.74 ms on ARM64 Darwin and 9.80 ms on the four-CPU Linux guest. The first

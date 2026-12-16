@@ -948,6 +948,8 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
   their file holds, pending uploads and per-upload transcription choices. Remove temporary
   knowledge media results and pending digests (R440) from the detached database. Pause their
   owners for local confirmation before processing again and clear their automatic sync time.
+  Strip all item quote and consent metadata from detached copies too (R478). A surviving
+  estimate without its fingerprint requires reevaluation before approval.
   A copied receipt cannot prove the charge or authorize another request (L13 §5.3.2). Only inactive
   routine definitions survive in committed agent imports. Old schema heads skip missing
   owners. The ZIP includes healthy blobs with a surviving reference, including internal

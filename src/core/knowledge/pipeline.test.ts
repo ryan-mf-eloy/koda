@@ -77,6 +77,15 @@ it('L13 AC 4, L13 AC 26, L09 AC 74: unchanged folder bytes skip conversion and e
     expect.anything(),
   );
 });
+async function evict(h: ReturnType<typeof setup>) {
+  const day = 86_400_000;
+  const count = () => h.conn.prepare('SELECT count(*) FROM embedding_cache').pluck().get();
+  expect(count()).toBeGreaterThan(0);
+  h.conn.prepare('UPDATE embedding_cache SET last_used_at=?').run(h.t.clock.now() - 31 * day);
+  h.t.clock.advance(7 * day);
+  await h.d.embeddings.idle();
+  expect(count()).toBe(0);
+}
 it('L13 AC 5: incremental sync reuses equal chunks and embeddings in a fifty-section document', async () => {
   const h = setup();
   await h.model();
@@ -103,13 +112,14 @@ it('L13 AC 5: incremental sync reuses equal chunks and embeddings in a fifty-sec
   const ids = () => h.conn.prepare('SELECT id FROM knowledge_chunks ORDER BY id').pluck().all();
   const before = ids();
   h.embed.mockClear();
+  await evict(h);
   parts[2] += ' revised';
   await h.s.syncNow({ id }, caller);
   await h.drain();
   expect(h.embed.mock.calls.flatMap(([x]) => x.texts)).toHaveLength(1);
   expect(ids().filter((x) => before.includes(x))).toHaveLength(49);
 });
-it('L13 AC 6, L13 AC 12: duplicate from cache, then remove FTS, vectors, docs and blob refs transactionally', async () => {
+it('L13 AC 6, L13 AC 12: duplicate after cache eviction, then remove FTS, vectors, docs and blob refs transactionally', async () => {
   const h = setup();
   await h.model();
   const id = await h.add();
@@ -118,6 +128,7 @@ it('L13 AC 6, L13 AC 12: duplicate from cache, then remove FTS, vectors, docs an
   expect(h.d.embeddings.vectorBytes(h.agentId).knowledge).toBe(512);
   const other = seedToolRun(h.t).agentId;
   h.embed.mockClear();
+  await evict(h);
   let measured = false;
   vi.mocked(h.d.quota.ensureMeasured).mockImplementation(async () => {
     measured = true;

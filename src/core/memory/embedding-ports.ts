@@ -1,5 +1,5 @@
 import type { MemoryKind } from '@koda/contracts/entities/memory';
-import type { ChunkInput, Prepared } from './chunk-cache';
+import type { ChunkInput, Prepared, ChunkConsent } from './chunk-cache';
 import type { ContextService } from '@koda/contracts/rpc/context-service';
 import type { VectorCorpus, WriteTx } from '../db';
 
@@ -37,7 +37,7 @@ export interface Embeddings {
   vectorBytes(agentId: string): { memory: number; knowledge: number };
   prepareChunks(
     chunks: readonly ChunkInput[],
-    confirm: boolean,
+    consent: ChunkConsent,
     signal?: AbortSignal,
   ): Promise<Prepared>;
   idle(): Promise<void>;

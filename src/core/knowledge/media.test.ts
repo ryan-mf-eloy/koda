@@ -124,7 +124,11 @@ it('L13 AC 2: a paid OCR budget pause reuses the first page after resume', async
   const result = await k.service.addFiles({ agentId: run.agentId, uploads, ...options }, caller);
   const id = KnowledgeIdSchema.parse(result.value.items[0]?.id);
   await h.drain();
-  expect((await k.service.get({ id }, caller)).paused?.reason).toBe('budget');
+  expect((await k.service.get({ id }, caller)).paused).toMatchObject({
+    reason: 'budget',
+    purpose: 'ocr',
+    pages: 1,
+  });
   expect(h.d.recognise).toHaveBeenCalledTimes(1);
   await k.service.resume({ id, confirmEstimate: true }, caller);
   await h.drain();
@@ -208,12 +212,40 @@ it('L13 AC 3: forwards codec metadata and closes a demux iterator on a budget pa
     caller,
   );
   const i = requireItem(d, item.value.id);
-  const task = { d, i, signal, warnings: new Set<string>(), confirmed: false };
-  await expect(transcript(task, Buffer.from('fixture'), 'video/webm')).rejects.toBeInstanceOf(
-    Pause,
-  );
+  const task = { d, i, signal, warnings: new Set<string>() };
+  const pending = transcript(task, Buffer.from('fixture'), 'video/webm');
+  await expect(pending).rejects.toBeInstanceOf(Pause);
+  await expect(pending).rejects.toMatchObject({
+    estimate: { reason: 'budget', purpose: 'transcription', durationMs: 1000 },
+  });
   expect(h.d.transcribeSegment).toHaveBeenCalledWith(
     expect.objectContaining({ mime: 'audio/opus', agentId: run.agentId, signal }),
   );
   expect(close).toHaveBeenCalledTimes(1);
+});
+
+it('L13 AC 2 and 20: approval for 201 pages cannot authorize a million-token embedding', async () => {
+  const h = setup();
+  await h.model();
+  vi.spyOn(h.d.worker!, 'render').mockResolvedValue(Buffer.from('image'));
+  vi.spyOn(h.d.worker!, 'chunk').mockResolvedValue([
+    { text: 'invoice', tokens: 1_000_001, hash: 'invoice', headingPath: 'page' },
+  ]);
+  const first = await h.file('scan.pdf', 'application/pdf', pdf(201, 201), {
+    readImages: 'model',
+    ocrModelId: 'vision',
+  });
+  const id = KnowledgeIdSchema.parse(first.id);
+  const resume = async (estimateId?: string) => {
+    await h.s.resume({ id, confirmEstimate: true, estimateId }, caller);
+    await h.drain();
+    return h.s.get({ id }, caller);
+  };
+  const second = await resume(first.paused?.estimateId);
+  expect(h.d.recognise).toHaveBeenCalledTimes(201);
+  expect(h.embed).not.toHaveBeenCalled();
+  expect(second.paused).toMatchObject({ purpose: 'embedding', tokens: 1_000_001 });
+  expect((await resume(second.paused?.estimateId)).status).toBe('indexed');
+  expect(h.d.recognise).toHaveBeenCalledTimes(201);
+  expect(h.embed).toHaveBeenCalledTimes(1);
 });

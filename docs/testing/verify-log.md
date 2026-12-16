@@ -197,6 +197,112 @@ integrated build. Repeat the throughput and OCR runs on a physical four-core
 machine and Windows. M8/M11 should reuse the same PDF during streaming and a report
 query for L27 B14 (event-loop p99 ≤20 ms, maximum ≤50 ms).
 
+### Local E5 worker RSS, 2026-12-16 (R506)
+
+The minimal process **exceeded the 250 MB proxy before any backfill**. From worker
+readiness to the first query, median paired RSS growth was 662.34 MB on Darwin
+(range 660.46–666.98) and 476.10 MB on Linux (428.97–488.60). This step includes
+integrity checks, runtime import, tokenizer and model loading and one inference.
+It was the largest increase in all six runs. The eight warm queries and 2,500
+passages together added a further median 150.73 / 104.90 MB from first query to
+finish. V8 used heap in the worker grew from 21.39 / 14.86 MB at readiness to
+194.83 / 186.44 MB at the first query. Those heap counters overlap RSS and do
+not identify native, tokenizer or weight allocations individually.
+
+| Platform                                            | Before |  Ready |  First |   Warm | 640 passages | 2,500 passages | After termination | Paired growth before → 2,500 |
+| --------------------------------------------------- | -----: | -----: | -----: | -----: | -----------: | -------------: | ----------------: | ---------------------------: |
+| Darwin 27.2.0 arm64, Node 24.22.1, 14 CPUs          |  85.48 | 121.37 | 783.71 | 784.04 |       859.68 |         937.57 |            916.91 |                       851.57 |
+| Linux 6.8.0-117-generic arm64, Node 24.24.0, 4 CPUs |  70.91 | 111.82 | 587.65 | 554.89 |       621.34 |         687.83 |            571.31 |                       616.91 |
+
+Values are medians of three fresh Node processes per platform, decimal MB.
+Deltas use paired observations. Colima ran offline with affinity 0–3 on the
+same M4 Pro as Darwin. Process RSS includes allocator retention, the Node host,
+V8 and native libraries. The previous R493 deltas of 704.95 / 638.57 MB
+included Vitest and SQLite. This experiment reproduces the overrun without
+either, ranking or any writes. The workloads have different startup sequences
+and allocator histories, so subtracting the two runs cannot price Core overhead.
+No per-thread RSS, leak or packaged B13 verdict follows from these measurements.
+
+Reproduce with Node 24, the [memory benchmark runtime](#m4-memory-and-knowledge-measurements-2026-12-16) (`6b1dc57d`, `pnpm build`),
+the R506 probe (`7d04a1c1`) and `KODA_INFERENCE_CACHE` set to a verified offline cache.
+Run `node --experimental-strip-types test/smoke/worker-rss.ts` three times.
+The emitted worker entry SHA-256 was
+`ef408caa9b0520a8f26e0f3a1c5c86aa8fe84ec3c813f1393953062ff4b4120e`.
+Both hosts used Transformers.js 4.3.2, ONNX Runtime 1.30.0 and pinned q8 E5
+(`f80102d3f2a1229f387d3c81909990d8945513e347b0eab049f7de3c6f98c193`).
+A rejected empty request marks lazy readiness. The probe checks 384 finite
+floats per reply for nine queries and 39 × 64 + 4 short passages in production
+slices of eight. The JSON input SHA-256 was
+`fe04869fec8dcbbc0a83a73392ae163d3064309020ae1f9b0e0233661fed6a09`.
+
+### Prompt, skill and file measurements, 2026-12-16
+
+Both runs used `09334f98` on an Apple M4 Pro. Darwin 27.2.0 had 14 logical CPUs,
+48 GiB and Node 26.10.0. Linux 6.8.0-117-generic ran offline in Colima with four
+CPUs, 11.7 GiB and Node 24.24.0. Both targets were ARM64. The Node project passed
+65 tests per host. The SHA-256 of the seven test sources in command order followed
+by `test/fixtures/timing.ts` and `test/fixtures/anthropic-prefix.ts`, concatenated
+without separators, was `d97921679d2dbfe4ca129927ce72d298e2690168cde8e06367b9912e75b56c79`.
+
+```sh
+KODA_CONTEXT_PERF=1 KODA_SKILLS_PERF=1 CI=1 pnpm exec vitest run --project node \
+  --maxWorkers=1 --reporter=verbose --silent=false \
+  src/core/context/compaction/performance.test.ts src/core/skills/performance.test.ts \
+  src/core/api/compose/runner-search.test.ts src/core/uploads/media-budget.test.ts \
+  src/core/uploads/reconcile.test.ts src/core/artifacts/lifecycle.test.ts \
+  src/core/api/compose/m4-recount.test.ts
+```
+
+Timings are milliseconds in the order **first / median / p95 / maximum**. The first
+observation is excluded from the following n samples. Percentiles use nearest rank.
+The first measurement is in a running process. Prompt assembly already froze one turn.
+The prune fixture already checked the 997 eligible stubs. No model call is timed.
+
+| Workload                                  |   n | Darwin                            | Linux                             | Target                    |
+| ----------------------------------------- | --: | --------------------------------- | --------------------------------- | ------------------------- |
+| L07 assembly, 1,000 messages              |  30 | 2.64 / 1.85 / 2.54 / 2.86         | 2.85 / 1.72 / 2.57 / 6.65         | p95 ≤20                   |
+| Prune eligibility, 1,000 text attachments |  30 | 0.40 / 0.10 / 0.37 / 0.75         | 0.41 / 0.10 / 0.17 / 0.30         | ≤50                       |
+| Context usage snapshot                    |  30 | 0.19 / 0.02 / 0.04 / 0.05         | 0.17 / 0.02 / 0.05 / 0.07         | p95 ≤5                    |
+| Estimate 10 KiB                           |  30 | 0.22 / 0.20 / 0.21 / 0.22         | 0.20 / 0.16 / 0.23 / 0.29         | ≤1                        |
+| Catch up 500 rows                         |  30 | 1.83 / 0.70 / 0.92 / 1.39         | 1.53 / 0.75 / 1.20 / 3.13         | p95 ≤10                   |
+| L12 index, 600 skills                     | 100 | 4.17 / 0.52 / 0.70 / 2.31         | 7.06 / 0.59 / 0.82 / 3.84         | p95 ≤5                    |
+| List all 600 in two pages                 | 100 | 0.94 / 0.41 / 0.51 / 1.86         | 1.06 / 0.43 / 0.54 / 2.75         | p95 ≤25                   |
+| Materialize 50                            |  20 | 31.86 / 28.91 / 32.78 / 37.02     | 18.49 / 11.00 / 16.23 / 31.74     | p95 ≤150                  |
+| Stage 20 MiB                              |  20 | 182.76 / 151.44 / 171.88 / 180.70 | 142.87 / 129.32 / 134.97 / 137.99 | p95 ≤1,000                |
+| L14 Markdown thumbnail                    |  10 | 39.73 / 0.47 / 0.72 / 0.72        | 70.05 / 0.66 / 1.63 / 1.63        | ≤2,000 first, ≤150 cached |
+| 2,000 artifacts, 100 per page             |  19 | 1.08 / 1.14 / 1.67 / 1.67         | 1.17 / 1.03 / 1.44 / 1.44         | ≤30 per page              |
+| L10 recount, 501 files                    |  20 | 119.36 / 88.76 / 96.03 / 98.66    | 103.45 / 87.44 / 92.74 / 99.52    | concurrent reads          |
+
+The L12 archive SHA-256 was `e464d87f3dc4b2ed4d6ad4d97acc00085ee89fde328a5489ae4a128fecbc3747`
+on both platforms. The first Linux index lookup took 7.06 ms, above the 5 ms warm
+p95 target. The materialization and staging timers exclude teardown. The output
+walk overlapped a second client's read in 21 of 21 jobs on each host.
+
+L07 AC 25 compared the fake HTTP provider's cache reads with the persisted ledger
+on all three requests. The matched prefix and total input were 0/7,742, 7,742/7,820
+and 7,820/7,898 on Darwin and 0/7,693, 7,693/7,771 and 7,771/7,849 on Linux.
+All four later calls exceeded 98.9% against a 70% target. The fixture counts
+serialized request blocks at explicit cache breakpoints. Actual vendor caching,
+billing and eviction remain unverified.
+
+The L14 media operations below are **single observations** from the verbose test
+durations after setup. Source creation and the initial receipt precede the image
+measurements. The 20 MB source was sparse and the JPEG was solid white. These
+figures cannot establish a general p95 on arbitrary files.
+
+| Operation                                                     | Darwin ms | Linux ms | Target ms           |
+| ------------------------------------------------------------- | --------: | -------: | ------------------- |
+| Grant and import 20,000,000 bytes                             |        24 |       27 | ≤300                |
+| First model derivative, 4,000 × 3,000 pixels                  |        46 |       41 | ≤400                |
+| Image thumbnail, first / cached                               |    17 / 1 |    8 / 1 | ≤2,000 / ≤150       |
+| Native watch through discovery in the list                    |    537.05 |   518.63 | ≤1,000              |
+| 100,000 blob reconciliation test, including seed and teardown |       777 |      702 | scan off the writer |
+
+The watcher timer includes the edit, debounce and 10 ms polling. Reconciliation
+changed an owner between scanning and applying the repair. The final set contained
+99,999 references and the writer prepared no set-difference scan. The test checks
+the repair path independently from the [packaged workload](../plan/m4-work-breakdown.md#53-later-producers-and-retests).
+
 ## M3
 
 Items of `docs/plan/m3-work-breakdown.md` §5.4, checked 2026-12-12 on the pinned packages.

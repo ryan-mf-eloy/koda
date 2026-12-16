@@ -4,7 +4,7 @@ import type { WriteTx } from '../db';
 import type { EmbeddingDeps } from './runtime-ports';
 import { digest, embed } from './inference';
 import { findSpace, threshold, type Space } from './spaces';
-import { normalize, type Connection } from './vector-tables';
+import { table, normalize, type Connection } from './vector-tables';
 
 export interface ChunkInput {
   hash: string;
@@ -19,11 +19,25 @@ export function chunkKey(s: Space, c: ChunkInput) {
 export function passage(c: ChunkInput) {
   return c.headingPath + '\n' + c.text;
 }
-export function cachedChunk(conn: Connection, s: Space, key: string) {
-  const bytes = conn
+export function chunkReader(conn: Connection, s: Space) {
+  const cache = conn
     .prepare('SELECT vector FROM embedding_cache WHERE space_id=? AND text_hash=?')
-    .pluck()
-    .get(s.id, key);
+    .pluck();
+  // Start with the indexed hash so vec0 receives a rowid lookup even on a cold cache.
+  const durable = conn
+    .prepare(
+      `SELECT v.embedding FROM knowledge_chunks AS source
+    JOIN knowledge_docs AS doc ON doc.id=source.doc_id
+    CROSS JOIN ${table('knowledge', s.id)} AS v
+    WHERE source.chunk_hash=? AND source.heading_path=? AND source.text=?
+      AND doc.status='indexed' AND v.rowid=source.id LIMIT 1`,
+    )
+    .pluck();
+  return (chunk: ChunkInput, key: string) =>
+    decodeVector(cache.get(s.id, key), s) ??
+    decodeVector(durable.get(chunk.hash, chunk.headingPath, chunk.text), s);
+}
+function decodeVector(bytes: unknown, s: Space) {
   if (!Buffer.isBuffer(bytes) || bytes.byteLength !== s.dimensions * 4) return;
   try {
     return normalize(
@@ -44,15 +58,21 @@ export function chunkWriter(tx: WriteTx, s: Space) {
 export function permit(d: EmbeddingDeps, s: Space, tokens: number) {
   return s.providerId ? d.provider.permit(s.providerId, s.model, tokens) : true;
 }
+export interface ChunkConsent {
+  revision: string;
+  approved(estimateId: string): boolean;
+}
 export interface Prepared {
+  remainder?: string | undefined;
   paused?: PausedEstimate;
   spaceId?: string;
 }
 function pendingChunks(d: EmbeddingDeps, s: Space, chunks: readonly ChunkInput[]) {
+  const read = chunkReader(d.db.conn, s);
   const pending = new Map<string, ChunkInput>();
   for (const chunk of chunks) {
     const key = chunkKey(s, chunk);
-    if (!pending.has(key) && !cachedChunk(d.db.conn, s, key)) pending.set(key, chunk);
+    if (!pending.has(key) && !read(chunk, key)) pending.set(key, chunk);
   }
   return [...pending];
 }
@@ -60,17 +80,38 @@ export async function prepareChunks(
   d: EmbeddingDeps,
   s: Space | undefined,
   chunks: readonly ChunkInput[],
-  confirm: boolean,
+  consent: ChunkConsent,
   signal: AbortSignal,
 ): Promise<Prepared> {
   signal.throwIfAborted();
   if (!s) return {};
   const rows = pendingChunks(d, s, chunks);
   const isCurrent = () => findSpace(d.db.conn, 'active')?.id === s.id;
-  const tokens = rows.reduce((sum, [, c]) => sum + c.tokens, 0);
-  const costMicro = s.providerId ? d.provider.estimateCost(s.providerId, s.model, tokens) : 0;
-  if (s.providerId && tokens > threshold && !confirm)
-    return { paused: { reason: 'confirm', tokens, costMicro } };
+  const estimate = (pending: typeof rows) => {
+    const tokens = pending.reduce((sum, [, c]) => sum + c.tokens, 0);
+    const costMicro = s.providerId ? d.provider.estimateCost(s.providerId, s.model, tokens) : 0;
+    const estimateId =
+      s.providerId && tokens > threshold
+        ? digest([
+            'embedding',
+            consent.revision,
+            s.id,
+            s.providerId,
+            s.model,
+            s.modelRevision,
+            tokens,
+            String(costMicro),
+            ...pending.map(([key]) => key),
+          ])
+        : undefined;
+    return { tokens, costMicro, estimateId };
+  };
+  const { tokens, costMicro, estimateId } = estimate(rows);
+  const modelId = s.model;
+  if (estimateId && !consent.approved(estimateId))
+    return {
+      paused: { reason: 'confirm', purpose: 'embedding', modelId, tokens, costMicro, estimateId },
+    };
   for (let i = 0; i < rows.length; i += batchSize) {
     await yieldTurn();
     signal.throwIfAborted();
@@ -82,8 +123,20 @@ export async function prepareChunks(
         s,
         batch.reduce((sum, [, c]) => sum + c.tokens, 0),
       ))
-    )
-      return { paused: { reason: 'budget', tokens, costMicro } };
+    ) {
+      const remaining = estimate(rows.slice(i));
+      return {
+        paused: {
+          reason: 'budget',
+          purpose: 'embedding',
+          modelId,
+          tokens: remaining.tokens,
+          costMicro: remaining.costMicro,
+        },
+        remainder:
+          estimateId && estimate(rows).estimateId === estimateId ? remaining.estimateId : undefined,
+      };
+    }
     if (!isCurrent()) return {};
     const vectors = await embed(
       d,

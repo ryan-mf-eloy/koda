@@ -1,6 +1,7 @@
 import { expect } from 'vitest';
 import { pdf } from '../../../../test/fixtures/scanned-pdf';
-import { POLL, upload, type Desktop } from './m4-fixture';
+import { startVisionProvider } from '../../../../test/fixtures/knowledge-provider';
+import { desktopFixture, POLL, upload, type Desktop } from './m4-fixture';
 
 export async function addScan(
   t: Desktop,
@@ -42,3 +43,81 @@ export async function awaitStatus(t: Desktop, id: string, mode: 'indexed' | 'con
 
 export const ocrLedger = (t: Desktop) =>
   t.db.prepare("SELECT status,agent_id FROM usage_events WHERE purpose='ocr'").all();
+
+const catalogueSlug = 'gpt-5.4-mini';
+
+export const listed = (req: { path: string }) =>
+  req.path === '/v1/models'
+    ? {
+        status: 200,
+        json: {
+          object: 'list',
+          data: [{ id: catalogueSlug, object: 'model', created: 0, owned_by: 'fake' }],
+        },
+      }
+    : undefined;
+
+export async function connectCloud(t: Desktop, kind: 'ocr' | 'transcription' | 'embedding') {
+  const { providers } = t.client;
+  const cloud = (await providers.list({})).find((row) => row.brand === 'openai')!;
+  // Use a known catalogue key so the public override can expose the specialist route.
+  const catalogueKey = 'openai/' + catalogueSlug;
+  if (kind === 'embedding') {
+    await providers.setModelOverride({
+      catalogueKey,
+      patch: { kind, embedding: { dimensions: 128, recallFloor: 0.35, vectorOnlyFloor: 0.5 } },
+    });
+  } else if (kind === 'transcription') {
+    await providers.setModelOverride({ catalogueKey, patch: { kind, input: ['audio'] } });
+  } else {
+    await providers.setPriceOverride({
+      catalogueKey,
+      rule: { currency: 'USD', base: { input: 1_000_000, output: 2_000_000 } },
+    });
+  }
+  await authorize(t, cloud.id, 'Loopback');
+  await providers.syncModels({ connectionId: cloud.id });
+  const modelId = cloud.id + ':' + catalogueSlug;
+  await providers.setModelEnabled({ modelId, enabled: true });
+  return modelId;
+}
+
+export async function authorize(t: Desktop, connectionId: string, label: string) {
+  const { providers } = t.client;
+  const { value: credential } = await providers.addCredential({
+    connectionId,
+    kind: 'api-key',
+    label,
+    secretFormId: await t.providerForm(),
+  });
+  expect((await providers.test({ credentialId: credential.id })).value.ok).toBe(true);
+  await providers.setDefaultCredential({ connectionId, credentialId: credential.id });
+}
+
+export async function embeddingDesktop(onCall: (texts: string[]) => void) {
+  const t = await desktopFixture(() =>
+    startVisionProvider(listed, (req) => {
+      if (req.path !== '/v1/embeddings') return undefined;
+      const { input } = JSON.parse(req.body) as { input: string[] };
+      onCall(input);
+      return {
+        status: 200,
+        json: {
+          data: input.map((_, index) => ({ embedding: Array(128).fill(1), index })),
+          usage: { prompt_tokens: 2, total_tokens: 2 },
+        },
+      };
+    }),
+  )();
+  const model = await connectCloud(t, 'embedding');
+  const { providers } = t.client;
+  const providerId = (await providers.list({})).find((row) => row.brand === 'openai')!.id;
+  await selectEmbedding(t, providerId, model);
+  return { t, providerId, model };
+}
+
+export async function selectEmbedding(t: Desktop, providerId: string, model: string) {
+  const { memory } = t.client;
+  await memory.setEmbeddingModel({ kind: 'provider', providerId, model });
+  await expect.poll(async () => (await memory.embeddingStatus({})).active?.model, POLL).toBe(model);
+}

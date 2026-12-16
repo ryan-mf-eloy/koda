@@ -1,47 +1,17 @@
 import { describe, expect, it } from 'vitest';
+import { vectorTable } from '../../db';
 import { pcm } from '../../../../test/fixtures/pcm';
 import { desktopFixture, POLL, upload, type Desktop } from './m4-fixture';
-import { addScan, awaitStatus, chunks, ocrLedger } from './m4-knowledge-fixture';
+import {
+  addScan,
+  awaitStatus,
+  chunks,
+  connectCloud,
+  embeddingDesktop,
+  listed,
+  ocrLedger,
+} from './m4-knowledge-fixture';
 import { startVisionProvider } from '../../../../test/fixtures/knowledge-provider';
-
-const catalogueSlug = 'gpt-5.4-mini';
-
-const listed = (req: { path: string }) =>
-  req.path === '/v1/models'
-    ? {
-        status: 200,
-        json: {
-          object: 'list',
-          data: [{ id: catalogueSlug, object: 'model', created: 0, owned_by: 'fake' }],
-        },
-      }
-    : undefined;
-
-async function connectCloud(t: Desktop, kind: 'ocr' | 'transcription') {
-  const { providers } = t.client;
-  const cloud = (await providers.list({})).find((row) => row.brand === 'openai')!;
-  // Use a known catalogue key so the public override can expose the specialist route.
-  const catalogueKey = 'openai/' + catalogueSlug;
-  if (kind === 'transcription') {
-    await providers.setModelOverride({ catalogueKey, patch: { kind, input: ['audio'] } });
-  } else {
-    await providers.setPriceOverride({
-      catalogueKey,
-      rule: { currency: 'USD', base: { input: 1_000_000, output: 2_000_000 } },
-    });
-  }
-  const { value: credential } = await providers.addCredential({
-    connectionId: cloud.id,
-    kind: 'api-key',
-    label: 'Loopback',
-    secretFormId: await t.providerForm(),
-  });
-  expect((await providers.test({ credentialId: credential.id })).value.ok).toBe(true);
-  await providers.syncModels({ connectionId: cloud.id });
-  const modelId = cloud.id + ':' + catalogueSlug;
-  await providers.setModelEnabled({ modelId, enabled: true });
-  return modelId;
-}
 
 async function addRecording(t: Desktop, agentId: string) {
   await connectCloud(t, 'transcription');
@@ -224,3 +194,32 @@ describe('L13 §6: paid media recovery', { timeout: 60_000 }, () => {
     );
   });
 });
+
+it('L13 AC 6: a duplicate reuses the active vector after cache eviction without another provider call', async () => {
+  let calls = 0;
+  const { t } = await embeddingDesktop(() => calls++);
+  const { agent } = await t.chat();
+  const { memory, knowledge, agents } = t.client;
+  const space = (await memory.embeddingStatus({})).active!;
+  const vectors = vectorTable('knowledge', space.id);
+  const count = (id: string) =>
+    t.db.prepare(`SELECT count(*) FROM ${vectors} WHERE agent_id=?`).pluck().get(id);
+  const file = await upload(
+    t.client,
+    'note.txt',
+    Buffer.from('Durable vector for the astronomy team.'),
+  );
+  const added = await knowledge.addFiles({ agentId: agent.id, uploads: [file] });
+  await awaitStatus(t, added.value.items[0]!.id, 'indexed');
+  expect(count(agent.id)).toBe(1);
+  expect(calls).toBe(1);
+  t.db.exec('DELETE FROM embedding_cache');
+  const { value: copy } = await agents.duplicate({ id: agent.id });
+  await expect
+    .poll(() => {
+      t.clock.advance(0);
+      return count(copy.id);
+    }, POLL)
+    .toBe(1);
+  expect(calls).toBe(1);
+}, 60000);

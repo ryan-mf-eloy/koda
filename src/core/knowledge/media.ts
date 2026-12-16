@@ -5,12 +5,14 @@ import type { MediaDelivery } from '../provider-net';
 import type { KnowledgeDeps } from './ports';
 import type { IngestWorker } from './worker';
 import type { Item } from './records';
+import { approvedScan } from './consent';
 import { digest } from './fetch';
 export type Runtime = KnowledgeDeps & { worker: IngestWorker };
 export class Pause extends Error {
   constructor(
     readonly estimate: PausedEstimate,
     readonly warning = 'knowledge.budget_paused',
+    readonly remainder?: string,
   ) {
     super('knowledge.budget_paused');
   }
@@ -24,6 +26,20 @@ const pending = (id: string) => prefix(id) + 'pending';
 export function requireSettledMedia(d: KnowledgeDeps, id: string) {
   if (d.meta.get(pending(id)) !== undefined) throw interrupted();
 }
+export function copyCheckpoints(d: KnowledgeDeps, tx: WriteTx, from: Item, to: Item) {
+  const source = prefix(from.id);
+  tx.conn
+    .prepare(
+      `INSERT INTO kernel_meta(key,value,updated_at)
+ SELECT ? || substr(key,?),value,updated_at FROM kernel_meta WHERE key GLOB ?`,
+    )
+    .run(prefix(to.id), source.length + 1, source + '*');
+  if (d.meta.get(pending(to.id)) !== undefined) return true;
+  // Detached sources have no receipt to copy, but still need the retry decision.
+  if (from.warning_codes !== JSON.stringify([interruptedMedia])) return false;
+  d.meta.set(tx, pending(to.id), true);
+  return true;
+}
 export function releaseAttempt(tx: WriteTx, id: string) {
   tx.conn.prepare('DELETE FROM kernel_meta WHERE key=?').run(pending(id));
 }
@@ -31,7 +47,7 @@ export function releaseAttempt(tx: WriteTx, id: string) {
 export interface Task {
   d: Runtime;
   i: Item;
-  confirmed: boolean;
+
   signal: AbortSignal;
   warnings: Set<string>;
 }
@@ -66,7 +82,14 @@ async function paid(
   if (typeof cached === 'string') return cached;
   const args = { modelId, purpose, amount, agentId: i.agent_id };
   if (!(await d.permit(args)))
-    throw new Pause({ reason: 'budget', tokens: 0, costMicro: d.estimateCost(args) });
+    throw new Pause({
+      reason: 'budget',
+      purpose,
+      ...(purpose === 'ocr' ? { pages: amount } : { durationMs: amount }),
+      modelId,
+      tokens: 0,
+      costMicro: d.estimateCost(args),
+    });
   signal.throwIfAborted();
   d.db.write((tx) => {
     requireSettledMedia(d, i.id);
@@ -106,17 +129,23 @@ export async function pdfText(task: Task, bytes: Uint8Array) {
     .split('\f')
     .map((text) => text.trim());
   const amount = pages.filter((t) => !t).length;
-  if (i.read_images === 'model' && amount > 200 && !task.confirmed)
-    throw new Pause({
-      reason: 'confirm',
-      tokens: 0,
-      costMicro: d.estimateCost({
-        agentId: i.agent_id,
-        modelId: i.ocr_model_id!,
+  if (i.read_images === 'model' && amount > 200) {
+    const modelId = i.ocr_model_id!;
+    const costMicro = d.estimateCost({ agentId: i.agent_id, modelId, purpose: 'ocr', amount });
+    const estimateId = digest(
+      JSON.stringify([i.id, 'ocr', digest(bytes), modelId, amount, costMicro]),
+    );
+    if (!approvedScan(d, i.id, estimateId))
+      throw new Pause({
+        reason: 'confirm',
         purpose: 'ocr',
-        amount,
-      }),
-    });
+        pages: amount,
+        tokens: 0,
+        costMicro,
+        modelId,
+        estimateId,
+      });
+  }
   for (const [index, text] of pages.entries()) {
     if (text) continue;
     if (i.read_images === 'off') {

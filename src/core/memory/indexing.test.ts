@@ -137,3 +137,17 @@ it('confirms the effective output folder once before charging retained knowledge
   expect(await h.write(h.batch())).toBe(true);
   expect(h.e.vectorBytes(h.agentId).knowledge).toBe(2 * 512);
 });
+
+it('L13 AC 6: background indexing reuses exact vectors after eviction only in the same space', async () => {
+  const h = await fixture();
+  h.chunk();
+  await h.write(h.batch());
+  h.conn.exec('DELETE FROM embedding_cache');
+  h.chunk();
+  await h.write(h.batch());
+  expect(h.e.vectorBytes(h.agentId).knowledge).toBe(1024);
+  expect(h.embed).toHaveBeenCalledTimes(1);
+  await h.set('another');
+  await h.e.idle();
+  expect(h.embed).toHaveBeenCalledTimes(2);
+});

@@ -150,6 +150,7 @@ export function memoryFixture(
   };
   return {
     d,
+    embeddingDeps: h.deps,
     appendBlock,
     embed: h.embed,
     local: h.deps.local,

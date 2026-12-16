@@ -294,6 +294,9 @@ caches, and artifact trash. None of them grants general access to the data direc
   differences to the single writer in batches of at most 500 and waits for acknowledgement.
   The writer rechecks each association in the transaction so concurrent claims and deletions
   take precedence over an older scan. A failed scan stops the sweep.
+  Verify weekly repair with the next GC still pending. A live knowledge item regains
+  its missing reference before the sweep. After removal and expiry of the applicable
+  grace and backup protection periods, GC reclaims its unshared bytes (R497).
   The skill version resolver excludes temporary `skill_file` owners with the prefixes
   `stage:`, `pending:` and `review:` (R304). L12 manages their lifetimes. Only local desktop
   may use a `review:<imp>:text:<ordinal>` ref to read a file. Check the one-hour expiry

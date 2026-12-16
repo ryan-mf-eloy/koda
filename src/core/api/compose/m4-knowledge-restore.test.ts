@@ -1,0 +1,182 @@
+import { existsSync } from 'node:fs';
+import { dirname } from 'node:path';
+import Database from 'better-sqlite3';
+import { describe, expect, it, vi } from 'vitest';
+import { startVisionProvider } from '../../../../test/fixtures/knowledge-provider';
+import { blobPath, storageLayout } from '../../storage';
+import { desktopFixture, POLL, turn, upload, type Desktop } from './m4-fixture';
+import {
+  addScan,
+  awaitStatus,
+  chunks,
+  authorize,
+  embeddingDesktop,
+  ocrLedger,
+  selectEmbedding,
+} from './m4-knowledge-fixture';
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+
+async function note(t: Desktop, agentId: string, text: string) {
+  const file = await upload(t.client, 'route.txt', Buffer.from(text));
+  const added = await t.client.knowledge.addFiles({ agentId, uploads: [file] });
+  const id = added.value.items[0]!.id;
+  await awaitStatus(t, id, 'indexed');
+  return { id, blobId: file.blobId };
+}
+
+async function remove(t: Desktop, id: string) {
+  await t.client.knowledge.remove({ ids: [id] });
+  await expect
+    .poll(() => {
+      t.clock.advance(0);
+      return chunks(t, id);
+    }, POLL)
+    .toEqual([]);
+}
+
+async function search(t: Desktop, conversationId: string, query: string) {
+  await t.load([
+    turn([{ toolCall: { name: 'knowledge_search', args: { query } } }]),
+    { when: { toolResultFor: 'knowledge_search' }, ...turn([{ text: 'See the map [k1].' }]) },
+  ]);
+  const { value } = await t.client.sessions.send({
+    conversationId,
+    text: 'Find the route.',
+    uploadIds: [],
+    delivery: 'queue',
+  });
+  await t.waitForRun(value.runId);
+  return JSON.stringify((await t.calls())[1]?.['prompt']);
+}
+
+async function reopen(t: Desktop, vec: boolean) {
+  if (vec) {
+    await t.restart('restore');
+    expect(t.db.prepare('select vec_version()').pluck().get()).toBeTruthy();
+    return;
+  }
+  const native = Database.prototype.loadExtension;
+  const load = vi.spyOn(Database.prototype, 'loadExtension').mockImplementation(function (
+    this: Database.Database,
+    path: string,
+  ) {
+    if (this.readonly) return native.call(this, path);
+    throw new Error('missing optional extension');
+  });
+  try {
+    await t.restart('restore');
+    expect(() => t.db.prepare('select vec_version()')).toThrow();
+  } finally {
+    load.mockRestore();
+  }
+}
+
+async function restore(t: Desktop, id: string, vec: boolean) {
+  const { value } = await t.client.storage.backup({});
+  await t.waitForJob(value.jobId);
+  const backup = (await t.client.storage.listBackups({})).items.find((b) => b.kind === 'manual')!;
+  await remove(t, id);
+  t.dialogs.confirmed = true;
+  await t.client.storage.restore({ backupId: backup.id, confirm: 'restore' });
+  await reopen(t, vec);
+}
+
+function scheduled(t: Desktop, kind: 'blobs.gc' | 'blobs.reconcile') {
+  return t.db.prepare("SELECT id,run_at FROM jobs WHERE kind=? AND status='queued'").get(kind) as {
+    id: string;
+    run_at: number;
+  };
+}
+
+describe('L13 §5.5 and L14 §5.1 knowledge recovery', { timeout: 60_000 }, () => {
+  it.each([true, false])(
+    'restores scoped searches and keeps the scan indexed with sqlite-vec=%s',
+    async (vec) => {
+      let documents = 0,
+        queries = 0;
+      const { t, providerId, model } = await embeddingDesktop((texts) => {
+        documents += texts.filter((text) => text.includes('Asterion')).length;
+        queries += texts.filter((text) => text.includes('navigation')).length;
+      });
+      const north = await t.chat('North');
+      const south = await t.chat('South');
+      await t.load([turn([{ text: 'Asterion amber tributary.' }])]);
+      const scan = await addScan(t, north.agent.id, 1);
+      await awaitStatus(t, scan.id, 'indexed');
+      const other = await note(t, south.agent.id, 'Asterion cobalt estuary.');
+      const before = chunks(t, scan.id);
+      expect(before).toHaveLength(1);
+      expect(documents).toBe(2);
+      expect(ocrLedger(t)).toEqual([{ agent_id: north.agent.id, status: 'ok' }]);
+      await restore(t, scan.id, vec);
+      expect(chunks(t, scan.id)).toEqual(before);
+      expect(chunks(t, other.id)).toHaveLength(1);
+      expect(documents).toBe(2);
+      expect((await t.client.memory.embeddingStatus({})).mode).toBe('text-only');
+      // Restore sanitizes provider credentials. Only a new model selection authorizes backfill.
+      if (vec) {
+        await authorize(t, providerId, 'Restored loopback');
+        expect(documents).toBe(2);
+        await selectEmbedding(t, providerId, model);
+      }
+      expect((await t.client.memory.embeddingStatus({})).mode).toBe(vec ? 'hybrid' : 'text-only');
+      const query = vec ? 'navigation' : 'Asterion';
+      const a = await search(t, north.conversationId, query);
+      expect(queries).toBe(vec ? 1 : 0);
+      expect(a.includes('amber tributary')).toBe(true);
+      expect(a.includes('cobalt estuary')).toBe(false);
+      const b = await search(t, south.conversationId, query);
+      expect(b.includes('cobalt estuary')).toBe(true);
+      expect(b.includes('amber tributary')).toBe(false);
+      expect(queries).toBe(vec ? 2 : 0);
+      expect(documents).toBe(vec ? 4 : 2);
+      expect(ocrLedger(t)).toEqual([{ agent_id: north.agent.id, status: 'ok' }]);
+    },
+  );
+
+  it('repairs a live reference on the weekly schedule before GC and frees only deleted bytes', async () => {
+    const t = await desktopFixture(startVisionProvider)();
+    const { agent } = await t.chat();
+    const live = await note(t, agent.id, 'Asterion amber tributary.');
+    const old = await note(t, agent.id, 'Asterion cobalt estuary.');
+    const path = (id: string) => blobPath(storageLayout(dirname(t.db.name)), id.slice(4));
+    const first = scheduled(t, 'blobs.reconcile');
+    t.clock.advance(first.run_at - t.clock.now());
+    await t.waitForJob(first.id);
+    const weekly = scheduled(t, 'blobs.reconcile');
+    expect(weekly.run_at - t.clock.now()).toBe(7 * DAY);
+    const gc = scheduled(t, 'blobs.gc');
+    t.clock.advance(weekly.run_at - HOUR - t.clock.now());
+    await t.waitForJob(gc.id);
+    const next = scheduled(t, 'blobs.gc');
+    expect(next.run_at).toBeGreaterThan(weekly.run_at);
+    const filter = "FROM blob_refs WHERE blob_id=? AND owner_kind='knowledge_item' AND owner_id=?";
+    const owner = t.db.prepare('SELECT 1 ' + filter);
+    expect(t.db.prepare('DELETE ' + filter).run(live.blobId, live.id).changes).toBe(1);
+    t.db
+      .prepare('UPDATE blobs SET zero_ref_since=? WHERE id=?')
+      .run(t.clock.now() - 9 * DAY, live.blobId);
+    t.clock.advance(HOUR);
+    await t.waitForJob(weekly.id);
+    expect(scheduled(t, 'blobs.gc')).toEqual(next);
+    expect(owner.get(live.blobId, live.id)).toBeTruthy();
+    await remove(t, old.id);
+    expect(owner.get(old.blobId, old.id)).toBeUndefined();
+    await expect(t.client.blobs.url({ blobId: old.blobId })).rejects.toMatchObject({
+      code: 'blob.forbidden',
+    });
+    t.clock.advance(next.run_at - t.clock.now());
+    await t.waitForJob(next.id);
+    expect(existsSync(path(old.blobId))).toBe(true);
+    const collect = scheduled(t, 'blobs.gc');
+    t.clock.advance(9 * DAY);
+    await t.waitForJob(collect.id);
+    expect(existsSync(path(old.blobId))).toBe(false);
+    expect(t.db.prepare('SELECT 1 FROM blobs WHERE id=?').get(old.blobId)).toBeUndefined();
+    expect(existsSync(path(live.blobId))).toBe(true);
+    await expect(t.client.blobs.url({ blobId: live.blobId })).resolves.toBeDefined();
+    expect(owner.get(live.blobId, live.id)).toBeTruthy();
+  });
+});

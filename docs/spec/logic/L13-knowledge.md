@@ -78,13 +78,17 @@ INTEGER, `chunk_hash` TEXT (sha256 of `heading_path + '\n' + text`). Index (`doc
 dimensions, chunk hash, heading path and exact text, R271), `vector` BLOB, `last_used_at`;
 PK (`space_id`, `text_hash`). Reused when a chunk with the same hash appears again (re-index,
 duplicate agent, same file on two agents). Rows unused for 30 days are pruned weekly.
+On a cache miss, look up an indexed passage with identical hash, heading path and text
+in the target space. Reuse its durable vector before estimating or requesting embeddings,
+including during incremental sync, duplication and background indexing. A different
+space or a missing vector cannot satisfy that lookup (R482).
 
 **Jobs** use L02's `jobs` queue: kinds `knowledge.ingest`, `knowledge.sync`, `knowledge.delete`,
-payload `{ itemId, force, confirm }` for ingestion and sync, `dedup_key = 'knowledge:<itemId>'`.
+payload `{ itemId, force }` for ingestion and sync, `dedup_key = 'knowledge:<itemId>'`.
 Deletion uses `{ itemId, agentId, repo }` and `knowledge.delete:<itemId>` so cleanup can be queued
 atomically even while the prior lease is being cancelled. A duplicate schedules `knowledge.vectors`
 for each copied index. It measures the newly created agent outside its creation transaction before
-reusing cached vectors. All four kinds use `max_attempts`
+reusing cached or indexed vectors. All four kinds use `max_attempts`
 5, progress `{ done, total, phase }` mirrored into the item's `stage`/`progress`. Each ingest or
 sync job also registers the L22 `sync_jobs` row `knowledge:<itemId>` and updates it on start,
 progress, success and failure, emitting `sync_job.changed` (work#42).
@@ -393,6 +397,11 @@ estimate. A quoted operation can also include `purpose` (OCR, transcription or e
 `modelId` and `estimateId` (64 lowercase hexadecimal characters). When known, the quote
 reports `pages` for OCR (one page for a standalone image) or `durationMs` for transcription.
 These are optional nonnegative integers, independent of the embedding token count (R491).
+For document confirmation the count is all pages that require paid recognition.
+For a budget stop report just the next unapproved unit (one image or page, or the
+duration of the actual segment). Persist known quantities in the offer so a restart
+shows the same units. Interrupted requests with unknown delivery must not invent
+a remaining amount or cost (R511).
 The client echoes the estimate identifier in `knowledge.resume` with `confirmEstimate: true` to approve the displayed work.
 A stale or omitted identifier for a bound estimate returns `knowledge.not_paused`.
 After refusal, refresh the request and wait for another decision. Show the operation and
@@ -403,6 +412,12 @@ A budget retry or an interrupted-delivery decision grants no subsequent estimate
 provider space first checks the workspace-month budget (L09 §5.13); a batch that would exceed it
 pauses the item with reason `budget`. Local spaces cost nothing and skip both checks. Embedding
 calls are recorded with `purpose = 'embedding'` (L21).
+
+Only the pending quote for this item can be accepted. Match the operation, source bytes,
+model and estimate again before proceeding. For embeddings include the active space revision
+and ordered pending passage keys. Retain exact approvals across pauses of this ingest,
+including other scans and the approved remainder after committed batches. A legacy pause
+without a quote triggers reevaluation. Ignore legacy job confirmation flags (R478).
 
 ### 5.3 Incremental re-index
 
@@ -459,6 +474,15 @@ again. Prompts for a large scan or embedding estimate remain separate. Completed
 reused only when their full checkpoint identity matches. Removing the item clears both the
 pending marker and the completed parts.
 
+During agent duplication, copy successful redacted parts of an unfinished first ingest
+under the new item id. Keep unresolved media blocked until an independent local retry.
+Do not copy a quote or a prior decision (R479).
+
+At boot after queue recovery, check busy items for a live ingest or sync job. If none
+exists, fail an initial ingest for manual retry. A sync keeps its previous index with
+a sync failure warning and normal next due time. Unresolved media takes precedence
+over either outcome, including on the last lease (R480).
+
 ### 5.4 Daily sync
 
 `link`, `folder`, `repo` and `connector` items sync once per 24 h: `next_sync_at = last_synced_at +
@@ -474,6 +498,13 @@ Sync activity feeds `StatusSnapshot.sync` (L22).
 filtering, cosine floor, RRF with k = 60) over the agent's chunks in partition `agent_id`, top
 `limit`, at most 2 chunks per document, adjacent chunks of the same document merged. Text-only mode when no
 space is active. Each result gets a run-local `ref` (`k1`, `k2`, …) stable within the run.
+
+After restoring a backup and reopening the profile, a search without an item filter
+must still exclude other agents’ chunks, including when sqlite-vec is unavailable.
+Reopening an indexed scan must preserve its chunks without repeating OCR. When
+restore resets provider credentials, keep retrieval text-only if no local model is
+available. Reconnecting and selecting a provider model authorizes a new backfill
+under the usual L11 confirmation rules (R497).
 
 If no indexed chunk is eligible for this agent and item selection, return an empty result
 before submitting query text for embedding or launching the ranking worker (R445).
@@ -580,7 +611,7 @@ Host runs search through home services while linked (§3.3). For automations ins
 | 401/403 on a connector or private repo               | item `failed` `integrations.account_expired`; sync paused for that account                                                                                                                                                         | row failed; inbox item to reconnect (L16)             |
 | Converter throws or times out (60 s per doc)         | doc `failed`; item continues                                                                                                                                                                                                       | item indexed with warning "N files skipped"           |
 | Embedding fails                                      | chunks saved without vectors; re-embed queue retries; FTS still serves                                                                                                                                                             | item `indexed`                                        |
-| Crash mid-ingest                                     | jobs `leased` at boot return to `queued` (L02, core#43); job resumes; written batches are kept and deduped by hash                                                                                                                 | progress continues                                    |
+| Crash mid-ingest                                     | jobs `leased` at boot return to `queued` until attempts run out (L02, R480); job resumes; written batches are kept and deduped by hash                                                                                             | progress continues                                    |
 | Ingest worker killed mid-item                        | the attempt fails and is retried with L02's backoff; written batches are deduped by hash                                                                                                                                           | progress pauses, then continues                       |
 | Host link down during a host run (R29)               | the knowledge copy is searched if the run has one; otherwise `knowledge_search` fails `host.home_unreachable` (retryable) and auto-injection is skipped                                                                            | the tool error in the run's work block                |
 | OCR or transcription fails for a page or file        | that document `failed` with the reason; the item continues                                                                                                                                                                         | "N files skipped" with the reason                     |
