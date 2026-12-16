@@ -3,13 +3,15 @@ import { imageQuery } from './image-query.ts';
 import type { Principal } from '@koda/contracts/principal';
 import type { BlobOwnerKind } from '../storage';
 export interface BlobVisibility {
+  mcpApp?(principal: Principal, toolCallId: string, blobId: string): boolean;
   conversation(principal: Principal, conversationId: string): boolean;
   agent(principal: Principal, agentId: string): boolean;
   skill(principal: Principal, skillId: string): boolean;
   template(principal: Principal, templateId: string): boolean;
 }
 
-export type Gate = keyof BlobVisibility | 'local' | 'internal' | 'receipt' | 'source';
+export type Gate =
+  Exclude<keyof BlobVisibility, 'mcpApp'> | 'local' | 'internal' | 'receipt' | 'source';
 interface Resolver {
   kind: BlobOwnerKind;
   gate: Gate;
@@ -39,6 +41,14 @@ export const resolvers: Resolver[] = [
     gate: 'internal',
     query:
       'SELECT lock_blob_id AS blob_id,id AS owner_id,id AS scope,0 AS visible FROM mcp_servers WHERE lock_blob_id IS NOT NULL',
+  },
+  {
+    kind: 'mcp_app',
+    gate: 'conversation',
+    query: `SELECT b.value->>'toolCallId' AS owner_id,b.value->>'frameBlobId' AS blob_id,
+      m.conversation_id AS scope,m.status!='deleted' AS visible
+      FROM messages m, json_each(m.blocks) b WHERE m.author_kind='agent' AND b.type='object'
+      AND b.value->>'type'='mcp-app' AND b.value->>'toolCallId' IS NOT NULL`,
   },
   { kind: 'tool_result', gate: 'local', query: toolOwners },
   {

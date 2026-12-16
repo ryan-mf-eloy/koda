@@ -1,3 +1,4 @@
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { ChevronLeft, ChevronRight, LocateFixed } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type Ref } from 'react';
@@ -126,7 +127,11 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
           <AgentAvatar agent={agent} mood="waiting" size="sm" label={null} animated={false} />
         ) : null}
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm font-medium text-fg">{current.block.title}</span>
+          <span className="truncate text-sm font-medium text-fg">
+            {current.block.id.startsWith('eli_')
+              ? translateMessage({ key: current.block.title })
+              : current.block.title}
+          </span>
           <span className="truncate text-xs text-fg-muted">
             {label}
             {current.block.expiresAt ? <Expiry expiresAt={current.block.expiresAt} /> : null}

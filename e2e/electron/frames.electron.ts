@@ -211,3 +211,79 @@ test('L03 AC 57, L14 AC 5: only the native drop can mint one grant on the attach
     .poll(() => page.evaluate(() => (globalThis as { dropResult?: unknown }).dropResult))
     .toEqual({ size: 13, rejectedReplay: true, reuse: false });
 });
+
+test('L15 AC 17: unique opaque windows attest a native click but never a synthetic click', async ({
+  desktop,
+}) => {
+  const { page } = await setup(desktop);
+  // A background Electron window can ignore its first pointer event on macOS.
+  // Keep focus local to this test target without bringing the app to the foreground.
+  await page.locator('main button').first().waitFor();
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  const urls = await page.evaluate(async () => {
+    const client = (globalThis as unknown as TestSurface).kodaFrameTest;
+    const register = async () =>
+      (await client.register({ kind: 'mcp-app', mcpResource: 'ui://koda-frames-test' })).value.url;
+    const trace: { challenge?: string; hits: number } = { hits: 0 };
+    Object.assign(globalThis, { gestureTrace: trace });
+    window.addEventListener('message', (event) => {
+      const child = document.querySelector<HTMLIFrameElement>('#trusted');
+      if (!child || event.source !== child.contentWindow || event.origin !== 'null') return;
+      if (event.data === 'synthetic-complete') Object.assign(trace, { complete: true });
+      if (!trace.challenge && typeof event.data?.kodaGesture === 'string')
+        trace.challenge = event.data.kodaGesture;
+      if (
+        trace.challenge &&
+        trace.challenge === event.data?.kodaGesture &&
+        Number.isSafeInteger(event.data?.at)
+      )
+        trace.hits++;
+    });
+    return Promise.all([register(), register()]);
+  });
+  const [first, second] = urls;
+  if (!first || !second) throw new Error('Missing frame grants');
+  expect(first).toMatch(/^koda-frame:\/\/[a-f0-9]{32}\/$/);
+  expect(first).not.toEqual(second);
+  await mount(page, 'trusted', first);
+  // Onboarding owns a full viewport. Its first layout must not move the click target.
+  await page
+    .locator('#trusted')
+    .evaluate((node) =>
+      Object.assign(node.style, { position: 'fixed', top: '100px', left: '100px', zIndex: '1000' }),
+    );
+  const frame = await loaded(page, 'trusted', 'Widget');
+  const trace = () =>
+    page.evaluate(
+      () =>
+        (
+          globalThis as unknown as {
+            gestureTrace: { challenge?: string; hits: number; complete?: boolean };
+          }
+        ).gestureTrace,
+    );
+  await expect.poll(async () => (await trace()).challenge).toMatch(/^[a-f0-9]{32}$/);
+  await frame.evaluate(() => {
+    document.querySelector<HTMLElement>('#ready')?.click();
+    dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    parent.postMessage('synthetic-complete', '*');
+  });
+  await expect.poll(trace).toMatchObject({ complete: true, hits: 0 });
+  const ready = frame.locator('#ready');
+  await ready.evaluate((element) => {
+    element.tabIndex = 0;
+    element.addEventListener('click', (event) =>
+      element.setAttribute('data-click', String(event.isTrusted)),
+    );
+  });
+  await ready.focus();
+  await expect(ready).toBeFocused();
+  await ready.click({ delay: 60 });
+  await expect(ready).toHaveAttribute('data-click', 'true');
+  await expect.poll(async () => (await trace()).hits).toBe(1);
+  expect(await frame.evaluate(() => [origin, typeof RTCPeerConnection])).toEqual([
+    'null',
+    'undefined',
+  ]);
+});

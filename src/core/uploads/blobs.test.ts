@@ -341,3 +341,33 @@ it('L14 §5.5: repairs only the recorded tool image, keeps live bytes and releas
   await service.reconcile();
   expect(u.deps.blobs.info(id)?.refs).toBe(0);
 });
+
+it('L15 AC 18: a paired frame needs both a visible message and a live app on each read', async () => {
+  const { id, agentId } = message();
+  const step = t.ids.next('stp');
+  const { id: blobId } = await u.deps.blobs.put(Buffer.from('<p>test</p>'), {
+    kind: 'mcp_app',
+    id: step,
+  });
+  let granted = true;
+  const app = createBlobAccess(u.deps, {
+    conversation: () => visible,
+    agent: () => false,
+    skill: () => false,
+    template: () => false,
+    mcpApp: (principal, toolCallId, digest) =>
+      granted && principal === device.principal && step === toolCallId && digest === blobId,
+  });
+  const read = () => app.blobs.read({ blobId, offset: 0, length: 10 }, device);
+  visible = true;
+  await expect(read()).rejects.toMatchObject({ code: 'blob.forbidden' });
+  t.db.conn
+    .prepare("update messages set blocks=?,author_kind='agent',author_agent_id=? where id=?")
+    .run(JSON.stringify([{ type: 'mcp-app', toolCallId: step, frameBlobId: blobId }]), agentId, id);
+  await expect(read()).resolves.toMatchObject({ totalBytes: 11 });
+  visible = false;
+  await expect(read()).rejects.toMatchObject({ code: 'blob.forbidden' });
+  visible = true;
+  granted = false;
+  await expect(read()).rejects.toMatchObject({ code: 'blob.forbidden' });
+});

@@ -754,6 +754,14 @@ cache is shown with its age.
 
 ### 5.11 Elicitation
 
+R951. Bind the pending response to a live server, run and session. Keep the server message,
+raw schema, URL and answers out of the audit row. Only the validated field descriptors or URL
+origin enter the wait block. Reject unknown answer keys, invalid types, option values and
+missing required fields before releasing the wait. Expiry, shutdown, disconnection and
+revocation consume the wait once. An orphaned pending record expires at startup.
+A date field with `dateTime: true` collects a local date and time, converted to an ISO
+timestamp with an explicit offset at submission. A plain date remains a calendar day.
+
 - `form` mode → a `form` block in the session (`MessageBlock` type `form`), mapping JSON Schema
   primitives: `string` → `text` (`textarea` if `maxLength > 200`), `string` + `enum`/`oneOf` →
   `select` (`radio` when ≤ 4 options), `boolean` → `toggle`, `number`/`integer` → `number`,
@@ -796,6 +804,13 @@ result is shown per field, and the user can mark any other arg as secret in the 
 
 ### 5.13 MCP Apps
 
+R952. Bind the live app to its producing step and blob digest. Keep the trusted server,
+agent, session, run, configuration hash and approved origin intersection in Core memory.
+The registration and tool RPC identify that exact pair. They cannot select a server or
+agent. Re-check authority before and after asynchronous reads and invocations. Stop,
+shutdown or loss of authorization makes a stale block fall back to text. Reconciliation
+retains an app blob for a matching message block but never grants access by digest alone.
+
 MCP Apps ship in M5 behind the setting `labs.mcpApps` (default off, local-only; R32). It is an
 opt-in the user can turn on; the Labs row states that server-supplied code runs in an isolated
 frame.
@@ -816,9 +831,14 @@ frame.
   and `ARTIFACT_CSP` in `frame-csp.ts` and prepended by the `koda-frame:` handler, and by L03 §5.8's renderer-session network rows. This
   document adds no bootstrap of its own. Main's permission handler denies media access to
   `koda-frame:` origins.
+- R953. The host sends a public per-render frameToken in a `koda/frame` notification
+  after the first bootstrap challenge. App requests echo this public token. The challenge,
+  RPC capability and one-use gesture stay private. The host validates the JSON envelope and
+  method parameters without importing Zod into the renderer (L30 §5.12). The Core validates
+  RPC inputs with Zod. The Apps handshake advertises version 2026-01-26.
 - Bridge schema (L03 asked for it): the frame talks to the host only through `postMessage`
   JSON-RPC 2.0 per the MCP Apps extension version pinned in M5. Accepted messages, each validated
-  with Zod and ≤ 256 KiB: the extension's initialisation handshake, size-change notifications, a
+  by the host and ≤ 256 KiB: the extension's initialisation handshake, size-change notifications, a
   request to open a link (shown through L03's link confirmation, never opened directly), and
   `tools/call`. Any other method gets JSON-RPC error `-32601`. Messages from a frame whose
   `frameToken` does not match its block are dropped.
@@ -1050,6 +1070,10 @@ UI changes required:
     let the user mark an arg as secret.
 
 ## 10. Acceptance criteria
+
+R954. Exercise the shared renderer with Playwright, the native window with Electron
+and device scope denial through the Core interceptor. Keep a separate integration
+check for a producing tool through the production resolver and approval path.
 
 Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci` or `manual`.
 Criteria not verifiable on Linux CI are marked so.

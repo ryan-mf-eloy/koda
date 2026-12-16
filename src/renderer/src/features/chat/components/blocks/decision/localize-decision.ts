@@ -25,6 +25,15 @@ export function localizeDecision(
   t: Translate,
   translate: (ref: MessageRef) => string,
 ): DecisionBlock {
+  if (block.id.startsWith('eli_'))
+    return {
+      ...block,
+      title: translate({ key: block.title }),
+      options: block.options.map((option) => ({
+        ...option,
+        label: translate({ key: option.label }),
+      })),
+    };
   if (!block.id.startsWith('apr_') || !block.title.startsWith('pending.approval.')) return block;
   const tool = block.details?.find((row) => row.label === 'guardrails.detail.tool')?.value ?? '';
   const options = block.options.map((option) =>

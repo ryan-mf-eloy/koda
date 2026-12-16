@@ -613,6 +613,11 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
 
 ### 5.12 Blobs, images and artifacts on devices
 
+R952. Device reads of MCP App HTML require both the originating agent message and
+a live grant for its exact step and blob. The same Core check runs on every chunk.
+The relay never supplies a connect list. Only the approved subset from Core enters
+the srcdoc policy.
+
 - `koda-blob://`, `koda-artifact://` and `koda-frame://` do not exist in a browser. Devices fetch
   bytes over the encrypted `/rpc` channel with `blobs.read` (L14 owns the procedure, its chunk size
   and its access check, R43); this module only states that it is `remote-allowed` with device scope

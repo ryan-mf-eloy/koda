@@ -333,6 +333,10 @@
       "label": "Provedores conectados",
       "description": "Modelos que seus agentes podem usar."
     },
+    "mcpApps": {
+      "label": "Apps MCP (Labs)",
+      "description": "Executa código do servidor em quadros isolados para mostrar resultados interativos. Em dispositivos pareados, o quadro pode navegar para outro site e enviar a ele o resultado da ferramenta ou o que você digitar."
+    },
     "integrationsList": {
       "label": "Integrações conectadas",
       "description": "Ferramentas que seus agentes podem acessar."

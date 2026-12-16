@@ -48,4 +48,16 @@ export const FRAME_BOOTSTRAP = `(() => {
     }
   }).observe(document, {subtree:true, childList:true, attributes:true, attributeFilter:['rel']});
   inspect(document);
+  if (globalThis.parent && parent !== globalThis) {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const kodaGesture = Array.from(bytes, n => n.toString(16).padStart(2, '0')).join('');
+    const send = parent.postMessage.bind(parent);
+    const now = Date.now;
+    send({kodaGesture}, '*');
+    function gesture(event) {
+      if (event.isTrusted) send({kodaGesture, at: now()}, '*');
+    }
+    addEventListener('click', gesture, true);
+    addEventListener('keydown', gesture, true);
+  }
 })();`;

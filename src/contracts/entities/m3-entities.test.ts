@@ -227,3 +227,22 @@ it('L06 AC 61: the event decoder preserves archive provenance without changing e
   expect(schema.parse(archived)).toEqual(archived);
   expect(schema.safeParse({ ...prior, imported: false }).success).toBe(false);
 });
+
+it('L15 AC 18: bounds the optional connection policy on paired MCP frames', () => {
+  const block: MessageBlock = {
+    type: 'mcp-app',
+    serverId: 'mcp_01JM0CK0000000000000000001',
+    resourceUri: 'ui://panel',
+    frameBlobId: 'blb_' + '0'.repeat(64),
+  };
+  expect(MessageBlockSchema.parse(block)).toEqual(block);
+  const connectDomains = ['https://panel.test'];
+  expect(MessageBlockSchema.parse({ ...block, connectDomains })).toEqual({
+    ...block,
+    connectDomains,
+  });
+  expect(
+    MessageBlockSchema.safeParse({ ...block, connectDomains: Array(65).fill(connectDomains[0]) })
+      .success,
+  ).toBe(false);
+});

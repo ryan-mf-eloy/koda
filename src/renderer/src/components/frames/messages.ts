@@ -9,6 +9,7 @@ export interface FrameBridge {
   connectDomains: readonly string[];
   receive(message: Request, source: Window, gestureToken?: string): void;
   /** Only the host can supply a fresh, single-use gesture. */
+  evidence?(value: string, at: unknown, source: Window): void;
   consumeGesture?(): string | undefined;
 }
 function record(input: unknown): input is Record<string, unknown> {
@@ -55,6 +56,10 @@ function envelope(bridge: FrameBridge, data: unknown) {
   return { method, id, params };
 }
 export function receiveMessage(bridge: FrameBridge, data: unknown, source: Window) {
+  if (bridge.enabled && bridge.evidence && record(data) && typeof data.kodaGesture === 'string') {
+    bridge.evidence(data.kodaGesture, data.at, source);
+    return;
+  }
   const message = envelope(bridge, data);
   if (!message) return;
   const { method, id, params } = message;
@@ -67,6 +72,11 @@ export function receiveMessage(bridge: FrameBridge, data: unknown, source: Windo
     case 'tools/call': {
       const gesture = bridge.consumeGesture?.();
       if (gesture) bridge.receive({ method, id, params }, source, gesture);
+      else if (bridge.evidence && id !== undefined)
+        source.postMessage(
+          { jsonrpc: '2.0', id, error: { code: -32000, message: 'mcp.app_gesture_required' } },
+          '*',
+        );
       return;
     }
     default:

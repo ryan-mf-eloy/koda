@@ -176,6 +176,7 @@ export const FormFieldKindSchema = z.enum([
 const FormField = z.object({
   id: Id,
   kind: FormFieldKindSchema,
+  dateTime: z.boolean().optional(),
   label: Label,
   placeholder: Short.optional(),
   help: Short.optional(),
@@ -230,6 +231,7 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
     serverId: idSchema('mcp'),
     resourceUri: z.string().min(1).max(8192),
     frameBlobId: BlobIdSchema,
+    connectDomains: z.array(z.string().min(1).max(2048)).max(64).optional(),
     toolCallId: Id.optional(),
   }),
   z.object({ type: t('text'), markdown: Long }),

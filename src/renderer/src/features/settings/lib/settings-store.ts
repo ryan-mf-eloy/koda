@@ -21,6 +21,7 @@ export interface SettingsValues {
   autoFetch: 'off' | '5m' | '15m' | '60m';
   worktreePath: string;
   draftPrs: boolean;
+  mcpApps: boolean;
   coAuthor: boolean;
   automaticBackups: boolean;
   backupRetention: number;
@@ -47,6 +48,7 @@ export const settingsDefaults: SettingsValues = {
   autoFetch: '15m',
   worktreePath: '',
   draftPrs: true,
+  mcpApps: false,
   coAuthor: true,
   automaticBackups: true,
   backupRetention: 7,

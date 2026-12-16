@@ -59,3 +59,27 @@ describe('L03 §5.10 opaque frame documents', () => {
     expect(frame.querySelector('link')?.rel).toBe('stylesheet');
   });
 });
+
+it('L15 AC 17: captures the native sender and ignores synthetic frame input', () => {
+  const sent: unknown[] = [];
+  const listeners = new Map<string, (event: { isTrusted: boolean }) => void>();
+  const parent = { postMessage: (data: unknown) => void sent.push(data) };
+  const realm = {
+    document: document.implementation.createHTMLDocument(),
+    MutationObserver,
+    crypto,
+    parent,
+    addEventListener: (name: string, callback: (event: { isTrusted: boolean }) => void) =>
+      listeners.set(name, callback),
+  };
+  runInNewContext(FRAME_BOOTSTRAP, realm);
+  expect(sent).toEqual([{ kodaGesture: expect.stringMatching(/^[a-f0-9]{32}$/) }]);
+  parent.postMessage = () => {};
+  listeners.get('click')?.({ isTrusted: false });
+  expect(sent).toHaveLength(1);
+  for (const name of ['click', 'keydown']) {
+    listeners.get(name)?.({ isTrusted: true });
+    expect(sent.at(-1)).toEqual({ ...Object(sent[0]), at: expect.any(Number) });
+  }
+  expect(sent).toHaveLength(3);
+});

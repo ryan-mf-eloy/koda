@@ -333,6 +333,10 @@
       "label": "Connected providers",
       "description": "Models your agents can use."
     },
+    "mcpApps": {
+      "label": "MCP Apps (Labs)",
+      "description": "Run server code in isolated frames to show interactive results. On paired devices a frame can navigate to another site and send it the tool result or anything you type."
+    },
     "integrationsList": {
       "label": "Connected integrations",
       "description": "Tools your agents can reach."

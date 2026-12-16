@@ -24,7 +24,7 @@ export interface BlockAnswers {
     blockId: string,
     values: Record<string, string | number | boolean | string[]>,
   ) => Promise<boolean>;
-  /** False for a request the Core cannot take an answer for yet (an MCP elicitation, L15). */
+  /** False for a request the Core cannot take an answer for yet. */
   canAnswer: (blockId: string) => boolean;
   /** True when the answer may wait for the undo window; false for a Secure Form (no undo). */
   undoable: (blockId: string) => boolean;

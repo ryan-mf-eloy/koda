@@ -4,3 +4,4 @@ export { managedRuntimePin, type ManagedRuntimePin, type RuntimeTarget } from '.
 export * from './oauth';
 export * from './launch';
 export { createMcpDialer, type DialerDeps } from './protocol/dialer';
+export * from './frames';

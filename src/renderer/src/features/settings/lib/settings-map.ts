@@ -15,6 +15,7 @@ const SAME_NAME = [
 
 /** Store fields stored under another registry key. */
 const RENAMED = {
+  mcpApps: 'labs.mcpApps',
   badge: 'notifications.badge',
   branchPrefix: 'git.branchPrefix',
   autoFetch: 'git.autoFetch',
@@ -73,6 +74,7 @@ export function settingsFromCore(
     autoFetch: oneOf(values[RENAMED.autoFetch], ['off', '5m', '15m', '60m'] as const),
     worktreePath: str(values[RENAMED.worktreePath]),
     draftPrs: bool(values[RENAMED.draftPrs]),
+    mcpApps: bool(values[RENAMED.mcpApps]),
     coAuthor: bool(values[RENAMED.coAuthor]),
     automaticBackups: bool(values[RENAMED.automaticBackups]),
     backupRetention: pickValue.num(values[RENAMED.backupRetention]),

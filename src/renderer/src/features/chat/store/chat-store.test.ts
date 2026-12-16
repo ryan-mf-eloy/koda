@@ -3,7 +3,14 @@ import type { ComposerSettings, MessageBlock } from '@/domain';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, fixtureId, type Harness } from '@/services/data/test-harness';
 import { answerEntry, resetAnswers } from '@/shared/lib/deferred-answers';
-import { answerDecision, canAnswer, deferDecision, requestKind } from './chat-answers';
+import {
+  answerDecision,
+  canAnswer,
+  deferDecision,
+  requestKind,
+  submitForm,
+  canUndo,
+} from './chat-answers';
 import {
   clearConversation,
   continueQueue,
@@ -337,13 +344,13 @@ describe('answering decisions and forms (L06 §5.11.1)', () => {
     expect(harness.callsTo('toolInputs.answer')).toHaveLength(1);
   });
 
-  it('picks the one command each id names', () => {
+  it('L15 AC 16: picks the one command each id names', () => {
     expect(requestKind('apr_01')).toBe('approval');
     expect(requestKind('dec_01')).toBe('decision');
     expect(requestKind('frm_01')).toBe('form');
     expect(requestKind('sfm_01')).toBe('secure-form');
-    expect(requestKind('eli_01')).toBe('unsupported');
-    expect(canAnswer('eli_01')).toBe(false);
+    expect(requestKind('eli_01')).toBe('elicitation');
+    expect(canAnswer('eli_01')).toBe(true);
   });
 
   it('an approval is answered with approvals.answer and the run goes on', async () => {
@@ -373,7 +380,18 @@ describe('answering decisions and forms (L06 §5.11.1)', () => {
     expect(await answerDecision(approval.id, 'allow-once')).toBe(false);
   });
 
-  it('a request nobody can answer yet answers nothing', async () => {
+  it('L15 AC 16: replies to form and URL prompts only through the sensitive command', async () => {
+    const runCommand = vi.spyOn(harness.layer, 'runCommand').mockResolvedValue({ ok: true });
+    const id = fixtureId('eli', 'server');
+    expect(canUndo(id)).toBe(false);
+    expect(await submitForm(id, { city: 'Rio' })).toBe(true);
+    expect(await answerDecision(id, 'decline')).toBe(true);
+    expect(runCommand.mock.calls).toEqual([
+      ['mcp.respondElicitation', { id, action: 'accept', values: { city: 'Rio' } }, undefined],
+      ['mcp.respondElicitation', { id, action: 'decline' }, undefined],
+    ]);
+  });
+  it('L15 AC 38: an unknown URL decision cannot open the browser', async () => {
     expect(await answerDecision('eli_01', 'yes')).toBe(false);
     expect(harness.callsTo('toolInputs.answer')).toEqual([]);
   });

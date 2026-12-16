@@ -6,19 +6,19 @@ import { answerEntry, holdAnswer, isUnloading } from '@/shared/lib/deferred-answ
  * Each answerable block carries one id and exactly one command answers it (L06 §5.11.1): an
  * approval (`apr_`, including "Did this happen?"), a decision the agent asked for (`dec_`), a form
  * (`frm_`), a Secure Form (`sfm_`). The first answer wins in the Core; these resolve `true` when it
- * took ours and `false` when it did not (the data layer has shown why). A request the Core takes no
- * answer for yet (`eli_`, an MCP elicitation, L15) answers nothing.
+ * took ours and `false` when it did not (the data layer has shown why). MCP elicitations (`eli_`) always use the sensitive reply command.
  */
 
 export type AnswerValues = Record<string, string | number | boolean | string[]>;
 
-type Kind = 'approval' | 'decision' | 'form' | 'secure-form' | 'unsupported';
+type Kind = 'approval' | 'decision' | 'form' | 'secure-form' | 'elicitation' | 'unsupported';
 
 export function requestKind(id: string): Kind {
   if (id.startsWith('apr_')) return 'approval';
   if (id.startsWith('dec_')) return 'decision';
   if (id.startsWith('frm_')) return 'form';
   if (id.startsWith('sfm_')) return 'secure-form';
+  if (id.startsWith('eli_')) return 'elicitation';
   return 'unsupported';
 }
 
@@ -48,9 +48,22 @@ async function settle(call: () => Promise<unknown>): Promise<boolean> {
   }
 }
 
+function replyToServer(id: string, action: 'accept' | 'decline', values?: AnswerValues) {
+  return settle(() =>
+    runCommand('mcp.respondElicitation', {
+      id: id as `eli_${string}`,
+      action,
+      ...(values ? { values } : {}),
+    }),
+  );
+}
+
 /** Answers a decision: an approval's option is the `ApprovalAnswer`, an agent's is its own id. */
 export function answerDecision(id: string, optionId: string): Promise<boolean> {
   switch (requestKind(id)) {
+    case 'elicitation':
+      if (optionId !== 'accept' && optionId !== 'decline') return Promise.resolve(false);
+      return replyToServer(id, optionId);
     case 'approval':
       return settle(() =>
         runCommand(
@@ -86,6 +99,8 @@ export function submitForm(id: string, values: AnswerValues): Promise<boolean> {
       return settle(() =>
         runCommand('toolInputs.answer', { requestId: id as `frm_${string}`, values }, leaving()),
       );
+    case 'elicitation':
+      return replyToServer(id, 'accept', values);
     case 'secure-form': {
       const secrets: Record<string, string> = {};
       for (const [name, value] of Object.entries(values)) secrets[name] = String(value);

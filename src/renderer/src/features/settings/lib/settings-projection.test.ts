@@ -152,3 +152,12 @@ describe('settings projection (L30 §5.9 rows 21 and 32)', () => {
     expect(useSettingsStore.getState().branchPrefix).toBe('feat/');
   });
 });
+
+it('L15 AC 18: Labs defaults off and only writes the explicit MCP Apps toggle', async () => {
+  await start();
+  expect(useSettingsStore.getState().mcpApps).toBe(false);
+  useSettingsStore.getState().update('mcpApps', { mcpApps: true });
+  await vi.advanceTimersByTimeAsync(250);
+  expect(harness.core.state.settings.get('labs.mcpApps')).toBe(true);
+  expect(settingsWrites()).toHaveLength(1);
+});
