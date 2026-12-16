@@ -649,8 +649,11 @@ the run `running` and row 33 applies.
 | `finished` / `archived` | reopen, or `sessions.send`                         | `active`                  | user, device                          |
 | any                     | delete                                             | tombstoned (`deleted_at`) | user (local-only)                     |
 
-Finish and archive need no non-terminal runs; with `force: true` they stop them first (row 24).
-`finish` on a dm returns `conversation.kind_unsupported`.
+A busy conversation rejects finish, archive and delete with `conversation.busy`. With
+`force: true`, finish and archive first stop the head and cancel the queue (row 24).
+`finish` on an ordinary dm returns `conversation.kind_unsupported`. A fork can finish even
+when it inherits the dm kind. Archiving it preserves `finishedAt`. Reopening explicitly
+or by a successful send clears both `finishedAt` and `archivedAt`.
 
 A transition this table does not list (finish from `finished` or `archived`, archive of an
 archived conversation, reopen of an active one) is a no-op that returns the conversation

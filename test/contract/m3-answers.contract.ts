@@ -127,6 +127,35 @@ for (const leg of LEGS) {
       },
     );
 
+    it('L06 §4.3: force-archiving closes pending input and cancels the queue', async () => {
+      const { client, readRun, requestId } = await ask(leg.factory, decision);
+      const id = (await readRun()).conversationId;
+      const { value: queued } = await client.sessions.send({
+        conversationId: id,
+        text: 'queued',
+        uploadIds: [],
+        delivery: 'queue',
+      });
+      expect(queued.disposition).toBe('queued');
+      const busy = { code: 'conversation.busy' };
+      await expect(client.conversations.archive({ id })).rejects.toMatchObject(busy);
+      await expect(client.conversations.delete({ id })).rejects.toMatchObject(busy);
+      expect((await client.conversations.get({ id })).runs).toHaveLength(2);
+      expect((await client.conversations.archive({ id, force: true })).value.status).toBe(
+        'archived',
+      );
+      expect((await readRun()).state).toBe('cancelled');
+      expect(await client.runs.get({ id: queued.runId })).toMatchObject({
+        state: 'cancelled',
+        startedAt: null,
+        stepsCount: 0,
+      });
+      expect((await client.conversations.get({ id })).runs).toEqual([]);
+      await expect(client.toolInputs.answer({ requestId, optionId: 'yes' })).rejects.toMatchObject({
+        code: 'tool.input_not_pending',
+      });
+    });
+
     it('L08 §3.2: stopping an open question closes it without recording an answer', async () => {
       const { client, requestId, runId, readRun } = await ask(leg.factory, decision);
       await client.runs.stop({ runId });
