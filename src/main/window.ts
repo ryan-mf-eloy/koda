@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { BrowserWindow, shell } from 'electron';
 import { openWindowLink } from './external-links';
+import { hardenNavigation } from './hardening';
 import { APP_ORIGIN } from './protocol';
 
 const isMac = process.platform === 'darwin';
@@ -32,10 +33,7 @@ export function createMainWindow(devServerUrl: string | undefined): BrowserWindo
     openWindowLink(url, (allowed) => void shell.openExternal(allowed)),
   );
 
-  const allowedOrigin = devServerUrl ? new URL(devServerUrl).origin : APP_ORIGIN;
-  window.webContents.on('will-navigate', (event, url) => {
-    if (new URL(url).origin !== allowedOrigin) event.preventDefault();
-  });
+  hardenNavigation(window.webContents, devServerUrl);
 
   if (devServerUrl) void window.loadURL(devServerUrl);
   else void window.loadURL(`${APP_ORIGIN}/index.html`);
