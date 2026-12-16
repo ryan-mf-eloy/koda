@@ -38,7 +38,7 @@ function sqlOf(name: string): string {
 }
 
 describe('M3 schema', () => {
-  it('registers the twelve M3 migrations', () => {
+  it('registers the thirteen M3 migrations', () => {
     expect(M3_IDS).toEqual([
       '20261221000000_engine_sessions',
       '20261221000100_engine_processes',
@@ -52,7 +52,19 @@ describe('M3 schema', () => {
       '20261221000900_context_sent_results',
       '20261221001100_tools_sealed_args',
       '20261221001200_guardrails_quarantine',
+      '20261221001300_guardrails_retries',
     ]);
+  });
+
+  it('L06 AC 64: the retry marker can only name a run and cascades on deletion', () => {
+    expect(columns('approval_retry_waits')).toEqual(['run_id']);
+    expect(sqlOf('approval_retry_waits')).toMatch(/STRICT$/);
+    expect(t.db.conn.pragma('foreign_key_list(approval_retry_waits)')).toMatchObject([
+      { from: 'run_id', table: 'runs', on_delete: 'CASCADE' },
+    ]);
+    expect(() =>
+      t.db.conn.prepare("insert into approval_retry_waits values ('missing')").run(),
+    ).toThrow(/FOREIGN KEY/);
   });
 
   it('L09 AC 45: a command and its observed files survive restart independently of a run', () => {

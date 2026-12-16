@@ -685,7 +685,7 @@ describe('outcome unknown (L06 rows 6a, 12; AC 20, 50; L09 AC 47)', { timeout: 3
     expect(callRows(h, runId, 'fixture_send_slow')).toHaveLength(1);
   });
 
-  it('L06 row 19b: a paused send can be skipped while killed and resumes only on request', async () => {
+  it('L06 AC 64 row 19b: a paused send can be skipped while killed and resumes only on request', async () => {
     const other = await open(RUN_FIXTURES.writeNeedsApproval);
     const otherRun = await other.send('please write notes');
     await expect.poll(() => other.status(otherRun), POLL).toBe('waiting_approval');

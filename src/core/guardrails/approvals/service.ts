@@ -38,6 +38,8 @@ export interface ApprovalsService {
   /** Expires every pending row due now (boot sweep, §4.1) and arms the timer. */
   start(): string[];
   stop(): void;
+  /** At boot there is no in-memory permission to go with an outstanding wait. */
+  takeLostRetries(tx: WriteTx): string[];
   /** External runtimes: the CLI's repeat of a timed-out call (§5.8.2 item 7). */
   consumeRetryGrant(
     runId: string,
@@ -52,7 +54,7 @@ export interface ApprovalsService {
 
 export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
   const ctx = createApprovalsContext(deps);
-  const grants = createRetryGrants();
+  const grants = createRetryGrants(deps.db);
   const timer = createExpiryTimer(ctx);
   return {
     raise(input, tx) {
@@ -79,7 +81,11 @@ export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
     },
     continueWithout: (approvalId) => continueWithout(ctx, approvalId),
     supersede: (runId, tx) => supersede(ctx, runId, tx),
-    cancel: (scope, reason, tx) => cancelPending(ctx, scope, reason, tx),
+    cancel(scope, reason, tx) {
+      if (reason === 'run_stopped' && 'runId' in scope) grants.endTurn(scope.runId, tx);
+      return cancelPending(ctx, scope, reason, tx);
+    },
+    takeLostRetries: (tx) => grants.takeLostRetries(tx),
     start() {
       const expired = expireDue(ctx);
       timer.arm();

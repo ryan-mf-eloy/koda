@@ -565,6 +565,58 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     await expect.poll(() => status(second.t, runId), { timeout: 10_000 }).toBe('completed');
   });
 
+  it.each(['queued', 'running', 'paused', 'cancelled', 'continue'] as const)(
+    'L06 AC 64 / L09 AC 47 row 13a: a restart after external Retry when %s',
+    async (state) => {
+      const { first, conversationId } = await setup();
+      replies.push(toolCall('write_file', { path: 'cli-retry.txt', content: 'x' }));
+      const runId = await send(first.client, conversationId, 'write it');
+      await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+      first.t.core.db.write((tx) =>
+        tx.conn.prepare("update runs set runtime = 'claude-cli' where id = ?").run(runId),
+      );
+      const [approval] = (await first.client.approvals.list({ state: 'pending' })).items;
+      if (!approval || approval.kind !== 'tool' || !approval.expiresAt) {
+        throw new Error('expected an expiring tool approval');
+      }
+      first.t.clock.advance(Date.parse(approval.expiresAt) - first.t.clock.now() + 1);
+      const run = (t: Opened) => row(t, 'select status, hold_reason from runs where id = ?', runId);
+      const expired = { status: 'held', hold_reason: 'approval-expired' };
+      await expect.poll(() => run(first.t)).toEqual(expired);
+      if (state === 'continue') {
+        await first.client.approvals.continueWithout({ approvalId: approval.id });
+      } else {
+        await first.client.approvals.retry({ approvalId: approval.id });
+      }
+      expect(status(first.t, runId)).toBe('queued');
+      if (state === 'paused') await first.client.guardrails.engageKillSwitch({});
+      if (state === 'cancelled') await first.client.runs.stop({ runId });
+      if (state === 'running') {
+        first.t.core.db.write((tx) =>
+          tx.conn.prepare("update runs set status = 'running' where id = ?").run(runId),
+        );
+      }
+
+      // Do not advance the first Core's fake clock. The repeat has not yet been dispatched.
+      const second = await reboot(first.t);
+      if (state === 'paused') {
+        expect(row(second.t, 'select status, resume_to from runs where id = ?', runId)).toEqual({
+          status: 'paused',
+          resume_to: 'held:approval-expired',
+        });
+      } else if (state === 'cancelled') {
+        expect(status(second.t, runId)).toBe('cancelled');
+      } else if (state === 'continue') {
+        expect(run(second.t)).not.toEqual(expired);
+      } else {
+        expect(run(second.t)).toEqual(expired);
+      }
+      expect(row(second.t, 'select state from approvals where id = ?', approval.id)).toEqual({
+        state: 'expired',
+      });
+    },
+  );
+
   it('L06 AC 38: a claude-cli run waiting at boot is interrupted, its approval cancelled core_restart, with an inbox item', async () => {
     const { first, conversationId } = await setup();
     replies.push(toolCall('write_file', { path: 'cli.txt', content: 'x' }));

@@ -241,6 +241,11 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
         return { reaped: [], skipped: [] };
       });
       const interrupted = interruptRuns(args);
+      ctx.db.write((tx) => {
+        for (const runId of deps.requests.takeLostRetries(tx)) {
+          transitions.apply(runId, 'retry_lost', 'system', {}, tx);
+        }
+      });
       const calls = classifyCalls(args);
       const model = ctx.db.write((tx) => closeModelWork(ctx, tx));
       const rehydrated = deps.rehydration.park();

@@ -159,21 +159,26 @@ export function retryApproval(
         ctx.runs.retried(facts.id, { kind: 'waiting_approval', approvalId: id }, tx);
         value = view(ctx, id);
       } else {
-        grants.markReraise(facts.id, row.id);
+        grants.markReraise(facts.id, row.id, tx);
         ctx.runs.retried(facts.id, { kind: 'queued' }, tx);
       }
     } else if (kind === 'egress') {
       ctx.runs.retried(facts.id, { kind: 'queued' }, tx);
     } else if (facts.runtime === 'external') {
       const info = row.step_id ? ctx.calls.info(row.step_id) : undefined;
-      if (info && row.tool_name) {
-        grants.grant(facts.id, {
+      if (!info || !row.tool_name) {
+        throw new KodaError('approval.not_expired', { params: { id: row.id } });
+      }
+      grants.grant(
+        facts.id,
+        {
           toolName: row.tool_name,
           inputHash: info.argsDigest,
           reasons: reasonsOf(row),
           approvalId: row.id,
-        });
-      }
+        },
+        tx,
+      );
       ctx.runs.retried(facts.id, { kind: 'queued' }, tx);
     } else {
       value = retryNative(ctx, row, facts, tx);
@@ -189,7 +194,7 @@ export function reraiseBeforeTurn(
   runId: string,
   tx: WriteTx,
 ): string | undefined {
-  const approvalId = grants.takeReraise(runId);
+  const approvalId = grants.takeReraise(runId, tx);
   const row = approvalId === undefined ? undefined : ctx.store.get(approvalId);
   return row ? raiseCopy(ctx, row, tx).approvalId : undefined;
 }

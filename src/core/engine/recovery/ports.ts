@@ -59,6 +59,7 @@ export interface OpenCalls {
 
 /** A: the open requests of a run whose CLI died with the Core (row 34). */
 export interface RecoveryRequests {
+  takeLostRetries(tx: WriteTx): string[];
   cancelForRun(runId: string, tx: WriteTx): void;
   /**
    * U: the pending agent inputs of a native run the dead Core left (rows 33, 35): no call waits on

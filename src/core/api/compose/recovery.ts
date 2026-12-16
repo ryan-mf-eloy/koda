@@ -109,6 +109,7 @@ export function buildRecovery(
     },
     calls: openCallsOf(k, runner),
     requests: {
+      takeLostRetries: (tx) => m3.safety.approvals.takeLostRetries(tx),
       cancelForRun(runId, tx) {
         m3.safety.approvals.cancel({ runId }, 'core_restart', tx);
         m3.toolInputs.inputs.cancelForRun(runId, tx);

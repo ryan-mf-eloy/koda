@@ -70,6 +70,7 @@ export type RunEventName =
   | 'input_expired'
   | 'unknown_expired'
   | 'retry'
+  | 'retry_lost'
   | 'continue_without'
   | 'steer'
   | 'pause'
