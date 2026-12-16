@@ -8,6 +8,7 @@ const contents = Object.assign(new EventEmitter(), {
 });
 vi.mock('electron', () => ({
   BrowserWindow: class extends EventEmitter {
+    id = 1;
     webContents = contents;
     loadURL = vi.fn(() => Promise.resolve());
     isDestroyed = () => false;
@@ -31,6 +32,28 @@ function prevented(
 describe('L03 §5.8: main-window navigation', () => {
   beforeEach(() => {
     contents.removeAllListeners();
+  });
+
+  it('lets the driver observe only the first document and only in an opted-in test', () => {
+    const harness = globalThis as { kodaFirstNavigation?: { id: number; start(): void } };
+    process.argv.push('--koda-test-wait-for-window');
+    try {
+      const first = createMainWindow(undefined);
+      expect(first.loadURL).toHaveBeenCalledExactlyOnceWith('about:blank');
+      const gate = harness.kodaFirstNavigation;
+      expect(gate?.id).toBe(first.id);
+      gate?.start();
+      gate?.start();
+      expect(first.loadURL).toHaveBeenCalledTimes(2);
+      expect(first.loadURL).toHaveBeenLastCalledWith('app://koda/index.html');
+      expect(harness.kodaFirstNavigation).toBeUndefined();
+      expect(createMainWindow(undefined).loadURL).toHaveBeenCalledExactlyOnceWith(
+        'app://koda/index.html',
+      );
+    } finally {
+      process.argv.pop();
+      delete harness.kodaFirstNavigation;
+    }
   });
 
   it('loads the initial target, coalesces launches during boot and leaves repeated targets alone', () => {

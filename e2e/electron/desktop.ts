@@ -14,7 +14,7 @@ import {
   type FakeProviderServer,
   type FakeRoute,
 } from '../../test/fake-provider-http';
-import { launch, launchAgain } from './launch';
+import { launch, launchAgain, startObservedWindow } from './launch';
 
 const AUTH_HEADERS = ['authorization', 'x-api-key', 'x-goog-api-key'] as const;
 
@@ -39,6 +39,7 @@ interface Options {
   provider?: FakeProviderServer;
   renderer?: string;
   args?: string[];
+  observeInitial?: (page: Page) => void;
 }
 
 function directory(root: string, name: string) {
@@ -114,7 +115,7 @@ export class DesktopScenario {
     return env;
   }
 
-  async launch({ provider, renderer, args }: Options = {}) {
+  async launch({ provider, renderer, args, observeInitial }: Options = {}) {
     const env = this.environment();
     if (provider) env['KODA_TEST_PROVIDER_BASE'] = provider.url;
     if (renderer) env['ELECTRON_RENDERER_URL'] = renderer;
@@ -132,6 +133,8 @@ export class DesktopScenario {
     if (profiles.some((path) => !path || realpathSync(path) !== this.profile)) {
       throw new Error('Electron did not keep the locked disposable profile');
     }
+    const initial = await startObservedWindow(app);
+    observeInitial?.(initial);
     return app;
   }
 

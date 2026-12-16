@@ -4,6 +4,7 @@ import { openWindowLink } from './external-links';
 import { hardenNavigation } from './hardening';
 import { APP_ORIGIN } from './protocol';
 
+let initial = true;
 const isMac = process.platform === 'darwin';
 
 /** Creates the main window: sandboxed renderer, no navigation away, external links in the OS. */
@@ -35,7 +36,28 @@ export function createMainWindow(devServerUrl: string | undefined, route?: strin
 
   hardenNavigation(window.webContents, devServerUrl);
 
-  void window.loadURL(rendererUrl(devServerUrl, route));
+  const navigate = () => void window.loadURL(rendererUrl(devServerUrl, route));
+  // Electron can commit the first document before the test driver has attached to its target.
+  if (__KODA_TEST_HOOKS__ && initial && process.argv.includes('--koda-test-wait-for-window')) {
+    initial = false;
+    const harness = globalThis as { kodaFirstNavigation?: { id: number; start(): void } };
+    const gate = {
+      id: window.id,
+      start() {
+        if (harness.kodaFirstNavigation !== gate) return;
+        delete harness.kodaFirstNavigation;
+        if (!window.isDestroyed()) navigate();
+      },
+    };
+    harness.kodaFirstNavigation = gate;
+    // A new WebContents without a committed document can have no observable renderer target.
+    void window.loadURL('about:blank');
+    window.once('closed', () => {
+      if (harness.kodaFirstNavigation === gate) delete harness.kodaFirstNavigation;
+    });
+  } else {
+    navigate();
+  }
 
   return window;
 }

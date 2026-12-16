@@ -329,6 +329,12 @@ that tree. In particular, `XDG_CONFIG_HOME` points to `HOME/.config` and `APPDAT
 denylist include the agent workspace at `HOME/Koda`, blocking writes before an approval
 could be requested. A second launch shares the scenario's profile and display authorization.
 
+Only in an opted-in test build, commit an empty document in the initial application window
+and let the driver match its Page to the native BrowserWindow by id. Release the original
+navigation once, before users or tests can send commands. Keep the ordinary boot path for
+production builds and subsequent windows. The diagnostic on a missed navigation reports only
+document class, page count and lifecycle flags. Never emit the URL or document contents.
+
 The launch environment contains only test settings, the synthetic parent marker and the
 operating-system variables needed to start the desktop. After shutdown and before removal,
 the fixture applies §7.2 to the whole tree, test-port RPC replies and every recorded fake
