@@ -61,4 +61,5 @@ export async function checkStorage(client: KodaClient): Promise<void> {
     (await client.storage.rebuildProjections({ which: ['fts'] })).value.jobId,
   );
   expect((await client.storage.clearCache({})).value.freedBytes).toBeGreaterThanOrEqual(0);
+  await completed(client, (await client.storage.recount({})).value.jobId);
 }

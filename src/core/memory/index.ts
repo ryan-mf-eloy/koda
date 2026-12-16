@@ -12,3 +12,4 @@ export type * from './runtime-ports';
 export { createLocalInference, type InferenceOptions } from './local-inference';
 export { createEmbeddings } from './embeddings';
 export type { ChunkInput, Prepared } from './chunk-cache';
+export { vectorBytes } from './spaces';

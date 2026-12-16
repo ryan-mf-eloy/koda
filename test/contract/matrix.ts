@@ -21,7 +21,6 @@ export interface RunCase {
 // L28 §5.4. Remove each M4 path as the two contract legs land.
 export const deferred = new Set([
   'storage.importAgents',
-  'storage.recount',
   'agents.export',
   'agents.importCommit',
   'agents.importDiscard',

@@ -1153,6 +1153,13 @@ M4 adds `agents.importDiscard`, `uploads.cancel`, `memory.delete`, `memory.clear
 Later milestones add theirs with their procedures. A deny answer to an approval is exempt by its
 handler (L09 package A), since the flag is per procedure and an allow answer is not a narrowing.
 
+For quota measurements use the effective signed output directory. Normalize the trusted
+data and OS home paths at the application boundary so OS aliases share one measurement.
+A link under those roots cannot redirect a managed cache or output walk. Exclude every
+path held open in a live agent run from eviction. Recount vector rows from all retained
+spaces on the writer after validating the worker snapshot. Expose the recount job to
+management callers and publish the result only when its owner is still current (R299).
+
 Per-agent quota: `agents.storage_limit_bytes` (default 5 GiB per R8, `NULL` = unlimited, range
 100 MiB – 1 TiB) is owned by L10. `agent_storage_usage` is updated in the same transaction as the
 write that changes a category and recounted daily by `storage.recount`; the categories, the 80 %

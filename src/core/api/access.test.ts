@@ -33,10 +33,12 @@ async function code(call: Promise<unknown>): Promise<string> {
   return result === 'ok' ? 'ok' : result.code;
 }
 
-describe('stub routes', () => {
-  it('answer rpc.not_found for every procedure whose module has not landed', async () => {
-    const local = client('local-desktop');
-    expect(await code(local.storage.recount({}))).toBe('rpc.not_found');
+describe('storage accounting access', () => {
+  it('starts a local recount', async () => {
+    expect(await code(client('local-desktop').storage.recount({}))).toBe('ok');
+  });
+  it('checks a device scope before scheduling the job', async () => {
+    expect(await code(client(DEVICE, []).storage.recount({}))).toBe('rpc.forbidden');
   });
 });
 

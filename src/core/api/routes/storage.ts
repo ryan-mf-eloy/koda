@@ -3,8 +3,7 @@ import { notImplemented, type Implementer } from './shared';
 
 /**
  * Package P3 (L02, M1 part): `storage.*`, `jobs.watch`, `app.storageStats`, served by the storage
- * module's facade. `storage.importAgents` (needs L10's agent package import, M4) and
- * `storage.recount` (needs `agent_storage_usage`, M4) keep their stubs.
+ * module's facade. The L10 agent package owner supplies `storage.importAgents` separately.
  */
 export type StorageFacade = StorageService;
 
@@ -50,7 +49,7 @@ export function storageRoutes(os: Implementer, storage: StorageFacade | undefine
       rebuildProjections: os.storage.rebuildProjections.handler(({ input }) =>
         result(storage.rebuildProjections(input.which)),
       ),
-      recount: os.storage.recount.handler(notImplemented('storage.recount')),
+      recount: os.storage.recount.handler(({ input }) => result(storage.recount(input.agentId))),
       clearCache: os.storage.clearCache.handler(({ input }) =>
         result(storage.clearCache(input.agentId)),
       ),

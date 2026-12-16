@@ -202,6 +202,7 @@ export const MOCK_IMPLEMENTED = {
   'storage.backup': '0.2',
   'storage.checkIntegrity': '0.2',
   'storage.clearCache': '0.2',
+  'storage.recount': '0.2',
   'storage.deleteBackup': '0.2',
   'storage.export': '0.2',
   'storage.import': '0.2',
