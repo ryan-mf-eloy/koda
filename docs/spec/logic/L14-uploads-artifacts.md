@@ -388,6 +388,11 @@ Derivatives are computed once per `(blob, kind, params)` in a worker and cached 
 loaded by Electron can conflict with the native binding and crash the entire Core. Upload
 conversion and artifact previews share this choice. Standalone Node and the other desktops use
 the native build ([ADR 0053](../../adr/0053-linux-image-workers.md), R550).
+SVG text must survive rasterization. In Linux Electron, check the dimensions first and
+render the in-memory SVG to a transparent canvas of that size with the local fonts.
+Feed the resulting PNG to the same image pipeline. The original remains unchanged. Keep the same pixel
+limit and block external asset resolution. A desktop test reads rendered pixels inside
+a label so an otherwise correct but empty SVG cannot pass (R551).
 The media worker runs one conversion at a time with a
 256 MiB old generation limit and a ten-second deadline per request. It discards parser diagnostics,
 stops on timeout or cancellation, and starts afresh on demand. The image decoder checks dimensions

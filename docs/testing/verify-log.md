@@ -66,6 +66,58 @@ SVG artifacts. It read back raster bytes and checked Core continuity.
 These checks cover the unpackaged app. HEVC decoding, a signed installation
 and memory use with a large photo library were not verified here.
 
+**SVG follow-up (R551).** Two 200 × 120 fixtures used a white background,
+dark text at (5, 40) and a 24 px font. On Ubuntu 26.04.1 arm64 the original
+Wasm path drew zero dark pixels for both default and DejaVu Sans. Standalone
+native Sharp drew 270 and 317. Converting text to outlines brought back 264 in
+each fixture but removed an inline PNG. The in-memory canvas route produced
+244 on both and retained the embedded raster. With a local image URL, the same
+file present and absent produced identical rasters. These results apply to the
+test inputs. They do not establish exact font metrics across operating systems.
+The separate desktop test in `e2e/electron/media.electron.ts` initially found
+zero light pixels in a colored label area. It passed after rendering the SVG
+in the worker. The upload test compares the original bytes and two renditions,
+then checks the embedded red image and dark text.
+
+### Linux desktop worker latency, 2026-12-16
+
+The production upload worker at `b1100d93` (same tree as `edb5dce5`) ran in
+Electron 45.7.0 in Node mode inside offline Ubuntu 26.04.1 arm64 with 3 CPUs
+and a 2,700 MiB limit, on an Apple M4 Pro with 48 GiB. `pnpm build` emitted
+`out/main/upload-worker.js` with SHA-256
+`0256a56e870d22f0c9e95bd7e240c99a7d3e9d601f6eba9955c3140543be7ac6`.
+The development runtime can run a worker directly. Keep the packaged
+`RunAsNode` fuse off.
+
+In a fresh worker per input, use the production heap limits, no environment
+variables and no arguments. Post one `inspect` request including its filename
+then 21 `image` requests for `model-image` and one for `thumbnail`. Send the
+original bytes each time, waiting for each response. Time with
+`performance.now()` from worker creation for inspection and from before
+`postMessage` for the rest. Verify JPEG, 4,000 × 3,000 at inspection,
+2,048 × 1,536 and ≤5 MB for every model image, 320 × 240 for the thumbnail,
+and no native libvips mapping. The first model conversion is separate.
+Warm p95 is the 19th of 20 sorted samples. All times are in milliseconds.
+
+| Source   | Cold inspection | First model | Warm median | Warm p95 | Maximum warm | Thumbnail |
+| -------- | --------------: | ----------: | ----------: | -------: | -----------: | --------: |
+| Plain    |          158.10 |       78.60 |       71.28 |    72.62 |        74.14 |      8.33 |
+| Gradient |          183.49 |      127.28 |      120.64 |   130.31 |       139.30 |     43.38 |
+
+Generate both fixtures as 4,000 × 3,000 raw RGB with Sharp 0.35.6 on Node.
+Plain fills every byte with 255 and uses default JPEG settings. For the
+gradient, visit pixels in row-major order from (0,0), starting with `r = 71`.
+Before each pixel, set `r = (Math.imul(1664525, r) + 1013904223) >>> 0`.
+Add `r >>> 27` to each of the floored channel values
+`223*x/4000`, `223*y/3000`, `110*(1+Math.sin((x+y)/400))`. Use JPEG quality 90.
+The file hashes (SHA-256) are
+`179284fbdd845c85c06198f5c4b27cdc336cfa14688feec640837c62549cf082` and
+`7dac4ca14f5abd42fdbe9bfca6fa80439902747eb38d3d2d415e0d9b5c7f427e`.
+
+Both worker samples met the 400 ms conversion target. These figures exclude
+disk and database writes, a full desktop process, packaging and real photos.
+Keep the separate end-to-end figures for the native backend below.
+
 ### Embedding dimensions
 
 Checked the supplier documentation on 2026-12-16. The packaged catalogue snapshot contains

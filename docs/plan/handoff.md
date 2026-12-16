@@ -67,6 +67,10 @@ evidence together. Do not start another review round for M4.
   cases on Debian. Ubuntu 26.04.1 reproduced a Core restart with the same
   native codec. R549 and R550 add desktop coverage and isolate the Linux
   worker from the GLib conflict. See the [image checks](../testing/verify-log.md#linux-desktop-images-2026-12-16).
+- `edb5dce5` passed the 48 desktop cases on both Debian and Ubuntu arm64.
+  An extra glyph check failed despite the correct dimensions and transparency.
+  R551 preserves SVG labels and inline artwork. Run the full gate again on
+  the new revision. Earlier passes do not establish the new result.
 - Continue with the [M4 gate](m4-work-breakdown.md#52-exit-gate). Keep the headless
   transport, preview protocol checks and desktop isolation. Recheck every outcome on
   the candidate before recording a close.

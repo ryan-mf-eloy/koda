@@ -11,7 +11,6 @@ export const OFFICE_ARCHIVE_LIMITS = {
 export const MESSAGE_BYTES = 2 * FILE_BYTES;
 export { MAX_AUDIO_BYTES, MAX_AUDIO_MS } from '../../contracts/lib/attachment-input.ts';
 export const MODEL_IMAGE_BYTES = 5 * MB;
-export const MAX_PIXELS = 50_000_000;
 export const MAX_DOC_CHARS = 8_000_000;
 export { Waveform };
 const count = z.int().nonnegative();

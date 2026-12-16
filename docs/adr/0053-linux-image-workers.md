@@ -20,6 +20,12 @@ to the installed Wasm package and remove the hook even on failure. Resolve the
 package before installing the hook so a missing dependency fails closed.
 Keep native Sharp for standalone Node and the other desktop platforms.
 
+The Wasm build preserved outlines but rendered no glyphs from the test SVGs.
+Use the already pinned `@napi-rs/canvas` inside Linux Electron image workers
+to render SVG bytes at the checked dimensions. Pass only binary input.
+Keep the artifact reference checks ahead of rendering. Feed the in-memory
+PNG to Sharp. Leave the source untouched (R551).
+
 ## Consequences
 
 Pin both packages together. The Linux desktop needs the matching JavaScript,
@@ -28,10 +34,14 @@ pixel budget, per-request deadline, worker heap limits, orientation, metadata
 removal and artifact preview checks. Recheck codecs and the loading boundary
 when either the Electron runtime or Sharp is upgraded. The release notice
 inventory must include the Wasm distribution and its bundled libraries.
+SVG fidelity depends on local font availability. Check visible labels and
+inline images, and compare the output with and without a referenced local file.
+Run these checks with the installed package and reference fonts as well.
 
 ## Alternatives considered
 
-Changing timeouts cannot recover a crashed process. A second Electron process
+Converting text to paths preserved letter shapes but dropped an embedded PNG
+in a comparison of the two renderers. Changing timeouts cannot recover a crashed process. A second Electron process
 still loads GLib. A local test of deep binding aborted at startup. A private
 libvips build would require per-architecture packaging and updates. A separate
 Node executable would add another runtime to every Linux desktop installation.

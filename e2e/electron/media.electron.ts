@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect, type ElectronApplication } from '@playwright/test';
 import sharp from 'sharp';
 import type { KodaClient } from '@koda/contracts/rpc';
@@ -63,7 +64,11 @@ async function commitImage(app: ElectronApplication, name: string, bytes: Buffer
   return { ref, uploadId };
 }
 
-async function readImage(app: ElectronApplication, blobId: string, derivative?: 'display-image') {
+async function readImageBytes(
+  app: ElectronApplication,
+  blobId: string,
+  derivative?: 'display-image',
+) {
   const file = await rpc<Awaited<ReturnType<KodaClient['blobs']['read']>>>(app, 'blobs.read', {
     blobId,
     offset: 0,
@@ -72,7 +77,7 @@ async function readImage(app: ElectronApplication, blobId: string, derivative?: 
   });
   const bytes = Buffer.from(file.bytes, 'base64');
   expect(bytes.length).toBe(file.totalBytes);
-  return sharp(bytes).metadata();
+  return bytes;
 }
 
 test('L26 AC 26: the desktop converts an oriented JPEG into a private PNG and display image', async ({
@@ -95,7 +100,8 @@ test('L26 AC 26: the desktop converts an oriented JPEG into a private PNG and di
   if (!profile.avatarUrl) throw new Error('Missing avatar after desktop conversion');
   const blobId = new URL(profile.avatarUrl).hostname;
   for (const derivative of [undefined, 'display-image'] as const) {
-    const { format, width, height, exif } = await readImage(app, blobId, derivative);
+    const bytes = await readImageBytes(app, blobId, derivative);
+    const { format, width, height, exif } = await sharp(bytes).metadata();
     expect([format, width, height, exif === undefined]).toEqual([
       derivative ? 'jpeg' : 'png',
       512,
@@ -124,7 +130,7 @@ test('L14 AC 13: the desktop reads image artifacts without restarting the Core',
       const bytes =
         ext === 'svg'
           ? Buffer.from(
-              '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"><rect width="30" height="60" fill="#53a"/></svg>',
+              '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="60"><rect width="30" height="60" fill="#53a"/><text x="3" y="27" font-size="24" fill="white">K</text></svg>',
             )
           : await sharp({ create: pixels }).toFormat(ext).toBuffer();
       await writeFile(join(dir, path), bytes);
@@ -144,14 +150,69 @@ test('L14 AC 13: the desktop reads image artifacts without restarting the Core',
         'koda-blob:',
         'display-image',
       ]);
-      const meta = await readImage(app, url.hostname, 'display-image');
+      const rendered = sharp(await readImageBytes(app, url.hostname, 'display-image'));
+      const meta = await rendered.metadata();
       expect([meta.format, meta.width, meta.height, meta.hasAlpha]).toEqual([
         transparent ? 'png' : 'jpeg',
         40,
         60,
         transparent,
       ]);
+      if (ext === 'svg') {
+        const label = await rendered
+          .extract({ left: 0, top: 0, width: 30, height: 36 })
+          .removeAlpha()
+          .greyscale()
+          .raw()
+          .toBuffer();
+        expect(label.filter((v) => v > 220).length, 'Visible white SVG text').toBeGreaterThan(10);
+      }
       expect((await supervisor(app)).coreEpoch, ext).toBe(epoch);
     });
   }
+});
+
+test('L14 §5.4: an SVG upload retains inline artwork and ignores local file content', async ({
+  desktop,
+}) => {
+  const app = await desktop.launch();
+  await mainWindow(app);
+  const icon = await sharp({ create: { width: 20, height: 20, channels: 3, background: 'red' } })
+    .png()
+    .toBuffer();
+  const name = join(desktop.dataDir, 'local-only.png');
+  await writeFile(name, icon);
+  const render = async (file: string) => {
+    const svg = Buffer.from(
+      '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="120" height="40">' +
+        '<rect width="120" height="40" fill="white"/>' +
+        '<image width="20" height="20" xlink:href="data:image/png;base64,' +
+        icon.toString('base64') +
+        '"/>' +
+        '<text x="30" y="24" font-size="18">Koda</text>' +
+        '<image x="90" width="20" height="20" xlink:href="' +
+        pathToFileURL(file).href +
+        '"/></svg>',
+    );
+    const { ref } = await commitImage(app, 'chart.svg', svg);
+    const original = await readImageBytes(app, ref.blobId);
+    expect(original.equals(svg)).toBe(true);
+    return readImageBytes(app, ref.blobId, 'display-image');
+  };
+  const output = await render(name);
+  expect(output.equals(await render(name + '.missing'))).toBe(true);
+  const patch = await sharp(output)
+    .extract({ left: 2, top: 2, width: 16, height: 16 })
+    .resize(1, 1)
+    .removeAlpha()
+    .raw()
+    .toBuffer();
+  expect(patch[0]).toBeGreaterThan(210);
+  expect(patch[1]).toBeLessThan(50);
+  const label = await sharp(output)
+    .extract({ left: 30, top: 0, width: 58, height: 30 })
+    .greyscale()
+    .raw()
+    .toBuffer();
+  expect(label.filter((v) => v < 100).length).toBeGreaterThan(10);
 });

@@ -96,6 +96,8 @@ use [scoped frame grants](adr/0039-frame-capabilities.md). The desktop protocol 
 ask the Core to resolve a grant for the requesting client.
 The two image workers use the [WebAssembly build of Sharp](adr/0053-linux-image-workers.md)
 in Linux Electron to avoid mixing two GLib implementations in the same process.
+For Linux desktop SVGs the workers check dimensions and render the original bytes
+to a canvas first, preserving labels and embedded illustrations.
 They retain native image conversion in standalone Node and on other desktops.
 
 Agent imports use a [private review stage](adr/0045-archive-history-staging.md).
