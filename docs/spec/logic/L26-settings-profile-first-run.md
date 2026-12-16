@@ -334,7 +334,9 @@ archived agents) · `automations` (new) · `memory` (new: "Memory and knowledge"
 - `profile.setAvatar` takes a local upload receipt. The worker crops an oriented image to a square,
   strips metadata and encodes a PNG up to 512 px and 1 MB. The Core consumes the receipt, replaces
   the `avatar` reference for `usr_local`, updates the profile and appends the feed change in one
-  transaction. Clearing the avatar releases the same reference (R272).
+  transaction. Clearing the avatar releases the same reference (R272). Profile reads and
+  edits return a `koda-blob://` URL only for a syntactically valid local blob id. The blob
+  reader independently checks ownership. A malformed value leaves the initials visible.
 - Uses: the sidebar user menu (name, email, avatar), author prefill in the Git profile dialog
   (L20), `@you` mentions in channels, the label "You" in transcripts. The profile never leaves the
   machine except as commit author data when the user's Git profile uses it.

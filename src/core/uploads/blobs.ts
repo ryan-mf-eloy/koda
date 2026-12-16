@@ -1,3 +1,4 @@
+import { blobUrl } from '@koda/contracts/entities/storage';
 import { Readable } from 'node:stream';
 import { READ_BYTES } from '@koda/contracts/entities/uploads';
 import type { MainCallParams } from '@koda/contracts/host-bridge';
@@ -13,9 +14,7 @@ import { checkedFile, readRange, recheck, sourceStream } from './source';
 import type { UploadResources } from './resources';
 
 type Query = Parameters<ContextService<'blobs'>['url']>[0];
-export function blobUrl(id: string, variant?: Query['derivative']) {
-  return 'koda-blob://' + id + (variant ? '?derivative=' + variant : '');
-}
+export { blobUrl };
 
 function createStreams(deps: UploadResources): BlobStreams {
   async function* stream(id: string) {

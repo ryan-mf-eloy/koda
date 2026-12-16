@@ -26,6 +26,9 @@ export const JobIdSchema = idSchema('job');
  * own schema instead of `idSchema('blb')`.
  */
 export const BlobIdSchema = z.string().regex(/^blb_[0-9a-f]{64}$/);
+export function blobUrl(id: string, variant?: 'display-image' | 'thumbnail') {
+  return 'koda-blob://' + id + (variant ? '?derivative=' + variant : '');
+}
 
 /** A migration id, `YYYYMMDDHHmmss_<module>_<slug>` (L02 §2.2 `schema_migrations`). */
 export const SchemaHeadSchema = z
