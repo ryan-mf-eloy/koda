@@ -670,6 +670,7 @@ separately in the M3 exit gate.
 | R590 | Launch review | Normalize npx and uvx exactly once before reviewing. Pin absolute binary and script paths as well as their contents. Resolve the reviewed Windows shim before execution and pass batch values only by delayed variable expansion. Reject ambiguous package selectors. | L15 5.1 |
 | R591 | Runtime verification | Stage authenticated archive bytes in a private directory. Validate the complete listing before writing payloads, skip internal npm shims and invoke npm-cli directly. Hold an installation lease for every consumer until exit. Retry interrupted transfers but retain failed digests across restarts. | L15 5.17 |
 | R592 | Package review | Use separate private install directories per review, compare npm registry integrity to the lock, and verify the original lock before replay. Run script-enabled installs only after consent. Keep installer credentials separate from the server environment. Execute OCI images by digest, with a read-only filesystem and a writable data mount. | L15 5.1 |
+| R593 | Launch identity | Compute consent from the normalized private record on each use, replacing secret values with their positions and keeping the reviewed origin. Mark absent imports explicitly. Secure Forms are claimed in the server transaction. Changes invalidate all live previews. Keep immutable scopes and authentication kinds in consent. | L15 5.2 |
 
 ## How to apply
 

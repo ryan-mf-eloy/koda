@@ -430,6 +430,8 @@ install, and the flag is part of the consent hash.
 
 ### 5.2 Consent
 
+Compute consent from the normalized private record on each use, replacing secret values with their positions and keeping the reviewed origin. Mark absent imports explicitly. Secure Forms are claimed in the server transaction. Changes invalidate all live previews. Keep immutable scopes and authentication kinds in consent. (R593).
+
 Consent shows: launch kind, package and exact version with the number of locked dependencies (or
 absolute binary path + hash and the hashed argv files), args (a secret arg as `•••`), cwd, env
 **keys**, sandbox state, host, and for HTTP the URL (a secret URL as its origin + `•••`), header
