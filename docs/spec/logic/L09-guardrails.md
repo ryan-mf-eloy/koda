@@ -778,7 +778,9 @@ built-in alias table (compiled in, pinned from the default aliases of Windows Po
 PowerShell 7: e.g. `ri rm rmdir del erase rd` → `Remove-Item`, `iex` → `Invoke-Expression`, `iwr
 curl wget` → `Invoke-WebRequest`, `mi mv move` → `Move-Item`, `ci cp copy` → `Copy-Item`, `sc` →
 `Set-Content`, `ls dir gci` → `Get-ChildItem`, `cat gc type` → `Get-Content`) on both the line and
-the rule before comparing; parameter names are compared case-insensitively and by unique prefix
+the rule before comparing. Only registered aliases and parameter sets participate. A full-argv
+allow rule always compares the arguments literally, including case. This preserves opaque script
+contents. For ask rules, parameter names are compared case-insensitively and by unique prefix
 against the cmdlet's known parameters where the alias table lists them (`-r` → `-Recurse`, `-fo` →
 `-Force`), otherwise literally. The POSIX read-only table (§5.7.3) does not apply to PowerShell
 lines: they are always `execute`.

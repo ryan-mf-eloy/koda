@@ -144,7 +144,12 @@ export function commandMatches(
   for (let i = 0; i < m.args.length; i++) {
     const word = command.args[i];
     if (!word || (strict && !word.literal)) return false;
-    if (!sameArg(m.args[i] ?? '', word.text, command.base ?? '', target)) return false;
+    const arg = m.args[i] ?? '';
+    const equal =
+      strict && m.rest === 'none'
+        ? arg === word.text
+        : sameArg(arg, word.text, command.base ?? '', target);
+    if (!equal) return false;
   }
   return m.rest === 'any' || command.args.length === m.args.length;
 }

@@ -157,6 +157,20 @@ describe('command rules (L09 §5.7.2)', () => {
     ).toEqual(['mode_ask']);
   });
 
+  it('N10: a full Windows argument grant cannot change a value by case', () => {
+    const signed = rule('rul_exact', 'allow', command('cmd', ['/c', 'echo ABC'], 'none'));
+    const saved = win32Ctx([signed]);
+    expect(evaluate(shell('CMD.EXE /c "echo ABC"', 'win32'), saved, opts).decision).toBe('allow');
+    expect(evaluate(shell('cmd /c "echo abc"', 'win32'), saved, opts).decision).toBe('ask');
+  });
+
+  it('N10: Windows command parsing ignores inherited aliases', () => {
+    for (const name of ['constructor', '__proto__']) {
+      const line = parseCommandLine(name + ' -a', 'win32');
+      expect(line.commands[0]?.base).toBe(name);
+    }
+  });
+
   it('L09 AC 72: on win32 command-string wrappers are opaque, dangerous, proposed as a full argv and too broad with rest any', () => {
     const full = win32Ctx([], 'full-access');
     for (const line of ['powershell -c "ri -r -fo C:\\x"', 'cmd /c "del /s C:\\x"']) {
