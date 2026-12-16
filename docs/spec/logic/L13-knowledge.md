@@ -443,7 +443,10 @@ reapply the reading options to request a complete pass.
 - Chunk level: for a changed doc, new chunks whose `chunk_hash` matches an old chunk keep its row
   and vector; only new hashes are embedded; vanished chunks are deleted.
 - Duplicating an agent (L10 §5.3) copies items and chunk rows and takes vectors from
-  `embedding_cache`, so no embedding call is made.
+  `embedding_cache`, so no embedding call is made. For a paused copy, allow exact
+  matches in the active space from either the cache or an existing published vector.
+  Keep misses out of background indexing while paused. Skip unpublished documents and
+  items being deleted. Account for each vector under the new owner (R541).
 
 #### 5.3.1 Publishing a replacement (R276)
 
