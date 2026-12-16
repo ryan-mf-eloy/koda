@@ -11,6 +11,16 @@ interface Connection {
   calls: Record<string, unknown>[];
 }
 
+function takeTurn(script: Script, text: string, instructions: string, tools: string[]) {
+  const index = script.turns.findIndex(
+    ({ when }) =>
+      text.includes(when.lastUserIncludes ?? '') &&
+      instructions.includes(when.systemIncludes ?? '') &&
+      (when.toolResultFor === undefined || tools.includes(when.toolResultFor)),
+  );
+  return index < 0 ? undefined : script.turns.splice(index, 1)[0];
+}
+
 /** A loaded script is local to a provider connection. A new load starts a fresh call log. */
 export class MockScripts {
   private readonly connections = new Map<string, Connection>();
@@ -52,20 +62,15 @@ export class MockScripts {
             modelId: run.modelId,
             prompt: tools.map((toolName) => ({ role: 'tool', toolName })),
           });
-        const index = script.turns.findIndex(
-          ({ when }) =>
-            text.includes(when.lastUserIncludes ?? '') &&
-            agent.instructions.includes(when.systemIncludes ?? '') &&
-            (when.toolResultFor === undefined || tools.includes(when.toolResultFor)),
-        );
-        if (index < 0)
+        const turn = takeTurn(script, text, agent.instructions, tools);
+        if (!turn)
           return script.strict
             ? [{ kind: 'failure', ms: 0, code: 'provider.bad_response' }]
             : [{ kind: 'finish', ms: 0 }];
-        const turn = script.turns.splice(index, 1)[0];
-        if (!turn) throw new Error('selected turn disappeared');
+        // Count the same prompt fields the player matched without retaining their contents.
+        const chars = agent.instructions.length + text.length + tools.join('').length;
         const results = new Set<string>();
-        const actions = compileTurn(turn.step, calls.length - 1, results, turn.delayMs);
+        const actions = compileTurn(turn.step(chars), calls.length - 1, results, turn.delayMs);
         if (turn.failure === 'provider.auth_failed' && credential)
           actions.push(
             { kind: 'credentials', ms: 0, credentialId: credential.id, rejected: true },
