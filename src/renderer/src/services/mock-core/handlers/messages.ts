@@ -1,6 +1,7 @@
 import type { MessageEntity, MessagesPage } from '@koda/contracts/entities/message';
 import { fail, optionalKey, result, str } from '../kernel';
 import type { ConversationLog, StoredMessage } from '../simulator/sessions';
+import { scrubMessage } from '../simulator/session-replay';
 import { transcript } from './history';
 import type { MockContext, MockHandlers } from './types';
 
@@ -111,7 +112,14 @@ function remove(input: Record<string, unknown>, ctx: MockContext) {
   const { reactions: _reactions, ...rest } = stored.message;
   const deleted: MessageEntity = { ...rest, blocks: [], status: 'deleted' };
   stored.message = deleted;
-  ctx.sim.sessions.append(log, 'message.deleted', { messageId: deleted.id }, null);
+  scrubMessage(log, stored);
+  ctx.sim.sessions.append(
+    log,
+    'message.deleted',
+    { messageId: deleted.id },
+    null,
+    stored.sessionId,
+  );
   return result({ ok: true as const }, ctx.sim.sessions.touch(log));
 }
 

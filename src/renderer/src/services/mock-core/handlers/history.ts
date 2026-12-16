@@ -45,6 +45,8 @@ export function switchSession(ctx: MockContext, log: ConversationLog, target?: S
   log.closed.push({ ...sessionView(log), status: 'closed', closedAt: at });
   if (target) log.parents.set(next, target.sessionId);
   else sessions.append(log, 'context.cleared', { newSessionId: next }, null);
+  sessions.append(log, 'session.closed', { reason }, null);
+  log.archived.set(from, log.events);
   log.sessionId = next;
   log.reason = reason;
   log.createdAt = at;
@@ -62,10 +64,11 @@ export function switchSession(ctx: MockContext, log: ConversationLog, target?: S
       ? {
           reason,
           seed: 'inherit',
+          predecessorSessionId: from,
           parentSessionId: target.sessionId,
           parentSeq: Math.max(0, target.createdSeq - 1),
         }
-      : { reason, seed: 'empty' },
+      : { reason, seed: 'empty', predecessorSessionId: from },
     null,
   );
   return next;

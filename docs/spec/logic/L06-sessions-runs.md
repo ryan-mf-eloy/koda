@@ -706,7 +706,8 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
    `data.epoch`), the Core answers `resync` (L01 §5.8) and the client refetches.
 9. Without `after` the stream starts at the head of the active session: it sends the live snapshot
    and later events only (the client reads history with `messages.list`, whose `asOf` it passes
-   on its next subscription).
+   on its next subscription). The mock and real transports send a snapshot even when idle.
+   Replaying a closed session includes its closing events and skips scrubbed message bodies.
 10. Credit (L01 §5.7): every item but `heartbeat` counts at a stream position that grows with
     each item sent (a session's `seq` restarts at a clear or rewind, so it is not the position).
     `streams.ack` carries the last `{ sessionId, seq }` the client applied; the Core maps it to the

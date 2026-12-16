@@ -10,6 +10,7 @@ import type { Message as LegacyMessage } from '@/domain';
 import { messagesByConversation } from '../../../mocks/chat';
 import { fail, fixtureId, type MockKernel } from '../kernel';
 import type { MockState } from '../state';
+import { eventsOf } from './session-replay';
 
 /** One stored message and its position in the conversation (L06 §2.5 `ord`). */
 export interface StoredMessage {
@@ -34,6 +35,7 @@ export interface ConversationLog {
   createdAt: string;
   messages: StoredMessage[];
   events: SessionEventItem[];
+  archived: Map<string, SessionEventItem[]>;
   /** Every run of the session, oldest first (`queueOrd` order). */
   runs: RunView[];
   streaming: Map<string, StreamingBlock>;
@@ -78,6 +80,7 @@ export class MockSessions {
       createdAt: conversation.createdAt,
       messages: [],
       events: [],
+      archived: new Map(),
       runs: [],
       streaming: new Map(),
       listeners: new Set(),
@@ -103,19 +106,22 @@ export class MockSessions {
     type: SessionEventType,
     payload: Record<string, unknown>,
     runId: RunView['id'] | null,
+    sessionId = log.sessionId,
   ): SessionEventItem {
+    const events = eventsOf(log, sessionId);
+    if (!events) fail('session.not_found', sessionId);
     const item: SessionEventItem = {
       kind: 'event',
-      sessionId: log.sessionId,
-      seq: log.events.length + 1,
+      sessionId,
+      seq: events.length + 1,
       type,
       v: 1,
       at: this.kernel.iso(),
       runId,
       payload,
     };
-    log.events.push(item);
-    this.publish(log, item);
+    events.push(item);
+    if (sessionId === log.sessionId) this.publish(log, item);
     return item;
   }
 

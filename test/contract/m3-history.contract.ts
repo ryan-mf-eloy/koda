@@ -120,6 +120,30 @@ for (const leg of LEGS) {
       expect(await list()).toEqual(before);
     });
 
+    it('L06 AC 43: deleting a prompt in a closed session removes its body from cursor replay', async () => {
+      const { client, conversationId, send, list } = await open(leg.factory, 'short reply');
+      const { asOf: after } = await list();
+      const prompt = 'discard this example';
+      const { messageId } = await send(prompt);
+      await client.sessions.clear({ conversationId });
+      await client.messages.delete({ messageId });
+      const events = await client.sessions.events({ conversationId, after });
+      const previous = [];
+      for await (const frame of events) {
+        if (frame.kind === 'session.switched') break;
+        if (frame.kind === 'event' && frame.sessionId === after.sessionId) previous.push(frame);
+      }
+      expect(previous).toContainEqual(
+        expect.objectContaining({ type: 'message.deleted', payload: { messageId } }),
+      );
+      expect(JSON.stringify(previous)).not.toContain(prompt);
+      const page = await client.messages.list({ conversationId, sessionId: after.sessionId });
+      expect(page.items.find((row) => row.id === messageId)).toMatchObject({
+        status: 'deleted',
+        blocks: [],
+      });
+    });
+
     it('L06 AC 23, 24, 71: a fork survives source rewind and clear, and the old transcript stays readable', async () => {
       const { client, conversationId, send, list } = await open(leg.factory, 'reply 1', 'reply 2');
       const first = await send('question 1');

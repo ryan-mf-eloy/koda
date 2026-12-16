@@ -130,7 +130,8 @@ export function rewind(input: Record<string, unknown>, ctx: MockContext) {
     (row) =>
       parents.has(row.sessionId) && row.ord >= stored.ord && row.message.branch !== 'rewound',
   );
-  sessions.append(log, 'messages.rewound', { fromOrd: stored.ord }, null);
+  for (const sessionId of new Set(folded.map((row) => row.sessionId)))
+    sessions.append(log, 'messages.rewound', { fromOrd: stored.ord }, null, sessionId);
   for (const row of folded) row.message = { ...row.message, branch: 'rewound' };
   const next = switchSession(ctx, log, stored);
   const text = textOf(target);
