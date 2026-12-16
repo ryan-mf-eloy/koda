@@ -90,6 +90,7 @@
     "tokens_other": "{{value}} tokens",
     "seconds": "{{value}} s",
     "readFiles": "Read files",
+    "reread": "Reread files",
     "addFiles": "Add files",
     "chooseImages": "Choose how to read text in the selected images.",
     "chooseAudio": "Enable transcription to add the selected audio or video.",

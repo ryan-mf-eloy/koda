@@ -100,6 +100,8 @@ it('L13: rejects missing and superseded estimates and keeps the current request 
     k.resume({ id, confirmEstimate: true, estimateId: 'b'.repeat(64) }),
   ).rejects.toMatchObject({ code: 'knowledge.not_paused' });
   expect((await k.get({ id })).paused?.estimateId).toBe(estimateId);
+  await k.setMediaReading({ id, transcribeMedia: false });
+  expect((await k.get({ id })).paused?.estimateId).toBe(estimateId);
   await k.resume({ id, confirmEstimate: true, estimateId });
   expect((await k.get({ id })).paused).toBeUndefined();
   await expect(k.resume({ id, confirmEstimate: true, estimateId })).rejects.toMatchObject({

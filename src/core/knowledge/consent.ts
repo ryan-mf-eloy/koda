@@ -1,3 +1,4 @@
+import * as z from 'zod';
 import { PausedEstimateSchema, type PausedEstimate } from '@koda/contracts/entities/memory';
 import { Sha256Schema } from '@koda/contracts/entities/uploads';
 import type { WriteTx } from '../db';
@@ -20,17 +21,26 @@ function issueDecision(d: KnowledgeDeps, tx: WriteTx, id: string) {
   d.meta.set(tx, decision(id), digest(id + ':' + d.ids.ulid()));
 }
 
-export function rememberMode(d: KnowledgeDeps, tx: WriteTx, id: string, force: boolean) {
+const readerScope = z.enum(['images', 'audio', 'media']);
+const readingMode = z.union([z.boolean(), readerScope]);
+export type ReadingMode = z.infer<typeof readingMode>;
+
+export function jobMode(payload: Record<string, unknown>): ReadingMode {
+  if (payload.force !== true) return false;
+  if (payload.reader === undefined) return true;
+  return readerScope.safeParse(payload.reader).data ?? false;
+}
+export function rememberMode(d: KnowledgeDeps, tx: WriteTx, id: string, force: ReadingMode) {
   d.meta.set(tx, mode(id), force);
 }
 
 export function forced(d: KnowledgeDeps, id: string) {
   const saved = d.meta.get(mode(id));
-  if (saved !== undefined) return saved === true;
+  if (saved !== undefined) return readingMode.safeParse(saved).data ?? false;
   // Old profiles only kept the mode on the job. An expired job cannot authorize a full reread.
   const prior = d.db.conn
     .prepare(
-      `SELECT json_type(j.payload,'$.force') FROM jobs j JOIN knowledge_items i ON i.id=?
+      `SELECT j.payload FROM jobs j JOIN knowledge_items i ON i.id=?
     WHERE j.dedup_key=? AND j.kind IN ('knowledge.sync','knowledge.ingest')
     AND (j.status IN ('queued','leased') OR j.finished_at >= i.updated_at)
     AND json_extract(j.payload,'$.itemId')=i.id AND j.created_at>=coalesce(i.last_synced_at,i.added_at)
@@ -38,7 +48,9 @@ export function forced(d: KnowledgeDeps, id: string) {
     )
     .pluck()
     .get(id, 'knowledge:' + id);
-  return prior === 'true';
+  if (typeof prior !== 'string') return false;
+  const payload = z.looseObject({}).safeParse(JSON.parse(prior));
+  return payload.success ? jobMode(payload.data) : false;
 }
 
 export function recoverDecisions(d: KnowledgeDeps) {
@@ -50,10 +62,11 @@ export function recoverDecisions(d: KnowledgeDeps) {
   for (const id of paused) {
     const current = decisionId(d, id);
     const saved = d.meta.get(mode(id));
-    if (current && typeof saved === 'boolean') continue;
+    const available = readingMode.safeParse(saved).success;
+    if (current && available) continue;
     d.db.write((tx) => {
       if (!current) issueDecision(d, tx, id);
-      if (typeof saved !== 'boolean') rememberMode(d, tx, id, forced(d, id));
+      if (!available) rememberMode(d, tx, id, forced(d, id));
     });
   }
 }
@@ -75,7 +88,7 @@ export function rememberPause(
   estimate: PausedEstimate,
   remainder?: string,
 ) {
-  if (typeof d.meta.get(mode(id)) !== 'boolean') rememberMode(d, tx, id, forced(d, id));
+  if (!readingMode.safeParse(d.meta.get(mode(id))).success) rememberMode(d, tx, id, forced(d, id));
   issueDecision(d, tx, id);
   const { reason, tokens, costMicro, modelId, purpose, estimateId } = estimate;
   d.meta.set(tx, offer(id), {

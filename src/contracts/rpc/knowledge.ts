@@ -109,6 +109,7 @@ export const knowledgeContract = {
     .input(
       commandInput({
         id,
+        reread: z.literal(true).optional(),
         ...mediaOptions,
       }),
     )

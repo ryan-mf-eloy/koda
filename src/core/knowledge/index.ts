@@ -1,3 +1,4 @@
+import { mediaReadingPatch } from '@koda/contracts/context-data-meta';
 import { KodaError } from '../kernel';
 import type { WriteTx } from '../db';
 import { reader } from './reader';
@@ -6,7 +7,7 @@ import { createIngestWorker } from './worker';
 import { additions } from './create';
 import { reading } from './admission';
 import { queries, invalidate, local, view, requireItem, type Item, type Service } from './records';
-import { acceptQuote } from './consent';
+import { acceptQuote, type ReadingMode } from './consent';
 import { enqueue } from './states';
 import { releaseAttempt, interruptedMedia } from './media';
 import { jobs } from './jobs';
@@ -16,6 +17,19 @@ export type { KnowledgeCopy, LocalSearch } from './copy';
 export { createIngestWorker } from './worker';
 export { clearMediaCheckpoints } from './detached';
 
+function readingChange(i: Item, o: ReturnType<typeof reading>): ReadingMode {
+  const patch = mediaReadingPatch(
+    {
+      readImages: i.read_images,
+      ocrModelId: i.ocr_model_id ?? undefined,
+      transcribeMedia: !!i.transcribe_media,
+    },
+    { readImages: o.mode, ocrModelId: o.model ?? undefined, transcribeMedia: o.transcribe },
+  );
+  if (!patch) return false;
+  if (!patch.readImages) return 'audio';
+  return patch.transcribeMedia === undefined ? 'images' : 'media';
+}
 export function createKnowledge(deps: KnowledgeDeps) {
   const d = { ...deps, worker: deps.worker ?? createIngestWorker(deps.clock) };
   const lifecycle = jobs(d),
@@ -92,14 +106,17 @@ export function createKnowledge(deps: KnowledgeDeps) {
       });
     },
     async setMediaReading(input, caller) {
+      const item = requireItem(d, input.id);
+      const o = reading(d, item.agent_id, input, caller, item);
+      const mode = input.reread || readingChange(item, o);
+      if (!mode) return { value: view(d, item), changeSeq: d.feed.head() };
       return update(input.id, (tx, i) => {
-        const o = reading(d, i.agent_id, input, caller, i);
         tx.conn
           .prepare(
             'UPDATE knowledge_items SET read_images=?,ocr_model_id=?,transcribe_media=? WHERE id=?',
           )
           .run(o.mode, o.model, Number(o.transcribe), i.id);
-        enqueue(d, tx, i, 'force');
+        enqueue(d, tx, i, mode);
       });
     },
     acceptOcrDownload: d.embeddings.acceptOcrDownload,

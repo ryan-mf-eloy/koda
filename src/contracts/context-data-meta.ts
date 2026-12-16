@@ -1,3 +1,4 @@
+import type { KnowledgeItem } from './entities/knowledge';
 import {
   defineAccessFor,
   defineTopics,
@@ -51,13 +52,36 @@ const manage = {
   since: '0.5',
   sensitive: false,
 } as const;
+type Reading = Pick<KnowledgeItem, 'readImages' | 'ocrModelId' | 'transcribeMedia'>;
+
+export function mediaReadingPatch(current: Reading, next: Reading) {
+  const images = next.readImages !== current.readImages || next.ocrModelId !== current.ocrModelId;
+  const audio = next.transcribeMedia !== current.transcribeMedia;
+  if (!images && !audio) return;
+  return {
+    ...(images
+      ? { readImages: next.readImages, ...(next.ocrModelId ? { ocrModelId: next.ocrModelId } : {}) }
+      : {}),
+    ...(audio ? { transcribeMedia: next.transcribeMedia } : {}),
+  };
+}
+
 interface MediaReading {
+  reread?: true | undefined;
   readImages?: string | undefined;
   ocrModelId?: string | undefined;
   transcribeMedia?: boolean | undefined;
 }
-export const requiresLocalReading = (v: MediaReading) =>
-  v.readImages === 'model' || v.ocrModelId !== undefined || v.transcribeMedia === true;
+export function requestedPaidReaders(v: MediaReading) {
+  return {
+    vision: v.reread === true || v.readImages === 'model' || v.ocrModelId !== undefined,
+    voice: v.reread === true || v.transcribeMedia === true,
+  };
+}
+export function requiresLocalReading(v: MediaReading) {
+  const requested = requestedPaidReaders(v);
+  return requested.vision || requested.voice;
+}
 const mediaReading = {
   ...manage,
   accessFor: defineAccessFor<MediaReading>((v) =>

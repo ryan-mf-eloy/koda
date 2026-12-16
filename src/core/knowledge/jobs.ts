@@ -6,7 +6,7 @@ import { clearCheckpoints, Pause, type Runtime, interrupted, requireSettledMedia
 import { plan } from './plan';
 import { write, clean, removeBatch, copyVectors } from './write';
 import { enqueue, progress, payload, detach, success, fail } from './states';
-import { approvedEmbedding, clearConsent, recoverDecisions } from './consent';
+import { approvedEmbedding, clearConsent, recoverDecisions, jobMode } from './consent';
 import { fetcher, digest } from './fetch';
 
 export function jobs(d: Runtime) {
@@ -28,7 +28,7 @@ export function jobs(d: Runtime) {
       requireSettledMedia(d, i.id);
       await d.quota.ensureMeasured(i.agent_id);
       signal.throwIfAborted();
-      const force = !!job.payload.force;
+      const force = jobMode(job.payload);
       const source = await fetch(
         force ? { ...i, etag: null, last_modified: null, sync_cursor: null } : i,
         signal,

@@ -1,3 +1,4 @@
+import { mediaReadingPatch } from '@koda/contracts/context-data-meta';
 import type { KnowledgeItem } from '@koda/contracts/entities/knowledge';
 import type { InputOf, OutputOf } from '../../procedures';
 import { paginate } from '../handlers/lists';
@@ -210,7 +211,10 @@ export const knowledgeHandlers = {
   'knowledge.syncNow': ({ id }, { state }) => refresh(state, id, 'sync'),
   'knowledge.setMediaReading': (input, { state }) => {
     const row = state.knowledge.get(input.id);
-    Object.assign(row.item, mediaReading(state, row.item.agentId, input, row.item));
+    const next = mediaReading(state, row.item.agentId, input, row.item);
+    if (!input.reread && !mediaReadingPatch(row.item, next))
+      return result(row.item, state.kernel.head);
+    Object.assign(row.item, next);
     return indexItem(state, row);
   },
   'knowledge.setUntrusted': ({ id, untrusted }, { state }) => {
