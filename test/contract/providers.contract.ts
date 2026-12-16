@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { keyForm } from './key-form';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { LEGS, type ContractBackend } from './transport';
 
@@ -29,16 +30,6 @@ async function codeOf(call: Promise<unknown>): Promise<string> {
   } catch (error) {
     return (error as { code?: string }).code ?? 'unknown';
   }
-}
-
-async function keyForm(client: KodaClient, value: string): Promise<string> {
-  const form = await client.secrets.createForm({
-    purposeKey: 'providers.add.title',
-    fields: [{ name: 'key', label: 'Key', kind: 'secret', required: true, secretKind: 'api-key' }],
-    target: { kind: 'provider-credential' },
-  });
-  await client.secrets.submitRequested({ requestId: form.value.requestId, value });
-  return form.value.requestId;
 }
 
 for (const leg of LEGS) {

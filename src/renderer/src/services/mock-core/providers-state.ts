@@ -154,8 +154,16 @@ export class MockProviders {
     return this.kernel.change('providers', entityId);
   }
 
+  /** A user price can predate both the connection and its first model sync. */
+  currentPrice(row: MockModel): PriceRule | null {
+    if (row.profile.tier === 'local') return null;
+    const user = row.catalogueKey ? this.priceVersions.get(row.catalogueKey) : undefined;
+    return user?.rule ?? row.price;
+  }
+
   modelView(row: MockModel): ModelView {
     const { profile } = row;
+    const price = this.currentPrice(row);
     const local = profile.tier === 'local';
     const perMTok = (micro: number | undefined) => (micro === undefined ? null : micro / 1e6);
     const capabilities: ModelView['capabilities'] = [];
@@ -172,8 +180,8 @@ export class MockProviders {
       name: profile.name,
       slug: profile.slug,
       contextWindow: profile.contextWindow,
-      inputPricePerMTok: local ? 0 : perMTok(row.price?.base.input),
-      outputPricePerMTok: local ? 0 : perMTok(row.price?.base.output),
+      inputPricePerMTok: local ? 0 : perMTok(price?.base.input),
+      outputPricePerMTok: local ? 0 : perMTok(price?.base.output),
       capabilities,
       enabled: row.enabled,
       tier: profile.tier,
