@@ -131,6 +131,24 @@ const M1_TABLES: Record<string, readonly string[]> = {
   '20261222000700_artifact_origins': [],
   '20261222000800_artifact_untracked': ['artifact_untracked'],
   '20261222000900_tool_result_images': ['tool_result_images'],
+  '20261223000000_mcp_clients': ['mcp_oauth_clients'],
+  '20261223000100_integrations_accounts': [
+    'integration_accounts',
+    'integration_account_agents',
+    'integration_grants',
+    'integration_scope_policy',
+    'integration_activity',
+    'integration_host_grants',
+  ],
+  '20261223000200_mcp_servers': [
+    'mcp_servers',
+    'mcp_tools',
+    'mcp_registry_cache',
+    'mcp_elicitations',
+    'mcp_runtimes',
+    'mcp_runtime_failures',
+  ],
+  '20261223000300_mcp_grants': ['mcp_oauth_grants'],
 };
 
 const M3_FIRST = '20261221000000_engine_sessions';
@@ -163,17 +181,17 @@ function indexes(table: string): string[] {
 }
 
 describe('M1 schema', () => {
-  it('registers the migrations through M4 and applies them in id order', () => {
+  it('registers the migrations through M5 and applies them in id order', () => {
     const ids = MIGRATIONS.map((m) => m.id).sort();
     expect(ids).toEqual(Object.keys(M1_TABLES).sort());
-    expect(ids).toHaveLength(36);
-    expect(SCHEMA_HEAD).toBe('20261222000900_tool_result_images');
+    expect(ids).toHaveLength(40);
+    expect(SCHEMA_HEAD).toBe('20261223000300_mcp_grants');
     expect(t.db.conn.prepare('select id from schema_migrations order by id').pluck().all()).toEqual(
       ids,
     );
   });
 
-  it('creates exactly the M1 through M4 tables, every ordinary table STRICT', () => {
+  it('creates exactly the M1 through M5 tables, every ordinary table STRICT', () => {
     const expected = ['schema_migrations', ...Object.values(M1_TABLES).flat()].sort();
     const shadow =
       /^(search_fts|search_titles_tri|tool_definitions_fts|memories_fts|skills_fts|knowledge_chunks_fts)_(data|idx|docsize|config|content)$/;

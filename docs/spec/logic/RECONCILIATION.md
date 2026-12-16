@@ -649,6 +649,7 @@ separately in the M3 exit gate.
 | R571 | Vendor changes        | Use Atlassian v2 with paged tool discovery and separate filters. Preserve independent grants. Offer the advertised public paths while retaining narrow token alternatives and never inherit scope on a broader replacement.                                                                            | L16 §5.2                            |
 | R572 | Credential boundaries | Honor issuer lifetimes and document Google sibling revocation. Treat event credentials as separate unless the audience and vendor evidence establish otherwise.                                                                                                                                        | L16 §5.2, §5.13                     |
 | R573 | Knowledge tool names  | Start from the provider tool reference and require an approved listing at connection and refresh. Fall back to the explicit API credential path on missing tools.                                                                                                                                      | L13 §5.1, L16 §5.2                  |
+| R574 | Persisted authority   | Apply client, account, server and grant migrations in order. Check reciprocal account ownership at commit and keep independent host revocation debt. Record failed managed-runtime pins outside replaceable installations.                                                                             | L15 §2, §5.17, L16 §2.2             |
 
 ## How to apply
 
