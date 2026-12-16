@@ -37,6 +37,11 @@ describe('pendingRequests', () => {
     expect(result[0]?.agentId).toBe('nova');
   });
 
+  it('never offers an old decision or form as pending after a rewind', () => {
+    const previous = message('old', [decision(), form()], { branch: 'rewound' });
+    expect(pendingRequests([previous])).toEqual([]);
+  });
+
   it('skips the message streaming text now, not one that waits for an answer', () => {
     const waiting = message('a', [decision()], { streaming: true });
     expect(pendingRequests([waiting], 'a')).toEqual([]);

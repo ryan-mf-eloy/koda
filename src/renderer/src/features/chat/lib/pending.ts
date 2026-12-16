@@ -35,7 +35,7 @@ export function isPending(block: MessageBlock): block is PendingBlock {
 export function pendingRequests(messages: Message[], streamingId?: string): PendingRequest[] {
   const result: PendingRequest[] = [];
   for (const message of messages) {
-    if (message.id === streamingId) continue;
+    if (message.id === streamingId || message.branch === 'rewound') continue;
     message.blocks.forEach((block, blockIndex) => {
       if (!isPending(block)) return;
       result.push({
