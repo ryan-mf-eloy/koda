@@ -372,7 +372,7 @@ release by the release workflow (L29).
    `docs/testing/verify-log.md` (marker, document, line, evidence link, result).
 
 The default gate covers the full spec, including the markers of future milestones. During implementation,
-`--ratchet` compares gaps by id with `docs/testing/spec-coverage.json`, so an unrelated new test
+`pnpm check` runs `pnpm spec:coverage --ratchet`. This compares gaps by id with `docs/testing/spec-coverage.json`, so an unrelated new test
 cannot conceal a lost one. It still rejects malformed documents, bad references, invalid deferrals
 and missing evidence for verification markers owned by a closed milestone. Use `--report` for a
 non-gating inventory and `--json` for individual source and test locations. M11 requires the full
