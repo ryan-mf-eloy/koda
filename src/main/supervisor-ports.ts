@@ -81,7 +81,8 @@ export interface SupervisorDeps<P> {
   ui: SupervisorUi;
   log(message: string): void;
   newClientId(): string;
-  onActivity?(activity: Activity): void;
+  /** A missing activity signals Core exit so main releases its native resources. */
+  onActivity?(activity: Activity | undefined): void;
   /** main's bridge-internal `system` client (L01 §3.6); `undefined` when the Core is gone. */
   onSystemPort?(port: P | undefined): void;
   /** The Core exited without being asked to (L01 §2 `crash/core-<ts>.json`). */

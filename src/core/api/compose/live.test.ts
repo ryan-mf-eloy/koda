@@ -265,14 +265,20 @@ describe('package L on a composed Core', () => {
     expect(await spend()).toBe(750_000);
   });
 
-  it('the tray and system.activity follow the run table', async () => {
+  it('L01 AC 9: the tray and system.activity request wakefulness for running runs only', async () => {
     const client = await open();
     const [agent] = (await client.agents.list({})).items;
     if (!agent) throw new Error('no agent');
-    expect((await client.system.activity({})).runningRuns).toBe(0);
-    insertRun(agent.id, 'running', 1);
+    expect(await client.system.activity({})).toMatchObject({ runningRuns: 0, keepAwake: false });
     insertRun(agent.id, 'waiting_approval', 2);
     insertRun(agent.id, 'queued', 3);
+    expect(await client.system.activity({})).toMatchObject({
+      runningRuns: 0,
+      waitingRuns: 1,
+      queuedRuns: 1,
+      keepAwake: false,
+    });
+    insertRun(agent.id, 'running', 1);
     t?.clock.advance(250);
     await expect
       .poll(() => bridge.calls.filter((c) => c.method === 'tray.setState').length)
