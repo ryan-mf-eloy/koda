@@ -838,6 +838,9 @@ which an unattended run reaches a billed or different-provider model without tha
 Native chat reads each proposal's verified consent before the hop. The sender checks consent
 again for a crossing hop and for a rotated credential before each request, including after a
 hold or backoff. A blocked model hop records `model.fallback_blocked` and a translated notice.
+Verify the grant, notice and usage ledger at the first committed hold or terminal state
+for the submitted run. Subscribe before submission so a quick decision and a slow
+filesystem exercise the same assertion (R388).
 Revocation during backoff stops the next request before any provider or ledger call.
 
 **Reachable models** (R57). A model M is _reachable_ from a run whose current model is P when the

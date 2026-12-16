@@ -272,6 +272,7 @@ export async function openChatTest(
     client,
     local,
     agentFallback,
+    conversationId: dm.id,
     url,
     agent,
     primary,

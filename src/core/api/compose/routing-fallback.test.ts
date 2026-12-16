@@ -1,3 +1,4 @@
+import { RUN_TERMINAL_STATES } from '@koda/contracts/entities/session';
 import { afterAll, onTestFinished, beforeAll, describe, expect, it } from 'vitest';
 import {
   defaultRoutes,
@@ -33,6 +34,29 @@ function notices(h: Chat, runId: string) {
     )
     .pluck()
     .all(runId);
+}
+
+async function sendToDecision(h: Chat, unattended = false) {
+  const controller = new AbortController();
+  onTestFinished(() => controller.abort());
+  const stream = await h.client.sessions.events(
+    { conversationId: h.conversationId },
+    { signal: controller.signal },
+  );
+  try {
+    // The subscription is lazy. Open it before send so immediate decisions are also observable.
+    expect((await stream.next()).value).toMatchObject({ kind: 'live.snapshot' });
+    const run = await h.send(unattended);
+    for await (const item of stream) {
+      if (item.kind !== 'event' || item.type !== 'run.state_changed' || item.runId !== run)
+        continue;
+      if (item.payload.to === 'held' || RUN_TERMINAL_STATES.some((s) => s === item.payload.to))
+        return run;
+    }
+    throw new Error('Session ended before the routing decision');
+  } finally {
+    controller.abort();
+  }
 }
 
 async function custom(h: Chat, turns: object[], contextWindow = 131_072) {
@@ -73,8 +97,8 @@ describe('L04 §5.9 native fallback chain', () => {
         enabled: true,
         allowCrossing: true,
       });
-      const run = await h.send();
-      await expect.poll(() => h.ledger(run).length).toBe(3);
+      const run = await sendToDecision(h);
+      expect(h.ledger(run)).toHaveLength(3);
       expect(h.ledger(run)).toMatchObject(
         [h.primary, agent, workspace].map(({ modelId }) => ({ model_id: modelId })),
       );
@@ -100,14 +124,12 @@ describe('L04 §5.9 native fallback chain', () => {
         allowCrossing: true,
       });
       await h.client.settings.set({ key: 'providers.maxRetries', value: 0 });
-      const run = await h.send();
-      await expect
-        .poll(() => h.row(run))
-        .toMatchObject({
-          status: 'completed',
-          model_id: next.modelId,
-          provider_connection_id: next.providerId,
-        });
+      const run = await sendToDecision(h);
+      expect(h.row(run)).toMatchObject({
+        status: 'completed',
+        model_id: next.modelId,
+        provider_connection_id: next.providerId,
+      });
       expect(h.ledger(run)).toMatchObject([
         { model_id: h.primary.modelId },
         { model_id: next.modelId },
@@ -131,10 +153,8 @@ describe('L04 §5.9 native fallback chain', () => {
       enabled: true,
       allowCrossing: true,
     });
-    const run = await h.send();
-    await expect
-      .poll(() => h.row(run))
-      .toMatchObject({ status: 'held', hold_reason: 'usage-limit' });
+    const run = await sendToDecision(h);
+    expect(h.row(run)).toMatchObject({ status: 'held', hold_reason: 'usage-limit' });
     expect(h.ledger(run)).toMatchObject([
       { model_id: h.primary.modelId },
       { model_id: agent.modelId },
@@ -147,8 +167,8 @@ describe('L04 §5.9 native fallback chain', () => {
     const other = await h.second();
     await h.client.providers.updateCredential({ id: other.id, rotateOnLimit: true });
     await h.agentFallback((await h.local('Unused', [response])).modelId);
-    const run = await h.send();
-    await expect.poll(() => h.row(run)).toMatchObject({ status: 'completed' });
+    const run = await sendToDecision(h);
+    expect(h.row(run)).toMatchObject({ status: 'completed' });
     expect(h.ledger(run)).toMatchObject([
       { credential_id: h.credential.id },
       { credential_id: other.id },
@@ -162,10 +182,8 @@ describe('L04 §5.9 native fallback chain', () => {
     h.write((tx) =>
       tx.conn.prepare('update provider_credentials set rotate_on_limit=1 where id=?').run(other.id),
     );
-    const run = await h.send();
-    await expect
-      .poll(() => h.row(run))
-      .toMatchObject({ status: 'held', hold_reason: 'usage-limit' });
+    const run = await sendToDecision(h);
+    expect(h.row(run)).toMatchObject({ status: 'held', hold_reason: 'usage-limit' });
     expect(h.ledger(run)).toMatchObject([{ credential_id: h.credential.id }]);
   });
 
@@ -175,15 +193,13 @@ describe('L04 §5.9 native fallback chain', () => {
       const h = await open([limit]);
       const target = await custom(h, [response]);
       await h.agentFallback(target.modelId, false);
-      const run = await h.send(unattended);
-      await expect
-        .poll(() => h.row(run))
-        .toMatchObject({
-          status: 'held',
-          hold_reason: 'usage-limit',
-          hold_until: h.clock.now() + 120_000,
-          unattended: Number(unattended),
-        });
+      const run = await sendToDecision(h, unattended);
+      expect(h.row(run)).toMatchObject({
+        status: 'held',
+        hold_reason: 'usage-limit',
+        hold_until: h.clock.now() + 120_000,
+        unattended: Number(unattended),
+      });
       expect(h.ledger(run)).toHaveLength(1);
       expect(events(h, run, 'model.fallback_blocked')).toEqual([
         { to: target.modelId, reason: 'crossing' },
@@ -201,10 +217,12 @@ describe('L04 §5.9 native fallback chain', () => {
       const h = await open([limit]);
       const target = await custom(h, [response]);
       await h.agentFallback(target.modelId);
-      const run = await h.send(unattended);
-      await expect
-        .poll(() => h.row(run))
-        .toMatchObject({ status: 'completed', error_code: null, unattended: Number(unattended) });
+      const run = await sendToDecision(h, unattended);
+      expect(h.row(run)).toMatchObject({
+        status: 'completed',
+        error_code: null,
+        unattended: Number(unattended),
+      });
       expect(h.ledger(run)).toMatchObject([
         { source: 'local' },
         { source: 'api', model_id: target.modelId },
@@ -216,10 +234,8 @@ describe('L04 §5.9 native fallback chain', () => {
     const h = await open([billing]);
     const target = await custom(h, [response], 2_048);
     await h.agentFallback(target.modelId);
-    const run = await h.send();
-    await expect
-      .poll(() => h.row(run))
-      .toMatchObject({ status: 'failed', error_code: 'context.prefix_too_large' });
+    const run = await sendToDecision(h);
+    expect(h.row(run)).toMatchObject({ status: 'failed', error_code: 'context.prefix_too_large' });
     expect(
       (await h.client.test.fakeModel.calls({ connectionId: target.providerId })).calls,
     ).toHaveLength(0);
@@ -238,10 +254,8 @@ describe('L04 §5.9 native fallback chain', () => {
           allowCrossing: false,
         });
       h.write((tx) => tx.conn.prepare('update ' + table + ' set fallback_allow_crossing=1').run());
-      const run = await h.send();
-      await expect
-        .poll(() => h.row(run))
-        .toMatchObject({ status: 'held', hold_reason: 'usage-limit' });
+      const run = await sendToDecision(h);
+      expect(h.row(run)).toMatchObject({ status: 'held', hold_reason: 'usage-limit' });
       expect(events(h, run, 'model.fallback_blocked')).toEqual([
         { to: next.modelId, reason: 'crossing' },
       ]);
