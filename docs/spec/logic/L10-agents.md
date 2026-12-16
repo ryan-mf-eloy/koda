@@ -148,6 +148,12 @@ account links before duplicating. The copy cannot inherit access to an unrelated
 default account or replace the agent of a single-agent bridge. Missing rows are
 off, including grants requested in an imported package.
 
+R1270. Inject the live integration policy into the agent service. The same
+grant port supplies validation, edits, views and transfers. A restored package
+cannot borrow a grant or account link from its source. Before the deletion
+cascade removes signed rows, collect affected integration IDs for the change
+feed. Recovery repeats the same transaction after an interrupted delete.
+
 **`agent_extra_dirs`** — `agent_id` FK CASCADE, `path` TEXT (absolute, realpath at save), `access`
 (`read`\|`write`), `added_at`. PK (`agent_id`,`path`). Max 20 per agent.
 

@@ -20,7 +20,8 @@ import type { Late } from './late';
 import type { Kernel } from './types';
 
 /**
- * Step 4 of the M1 breakdown §2.5 (L10): agents, templates, drafts and the starter team. Integration grants arrive at M5. The model catalogue is model-policy's (M2), or `unknownModels` while it has no directory.
+ * Keep bootstrap independent of the integrations service. Once composed, agent views,
+ * edits and transfers share the policy used to authorize tools.
  */
 export function buildAgents(
   k: Kernel,
@@ -35,6 +36,7 @@ export function buildAgents(
     catalog: ModelCatalog | undefined;
     /** M3: S's run control (late) and M's covered writes of `perm_mac`. */
     budgets: AgentBudgets;
+    grants?: AgentsDeps['grants'];
     runs?: RunControl;
     covered?: AgentCoveredWrites;
     /** M3 step 10 (L): the agent's live facts for the views (late: built after agents). */
@@ -79,7 +81,7 @@ export function buildAgents(
     catalog: deps.catalog ?? unknownModels,
     trust: deps.secrets.folders,
     ...deps.owners,
-    grants: noGrants, // M5
+    grants: deps.grants ?? noGrants,
     ...(deps.covered ? { covered: deps.covered } : {}),
     ...(deps.live ? { live: deps.live } : {}),
   });

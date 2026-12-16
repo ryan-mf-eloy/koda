@@ -1,6 +1,6 @@
 import { removeRoutines } from './import-routines';
 import { dirname } from 'node:path';
-import type { WriteTx } from '../db';
+import type { ChangeEntry, WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import {
   agentChange,
@@ -148,9 +148,16 @@ export async function finishDelete(
     ctx.memory?.deleteForAgent(tx, id);
     ctx.knowledge?.deleteForAgent(tx, id);
     ctx.artifacts?.releaseAgent(tx, id);
+    const grants = ctx.grants.list(id);
     ctx.store.remove(id);
     emit(ctx, tx, 'agent.deleted', principal, { agentId: id });
-    return ctx.feed.append(tx, [agentChange(id, 'delete')]);
+    const changes: ChangeEntry[] = grants.map(({ integrationId }) => ({
+      topic: 'integrations',
+      entityId: integrationId,
+      op: 'upsert',
+    }));
+    if (changes.length) changes.push({ topic: 'tools', entityId: null, op: 'upsert' });
+    return ctx.feed.append(tx, [...changes, agentChange(id, 'delete')]);
   };
   return ctx.covered ? ctx.covered.remove(id, principal, finish) : ctx.db.write(finish);
 }
