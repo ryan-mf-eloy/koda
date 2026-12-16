@@ -59,6 +59,7 @@ describe('L13 AC 19: read committed regular files, with no checkout', () => {
     const t = await setup();
     try {
       const { git } = t;
+      const children = vi.spyOn(git, 'stream');
       const small = await putBlob(git, 'x');
       const exact = await putBlob(git, Buffer.alloc(1_000_000));
       const large = await putBlob(git, Buffer.alloc(1_000_001));
@@ -83,6 +84,9 @@ describe('L13 AC 19: read committed regular files, with no checkout', () => {
       expect(delta.truncated).toBe(false);
       expect(delta.removed).toEqual(['b-exact']);
       expect(await collect(delta.files)).toEqual([{ name: 'x4999', bytes: Buffer.from('x') }]);
+      const objects = children.mock.calls.filter(([args]) => args[0] === 'cat-file');
+      expect(objects.filter(([args]) => args[1] === '--batch-check')).toHaveLength(5);
+      expect(objects.filter(([args]) => args[1] === '--batch')).toHaveLength(2);
     } finally {
       t.close();
     }
