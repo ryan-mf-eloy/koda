@@ -1,3 +1,4 @@
+import { dynamicContext } from '../registry/availability';
 import { toolDescription } from '../registry/dynamic';
 import * as z from 'zod';
 import { MessageBlockSchema } from '@koda/contracts/entities/message-blocks';
@@ -57,11 +58,11 @@ function executable(
     timeout: { defaultMs: timeout, maxMs: timeout },
     maxResultTokens: DEFAULT_MAX_RESULT_TOKENS,
     view: { kind: 'tool', labelKey: 'tool.label.used', activityKey: 'tool.activity.using' },
-    available: () => !!registry.dynamic(call.toolName, call),
+    available: () => !!registry.dynamic(call.toolName, dynamicContext(call)),
     async execute(_input, ctx) {
       ctx.signal.throwIfAborted();
       if (binding === null) throw new KodaError('guardrail.denied');
-      const current = registry.dynamic(call.toolName, call);
+      const current = registry.dynamic(call.toolName, dynamicContext(call));
       if (!current) throw new KodaError('tool.unavailable');
       const target = source.target(current, call);
       if (binding !== fingerprint(current, target)) throw new KodaError('mcp.tool_changed');

@@ -29,7 +29,7 @@ function facts(
     if (!scope || scope.deliveringAccountId === null || !op.integrationId) return null;
     const tool = policyTool(op, scope);
     try {
-      const selection = d.policy.route(tool, args, d.tainted(run.sessionId));
+      const selection = d.policy.route(tool, args, !!op.frameAction || d.tainted(run.sessionId));
       const rule = d.policy.classify(tool.id, tool.name, op.declared);
       if (!rule?.enabled) return null;
       return {
@@ -89,7 +89,7 @@ export function definitionSource(d: DefinitionDeps) {
     if (scope === null || scope?.deliveringAccountId === null) return [];
     const seen = new Set<string>();
     const definitions: DynamicToolDefinition[] = [];
-    for (const op of operations(d, scope, name)) {
+    for (const op of operations(d, scope, name, ctx?.appServerId)) {
       if (seen.has(op.name)) continue;
       const def = view(d, op, scope);
       if (!def) continue;
@@ -104,13 +104,17 @@ export function definitionSource(d: DefinitionDeps) {
     const parsed = args.safeParse(call.args);
     if (!parsed.success) throw new KodaError('tool.invalid_input');
     const raw = parsed.data;
-    const rows = [...operations(d, scope, def.name)].filter(
+    const rows = [...operations(d, scope, def.name, call.app?.target.serverId ?? undefined)].filter(
       (op) => op.hash === def.hash && (op.integrationId ?? op.target.serverId) === def.originRef,
     );
     const first = rows[0];
     if (!first) return denied();
     if (!first.integrationId) return { op: first, target: first.target, args: raw };
-    const selection = d.policy.route(policyTool(first, scope), raw, d.tainted(call.sessionId));
+    const selection = d.policy.route(
+      policyTool(first, scope),
+      raw,
+      !!call.app || d.tainted(call.sessionId),
+    );
     const op = rows.find((x) => !x.target.serverId || x.target.accountId === selection.accountId);
     if (!op) return denied();
     const target = { ...op.target, accountId: selection.accountId };

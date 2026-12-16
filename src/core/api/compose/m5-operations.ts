@@ -13,6 +13,7 @@ export interface ToolScope {
 }
 export interface DefinitionDeps {
   approved(selection: {
+    appServerId?: string;
     name?: string;
     scope?: { agentId: string; projectId?: string };
   }): readonly ApprovedMcpTool[];
@@ -33,6 +34,7 @@ export interface DefinitionDeps {
 }
 
 export interface Operation {
+  frameAction?: true;
   raw: string;
   integrationId: string | null;
   target: DynamicToolTarget;
@@ -54,6 +56,7 @@ export function policyTool(op: Operation, scope: ToolScope): PolicyTool {
     name: op.raw,
     schema: op.schema,
     classes: op.declared,
+    ...(op.frameAction && op.target.accountId ? { pinnedAccountId: op.target.accountId } : {}),
     ...(op.target.serverId ? { definitionHash: op.hash } : {}),
     ...(scope.deliveringAccountId ? { deliveringAccountId: scope.deliveringAccountId } : {}),
   };
@@ -63,9 +66,15 @@ export function* operations(
   d: DefinitionDeps,
   scope?: ToolScope,
   name?: string,
+  appServerId?: string,
 ): Generator<Operation> {
-  const selected = d.approved({ ...(scope ? { scope } : {}), ...(name ? { name } : {}) });
+  const selected = d.approved({
+    ...(appServerId ? { appServerId } : {}),
+    ...(scope ? { scope } : {}),
+    ...(name ? { name } : {}),
+  });
   for (const { server, row } of selected) {
+    if (appServerId && server.id !== appServerId) continue;
     if (scope?.deliveringAccountId && server.integration_account_id !== scope.deliveringAccountId)
       continue;
     if (Boolean(server.integration_id) !== Boolean(server.integration_account_id)) continue;
@@ -74,6 +83,7 @@ export function* operations(
     const resourceUri = tool._meta?.ui['resourceUri'];
     yield {
       raw: tool.name,
+      ...(appServerId ? { frameAction: true as const } : {}),
       integrationId: server.integration_id,
       target: {
         serverId: server.id,
@@ -91,6 +101,7 @@ export function* operations(
       ...(typeof resourceUri === 'string' ? { resourceUri } : {}),
     };
   }
+  if (appServerId) return;
   for (const { row, declared, integrationId, timeout } of d.native.list()) {
     if (name && name !== row.name) continue;
     yield {

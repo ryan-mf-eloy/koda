@@ -159,6 +159,7 @@ export async function openFrameChat(url: string, managed = false, delayMs = 0) {
     agent,
     k,
     bridge,
+    dynamic,
     target,
   };
 }

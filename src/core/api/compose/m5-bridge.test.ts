@@ -8,6 +8,32 @@ async function fixture(managed = false, delayMs = 0) {
   return openFrameChat(server.url, managed, delayMs);
 }
 
+it('L15 AC 17: app visibility is specific to the original peer at selection, approval and dispatch', async () => {
+  const t = await fixture();
+  const status = await t.send();
+  await expect.poll(status).toBe('completed');
+  const lookup = t.dynamic.lookup;
+  const seen: string[] = [];
+  t.dynamic.lookup = (name, context) => {
+    if (name.endsWith('__write')) {
+      const appId = context && 'appServerId' in context ? context.appServerId : undefined;
+      if (typeof appId !== 'string' || appId !== t.policy.serverId) return;
+      seen.push(appId);
+    }
+    return lookup(name, context);
+  };
+  t.execute.mockResolvedValue({ text: 'ok' });
+  const action = t.invoke().catch((e: unknown) => e);
+  await expect.poll(() => seen.length).toBeGreaterThan(0);
+  await expect.poll(t.pending).toBeTruthy();
+  expect(t.execute).toHaveBeenCalledTimes(1);
+  await t.client.approvals.answer({ approvalId: t.pending() ?? '', answer: 'allow-once' });
+  expect(await action).toMatchObject({
+    value: { content: [{ type: 'text', text: expect.stringContaining('ok') }] },
+  });
+  expect(t.execute).toHaveBeenCalledTimes(2);
+  expect(t.dynamic.lookup('mcp__widget__write')).toBeUndefined();
+});
 it.each([false, true])(
   'L15 AC 17 / L08 AC 18: completed run uses the agent approval for a frame action, managed=%s',
   async (managed) => {

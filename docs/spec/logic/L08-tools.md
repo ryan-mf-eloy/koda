@@ -409,6 +409,12 @@ Rebuild the account selector from live grants. Bind dispatch to the
 selected account, approved tool and server configuration across queues
 and approvals. Remove the selector before contacting a provider. Only a
 matching delivery may lend its account to an external run (R777).
+
+R778. For an authenticated MCP App action the producing server selects the app
+audience through name resolution, policy evaluation, approval replay and actual
+dispatch. Its account pins the route even when another account is the default.
+Frame parameters cannot set the audience, server or account. Forced taint also
+applies when suppressing link previews. An action has no native fallback.
 Use the index only for lookup, ranking and user preferences. A missing source,
 origin mismatch or revoked grant withdraws the entry even if it is still loaded.
 Settings use the same projection without the run-specific account selector.

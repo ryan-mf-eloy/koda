@@ -90,7 +90,7 @@ export function createM5Bridge(k: Kernel, deps: M5BridgeDeps) {
     access.checkFrame(input);
     if (actions.has(runId)) throw new KodaError('db.conflict');
     const { toolName, args, accountId } = deps.resolveTool(input);
-    const def = deps.dynamic.lookup(toolName, { agentId, sessionId, runId });
+    const def = deps.dynamic.lookup(toolName, { agentId, sessionId, runId, appServerId: serverId });
     if (!def || def.name !== toolName) throw new KodaError('mcp.app_tool_foreign');
     const stepId = k.ids.next('stp');
     const call: ToolCallRequest = {
@@ -101,6 +101,7 @@ export function createM5Bridge(k: Kernel, deps: M5BridgeDeps) {
       stepId,
       args,
       providerCallId: null,
+      app: { check, target: { serverId, accountId, configHash } },
     };
     const target = deps.dynamic.target(def, call);
     if (
@@ -120,9 +121,7 @@ export function createM5Bridge(k: Kernel, deps: M5BridgeDeps) {
     };
     const offChange = k.bus.on('feed.appended', changed);
     try {
-      const result = await deps.runner
-        .pipeline()
-        .run({ ...call, app: { check, target: { ...target } } }, signal);
+      const result = await deps.runner.pipeline().run(call, signal);
       check();
       if (result.status !== 'done')
         throw new KodaError(

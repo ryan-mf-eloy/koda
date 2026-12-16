@@ -47,6 +47,7 @@ export function eligible(deps: RoutingDeps, tool: PolicyTool, collision: boolean
   return rows.flatMap((account) => {
     if (!AccountIdSchema.safeParse(account.id).success) return [];
     if (collision && !account.is_default) return [];
+    if (tool.pinnedAccountId !== undefined && tool.pinnedAccountId !== account.id) return [];
     if (tool.deliveringAccountId !== undefined && tool.deliveringAccountId !== account.id)
       return [];
     const scopes = tokens(account.granted_scopes);

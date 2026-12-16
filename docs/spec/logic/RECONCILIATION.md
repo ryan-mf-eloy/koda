@@ -733,14 +733,15 @@ separately in the M3 exit gate.
 
 ### M5 engine bridge
 
-| #     | Topic                          | Decision                                                                                                                                                                                | Spec                        |
-| ----- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
-| R1380 | Tool UI projection             | Write app blocks after the sanitized result and exclude synthetic UI from future model turns.                                                                                           | L15 §5.13                   |
-| R1381 | Frame authorization            | Apply tainted-input policy as the agent. The user approval blocks only the frame action, including after the original run completed.                                                    | L09 §5.6.5                  |
-| R1382 | Elicitation waits              | Bind an input event to one pending request. Resume on the last response and recover an abandoned wait after restart.                                                                    | L15 §5.11                   |
-| R1383 | Frame invocation               | Keep each action on a separate step of the producing agent. Check the session, live frame, server and account again on execution.                                                       | L15 §5.13                   |
-| R776  | Native integration definitions | Compile only delivered native operations with stored accounts. Retain their declaration risk and exclude account selectors and credentials from the shared signed definitions.          | L16 §5.2, L08 §5.3          |
-| R777  | Live dynamic tool selection    | Use the same scoped and approved definitions for discovery, grant decisions, target resolution and dispatch. Reject a changed binding and remove the account selector before execution. | L08 §5.1 and §5.3, L16 §5.5 |
+| #     | Topic                          | Decision                                                                                                                                                                                                     | Spec                        |
+| ----- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| R1380 | Tool UI projection             | Write app blocks after the sanitized result and exclude synthetic UI from future model turns.                                                                                                                | L15 §5.13                   |
+| R1381 | Frame authorization            | Apply tainted-input policy as the agent. The user approval blocks only the frame action, including after the original run completed.                                                                         | L09 §5.6.5                  |
+| R1382 | Elicitation waits              | Bind an input event to one pending request. Resume on the last response and recover an abandoned wait after restart.                                                                                         | L15 §5.11                   |
+| R1383 | Frame invocation               | Keep each action on a separate step of the producing agent. Check the session, live frame, server and account again on execution.                                                                            | L15 §5.13                   |
+| R776  | Native integration definitions | Compile only delivered native operations with stored accounts. Retain their declaration risk and exclude account selectors and credentials from the shared signed definitions.                               | L16 §5.2, L08 §5.3          |
+| R777  | Live dynamic tool selection    | Use the same scoped and approved definitions for discovery, grant decisions, target resolution and dispatch. Reject a changed binding and remove the account selector before execution.                      | L08 §5.1 and §5.3, L16 §5.5 |
+| R778  | Frame tool audience            | Carry the producing server through lookup, policy evaluation, queued dispatch and replay. An action is confined to that server and its account. A frame cannot select the model audience or switch accounts. | L08 §5.3, L15 §5.13         |
 
 ## How to apply
 
