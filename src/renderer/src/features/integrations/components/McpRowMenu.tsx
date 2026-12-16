@@ -10,77 +10,100 @@ import {
   MenuSeparator,
   toast,
 } from '@/design-system/primitives';
-import { useIntegrations } from '../store';
+import { useCommand, type OutputOf } from '@/services';
 
+type Flags = Pick<
+  OutputOf<'mcp.getServer'>,
+  'enabled' | 'origin' | 'attention' | 'scope' | 'sandboxed'
+>;
+export type ServerRow = McpServer &
+  Partial<Flags> & { starting?: boolean; errorRef?: OutputOf<'mcp.getServer'>['error'] };
+export type Panel = 'review' | 'edit' | 'signIn' | 'runtime';
 export interface McpRowMenuProps {
-  server: McpServer;
+  server: ServerRow;
   onViewLog: (server: McpServer) => void;
+  open: (panel: Panel) => void;
 }
-
 const icon = { strokeWidth: 1.75 } as const;
-
-/** `⋯` actions for one MCP server. */
-export function McpRowMenu({ server, onViewLog }: McpRowMenuProps) {
+export function McpRowMenu({ server, onViewLog, open }: McpRowMenuProps) {
   const { t } = useTranslation('integrations');
-  const restartMcp = useIntegrations((state) => state.restartMcp);
-  const removeMcp = useIntegrations((state) => state.removeMcp);
-  const toggleMcp = useIntegrations((state) => state.toggleMcp);
-  const stopped = server.status === 'stopped';
+  const { id, name, enabled, attention } = server;
   const [confirming, setConfirming] = useState(false);
-
+  const restart = useCommand('mcp.restart');
+  const remove = useCommand('mcp.removeServer');
+  const disable = useCommand('mcp.setEnabled');
+  const start = useCommand('mcp.start');
+  const stop = useCommand('mcp.stop');
+  const stopped = server.status === 'stopped';
+  async function power() {
+    if (stopped && (!enabled || attention === 'consent')) return open('review');
+    await (stopped ? start : stop).run({ id });
+  }
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(server.endpoint);
+      toast({ title: t('toast.copied') });
+    } catch {
+      toast({ title: t('mcpManage.failed') });
+    }
+  }
   return (
     <>
       <Menu
         align="end"
         trigger={
-          <IconButton label={t('mcp.actions', { name: server.name })} size="sm">
+          <IconButton label={t('mcp.actions', { name })} size="sm">
             <Ellipsis {...icon} />
           </IconButton>
         }
       >
+        <MenuItem onSelect={() => open('review')}>{t('mcpManage.review')}</MenuItem>
+        {server.transport === 'http' && (
+          <MenuItem onSelect={() => open('signIn')}>{t('mcpManage.signIn')}</MenuItem>
+        )}
+        <MenuItem onSelect={() => open('edit')}>{t('mcpManage.edit')}</MenuItem>
         <MenuItem
           icon={stopped ? <CirclePlay {...icon} /> : <CirclePause {...icon} />}
-          onSelect={() => toggleMcp(server.id)}
+          onSelect={() => void power()}
         >
-          {stopped ? t('mcpRow.start') : t('mcpRow.stop')}
+          {t(stopped ? 'mcpRow.start' : 'mcpRow.stop')}
         </MenuItem>
         <MenuItem
           icon={<RotateCw {...icon} />}
-          onSelect={() => {
-            restartMcp(server.id);
-            toast({ tone: 'success', title: t('toast.mcpRestarted', { name: server.name }) });
+          disabled={!enabled || attention === 'consent'}
+          onSelect={async () => {
+            if (await restart.run({ id }))
+              toast({ tone: 'success', title: t('toast.mcpRestarted', { name }) });
           }}
         >
           {t('mcp.restart')}
         </MenuItem>
+        <MenuItem
+          onSelect={() => (enabled ? void disable.run({ id, enabled: false }) : open('review'))}
+        >
+          {t(enabled ? 'common:actions.disable' : 'common:actions.enable')}
+        </MenuItem>
         <MenuItem icon={<FileText {...icon} />} onSelect={() => onViewLog(server)}>
           {t('mcp.viewLog')}
         </MenuItem>
-        <MenuItem
-          icon={<Copy {...icon} />}
-          onSelect={() => {
-            void navigator.clipboard?.writeText(server.endpoint);
-            toast({ title: t('toast.copied') });
-          }}
-        >
+        <MenuItem icon={<Copy {...icon} />} onSelect={() => void copy()}>
           {t('mcp.copyEndpoint')}
         </MenuItem>
         <MenuSeparator />
-        <MenuItem tone="danger" icon={<Trash2 {...icon} />} onSelect={() => setConfirming(true)}>
+        <MenuItem icon={<Trash2 {...icon} />} tone="danger" onSelect={() => setConfirming(true)}>
           {t('common:actions.remove')}
         </MenuItem>
       </Menu>
       <ConfirmDialog
         open={confirming}
         onOpenChange={setConfirming}
-        title={t('mcp.removeTitle', { name: server.name })}
+        title={t('mcp.removeTitle', { name })}
         description={t('mcp.removeDescription')}
         confirmLabel={t('common:actions.remove')}
         cancelLabel={t('common:actions.cancel')}
         tone="danger"
-        onConfirm={() => {
-          removeMcp(server.id);
-          toast({ title: t('toast.mcpRemoved', { name: server.name }) });
+        onConfirm={async () => {
+          if (await remove.run({ id })) toast({ title: t('toast.mcpRemoved', { name }) });
         }}
       />
     </>

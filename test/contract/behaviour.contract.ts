@@ -326,8 +326,14 @@ for (const leg of LEGS) {
       expect(hello.coreEpoch).toBe(1);
     });
 
-    // The ten busiest commands can change without removing either regression from the matrix.
-    for (const command of new Set([...list.commands, 'memory.create', 'secrets.cancelRequested'])) {
+    const regressions = [
+      'memory.create',
+      'memory.clear',
+      'knowledge.addRepo',
+      'secrets.cancelRequested',
+      'secrets.submitRequested',
+    ];
+    for (const command of new Set([...list.commands, ...regressions])) {
       it(`L30 AC 2: ${command}`, async () => {
         const scenario = SCENARIOS[command];
         if (!scenario) throw new Error(`no scenario for ${command}`);

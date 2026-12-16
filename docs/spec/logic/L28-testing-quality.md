@@ -228,6 +228,10 @@ terminal state and keep the suite's existing test deadline as the hang guard (R4
 
 ### 5.4 Contract tests: mock Core versus real Core
 
+Count the secure forms opened by the MCP editor and connection flows
+when refreshing the ten busiest commands. Keep the memory and knowledge
+regressions on both legs even when their rank changes (R764).
+
 Report connection paths independently from M4 content paths. For each
 milestone distinguish paths with a validated output on both transports
 from those covered by a typed rejection on one or both. Use the ownership

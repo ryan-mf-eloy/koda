@@ -1,115 +1,85 @@
-import { PlugZap } from 'lucide-react';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useState } from 'react';
+import { McpImportReview } from './mcp/McpImportReview';
+import { McpRegistry } from './mcp/McpRegistry';
+import { McpRuntimes } from './mcp/McpRuntimes';
+import { useSearchParams } from 'react-router';
+import { isId } from '@/services';
+import { McpReview } from './mcp/McpReview';
 import { useTranslation } from 'react-i18next';
-import { Button, Dialog, toast } from '@/design-system/primitives';
-import {
-  draftEndpoint,
-  emptyDraft,
-  isDraftComplete,
-  simulateMcpTest,
-  type McpDraft,
-  type McpTestResult,
-} from '../lib/mcp';
+import { Dialog, SegmentedControl } from '@/design-system/primitives';
+import { emptyDraft, type McpDraft } from '../lib/mcp';
 import { useIntegrations } from '../store';
-import { McpServerForm } from './McpServerForm';
-import { McpTestResultView } from './McpTestResultView';
+import { McpEditor } from './mcp/McpEditor';
 
-const TEST_MS = 900;
-
-/** Name, transport, command or URL, env vars and a simulated connection test. */
+const tabs = ['manual', 'registry', 'import', 'runtime'] as const;
+function AddServer({ name, onClose }: { name: string; onClose: () => void }) {
+  const { t } = useTranslation('integrations');
+  const [tab, setTab] = useState<(typeof tabs)[number]>('manual');
+  const [initial, setInitial] = useState({ ...emptyDraft(), name });
+  const [revision, setRevision] = useState(0);
+  function pick(draft: McpDraft) {
+    setRevision((n) => n + 1);
+    setInitial(draft);
+    setTab('manual');
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <SegmentedControl
+        fullWidth
+        size="sm"
+        aria-label={t('mcpDialog.title')}
+        value={tab}
+        onValueChange={setTab}
+        options={tabs.map((value) => ({ value, label: t('mcpManage.' + value) }))}
+      />
+      <div hidden={tab !== 'manual'}>
+        <McpEditor key={revision} initial={initial} onClose={onClose} />
+      </div>
+      {tab === 'registry' && <McpRegistry pick={pick} />}
+      {tab === 'import' && <McpImportReview />}
+      {tab === 'runtime' && <McpRuntimes />}
+    </div>
+  );
+}
 export function AddMcpServerDialog() {
   const { t } = useTranslation('integrations');
   const open = useIntegrations((state) => state.mcpDialogOpen);
-  const prefill = useIntegrations((state) => state.mcpPrefill);
+  const name = useIntegrations((state) => state.mcpPrefill);
   const setOpen = useIntegrations((state) => state.setMcpDialogOpen);
-  const addMcp = useIntegrations((state) => state.addMcp);
-
-  const [wasOpen, setWasOpen] = useState(false);
-  const [draft, setDraft] = useState<McpDraft>(emptyDraft);
-  const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState<McpTestResult | null>(null);
-
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) {
-      setDraft({ ...emptyDraft(), name: prefill });
-      setTesting(false);
-      setResult(null);
-    }
-  }
-
-  const finishTest = useEffectEvent(() => {
-    setResult(simulateMcpTest(draft));
-    setTesting(false);
-  });
-
-  useEffect(() => {
-    if (!testing) return;
-    const timer = window.setTimeout(finishTest, TEST_MS);
-    return () => window.clearTimeout(timer);
-  }, [testing]);
-
-  const change = (next: McpDraft) => {
-    setDraft(next);
-    setResult(null);
-  };
-
-  const complete = isDraftComplete(draft);
-
-  const save = () => {
-    const tested = result ?? simulateMcpTest(draft);
-    const name = draft.name.trim();
-    addMcp({
-      id: `mcp-${name}-${Date.now()}`,
-      name,
-      transport: draft.transport,
-      endpoint: draftEndpoint(draft),
-      status: tested.ok ? 'running' : 'error',
-      toolCount: tested.ok ? tested.tools.length : 0,
-      tools: tested.ok ? tested.tools.map((tool) => tool.name) : undefined,
-      error: tested.ok ? undefined : tested.error,
-      env: draft.env.filter((row) => row.key).map(({ key, value }) => ({ key, value })),
-    });
-    setOpen(false);
-    toast({ tone: 'success', title: t('toast.mcpAdded', { name }) });
-  };
-
+  const [params, setParams] = useSearchParams();
+  const serverId = params.get('mcp');
+  if (isId('mcp', serverId))
+    return (
+      <Dialog
+        open
+        size="lg"
+        title={t('mcpManage.review')}
+        closeLabel={t('common:actions.close')}
+        onOpenChange={(next) => {
+          if (!next)
+            setParams(
+              (current) => {
+                const updated = new URLSearchParams(current);
+                updated.delete('mcp');
+                return updated;
+              },
+              { replace: true },
+            );
+        }}
+      >
+        <McpReview key={serverId} id={serverId} />
+      </Dialog>
+    );
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => setOpen(next)}
       title={t('mcpDialog.title')}
       description={t('mcpDialog.description')}
-      size="md"
+      size="lg"
       closeLabel={t('common:actions.close')}
-      footer={
-        <>
-          <Button
-            variant="secondary"
-            className="mr-auto"
-            icon={<PlugZap strokeWidth={1.75} />}
-            loading={testing}
-            disabled={!complete || testing}
-            onClick={() => {
-              setResult(null);
-              setTesting(true);
-            }}
-          >
-            {testing ? t('mcpDialog.testing') : t('mcpDialog.test')}
-          </Button>
-          <Button variant="ghost" onClick={() => setOpen(false)}>
-            {t('common:actions.cancel')}
-          </Button>
-          <Button variant="primary" disabled={!complete || testing} onClick={save}>
-            {t('mcpDialog.add')}
-          </Button>
-        </>
-      }
     >
-      <div className="flex flex-col gap-4">
-        <McpServerForm draft={draft} onChange={change} onSubmit={() => complete && save()} />
-        <McpTestResultView result={result} />
-      </div>
+      {open && <AddServer name={name} onClose={() => setOpen(false)} />}
     </Dialog>
   );
 }

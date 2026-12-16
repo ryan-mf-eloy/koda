@@ -1,98 +1,130 @@
-import { Globe, SquareTerminal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { Field, Input, SegmentedControl } from '@/design-system/primitives';
-import { isValidServerName, isValidUrl, type McpDraft, type McpTransport } from '../lib/mcp';
+import { Button, Field, Input, SegmentedControl, Select, Switch } from '@/design-system/primitives';
+import { usePagedQuery } from '@/services';
+import { isValidServerName, isValidUrl, type McpDraft } from '../lib/mcp';
 import { EnvVarRows } from './EnvVarRows';
+import { McpLaunch } from './mcp/McpLaunch';
+import { McpSecret } from './mcp/McpSecret';
 
 export interface McpServerFormProps {
   draft: McpDraft;
   onChange: (draft: McpDraft) => void;
-  onSubmit: () => void;
 }
-
-/** Fields of the "Add MCP server" dialog. */
-export function McpServerForm({ draft, onChange, onSubmit }: McpServerFormProps) {
+function AgentScope({ value, select }: { value: string; select: (id: string) => void }) {
+  const { t } = useTranslation('integrations');
+  const list = usePagedQuery('agents.list', {});
+  if (list.status === 'error')
+    return <Button onClick={() => void list.refetch()}>{t('common:actions.retry')}</Button>;
+  if (list.status === 'unavailable') return <p>{t('common:coming_soon')}</p>;
+  return (
+    <>
+      <Select
+        aria-label={t('mcpManage.agent')}
+        value={value}
+        options={list.items.map((row) => ({ value: row.id, label: row.name }))}
+        onValueChange={select}
+        placeholder={t('mcpManage.agent')}
+      />
+      {list.hasMore && <Button onClick={() => void list.fetchNext()}>{t('mcpManage.more')}</Button>}
+    </>
+  );
+}
+export function McpServerForm({ draft, onChange }: McpServerFormProps) {
   const { t } = useTranslation('integrations');
   const set = (patch: Partial<McpDraft>) => onChange({ ...draft, ...patch });
-  const nameInvalid = draft.name.length > 0 && !isValidServerName(draft.name);
-  const urlInvalid = draft.url.length > 0 && !isValidUrl(draft.url);
-
+  const { scope } = draft;
   return (
-    <form
-      className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        onSubmit();
-      }}
-    >
-      <Field label={t('mcpDialog.name')} error={nameInvalid ? t('mcpDialog.nameError') : undefined}>
+    <>
+      <Field
+        label={t('mcpDialog.name')}
+        error={draft.name && !isValidServerName(draft.name) ? t('mcpDialog.nameError') : undefined}
+      >
         <Input
           autoFocus
           value={draft.name}
           placeholder="acme-db"
           spellCheck={false}
-          onChange={(event) => set({ name: event.target.value })}
-          className="font-mono"
+          onChange={(e) => set({ name: e.target.value })}
         />
       </Field>
-      <div className="flex flex-col gap-1.5">
-        <span className="text-xs font-medium text-fg-secondary">{t('mcpDialog.transport')}</span>
-        <SegmentedControl<McpTransport>
-          fullWidth
-          value={draft.transport}
-          onValueChange={(transport) => set({ transport })}
-          aria-label={t('mcpDialog.transport')}
-          options={[
-            {
-              value: 'stdio',
-              label: t('mcpDialog.stdio'),
-              icon: <SquareTerminal strokeWidth={1.75} />,
-            },
-            { value: 'http', label: t('mcpDialog.http'), icon: <Globe strokeWidth={1.75} /> },
-          ]}
-        />
-      </div>
-      {draft.transport === 'stdio' ? (
-        <div className="grid grid-cols-[2fr_3fr] gap-3">
-          <Field label={t('mcpDialog.command')}>
-            <Input
-              value={draft.command}
-              placeholder="npx"
-              spellCheck={false}
-              onChange={(event) => set({ command: event.target.value })}
-              className="font-mono"
-            />
-          </Field>
-          <Field label={t('mcpDialog.args')} optional optionalLabel={t('common:optional')}>
-            <Input
-              value={draft.args}
-              placeholder="-y @acme/mcp-server"
-              spellCheck={false}
-              onChange={(event) => set({ args: event.target.value })}
-              className="font-mono"
-            />
-          </Field>
-        </div>
-      ) : (
-        <Field label={t('mcpDialog.url')} error={urlInvalid ? t('mcpDialog.urlError') : undefined}>
+      <SegmentedControl
+        fullWidth
+        value={scope.kind}
+        aria-label={t('mcpManage.scope')}
+        options={(['workspace', 'agent', 'project'] as const).map((value) => ({
+          value,
+          label: t('mcpManage.' + value),
+        }))}
+        onValueChange={(kind) => set({ scope: kind === 'workspace' ? { kind } : { kind, id: '' } })}
+      />
+      {scope.kind === 'agent' && (
+        <AgentScope value={scope.id} select={(id) => set({ scope: { kind: 'agent', id } })} />
+      )}
+      {scope.kind === 'project' && (
+        <Field label={t('mcpManage.projectId')}>
           <Input
-            value={draft.url}
-            placeholder="https://mcp.acme.dev/v1"
-            spellCheck={false}
-            onChange={(event) => set({ url: event.target.value })}
-            className="font-mono"
+            value={scope.id}
+            onChange={(e) => set({ scope: { kind: 'project', id: e.target.value } })}
           />
         </Field>
       )}
-      <div className="flex flex-col gap-1.5">
-        <div className="flex items-baseline justify-between gap-2">
-          <span className="text-xs font-medium text-fg-secondary">{t('mcpDialog.env')}</span>
-          <span className="text-2xs text-fg-muted">{t('common:optional')}</span>
-        </div>
-        <EnvVarRows rows={draft.env} onChange={(env) => set({ env })} />
-        <p className="text-xs text-fg-muted">{t('mcpDialog.envHint')}</p>
-      </div>
-      <button type="submit" hidden aria-hidden tabIndex={-1} />
-    </form>
+      <SegmentedControl
+        fullWidth
+        aria-label={t('mcpDialog.transport')}
+        value={draft.transport}
+        options={(['stdio', 'http'] as const).map((value) => ({
+          value,
+          label: t('mcpDialog.' + value),
+        }))}
+        onValueChange={(transport) => set({ transport })}
+      />
+      {draft.transport === 'stdio' ? (
+        <McpLaunch draft={draft} set={set} />
+      ) : (
+        <>
+          <Switch
+            label={t('mcpManage.isSecret') + ' · ' + t('mcpDialog.url')}
+            checked={draft.secretUrl}
+            onCheckedChange={(secretUrl) => set({ secretUrl, url: '', urlSet: false })}
+          />
+          {draft.secretUrl ? (
+            <McpSecret
+              name="url"
+              set={draft.urlSet}
+              onReplace={() => set({ urlSet: false })}
+              label={t('mcpDialog.url')}
+            />
+          ) : (
+            <Field
+              label={t('mcpDialog.url')}
+              error={draft.url && !isValidUrl(draft.url) ? t('mcpDialog.urlError') : undefined}
+            >
+              <Input
+                spellCheck={false}
+                placeholder="https://mcp.acme.dev/v1"
+                value={draft.url}
+                onChange={(e) => set({ url: e.target.value })}
+              />
+            </Field>
+          )}
+          <SegmentedControl
+            aria-label={t('mcpManage.auth')}
+            value={draft.authKind}
+            options={(['none', 'oauth', 'headers'] as const).map((value) => ({
+              value,
+              label: t('mcpManage.' + value),
+            }))}
+            onValueChange={(authKind) => set({ authKind })}
+          />
+          {draft.authKind === 'headers' && (
+            <EnvVarRows
+              kind="headers"
+              rows={draft.headers}
+              onChange={(headers) => set({ headers })}
+            />
+          )}
+        </>
+      )}
+    </>
   );
 }

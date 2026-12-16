@@ -1,5 +1,4 @@
-import { draftEndpoint, emptyDraft, isDraftComplete, simulateMcpTest } from './mcp';
-
+import { draftFromConfig, emptyDraft, isDraftComplete, toDraft } from './mcp';
 describe('MCP draft helpers', () => {
   it('requires a valid name and a command or URL', () => {
     const draft = { ...emptyDraft(), name: 'acme-db' };
@@ -11,26 +10,38 @@ describe('MCP draft helpers', () => {
       true,
     );
   });
-
-  it('builds the endpoint shown in the table', () => {
-    expect(draftEndpoint({ ...emptyDraft(), command: 'npx', args: '-y @acme/mcp' })).toBe(
-      'npx -y @acme/mcp',
-    );
-    expect(draftEndpoint({ ...emptyDraft(), transport: 'http', url: ' https://x.dev ' })).toBe(
-      'https://x.dev',
-    );
-  });
-
-  it('discovers tools that fit the server, or fails', () => {
-    const ok = simulateMcpTest({
+  it('L15 AC 1, 41: builds explicit package launches and preserves argv boundaries', () => {
+    const draft = {
       ...emptyDraft(),
-      name: 'acme-db',
-      command: 'npx',
-      args: 'postgres-mcp',
+      kind: 'npm' as const,
+      command: 'pkg',
+      version: '1.0.1',
+      args: [{ id: 1, text: 'a b', secret: false }],
+    };
+    expect(toDraft(draft, {})).toMatchObject({
+      launch: { kind: 'npm', name: 'pkg', version: '1.0.1' },
+      args: ['a b'],
     });
-    expect(ok.ok && ok.tools.map((tool) => tool.name)).toContain('query');
-    expect(simulateMcpTest({ ...emptyDraft(), name: 'x', command: 'broken-server' }).ok).toBe(
-      false,
-    );
+    expect(toDraft({ ...draft, kind: 'oci', digest: 'sha256:test' }, {}).launch).toMatchObject({
+      digest: 'sha256:test',
+    });
+  });
+  it('L15 AC 37: editing retains masked positions and never sends placeholders', () => {
+    const draft = draftFromConfig({
+      name: 'db',
+      transport: 'stdio',
+      scope: { kind: 'workspace' },
+      launch: { kind: 'binary', command: 'db' },
+      args: ['x', '•••'],
+      secretArgs: [1],
+      secretUrl: false,
+      headers: [],
+      env: [{ key: 'LOGIN', set: true }],
+    });
+    expect(toDraft(draft, {})).toMatchObject({
+      args: ['x', { secret: true }],
+      env: [{ key: 'LOGIN' }],
+    });
+    expect(JSON.stringify(toDraft(draft, {}))).not.toContain('•••');
   });
 });

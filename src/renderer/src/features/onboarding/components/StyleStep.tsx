@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { SegmentedControl } from '@/design-system/primitives';
 import type { Locale, ThemePreference } from '@/domain';
+import { McpImportReview } from '@/features/integrations';
 import { OnboardingLocalSearch } from '@/features/settings';
-import { runCommand } from '@/services';
+import { runCommand, useDataLayer } from '@/services';
 import { usePreferences } from '@/shared/preferences';
 import { StepHeading } from './StepHeading';
 import { ThemeCard } from './ThemeCard';
@@ -14,6 +15,7 @@ const THEMES: ThemePreference[] = ['dark', 'light', 'system'];
  * the chosen language too (`agentLocale`, L26 §5.9).
  */
 export function StyleStep() {
+  const layer = useDataLayer();
   const { t } = useTranslation('onboarding');
   const theme = usePreferences((state) => state.theme);
   const locale = usePreferences((state) => state.locale);
@@ -54,6 +56,7 @@ export function StyleStep() {
         />
       </section>
       <OnboardingLocalSearch />
+      {layer.target !== 'pwa' && <McpImportReview />}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { McpRuntimes } from '@/features/integrations';
 import { SettingSwitch } from '../components/SettingSwitch';
 import { useSettingsStore } from '../lib/settings-store';
 import { useTranslation } from 'react-i18next';
@@ -56,6 +57,7 @@ export function IntegrationsSection() {
           onCheckedChange={(value) => update('mcpApps', { mcpApps: value })}
         />
       </SettingRow>
+      {layer.target !== 'pwa' && <McpRuntimes />}
     </SettingGroup>
   );
 }

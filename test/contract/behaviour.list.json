@@ -3,13 +3,13 @@
   "commands": [
     "conversations.update",
     "settings.set",
+    "secrets.cancelRequested",
     "approvals.answer",
     "memory.update",
+    "secrets.submitRequested",
     "skills.export",
     "uploads.cancel",
     "app.chooseFolder",
-    "conversations.create",
-    "knowledge.addRepo",
-    "memory.clear"
+    "conversations.create"
   ]
 }

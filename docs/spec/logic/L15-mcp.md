@@ -1051,6 +1051,11 @@ request reached the server (sent bytes) so L08 can classify an aborted call.
 
 ## 9. UI mapping
 
+Onboarding offers the same explicit, opt-in import review as the MCP
+editor. Settings shows the runtime inventory in Integrations beside the
+MCP Apps preference. Mounting either surface cannot authorize a scan,
+installation or removal. Device sessions do not offer local operations (R758).
+
 | UI                                                                  | Source                                                                                                                                                               |
 | ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `services.integrations.mcpServers()` / `useIntegrations.mcpServers` | `mcp.listServers` (all scopes, paged; the page loads all ≤ 100)                                                                                                      |
@@ -1088,6 +1093,16 @@ UI changes required:
    `mcp.listRuntimes` with Remove; the "runs a shell" statement in the consent summary.
 10. Secret args and URLs render as `•••` with a Replace action; the Add dialog and the import review
     let the user mark an arg as secret.
+
+**MCP draft review (R1100).** Bind each masked input to its own secure form. Clear the field on submission, retaining only its form id through preflight, confirmation and save. Changing the draft discards the test result and confirmation hash. A project uses its repository id until the project picker is served.
+
+**MCP server actions (R1101).** Open a read-only review from the inbox link. Require separate gestures for config consent, tool preview and enabling. Show previous and current definitions, send decisions with the displayed hash and reload on stale responses. Render the last 500 streamed log rows by sequence.
+
+**MCP sign-in (R1102).** Subscribe to the active flow until a terminal state or dismissal. Require confirmation of the two displayed origins, including the private issuer warning, before continuing. Bind optional client secrets to the exact flow. Closing a pending dialog requests cancellation even if start has yet to return.
+
+**MCP discovery and import (R1103).** Search the registry on explicit submission, page by cursor and show the reported cache age. Selecting an entry fills an editable draft without running it. Start a fresh, uncached import scan only on request and submit selected candidate ids with independent secret and version decisions. Show disabled results.
+
+**Managed runtime controls (R1104).** Show the selected source and pin, require source URL, size and directory for install consent, and request confirmation before removal. Subscribe to the returned job and refresh the runtime list on completion. Read the managed-runtime preference from workspace settings.
 
 ## 10. Acceptance criteria
 
