@@ -3,6 +3,7 @@ import { afterEach, expect, it } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
 import { memoryFixture, caller, note } from './testing';
 import { createLibrary } from './library';
+import { consolidation } from './consolidate';
 
 const clean: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -164,3 +165,52 @@ it('L11 §5.7: unused entries older than 180 days are marked stale, never automa
   h.t.db.conn.exec('UPDATE memories SET use_count=1');
   expect(await h.service.get({ id }, caller)).toMatchObject({ stale: false });
 });
+
+it('L11 AC 12 and 31: imported revisions have independent counters removed on discard', async () => {
+  const { t, run, draft, service, d } = setup();
+  const result = t.db.write((tx) => draft(tx, run.agentId, [note]));
+  const id = result.ids[0]!;
+  const key = 'memory.revision.' + id;
+  const counter = () =>
+    t.db.conn.prepare('select value from kernel_meta where key=?').pluck().get(key);
+  await service.update({ id, patch: { title: 'Different label' } }, caller);
+  expect(counter()).toBe('1');
+  await service.reviewImported({ ids: [id], action: 'reject' }, caller);
+  t.clock.advance(8 * 86_400_000);
+  consolidation(d).sweep();
+  expect(counter()).toBeUndefined();
+});
+
+it('keeps legacy revision selectors and never guesses revision one for an entry of unknown history', async () => {
+  const { service, create, t } = setup();
+  const id = MemoryIdSchema.parse((await create('Legacy')).value.id);
+  const key = 'memory.revision.' + id;
+  await service.update({ id, patch: { title: 'Second' } }, caller);
+  t.db.conn.prepare('DELETE FROM kernel_meta WHERE key=?').run(key);
+  t.db.conn.prepare('UPDATE memory_revisions SET rev=42 WHERE memory_id=?').run(id);
+  await service.update({ id, patch: { title: 'Third' } }, caller);
+  expect((await service.get({ id }, caller)).revisions.map((r) => r.rev)).toEqual([43, 42]);
+  expect((await service.restoreRevision({ id, rev: 42 }, caller)).value.title).toBe('Legacy');
+
+  const legacyId = MemoryIdSchema.parse((await create('Empty history')).value.id);
+  t.db.conn.prepare('DELETE FROM kernel_meta WHERE key=?').run('memory.revision.' + legacyId);
+  t.db.conn.prepare('UPDATE memories SET updated_at=0 WHERE id=?').run(legacyId);
+  t.clock.set(0);
+  await service.update({ id: legacyId, patch: { title: 'New title' } }, caller);
+  const [{ rev } = { rev: 0 }] = (await service.get({ id: legacyId }, caller)).revisions;
+  expect(rev).toBeGreaterThan(1);
+  expect(Number.isSafeInteger(rev)).toBe(true);
+});
+
+it.each([-1, Number.MAX_SAFE_INTEGER])(
+  'fails closed on an unusable revision counter %d',
+  async (value) => {
+    const { service, create, t, d } = setup();
+    const id = MemoryIdSchema.parse((await create('Current')).value.id);
+    t.db.write((tx) => d.meta.set(tx, 'memory.revision.' + id, value));
+    expect(() => service.update({ id, patch: { title: 'Different' } }, caller)).toThrow(
+      expect.objectContaining({ code: 'db.conflict' }),
+    );
+    expect(await service.get({ id }, caller)).toMatchObject({ title: 'Current', revisions: [] });
+  },
+);

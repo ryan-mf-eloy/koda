@@ -85,6 +85,17 @@ function revisions(state: MockState, id: string) {
   const cutoff = state.kernel.now() - 30 * DAY;
   return (state.memoryHistory.get(id) ?? []).filter((r) => Date.parse(r.at) > cutoff);
 }
+function saveRevision(state: MockState, row: MemoryEntry, at: string) {
+  const history = revisions(state, row.id);
+  const previous: MemoryRevision = {
+    ...textOf(row),
+    changedBy: 'user',
+    // The visible window can be empty even though this entry has earlier revisions.
+    rev: (state.memoryHistory.get(row.id)?.[0]?.rev ?? 0) + 1,
+    at,
+  };
+  state.memoryHistory.set(row.id, [previous, ...history].slice(0, 20));
+}
 function edit(state: MockState, row: MemoryEntry, patch: InputOf<'memory.update'>['patch']) {
   const { reviewed, ...fields } = patch;
   const next = { ...row, ...fields, updatedAt: state.kernel.iso() };
@@ -93,14 +104,7 @@ function edit(state: MockState, row: MemoryEntry, patch: InputOf<'memory.update'
   validateMemory(state.memories, next);
   if (active && reviewed) next.reviewedAt = next.updatedAt;
   if (row.title !== next.title || row.kind !== next.kind || row.content !== next.content) {
-    const history = revisions(state, row.id);
-    const previous: MemoryRevision = {
-      ...textOf(row),
-      changedBy: 'user',
-      rev: (history[0]?.rev ?? 0) + 1,
-      at: next.updatedAt,
-    };
-    state.memoryHistory.set(row.id, [previous, ...history].slice(0, 20));
+    saveRevision(state, row, next.updatedAt);
     if (active) {
       next.source = 'user';
       next.tainted = false;

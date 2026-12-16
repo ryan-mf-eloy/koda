@@ -117,3 +117,40 @@ it('L11 §4.1: a deleted conversation cannot prevent removal of its pending prop
     t.db.prepare('SELECT deleted_at FROM conversations WHERE id=?').pluck().get(conversationId),
   ).not.toBeNull();
 });
+
+it.each(['current', 'legacy'])(
+  'L11 §5.3: expired selectors never resolve to another edit after a sweep and restart (%s)',
+  async (format) => {
+    const t = await desktop();
+    const { agent } = await t.chat();
+    const {
+      value: { id },
+    } = await t.client.memory.create({
+      ...subject,
+      scope: 'agent',
+      agentId: agent.id,
+    });
+    await t.client.memory.update({ id, patch: { content: 'Harbor' } });
+    const previous = (await t.other.memory.get({ id })).revisions[0]!;
+    expect(previous.content).toBe(subject.content);
+    const key = 'memory.revision.' + id;
+    if (format === 'legacy') t.db.prepare('delete from kernel_meta where key=?').run(key);
+    await t.restart(false, 31 * 86_400_000);
+    expect(
+      t.db.prepare('select count(*) from memory_revisions where memory_id=?').pluck().get(id),
+    ).toBe(0);
+    await t.restart();
+    await t.client.memory.update({ id, patch: { content: 'Forest' } });
+    await expect(t.other.memory.restoreRevision({ id, rev: previous.rev })).rejects.toMatchObject({
+      code: 'memory.not_found',
+    });
+    const current = await t.client.memory.get({ id });
+    expect(current.content).toBe('Forest');
+    expect(current.revisions).toMatchObject([{ rev: previous.rev + 1, content: 'Harbor' }]);
+    const restored = await t.client.memory.restoreRevision({ id, rev: previous.rev + 1 });
+    expect(restored.value.content).toBe('Harbor');
+    expect((await t.other.memory.get({ id })).revisions[0]?.rev).toBe(previous.rev + 2);
+    await t.client.memory.delete({ ids: [id] });
+    expect(t.db.prepare('select 1 from kernel_meta where key=?').get(key)).toBeUndefined();
+  },
+);

@@ -53,6 +53,20 @@ that the duplicate lookup of §5.2 step 2 uses across every status (work#32).
 `changed_by` (`user`\|`agent`\|`consolidation`), `run_id` NULL, `at`. PK (`memory_id`,`rev`). Kept 30
 days, max 20 per entry.
 
+The positive `rev` identifies the old text shown to a particular window (R521,
+[ADR 0049](../../adr/0049-memory-revision-identities.md)). Retention removes text, never
+reassigns its number. Store the last number in `kernel_meta` under
+`memory.revision.<id>`. Create the counter at zero with a new or imported entry,
+advance it in the same transaction as each revision and delete it on hard removal.
+The simulator allocates from the latest recorded revision before applying the age filter.
+
+Keep existing numbers. On upgrade, respect both surviving revisions and the largest
+number removed by a sweep. If a legacy entry has neither a counter nor any history,
+use its last update time in milliseconds, at least one, as the starting floor.
+Already discarded numbers cannot be reconstructed from such a database. Restore
+only a retained revision of that entry. An expired selector returns
+`memory.not_found` without changing the current text.
+
 **`memories_fts`** — FTS5 external-content table over (`title`, `content`), `content='memories'`,
 `content_rowid='seq'`, tokenizer `unicode61 remove_diacritics 2`; maintained by triggers.
 
