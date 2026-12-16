@@ -3,12 +3,13 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { AgentView } from '@/services';
 import { BrandIcon } from '@/design-system/brands';
-import { Timestamp, toast } from '@/design-system/primitives';
+import { ComingSoon, Timestamp, toast } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
 import { ArtifactThumbnail } from '../artifacts/ArtifactThumbnail';
 import { useDeleteArtifacts } from '../artifacts/use-delete-artifacts';
 import { useFormatLabel } from '../artifacts/use-format-label';
 import { ArtifactViewer } from '../artifacts/viewer/ArtifactViewer';
+import { hasAgentCollection } from '../lib/counts';
 import { queryArtifacts } from '../lib/artifacts';
 import { applyAgentEdit } from '../store/agent-writes';
 import { KnowledgeKindIcon } from '../common/KnowledgeKindIcon';
@@ -52,7 +53,9 @@ export function HomeFilesTab({ agent, sharedFiles }: HomeFilesTabProps) {
           </Link>
         }
       >
-        {agent.artifacts.length === 0 ? (
+        {!hasAgentCollection(agent.artifacts) ? (
+          <ComingSoon />
+        ) : agent.artifacts.length === 0 ? (
           <p className="px-2 text-xs text-fg-muted">{t('home.noArtifacts')}</p>
         ) : (
           <ul className="flex flex-col gap-0.5">
@@ -98,7 +101,9 @@ export function HomeFilesTab({ agent, sharedFiles }: HomeFilesTabProps) {
       </PanelSection>
 
       <PanelSection title={t('home.knowledge')} count={agent.knowledge.length}>
-        {agent.knowledge.length === 0 ? (
+        {!hasAgentCollection(agent.knowledge) ? (
+          <ComingSoon />
+        ) : agent.knowledge.length === 0 ? (
           <p className="px-2 text-xs text-fg-muted">{t('home.noKnowledge')}</p>
         ) : (
           <ul className="flex flex-col gap-0.5">
