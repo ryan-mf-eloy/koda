@@ -1172,6 +1172,13 @@ evidence; criterion 41 keeps it complete afterwards.
   `config --list --show-scope --includes -z`, keeping entries of scope `local` and `worktree`
   (files they include count as theirs). Drivers and keys from the user's global configuration are
   the user's own tools and are not overridden (a global `filter.lfs.*` keeps working; edge6#8).
+- L13 §5.2 uses Git ≥ 2.39 in a fresh private bare repository. It imports only object data,
+  with empty templates, a private home, no system or user configuration and no supplied
+  repository configuration or includes. The enumerated set for this reader is empty by
+  construction. Its fixed arguments also disable the file protocol. Use a separate stdout pipe
+  for binary records and drain diagnostics without retaining them. A network transfer also
+  requires support for `http.curloptResolve`, verified with `git help --config`. If Git lacks
+  a required capability, the reader fails with `knowledge.source_unavailable`.
 - For `diff`, `log`, `show` and `blame`: `--no-ext-diff --no-textconv`; `--output`, `--ext-diff`,
   `--textconv`, `--exec-path`, `--upload-pack`, `--receive-pack`, `--trailer` and leading `-c` are
   never accepted from model input.
