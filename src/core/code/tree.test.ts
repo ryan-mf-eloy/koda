@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { KodaError } from '../kernel';
+import { describe, expect, it, vi } from 'vitest';
 import { migratedTestDb } from '../db/testing';
 import { gitFixture, commit, putBlob, collect } from './testing';
 import { snapshot } from './tree';
@@ -102,3 +103,32 @@ describe('L13 AC 19: read committed regular files, with no checkout', () => {
     }
   });
 });
+
+it.each(['ls-tree', 'diff'])(
+  'L13 AC 19: retains safe complete records after %s exceeds its response budget',
+  async (command) => {
+    const t = await setup();
+    try {
+      const { git } = t;
+      const oid = await putBlob(git, 'ok');
+      const previous = await commit(git, ['100644 blob ' + oid + '\told']);
+      const revision = await commit(git, ['100644 blob ' + oid + '\tnew'], previous);
+      const stream = git.stream.bind(git);
+      vi.spyOn(git, 'stream').mockImplementation((args, options) => {
+        if (args[0] !== command) return stream(args, options);
+        return (async function* () {
+          yield Buffer.from(
+            command === 'ls-tree' ? '100644 blob ' + oid + '\tnew\0partial' : 'A\0ne',
+          );
+          throw new KodaError('knowledge.too_large');
+        })();
+      });
+      const result = await snapshot(git, revision, previous, {});
+      expect(result.truncated).toBe(true);
+      expect(result.removed).toBeUndefined();
+      expect(await collect(result.files)).toEqual([{ name: 'new', bytes: Buffer.from('ok') }]);
+    } finally {
+      t.close();
+    }
+  },
+);

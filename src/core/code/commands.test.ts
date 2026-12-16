@@ -6,16 +6,19 @@ import { tempDir } from '../kernel/testing';
 import { Git } from './commands';
 import type { KnowledgeGitDeps } from './ports';
 
-function probe(output: string, exitCode = 0) {
+function probe(output: string, exitCode = 0, repeats = 1) {
   let killed = false;
+  let timeout = 0;
   const exec: KnowledgeGitDeps['workspace']['exec'] = async (_, args, opts) => {
     expect(opts).toMatchObject({ owner: 'git', stdoutOnly: true, env: { GIT_ALLOW_PROTOCOL: '' } });
     expect(args).toContain('core.fsmonitor=false');
+    timeout = opts.timeoutMs;
     return {
       pid: 12,
       pgid: 12,
       output: (async function* () {
-        yield Buffer.from(output);
+        const bytes = Buffer.from(output);
+        for (let i = 0; i < repeats; i++) yield bytes;
       })(),
       exited: Promise.resolve({ exitCode, signal: null }),
       write() {},
@@ -35,7 +38,7 @@ function probe(output: string, exitCode = 0) {
     dir.path,
     new AbortController().signal,
   );
-  return { git, cleanup: dir.cleanup, killed: () => killed };
+  return { git, cleanup: dir.cleanup, killed: () => killed, timeout: () => timeout };
 }
 
 describe('L13 AC 19: Git capabilities and binary boundaries', () => {
@@ -139,5 +142,33 @@ it('L13 AC 19: kills and reaps a transfer as soon as staging exceeds quota', asy
     expect(reaped).toBe(true);
   } finally {
     dir.cleanup();
+  }
+});
+
+it.each([
+  ['diff', 15_000],
+  ['clone', 1_800_000],
+  ['fetch', 120_000],
+] as const)('L20 §5.1: enforces the %s deadline', async (command, ms) => {
+  const t = probe('');
+  try {
+    await t.git.run([command], 0);
+    expect(t.timeout()).toBe(ms);
+  } finally {
+    t.cleanup();
+  }
+});
+it('L20 §5.1: stops streamed output over 32 MiB and reaps the process', async () => {
+  const t = probe('x'.repeat(1024 * 1024), 0, 33);
+  try {
+    let received = 0;
+    const read = async () => {
+      for await (const chunk of t.git.stream(['ls-tree'])) received += chunk.byteLength;
+    };
+    await expect(read()).rejects.toMatchObject({ code: 'knowledge.too_large' });
+    expect(received).toBe(32 * 1024 * 1024);
+    expect(t.killed()).toBe(true);
+  } finally {
+    t.cleanup();
   }
 });

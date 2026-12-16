@@ -1,10 +1,16 @@
 import { join } from 'node:path';
-import type { Clock } from '../kernel';
+import { KodaError, type Clock } from '../kernel';
 import type { ExecHandle } from '../workspace';
 import type { KnowledgeGitDeps } from './ports';
 import { gitEnvironment, hardened, invalid, unavailable } from './policy';
 
-const TIMEOUT_MS = 60_000;
+const OUTPUT_BYTES = 32 * 1024 * 1024;
+const DEADLINES = new Map([
+  ['diff', 15_000],
+  ['fetch', 120_000],
+  ['clone', 30 * 60_000],
+]);
+const PLUMBING_TIMEOUT_MS = 60_000;
 const CHECK_GROWTH_MS = 50;
 
 interface Options {
@@ -73,7 +79,7 @@ export class Git {
         cwd: this.home,
         stdoutOnly: true,
         signal: this.signal,
-        timeoutMs: TIMEOUT_MS,
+        timeoutMs: DEADLINES.get(args[0]!) ?? PLUMBING_TIMEOUT_MS,
         env: gitEnvironment(env, workspace.platform, this.home, !!options.network),
         ...(options.stdin ? { stdin: options.stdin } : {}),
       })
@@ -81,11 +87,14 @@ export class Git {
         throw unavailable();
       });
     const stop = watch(clock, proc, options.measure);
+    let remaining = OUTPUT_BYTES;
     let complete = false;
     let result;
     try {
       for await (const chunk of proc.output) {
         this.signal.throwIfAborted();
+        remaining -= chunk.byteLength;
+        if (remaining < 0) throw new KodaError('knowledge.too_large');
         yield chunk;
       }
       complete = true;
