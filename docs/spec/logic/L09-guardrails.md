@@ -914,7 +914,8 @@ unattended run (§5.2 "Unattended runs"). Limit approvals never create rules.
 
 A confined command can also produce one `instructions.write` review when it finishes (§5.10).
 This review has `blocking = 0` and no waiting step. It uses the same expiry and choices. Its
-answer applies only to the recorded files. It never starts a command, consumes a blocking
+answer applies only to the recorded files. It survives cancellation of interrupted calls on
+Core restart. It never starts a command, consumes a blocking
 approval slot, changes a run's state or accepts Retry or Continue without.
 
 #### 5.8.2 Lifecycle

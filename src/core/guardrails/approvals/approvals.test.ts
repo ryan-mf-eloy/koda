@@ -564,6 +564,16 @@ describe('L09 AC 45: post-command instruction review', () => {
     expect(approvals.get(normal).blocking).toBe(true);
   });
 
+  it('keeps a completed command review when restart cancels its interrupted run calls', async () => {
+    addRun(RUN1, [STP1]);
+    const normal = raise('instructions.write', RUN1, STP1);
+    const id = review();
+    const cancelled = t.db.write((tx) => approvals.cancel({ runId: RUN1 }, 'core_restart', tx));
+    expect(cancelled).toEqual([normal]);
+    expect(approvals.get(id).state).toBe('pending');
+    await approvals.answer({ approvalId: id, answer: 'allow-once' }, 'local-desktop');
+  });
+
   it('neither consumes a blocking slot nor releases another call on expiry', async () => {
     const steps = Array.from({ length: MAX_PENDING_PER_RUN }, (_, i) => tid('stp', i + 1));
     addRun(RUN1, steps);
