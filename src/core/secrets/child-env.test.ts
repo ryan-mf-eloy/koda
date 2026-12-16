@@ -173,3 +173,17 @@ describe('child environment (L03 §5.5)', () => {
     }
   });
 });
+
+it.each(['http://user:p@ss@proxy:8080', ' user:fixture@proxy:8080 '])(
+  'L03 AC 53: only the proxy endpoint survives ambiguous userinfo (%#)',
+  (proxy) => {
+    const env = buildChildEnv({
+      consumer: 'agent-shell',
+      platform: 'linux',
+      source: { HTTPS_PROXY: proxy, LC_KEY: 'fixture' },
+    });
+    expect(env.HTTPS_PROXY?.endsWith('proxy:8080')).toBe(true);
+    expect(env.HTTPS_PROXY?.includes('@')).toBe(false);
+    expect('LC_KEY' in env).toBe(false);
+  },
+);

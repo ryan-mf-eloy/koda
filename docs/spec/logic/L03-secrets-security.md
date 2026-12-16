@@ -638,6 +638,13 @@ The trusted Core needs the original proxy settings to authenticate its own tunne
 Main never logs them. The Core strips inherited proxy userinfo when it builds the environments
 below and primes the redactor with the removed value (core#16).
 
+The dedicated headless and utility processes consume network and test configuration at
+startup. Before opening any module, they limit their own environment to the same base
+and platform groups with the standard locale categories above. This covers helpers
+started inside external libraries that inherit the process environment. Only network
+ports retain the proxy URL with userinfo. The cleanup runs inside those dedicated
+processes, never in the desktop main process or in an embedded caller.
+
 Additions per consumer:
 
 | Consumer                                                                 | Adds                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |

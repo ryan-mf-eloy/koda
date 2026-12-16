@@ -3,6 +3,7 @@ import type { WipeStepResult } from '@koda/contracts/entities/storage';
 import type { Principal } from '@koda/contracts/principal';
 import type { Hello, SystemInfo } from '@koda/contracts/rpc';
 import type * as z from 'zod';
+import type { FaultPoints } from '../../kernel/faults';
 import type {
   Clock,
   CoreConfig,
@@ -87,6 +88,8 @@ export interface CorePorts {
   resourcesDir?: string;
   /** How provider-net reaches vendors (L04 §7). Absent: no proxy, system DNS, no test hooks. */
   network?: CoreNetwork;
+  /** A test host reads crash points once, before child environments are prepared. */
+  faults?: FaultPoints;
   /**
    * Test builds only (L28 §5.6, package N): the host's fake model behind `test.fakeModel.*`. The
    * Core never builds one itself (L28 AC 12); without it the procedures stay stubs.

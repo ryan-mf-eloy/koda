@@ -2,7 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createLogger, FakeClock } from '../kernel';
 import { tempDir } from '../kernel/testing';
-import { dailyFileSink, networkFromEnv } from './runtime';
+import { InjectedFault } from '../kernel/faults';
+import { dailyFileSink, networkFromEnv, productionPorts } from './runtime';
 
 describe('daily log file (L01 §2)', () => {
   it('writes each line to the file of its own day, so a Core running past midnight rolls over', () => {
@@ -43,4 +44,53 @@ describe('network settings from the environment', () => {
       proxy: { httpsProxy: undefined, noProxy: undefined },
     });
   });
+});
+
+describe('L03 AC 53: inherited environment of library helpers', () => {
+  it.each(['desktop', 'headless'] as const)(
+    'consumes %s boot settings before the first helper inherits them',
+    (flavour) => {
+      const dir = tempDir();
+      try {
+        const env = {
+          PATH: '/fixture',
+          HTTPS_PROXY: 'http://user:fixture@proxy.example:3128',
+          LC_MESSAGES: 'C',
+          LC_PARENT_SECRET: 'fixture',
+          KODA_TEST_PROVIDER_BASE: 'http://127.0.0.1:9',
+          KODA_FAULTS: 'tool.afterStarted:throw',
+          CFFIXED_USER_HOME: '/fixture/home',
+          XAUTHORITY: '/fixture/auth',
+        };
+        Object.defineProperty(env, 'PRIVATE_OVERRIDE', {
+          enumerable: true,
+          configurable: true,
+          get() {
+            throw new Error('unlisted variable read');
+          },
+        });
+        const { ports } = productionPorts(
+          [],
+          {
+            flavour,
+            dataDir: dir.path,
+            coreEpoch: 1,
+            appVersion: '1',
+            safeMode: false,
+            logLevel: 'debug',
+          },
+          env,
+        );
+        expect(ports.network?.proxy?.httpsProxy === 'http://user:fixture@proxy.example:3128').toBe(
+          true,
+        );
+        expect(ports.network?.testProviderBase).toBe('http://127.0.0.1:9');
+        expect(Object.keys(env).sort()).toEqual(['HTTPS_PROXY', 'LC_MESSAGES', 'PATH']);
+        expect(env.HTTPS_PROXY === 'http://proxy.example:3128').toBe(true);
+        expect(() => ports.faults?.hit('tool.afterStarted')).toThrow(InjectedFault);
+      } finally {
+        dir.cleanup();
+      }
+    },
+  );
 });
