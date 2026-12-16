@@ -26,9 +26,10 @@
   <img src="docs/screenshots/home-dark.png" alt="Koda home: the team on the left with what each agent is doing, tasks, pull requests and pipelines on the right" />
 </p>
 
-> **Status: early.** The whole interface is built and runs on realistic mock data, so you can click
-> through every screen today. Running real agents, providers and integrations is the next phase —
-> see the [roadmap](#roadmap).
+> **Development preview.** The desktop app stores data locally and runs native agent
+> conversations with model providers, tools and approvals. The browser preview uses sample
+> data. The screenshots below include areas still in development. Check the
+> [roadmap](#roadmap) before relying on a feature in the desktop build.
 
 ## What is Koda
 
@@ -198,7 +199,11 @@ pnpm dev:web   # in the browser, fastest way to look around
 pnpm dev       # as a desktop app (Electron)
 ```
 
-Useful URL switches in the browser build: `?theme=light`, `?lang=pt-BR` and `?live=off` (freezes
+Desktop setup offers a local vault and model connections. Enter credentials only through
+the application's secure input. Calls to a configured cloud provider can incur charges.
+For a tour without a provider account, use the browser preview.
+
+The browser preview accepts `?theme=light`, `?lang=pt-BR` and `?live=off` (freezes
 the activity simulator and clocks), for example `http://localhost:5173/?theme=light&lang=pt-BR#/home`.
 
 | Route                   | What you see                                 |
@@ -217,15 +222,18 @@ the activity simulator and clocks), for example `http://localhost:5173/?theme=li
 
 ## How it is built
 
-| Layer         | Choice                                                                     |
-| ------------- | -------------------------------------------------------------------------- |
-| Shell         | Electron 45 with electron-vite; the renderer also runs alone in a browser  |
-| UI            | React 19, TypeScript (strict), Vite 8                                      |
-| Styling       | Tailwind CSS v4 on top of CSS-variable design tokens                       |
-| Primitives    | Radix UI, cmdk, Motion, lucide icons                                       |
-| State         | Zustand for interface state; data comes through a `services` layer         |
-| Languages     | i18next, English and Brazilian Portuguese with key parity checked by tests |
-| Quality gates | ESLint with module boundaries, Prettier, Vitest, Playwright and axe        |
+| Layer         | Choice                                                                             |
+| ------------- | ---------------------------------------------------------------------------------- |
+| Shell         | Electron 45 with electron-vite; the renderer also runs alone in a browser          |
+| UI            | React 19, TypeScript (strict), Vite 8                                              |
+| Core          | Node ESM in an Electron utility process, with a headless entry for testing         |
+| Storage       | SQLite, WAL, FTS5 and versioned SQL migrations                                     |
+| API           | Contract-first oRPC over a MessagePort on desktop, Zod validation at each boundary |
+| Styling       | Tailwind CSS v4 on top of CSS-variable design tokens                               |
+| Primitives    | Radix UI, cmdk, Motion, lucide icons                                               |
+| State         | Zustand for interface state; data comes through a `services` layer                 |
+| Languages     | i18next, English and Brazilian Portuguese with key parity checked by tests         |
+| Quality gates | ESLint with module boundaries, Prettier, Vitest, Playwright and axe                |
 
 The code is split so that many people (and agents) can work in parallel without stepping on each
 other. Imports only go downwards, and the linter enforces it:
@@ -236,6 +244,8 @@ app  →  features  →  design-system  →  shared  →  domain
 
 ```text
 src/
+  contracts/       RPC schemas, event types and error catalogue
+  core/            domain logic, persistence, provider connections and agent runs
   main/            Electron main process
   preload/         typed bridge
   renderer/src/
@@ -243,15 +253,16 @@ src/
     features/      chat, agents, tasks, automations, code, reports, settings…
     design-system/ tokens, primitives, mascots, charts, brands, motion
     shared/        i18n, hooks, stores used by more than one feature
-    services/      data interfaces + the mock implementation
+    services/      queries, commands, streams and transport adapters
     mocks/         typed, realistic fixtures
     domain/        plain types
 e2e/               Playwright: smoke, accessibility, flows
 docs/              product spec, design system, architecture, decisions
 ```
 
-Everything a screen shows comes from `services/`. Today that is a mock; it is the single place
-where real providers, Git and integrations plug in.
+The renderer uses typed queries, commands and streams. On desktop the Core owns data and
+provider calls. A feature awaiting its Core implementation shows an unavailable or empty
+state. The browser preview supplies fixtures through the mock transport.
 
 Read more:
 
@@ -262,11 +273,14 @@ Read more:
 ## Develop
 
 ```bash
-pnpm check        # typecheck, lint (with module boundaries) and unit tests
+pnpm check        # types, module boundaries, coverage regression check and unit tests
+pnpm spec:coverage --report  # acceptance criteria, including remaining work
+pnpm test:contract:real     # mock and headless Core against the same RPC contract
 ```
 
 ```bash
-pnpm e2e          # every route renders, axe in dark, light and pt-BR, user flows
+pnpm e2e          # browser flows including accessibility checks
+pnpm e2e:electron # desktop with a disposable profile (use xvfb-run -a on headless Linux)
 ```
 
 ```bash
@@ -274,7 +288,7 @@ pnpm screenshots  # capture every screen for visual review
 ```
 
 ```bash
-pnpm build        # main, preload and renderer
+pnpm build        # main, Core, preload and renderer
 ```
 
 ## Roadmap
@@ -283,11 +297,14 @@ pnpm build        # main, preload and renderer
       settings
 - [x] Design system with a living gallery, dark and light themes, English and Portuguese
 - [x] Accessibility checks on every route in CI
-- [ ] Real model providers behind `services/` (bring your own keys, local models)
-- [ ] Agent runtime: tools, memory, skills and permissions enforced
+- [x] Local database, vault, provider connections, model catalogue and model selection
+- [x] Native chat, file tools, command approvals, recovery and usage recording
+- [ ] Memory, skills, knowledge, uploads and layered context compaction
 - [ ] Real Git, pull requests and pipelines
 - [ ] Integrations with OAuth and MCP servers
-- [ ] Persistence, sync and signed installers for macOS and Windows
+- [ ] Task, channel and automation execution, reports and budgets
+- [ ] Experimental browser and desktop control, remote access and synchronization
+- [ ] Signed installers and verified updates for macOS and Windows
 
 ## Contributing
 

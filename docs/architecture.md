@@ -2,12 +2,12 @@
 
 ## Processes
 
-| Process  | Path           | Responsibility                                                                                                           |
-| -------- | -------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| Main     | `src/main`     | Window, `app://` protocol with the CSP header, single-instance lock, and the Core supervisor. No business logic.         |
-| Core     | `src/core`     | All data and work, in an Electron `utilityProcess` (`out/main/core.js`) or headless under Node (`out/main/core-cli.js`). |
-| Preload  | `src/preload`  | `window.koda`: `platform` and `requestPort()`; forwards the Core `MessagePort` to the page.                              |
-| Renderer | `src/renderer` | The whole UI. Also runs as a plain web app (`pnpm dev:web`) on mock data.                                                |
+| Process  | Path           | Responsibility                                                                                                                 |
+| -------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Main     | `src/main`     | Window, isolated renderer session, CSP, approved image transport, local deep links, single-instance lock and Core supervision. |
+| Core     | `src/core`     | All data and work, in an Electron `utilityProcess` (`out/main/core.js`) or headless under Node (`out/main/core-cli.js`).       |
+| Preload  | `src/preload`  | Exposes the platform, a Core port request, quit and the pending-answer flush callback on `window.koda`.                        |
+| Renderer | `src/renderer` | The whole UI. Also runs as a plain web app (`pnpm dev:web`) on mock data.                                                      |
 
 The renderer never touches Node APIs. It reaches the Core over a `MessagePort` that main hands it
 (one `MessageChannelMain` per window and Core start); main brokers ports but never sits on the data
@@ -22,17 +22,41 @@ renderer ──MessagePort (oRPC)──▶ Core (utilityProcess) ──▶ SQLit
 
 ## Core layout (`src/core`)
 
-| Folder    | Holds                                                                                                                          |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `kernel/` | clock (real + fake), ids (prefixed ULIDs), logger with redaction, event bus, errors, paths, config                             |
-| `db/`     | writer connection and pragmas, data-dir lock, migration runner + embedded migrations, change feed, settings, events            |
-| `api/`    | `compose.ts` (boot and wiring from injected ports), the oRPC router, interceptor (access, errors), in-process and port servers |
-| `host/`   | entries: `electron-entry.ts` (utilityProcess, `parentPort`) and `node-entry.ts` (headless)                                     |
+| Folder                                                          | Holds                                                                                                                          |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `kernel/`                                                       | clock (real + fake), ids (prefixed ULIDs), logger with redaction, event bus, errors, paths, config                             |
+| `db/`                                                           | writer connection and pragmas, data-dir lock, migration runner + embedded migrations, change feed, settings, events            |
+| `api/`                                                          | `compose.ts` (boot and wiring from injected ports), the oRPC router, interceptor (access, errors), in-process and port servers |
+| `secrets/`, `storage/`                                          | Vault, signed permissions, backup, restore and data lifecycle                                                                  |
+| `catalogue/`, `providers/`, `provider-net/`, `model-policy/`    | Model inventory, connections, request routing and guarded network access                                                       |
+| `agents/`, `engine/`, `runtimes/`, `context/`                   | Agent configuration, session history, run scheduler, native runtime and prompt assembly                                        |
+| `guardrails/`, `tools/`, `workspace/`, `sandbox/`, `processes/` | Decisions on validated arguments, approvals, file access, confinement and process lifetime                                     |
+| `usage/`, `status/`, `inbox/`                                   | Call ledger, live projections and pending decisions                                                                            |
+| `host/`                                                         | entries: `electron-entry.ts` (utilityProcess, `parentPort`) and `node-entry.ts` (headless)                                     |
 
-A module's public surface is its `index.ts` (and `ports.ts` for interfaces). ESLint enforces the
-process boundaries: `src/contracts` imports only itself, `zod` and `@orpc/contract`; `src/core` never
-imports `electron` or the renderer and uses no `Date.now()`/`Math.random()`/timers outside `kernel`;
-the renderer imports contract **types** only (no Zod in its bundle) and never imports `src/core`.
+A module exposes its implementation through `index.ts` and its interfaces through `ports.ts`.
+`api/compose/` connects modules at startup. The Core owns the writer, vault, provider
+connections and all agent processes. A UI reload replaces a port. A Core restart requires
+recovery of persisted runs, pending approvals and process state before new work begins.
+
+ESLint enforces the process boundaries. Contract modules depend on one another, Zod and
+the oRPC contract library. The Core cannot import Electron or renderer code. The renderer
+can import contract types and an explicit list of small runtime modules without Zod
+([L30 §5.12](spec/logic/L30-renderer-data-layer.md)). It cannot import the Core.
+
+## From a message to a tool result
+
+1. A command enters the router over a session-bound port. The Core validates the input,
+   principal and access policy, writes the message and schedules a run.
+2. The native driver assembles context and calls the model through the provider adapter.
+   The usage ledger records a row for each call, including interrupted attempts. Unknown
+   prices stay unknown. A completed text step and its calls remain paired during replay.
+3. The tool pipeline evaluates the validated arguments, pauses for any required decision
+   and dispatches only while the run can execute. Local reads verify scope and file identity.
+   New instruction files from a confined command remain on disk pending a separate review.
+4. Durable session events let a new client resume the transcript. Temporary output frames
+   belong to the active stream. Pending user answers have a separate close handshake
+   ([ADR 0018](adr/0018-deferred-answer-delivery.md)).
 
 ## Renderer layers
 
@@ -48,10 +72,9 @@ Arrows mean "may import". The rule is enforced by `eslint-plugin-boundaries` (se
   hooks, formatters, `cn`.
 - **design-system** — tokens, primitives, mascots, charts, motion presets. Knows domain _types_
   (e.g. `MascotSpec`) but never fetches data.
-- **services** — the only data door. `KodaServices` (`services/types.ts`) is the contract; today
-  `mock.ts` implements it from `mocks/`. `services/transport/` holds the desktop Core client
-  (`coreClient()`, a `DynamicLink` that swaps ports when the Core restarts), which is `undefined` in
-  the browser build. The logic phase moves `services` onto it without changing `features/`.
+- **services** owns the renderer data layer. The desktop transport reconnects to a new
+  port after a Core restart. The web preview has its own scripted transport. Legacy adapters
+  route implemented methods to typed RPCs and surface unavailable methods explicitly on desktop.
 - **features** — one folder per product area. A feature owns its components, translations, routes
   and commands, and publishes them through a `FeatureManifest` in `index.ts`. Features may use each
   other only through that `index.ts`.
@@ -73,7 +96,9 @@ export const tasksFeature: FeatureManifest = {
 
 ## State
 
-- **Server-like data**: `useResource(() => services…, deps)`. No global cache yet.
+- **Core data** uses `useQuery`, `usePagedQuery`, `useCommand` and `useStream`. The data
+  layer reconciles cached projections with change events. Existing `useResource` adapters
+  remain during migration. The inventory is in L30 §5.9.
 - **Window chrome**: `useLayout` (sidebar, right panel, search), `useTabs` (title-bar tabs).
 - **Preferences**: `usePreferences` (theme, density, locale…), mirrored to `<html data-*>` by
   `PreferencesEffects`.
@@ -91,10 +116,11 @@ shell declaratively:
 
 ## Testing
 
-| Level                   | Tool                     | Where                                         |
-| ----------------------- | ------------------------ | --------------------------------------------- |
-| Unit / component        | Vitest + Testing Library | `*.test.ts(x)` beside the code                |
-| Core and contracts      | Vitest (`node` project)  | `src/core/**`, `src/contracts/**` `*.test.ts` |
-| End-to-end smoke + a11y | Playwright + axe         | `e2e/*.spec.ts`                               |
-| Electron smoke          | Playwright `_electron`   | `e2e/electron/*.electron.ts`                  |
-| Visual review           | Playwright screenshots   | `pnpm screenshots` → `e2e/__screenshots__/`   |
+| Level                   | Tool                               | Where                                         |
+| ----------------------- | ---------------------------------- | --------------------------------------------- |
+| Unit / component        | Vitest + Testing Library           | `*.test.ts(x)` beside the code                |
+| Core and contracts      | Vitest (`node` project)            | `src/core/**`, `src/contracts/**` `*.test.ts` |
+| End-to-end smoke + a11y | Playwright + axe                   | `e2e/*.spec.ts`                               |
+| Transport contract      | Vitest with mock and headless Core | `test/contract/*.contract.ts`                 |
+| Electron smoke          | Playwright `_electron`             | `e2e/electron/*.electron.ts`                  |
+| Visual review           | Playwright screenshots             | `pnpm screenshots` → `e2e/__screenshots__/`   |
