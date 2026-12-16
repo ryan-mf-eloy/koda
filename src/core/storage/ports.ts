@@ -109,6 +109,7 @@ export const BLOB_OWNER_KINDS = [
   'attachment',
   'derivative',
   'artifact_version',
+  'artifact_download',
   'knowledge_item',
   'template_skill',
   'audio_block',

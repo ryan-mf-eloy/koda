@@ -26,6 +26,7 @@ export function createUploads(deps: UploadsDeps): UploadsModule {
     uploads: intake.uploads,
     claims: intake.claims,
     blobs: access.blobs,
+    download: access.download,
     resolve: access.resolve,
     streams: access.streams,
     profile: avatar.profile,

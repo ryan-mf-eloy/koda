@@ -176,7 +176,7 @@ export function createClaims(deps: UploadStore): UploadClaims {
 
 /** Pending transfers and consent for a particular connection are local to this installation. */
 export function sanitizeUploads(conn: WriteTx['conn']) {
-  conn.prepare("DELETE FROM blob_refs WHERE owner_kind='upload'").run();
+  conn.prepare("DELETE FROM blob_refs WHERE owner_kind IN ('upload','artifact_download')").run();
   conn.prepare('DELETE FROM uploads_pending').run();
   conn
     .prepare(

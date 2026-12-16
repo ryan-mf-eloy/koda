@@ -5,6 +5,8 @@ import type { Principal } from '@koda/contracts/principal';
 import type { ContextService } from '@koda/contracts/rpc/context-service';
 import { KodaError } from '../kernel';
 import type { BlobStreams } from './ports';
+import { fingerprintOf } from '../workspace';
+import { createDownloads } from './downloads';
 import { createOwners, type BlobVisibility } from './blob-owners';
 import { createDerivatives } from './derivatives';
 import { checkedFile, readRange, recheck, sourceStream } from './source';
@@ -46,7 +48,8 @@ function createStreams(deps: UploadResources): BlobStreams {
 }
 
 export function createBlobAccess(deps: UploadResources, visibility: BlobVisibility) {
-  const { authorize, reconcile } = createOwners(deps, visibility);
+  const downloads = createDownloads(deps, visibility);
+  const { authorize, reconcile, reviewFile } = createOwners(deps, visibility, downloads);
   const derivatives = createDerivatives(deps);
   async function target(principal: Principal, { blobId, derivative }: Query) {
     const check = () => authorize(principal, blobId);
@@ -64,6 +67,9 @@ export function createBlobAccess(deps: UploadResources, visibility: BlobVisibili
     try {
       reauthorize();
       if (file.stat.size !== info.sizeBytes) throw new KodaError('blob.not_found');
+      if (reviewFile(id) && 'blb_' + (await fingerprintOf(file.fh)) !== id)
+        throw new KodaError('blob.not_found');
+      reauthorize();
       return { file, info, resolved, reauthorize };
     } catch (error) {
       await file.fh.close();
@@ -116,7 +122,11 @@ export function createBlobAccess(deps: UploadResources, visibility: BlobVisibili
     reconcile,
     derivatives,
     streams: createStreams(deps),
-    expire: derivatives.expire,
+    download: downloads.download,
+    async expire() {
+      await downloads.expire();
+      await derivatives.expire();
+    },
   };
 }
 export type BlobAccess = ReturnType<typeof createBlobAccess>;

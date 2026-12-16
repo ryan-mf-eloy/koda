@@ -29,16 +29,17 @@ artifact viewer, Home panel Files tab, the Storage section's artifact numbers.
 
 **`blobs`, `blob_refs`** are L02's (§2.2). This module's owner kinds for `blob_refs.owner_kind`:
 
-| `owner_kind`       | `owner_id`                         | Taken when                     | Released when                                  |
-| ------------------ | ---------------------------------- | ------------------------------ | ---------------------------------------------- |
-| `upload`           | `upl_…` (pending)                  | `uploads.commit` / `fromPaths` | converted to the final owner, or 24 h later    |
-| `attachment`       | `<message_id>:<ord>`               | message sent                   | message deleted (conversation delete, L06)     |
-| `derivative`       | `<source_blob_id>:<kind>:<params>` | derivative computed            | source blob GC'd, or derivative unused 30 days |
-| `artifact_version` | `<art>:<version>`                  | version recorded               | version pruned or artifact purged              |
-| `knowledge_item`   | `kno_…`                            | knowledge upload added (L13)   | item removed                                   |
-| `skill_file`       | `<skl>:<version>:<path>`           | skill version saved (L12)      | version pruned or skill purged                 |
-| `template_skill`   | `<tpl>:<name>:<path>`              | template saved (L10)           | template purged                                |
-| `audio_block`      | `<message_id>:<blockIndex>`        | speech generated               | message deleted                                |
+| `owner_kind`        | `owner_id`                         | Taken when                     | Released when                                  |
+| ------------------- | ---------------------------------- | ------------------------------ | ---------------------------------------------- |
+| `upload`            | `upl_…` (pending)                  | `uploads.commit` / `fromPaths` | converted to the final owner, or 24 h later    |
+| `attachment`        | `<message_id>:<ord>`               | message sent                   | message deleted (conversation delete, L06)     |
+| `derivative`        | `<source_blob_id>:<kind>:<params>` | derivative computed            | source blob GC'd, or derivative unused 30 days |
+| `artifact_version`  | `<art>:<version>`                  | version recorded               | version pruned or artifact purged              |
+| `artifact_download` | opaque per-request id              | current file staged            | ten minutes, restart or invalidation           |
+| `knowledge_item`    | `kno_…`                            | knowledge upload added (L13)   | item removed                                   |
+| `skill_file`        | `<skl>:<version>:<path>`           | skill version saved (L12)      | version pruned or skill purged                 |
+| `template_skill`    | `<tpl>:<name>:<path>`              | template saved (L10)           | template purged                                |
+| `audio_block`       | `<message_id>:<blockIndex>`        | speech generated               | message deleted                                |
 
 **`blob_derivatives`** — `source_blob_id`, `kind` (`model-image`\|`display-image`\|`thumbnail`\|
 `pdf-text`\|`transcript`\|`waveform`\|`page-inline`), `params` TEXT (e.g. `2048:jpeg:85`; for `page-inline`, source = the
@@ -123,12 +124,19 @@ blobs, exports and the other kinds of L06, L07, L08, L16, L18, L20) is `blob.for
 | ------------------------------ | -------------------------------------------------------------------------------- |
 | `attachment`, `audio_block`    | it can read the conversation holding the message (L06)                           |
 | `artifact_version`             | it can see the artifact's agent (L10), and the artifact is not `deleted`         |
+| `artifact_download`            | same principal, unexpired grant and same visible current file (R305)             |
 | `upload`                       | it is the principal that created the pending upload                              |
 | `knowledge_item`               | it can see the item's agent                                                      |
 | `skill_file`, `template_skill` | it can see the skill (L12 `skills.get`) or the template (L10 `agents.templates`) |
 | `derivative`                   | it may read the source blob by a row above                                       |
 
-`local-desktop` reads any blob that has at least one ref. Every DTO that carries an image or file source uses that same form for every
+Temporary download grants apply when the current file has no version copy. Verify the streamed
+digest and size before binding the reference. Keep authority in memory for ten minutes and
+recheck the principal, agent access, present state, current version and digest at each read.
+An expired grant no longer permits reads even before maintenance releases the ref. Drop leftover
+refs at boot and remove them from exported and restored copies. The stored version stays unchanged.
+
+`local-desktop` reads referenced blobs except where private or temporary refs restrict access (§5.1). Every DTO that carries an image or file source uses that same form for every
 principal. The Core matches both the blob id and owner id to the live record. It follows at most
 eight entries in a derivative chain and rejects cycles. A location or range is checked again after
 file I/O, including after a cold conversion. The desktop renderer loads it through the protocol handler (L03). A paired device has no
@@ -248,6 +256,11 @@ L02 §4.1. This module only adds and removes refs as in §2.
   differences to the single writer in batches of at most 500 and waits for acknowledgement.
   The writer rechecks each association in the transaction so concurrent claims and deletions
   take precedence over an older scan. A failed scan stops the sweep.
+  The skill version resolver excludes temporary `skill_file` owners with the prefixes
+  `stage:`, `pending:` and `review:` (R304). L12 manages their lifetimes. Only local desktop
+  may use a `review:<imp>:text:<ordinal>` ref to read a file. Check the one-hour expiry
+  on each access and verify the digest on the open file. Other temporary owners never
+  grant access. Independently visible copies retain their own authorization.
 - **Derivatives** unused for 30 days (no read recorded) drop their `derivative` ref and are
   recomputed on demand. Reads by derivative id enforce the same age limit before the sweep.
 - **Quotas:** the disk states of L02 §5.12 apply (`storage.disk_full` below 500 MiB free). In

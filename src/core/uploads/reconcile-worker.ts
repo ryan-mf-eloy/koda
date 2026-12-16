@@ -12,7 +12,12 @@ async function scan(port: MessagePort, file: string) {
     db.pragma('temp_store = MEMORY');
     for (const { kind, query } of resolvers) {
       const expected = `SELECT e.blob_id,e.owner_id FROM (${query}) e JOIN blobs b ON e.blob_id=b.id`;
-      const actual = 'SELECT blob_id,owner_id FROM blob_refs WHERE owner_kind=?';
+      // Staging, review and approval refs are live independently of a saved version.
+      const versions =
+        kind === 'skill_file'
+          ? " AND owner_id NOT GLOB 'review:*' AND owner_id NOT GLOB 'pending:*' AND owner_id NOT GLOB 'stage:*'"
+          : '';
+      const actual = 'SELECT blob_id,owner_id FROM blob_refs WHERE owner_kind=?' + versions;
       const changes = db.prepare(
         `SELECT * FROM (${expected} EXCEPT ${actual}) UNION ALL SELECT * FROM (${actual} EXCEPT ${expected})`,
       );
