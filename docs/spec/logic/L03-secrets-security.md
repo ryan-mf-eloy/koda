@@ -380,6 +380,10 @@ can be lost, so paired devices render the block with "Enter this on your compute
   `tool-call-args`, owner the step id), so it cannot be moved to another call. It is sealed and
   opened only while the vault is `unlocked`; locked, the replay is refused `vault.locked`; a key no
   longer held (vault reset, a finished re-key) or a damaged value is refused `vault.unreadable`.
+- **Artifact locations.** Use the bound-value sealer with purpose `artifact-location-v1`,
+  owner the artifact id and the SHA-256 digest of the L14 location tuple. Neither the proof
+  nor the binding can substitute for a current path check. Loss of the key or a locked vault
+  prevents use of this exception. A new scan may sign a file in a currently authorised output.
 - **Row-MAC key**: `HKDF-SHA256(dataKey, salt = instance.id, info = "koda-row-mac-v1")`, derived at
   unlock, held in memory only (§5.14).
 - **No dependence on a code signature** (R31): the database, the wrapped key and the recovery wrap

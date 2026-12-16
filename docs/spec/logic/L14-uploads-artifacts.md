@@ -415,6 +415,9 @@ tracked when **all** of these hold:
 **Registration and liveness (R292).** Store the canonical root, its physical identity,
 and a Core-authenticated binding to the artifact, agent, root, path and hash. A former
 output root requires that proof and a fresh path, identity, denylist and digest check.
+The bound value (L03 §5.1) covers the UTF-8 JSON array of artifact id, agent id, root,
+root identity, file identity or null, path and content hash, in that order. Private trash uses
+the same binding over its own path and retention digest. A missing key cannot authorise access.
 Existing rows gain no former-root access on upgrade. Save the bounded search text and
 pending version deadline across scans. A list page may report `liveUpdates` to distinguish
 an active watcher from fallback scans. Mirror rows record their host and mirror session,
