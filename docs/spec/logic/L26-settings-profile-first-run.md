@@ -331,6 +331,10 @@ archived agents) · `automations` (new) · `memory` (new: "Memory and knowledge"
 - Created on first boot with `name` from `git config --global user.name` if set, else the OS
   account's full name (`os.userInfo()` plus the platform full-name lookup), else the OS user
   name; `email` from `git config --global user.email` if set, else NULL. Nothing is asked.
+- `profile.setAvatar` takes a local upload receipt. The worker crops an oriented image to a square,
+  strips metadata and encodes a PNG up to 512 px and 1 MB. The Core consumes the receipt, replaces
+  the `avatar` reference for `usr_local`, updates the profile and appends the feed change in one
+  transaction. Clearing the avatar releases the same reference (R272).
 - Uses: the sidebar user menu (name, email, avatar), author prefill in the Git profile dialog
   (L20), `@you` mentions in channels, the label "You" in transcripts. The profile never leaves the
   machine except as commit author data when the user's Git profile uses it.
