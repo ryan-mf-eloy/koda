@@ -1005,6 +1005,10 @@ UI changes required:
 
 ## 10. Acceptance criteria
 
+R954. Exercise the shared renderer with Playwright, the native window with Electron
+and device scope denial through the Core interceptor. Keep a separate integration
+check for a producing tool through the production resolver and approval path.
+
 Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci` or `manual`.
 Criteria not verifiable on Linux CI are marked so.
 
