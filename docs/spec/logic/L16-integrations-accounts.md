@@ -638,10 +638,10 @@ the configured deployment.
 - OAuth grants refresh per L15 §5.8. Device-flow GitLab tokens refresh at 80 % of lifetime.
 - Token and secret-URL accounts are probed (identity call, or MCP `ping` + `tools/list` when the
   identity is `ask`) at most every 6 h while idle and on any 401/403.
-- `gh`/`glab` accounts read the token on each client creation (cached in memory 10 min); a non-zero
+- `gh`/`glab` accounts read the token on each client creation without caching it (R890); a non-zero
   exit marks the account `expired` with `cli_logged_out`.
-- GitHub `X-GitHub-SSO: required` → `error` + `sso_required`, with the URL from the header shown as
-  the action; `checkAccount` clears it.
+- GitHub `X-GitHub-SSO: required` → `error` + `sso_required`, with a reviewed static sign-in
+  action. Never display the header URL (R896). `checkAccount` clears the state.
 - A run that calls a tool through an account that is `expired` (needs a sign-in) enters
   `waiting_input` with a sign-in request linked to the reconnect flow (R5); an account whose
   secrets cannot be read because the vault is locked holds the run with reason `credentials`
@@ -816,6 +816,8 @@ rest. Every native connector has the same shape:
 - **Native file snapshots (R893).** Bind cursors to the account and selection. On changes that may affect membership, re-enumerate the selection before replacing the snapshot. Reject incomplete listings. Unpack the single HTML document from Drive ZIP exports.
 - **Native vendor fixtures (R894).** Exercise both catalogue method slots with injected registrations. Revoke Trello, Dropbox and Google tokens through only their documented endpoints. Keep sibling-grant warnings and delivery gates in the account flow.
 - **Read-only producer probes (R895).** Keep documented future producer reads independently testable without changing delivery gates. Validate Telegram bot IDs through a path-bound token and keep API-key reads separate from user authorization.
+- **Account health hints (R896).** Distinguish CLI logout, rejected tokens and GitHub SSO by a bounded reason code. Treat plain authorization denial as missing scope. Never forward vendor error descriptions or header URLs.
+- **Graph drive references (R897).** Carry both drive and item IDs. Restrict pagination to the same Graph operation and store only its opaque delta token. Reconcile after changes or a reset. Refuse preauthenticated download redirects.
 - **Hosts.** The client calls only the hosts in the entry's `native.apiHosts` (plus the account's
   `base_url`/region host); any other URL, including a redirect to another host, fails with
   `integrations.host_not_allowed`. Calls use the Core's HTTP client with the proxy settings of L03

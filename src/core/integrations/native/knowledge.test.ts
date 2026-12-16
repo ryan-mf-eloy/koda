@@ -171,3 +171,48 @@ it('L16 AC 27: Drive CSV, plain-text exports and ordinary media use separate req
     'https://www.googleapis.com/drive/v3/files/notes?alt=media',
   ]);
 });
+
+it('L16 AC 27: a Dropbox 409 cursor reset enumerates a fresh selection', async () => {
+  const { native, requests } = fixture([
+    Response.json({ entries: [file], has_more: false, cursor: 'before' }),
+    Response.json({ error: { '.tag': 'reset' } }, { status: 409 }),
+    Response.json({ entries: [], has_more: false, cursor: 'fresh' }),
+  ]);
+  const picked = [{ externalId: 'id:folder', name: 'Project' }];
+  const first = await native.changes(dropbox, picked, undefined, signal);
+  const next = await native.changes(dropbox, picked, first.cursor, signal);
+  expect(next.removed).toBeUndefined();
+  expect(next.files).toEqual([]);
+  expect(requests[2]?.url).toBe(requests[0]?.url);
+});
+
+it('L16 AC 27: explicit picked files fetch metadata by ID and use the source type for plain text', async () => {
+  const { native, requests } = fixture([
+    Response.json({ startPageToken: 'initial' }),
+    Response.json({ id: 'a', name: 'a.txt', mimeType: 'text/plain' }),
+    Response.json(file),
+  ]);
+  const first = await native.changes(
+    drive,
+    [{ name: 'a.txt', externalId: 'file:a' }],
+    undefined,
+    signal,
+  );
+  expect(first.files).toEqual([{ externalId: 'media:a', name: 'a.txt', mime: 'text/plain' }]);
+  expect(requests[1]?.url).toContain('https://www.googleapis.com/drive/v3/files/a?fields=');
+  const second = await native.changes(
+    dropbox,
+    [{ name: 'new.txt', externalId: 'file:id:a' }],
+    undefined,
+    signal,
+  );
+  expect(second.files[0]?.externalId).toBe('id:a');
+  expect(requests[2]?.url).toBe('https://api.dropboxapi.com/2/files/get_metadata');
+  expect(await requests[2]?.json()).toEqual({ path: 'id:a' });
+});
+it('L16 AC 27: reflected credentials never leave the binary download port', async () => {
+  const { native } = fixture([new Response('prefix' + github.token + 'suffix')]);
+  await expect(native.readFile(dropbox, 'id:a', 'text/plain', signal)).rejects.toMatchObject({
+    code: 'integrations.api_credential_invalid',
+  });
+});

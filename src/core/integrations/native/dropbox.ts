@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import type { ConnectorFile } from '../../knowledge';
 import { parse } from './identity';
-import { fileLimit, post, type Client } from './request';
+import { CursorReset, fileLimit, post, type Client } from './request';
 import { bound, incomplete, pages } from './pages';
 import type { Selection } from './snapshot';
 
@@ -50,8 +50,11 @@ export async function snapshot(c: Client, selection: Selection, tokens?: string[
   const next: string[] = [];
   if (folders.length === selection.length && tokens?.length === folders.length) {
     for (const [i, folder] of folders.entries()) {
-      const delta = await list(c, folder.externalId, true, tokens[i]);
-      if (delta.items.length) break;
+      const delta = await list(c, folder.externalId, true, tokens[i]).catch((error: unknown) => {
+        if (error instanceof CursorReset) return undefined;
+        throw error;
+      });
+      if (!delta || delta.items.length) break;
       next.push(delta.end ?? incomplete());
     }
     if (next.length === folders.length) return { tokens: next, files: [], unchanged: true };

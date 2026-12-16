@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { invalid, unavailable } from './auth';
+import { invalid, unavailable, HealthError } from './auth';
 import { github, gitlabUser } from './forge';
 import type { Client } from './request';
 import type { IntegrationIdentity } from '../ports';
@@ -45,14 +45,37 @@ async function githubIdentity(c: Client) {
     scopes: parse(z.array(label).max(256), scopes),
   };
 }
+async function gitlabIdentity(c: Client) {
+  const user = parse(
+    z.object({ id: identifier, username: label, name, state: label.optional() }),
+    await gitlabUser(c),
+  );
+  if (user.state === 'blocked') throw new HealthError('suspended');
+  return { externalId: user.id, name: user.name ?? user.username, handle: user.username };
+}
+async function driveIdentity(c: Client) {
+  const { user } = parse(
+    z.object({
+      user: z.object({
+        permissionId: label,
+        displayName: label,
+        emailAddress: label.optional(),
+      }),
+    }),
+    (await c.json('/drive/v3/about?fields=user(permissionId,displayName,emailAddress)')).data,
+  );
+  return {
+    externalId: user.permissionId,
+    name: user.displayName,
+    handle: user.emailAddress ?? user.permissionId,
+  };
+}
 export async function identity(c: Client): Promise<IntegrationIdentity> {
   switch (c.id) {
     case 'github':
       return githubIdentity(c);
-    case 'gitlab': {
-      const user = parse(z.object({ id: identifier, username: label, name }), await gitlabUser(c));
-      return { externalId: user.id, name: user.name ?? user.username, handle: user.username };
-    }
+    case 'gitlab':
+      return gitlabIdentity(c);
     case 'vercel': {
       const { user } = parse(
         z.object({ user: z.object({ id: label, username: label, name }) }),
@@ -74,23 +97,8 @@ export async function identity(c: Client): Promise<IntegrationIdentity> {
       );
       return { externalId: user.id, name: user.fullName, handle: user.username };
     }
-    case 'google-drive': {
-      const { user } = parse(
-        z.object({
-          user: z.object({
-            permissionId: label,
-            displayName: label,
-            emailAddress: label.optional(),
-          }),
-        }),
-        (await c.json('/drive/v3/about?fields=user(permissionId,displayName,emailAddress)')).data,
-      );
-      return {
-        externalId: user.permissionId,
-        name: user.displayName,
-        handle: user.emailAddress ?? user.permissionId,
-      };
-    }
+    case 'google-drive':
+      return driveIdentity(c);
     case 'dropbox': {
       const user = parse(
         z.object({ account_id: label, name: z.object({ display_name: label }), email: label }),

@@ -5,6 +5,20 @@ import type {
 import { KodaError } from '../../kernel';
 import type { NativeContext, NativeDeps } from './ports';
 
+export class HealthError extends KodaError {
+  constructor(reason: 'cli_logged_out' | 'sso_required' | 'suspended' | 'token_rejected') {
+    super('integrations.account_expired', { params: { reason } });
+  }
+}
+async function cli(deps: NativeDeps, binary: 'gh' | 'glab', host: string, signal: AbortSignal) {
+  try {
+    const value = await deps.cliToken?.(binary, host, signal);
+    if (value) return value;
+  } catch {
+    // CLI stderr can contain private account details.
+  }
+  throw new HealthError('cli_logged_out');
+}
 export function denied(): never {
   throw new KodaError('integrations.host_not_allowed');
 }
@@ -41,17 +55,17 @@ function selectOrigin(row: IntegrationEntry, ctx: NativeContext) {
   return 'https://' + first;
 }
 
+function basic(email: string | undefined, token: string) {
+  if (!email || /[:\s]/.test(email)) return invalid();
+  return Buffer.from(email + ':' + token).toString('base64');
+}
 function tokenHeaders(method: IntegrationAuthMethod, ctx: NativeContext, token: string) {
   if (method.type === 'token' && 'transport' in method) {
     if (!/^\d+:[a-zA-Z0-9_-]+$/.test(token)) return invalid();
     return {} as Record<string, string>;
   }
   if (method.type === 'token' && 'header' in method) {
-    if (ctx.integrationId === 'bitbucket') {
-      const email = ctx.fields?.email;
-      if (!email || /[:\s]/.test(email)) return invalid();
-      token = Buffer.from(email + ':' + token).toString('base64');
-    }
+    if (ctx.integrationId === 'bitbucket') token = basic(ctx.fields?.email, token);
     return { [method.header]: method.prefix + token };
   }
   if (method.type === 'authorize-token') {
@@ -64,8 +78,7 @@ function tokenHeaders(method: IntegrationAuthMethod, ctx: NativeContext, token: 
 export async function authorize(deps: NativeDeps, ctx: NativeContext, signal: AbortSignal) {
   const { row, method, origin } = binding(deps, ctx);
   const host = row.id === 'github' && !ctx.configuredOrigin ? 'github.com' : new URL(origin).host;
-  const token =
-    method.type === 'cli' ? await deps.cliToken?.(method.binary, host, signal) : ctx.token;
+  const token = method.type === 'cli' ? await cli(deps, method.binary, host, signal) : ctx.token;
   if (!token || /\s/.test(token)) return invalid();
   const headers = tokenHeaders(method, ctx, token);
   const sensitive = [

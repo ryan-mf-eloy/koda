@@ -1,3 +1,4 @@
+import { graphTools } from './graph';
 import { calendarTools, youtubeTools, discordTools, zoomTools } from './producer';
 import { revoke } from './revoke';
 import { dropboxTools, driveTools, trelloTools } from './vendor-tools';
@@ -23,6 +24,7 @@ const implementations = new Map<string, Handlers>([
   ['youtube', youtubeTools],
   ['discord', discordTools],
   ['zoom', zoomTools],
+  ['microsoft', graphTools],
   ['github', githubTools],
   ['gitlab', gitlabTools],
 ]);

@@ -1,3 +1,4 @@
+import * as graph from './graph';
 import { createHash } from 'node:crypto';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
@@ -25,6 +26,7 @@ function checkpoint(fingerprint: string, raw: string | undefined) {
 }
 function source(c: Client) {
   if (c.id === 'google-drive') return drive;
+  if (c.id === 'microsoft') return graph;
   if (c.id === 'dropbox') return dropbox;
   return unavailable();
 }
@@ -47,8 +49,10 @@ export function browse(
   ctx: NativeContext,
   input: Parameters<ConnectorAccount['browse']>[0],
 ) {
-  if (input.brand !== c.id || ctx.accountId !== input.accountId)
-    throw new KodaError('integrations.account_mismatch');
+  if (ctx.accountId !== input.accountId) throw new KodaError('integrations.account_mismatch');
+  if (c.id === 'microsoft' && (input.brand === 'onedrive' || input.brand === 'sharepoint'))
+    return graph.browse(c, input.parentId, input.brand === 'sharepoint');
+  if (input.brand !== c.id) throw new KodaError('integrations.account_mismatch');
   return source(c).browse(c, input.parentId);
 }
 export function readFile(c: Client, id: string, mime: string) {
