@@ -608,6 +608,15 @@ the configured deployment.
   before the call reaches the server.
 - Search matches account `name` and `handle` (served in `Integration.accounts`).
 
+R790. Removing an agent from its last account resets access to off. Subsequent
+membership starts at read with approval required and without a reply exception.
+An explicit off resets both switches. A device cannot restore a missing link.
+Recheck membership, the grant and its version in the transaction that commits
+a change. Only the effective signed grant may authorize a call. While locked,
+a stored value can bound an overlay reduction but cannot authorize a call.
+A missing grant represents off. Retire its version on account removal through
+the covered deletion protocol. See [ADR 0067](../../adr/0067-integration-permissions.md).
+
 ### 5.5 Scopes and grants
 
 - `Integration.scopes` = catalogue scopes; `granted` = the scope policy (catalogue
