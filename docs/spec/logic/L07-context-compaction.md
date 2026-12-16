@@ -173,7 +173,9 @@ Consumed: `run.state_changed`, `step.finished` (L06), `usage.recorded` (L21) for
 | `idle` / `scheduled`    | `context.compact` while the kill switch is engaged                                                                                                                                   | unchanged; `guardrail.killed`                                                               | —              |
 
 While `running`, the run stays in `running` (L06) and the work row shows a `think` step labelled
-`context.compacting`. A compaction between runs (manual, `window_change`, or a `scheduled` one whose
+`context.compacting`. Set `context.usage.compacting` while active and invalidate the conversation
+on entry and exit. This view survives a reconnect without a synthetic model step. Scheduled work
+alone sets no activity flag. A compaction between runs (manual, `window_change`, or a `scheduled` one whose
 run ended first) holds the session queue head until it ends (L06 §4.1 row 2 guard).
 
 ## 5. Rules and limits
@@ -660,7 +662,7 @@ host gets the catch-up block of §5.11 from the host Core.
 | `Agent.contextUsage`                               | L10 reads `usedTokens / limitTokens` from `context_snapshots`                                                                                                                                                                                                              |
 
 View changes (R18): `ContextUsage` gains `usedTokens`, `source: 'provider' | 'estimate' | 'runtime' |
-'unknown'`, `managedBy?: string` (runtime name), `canCompact: boolean`, `pendingCompaction: boolean`,
+'unknown'`, `managedBy?: string` (runtime name), `canCompact: boolean`, `pendingCompaction: boolean`, `compacting?: boolean`,
 `dropped?: { id: 'memory'; count; tokens }[]`, `lastCompaction?: { id, at, freedTokens }`;
 `chat.slashCommands` takes `conversationId`.
 

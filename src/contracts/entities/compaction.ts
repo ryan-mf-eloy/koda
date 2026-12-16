@@ -19,6 +19,7 @@ export const ContextSnapshotSchema = ContextUsageSchema.extend({
   managedBy: z.string().min(1).max(128).optional(),
   canCompact: z.boolean(),
   pendingCompaction: z.boolean(),
+  compacting: z.boolean().optional(),
   dropped: z.array(z.strictObject({ id: z.literal('memory'), count, tokens: count })).optional(),
   lastCompaction: z
     .strictObject({ id: CompactionIdSchema, at: z.iso.datetime(), freedTokens: count })
