@@ -1040,7 +1040,10 @@ way owns the entry, the first result is ignored). The window clamp applies to ev
 that has an expiry: `apr_` approvals and `ask_user` / `request_decision` inputs (`frm_` / `dec_`,
 L08 §2.5; attended 24 h, unattended 30 min). The Core includes the stored deadline on each
 block so that even a keyboard answer or a click before the list arrives observes this limit.
-Older blocks may omit it. When the window unloads (`pagehide`, `beforeunload`) the
+Older blocks may omit it. An approval detail arriving after the click may shorten the window
+and trigger an immediate send. It never restarts the timer. The inbox offers Undo only while
+that approval answer is held and restores an unread request on refusal or cancellation of
+the current choice. When the window unloads (`pagehide`, `beforeunload`) the
 held answers are posted in that same task: the command skips the entity queue and has no awaited
 hop before the message leaves (`runCommand` option `immediate`). If the window is destroyed before
 the Core answers, nothing is lost silently: the Core either took the answer, or the request stays

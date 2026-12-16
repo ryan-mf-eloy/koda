@@ -108,7 +108,6 @@ export const useInboxStore = create<InboxState>()((set) => ({
         delete decisions[id];
         return { decisions, items: setRead(state.items, [id], false) };
       });
-      return false;
     };
     holdAnswer(
       id,
@@ -120,15 +119,18 @@ export const useInboxStore = create<InboxState>()((set) => ({
         const answer = answerFor(choice, options);
         return runCommand('approvals.answer', { approvalId: apr, answer }, leaving).then(
           () => true,
-          putBack,
+          () => false,
         );
       },
-      { expiresAt: approvalFacts(apr)?.expiresAt },
+      { expiresAt: approvalFacts(apr)?.expiresAt, onDiscard: putBack },
     );
   },
   undoDecision: (id) => {
     // An answer already sent to the Core is final: only a held one can be taken back.
-    if (approvalOf(id) && !undoHeldAnswer(id)) return;
+    if (approvalOf(id)) {
+      undoHeldAnswer(id);
+      return;
+    }
     set((state) => {
       const decisions = { ...state.decisions };
       delete decisions[id];

@@ -4,6 +4,7 @@ import { Button, Kbd } from '@/design-system/primitives';
 import type { InboxItem } from '@/domain';
 import { useQuery } from '@/services';
 import { rememberApprovals } from '@/shared/lib/approval-facts';
+import { useAnswerEntry } from '@/shared/lib/deferred-answers';
 import { cn } from '@/shared/lib/cn';
 import { approvalOf, useInboxStore, type DecisionChoice } from '../store';
 import { DecisionAnswered } from './DecisionAnswered';
@@ -26,6 +27,8 @@ export function DecisionBox({ item }: DecisionBoxProps) {
   // An item of an approval: read the approval, so Approve and Deny map to the options it offers
   // and an answer is held no longer than the approval lives (L09 §5.8, L06 §5.11.1).
   const approvalId = approvalOf(item.id) as `apr_${string}` | undefined;
+  const entry = useAnswerEntry(item.id);
+  const canUndo = !approvalId || entry?.phase === 'held';
   const approval = useQuery(
     'approvals.get',
     { approvalId: approvalId ?? 'apr_none' },
@@ -41,7 +44,7 @@ export function DecisionBox({ item }: DecisionBoxProps) {
         key={choice}
         choice={choice}
         // An approval answer waits for the undo window before it goes to the Core (L09 §5.8).
-        onUndo={() => undo(item.id)}
+        onUndo={canUndo ? () => undo(item.id) : undefined}
       />
     );
 

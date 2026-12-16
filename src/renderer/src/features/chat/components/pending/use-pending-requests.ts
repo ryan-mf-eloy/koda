@@ -66,9 +66,9 @@ export function usePendingRequests(): PendingRequest[] {
       if (!key.startsWith('apr_') || open.has(key) || entry.phase === 'sending') continue;
       void readQuery('approvals.get', { approvalId: key as `apr_${string}` }).then(
         (row) => {
-          if (!current || row.id !== key || answerEntry(key) !== entry || row.state === 'pending')
-            return;
-          if (entry.phase === 'held') dropHeldAnswer(key);
+          if (!current || row.id !== key || answerEntry(key) !== entry) return;
+          if (row.state === 'pending') rememberApprovals([row]);
+          else if (entry.phase === 'held') dropHeldAnswer(key);
           else forgetSentAnswer(key);
         },
         () => undefined, // The eventual send still gets an authoritative answer.
