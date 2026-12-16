@@ -487,8 +487,12 @@ describe('mock Core simulator: fork and rewind (L06 §5.6)', () => {
     });
     expect(out.value.composerText).toBe('fixture:textReply');
     const after = await mock.client.messages.list({ conversationId: dmSage });
-    expect(after.items.length).toBe(before - 2);
-    expect(after.items.some((m) => m.id === user.id)).toBe(false);
+    const current = after.items.filter((row) => row.branch !== 'rewound');
+    expect(current).toHaveLength(before - 2);
+    expect(current.some((m) => m.id === user.id)).toBe(false);
+    expect(after.items.filter((row) => row.branch === 'rewound').map((row) => row.id)).toEqual(
+      items.slice(-2).map((row) => row.id),
+    );
     expect(after.asOf.sessionId).toBe(out.value.sessionId);
     const sessions = await mock.client.sessions.list({ conversationId: dmSage });
     expect(sessions).toHaveLength(2);

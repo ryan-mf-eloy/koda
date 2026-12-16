@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { meta } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
 import { LEGS } from './transport';
+import { deferred } from './matrix';
 
 // L28 §5.4. Both test builds include the three test hooks. M4 owns the remaining storage commands.
-const deferred = new Set(['storage.importAgents', 'storage.recount']);
 const expected = Object.entries(meta)
   .filter(([path]) => !deferred.has(path))
   .map(([path, { since }]) => `${path}@${since}`)

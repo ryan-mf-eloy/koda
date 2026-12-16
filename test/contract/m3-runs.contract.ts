@@ -161,7 +161,25 @@ for (const leg of LEGS) {
       expect(approval?.kind).toBe('tool');
       if (!approval?.stepId || !approval.sessionId)
         throw new Error('expected an approval tied to a tool step');
-      const { stepId, sessionId } = approval;
+      const { stepId, sessionId, id: approvalId } = approval;
+      expect(await client().approvals.get({ approvalId })).toEqual(approval);
+      for (const action of ['retry', 'continueWithout'] as const) {
+        await expect(client().approvals[action]({ approvalId })).rejects.toMatchObject({
+          code: 'approval.not_expired',
+        });
+      }
+      const part = RUN_FIXTURES.writeNeedsApproval.turns[0]?.stream.find(
+        (entry) => 'toolCall' in entry,
+      );
+      if (!part || !('toolCall' in part)) throw new Error('expected a scripted write');
+      const call = part.toolCall;
+      const dryRun = await client().guardrails.explain({
+        sessionId,
+        toolName: call.name,
+        args: call.args,
+      });
+      expect(dryRun.decision).toBe('ask');
+      expect(await client().approvals.get({ approvalId })).toEqual(approval);
       await client().tools.forSession({ sessionId });
       expect(await client().toolCalls.get({ stepId })).toMatchObject({
         stepId,

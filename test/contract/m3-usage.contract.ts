@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
+import { connectedLocal } from './seed';
 import { LEGS, type ContractBackend } from './transport';
 
 /**
@@ -49,15 +50,7 @@ for (const leg of LEGS) {
       'a completed call adds its tokens; a rejected one adds a request and no tokens; a cut stream is estimated',
       { timeout: 60_000 },
       async () => {
-        const local = (await client().providers.list({})).find(
-          (p) => p.brand === 'ollama' && p.credentials.some((c) => c.isDefault),
-        );
-        if (!local) throw new Error('the ledger test requires a local credential');
-        const [enabled] = await client().providers.models({
-          connectionId: local.id,
-          enabledOnly: true,
-        });
-        if (!enabled) throw new Error('the local provider has no enabled model');
+        const { connection: local, model: enabled } = await connectedLocal(client());
         const model = { providerId: local.id, modelId: enabled.id };
         const agent = (
           await client().agents.create({

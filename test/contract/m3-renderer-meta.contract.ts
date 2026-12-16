@@ -77,7 +77,7 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
   it('L30 AC 19: every 0.4 procedure the mock implements answers in the contract shapes', async () => {
     const mock = await load();
     const core = mock.createMockCore({ params: new URLSearchParams('live=on') });
-    const { client, calls } = validatingClient(core.client);
+    const { client, calls } = validatingClient(core.client, 'mock');
     const conversationId = mock.fixtureId('cnv', 'dm-nova') as `cnv_${string}`;
     const send = (text: string) =>
       client.sessions.send({
@@ -277,7 +277,7 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
   it('L30 AC 18: ?live=off sends one item per agent, then keeps agents.live silent', async () => {
     const mock = await load();
     const core = mock.createMockCore({ params: new URLSearchParams('live=off') });
-    const { client } = validatingClient(core.client);
+    const { client } = validatingClient(core.client, 'mock');
     const live = await read((signal) => client.agents.live({}, { signal }));
     await vi.advanceTimersByTimeAsync(10_000);
     // The first items are the agents' states, as the real Core sends them (L10 §3.3); no change follows.

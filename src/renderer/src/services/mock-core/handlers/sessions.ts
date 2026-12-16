@@ -1,12 +1,12 @@
 import type { Agent } from '@koda/contracts/entities/agent';
 import type { SessionCursor } from '@koda/contracts/entities/message';
-import type { SessionView } from '@koda/contracts/entities/session';
 import { slashCommands } from '../../../mocks/chat';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import { sessionEvents } from '../simulator/events-stream';
 import { replyFor } from '../simulator/replies';
 import { isTerminal } from '../simulator/runs';
 import type { ConversationLog } from '../simulator/sessions';
+import { sessionView, switchSession } from './history';
 import type { MockContext, MockHandlers } from './types';
 
 /**
@@ -25,21 +25,6 @@ const SLASH_COMMANDS = slashCommands
     name: `/${command.name}`,
     description: `chat.slash.${command.id}`,
   }));
-
-function sessionView(ctx: MockContext, log: ConversationLog): SessionView {
-  return {
-    id: log.sessionId,
-    conversationId: log.conversationId as SessionView['conversationId'],
-    reason: 'new',
-    seed: 'empty',
-    status: 'active',
-    createdAt: log.createdAt,
-    closedAt: null,
-    messageCount: log.messages.length,
-    syncState: null,
-    notEnforced: [],
-  };
-}
 
 /** Agents named in `bringIn` join the conversation with a notice line (L06 §3.2). */
 function bringIn(ctx: MockContext, log: ConversationLog, ids: unknown): void {
@@ -107,27 +92,7 @@ function send(input: Record<string, unknown>, ctx: MockContext) {
 function clear(input: Record<string, unknown>, ctx: MockContext) {
   const log = ctx.sim.sessions.log(str(input, 'conversationId'));
   if (log.runs.some((run) => !isTerminal(run))) fail('conversation.busy', log.conversationId);
-  const from = log.sessionId;
-  const next = ctx.kernel.newId('ses');
-  log.closed = [
-    ...(log.closed ?? []),
-    {
-      id: from,
-      createdAt: log.createdAt,
-      closedAt: ctx.kernel.iso(),
-      messageCount: log.messages.length,
-    },
-  ];
-  ctx.sim.sessions.append(log, 'context.cleared', { newSessionId: next }, null);
-  log.sessionId = next;
-  log.events = [];
-  ctx.sim.sessions.publish(log, {
-    kind: 'session.switched',
-    fromSessionId: from,
-    toSessionId: next,
-    reason: 'clear',
-  });
-  ctx.sim.sessions.append(log, 'session.opened', { reason: 'clear', seed: 'empty' }, null);
+  const next = switchSession(ctx, log);
   ctx.sim.sessions.addMessage(log, { kind: 'system' }, [], {
     notice: { kind: 'run', key: 'run.notice.context_cleared' },
   });
@@ -137,12 +102,7 @@ function clear(input: Record<string, unknown>, ctx: MockContext) {
 export const sessionHandlers: MockHandlers = {
   'sessions.list': (input, ctx) => {
     const log = ctx.sim.sessions.log(str(input, 'conversationId'));
-    const closed: SessionView[] = (log.closed ?? []).map((session) => ({
-      ...sessionView(ctx, log),
-      ...session,
-      status: 'closed',
-    }));
-    return [sessionView(ctx, log), ...closed.reverse()];
+    return [...log.closed, sessionView(log)];
   },
   'sessions.send': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'sessions.send', () => send(input, ctx)),

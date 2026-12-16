@@ -239,6 +239,17 @@ flag off and finds neither.
 - **Shape cases**, for every procedure in scope: input and output validated against the Zod schemas on both
   sides; a representative command sequence produces DTOs with the same shape (keys, types, enum
   values) and the same error codes; change-feed topics fire for the same commands.
+- **Procedure coverage.** Run
+  `pnpm test:contract:real --reporter=default --reporter=./test/contract/matrix-reporter.ts`.
+  The reporter emits one `RPC` JSON row per registered path, then a summary. Each leg identifies
+  the test files that exercised the path. Calls through helpers count under the test that made
+  them. Suite setup, skipped cases and failed cases are listed separately and grant no coverage.
+  The check requires a validated result, a checked stream item or a catalogued rejection on each
+  leg for every shipped path. It reports the subset with validated outputs or frames on both
+  legs separately. Opening an iterator alone and a transport or internal failure give no credit.
+  The report contains paths, counts, file names and error codes only. Its scope and the
+  capabilities check share one list of deferrals (`storage.importAgents` and `storage.recount`
+  until M4). Run the whole project for this check. A filtered run leaves other paths uncovered.
 - **Behaviour cases**, for the ten commands in `test/contract/behaviour.list.json` (the commands
   with the most renderer call sites, counted by `scripts/contract-top-commands.ts`): a scripted
   sequence per command asserts the state-machine path its owning document defines (states in

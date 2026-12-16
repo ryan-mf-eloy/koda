@@ -39,7 +39,7 @@ async function ask(mock: Mock, client: KodaClient, slug: string) {
 async function boot(params = 'live=off') {
   const mock = (await loadMockCore()) as unknown as Mock;
   const core = mock.createMockCore({ params: new URLSearchParams(params) });
-  const { client } = validatingClient(core.client);
+  const { client } = validatingClient(core.client, 'mock');
   return { mock, client, core };
 }
 

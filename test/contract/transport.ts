@@ -66,7 +66,7 @@ export const mockTransport: TransportFactory = async (state = 'fresh') => {
   const mock = await loadMockCore();
   const params = new URLSearchParams(state === 'fresh' ? 'live=off' : 'live=off&seed=empty');
   const core = mock.createMockCore({ params });
-  const { client, calls } = validatingClient(core.client);
+  const { client, calls } = validatingClient(core.client, 'mock');
   if (state === 'team') await seedTeam(client);
   return {
     name: 'mock',

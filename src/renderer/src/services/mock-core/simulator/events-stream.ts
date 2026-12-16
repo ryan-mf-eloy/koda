@@ -84,7 +84,7 @@ export async function* sessionEvents(
         kind: 'session.switched',
         fromSessionId: after.sessionId,
         toSessionId: log.sessionId,
-        reason: 'clear',
+        reason: log.reason,
       };
     } else if (after) {
       if (after.seq > log.events.length) {

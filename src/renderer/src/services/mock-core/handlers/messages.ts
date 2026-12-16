@@ -1,6 +1,7 @@
 import type { MessageEntity, MessagesPage } from '@koda/contracts/entities/message';
 import { fail, optionalKey, result, str } from '../kernel';
 import type { ConversationLog, StoredMessage } from '../simulator/sessions';
+import { transcript } from './history';
 import type { MockContext, MockHandlers } from './types';
 
 const PAGE = 50;
@@ -20,8 +21,8 @@ function list(input: Record<string, unknown>, ctx: MockContext): MessagesPage {
   const log = ctx.sim.sessions.log(str(input, 'conversationId'));
   const before = typeof input.before === 'number' ? input.before : Infinity;
   const limit = int(input.limit, PAGE, 100) || PAGE;
-  // Rewound messages stay readable (search, versions) but are not the active branch.
-  const older = log.messages.filter((row) => row.ord < before && row.message.branch !== 'rewound');
+  const sessions = transcript(log, input.sessionId);
+  const older = log.messages.filter((row) => row.ord < before && sessions.has(row.sessionId));
   const page = older.slice(-limit);
   const first = page[0];
   return {
@@ -35,9 +36,12 @@ function list(input: Record<string, unknown>, ctx: MockContext): MessagesPage {
 function around(input: Record<string, unknown>, ctx: MockContext): MessagesPage {
   const log = ctx.sim.sessions.log(str(input, 'conversationId'));
   const id = str(input, 'messageId');
-  const active = log.messages.filter((row) => row.message.branch !== 'rewound');
-  const index = active.findIndex((row) => row.message.id === id);
-  if (index < 0) fail('message.not_found', id);
+  const target = log.messages.find((row) => row.message.id === id);
+  if (!target) fail('message.not_found', id);
+  const sessions = transcript(log);
+  const scope = sessions.has(target.sessionId) ? sessions : new Set([target.sessionId]);
+  const active = log.messages.filter((row) => scope.has(row.sessionId));
+  const index = active.indexOf(target);
   const start = Math.max(0, index - int(input.before, 20, 50));
   const page = active.slice(start, index + 1 + int(input.after, 20, 50));
   const first = page[0];
