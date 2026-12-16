@@ -17,19 +17,6 @@ import { createMainWindow, navigateChat } from './window';
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
 const BUILD_ID = /^[A-Za-z0-9._+-]{1,128}$/;
 
-/**
- * Data directory (L01 §5.1, L02 §5.1): `userData` of "Koda" when packaged, of "Koda Dev" when
- * unpackaged. `KODA_DATA_DIR` overrides it only in unpackaged runs (development and tests).
- */
-function resolveDataDir(): string {
-  if (!app.isPackaged) {
-    app.setPath('userData', join(app.getPath('appData'), 'Koda Dev'));
-    const override = process.env['KODA_DATA_DIR'];
-    if (override) return override;
-  }
-  return app.getPath('userData');
-}
-
 let quitting = false;
 const answers = new AnswerBarrier(
   () => askLeaveWithoutAnswers(mainStrings(app.getLocale())),
@@ -48,7 +35,8 @@ if (!startDesktop) {
   app.quit();
 } else {
   registerAppScheme();
-  const dataDir = resolveDataDir();
+  const override = app.isPackaged ? undefined : process.env['KODA_DATA_DIR'];
+  const dataDir = override || app.getPath('userData');
   const log = (message: string) => console.warn(`[main] ${message}`);
   // Replaced by the OS locale once the app is ready; `live` always reads the current table.
   let strings = mainStrings('en');

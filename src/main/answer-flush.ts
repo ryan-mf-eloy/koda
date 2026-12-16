@@ -8,10 +8,11 @@ type Outcome = 'accepted' | 'refused' | 'timeout';
 
 /** A new reply port per attempt binds the acknowledgement to the right window and
  * attempt. No answer, approval id or caller-provided channel crosses this interface. */
-function request(window: BrowserWindow): Promise<Outcome> {
-  if (window.isDestroyed() || window.webContents.isCrashed() || !window.webContents.getURL()) {
-    return Promise.resolve('accepted');
-  }
+function request(window: BrowserWindow, loaded: boolean): Promise<Outcome> {
+  if (window.isDestroyed() || window.webContents.isCrashed()) return Promise.resolve('accepted');
+  // Chromium's initial empty document has no Koda preload to answer a shutdown request.
+  const url = window.webContents.getURL();
+  if (!loaded && (!url || url === 'about:blank')) return Promise.resolve('accepted');
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannelMain();
     const timer = setTimeout(() => finish('timeout'), ANSWER_TIMEOUT_MS);
@@ -39,6 +40,7 @@ function request(window: BrowserWindow): Promise<Outcome> {
  * no answer queue and must never block shutdown. */
 export class AnswerBarrier {
   private readonly windows = new Set<BrowserWindow>();
+  private readonly loaded = new WeakSet<BrowserWindow>();
   private readonly requests = new WeakMap<BrowserWindow, Promise<Outcome>>();
   private warning?: Promise<boolean>;
 
@@ -75,6 +77,7 @@ export class AnswerBarrier {
     let reloading = false;
     let forceReload = false;
     window.webContents.on('did-finish-load', () => {
+      this.loaded.add(window);
       forceReload = false;
     });
     window.webContents.on('will-prevent-unload', (event) => {
@@ -105,7 +108,9 @@ export class AnswerBarrier {
   private flush(window: BrowserWindow): Promise<Outcome> {
     const current = this.requests.get(window);
     if (current) return current;
-    const result = request(window).finally(() => this.requests.delete(window));
+    const result = request(window, this.loaded.has(window)).finally(() =>
+      this.requests.delete(window),
+    );
     this.requests.set(window, result);
     return result;
   }

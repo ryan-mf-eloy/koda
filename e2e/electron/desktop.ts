@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { join } from 'node:path';
 import {
   expect,
   test as base,
@@ -121,13 +121,16 @@ export class DesktopScenario {
     const app = await launch(this.electron, env, this.profile, this.payloads, args);
     this.apps.add(app);
     app.once('close', () => this.apps.delete(app));
-    const profile = await app.evaluate(async ({ app }) => {
+    const profiles = await app.evaluate(async ({ app, session }) => {
       await app.whenReady();
-      return app.getPath('userData');
+      return [
+        app.getPath('userData'),
+        app.getPath('sessionData'),
+        session.defaultSession.storagePath,
+      ];
     });
-    const path = relative(this.root, profile);
-    if (isAbsolute(path) || path === '..' || path.startsWith('..' + sep)) {
-      throw new Error('Electron escaped its disposable profile');
+    if (profiles.some((path) => !path || realpathSync(path) !== this.profile)) {
+      throw new Error('Electron did not keep the locked disposable profile');
     }
     return app;
   }

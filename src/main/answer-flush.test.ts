@@ -27,7 +27,7 @@ function fixture() {
   const contents = Object.assign(new EventEmitter(), {
     postMessage,
     isCrashed: () => false,
-    getURL: () => 'app://koda/index.html',
+    getURL: (): string => 'app://koda/index.html',
     reload: vi.fn(),
   });
   const window = Object.assign(new EventEmitter(), {
@@ -47,6 +47,26 @@ function fixture() {
 describe('desktop answer flush (L01 §5.5)', () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
+
+  it('L01 §5.1: quitting before the first navigation cannot lose a held answer', async () => {
+    const { barrier, contents, confirm, postMessage } = fixture();
+    contents.getURL = () => 'about:blank';
+    const quit = barrier.flushAll(false);
+    await vi.advanceTimersByTimeAsync(ANSWER_TIMEOUT_MS);
+    expect(await quit).toBe(true);
+    expect(postMessage).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it('retains the delivery warning for a previously loaded window even if the URL becomes blank', async () => {
+    const { barrier, contents, confirm } = fixture();
+    contents.emit('did-finish-load');
+    contents.getURL = () => 'about:blank';
+    const quit = barrier.flushAll(false);
+    await vi.advanceTimersByTimeAsync(ANSWER_TIMEOUT_MS);
+    expect(await quit).toBe(false);
+    expect(confirm).toHaveBeenCalledOnce();
+  });
 
   it('waits for a window-specific acknowledgement and reuses an outstanding request', async () => {
     const { window, postMessage, replies, barrier } = fixture();

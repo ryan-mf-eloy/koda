@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { EventEmitter } from 'node:events';
 import type { BrowserWindow } from 'electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -5,6 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const host = Object.assign(new EventEmitter(), {
   requestSingleInstanceLock: vi.fn(() => true),
   isPackaged: false,
+  getPath: vi.fn(() => 'support'),
+  setPath: vi.fn(),
+  commandLine: { hasSwitch: vi.fn(() => true) },
   getApplicationNameForProtocol: vi.fn(() => ''),
   setAsDefaultProtocolClient: vi.fn(() => true),
 });
@@ -23,7 +27,7 @@ beforeEach(() => {
   host.isPackaged = false;
 });
 
-function desktop(argv: string[] = []) {
+function desktop(argv: string[] = [], testHooks = true) {
   const focus = vi.fn();
   let closed = false;
   const window = {
@@ -37,7 +41,7 @@ function desktop(argv: string[] = []) {
     return window;
   });
   const navigate = vi.fn();
-  const start = claimSingleInstance(open, navigate, argv);
+  const start = claimSingleInstance(open, navigate, argv, testHooks);
   return {
     start,
     open,
@@ -49,6 +53,22 @@ function desktop(argv: string[] = []) {
     },
   };
 }
+
+describe('L01 §5.1: singleton profile', () => {
+  it('uses the existing development directory before the lock, even with a CLI profile', () => {
+    desktop([], false);
+    expect(host.setPath).toHaveBeenCalledExactlyOnceWith('userData', join('support', 'Koda Dev'));
+    expect(host.setPath).toHaveBeenCalledBefore(host.requestSingleInstanceLock);
+  });
+
+  it('leaves the installed profile and the isolated test profile in place', () => {
+    host.isPackaged = true;
+    desktop([], false);
+    host.isPackaged = false;
+    desktop([], true);
+    expect(host.setPath).not.toHaveBeenCalled();
+  });
+});
 
 describe('L01 §5.1 and L03 §5.8: desktop deep links', () => {
   it('queues the last valid open-url before ready and opens only one window', () => {
