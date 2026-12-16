@@ -228,6 +228,7 @@ it('L13 AC 2 and 20: approval for 201 pages cannot authorize a million-token emb
   const h = setup();
   await h.model();
   vi.spyOn(h.d.worker!, 'render').mockResolvedValue(Buffer.from('image'));
+  h.passageTokens.mockReturnValue(1_000_001);
   vi.spyOn(h.d.worker!, 'chunk').mockResolvedValue([
     { text: 'invoice', tokens: 1_000_001, hash: 'invoice', headingPath: 'page' },
   ]);

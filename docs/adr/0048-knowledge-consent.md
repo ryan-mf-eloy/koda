@@ -19,6 +19,10 @@ when paid work may already have started. Never transfer an approval. Reconcile a
 items without live leases or queued work at boot after queue recovery, giving unresolved
 media precedence.
 
+The provider adapter supplies a counter for its current document format. The memory module
+passes the same heading and text that it will embed. Admission and the last network check
+share that projection. Only an explicit budget hold is eligible for continuation.
+
 ## Consequences
 
 A changed quote can prompt again. A prior index remains searchable after exhausted sync.
@@ -29,3 +33,6 @@ Recovery uses existing transactional storage and requires no queue schema migrat
 A global resume bit cannot identify which charge the user accepted. Replaying from
 scratch on duplication would repeat successful calls. Resetting attempts on boot
 could restart a crashing job indefinitely.
+
+Using the stored body size for billing misses the model prefix and heading. Converting every
+dispatch error to a budget pause would hide unrelated failures and cancellation.

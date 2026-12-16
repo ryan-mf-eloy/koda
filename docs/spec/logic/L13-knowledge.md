@@ -390,8 +390,13 @@ the other (R271).
   local for attribution (R300).
 
 **Cost guard on provider spaces (work#34).** When the active space is a provider space (L11 §5.9),
-before embedding an item the job estimates its embedding tokens from the chunk `tokens` it has
-produced (cache hits excluded) and the cost from L04's price rule. Above 1 000 000 tokens the item
+before embedding an item the job counts each distinct uncached passage, including the model's
+document prefix, heading path, newline and body. Apply the same token estimator to the full
+string in quotes, batch admission and dispatch. The stored chunk count is for the body alone.
+Yield and check cancellation between batches of 64 while counting new passages.
+Obtain cost from L04's price rule. Recheck the workspace budget immediately before dispatch.
+If the balance changed, pause with the unsubmitted remainder and retain the completed batches.
+A kill, route failure or provider error remains separate (R534). Above 1 000 000 tokens the item
 goes `paused` (reason `confirm`) and `knowledge.budget_paused` raises an inbox notice with the
 estimate. A quoted operation can also include `purpose` (OCR, transcription or embedding),
 `modelId` and `estimateId` (64 lowercase hexadecimal characters). When known, the quote

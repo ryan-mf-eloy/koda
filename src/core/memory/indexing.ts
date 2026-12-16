@@ -8,12 +8,11 @@ import {
   chunkReader,
   chunkKey,
   passage,
-  permit,
+  embedBatch,
   chunkWriter,
   type ChunkInput,
 } from './chunk-cache';
 import { findSpace, notify, pause, retire, type Space } from './spaces';
-import { embed } from './inference';
 
 interface Row extends ChunkInput {
   seq: number;
@@ -182,13 +181,12 @@ export async function indexBatch(d: EmbeddingDeps, s: Space, batch: Row[], signa
   if (!current()) return false;
   const { vectors, missing } = unique(d, s, batch);
   if (missing.length) {
-    const tokens = missing.reduce(
-      (sum, r) => sum + (r.corpus === 'memory' ? d.estimateTokens(passage(r)) : r.tokens),
-      0,
-    );
-    const allowed = await permit(d, s, tokens);
+    const texts = missing.map(passage);
+    const count = s.providerId ? d.provider.countPassage(s.providerId, s.model) : undefined;
+    const tokens = count ? texts.reduce((sum, text) => sum + count(text), 0) : 0;
+    const responses = await embedBatch(d, s, texts, tokens, signal, current);
     if (!current()) return false;
-    if (!allowed) {
+    if (!responses) {
       if (s.state === 'building')
         d.db.write((tx) => {
           pause(d, tx, s.id, 'budget');
@@ -196,8 +194,6 @@ export async function indexBatch(d: EmbeddingDeps, s: Space, batch: Row[], signa
         });
       return false;
     }
-    const responses = await embed(d, s, missing.map(passage), 'passage', signal);
-    if (!current()) return false;
     missing.forEach((r, i) => vectors.set(key(s, r), responses[i]!));
   }
   saveCurrent(d, s, batch, vectors);

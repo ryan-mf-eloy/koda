@@ -502,8 +502,9 @@ Edits during a vector extension outage invalidate the affected row ids before hy
 resumes.
 
 **Cost guard for provider spaces (work#34).** Before building a provider space, the Core estimates
-the tokens to embed (stored `tokens` of every chunk, L13, plus the estimator over active memory
-entries) and the cost from L04's price rule (unknown when unpriced). Above 1 000 000 tokens,
+the tokens to embed from complete provider passages for knowledge and active memories, including
+document prefixes and headings (R534, L13 §5.2.1). Use the same estimator when admitting each
+uncached batch and the price rule from L04 (unknown when unpriced). Above 1 000 000 tokens,
 `setEmbeddingModel` without `confirmEstimate: true` fails `embedding.confirm_required` with the
 estimate and nothing changes. A rebuild that the Core starts by itself on a provider space
 (revision change) above the same threshold starts `paused` with reason `confirm` and raises an

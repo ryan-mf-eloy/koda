@@ -61,17 +61,26 @@ export function mediaPolicy(d: MediaPolicyDeps) {
     return { ...(transcription ? { transcription } : {}), ...(speech ? { speech } : {}) };
   }
 
+  function denial(
+    call: Call,
+    budgetCode: 'knowledge.budget_paused' | 'guardrail.denied' = 'guardrail.denied',
+  ) {
+    if (kill.isEngaged()) return 'guardrail.killed';
+    if (!ready(directory.model(call.modelId))) return 'guardrail.denied';
+    return budgets.overLimit(call) ? budgetCode : undefined;
+  }
   function permitted(call: Call) {
-    return !kill.isEngaged() && ready(directory.model(call.modelId)) && !budgets.overLimit(call);
+    return !denial(call);
   }
 
   async function send<T>(
     call: Call,
     signal: AbortSignal | undefined,
     run: (signal: AbortSignal) => Promise<T>,
+    budgetCode?: 'knowledge.budget_paused',
   ) {
-    if (kill.isEngaged()) throw new KodaError('guardrail.killed');
-    if (!permitted(call)) throw new KodaError('guardrail.denied');
+    const denied = denial(call, budgetCode);
+    if (denied) throw new KodaError(denied);
     const abort = new AbortController();
     const off = kill.subscribe((engaged) => {
       if (engaged) abort.abort();
@@ -174,7 +183,11 @@ export function mediaPolicy(d: MediaPolicyDeps) {
 
   const embeddings = embeddingProvider(d, {
     specialist,
-    permitted,
+    permitted(call) {
+      const failure = denial(call, 'knowledge.budget_paused');
+      if (failure && failure !== 'knowledge.budget_paused') throw new KodaError(failure);
+      return !failure;
+    },
     send,
   });
   async function permit(modelId: string, agentId: string, tokens: number) {

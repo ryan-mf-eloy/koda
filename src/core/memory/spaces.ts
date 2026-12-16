@@ -131,16 +131,18 @@ export function pause(
     .run(reason, id);
   publishEvent(d, tx, 'embedding.space_paused', 'system', { spaceId: id, reason });
 }
-function estimate(d: EmbeddingDeps) {
-  const conn = d.db.conn;
-  let tokens = Number(
-    conn.prepare('SELECT coalesce(sum(tokens),0) FROM knowledge_chunks').pluck().get(),
-  );
-  const memory = conn
-    .prepare<[], string>("SELECT title||char(10)||content FROM memories WHERE status='active'")
+function estimate(d: EmbeddingDeps, { providerId, model }: Pick<Space, 'providerId' | 'model'>) {
+  if (!providerId) return { tokens: 0, costMicro: 0 };
+  const count = d.provider.countPassage(providerId, model);
+  const rows = d.db.conn
+    .prepare<[], string>(
+      `SELECT heading_path||char(10)||text FROM knowledge_chunks
+    UNION ALL SELECT title||char(10)||content FROM memories WHERE status='active'`,
+    )
     .pluck();
-  for (const text of memory.iterate()) tokens += d.estimateTokens(text);
-  return tokens;
+  let tokens = 0;
+  for (const text of rows.iterate()) tokens += count(text);
+  return { tokens, costMicro: d.provider.estimateCost(providerId, model, tokens) };
 }
 export function candidate(d: EmbeddingDeps, choice: Choice) {
   const providerId = choice.kind === 'provider' ? choice.providerId : null;
@@ -169,8 +171,7 @@ export function build(
   const active = findSpace(conn, 'active');
   if (building) drop(d, tx, building);
   if (active && same(active)) return active;
-  const tokens = p.providerId ? estimate(d) : 0;
-  const costMicro = p.providerId ? d.provider.estimateCost(p.providerId, p.model, tokens) : 0;
+  const { tokens, costMicro } = estimate(d, p);
   const confirm = tokens > threshold && confirmation !== 'confirmed';
   if (confirm && confirmation === 'ask')
     throw new KodaError('embedding.confirm_required', {

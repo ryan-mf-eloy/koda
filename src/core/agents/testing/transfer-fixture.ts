@@ -69,6 +69,7 @@ export function transferFixture(bridge: archives.StorageBridge) {
       embed: unexpected,
       profile: unexpected,
       permit: unexpected,
+      countPassage: unexpected,
       estimateCost: unexpected,
     },
   });
