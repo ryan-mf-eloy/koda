@@ -34,6 +34,7 @@ export interface AgentTransfer extends Storage.AgentImportTarget {
   service: AgentTransferService;
   /** Remove expired reviews and their temporary references. */
   maintain(): void;
+  close(): void;
 }
 
 export interface TransferContext extends AgentTransferDeps {

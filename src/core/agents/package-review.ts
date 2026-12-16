@@ -8,7 +8,7 @@ import { takenNames } from './context';
 import { decodePackage, encodePackage, invalid, type PortableAgent } from './package-format';
 import type { TransferContext } from './transfer-ports';
 import { validateFiles, type PackageFile } from './package-disk';
-import { collectHistory } from './package-history';
+import { planHistory } from './package-history';
 import { packageSource } from './package-source';
 
 export async function selected(t: TransferContext, grant: string, client: string) {
@@ -98,27 +98,23 @@ export async function prepareDraft(
       sanitizedSkills.add(file.name.split('/')[1] ?? invalid());
     return safe;
   });
-  const history = collectHistory(t, 'agentId' in input ? input.agentId : '', archive);
-  const all = [...clean, ...history.entries];
+  const history = planHistory(t, clean, 'agentId' in input ? input.agentId : '', archive);
   const limits = {
     ...t.archives.AGENT_ARCHIVE_LIMITS,
     ...(archive ? { maxTotalBytes: archive.maxBytes, maxFileBytes: archive.maxBytes } : {}),
   };
-  validateFiles(t, all, limits);
+  validateFiles(t, [...clean, ...history.entries], limits);
   const { skills, knowledge } = parts(clean);
   const { agent } = envelope;
   return {
     agent,
     archive,
-    all,
+    all: clean,
     skills,
     sanitizedSkills,
     entries: reviewedKnowledge(agent, knowledge),
     history,
-    redacted:
-      redacted ||
-      history.redacted ||
-      clean.some((f, i) => f !== files[i] && f.name !== 'agent.json'),
+    redacted: redacted || clean.some((f, i) => f !== files[i] && f.name !== 'agent.json'),
   };
 }
 
@@ -134,7 +130,7 @@ function warnings(t: TransferContext, d: Draft, unavailable: boolean) {
   const keys = ['restricted'];
   if (unavailable) keys.push('modelUnavailable');
   if (d.entries.length) keys.push('untrustedKnowledge');
-  if (d.redacted) keys.push('redacted');
+  if (d.redacted || d.history.redacted) keys.push('redacted');
   if (
     takenNames(t.agents).some((name) => agentNameKey(name) === agentNameKey(d.agent.identity.name))
   )

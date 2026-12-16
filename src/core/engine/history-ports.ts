@@ -1,6 +1,8 @@
 import type { MessageEntity } from '@koda/contracts/entities/message';
 import type { PreparedHistory, OwnerCheck } from './history-data';
 import type { WriteTx } from '../db';
+import type { HistoryIndex, HistoryFile } from './history-index';
+export type { HistoryIndex, HistoryFile } from './history-index';
 
 export interface HistoryImport {
   agentId: string;
@@ -22,6 +24,14 @@ export interface HistoryImporter {
 
 export interface HistoryTransfer extends HistoryImporter {
   prepareHistory(raw: unknown, owns?: OwnerCheck): PreparedHistory;
+  index(): HistoryIndex;
+  importStaged(
+    tx: WriteTx,
+    agentId: string,
+    index: HistoryIndex,
+    files: HistoryFile,
+    copiedBlobs: ReadonlySet<string>,
+  ): void;
   importBatch(
     tx: WriteTx,
     agentId: string,

@@ -148,7 +148,9 @@ export function createSessionLog(deps: {
       );
       bump.run(event.seq, sessionId);
       deps.project(tx, event, conversationId);
-      tx.afterCommit(() => hub.publish(conversationId, toEventItem(event)));
+      // An unpublished import may contain gigabytes. A future subscriber reads the durable log.
+      if (hub.needsDelivery(conversationId))
+        tx.afterCommit(() => hub.publish(conversationId, toEventItem(event)));
       return event;
     },
     read: (sessionId, afterSeq, limit) =>

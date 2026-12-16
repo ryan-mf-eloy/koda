@@ -103,6 +103,7 @@ export function createTransfer(t: TransferContext): AgentTransfer {
   };
   return {
     service,
+    close: reviews.close,
     async stageArchive(archive) {
       const items: Stage[] = [];
       try {

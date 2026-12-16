@@ -8,6 +8,9 @@ import { KodaError } from '../kernel';
 import { splitBlocks } from './messages/append';
 import { PAYLOAD_MAX_BYTES } from './log/log';
 
+export const MAX_BLOCKS = 200;
+export const MAX_HISTORY_BLOCKS_BYTES = MAX_BLOCKS * (PAYLOAD_MAX_BYTES + 1) + 1;
+
 const history = z.object({
   conversation: z.object({
     id: idSchema('cnv'),
@@ -121,7 +124,7 @@ function historyBlobs(m: MessageEntity, owns?: OwnerCheck): string[] {
       return result;
     }),
   );
-  if (m.blocks.length > 200) invalidHistory();
+  if (m.blocks.length > MAX_BLOCKS) invalidHistory();
   for (const block of m.blocks) {
     if (Buffer.byteLength(JSON.stringify(block)) > PAYLOAD_MAX_BYTES - 1024) invalidHistory();
     // Markdown embeds can also name a local digest. Require an explicit, inspected owner.

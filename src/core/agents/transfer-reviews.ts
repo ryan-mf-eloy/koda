@@ -48,9 +48,11 @@ function expirePreviousBoot(t: TransferContext) {
 export function createReviews(t: TransferContext) {
   const { db, clock } = t.agents;
   const active = new Map<string, Stage>();
+  let closed = false;
   expirePreviousBoot(t);
 
   function publish(items: Stage[]) {
+    if (closed) expired();
     db.write((tx) => {
       const insert = tx.conn
         .prepare(`insert into agent_imports(id,client_id,job_id,staging_dir,manifest,review,created_at,expires_at)
@@ -142,6 +144,11 @@ export function createReviews(t: TransferContext) {
       nextCursor: rows.length > limit && last ? last.created + ':' + last.id : null,
     };
   }
-  return { publish, abandon, page, get, finish, discard, expire };
+  function close() {
+    closed = true;
+    for (const s of active.values()) release(s);
+    active.clear();
+  }
+  return { publish, abandon, page, get, finish, discard, expire, close };
 }
 export type Reviews = ReturnType<typeof createReviews>;

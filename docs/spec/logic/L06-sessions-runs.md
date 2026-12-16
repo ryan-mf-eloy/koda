@@ -346,7 +346,11 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
   Release attachment, audio and image owners during message deletion and conversation purge.
   A failed release rolls back the tombstone and log scrubbing. Retry releases images from
   the discarded suffix only.
-  Commit allocates the ids for the entire set before linking its conversations. A conversation
+  Allocate the ids for the entire set before linking its conversations. The archive path
+  indexes record locations and digests in a disposable database during review. At commit
+  it replays one checked message at a time in the caller's transaction. Enqueue live event
+  payloads only for conversations with a listener or pending deltas. A subscriber arriving
+  after publication can replay the committed log (R460). A conversation
   with no session gets an empty closed read cursor. Excluded branches, deleted content and
   superseded messages stay out of the new transcript. A historical decision or form becomes
   its title. Other controls with live references become inert code blocks. A malformed

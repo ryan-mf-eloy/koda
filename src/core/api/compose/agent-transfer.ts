@@ -73,6 +73,7 @@ export function buildAgentTransfer(k: Kernel, d: Deps) {
       stopped = true;
       cancel?.();
       await pending;
+      transfer.close();
     },
   };
 }

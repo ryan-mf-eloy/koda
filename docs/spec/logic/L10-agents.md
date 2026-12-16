@@ -805,6 +805,18 @@ reviews in one transaction after every selected package has passed validation. O
 release all temporary owners and directories created for this batch. At M4 the archive's
 `lead_agent_id` identifies membership. When L19 adds channel membership, include those
 additional memberships in the selection.
+
+Stream each archive conversation into its private JSON file (R460). Check each session,
+message, source owner and byte charge as it arrives. Include the other package files and
+each distinct history blob in the archive allowance. Stop on the first overflow before
+reading the next record. Reserve the workspace bytes before writing each batch. Yield
+between batches so other clients can keep reading during staging. Keep the message
+bodies on disk during review. Verify the tree again at commit and replay only the
+reviewed records from checked descriptors. A changed file invalidates its review even
+if it changes during the commit. Release staged files, the private index and reservations
+on failure of staging, discard, expiration, shutdown or successful commit.
+See [ADR 0045](../../adr/0045-archive-history-staging.md).
+
 On `importCommit`, in the commit transaction, each conversation is inserted through L06's
 `Conversations.importHistory` (L06 §3.2): new `cnv_`/`ses_`/`msg_` IDs, remapped references,
 `origin = 'import'`, archived, **read-only history** (no run, approval or agent input is created or
