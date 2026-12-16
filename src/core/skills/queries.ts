@@ -2,12 +2,15 @@ import { SkillDetailSchema, type Skill, type SkillDetail } from '@koda/contracts
 import type { ContextService } from '@koda/contracts/rpc/context-service';
 import { KodaError, toIso } from '../kernel';
 import { readVerified, utf8 } from './files';
-import { MAX_SOURCE } from './format';
+import { MAX_SOURCE, userInvocable } from './format';
 import type { SkillAudience, SkillsModule } from './ports';
 import { active, reviewable, read, requireAgent, type Context, type Row } from './records';
 
 type Queries = Pick<ContextService<'skills'>, 'list' | 'get' | 'file' | 'effective' | 'usage'>;
-type Tools = Pick<SkillsModule, 'discover' | 'index' | 'search' | 'load' | 'readFile' | 'readText'>;
+type Tools = Pick<
+  SkillsModule,
+  'commands' | 'discover' | 'index' | 'search' | 'load' | 'readFile' | 'readText'
+>;
 const order = { agent: 0, global: 1, 'built-in': 2 };
 function required(ctx: Context, row: Row, id?: string) {
   return row.tools.map((integrationId) => ({
@@ -115,6 +118,11 @@ export function createQueries(ctx: Context) {
   }
 
   const tools: Tools = {
+    commands(id, audience) {
+      return enabled(id, audience)
+        .filter((row) => userInvocable(row.extra) && view(ctx, row, id).available)
+        .map(({ id, name, description }) => ({ id, name, description }));
+    },
     index(id, audience) {
       return enabled(id, audience)
         .map((row) => view(ctx, row, id))

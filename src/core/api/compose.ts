@@ -254,7 +254,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const catalogue = buildCatalogue(k, { settings, net: netLate, providers: providersLate });
   // M3 step 7 (X) is built here, before usage: the ledger counts a call without usage with X's
   // estimator; `chat.slashCommands` reads the engine late.
-  const context = buildContext(k, { engine: engineLate });
+  const context = buildContext(k, {
+    engine: engineLate,
+    skills: (id) => librariesLate.get().skills.commands(id),
+  });
   // 3. usage: catalogue price rules by model id through providers' directory; `isLocal`.
   const usage = buildUsage(k, {
     catalogue,

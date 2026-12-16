@@ -1,4 +1,5 @@
 import { createContext, type ContextModule } from '../../context';
+import type { SkillsModule } from '../../skills';
 import type { ConversationsModule } from '../../engine';
 import type { Late } from './late';
 import type { Kernel } from './types';
@@ -14,7 +15,7 @@ import type { Kernel } from './types';
  */
 export function buildContext(
   k: Kernel,
-  deps: { engine: Late<ConversationsModule> },
+  deps: { engine: Late<ConversationsModule>; skills: SkillsModule['commands'] },
 ): ContextModule {
   return createContext({
     db: k.db,
@@ -22,7 +23,13 @@ export function buildContext(
     conversations: {
       get(conversationId) {
         const conversation = deps.engine.get().service.get(conversationId);
-        return conversation ? { id: conversation.id, runtime: 'native' } : undefined;
+        if (!conversation) return;
+        const lead = conversation.leadAgentId;
+        return {
+          id: conversation.id,
+          runtime: 'native',
+          skills: lead && conversation.origin !== 'import' ? deps.skills(lead) : [],
+        };
       },
     },
   });

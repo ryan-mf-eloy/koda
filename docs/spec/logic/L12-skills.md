@@ -273,6 +273,12 @@ Effective skills of an agent = library skills not in `disabledSkills` + its own 
 other than `off` for the agent (`integration_grants`, L16) and the agent is on a connected account (L16 §5); unavailable
 skills stay listed in the UI with "Needs <tool>" and are left out of the prompt index.
 
+The native slash menu (R393) follows the conversation lead's effective, available skills,
+including entries deferred by the prompt budget. Respect the imported `user-invocable: false`
+opt-out without hiding the skill from progressive disclosure. Built-in chat commands reserve
+their names, including `review` and `task`. Return only the skill ID, slash name and a description
+of at most 200 characters. An imported read-only conversation offers no skill commands.
+
 ### 5.3 Progressive disclosure
 
 1. **Index** (always in context, placement and budget by L07 §5.8): one line per available
