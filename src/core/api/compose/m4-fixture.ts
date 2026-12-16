@@ -68,6 +68,8 @@ async function desktop(server: LoopbackServer, seed?: number, paired?: Device) {
   const hostBridge = fakeHostBridge({
     'vault.anchorRead': () => ({ unsupported: true }),
     'os.pickFolder': () => ({ path: dialogs.folder }),
+    'os.openPath': () => ({ ok: true }),
+    'os.showItemInFolder': () => ({ ok: true }),
     'os.pickFiles': () => ({ paths: dialogs.files }),
     'os.confirm': () => ({ confirmed: dialogs.confirmed }),
     'os.pickSave': () => ({ path: dialogs.save }),
