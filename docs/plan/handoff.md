@@ -60,6 +60,13 @@ evidence together. Do not start another review round for M4.
   passed on Windows, macOS and contract. Ubuntu stopped at a formatting check
   corrected in `53ddbb29`. A clean Linux VM with Xvfb and confinement passed
   the profile photo flow on `415a8544`. Keep checking the Ubuntu job independently.
+- [CI on 415a8544](https://github.com/ryan-mf-eloy/koda/actions/runs/49845883784)
+  passed Windows and contract. macOS did not obtain a runner. The Ubuntu
+  photo test still failed. The next local candidate, `1572effc`, passed
+  5,992 tests three times with 17 skips, 149 browser cases and 46 Electron
+  cases on Debian. Ubuntu 26.04.1 reproduced a Core restart with the same
+  native codec. R549 and R550 add desktop coverage and isolate the Linux
+  worker from the GLib conflict. See the [image checks](../testing/verify-log.md#linux-desktop-images-2026-12-16).
 - Continue with the [M4 gate](m4-work-breakdown.md#52-exit-gate). Keep the headless
   transport, preview protocol checks and desktop isolation. Recheck every outcome on
   the candidate before recording a close.

@@ -4,7 +4,7 @@ import { expect, type ElectronApplication, type Page } from '@playwright/test';
 import type { DesktopScenario } from './desktop';
 import { rpc } from './launch';
 
-export async function trackPage(app: ElectronApplication, desktop: DesktopScenario) {
+export async function prepareArtifactOutput(app: ElectronApplication, desktop: DesktopScenario) {
   const team = await rpc<{ value: { id: string; storage: { outputDir: string } }[] }>(
     app,
     'onboarding.createTeam',
@@ -19,6 +19,11 @@ export async function trackPage(app: ElectronApplication, desktop: DesktopScenar
   expect(dir.startsWith(desktop.homeDir + sep)).toBe(true);
   await mkdir(dir, { recursive: true });
   expect((await realpath(dir)).startsWith(desktop.homeDir + sep)).toBe(true);
+  return { agentId: lead.id, dir };
+}
+
+export async function trackPage(app: ElectronApplication, desktop: DesktopScenario) {
+  const { agentId, dir } = await prepareArtifactOutput(app, desktop);
   const entry = 'frame example.html';
   await writeFile(join(dir, 'widget.css'), '#ready{color:rgb(17, 34, 51)}');
   await writeFile(
@@ -29,10 +34,10 @@ export async function trackPage(app: ElectronApplication, desktop: DesktopScenar
     '<!doctype html><link rel="dns-prefetch" href="//dns.frames.test"><link rel="preconnect" href="https://preconnect.frames.test"><link href="widget.css" rel="stylesheet"><p id="ready">Initial</p><script src="widget.js"></script>';
   await writeFile(join(dir, entry), markup);
   const { value } = await rpc<{ value: { id: string } }>(app, 'artifacts.track', {
-    agentId: lead.id,
+    agentId,
     path: entry,
   });
-  return { id: value.id, dir, agentId: lead.id };
+  return { id: value.id, dir, agentId };
 }
 
 export async function verifyConcurrentPages(page: Page, agentId: string, id: string, dir: string) {

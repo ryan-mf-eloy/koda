@@ -94,6 +94,9 @@ retain their own history. Live discovery follows the signed output directory aft
 provisioning and unlock ([ADR 0046](adr/0046-output-watch-lifetime.md)). HTML previews
 use [scoped frame grants](adr/0039-frame-capabilities.md). The desktop protocol handlers
 ask the Core to resolve a grant for the requesting client.
+The two image workers use the [WebAssembly build of Sharp](adr/0053-linux-image-workers.md)
+in Linux Electron to avoid mixing two GLib implementations in the same process.
+They retain native image conversion in standalone Node and on other desktops.
 
 Agent imports use a [private review stage](adr/0045-archive-history-staging.md).
 The Core rechecks the reviewed material and binds the new agent, history, access

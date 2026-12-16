@@ -48,6 +48,7 @@
     "@fontsource-variable/inter": "^5.3.1",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@huggingface/transformers": "4.3.2",
+    "@img/sharp-wasm32": "0.35.6",
     "@lobehub/icons-static-svg": "^1.107.0",
     "@napi-rs/canvas": "1.2.1",
     "@openrouter/ai-sdk-provider": "3.1.0",
@@ -184,6 +185,7 @@
     },
     "asarUnpack": [
       "node_modules/better-sqlite3/prebuilds/**",
+      "**/node_modules/@img/sharp-wasm32/**",
       "node_modules/@vscode/ripgrep-*/bin/**"
     ]
   }

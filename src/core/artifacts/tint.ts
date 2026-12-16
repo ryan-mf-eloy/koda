@@ -1,3 +1,4 @@
+import { imageCodec } from '../kernel/image-codec.ts';
 import type { ContentOf, PreviewTask } from './preview-task.ts';
 
 function hue({ r, g, b }: { r: number; g: number; b: number }) {
@@ -19,9 +20,7 @@ export async function image(input: PreviewTask, ext: string): Promise<ContentOf<
     )
       return null;
   }
-  const { default: sharp } = await import('sharp');
-  sharp.cache(false);
-  sharp.concurrency(1);
+  const sharp = imageCodec();
   const raster = sharp(input.bytes, {
     limitInputPixels: 50_000_000,
     failOn: 'error',

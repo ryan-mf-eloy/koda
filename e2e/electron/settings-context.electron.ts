@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test';
 import sharp from 'sharp';
 import Database from 'better-sqlite3';
 import { test } from './desktop';
-import { mainWindow, rpc } from './launch';
+import { mainWindow, rpc, supervisor } from './launch';
 
 async function navigate(page: Page, section: string) {
   await page.evaluate((section) => {
@@ -17,6 +17,8 @@ function photoCounts(dir: string) {
       .prepare(
         `select
       (select count(*) from uploads_pending) pending,
+      (select count(*) from blobs where mime='image/png') pngs,
+      (select count(*) from idempotency_keys where procedure='uploads.cancel') cancellations,
       (select count(*) from blob_refs where owner_kind='avatar') avatars,
       (select count(*) from blob_derivatives where kind='display-image') previews`,
       )
@@ -56,6 +58,7 @@ test.describe('Local settings in disposable workspaces', () => {
     await expect
       .poll(async () => (await rpc<{ name: string }>(app, 'profile.get')).name)
       .toBe('Profile test');
+    const epoch = (await supervisor(app)).coreEpoch;
     const photo = page.locator('[data-setting="profilePhoto"]');
     const preview = photo.locator('img');
     const statuses: number[] = [];
@@ -80,6 +83,7 @@ test.describe('Local settings in disposable workspaces', () => {
       await verify();
       expect(await picked.evaluate((read) => read())).toBe(true);
       expect(await saved()).toBe(true);
+      expect((await supervisor(app)).coreEpoch).toBe(epoch);
       await page.reload();
       await expect(page).toHaveURL(/#\/welcome/, { timeout: 15000 });
       await navigate(page, 'profile');
@@ -88,6 +92,7 @@ test.describe('Local settings in disposable workspaces', () => {
     } catch (cause) {
       const stages = {
         picked: await picked.evaluate((read) => read()),
+        restarted: (await supervisor(app)).coreEpoch !== epoch,
         saved: await saved(),
         refs: photoCounts(desktop.dataDir),
         statuses,
