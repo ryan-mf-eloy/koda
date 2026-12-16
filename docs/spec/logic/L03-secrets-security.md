@@ -785,7 +785,10 @@ replacement discards pending replies.
 
 Main sends the Core a matching device, inode, size and modification time for each dropped path.
 The Core verifies these identities at issuance and retains the original snapshot on the
-single-use grant. A missing or mismatched snapshot cannot authorize a drop. Frame reads include
+single-use grant. Reject the entire batch if any path fails the machine denylist or the desktop
+port closed while the Core inspected the paths. At consumption, burn the token before checking
+that its canonical path still names the same type and identity, including for directory consumers.
+A missing or mismatched snapshot cannot authorize a drop. Frame reads include
 the attached window client, with an explicit entry flag on page navigation. Main distinguishes
 the artifact and MCP app policies using the private frame kind. These fields are additive on
 the private bridge. Missing client context cannot authorize a frame (R316).
