@@ -259,6 +259,13 @@ export interface ChartBlock {
 
 /** Every rich element a message can contain. Rendered by features/chat BlockRenderer. */
 export type MessageBlock =
+  | {
+      type: 'mcp-app';
+      serverId: ID;
+      resourceUri: string;
+      frameBlobId: ID;
+      toolCallId?: ID | undefined;
+    }
   | { type: 'text'; markdown: string }
   | { type: 'code'; language: string; code: string; filename?: string }
   | { type: 'diff'; file: DiffFile }

@@ -69,6 +69,10 @@ the supervisor state in main.
 
 ## 3. Contract
 
+Version 0.6.0 adds 54 procedures (34 in `mcp`, 20 in `integrations`). Of 360 paths, three are
+test hooks. Until the owning service is attached a path fails with `rpc.not_found` and is absent
+from capabilities. A 0.5 client must renegotiate with a matching Core. See R575–R576.
+
 M4 freezes version 0.5.0. The 90 additions in the [M4 inventory](../../plan/m4-work-breakdown.md#21-rpc-inventory)
 share a Zod-free metadata table with the renderer. Its query dependencies, scope and sensitivity
 are part of the contract. Only installed handlers contribute to the greeting. A registered path
@@ -774,7 +778,9 @@ Two principals of the "others" column are allowed narrowly, whatever the procedu
   (§3.2; the canonical list and the rule for marking one are L03 §3) never writes an
   `idempotency_keys` row — no result, no input hash — and a key sent with it is ignored. Safe
   repetition comes from the procedure itself (L03 §3's retry-safety table). A contract test fails
-  the build if a `sensitive` procedure's handler path reaches the idempotency store.
+  the build if a `sensitive` procedure's handler path reaches the idempotency store. Only
+  commands accept keys. A sensitive stream uses its own subscription id and flow selector and
+  a repeated subscription runs the handler again without storing frames or the selector.
 - Rate limits per client: 200 calls/s burst 400 for `local-desktop`; remote limits in L24.
   Exceeded → `rpc.rate_limited` (retryable, `retryAfterMs` in params).
 - Errors: handlers throw `KodaError` (L00 §4.4); anything else becomes `core.internal` with the

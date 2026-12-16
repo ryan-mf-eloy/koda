@@ -82,6 +82,7 @@ All tables live in `koda.db` (L02). Times are UTC ms. JSON columns are `TEXT CHE
 | `consented_hash`             | TEXT    | yes  |               | `config_hash` the user approved; mismatch = needs consent                                              |
 | `auto_accept_tool_changes`   | INTEGER | no   | 0             | §5.6; 1 when `origin='integration'` (L16 §5.5)                                                         |
 | `call_timeout_ms`            | INTEGER | no   | 120000        | range 5 000 – 1 800 000                                                                                |
+| `concurrency`                | INTEGER | no   | 8             | Per-server call limit, from 1 through 32 (§5.14)                                                       |
 | `idle_stop_ms`               | INTEGER | no   | 900000        | 0 = never; range 60 000 – 7 200 000                                                                    |
 | `registry_ref`               | TEXT    | yes  |               | registry server name + version it came from                                                            |
 | `import_source`              | TEXT    | yes  |               | `claude-user` \| `claude-project` \| `claude-desktop` \| `codex` \| `cursor-user` \| `cursor-project`  |
@@ -108,6 +109,12 @@ Indexes: `UNIQUE(scope_kind, IFNULL(scope_id,''), name)`, `(integration_account_
 | `risk_json`                                | TEXT    | no       | risk classes derived per §5.7                                        |
 | `ui_resource_uri`                          | TEXT    | yes      | MCP Apps `ui://` resource linked to the tool                         |
 | `seen_at`                                  | INTEGER | no       | last `tools/list` that returned it                                   |
+
+A server can only be enabled while its consent matches the current hash.
+A missing secret is represented by an unset field at its original position,
+never an empty credential. The server's secret URL is stored by origin only.
+The definition review keeps its approved snapshot separately from the latest
+candidate (R556, R574).
 
 Index `(server_id, state)`. Rows with `state='removed'` are kept 30 days for audit, then deleted.
 
@@ -170,6 +177,16 @@ schema_json, state TEXT, created_at, answered_at)` — `session_id` and `run_id`
 `McpServer` (view) is assembled from `mcp_servers` + runtime state + `mcp_tools` (§9).
 
 ## 3. Contract
+
+The 0.6.0 boundary uses the common L01 command envelope, paged queries and sequenced stream
+frames. Each new or replaced private argument, environment entry or header takes a Secure Form
+handle, as does a private URL. An omitted handle on an existing private slot keeps it bound to
+that slot. No view echoes the handle. The tool preview may expose redacted input and output
+schemas and the previous reviewed version. The import decision includes optional `secretArgs`
+indices so the user may mark additional positions before apply. Registry results carry `ageMs`.
+Management uses device scope `manage`. Resources, prompts, elicitation and app invocations require
+`chat`, while inventory, discovery and redacted logs require `read`. Local-only operations keep
+that restriction for every device scope. See R575–R576.
 
 Principal rules: anything that makes Koda execute a new command, change what a server can reach or
 reveal a credential is `local-only`. Starting an already-consented server is `remote-allowed`. A
@@ -810,6 +827,12 @@ its own directory. Nothing is downloaded without consent and nothing is installe
 | Updates      | a Koda release that pins a new version installs it on next need (within the consented major); servers restart on it at their next start; the previous version is deleted once no running server uses it                                                                      |
 | Removal      | `mcp.removeRuntime({ kind })` stops servers using it and deletes the directory (they then need a system runtime or a new consent); "Delete all data" removes the MCP root (L02)                                                                                              |
 | Environment  | servers on the managed runtime get its `bin` first on `PATH` in the L03 §5.5 MCP-consumer environment; no other process sees it                                                                                                                                              |
+
+Persist a failed integrity check by `(kind, sha256)` with its time in
+`mcp_runtime_failures` (R574). An interrupted transfer alone is retryable.
+A failed update leaves the previous installation intact. Reject the same
+integrity pin even after restarting the Core. Forget local installations
+and their failure records on archive import.
 
 `mcp_runtimes(kind TEXT PK 'node'|'uv', version TEXT, path TEXT, sha256 TEXT, consented_major
 INTEGER, consented_at INTEGER, installed_at INTEGER, last_used_at INTEGER)`.

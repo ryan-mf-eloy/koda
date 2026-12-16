@@ -13,6 +13,8 @@ import { artifactsContract, framesContract } from './artifacts';
 import { uploadsContract, blobsContract, voiceContract, pickGrants, setAvatar } from './uploads';
 import { agentsContract, onboardingTeamContract } from './agents';
 import { approvalsContract } from './approvals';
+import { mcpContract } from './mcp';
+import { integrationsContract } from './integrations';
 import { contextContract } from './context';
 import { conversationsContract } from './conversations';
 import { guardrailsContract } from './guardrails';
@@ -68,6 +70,8 @@ export const applicationContract = {
   ...sessionsContract,
   ...runsContract,
   ...contextContract,
+  mcp: mcpContract,
+  integrations: integrationsContract,
   ...toolsContract,
   guardrails: guardrailsContract,
   approvals: approvalsContract,

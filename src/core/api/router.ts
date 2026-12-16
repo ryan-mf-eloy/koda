@@ -1,3 +1,7 @@
+import type { McpService } from '../mcp';
+import type { IntegrationsService } from '../integrations';
+import { mcpRoutes } from './routes/mcp';
+import { integrationsRoutes } from './routes/integrations';
 import { agentsRoutes, type AgentsFacade } from './routes/agents';
 import { catalogueRoutes, type CatalogueFacade } from './routes/catalogue';
 import { contextRoutes, type ContextFacade } from './routes/context';
@@ -31,6 +35,8 @@ import { toolsRoutes, type ToolInputsFacade, type ToolsFacade } from './routes/t
 /** The module facades; a module that has not landed yet is `undefined` and its routes are stubs. */
 export interface ModuleFacades {
   contextServices?: ContextServices;
+  mcp?: McpService | undefined;
+  integrations?: IntegrationsService | undefined;
   secrets: SecretsFacade | undefined;
   storage: StorageFacade | undefined;
   agents: AgentsFacade | undefined;
@@ -120,6 +126,8 @@ export function createRouter(deps: RouterDeps) {
     runs: sessions.runs,
     queue: sessions.queue,
     ...contextRoutes(os, deps.context),
+    mcp: mcpRoutes(os, deps.mcp),
+    integrations: integrationsRoutes(os, deps.integrations),
     ...toolsRoutes(os, deps.tools, deps.toolInputs),
     ...guardrailsRoutes(os, deps.guardrails, deps.sandbox, deps.safety, deps.integrity),
     usage: live.usage,

@@ -14,11 +14,11 @@ beforeEach(() => {
 });
 afterEach(() => t.close());
 
-/** What compose registers: L03's own entry, then every owner's (M3, package M in the meantime). */
+/** What compose registers: L03's own entry, then every registered owner. */
 function fullRegistry(platform = 'linux') {
   const registry = createCoveredRows();
   registry.register(trustedFoldersEntry);
-  for (const entry of m3CoveredEntries(platform)) registry.register(entry);
+  for (const entry of liveCoveredEntries(platform)) registry.register(entry);
   return registry;
 }
 
@@ -42,10 +42,10 @@ describe('COVERED_ROWS registry (L03 §5.14)', () => {
     expect(missing).toEqual([]);
   });
 
-  it('L03 AC 38: production registers every M3 entry (every owner signs, R102 consents included)', () => {
+  it('L03 AC 38: production registers the M3 entries and integration grants', () => {
     const live = liveCoveredEntries('linux').map((e) => e.table);
     const all = m3CoveredEntries('linux').map((e) => e.table);
-    expect(live).toEqual(all);
+    expect(live).toEqual([...all, 'integration_grants']);
     expect([...AWAITING_OWNER_SIGNING]).toEqual([]);
     expect(all).toEqual(
       expect.arrayContaining(['agents', 'settings', 'model_defaults', 'provider_credentials']),
@@ -55,7 +55,7 @@ describe('COVERED_ROWS registry (L03 §5.14)', () => {
   it('L03 AC 38: every registered table exists with its key, covered and MAC columns', () => {
     for (const entry of fullRegistry().entries()) {
       const columns = t.db.conn
-        .prepare('select name from pragma_table_info(?)')
+        .prepare('select name from pragma_table_xinfo(?)')
         .pluck()
         .all(entry.table) as string[];
       expect(columns.length, entry.table).toBeGreaterThan(0);

@@ -163,6 +163,17 @@ grants, uploads, stage reviews and private file or frame data. The additional ca
 `artifacts.content`, `artifacts.frameUrl` and `frames.register`. Repeating a picker requires fresh
 interaction. A grant can be consumed once, upload chunks must match the next offset and a review
 is bound to its client and lifetime. Signed frame addresses must be minted again on demand.
+M5 also protects client-bound form handles, transient credentials, imported configuration, resource
+content, application calls, challenges and authorization events. The additional sensitive paths are
+`mcp.scanImports`, `mcp.createServer`, `mcp.updateServer`,
+`mcp.testDraft`, `mcp.startAuth`, `mcp.provideAuthClient`,
+`mcp.readResource`, `mcp.getPrompt`, `mcp.applyImport`,
+`mcp.respondElicitation`, `mcp.appToolCall`, `mcp.authFlow`,
+`integrations.startConnect`, `integrations.setApiCredential`, `integrations.setAllowOnHosts`,
+`integrations.connectFlow`.
+A form can be claimed once for its target. An unfinished flow belongs to one client. Retry starts
+a new attempt and cannot reuse another flow's authority.
+
 For a `sensitive` procedure the Core writes **no** `idempotency_keys` row — no `result`, no `input_hash`, no row at
 all — and accepts and ignores an `idempotencyKey` sent with it (the input schema allows the field,
 so a client that sends one is not refused); the renderer sends none and never retries one

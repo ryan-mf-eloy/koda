@@ -186,3 +186,60 @@ describe('maxInputBytes (L01 §3.2)', () => {
     });
   });
 });
+
+describe('connection authority (L15, L16)', () => {
+  const id = 'mcp_01JF0000000000000000000000';
+  const denied = { code: 'rpc.forbidden', messageRef: { params: { reason: 'local_only' } } };
+  it('L15 AC 21 rejects server creation, consent, import and runtime installation from a device', async () => {
+    const device = client(DEVICE, ['manage', 'read', 'chat']);
+    expect(
+      await outcome(
+        device.mcp.createServer({
+          name: 'service',
+          scope: { kind: 'workspace' },
+          transport: 'http',
+          url: 'https://api.example.test/',
+        }),
+      ),
+    ).toMatchObject(denied);
+    expect(await outcome(device.mcp.consent({ id, configHash: 'a'.repeat(64) }))).toMatchObject(
+      denied,
+    );
+    expect(await outcome(device.mcp.applyImport({ candidates: [] }))).toMatchObject(denied);
+    expect(await outcome(device.mcp.installRuntime({ kind: 'node' }))).toMatchObject(denied);
+  });
+  it('requires local authority to enable a server, tool, or scope', async () => {
+    const device = client(DEVICE, ['manage']);
+    expect(await outcome(device.mcp.setEnabled({ id, enabled: true }))).toMatchObject(denied);
+    expect(
+      await outcome(device.mcp.setToolEnabled({ serverId: id, name: 'query', enabled: true })),
+    ).toMatchObject(denied);
+    expect(
+      await outcome(
+        device.integrations.setScopeEnabled({ id: 'github', scopeId: 'read', enabled: true }),
+      ),
+    ).toMatchObject(denied);
+  });
+  it('fails closed for membership and grant changes without proof of reduction', async () => {
+    const device = client(DEVICE, ['manage']);
+    expect(
+      await outcome(
+        device.integrations.setAccountAgents({
+          id: 'github',
+          accountId: 'acc_01JF0000000000000000000000',
+          agentIds: [],
+        }),
+      ),
+    ).toMatchObject(denied);
+    expect(
+      await outcome(
+        device.integrations.setAgentAccess({
+          id: 'github',
+          agentId: AGENT_ID,
+          access: 'read',
+          askFirst: true,
+        }),
+      ),
+    ).toMatchObject(denied);
+  });
+});

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
 import { resolveMeta } from '@koda/contracts/procedure-meta';
 import { contract, meta, type ProcedurePath } from '@koda/contracts/rpc';
+import { isAsyncIterator } from './call-helpers';
 import { createInProcessClient } from './client';
 import { canonicalJson } from './idempotency';
 import { createCallInterceptor, type CallInterceptor } from './interceptor';
@@ -246,29 +247,39 @@ describe('sensitive procedures are never stored (L01 §5.10, R92)', () => {
   const CANARY = 'canary-correct-horse-battery-staple-1234567890';
   const FIXTURES: Record<string, Record<string, unknown>> = {
     'secrets.reveal': { secretId: 'sec_01JF0000000000000000000000' },
+    'mcp.authFlow': { flowId: 'auth-selector-1' },
+    'integrations.connectFlow': { flowId: 'connect-selector-1' },
     'vault.setup': { passphrase: CANARY },
     'vault.unlock': { passphrase: CANARY },
     'vault.setRecoveryPassphrase': { passphrase: CANARY },
     'secrets.submitRequested': { formId: 'sfm_01JF0000000000000000000000', value: CANARY },
   };
 
-  it('L01 AC 32: every sensitive procedure called with a key skips the store and runs again on a repeat (stand-in handlers)', async () => {
+  it('L01 AC 32: every sensitive procedure skips the store and runs again on repeat (stand-in handlers)', async () => {
     for (const path of Object.keys(FIXTURES)) expect(SENSITIVE).toContain(path);
-    let runs = 0;
     for (const path of SENSITIVE) {
-      const input = { ...(FIXTURES[path] ?? {}), idempotencyKey: KEY };
+      const { kind } = resolveMeta(meta[path as ProcedurePath]);
+      const fields = FIXTURES[path] ?? {};
+      const input = kind === 'command' ? { ...fields, idempotencyKey: KEY } : fields;
       const result = { value: { value: CANARY }, changeSeq: 0 };
-      await call(path, input, () => {
-        runs += 1;
-        return result;
-      });
+      let runs = 0;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const reply = await call(path, input, () => {
+          runs += 1;
+          return kind === 'stream'
+            ? (async function* () {
+                yield result;
+              })()
+            : result;
+        });
+        if (kind === 'stream') {
+          if (!isAsyncIterator(reply)) throw new Error(path + ' did not open a stream');
+          expect((await reply.next()).value).toEqual(result);
+          expect((await reply.next()).done).toBe(true);
+        }
+      }
+      expect(runs, path).toBe(2);
     }
-    // Repeated with the same key, a sensitive command runs again (idempotent by itself).
-    await call('vault.unlock', { passphrase: CANARY, idempotencyKey: KEY }, () => {
-      runs += 1;
-      return { value: { ok: true }, changeSeq: 0 };
-    });
-    expect(runs).toBe(SENSITIVE.length + 1);
 
     const db = new Database(join(t.dataDir, 'koda.db'), { readonly: true });
     try {

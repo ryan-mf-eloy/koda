@@ -140,6 +140,14 @@ e.g. Zoom Server-to-Server). `oauth-pkce` and `byo-oauth` accept `extraParams` (
 Indexes: `UNIQUE(integration_id, external_id, IFNULL(base_url,''))`,
 `UNIQUE(integration_id) WHERE is_default = 1` (partial), `(status)`.
 
+**Grant ownership (R574).** Insert the account, insert its grant, then link the
+account to that grant and client within one write transaction. The grant's
+account, id and client must match that same account's reciprocal link at commit.
+A registration may be shared. A token set has only one owner. A server belonging
+to an integration uses the account's grant. Standalone servers own their own.
+A host obligation can outlive its account only while revocation is owed.
+The host port checks identity until the hosts table exists in M10.
+
 `integration_account_agents(account_id TEXT FK ON DELETE CASCADE, agent_id TEXT FK agents ON DELETE
 CASCADE, PRIMARY KEY(account_id, agent_id))` — agents allowed to act through one account. A
 `bridge` entry's account has exactly one agent (the agent the chat bridge talks to, L18 §5.14);
@@ -153,7 +161,7 @@ lets a call that satisfies L09 §5.6.4 (a reply in the delivering thread) skip t
 (L09 §5.2 step 12) and changes nothing else (core4#4); it is set only from `local-desktop`, in the
 dialog that sets `audience = anyone` and in the automation editor for event triggers, after the
 statement `guardrails.reply_in_place_risk`. `mac` is the row MAC of L03 §5.14 over the key
-`(integration_id, agent_id)` and the covered columns, with the row's version, written in the same
+`(integration_id, agent_id)` encoded by the generated `grant_key` as a compact JSON array of these two strings (ADR 0055) and the covered columns, with the row's version, written in the same
 transaction as every change (R74) by L03 §5.14's write protocol: the owner awaits
 `vault.prepareCovered(changes)` before its `db.write` and signs inside it with
 `vault.rowMac(…, tx, ticket)`. A system delete or revocation of a row (an agent deleted, the last
@@ -216,6 +224,14 @@ keeps only the initial one under `revoke_secret_ref`.
 Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, deadline).
 
 ## 3. Contract
+
+The 0.6.0 boundary uses the L01 command envelope and sequenced flow frames. Catalogue rows
+identify connector kind, delivery milestone, availability and verification independently.
+An optional needs-client step delegates client provision to the referenced MCP flow. A completed
+flow may include the reviewed tool previews. Inventory requires device scope `read`, mutations
+`manage` or a stricter tag listed below. A missing access row cannot prove a reduction. Recheck
+both membership and grant reductions inside the write transaction against current state.
+Host grants use the `ihg` id prefix. See R575–R576.
 
 ### 3.1 Queries
 

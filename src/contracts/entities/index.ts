@@ -32,3 +32,6 @@ export * from './uploads';
 export * from './artifacts';
 export * from './compaction';
 export * from './agent-import';
+export * from './connection-flows';
+export * from './integrations';
+export * from './mcp';

@@ -56,6 +56,7 @@ export const ID_PREFIXES = [
   'oac',
   'ogr',
   'eli',
+  'ihg',
   // Code
   'rep',
   'wtr',

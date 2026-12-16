@@ -62,6 +62,21 @@ const CASES: Case[] = [
     narrow: { perm_mode: 'ask', perm_send: 0 },
   },
   {
+    table: 'integration_grants',
+    key: JSON.stringify(['linear', 'agt_1']),
+    create() {
+      if (!t.db.conn.prepare("select 1 from agents where id='agt_1'").get())
+        insertAgent(t.db, 'agt_1');
+      t.db.conn
+        .prepare(
+          "insert into integration_grants(integration_id,agent_id,updated_at) values ('linear','agt_1',0)",
+        )
+        .run();
+    },
+    wide: { access: 'write', ask_first: 0, reply_in_place: 1 },
+    narrow: { access: 'off', ask_first: 1, reply_in_place: 0 },
+  },
+  {
     table: 'unsandboxed_targets',
     key: 'local',
     create: () =>

@@ -1,9 +1,10 @@
 import * as z from 'zod';
+import { idSchema } from '../schemas/ids';
 import { BlobIdSchema } from './storage';
 import { BlobUrlSchema } from './uploads';
 
 /**
- * The 26 `MessageBlock` types (L06 §5.11, `views/chat.ts`) as Zod schemas, so `messages.*` and
+ * The 27 `MessageBlock` types (L06 §5.11, `views/chat.ts`) as Zod schemas, so `messages.*` and
  * `sessions.events` outputs are validated at the boundary. The view types in `views/chat.ts` stay
  * the UI's; `m3-entities.test.ts` checks the block set and the image-source rule. Image sources
  * are `data:` or `koda-blob://` URLs (L08 §9.3, L03 media rules), never a remote URL.
@@ -224,6 +225,13 @@ export const AudioBlockSchema = z.object({
 });
 
 export const MessageBlockSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('mcp-app'),
+    serverId: idSchema('mcp'),
+    resourceUri: z.string().min(1).max(8192),
+    frameBlobId: BlobIdSchema,
+    toolCallId: Id.optional(),
+  }),
   z.object({ type: t('text'), markdown: Long }),
   z.object({ type: t('code'), language: Label, code: Long, filename: Short.optional() }),
   z.object({ type: t('diff'), file: DiffFile }),

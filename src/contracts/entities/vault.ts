@@ -247,7 +247,14 @@ export type SecureFormState = z.infer<typeof SecureFormStateSchema>;
 
 /** Who will claim the refs of a `ui` form (L03 §3 `secrets.createForm`). */
 export const SecureFormTargetSchema = z.strictObject({
-  kind: z.enum(['provider-credential', 'integration-connect', 'host', 'automation', 'remote']),
+  kind: z.enum([
+    'provider-credential',
+    'integration-connect',
+    'mcp',
+    'host',
+    'automation',
+    'remote',
+  ]),
   id: z.string().min(1).max(128).optional(),
 });
 export type SecureFormTarget = z.infer<typeof SecureFormTargetSchema>;

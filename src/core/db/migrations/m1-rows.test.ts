@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../testing';
 
 /**
- * R98 (L02 §5.4): open the M1–M4 schema with `foreign_keys = ON` and insert one minimal row into
+ * R98 (L02 §5.4): open the M1–M5 schema with `foreign_keys = ON` and insert one minimal row into
  * every table. A `REFERENCES` clause naming a missing table makes every write to its table fail,
  * so this catches a column pulled forward from a later milestone.
  */
@@ -120,12 +120,26 @@ const ROWS: Record<string, string> = {
   unsandboxed_targets: `insert into unsandboxed_targets (target_key, allow_unsandboxed) values ('local', 0)`,
   guardrail_narrowings: `insert into guardrail_narrowings (tbl, row_key, col, value, at, by) values ('agents', 'agt_1', 'permission_mode', '"ask"', 0, 'local-desktop')`,
   needs_you: `insert into needs_you (key, reason, run_id, title_key, href, pending_since) values ('run:run_1', 'approval', 'run_1', 'inbox.k', '/', 0)`,
+  mcp_oauth_clients: `insert into mcp_oauth_clients(id,issuer,method,client_id,redirect_uris_json,created_at) values ('oac_1','https://as.test','cimd','https://client.test/app','[]',0)`,
+  integration_accounts: `insert into integration_accounts(id,integration_id,external_id,name,handle,auth_method,connected_at) values('acc_1','github','one','User','test','token',0)`,
+  integration_account_agents: `insert into integration_account_agents values('acc_1','agt_1')`,
+  integration_grants: `insert into integration_grants(integration_id,agent_id,updated_at) values ('github','agt_1',0)`,
+  integration_scope_policy: `insert into integration_scope_policy values ('github','read',0)`,
+  integration_activity: `insert into integration_activity(id,account_id,integration_id,action_key,action_params_json,result,at) values ('iac_1','acc_1','github','test','{}','pending',0)`,
+  integration_host_grants: `insert into integration_host_grants(id,account_id,integration_id,account_label,host_id,kind,vault_ref,revocation,status,created_at,updated_at) values ('ihg_1','acc_1','github','User','hst_1','copy','test','none','active',0,0)`,
+  mcp_servers: `insert into mcp_servers(id,name,transport,url,auth_kind,config_hash,created_at,updated_at) values ('mcp_1','first','http','https://a.test','oauth',printf('%064x',0),0,0)`,
+  mcp_tools: `insert into mcp_tools(server_id,name,exposed_name,input_schema_json,def_hash,state,risk_json,seen_at) values('mcp_1','a','mcp__first__a','{}','hash','pending','[]',0)`,
+  mcp_registry_cache: `insert into mcp_registry_cache values('sample','1.0.0','{}',0)`,
+  mcp_elicitations: `insert into mcp_elicitations(id,server_id,mode,schema_json,state,created_at) values ('eli_1','mcp_1','form','{}','expired',0)`,
+  mcp_runtimes: `insert into mcp_runtimes values ('node','22','/runtime',printf('%064x',0),22,0,0,null)`,
+  mcp_runtime_failures: `insert into mcp_runtime_failures values ('uv',printf('%064x',1),0)`,
+  mcp_oauth_grants: `insert into mcp_oauth_grants(id,server_id,client_id,resource,issuer,access_token_ref,token_type,status,updated_at) values ('ogr_1','mcp_1','oac_1','https://a.test','https://as.test','secret://sec_01J0000000000000000000000A','Bearer','valid',0)`,
 };
 
 let t: MigratedTestDb | undefined;
 afterEach(() => t?.close());
 
-describe('M1 through M4 schema with foreign_keys = ON (R98)', () => {
+describe('M1 through M5 schema with foreign_keys = ON (R98)', () => {
   it('takes a minimal row in every table', () => {
     t = migratedTestDb();
     const conn = t.db.conn;

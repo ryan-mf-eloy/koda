@@ -6,7 +6,7 @@ import type { ScryptCost } from './crypto';
 import type { SecretsHostBridge, VaultKeyWrapper } from './ports';
 import { createRedactor } from './redactor';
 import { redactingLogger } from './redacting-logger';
-import { m3CoveredEntries } from './row-mac/entries';
+import { liveCoveredEntries } from './row-mac/entries';
 import type { FaultPoints } from '../kernel/faults';
 
 /**
@@ -71,7 +71,7 @@ export function secretsHarness(base: HarnessBase, options: HarnessOptions = {}):
   });
   if (!options.noRowMac) {
     // As compose's step 2: every owner's entry, then the one-time seal and the load at unlock.
-    for (const entry of m3CoveredEntries(options.platform ?? process.platform)) {
+    for (const entry of liveCoveredEntries(options.platform ?? process.platform)) {
       secrets.coveredRows.register(entry);
     }
     void secrets.rowMac.start();

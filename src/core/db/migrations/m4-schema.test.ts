@@ -233,7 +233,12 @@ describe('M3 to M4 context data', () => {
     expect(scalar("SELECT count(*) FROM memories_fts WHERE memories_fts MATCH 'cha'")).toBe(0);
   });
   it('preserves earlier templates without inventing trust, and keeps write limits after removing a skill', () => {
-    upgrade(MIGRATIONS.slice(0, -1));
+    upgrade([...older, ...additions.filter((m) => m.id < '20261222000600')]);
+    expect(
+      scalar(
+        "SELECT count(*) FROM pragma_table_info('agent_template_skills') WHERE name='provenance'",
+      ),
+    ).toBe(0);
     exec(`INSERT INTO agent_templates(id,name,name_key,role,mascot_seed,mascot_shape,mascot_hue,instructions,saved_at)
     VALUES ('t','Old','old','role','seed','circle','fog','notes',1);
     INSERT INTO agent_template_skills(template_id,name,title,instructions) VALUES('t','s','Snapshot','notes');`);
