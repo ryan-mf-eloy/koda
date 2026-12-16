@@ -34,7 +34,9 @@ function closeModelSteps(ctx: EngineCtx, tx: WriteTx): string[] {
     );
   const now = ctx.clock.now();
   const update = tx.conn.prepare(
-    "update steps set status = 'failed', error_code = 'run.interrupted', ended_at = ? where id = ?",
+    `update steps set status = 'failed', error_code = 'run.interrupted', ended_at = ?,
+       blocks_end = (select json_array_length(blocks) from messages where id = steps.message_id)
+     where id = ?`,
   );
   for (const step of rows) {
     update.run(now, step.id);

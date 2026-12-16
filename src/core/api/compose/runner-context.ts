@@ -18,7 +18,7 @@ import type { GuardrailsPolicy } from '../../guardrails';
 import type { Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
-import { envelopeId, wrapUntrusted, type ToolsModule } from '../../tools';
+import { envelopeId, recoverModelResult, wrapUntrusted, type ToolsModule } from '../../tools';
 import type { Late } from './late';
 import type { Kernel } from './types';
 
@@ -27,7 +27,7 @@ import type { Kernel } from './types';
  * run driver (M3 breakdown §2.5 step 9): S's runs, messages and `turn.context` events, the agents
  * table, T's registry and envelope, G's visibility and taint, the providers directory, storage's
  * blobs and the secrets redactor. A tool call's result is replayed from `context_sent_results`
- * (exactly what the model was sent); a call from before that store has its preview and a marker.
+ * (exactly what the model was sent). Missing copies use the redacted blob or a marked preview.
  * An agent message is sent as one assistant/tool pair per model step (`steps.blocks_end`), so
  * the pairs of earlier steps are byte-stable across steps and restarts (L07 §5.1, §5.9).
  */
@@ -82,27 +82,20 @@ interface StepRow {
   args_json: string | null;
   status: string | null;
   result_preview: string | null;
+  result_blob: string | null;
   untrusted: number | null;
   resolution: string | null;
 }
 
-/** Blocks as the history reads them: text, and the titles of decisions and forms (`textOf`). */
-const BlocksSchema = z.array(
-  z.looseObject({
-    type: z.string(),
-    markdown: z.string().optional(),
-    title: z.string().optional(),
-  }),
-);
+// The search projection also includes UI titles, including internal approval keys.
+const BlocksSchema = z.array(z.object({ type: z.string(), markdown: z.string().optional() }));
 
 function textOfBlocks(blocks: z.infer<typeof BlocksSchema>): string {
-  const parts: string[] = [];
-  for (const block of blocks) {
-    if (block.type === 'text' && block.markdown !== undefined) parts.push(block.markdown);
-    else if ((block.type === 'decision' || block.type === 'form') && block.title !== undefined)
-      parts.push(block.title);
-  }
-  return parts.join('\n');
+  return blocks
+    .flatMap((block) =>
+      block.type === 'text' && block.markdown !== undefined ? [block.markdown] : [],
+    )
+    .join('\n');
 }
 
 /** One model step of an agent message: its text and the calls it made. */
@@ -113,21 +106,21 @@ interface StepGroup {
 
 /**
  * Splits an agent message into its model steps (L07 §5.1 section 12): step i owns the blocks from
- * the previous step's `blocks_end` to its own, and the tool steps that follow it. Blocks after the
- * last step's end (a UI tool's decision) join the last step. A message with no model step, or one
- * written before `blocks_end` existed, is one group as stored.
+ * the previous step's `blocks_end` to its own, and the tool steps that follow it. An interrupted
+ * tail in older data has no end. It takes the remaining blocks without flattening earlier pairs.
+ * With no known boundaries the message stays in one group.
  */
 export function stepGroups(
   text: string,
   blocksJson: string,
   steps: readonly StepRow[],
 ): StepGroup[] {
-  const model = steps.filter((s) => s.kind === 'model');
   const parsed = BlocksSchema.safeParse(parseJson(blocksJson));
-  if (model.length === 0 || model.some((s) => s.blocks_end === null) || !parsed.success) {
-    return [{ text, calls: steps.filter((s) => s.kind === 'tool') }];
+  const blocks = parsed.success ? parsed.data : [];
+  if (!steps.some((s) => s.kind === 'model' && s.blocks_end !== null)) {
+    const prose = parsed.success && !blocks.length ? text : textOfBlocks(blocks);
+    return [{ text: prose, calls: steps.filter((s) => s.kind === 'tool') }];
   }
-  const blocks = parsed.data;
   const groups: (StepGroup & { from: number; to: number })[] = [];
   let from = 0;
   for (const step of steps) {
@@ -193,7 +186,7 @@ export function assemblerPortsOf(
     .pluck();
   const stepRows = db.conn.prepare(
     `select s.id, s.kind, s.blocks_end, c.provider_call_id, c.tool_name, c.args_json, c.status,
-       c.result_preview, c.untrusted, c.resolution
+       c.result_preview, c.result_blob, c.untrusted, c.resolution
        from steps s left join tool_calls c on c.step_id = s.id
       where s.message_id = ? order by s.ord`,
   );
@@ -206,28 +199,47 @@ export function assemblerPortsOf(
   const directory = () => deps.providers.get().directory;
   const setting = (key: string): unknown => k.settings.get(key);
 
-  /**
-   * What the call's result sent (adv-m3 renderer #6): the stored text; for a call from before the
-   * store, its preview with a fixed marker, enveloped with an id derived from the step (stable).
-   */
-  const sentResult = (row: StepRow): string | null => {
-    const sent = deps.sent.get(row.id);
-    if (sent !== undefined) return sent;
+  // A legacy or recovered envelope must be stable even while writes are unavailable.
+  const recoveryId = (stepId: string) =>
+    createHash('sha256').update(stepId).digest('hex').slice(0, 16);
+  const preview = (row: StepRow): string | null => {
     if (row.result_preview === null) return null;
     const text = `${row.result_preview}\n${RESULT_PREVIEW_ONLY}`;
     if (row.untrusted !== 1) return text;
-    const id = createHash('sha256').update(row.id).digest('hex').slice(0, 16);
-    return wrapUntrusted(text, { id, source: row.tool_name ?? 'tool', origin: null });
+    return wrapUntrusted(text, {
+      id: recoveryId(row.id),
+      source: row.tool_name ?? 'tool',
+      origin: null,
+    });
   };
-  const toolCall = (row: StepRow): HistoryToolCall => ({
-    stepId: row.id,
-    providerCallId: row.provider_call_id,
-    toolName: row.tool_name ?? '',
-    args: parseJson(row.args_json ?? '{}'),
-    status: CALL_STATUS.parse(row.status),
-    modelResult: sentResult(row),
-    resolution: RESOLUTION.parse(row.resolution),
-  });
+  const toolCall = (row: StepRow, missing: HistoryToolCall[]): HistoryToolCall => {
+    const sent = deps.sent.get(row.id);
+    const call: HistoryToolCall = {
+      stepId: row.id,
+      providerCallId: row.provider_call_id,
+      toolName: row.tool_name ?? '',
+      args: parseJson(row.args_json ?? '{}'),
+      status: CALL_STATUS.parse(row.status),
+      modelResult: sent ?? preview(row),
+      resolution: RESOLUTION.parse(row.resolution),
+    };
+    if (sent === undefined && row.result_blob !== null) missing.push(call);
+    return call;
+  };
+
+  const recover = async (call: HistoryToolCall) => {
+    const text = await recoverModelResult(
+      { db, registry: deps.tools.registry, results: deps.tools.results },
+      call.stepId,
+      recoveryId(call.stepId),
+    );
+    if (text === undefined) return;
+    call.modelResult = deps.sent.get(call.stepId) ?? text;
+    // Repair the projection when possible. A new storage failure must not suppress this result.
+    db.whenIdle(() => {
+      if (deps.sent.get(call.stepId) === undefined) deps.sent.record(call.stepId, text);
+    });
+  };
 
   return {
     runs: {
@@ -319,8 +331,9 @@ export function assemblerPortsOf(
     guardrails: { visibleClasses: (runId) => deps.policy.guardrails.visibleClasses(runId) },
     profiles: { profileOf: (modelId) => directory().model(modelId)?.profile },
     messages: {
-      history(sessionId) {
+      async history(sessionId) {
         const out: HistoryEntry[] = [];
+        const missing: HistoryToolCall[] = [];
         for (const row of messageRows.all(sessionId) as MessageRow[]) {
           const status = STATUS.parse(row.status);
           const branch = BRANCH.parse(row.branch);
@@ -344,13 +357,14 @@ export function assemblerPortsOf(
                 runId: row.run_id,
                 text: group.text,
                 reasoning: null,
-                toolCalls: group.calls.map(toolCall),
+                toolCalls: group.calls.map((row) => toolCall(row, missing)),
                 status,
                 branch,
               });
             }
           }
         }
+        for (const call of missing) await recover(call);
         return out;
       },
       text: (messageId) =>

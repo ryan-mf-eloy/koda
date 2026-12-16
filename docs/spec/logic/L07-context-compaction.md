@@ -78,13 +78,23 @@ text), `estimate`, `provider_count` (nullable; filled only when the model profil
 `context_sent_results`: `step_id` PK (FK `steps.id`, cascade), `text` (the result as sent: truncated,
 redacted and enveloped), `created_at`.
 
-History rules (adv-m3 renderer #4–#6): an agent message is sent as one assistant message (its text
-and calls) and one tool message (their results) per model step, in step order; a step's text is the
-message blocks between the previous model step's `steps.blocks_end` (L06 §2.3) and its own, so the
-pairs of finished steps are byte-stable and a cache breakpoint on them is read by the next step. A
-result is replayed from `context_sent_results`; a call that ended before that table existed sends
-its preview followed by a fixed "only the start was kept" line, enveloped with an id derived from
-the step. Agent text is estimated by content (`section_token_cache`), never by message id, because
+History rules (adv-m3 renderer #4–#6) group each agent message by model step, in order. Each
+step contributes an assistant message with its text and calls, followed by the tool results if
+any. Only text blocks between the previous model step's `steps.blocks_end` (L06 §2.3) and its
+own supply prose. A card added by a tool extends that step's boundary before the next step.
+Decision and form titles stay in the UI and search projection. Stop, kill and quit keep the
+boundary even if the message closes first. On crash recovery the last persisted snapshot counts
+towards the interrupted step. Older messages with a missing final boundary keep earlier pairs
+intact. This lets the next step reuse the exact bytes of finished pairs at a cache breakpoint.
+
+Each call writes `context_sent_results` in its terminal transaction, even when the next call
+waits for approval or fails. History replays those bytes. If a copy is missing, the tools module
+reconstructs the result from its redacted blob under the tool's current token budget and the
+assembler tries to save it. With no readable blob, a retained preview gets the fixed "only the
+start was kept" line. Both fallbacks wrap untrusted text with an id derived from the step so
+later requests stay stable during a storage fault. See [ADR 0012](../../adr/0012-tool-result-history.md).
+
+Agent text is estimated by content (`section_token_cache`), never by message id, because
 an agent message grows while its run streams; `message_token_estimates` holds user messages only.
 
 ## 3. Contract

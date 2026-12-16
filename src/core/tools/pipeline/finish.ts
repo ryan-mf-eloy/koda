@@ -60,7 +60,8 @@ export async function finishCall(deps: FinishDeps, f: Finishing): Promise<ToolCa
   if (f.untrusted) model = wrapUntrusted(model, { id: envelopeId(deps.random), ...f.untrusted });
   const now = deps.clock.now();
   const mark = f.untrusted;
-  deps.db.write((tx) => {
+  const extra = f.extra ?? {};
+  const finish = (tx: WriteTx) => {
     endCall(
       deps.log,
       tx,
@@ -74,10 +75,10 @@ export async function finishCall(deps: FinishDeps, f: Finishing): Promise<ToolCa
         truncated,
         lostBytes: lost > 0 ? lost : null,
         untrusted: mark !== null,
-        added: f.extra?.added ?? null,
-        removed: f.extra?.removed ?? null,
-        exitCode: f.extra?.exitCode ?? null,
-        viewKind: f.extra?.viewKind ?? null,
+        added: extra.added ?? null,
+        removed: extra.removed ?? null,
+        exitCode: extra.exitCode ?? null,
+        viewKind: extra.viewKind ?? null,
       },
       now,
     );
@@ -99,6 +100,20 @@ export async function finishCall(deps: FinishDeps, f: Finishing): Promise<ToolCa
       ...payload,
     });
     f.alsoInTx?.(tx);
-  });
+  };
+  // The executor already returned. If recording the history itself rolls back the transaction,
+  // retry only the terminal row and event. Never re-enter the executor or repeat a failed close.
+  let recording = false;
+  try {
+    deps.db.write((tx) => {
+      recording = true;
+      deps.log.recordResult?.(tx, f.call.stepId, model);
+      recording = false;
+      finish(tx);
+    });
+  } catch (error) {
+    if (!recording) throw error;
+    deps.db.write(finish);
+  }
   return { status: f.status, modelResult: model, errorCode: f.errorCode };
 }

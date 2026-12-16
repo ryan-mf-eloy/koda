@@ -8,6 +8,22 @@ import type { PreparedCall } from './prepare';
 
 /** The rows and events written before a call can start (L08 §5.3 steps 1–5, §3.4). */
 
+export function denialText(reasons: readonly string[]): string {
+  return `Error guardrail.denied: ${reasons.join(', ') || 'denied'}`;
+}
+
+export function recordDenied(
+  log: ToolSessionLog,
+  tx: WriteTx,
+  call: ToolCallRequest,
+  reasonCodes: readonly string[],
+  now: number,
+) {
+  setStatus(log, tx, call.stepId, 'denied', now, { error_code: 'guardrail.denied' });
+  log.recordResult?.(tx, call.stepId, denialText(reasonCodes));
+  event(log, tx, call, 'tool.denied', { stepId: call.stepId, runId: call.runId, reasonCodes });
+}
+
 /** A call that never ran: unknown tool, invalid input, a stray `secret://`, or the 17th call. */
 export function recordFailed(
   log: ToolSessionLog,
@@ -45,6 +61,7 @@ export function recordFailed(
     },
     f.now,
   );
+  log.recordResult?.(tx, call.stepId, f.text);
   event(log, tx, call, 'tool.failed', {
     stepId: call.stepId,
     runId: call.runId,
@@ -130,8 +147,7 @@ export function recordDecision(
     ...(approvalId ? { approvalId } : {}),
   });
   if (decision.decision === 'deny') {
-    setStatus(log, tx, call.stepId, 'denied', now, { error_code: 'guardrail.denied' });
-    event(log, tx, call, 'tool.denied', { stepId: call.stepId, runId: call.runId, reasonCodes });
+    recordDenied(log, tx, call, reasonCodes, now);
   } else if (approvalId) {
     setStatus(log, tx, call.stepId, 'awaiting_approval', now, { approval_id: approvalId });
   }

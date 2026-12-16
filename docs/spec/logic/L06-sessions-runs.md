@@ -149,7 +149,7 @@ the same `step_id`, L08 §2.2, §4.1); `steps` keeps only what every step has (c
 | `usage_event_id`          | TEXT    | yes      | null    | FK ledger (L21), model steps                                                                                           |
 | `effective_effort`        | TEXT    | yes      | null    | model steps: the effort level actually sent after L04's adjustment (L04 §5.6)                                          |
 | `error_code`              | TEXT    | yes      | null    | model steps; tool steps read `tool_calls.error_code`                                                                   |
-| `blocks_end`              | INTEGER | yes      | null    | model steps: blocks of the message once the step's text is closed (each step's text is its own blocks; L07 §2 history) |
+| `blocks_end`              | INTEGER | yes      | null    | model steps count blocks through the step's text and UI cards added by its tools, even if interrupted (L07 §2 history) |
 | `created_at` / `ended_at` | INTEGER | no / yes | —       | partial index on `status` where `status IN ('pending','awaiting_approval','running','unknown')`                        |
 
 **Derived status, one enum.** A tool step's row is created at `tool.requested` with
