@@ -278,6 +278,7 @@ export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
   const readAgent = (id: string) => deps.signing.effective('agents', id);
   const runs = runFactsOverDb(k, (id) => deps.signing.verifyStored('agents', id), readAgent);
   const policy: GuardrailsPolicy = createGuardrailsPolicy({
+    redactor: deps.secrets.redactor,
     db: k.db,
     feed: k.feed,
     events: k.events,

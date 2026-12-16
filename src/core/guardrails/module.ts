@@ -1,3 +1,4 @@
+import type { SecretRedactor } from '../secrets';
 import type { CancelTimer } from '../kernel';
 import type { ShellTarget } from './argv/types';
 import { createFirstUseStore } from './audit/first-use';
@@ -20,6 +21,7 @@ const DEFAULT_RETENTION_DAYS = 90;
 
 export interface GuardrailsPolicyDeps extends StoreContext {
   machine: MachineFacts;
+  redactor: SecretRedactor;
   env: PolicyEnvironment;
   runs: RunFactsSource;
   tools: ToolClassesSource;
@@ -43,6 +45,7 @@ export function createGuardrailsPolicy(deps: GuardrailsPolicyDeps) {
   const firstUse = createFirstUseStore(deps.db);
   const guardrails = createGuardrailsService({
     machine: deps.machine,
+    redactor: deps.redactor,
     env: deps.env,
     rules,
     taint,

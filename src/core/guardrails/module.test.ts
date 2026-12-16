@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createRedactor } from '../secrets';
 import { createEventStore } from '../db';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { createGuardrailsPolicy, type GuardrailsPolicy } from './module';
@@ -40,6 +41,7 @@ describe('guardrails policy over the database (L09)', () => {
     env = new FakeEnvironment();
     runs = new FakeRunFacts().add(runFacts());
     g = createGuardrailsPolicy({
+      redactor: createRedactor(),
       db: t.db,
       feed: t.feed,
       events: createEventStore({ db: t.db, clock: t.clock, ids: t.ids }),
@@ -73,6 +75,19 @@ describe('guardrails policy over the database (L09)', () => {
     classes: TOOLS.lookup(toolName)?.classes ?? [],
     argsDigest: 'd'.repeat(64),
     args,
+  });
+
+  it('N1: fresh and retried decisions never expose userinfo in approval details or rule proposals', () => {
+    const marker = 'fixture-redaction-boundary';
+    const args = { command: `node --version https://${marker}@example.test` };
+    const result = g.guardrails.decide(input('shell', args));
+    expect(result.decision).toBe('ask');
+    expect(JSON.stringify(result.details).includes(marker)).toBe(false);
+    expect(result.proposedRule).toBeNull();
+    expect(result.alwaysOffered).toBe(false);
+    const explanation = g.guardrails.explain(S1, 'shell', args);
+    expect(JSON.stringify(explanation).includes(marker)).toBe(false);
+    expect(explanation.alwaysOffered).toBe(false);
   });
 
   it('L09 AC 33: every executed call writes exactly one guardrail_decisions row in its transaction', () => {

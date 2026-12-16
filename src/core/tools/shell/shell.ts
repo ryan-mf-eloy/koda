@@ -171,7 +171,8 @@ export function shellTool(deps: ShellDeps) {
       kind: 'run',
       labelKey: 'tool.label.ran',
       activityKey: 'tool.activity.running',
-      target: (input) => input.command.slice(0, 512),
+      // prepareCall applies the display limit after redacting the entire line.
+      target: (input) => input.command,
     },
     available: () => true,
     execute: (input, ctx) =>
