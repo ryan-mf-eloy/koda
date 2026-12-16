@@ -248,6 +248,11 @@ L02 §4.1. This module only adds and removes refs as in §2.
   differences to the single writer in batches of at most 500 and waits for acknowledgement.
   The writer rechecks each association in the transaction so concurrent claims and deletions
   take precedence over an older scan. A failed scan stops the sweep.
+  The skill version resolver excludes temporary `skill_file` owners with the prefixes
+  `stage:`, `pending:` and `review:` (R304). L12 manages their lifetimes. Only local desktop
+  may use a `review:<imp>:text:<ordinal>` ref to read a file. Check the one-hour expiry
+  on each access and verify the digest on the open file. Other temporary owners never
+  grant access. Independently visible copies retain their own authorization.
 - **Derivatives** unused for 30 days (no read recorded) drop their `derivative` ref and are
   recomputed on demand. Reads by derivative id enforce the same age limit before the sweep.
 - **Quotas:** the disk states of L02 §5.12 apply (`storage.disk_full` below 500 MiB free). In

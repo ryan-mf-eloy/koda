@@ -188,3 +188,34 @@ it('does not serve stale derivative bytes by direct id before the expiry job run
     service.blobs.url({ blobId, derivative: 'thumbnail' }, device),
   ).resolves.toMatchObject({ url: expect.stringContaining('thumbnail') });
 });
+it('L12 AC 26: reconciliation preserves review, stage and pending files but only unexpired review text is locally readable', async () => {
+  const prefix = 'review:' + t.ids.next('imp') + ':';
+  const owners = [
+    prefix + 'text:1',
+    prefix + 'file:2',
+    prefix + 'manifest:' + 'a'.repeat(64),
+    'pending:' + t.ids.next('apr') + ':a',
+    'stage:x:0',
+  ];
+  const ids: string[] = [];
+  for (const id of owners) {
+    const value = await u.deps.blobs.put(Buffer.from(id), { kind: 'skill_file', id });
+    ids.push(value.id);
+  }
+  await service.reconcile();
+  for (const [index, blobId] of ids.entries()) {
+    expect(u.deps.blobs.info(blobId)?.refs).toBe(1);
+    const read = (caller = desktop) =>
+      service.blobs.read({ blobId, offset: 0, length: 500 }, caller);
+    await expect(read(device)).rejects.toMatchObject({ code: 'blob.forbidden' });
+    if (index === 0)
+      await expect(read()).resolves.toMatchObject({
+        bytes: Buffer.from(owners[0] ?? '').toString('base64'),
+      });
+    else await expect(read()).rejects.toMatchObject({ code: 'blob.forbidden' });
+  }
+  t.clock.advance(3600000);
+  await expect(service.blobs.url({ blobId: ids[0] ?? '' }, desktop)).rejects.toMatchObject({
+    code: 'blob.forbidden',
+  });
+});

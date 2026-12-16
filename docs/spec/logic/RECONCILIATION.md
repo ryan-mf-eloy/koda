@@ -372,6 +372,7 @@ separately in the M3 exit gate.
 | R295 | Mirrored storage                 | Exclude mirrored versions from the local agent quota after fetching their content.                                                                                                                                                                                        | L02 §5.12, L14 §5.6                              |
 | R298 | Process group witness            | Keep the noncooperative leader waiting on stdin after reaping its child to observe SIGKILL reliably. Preserve the real timeout and check for survivors.                                                                                                                   | L06 §5, AC 9                                     |
 | R299 | Storage accounting in Core       | Resolve only the trusted home and data folder aliases for measurement. Read signed agent folders, live registry holds and actual vector usage. Serve storage recount as a durable job.                                                                                    | L02 §5.12, L10 §5.7, L30 §5                      |
+| R304 | Review file reachability         | Leave temporary skill owners to their lifecycle. Reconciliation repairs only durable version files. Local desktop may read unexpired text from a review after a fresh hash check.                                                                                         | L12 §5.7, L14 §5.1                               |
 
 ## How to apply
 
