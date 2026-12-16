@@ -546,7 +546,9 @@ carried over once so nobody who used a UI-phase build loses them.
   `http://localhost:*` origins; the leveldb is read with a bundled read-only reader, never
   written), extracts the two keys' JSON values, and answers the Core's bridge call
   `legacy.readUiSettings()` → `{ preferences?: string, settings?: string, origin }` (L01 §3.6).
-  The Core calls it once after `ready`, parses each value with `JSON.parse` inside a try (an
+  The Core checks `settings.legacyImportedAt` before asking main. Safe mode and an existing
+  marker skip the call, including on restart. With no marker, the Core calls main during
+  settings initialization, parses each value with `JSON.parse` inside a try (an
   invalid value is `invalid`), and runs the import below as the `system` principal with the same
   rules; main deletes nothing from the old leveldb. The web build (mock transport) and a
   development profile whose renderer still sees the keys keep the renderer path: the renderer

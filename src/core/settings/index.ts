@@ -4,3 +4,4 @@ export { createGitConfig, withFullName } from './host-sources';
 export { localBuildInfo } from './build-info';
 export { NO_AGENTS, NO_CONVERSATIONS, NO_ACTIVE_RUNS } from './placeholders';
 export type * from './ports';
+export { LEGACY_IMPORTED_META } from './review-store';
