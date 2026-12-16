@@ -22,6 +22,11 @@ const accountId = idSchema('acc');
 const docs = page(KnowledgeDocumentSchema, 200);
 const url = z.string().min(1).max(8192);
 const saved = commandResult(item);
+const mediaOptions = {
+  readImages: ReadImagesSchema.optional(),
+  ocrModelId: item.shape.ocrModelId,
+  transcribeMedia: z.boolean().optional(),
+};
 const repo = z.union([
   z.strictObject({ grant }),
   z.strictObject({ url, accountId: accountId.optional() }),
@@ -74,7 +79,9 @@ export const knowledgeContract = {
     }),
   ),
   addFiles: oc
-    .input(commandInput({ agentId, uploads: z.array(UploadRefSchema).min(1).max(200) }))
+    .input(
+      commandInput({ agentId, uploads: z.array(UploadRefSchema).min(1).max(200), ...mediaOptions }),
+    )
     .output(
       commandResult(
         z.strictObject({
@@ -103,9 +110,7 @@ export const knowledgeContract = {
     .input(
       commandInput({
         id,
-        readImages: ReadImagesSchema.optional(),
-        ocrModelId: item.shape.ocrModelId,
-        transcribeMedia: z.boolean().optional(),
+        ...mediaOptions,
       }),
     )
     .output(saved),
