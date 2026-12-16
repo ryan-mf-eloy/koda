@@ -1,6 +1,4 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -13,7 +11,8 @@ import {
   type FakeReply,
   type FakeRoute,
 } from '../fake-provider-http';
-import { CORE_CLI, agentForm, startCore, toolCall, type RealCore } from './real-core';
+import { headlessScenario, type HeadlessScenario } from './headless-scenario';
+import { CORE_CLI, agentForm, toolCall, type RealCore } from './real-core';
 import { connectFakeModel } from './seed';
 import { LEGS, REAL_CORE_LEG, type ContractBackend } from './transport';
 
@@ -91,9 +90,8 @@ describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)
   const scripted: FakeRoute = (r) =>
     r.method === 'POST' && r.path.endsWith('/chat/completions') ? replies.shift() : undefined;
   let provider: FakeProviderServer;
-  let root: string;
+  let scenario: HeadlessScenario;
   let dirs: { dataDir: string; home: string };
-  const cores: RealCore[] = [];
 
   beforeAll(async () => {
     if (!existsSync(CORE_CLI)) throw new Error(`${CORE_CLI} missing: run pnpm test:contract:real`);
@@ -101,19 +99,14 @@ describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)
   });
   afterAll(() => provider.close());
   afterEach(async () => {
-    for (const core of cores.splice(0)) await core.stop();
     replies.length = 0;
-    await rm(root, { recursive: true, force: true });
+    await scenario?.close();
   });
 
   async function firstCore(faults: string, mode: 'ask' | 'auto-edit') {
-    root = await mkdtemp(join(tmpdir(), 'koda-crash-'));
-    dirs = { dataDir: join(root, 'data'), home: join(root, 'home') };
-    await mkdir(dirs.dataDir);
-    await mkdir(dirs.home);
-    await writeFile(join(dirs.dataDir, '.koda-dev'), '');
-    const core = await startCore(dirs, provider, faults);
-    cores.push(core);
+    scenario = await headlessScenario(provider);
+    dirs = scenario.dirs;
+    const core = await scenario.start(faults);
     const model = await connectFakeModel(core.client, provider.url);
     const agent = (await core.client.agents.create({ form: agentForm(model, mode) })).value;
     const dm = (await core.client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
@@ -132,9 +125,10 @@ describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)
       JSON.parse(readFileSync(join(dirs.dataDir, 'koda.lock.json'), 'utf8')) as unknown;
     expect(lock()).toMatchObject({ pid: dead.child.pid, devAttach: true });
     expect(existsSync(join(dirs.dataDir, 'dev-attach.token'))).toBe(true);
+    // Recovery may replace crash artefacts or checkpoint a WAL before final teardown.
+    await scenario.verify();
     markStable(dirs.dataDir, expired);
-    const core = await startCore(dirs, provider);
-    cores.push(core);
+    const core = await scenario.start();
     expect(lock()).toMatchObject({ pid: core.child.pid, devAttach: true });
     return core;
   }

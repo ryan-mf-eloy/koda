@@ -1,10 +1,9 @@
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import type { KodaClient } from '@koda/contracts/rpc';
-import { startFakeProviderServer, type FakeProviderServer } from '../fake-provider-http';
-import { CORE_CLI, ROOT, startCore, type RealCore } from './real-core';
+import type { FakeProviderServer } from '../fake-provider-http';
+import { headlessScenario } from './headless-scenario';
+import { CORE_CLI, ROOT } from './real-core';
 import { MOCK_MODEL, connectFakeModel, seedTeam, type ContractModel } from './seed';
 import { validatingClient, type ObservedCall } from './validating-client';
 
@@ -104,26 +103,15 @@ if (REAL_CORE_LEG && !existsSync(CORE_CLI)) {
  * brand, models.dev and local discovery at a fake provider server started for this backend.
  */
 export const realTransport: TransportFactory = async (state = 'fresh') => {
-  const root = await mkdtemp(join(tmpdir(), 'koda-contract-'));
-  const dataDir = join(root, 'data');
-  const home = join(root, 'home');
-  let provider: FakeProviderServer | undefined;
-  let core: RealCore | undefined;
-  const cleanup = async () => {
-    await core?.stop();
-    await provider?.close();
-    await rm(root, { recursive: true, force: true });
-  };
+  const scenario = await headlessScenario();
+  const {
+    provider,
+    dirs: { home, dataDir },
+  } = scenario;
   try {
-    await mkdir(dataDir);
-    await mkdir(home);
-    await writeFile(join(dataDir, '.koda-dev'), '');
-    provider = await startFakeProviderServer();
-    core = await startCore({ dataDir, home }, provider);
-    const { client, calls } = core;
+    const { client, calls } = await scenario.start();
     if (state === 'team') await seedTeam(client);
     const model = state === 'team' ? await connectFakeModel(client, provider.url) : undefined;
-    let closing: Promise<void> | undefined;
     return {
       name: 'real',
       client,
@@ -132,10 +120,10 @@ export const realTransport: TransportFactory = async (state = 'fresh') => {
       home,
       dataDir,
       provider,
-      close: () => (closing ??= cleanup()),
+      close: scenario.close,
     };
   } catch (error) {
-    await cleanup();
+    await scenario.close();
     throw error;
   }
 };
