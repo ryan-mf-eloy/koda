@@ -98,7 +98,11 @@ export class MockApprovals {
    * Records an answer. Returns `changed: false` for a repeat of the same answer; a different
    * answer to a resolved approval fails `approval.already_resolved`.
    */
-  answer(id: string, answer: ApprovalAnswer): { approval: Approval; changed: boolean } {
+  answer(
+    id: string,
+    answer: ApprovalAnswer,
+    save: (proposal: NonNullable<Approval['proposedRule']>) => Approval['ruleId'],
+  ): { approval: Approval; changed: boolean } {
     const row = this.get(id);
     if (row.state === 'answered' && row.answer === answer) return { approval: row, changed: false };
     if (row.state !== 'pending') fail('approval.already_resolved', id);
@@ -107,6 +111,7 @@ export class MockApprovals {
       ...row,
       state: 'answered',
       answer,
+      ruleId: answer === 'always-allow' && row.proposedRule ? save(row.proposedRule) : null,
       answeredAt: this.kernel.iso(),
       answeredBy: 'local-desktop' as Approval['answeredBy'],
       resolutionReason: 'answered',

@@ -35,7 +35,7 @@ function state(ctx: MockContext): GuardrailsState {
       reasonKey: null,
       ...row,
     })),
-    limits,
+    limits: { ...limits },
     integrity: { reviewPending: false, resets: [], anchorUnconfirmed: null },
   };
 }

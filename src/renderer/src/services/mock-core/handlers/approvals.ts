@@ -9,16 +9,11 @@ function answer(input: Record<string, unknown>, ctx: MockContext) {
   const { approval, changed } = ctx.sim.approvals.answer(
     id,
     str(input, 'answer') as ApprovalAnswer,
+    (rule) =>
+      ctx.state.vault.state === 'unlocked'
+        ? saveRule(ctx, rule, undefined, 'approval').value.id
+        : null,
   );
-  if (
-    changed &&
-    approval.answer === 'always-allow' &&
-    approval.proposedRule &&
-    ctx.state.vault.state === 'unlocked'
-  ) {
-    const created = saveRule(ctx, approval.proposedRule, undefined, 'approval');
-    approval.ruleId = created.value.id;
-  }
   if (changed && approval.runId) ctx.sim.runs.player(approval.runId)?.answered(approval);
   return result({ ...approval, ruleCreated: approval.ruleId !== null }, ctx.kernel.head);
 }

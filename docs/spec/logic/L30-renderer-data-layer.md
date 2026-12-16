@@ -268,7 +268,8 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   `test/fixtures/runs` (copied into `simulator/scripts.ts`; a unit test keeps the two equal), other
   text plays the canned replies. `write_file` and `fixture_send` ask (reason `mode_ask`); the mock's
   approvals never expire, so `approvals.retry` and `continueWithout` answer `approval.not_expired`,
-  and `always-allow` saves an offered path rule when the vault is unlocked. The rule list,
+  and `always-allow` saves an offered path rule when the vault is unlocked. A refused rule write
+  leaves the request pending so the user can still allow the call once. The rule list,
   per-agent budgets, limits, egress hosts and sandbox acknowledgements live in memory. Scripted
   decisions feed the guardrail audit. The simulator never executes a command or opens a network
   connection, and `guardrails.explain` evaluates only the simulated effects. A `steer` while a
