@@ -397,6 +397,12 @@ equals the account of the agent's credential; (3) H's oldest credential of that 
 
 ### 5.2 Native runtime
 
+At the model step boundary L07 assembles and checks the request before dispatch (R279).
+An accepted overflow recovery retains the step id and opens the next attempt with refreshed
+estimates. A second overflow ends the run with `context.window_exceeded`. A replayable
+`read_file` image accompanies its tool result on image-capable models when the original
+session still has access to the stored bytes. The text result keeps its untrusted envelope.
+
 - One **step** = one `streamText` call (AI SDK 7, `instructions`, `stream`, `onEnd`). Tools are
   declared **without `execute`**; Koda receives the tool calls when the step ends, runs them through
   L09 and L08, appends results and starts the next step. This keeps every side effect behind
