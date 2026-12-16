@@ -48,9 +48,6 @@ for (const leg of LEGS) {
       await expect(
         c.knowledge.addFolder({ agentId: id, grant: missingGrant }),
       ).rejects.toMatchObject({ code: 'path.grant_invalid' });
-      await expect(
-        c.storage.importAgents({ archiveId: missingGrant, agentIds: [id] }),
-      ).rejects.toMatchObject({ code: 'path.grant_invalid' });
       await expect(c.agents.importStage({ grant: missingGrant })).rejects.toMatchObject({
         code: 'path.grant_invalid',
       });

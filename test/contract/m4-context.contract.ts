@@ -177,6 +177,8 @@ it.skipIf(!REAL_CORE_LEG)(
     }
     const [first] = await compacted();
     expect(first).toMatchObject({ trigger: 'auto', strategy: 'summary', status: 'applied' });
+    expect(first!.tokensBefore).toBeGreaterThanOrEqual(limit / 2);
+    expect(first!.tokensAfter).toBeLessThan(first!.tokensBefore);
     expect((await history()).slice(0, prior.length)).toEqual(prior);
     expect((await client.context.summary({ compactionId: first!.id })).markdown).toContain(
       'Orchard summary',

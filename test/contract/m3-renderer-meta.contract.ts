@@ -97,7 +97,9 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     // Reads of a seeded conversation.
     expect(await client.sessions.list({ conversationId })).toHaveLength(1);
     const commands = await client.chat.slashCommands({ conversationId });
-    expect(commands.some((command) => command.name === '/compact')).toBe(false);
+    expect(commands.map((command) => command.name)).toEqual(
+      expect.arrayContaining(['/compact', '/remember']),
+    );
     const page = await client.messages.list({ conversationId, limit: 50 });
     const first = page.items[0];
     if (!first) throw new Error('the fixture conversation has messages');

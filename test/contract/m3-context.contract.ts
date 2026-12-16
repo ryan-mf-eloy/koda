@@ -12,7 +12,7 @@ import {
 import { LEGS, type ContractBackend } from './transport';
 
 /**
- * Package X (L07 at M3): `chat.slashCommands` shape cases on both legs (team brief rule 9), and the
+ * L07: `chat.slashCommands` shape cases on both legs (team brief rule 9), and the
  * UI parity of L07 AC 7 (the Core's threshold equals the renderer's `compactThreshold()`). Every
  * call goes through the validating client, so inputs and outputs are parsed with the contract
  * schemas.
@@ -54,7 +54,7 @@ for (const leg of LEGS) {
       expect(hello.capabilities).toContain('chat.slashCommands@0.4');
     });
 
-    it('chat.slashCommands: a DM lists slash-named commands with message-key descriptions, no /compact at M3', async () => {
+    it('chat.slashCommands: a native DM exposes context and memory commands with message-key descriptions', async () => {
       const page = await client().conversations.list({});
       const dm = page.items.find((c) => c.kind === 'dm');
       if (!dm) throw new Error('the seeded team has no DM');
@@ -64,8 +64,9 @@ for (const leg of LEGS) {
         expect(command.name).toBe(`/${command.id}`);
         expect(command.description).toBe(`chat.slash.${command.id}`);
       }
-      expect(commands.map((c) => c.id)).toContain('clear');
-      expect(commands.map((c) => c.id)).not.toContain('compact');
+      expect(commands.map((c) => c.id)).toEqual(
+        expect.arrayContaining(['clear', 'compact', 'remember']),
+      );
     });
 
     it('chat.slashCommands: an unknown conversation fails conversation.not_found', async () => {
