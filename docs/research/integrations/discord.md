@@ -19,6 +19,12 @@ pairing before starting a turn.
 global bot default of 50 requests/second. Honor retry delays. No webhook signature or hook quota
 applies to this stream.
 
+**Attachments (L18).** Discord documents a default
+[20 MiB per upload](https://docs.discord.com/developers/reference#uploading-files)
+and a [25 MiB total message request](https://docs.discord.com/developers/resources/message#create-message)
+including multipart overhead. M7 must check the effective bot and guild allowance
+and L14 intake limits separately.
+
 **Not verified.** Intent approval, actual guild permissions, token lifetime, replay horizon and
 simultaneous session availability depend on application state. History reconciliation cannot
 guarantee recovery of deleted content. No account, installation or callback was exercised. This

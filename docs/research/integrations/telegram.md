@@ -17,6 +17,11 @@ buffer separate from vendor retention. No webhook signature or retry schedule ap
 well as bots with privacy mode disabled. Ordinary group visibility is restricted. Free bulk
 notifications are limited to about 30 messages/second and group messages to 20/minute.
 
+**Attachments (L18).** The hosted [Bot API](https://core.telegram.org/bots/api#sending-files)
+limits [downloads](https://core.telegram.org/bots/api#getfile) to 20 MB. Multipart
+uploads allow 10 MB for photos and 50 MB for other files. M7 must test both
+directions with the applicable L14 limit and avoid logging download URLs.
+
 **Not verified.** Per-chat visibility, token status and handover between independent pollers require
 an isolated bot. Never assume multiple receivers can safely advance the same offset. No account,
 installation or callback was exercised. This record alone cannot pass L16 AC 14.

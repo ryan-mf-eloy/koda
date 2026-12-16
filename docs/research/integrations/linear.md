@@ -8,6 +8,12 @@ Public documentation reviewed 2026-12-16 for L16.
 
 **Synthetic signing test.** With 32 zero bytes as the HMAC key and exact UTF-8 input `{"source":"linear"}`, the expected signature header value is `c16b7f7977a1efe8de98304dc38bfb50352dc077cdc563407655450318398e4c`. This tests the signing calculation only. It does not validate delivery or replay checks.
 
+**Issue reads (L17).** [Linear’s MCP integration guide](https://linear.app/integrations/slack)
+lists `list_issues` for filtered discovery and `get_issue` for a single issue.
+Both appear in the release catalogue. The guide does not establish a separate
+`search_issues` operation. M7 must inspect the authorized list and schemas before
+import, including pagination and the response fields needed for refresh.
+
 **Host access (L16 §5.11).** Keep OAuth host revocation manual until concurrent grants and revocation of only the rotated host family via its original token are proven. [Workspace administrators](https://linear.app/docs/api-and-webhooks) can revoke personal keys and restrict who can create them.
 
 **Unverified.** No authenticated session or webhook delivery was used. Live issue search and fetch tool names, history IDs, comment deduplication, vendor signature vector, retention and per-resource hook capacity remain open.

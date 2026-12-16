@@ -24,6 +24,89 @@ corresponding live vendor behaviour open where stated. Each unavailable check na
 | m2-verify | L04:978  | [OpenRouter probe](../../src/core/provider-net/local.test.ts)   | Verified package cost parsing in M2 item 6. A live limits probe needs an OpenRouter account.                              |
 | m2-verify | L21:267  | [TTL split](../../src/core/provider-net/one-shot.test.ts)       | Verified against the pinned Anthropic package in M2 item 8.                                                               |
 
+## M5
+
+The [evidence review](../research/integrations/verification.md) distinguishes public
+observations on 2026-12-16 from offline checks and outstanding live work.
+The last column preserves the original marker locations before specification edits.
+Of 71 source lines, 70 are distinct gate locations. Coverage ignores the fenced
+L16 gate type, shown as a code literal in the Marker column, and counts both
+Trello mentions at a single location. They share one authorization record.
+
+| Marker      | Location | Evidence                                                                    | Result                                                                                                | At 3a4da74e |
+| ----------- | -------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ----------- |
+| m5-verify   | L13:228  | [Notion](../research/integrations/notion.md)                                | Verified documented notion-search and notion-fetch. Descendant access needs workspace consent.        | L13:228     |
+| m5-verify   | L13:229  | [Confluence](../research/integrations/confluence.md)                        | Verified documented searchConfluence and getConfluenceContent on v2. Check the tenant tool filter.    | L13:229     |
+| m5-verify   | L13:239  | [Knowledge reads](../research/integrations/verification.md#knowledge-reads) | Verified the two documented tool pairs. M5 must recheck the authorized listing per account.           | L13:239     |
+| m5-verify   | L13:241  | [Knowledge reads](../research/integrations/verification.md#knowledge-reads) | Verified the names against the cited guides. Tool availability can change on reconnect.               | L13:240     |
+| m5-verify   | L13:281  | [Knowledge reads](../research/integrations/verification.md#knowledge-reads) | Verified documented file and cursor fields. M6 must test exports, redirects and resets.               | L13:257     |
+| m5-verify   | L13:1056 | [Knowledge reads](../research/integrations/verification.md#knowledge-reads) | Verified the five source records. M6 still needs controlled native accounts.                          | L13:1021    |
+| m5-verify   | L16:31   | [Events](../research/integrations/verification.md#events)                   | Not verifiable here. M7 needs signed deliveries and account-specific event scopes.                    | L16:31      |
+| `m5-verify` | L16:96   | [Catalogue](../research/integrations/verification.md#catalogue)             | Verified the catalogue metadata is separate from account checks. A public probe grants no access.     | L16:83      |
+| m5-verify   | L16:234  | [Host grants](../research/integrations/verification.md#host-grants)         | Not verifiable here. No controlled grant pair proves independent family revocation.                   | L16:207     |
+| m5-verify   | L16:428  | [Public discovery](../research/integrations/discovery.md)                   | Verified the public snapshot distinguishes responses from account access.                             | L16:361     |
+| m5-verify   | L16:431  | [Public discovery](../research/integrations/discovery.md)                   | Verified 92 recorded GET outcomes. Guides and metadata alone cannot confirm sign-in.                  | L16:364     |
+| m5-verify   | L16:479  | [Linear](../research/integrations/linear.md)                                | Verified matching resource and issuer, S256 and DCR. Key permissions need a workspace.                | L16:401     |
+| m5-verify   | L16:480  | [Jira](../research/integrations/jira.md)                                    | Verified v2 resource discovery. Tenant consent and Jira-only access need an installation.             | L16:402     |
+| m5-verify   | L16:481  | [Confluence](../research/integrations/confluence.md)                        | Verified the shared v2 endpoint. Separate product consent needs a tenant.                             | L16:403     |
+| m5-verify   | L16:482  | [Slack](../research/integrations/slack.md)                                  | Not verifiable here. Slack documents confidential OAuth. A pasted user token needs an installed app.  | L16:404     |
+| m5-verify   | L16:483  | [Notion](../research/integrations/notion.md)                                | Verified public registration metadata and documented rotation. No grant was refreshed.                | L16:405     |
+| m5-verify   | L16:484  | [Figma](../research/integrations/figma.md)                                  | Verified the documented desktop loopback route. An enabled Dev Mode session is required.              | L16:406     |
+| m5-verify   | L16:485  | [Sentry](../research/integrations/sentry.md)                                | Verified public issuer binding and the documented alternate Sentry-Bearer scheme.                     | L16:407     |
+| m5-verify   | L16:486  | [Stripe](../research/integrations/stripe.md)                                | Verified public DCR and the documented agent key route. Ordinary restricted keys face a cutoff.       | L16:408     |
+| m5-verify   | L16:488  | [Supabase](../research/integrations/supabase.md)                            | Verified advertised DCR. Public-client admission and project-specific access need consent.            | L16:410     |
+| m5-verify   | L16:489  | [Cloudflare](../research/integrations/cloudflare.md)                        | Verified metadata for the three deprecated servers. Check permissions separately on the replacement.  | L16:411     |
+| m5-verify   | L16:490  | [Datadog](../research/integrations/datadog.md)                              | Verified US1 registration metadata. Other sites and scoped token access need regional checks.         | L16:412     |
+| m5-verify   | L16:491  | [Hugging Face](../research/integrations/hugging-face.md)                    | Verified header support and the documented Bearer path. An unauthenticated GET returned 405.          | L16:413     |
+| m5-verify   | L16:492  | [Docker](../research/integrations/docker.md)                                | Verified the documented stdio gateway command. Desktop installation and tool secrets were absent.     | L16:414     |
+| m5-verify   | L16:493  | [Asana](../research/integrations/asana.md)                                  | Verified the documented pre-registered app and S256 requirement. Test exact callbacks with an app.    | L16:415     |
+| m5-verify   | L16:494  | [ClickUp](../research/integrations/clickup.md)                              | Verified documented PKCE and registration. API access under an MCP grant remains unknown.             | L16:416     |
+| m5-verify   | L16:495  | [Airtable](../research/integrations/airtable.md)                            | Verified advertised DCR and documented PAT access. Base permissions require consent.                  | L16:417     |
+| m5-verify   | L16:496  | [Intercom](../research/integrations/intercom.md)                            | Verified US MCP documentation. M6 needs regional tenants to check EU and AU REST.                     | L16:418     |
+| m5-verify   | L16:497  | [PagerDuty](../research/integrations/pagerduty.md)                          | Verified documented site choices. Administrator approval is needed for eligible MCP clients.          | L16:419     |
+| m5-verify   | L16:498  | [MongoDB](../research/integrations/mongodb.md)                              | Verified npm version 3.6.0 against the catalogue. No artifact or database was exercised.              | L16:420     |
+| m5-verify   | L16:499  | [Redis](../research/integrations/redis.md)                                  | Verified PyPI version 0.5.1 against the catalogue. URL-only configuration still needs a runtime.      | L16:421     |
+| m5-verify   | L16:500  | [HubSpot](../research/integrations/hubspot.md)                              | Verified the documented custom MCP app and PKCE. Loopback admission needs app registration.           | L16:422     |
+| m5-verify   | L16:501  | [Zapier](../research/integrations/zapier.md)                                | Verified public registration metadata. A personal URL needs an owner-configured server.               | L16:423     |
+| m5-verify   | L16:502  | [Vercel](../research/integrations/vercel.md)                                | Verified documented CIMD and advertised DCR. Registration and native token expiry need an account.    | L16:424     |
+| m5-verify   | L16:503  | [Gmail](../research/integrations/gmail.md)                                  | Verified Google issuer and Desktop OAuth requirements. App review depends on scopes and data flow.    | L16:425     |
+| m5-verify   | L16:504  | [Google Calendar](../research/integrations/google-calendar.md)              | Verified registered-client requirement and sync token fields. Tenant consent remains open.            | L16:426     |
+| m5-verify   | L16:505  | [Google Drive](../research/integrations/google-drive.md)                    | Verified documented picker and full-read scopes. Restricted access requires separate review.          | L16:427     |
+| m5-verify   | L16:506  | [YouTube](../research/integrations/youtube.md)                              | Verified the public-data key alternative. Private reads and captions need authorized scopes.          | L16:428     |
+| m5-verify   | L16:507  | [Discord](../research/integrations/discord.md)                              | Verified documented Gateway intents. M7 needs an installed bot to test privileged access.             | L16:429     |
+| m5-verify   | L16:508  | [WhatsApp Business Cloud API](../research/integrations/whatsapp.md)         | Verified the documented system user route. M7 needs an app and test number for expiry and delivery.   | L16:430     |
+| m5-verify   | L16:510  | [Bitbucket Cloud](../research/integrations/bitbucket.md)                    | Verified documented Atlassian v2 and native options. M6 needs a registered consumer for OAuth.        | L16:432     |
+| m5-verify   | L16:511  | [Trello](../research/integrations/trello.md)                                | Verified fragment and postMessage returns. Neither demonstrates a loopback query with state.          | L16:433     |
+| m5-verify   | L16:512  | [Dropbox](../research/integrations/dropbox.md)                              | Verified public PKCE and offline access documentation. Production approval needs an app.              | L16:434     |
+| m5-verify   | L16:513  | [Microsoft Graph](../research/integrations/microsoft.md)                    | Verified documented delegated Graph scopes. Tenant consent and download destinations remain open.     | L16:435     |
+| m5-verify   | L16:514  | [Zoom](../research/integrations/zoom.md)                                    | Verified manual MCP registration and native grant options. An eligible account is required.           | L16:436     |
+| m5-verify   | L16:515  | [Shopify](../research/integrations/shopify.md)                              | Verified documented same-organization credentials. Static token lifetime cannot be assumed.           | L16:437     |
+| m5-verify   | L16:855  | [Host grants](../research/integrations/verification.md#host-grants)         | Not verifiable here. Concurrent grants need the same user and client on two installations.            | L16:665     |
+| m5-verify   | L16:876  | [Host grants](../research/integrations/verification.md#host-grants)         | Not verifiable here. An advertised endpoint cannot prove superseded-token effects.                    | L16:686     |
+| m5-verify   | L16:1025 | [Events](../research/integrations/verification.md#events)                   | Verified per-source documentation. M7 needs authenticated intake to validate event fields.            | L16:801     |
+| m5-verify   | L16:1037 | [Events](../research/integrations/verification.md#events)                   | Not verifiable here. Delivery vectors, quotas and token audiences need controlled source accounts.    | L16:813     |
+| m5-verify   | L16:1066 | [Events](../research/integrations/verification.md#events)                   | Not verifiable here. M7 needs real subscriptions to confirm cursor and deduplication behaviour.       | L16:842     |
+| m5-verify   | L16:1202 | [Catalogue](../research/integrations/verification.md#catalogue)             | Verified all 39 account entries have dated evidence. Webhooks is a destination link.                  | L16:959     |
+| m5-verify   | L16:1231 | [Catalogue](../research/integrations/verification.md#catalogue)             | Not verifiable here. Offline drift tests cannot prove a scheduled run, issue creation or release.     | L16:988     |
+| m5-verify   | L16:1345 | [Events](../research/integrations/verification.md#events)                   | Verified the source inventory. M7 owns delivery, pairing and attachment checks.                       | L16:1102    |
+| m5-verify   | L16:1395 | [Host grants](../research/integrations/verification.md#host-grants)         | Not verifiable here. M10 must test family invalidation and surviving desktop access after rotation.   | L16:1153    |
+| m5-verify   | L16:1401 | [Knowledge reads](../research/integrations/verification.md#knowledge-reads) | Verified documented search, fetch and native read fields. Runtime access remains account-specific.    | L16:1159    |
+| m5-verify   | L17:720  | [Task sync](../research/integrations/verification.md#task-sync)             | Verified both published comment inputs. M7 needs lost-response and recovery tests.                    | L17:720     |
+| m5-verify   | L17:801  | [Task sync](../research/integrations/verification.md#task-sync)             | Verified documented Linear and Jira read tools. Authorized response schemas remain open.              | L17:801     |
+| m5-verify   | L17:1203 | [Task sync](../research/integrations/verification.md#task-sync)             | Verified the optional Linear id and Jira properties fields. Live retry safety remains open.           | L17:1203    |
+| m5-verify   | L18:784  | [Events](../research/integrations/verification.md#events)                   | Verified which examples sign a timestamp. Koda reservation lifetimes are local policy.                | L18:780     |
+| m5-verify   | L18:961  | [Events](../research/integrations/verification.md#events)                   | Verified synthetic digest encodings. Static channel tokens require a separate replay check.           | L18:957     |
+| m5-verify   | L18:975  | [Events](../research/integrations/verification.md#events)                   | Not verifiable here. No vendor delivery or recurring signature check was available.                   | L18:971     |
+| m5-verify   | L18:1005 | [Events](../research/integrations/verification.md#events)                   | Not verifiable here. M7 must test actual endpoint permissions and retry behaviour under failure.      | L18:1001    |
+| m5-verify   | L18:1031 | [Events](../research/integrations/verification.md#events)                   | Not verifiable here. Available event types depend on installed scopes and subscription plans.         | L18:1027    |
+| m5-verify   | L18:1055 | [Events](../research/integrations/verification.md#events)                   | Verified documented examples of cursors and retention. Unpublished limits require live subscriptions. | L18:1051    |
+| m5-verify   | L18:1087 | [Events](../research/integrations/verification.md#events)                   | Not verifiable here. No authorized MCP token was presented to a separate API.                         | L18:1083    |
+| m5-verify   | L18:1124 | [Events](../research/integrations/verification.md#events)                   | Verified documented retry differences. Recovery past vendor retention is unproven.                    | L18:1120    |
+| m5-verify   | L18:1169 | [Events](../research/integrations/verification.md#events)                   | Not verifiable here. M7 needs real change histories to prove field-level versions.                    | L18:1165    |
+| m5-verify   | L18:1513 | [Events](../research/integrations/verification.md#events)                   | Not verifiable here. Per-app and resource quotas do not guarantee two independent receivers.          | L18:1509    |
+| m5-verify   | L18:2284 | [Events](../research/integrations/verification.md#events)                   | Not verifiable here. M7 and M10 need concurrent registrations and receiver handover.                  | L18:2280    |
+| m5-verify   | L28:698  | [Manual accounts](../research/integrations/verification.md#manual-accounts) | Not verifiable here. M11 checklist M25 requires approved accounts and a TLS database.                 | L28:679     |
+
 ## M4
 
 ### Runtime package checks

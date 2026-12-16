@@ -15,6 +15,11 @@ its source to invalidate copies. Connection and query limits depend on the targe
 family, REST token reuse or autonomous grant. L18 schedules a precheck. Webhook signatures, retries,
 retention, hook counts and event cursors do not apply to that path.
 
-**Not verified.** No package was installed. Pin, integrity, database permissions, tool manifest and
+**Pin review.** The [registry observation](discovery.json) for
+[npm](https://registry.npmjs.org/mongodb-mcp-server/latest) matches the release
+catalogue version 3.6.0. The projection contains no digest. M11 must check the
+actual artifact against the catalogue integrity value.
+
+**Not verified.** No package was installed. Artifact integrity, database permissions, tool manifest and
 effective server limits remain open. No account, installation or callback was exercised. This record
 alone cannot pass L16 AC 14.

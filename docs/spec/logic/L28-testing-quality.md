@@ -697,6 +697,12 @@ evidence column.
 | M24 | Computer use on hosts: macOS host Screen Recording and Accessibility granted to the host bundle's `node`; Windows host interactive session; host indicator visible; desktop kill switch stops it; headless host browser take-over live view                                                                                                                                                                                 | macOS, Windows, Linux                  | label-only |
 | M25 | Native connectors with real vendor accounts (Google, Dropbox, Trello, Zoom, Shopify dev store, Vercel, Bitbucket, Discord bot, WhatsApp test number, Postgres over TLS): connect, one read and one write tool, disconnect revokes; recorded with the m5-verify evidence                                                                                                                                                     | all                                    | label-only |
 
+For M25, record the account type and region, approved operation, observed outcome
+and cleanup separately for each connector. Distinguish a vendor revocation from
+local deletion or instructions to rotate a credential. A public probe, offline
+replay or synthetic delivery cannot establish any of these account results.
+Record unavailable checks with the reason and responsible milestone (R1610).
+
 ## 10. Acceptance criteria
 
 Criteria without a tag run on `linux-ci`.
