@@ -1,4 +1,3 @@
-import type { Retrieval } from './embedding-ports';
 import * as z from 'zod';
 import { MemoryEntrySchema } from '@koda/contracts/entities/memory';
 import { ftsExpression } from './stopwords';
@@ -42,7 +41,7 @@ const LOOKAHEAD = CANDIDATES * 2 + 1;
 type Vector = NonNullable<RankRequest['vector']>;
 const RRF_K = 60;
 
-function knowledgeScope(input: RankRequest | Retrieval) {
+function knowledgeScope(input: RankRequest) {
   return {
     source: `SELECT c.id seq,i.updated_at updated FROM knowledge_chunks c JOIN knowledge_items i ON c.item_id=i.id
  JOIN knowledge_docs d ON d.id=c.doc_id WHERE c.agent_id=? AND i.agent_id=c.agent_id AND i.status!='deleting'
@@ -53,7 +52,7 @@ function knowledgeScope(input: RankRequest | Retrieval) {
   };
 }
 
-function scope(input: RankRequest | Retrieval) {
+function scope(input: RankRequest) {
   if (input.corpus === 'knowledge') return knowledgeScope(input);
   const owners = input.workspaceOnly
     ? ['ws']
@@ -74,9 +73,14 @@ function scope(input: RankRequest | Retrieval) {
   };
 }
 
-export function hasCandidate(conn: Connection, input: Retrieval | RankRequest) {
+export function hasCandidate(conn: Connection, input: RankRequest, spaceId?: string) {
   const { source, args } = scope(input);
-  return conn.prepare(`SELECT 1 FROM (${source}) LIMIT 1`).get(...args) !== undefined;
+  const indexed = spaceId
+    ? `WHERE EXISTS (SELECT 1 FROM ${table(input.corpus, spaceId)} v WHERE v.rowid=eligible.seq)`
+    : '';
+  return (
+    conn.prepare(`SELECT 1 FROM (${source}) eligible ${indexed} LIMIT 1`).get(...args) !== undefined
+  );
 }
 
 function lexical(conn: Connection, input: RankRequest): Hit[] {

@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { desktopFixture, turn, type Desktop } from './m4-fixture';
+import { ask, call, done, memoryBlocks, subject } from './m4-proposal-fixture';
 
 const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
-const subject = {
-  kind: 'fact',
-  title: 'Polar route',
-  content: 'Stop at the heliotrope observatory.',
-};
+
 const guide = {
   name: 'polar-inventory',
   title: 'Polar inventory',
@@ -15,37 +12,12 @@ const guide = {
   scope: 'global',
   instructions: 'Include the specimen count in the report.',
 };
-const call = (name: string, args: object) => ({ toolCall: { name, args } });
-const done = turn([{ text: 'Request handled.' }]);
 const both = [
   turn([call('remember', { ...subject, pin: true })]),
   { when: { toolResultFor: 'remember' }, ...turn([call('create_skill', guide)]) },
   { when: { toolResultFor: 'create_skill' }, ...done },
 ];
 
-async function ask(
-  t: Desktop,
-  conversationId: string,
-  turns: object[],
-  text = 'Prepare for the expedition.',
-) {
-  await t.load(turns);
-  const {
-    value: { runId },
-  } = await t.client.sessions.send({ conversationId, text, uploadIds: [], delivery: 'queue' });
-  await t.waitForRun(runId);
-  const usage = t.db
-    .prepare("SELECT count(*) FROM usage_events WHERE purpose='chat' AND run_id=?")
-    .pluck()
-    .get(runId);
-  expect(usage).toBe(turns.length);
-  return runId;
-}
-
-async function memoryBlocks(t: Desktop, conversationId: string) {
-  const { items } = await t.client.messages.list({ conversationId });
-  return items.flatMap((m) => m.blocks.filter((b) => b.type === 'memory'));
-}
 async function available(t: Desktop, agentId: string) {
   const memory = await t.client.memory.list({ agentId, scope: 'agent' });
   const skills = await t.client.skills.effective({ agentId });

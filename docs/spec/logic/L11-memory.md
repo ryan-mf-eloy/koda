@@ -214,7 +214,11 @@ expire.
 ### 4.2 Embedding space
 
 Check for a candidate under the caller's exact kind, scope and taint constraints
-before requesting a query embedding (R390). Automatic recall excludes pinned rows.
+before requesting a query embedding (R390). Apply this check in shared retrieval, including
+near-duplicate searches on writes (R457). A comparison needs an active space and at least
+one indexed candidate of the same scope, agent and kind. Skip the comparison when either
+is missing. The new entry still receives ordinary passage indexing. Automatic recall excludes
+pinned rows.
 The text-only path runs through the same read-only ranking worker without an
 embedding asset. The Node test project builds that worker from its production entry.
 

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { expect, onTestFinished } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
-import { assertCanaryFree, type CanaryScenario } from '../../../../test/canaries';
+import { assertCanaryFree, makeCanary, type CanaryScenario } from '../../../../test/canaries';
+import { keyForm } from '../../../../test/contract/key-form';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { tempDir } from '../../kernel/testing';
 import {
@@ -93,13 +94,15 @@ async function desktop(server: LoopbackServer, seed?: number) {
 
   let current = boot(seed);
   const { passphrase } = current;
+  const providerKey = makeCanary();
   onTestFinished(async () => {
     try {
       await current.core.drain('quit', 15_000);
     } finally {
       current.close();
       await assertCanaryFree({
-        markers: [passphrase],
+        markers: [passphrase, providerKey],
+        providerKeys: [providerKey],
         roots: [home.path, data.path],
         requests: server.requests,
       });
@@ -195,6 +198,7 @@ async function desktop(server: LoopbackServer, seed?: number) {
     hostBridge,
     model,
     server,
+    providerForm: () => keyForm(current.client, providerKey),
     restart,
     grant,
     chat,
