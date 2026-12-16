@@ -1234,7 +1234,7 @@ above:
   switch or the review flag), not for the re-signing of the reset case.
 - _Not yet built._ The same-machine restore branch (a restore takes the foreign branch); re-signing
   in the re-key batches (rows signed under a retired key verify while that key is held); the
-  native `koda-keychain` addon and the Keychain anchor at vault reset (M11). The import and
+  native `koda-keychain` addon and the Keychain anchor at vault reset (M11, `m3-verify` 10). The import and
   foreign restore paths exercise the Keychain bridge with a fake host. Their pending reset
   survives step 1 of the first signature after a verified reset (ADR 0014).
 

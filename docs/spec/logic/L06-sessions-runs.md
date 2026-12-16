@@ -614,7 +614,8 @@ opens with its first model step (or a card of the run's own, a `limit` approval)
 that holds again adds no empty message. Mid-run (row 31) a failure `vault.locked` holds `credentials`, `provider.unreachable` and
 `provider.local_unreachable` hold `offline`, `storage.disk_full` holds `storage`. Row 27 stores as
 `hold_until` the provider's own reset hint (`retry-after` of the last attempt), else L04
-`limitResetAt` of the connection's default credential, else null; a pass at or after a known
+`limitResetAt` of the latest billed chat credential (the current selection before billing),
+else null. A pass at or after a known
 `hold_until` clears the hold (row 4 or 5; at most one 5 s pass late), a null one waits for row 30
 or 30a. Row 29 runs after a committed change to the run's effective agent-day or workspace-month
 budget. Editing a run limit or another agent's budget leaves the hold intact. At boot and on each
