@@ -520,6 +520,16 @@ and the device document below carries the same bootstrap first; L03 §5.8's rend
 (no proxy reachable, no non-proxied UDP) cover the frame as well (storage-secrets #7). Thumbnails
 never run the page; they use the extracted blocks.
 
+`SandboxFrame` accepts the desktop frame schemes only. Artifacts have no message
+bridge. `SrcdocFrame` reads a device document in chunks of up to 256 KiB, decodes
+UTF-8 across chunks, and rejects empty reads, inconsistent lengths or oversized
+documents. It prepends the shared policy and ensures the bootstrap runs first.
+Switching the visible blob drops the previous document and ignores late replies.
+An MCP App uses the same opaque frame with an explicit host bridge (L15 §5.13).
+Only JSON messages up to 256 KiB from that exact window with origin `null` and
+the matching frame token can reach the host. The bridge drops a tool request
+unless its host supplies a fresh one-use gesture.
+
 **On devices** (residual round 5 #8; L24 §5.12, L30 §5.13). A device has no `koda-artifact:`
 protocol, so `artifacts.content { purpose: 'viewer' }` for a `page` artifact and a `device:`
 principal returns one self-contained HTML document, `{ kind: 'page', blobId, omitted: string[] }`,
