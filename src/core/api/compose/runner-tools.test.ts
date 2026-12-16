@@ -1038,6 +1038,49 @@ describe(
       expect(owners).toBeGreaterThan(0);
     });
 
+    it('L06 AC 24 and 71: a second rewind keeps the skipped predecessor and its parent distinct', async () => {
+      const { h, target } = await twoRuns();
+      const conversationId = h.dm.id;
+      const page = await h.client.messages.list({ conversationId, limit: 50 });
+      const second = page.items.findLast((row) => row.author.kind === 'user');
+      if (!second) throw new Error('missing second input');
+      const firstRewind = await h.client.sessions.rewind({
+        conversationId,
+        toMessageId: second.id,
+        files: 'keep',
+      });
+      const next = await h.client.sessions.rewind({
+        conversationId,
+        toMessageId: target,
+        files: 'keep',
+      });
+      const { value: cleared } = await h.client.sessions.clear({ conversationId });
+      const sessions = await h.client.sessions.list({ conversationId });
+      expect(sessions).toHaveLength(4);
+      expect(sessions[0]).not.toHaveProperty('predecessorSessionId');
+      expect(sessions[1]).toMatchObject({
+        parentSessionId: page.asOf.sessionId,
+        predecessorSessionId: page.asOf.sessionId,
+      });
+      expect(sessions[2]).toMatchObject({
+        id: next.value.sessionId,
+        parentSessionId: page.asOf.sessionId,
+        predecessorSessionId: firstRewind.value.sessionId,
+      });
+      expect(sessions[3]).toMatchObject({
+        id: cleared.sessionId,
+        predecessorSessionId: next.value.sessionId,
+      });
+      expect(sessions[3]).not.toHaveProperty('parentSessionId');
+      const old = await h.client.messages.list({
+        conversationId,
+        sessionId: page.asOf.sessionId,
+        limit: 50,
+      });
+      expect(old.items.map((row) => row.id)).toEqual(page.items.map((row) => row.id));
+      expect((await h.client.messages.list({ conversationId, limit: 50 })).items).toEqual([]);
+    });
+
     async function conflictReview(run: Promise<unknown>) {
       const error = await run.then(() => undefined, toKodaError);
       expect(error?.code).toBe('rewind.conflict');

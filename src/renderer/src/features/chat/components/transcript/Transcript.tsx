@@ -1,20 +1,46 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ScrollArea } from '@/design-system/primitives';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { ComingSoon, ScrollArea } from '@/design-system/primitives';
 import type { Message } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useChatColumn } from '../../lib/use-chat-column';
-import { useChatStore } from '../model';
+import { refreshTranscript, useChatStore } from '../model';
 import { useChat } from '../chat-context';
+import { EmptyConversation } from '../EmptyConversation';
+import { PreviousSessions } from './PreviousSessions';
 import { HistoryStart } from './HistoryStart';
 import { JumpToLatest } from './JumpToLatest';
 import { TranscriptRows } from './TranscriptRows';
 import { ThinkingRow } from './ThinkingRow';
 
+function TranscriptStart({
+  root,
+  empty,
+}: {
+  root: RefObject<HTMLDivElement | null>;
+  empty?: boolean;
+}) {
+  const { conversation } = useChat();
+  const chat = useChatStore((state) => state.chats[conversation.id]);
+  return (
+    <>
+      {chat?.load === 'error' ? (
+        <ComingSoon
+          errorKey="core.unavailable"
+          onRetry={() => void refreshTranscript(conversation.id)}
+        />
+      ) : null}
+      {!empty ? <HistoryStart root={root} /> : null}
+      {chat?.nextCursor === null ? <PreviousSessions conversationId={chat.coreId} /> : null}
+      {empty ? <EmptyConversation /> : null}
+    </>
+  );
+}
+
 const EMPTY: Message[] = [];
 const NEAR_BOTTOM = 56;
 
 /** The scrolling message column. Sticks to the bottom while content streams in, unless you scroll up. */
-export function Transcript() {
+export function Transcript({ empty }: { empty?: boolean }) {
   const { conversation, agentById } = useChat();
   const chat = useChatStore((state) => state.chats[conversation.id]);
   const messages = chat?.messages ?? EMPTY;
@@ -90,9 +116,13 @@ export function Transcript() {
           role="log"
           aria-live="polite"
           aria-relevant="additions"
-          className={cn('mx-auto flex w-full flex-col gap-4 px-6 pt-2 pb-10', column)}
+          className={cn(
+            'mx-auto flex w-full flex-col gap-4 px-6 pt-2 pb-10',
+            empty && 'min-h-full',
+            column,
+          )}
         >
-          <HistoryStart root={viewport} />
+          <TranscriptStart root={viewport} empty={empty} />
           <TranscriptRows
             messages={messages}
             streamingId={chat?.streamingId}

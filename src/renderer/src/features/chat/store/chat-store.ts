@@ -53,6 +53,10 @@ interface ChatState {
   restartContext: (conversationId: string) => void;
 }
 
+function sameSession(previous: ConversationChat | undefined, seed: ChatSeed) {
+  return previous?.asOf?.sessionId === seed.transcript.cursor?.sessionId ? previous : undefined;
+}
+
 const derive = (chat: ConversationChat, transcript = chat.transcript) =>
   deriveChat(transcript, runAgents, chat.attachments, translateMessage);
 
@@ -70,6 +74,7 @@ export const useChatStore = create<ChatState>()((set, get) => {
     seed: (id, seed) =>
       set((state) => {
         const previous = state.chats[id];
+        const current = sameSession(previous, seed);
         const attachments = previous?.attachments ?? {};
         const derived = deriveChat(seed.transcript, runAgents, attachments, translateMessage);
         const chat: ConversationChat = {
@@ -82,11 +87,11 @@ export const useChatStore = create<ChatState>()((set, get) => {
           nextCursor: seed.nextCursor,
           loadingOlder: false,
           draft: previous?.draft ?? '',
-          replyToId: previous?.replyToId,
+          replyToId: current?.replyToId,
           composer: seed.composer,
           context: {
             ...(seed.autoCompact !== undefined ? { autoCompactAt: seed.autoCompact } : {}),
-            ...previous?.context,
+            ...current?.context,
             baseCount: derived.messages.length,
           },
           joined: previous?.joined ?? [],

@@ -157,6 +157,8 @@ export function listSessions(ctx: EngineCtx, conversationId: string): SessionVie
       conversationId: row.conversation_id,
       reason: row.opened_reason,
       seed: row.seed,
+      ...(row.parent_session_id ? { parentSessionId: row.parent_session_id } : {}),
+      ...(row.predecessor_session_id ? { predecessorSessionId: row.predecessor_session_id } : {}),
       status: row.status,
       createdAt: toIso(row.created_at),
       closedAt: row.closed_at === null ? null : toIso(row.closed_at),
