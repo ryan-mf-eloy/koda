@@ -48,6 +48,7 @@ async function fixture() {
     transport: h.transport,
     headers: vi.fn(),
     refresh: vi.fn(),
+    checkChallenge: vi.fn(),
     stepUp: vi.fn(),
   });
   const m = createMcpLauncher({ ...h, ...platform, dialer });

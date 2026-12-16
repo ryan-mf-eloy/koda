@@ -405,6 +405,13 @@ owner and resource through the same preparation as the connect dialog.
 A draft authorizes a staged grant only. Account publication still requires
 a successful identity and tool check in the connect flow (R772).
 
+R759. Only a new server may bootstrap tool approvals. Keep a pending
+record for uncovered and disabled tools in its drawer. Reconnect and
+duplicate account adoption reuse the existing server's review history,
+even after an empty list. Recheck scope eligibility and risk at adoption
+and publish the final tool states with the account. Apply the catalogue's
+tool prefix filter to both preview and later refreshes.
+
 ### 5.1 Connect method selection
 
 `connectMethods` returns the entry's `auth` list in order, each marked `available`:

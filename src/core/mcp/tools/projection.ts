@@ -1,3 +1,5 @@
+import { visibleTo, type Audience } from './definition';
+import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { Principal } from '@koda/contracts/principal';
 import type { Db, WriteTx } from '../../db';
 import { isKodaError, KodaError } from '../../kernel';
@@ -23,12 +25,53 @@ export interface IndexEntry {
   timeout: number;
 }
 type Index = Map<string, IndexEntry>;
+
+export interface IndexedTool {
+  name: string;
+  hash: string;
+  risk: readonly ToolClass[];
+  tokenEstimate: number;
+  tool: {
+    description?: string | undefined;
+    inputSchema: Record<string, unknown>;
+    outputSchema?: Record<string, unknown> | undefined;
+  };
+}
+export type ToolIndex = ReadonlyMap<string, { row: IndexedTool; timeout: number }>;
+export type NativeIndex = (integrationId: string) => ToolIndex;
+export function includeNative(rows: ToolIndex, native: ToolIndex | undefined): ToolIndex {
+  if (!native?.size) return rows;
+  const combined = new Map(rows);
+  for (const [name, item] of native) {
+    if (combined.has(name) || name !== item.row.name) throw new KodaError('tool.name_conflict');
+    combined.set(name, item);
+  }
+  return combined;
+}
+type Owner = Pick<ServerRow, 'id' | 'integration_id'>;
 interface Plan {
-  entries: Index;
+  entries: ToolIndex;
   additions: string[];
   removed: string[];
   origin: 'integration' | 'mcp';
   ref: string;
+}
+
+export function available(row: Observed, audience: Audience) {
+  return (
+    row.enabled &&
+    row.state === 'approved' &&
+    row.hash === row.approvedHash &&
+    visibleTo(row.tool, audience)
+  );
+}
+
+// The shared search index should prefer model metadata over an app-only default.
+export function addPreferred(index: Index, entry: IndexEntry) {
+  const { row } = entry;
+  const previous = index.get(row.name);
+  if (!previous || (!visibleTo(previous.row.tool, 'model') && visibleTo(row.tool, 'model')))
+    index.set(row.name, entry);
 }
 
 export function project(
@@ -39,21 +82,14 @@ export function project(
 ): Index {
   const result: Index = new Map();
   const include = (entry: IndexEntry) => {
-    const { row } = entry;
-    if (
-      row.enabled &&
-      row.state === 'approved' &&
-      row.hash === row.approvedHash &&
-      !result.has(row.name)
-    )
-      result.set(row.name, entry);
+    if (available(entry.row, 'index')) addPreferred(result, entry);
   };
   if (!server.is_default) for (const item of alternatives) include(item);
   if (enabled) for (const row of rows) include({ row, timeout: server.call_timeout_ms });
   if (server.is_default) for (const item of alternatives) include(item);
   return result;
 }
-function plan(conn: Db['conn'], server: ServerRow, entries: Index): Plan {
+function plan(conn: Db['conn'], server: Owner, entries: ToolIndex): Plan {
   const origin = server.integration_id ? 'integration' : 'mcp';
   const ref = server.integration_id ?? server.id;
   const existing = new Set(
@@ -105,8 +141,8 @@ function materialize(tx: WriteTx, plan: Plan, now: number) {
 export async function updateIndex<T>(
   db: Db,
   sign: IndexSigning,
-  server: ServerRow,
-  rows: Index,
+  server: Owner,
+  rows: ToolIndex,
   now: number,
   by: Principal,
   commit: (tx: WriteTx) => T,

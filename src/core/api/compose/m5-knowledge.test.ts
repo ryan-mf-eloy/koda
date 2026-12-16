@@ -41,6 +41,7 @@ async function notion() {
     transport: { send: vi.fn() },
     headers: vi.fn(),
     refresh: vi.fn(),
+    checkChallenge: vi.fn(),
     stepUp: vi.fn(),
   }).connect(
     {

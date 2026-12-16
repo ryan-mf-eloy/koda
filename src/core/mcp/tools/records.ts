@@ -23,6 +23,9 @@ const serverRow = z.object({
   id: z.string(),
   name: z.string(),
   transport: z.enum(['stdio', 'http']),
+  scope_kind: z.enum(['workspace', 'agent', 'project']),
+  scope_id: nullable,
+  host_id: nullable,
   integration_id: nullable,
   is_default: bit.nullable(),
   integration_account_id: nullable,
@@ -31,6 +34,7 @@ const serverRow = z.object({
   consented_hash: nullable,
   auto_accept_tool_changes: bit,
   call_timeout_ms: z.int(),
+  concurrency: z.int().min(1).max(32),
   updated_at: z.int(),
 });
 export type ServerRow = z.infer<typeof serverRow>;
@@ -116,7 +120,18 @@ function restore(row: Stored, target: Namespace): Observed {
 }
 
 export function entries(db: Reader, id: string, target: Namespace) {
-  const rows = db.conn.prepare('SELECT * FROM mcp_tools WHERE server_id=? ORDER BY name').all(id);
+  return restoreEntries(readToolRows(db, id), target);
+}
+
+export function readToolRows(db: Reader, id: string) {
+  return db.conn
+    .prepare<[string], Record<string, unknown>>(
+      'SELECT * FROM mcp_tools WHERE server_id=? ORDER BY name',
+    )
+    .all(id);
+}
+
+export function restoreEntries(rows: readonly unknown[], target: Namespace) {
   try {
     return rows.map((r) => restore(stored.parse(r), target));
   } catch {

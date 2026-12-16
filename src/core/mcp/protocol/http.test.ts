@@ -19,17 +19,19 @@ function fixture(oauth = false) {
   const refresh = vi.fn<HttpAuthority['refresh']>(
     async () => new Headers({ authorization: 'Bearer fixture-b' }),
   );
+  const checkChallenge = vi.fn<HttpAuthority['checkChallenge']>(() => true);
   const stepUp = vi.fn<HttpAuthority['stepUp']>();
   const headers = vi.fn<HttpAuthority['headers']>(
     async () => new Headers({ authorization: 'Bearer fixture-a' }),
   );
-  const fetcher = boundFetch({ transport: { send }, headers, refresh, stepUp }, policy, {
+  const authority = { transport: { send }, headers, refresh, stepUp, checkChallenge };
+  const fetcher = boundFetch(authority, policy, {
     transport: 'http',
     url,
     headers: new Headers({ 'X-Client': 'fixture' }),
     oauth,
   });
-  return { send, refresh, headers, stepUp, fetcher };
+  return { send, refresh, headers, stepUp, fetcher, checkChallenge };
 }
 describe('MCP physical requests', () => {
   it('L15 AC 43: confines configured headers to the reviewed endpoint, rejecting all redirects', async () => {
@@ -55,10 +57,15 @@ describe('MCP physical requests', () => {
     expect(destination).toEqual({ kind: 'mcp', origin: 'https://fixture.test' });
   });
   it('binds the rejected header snapshot to one refresh and stops at a second 401', async () => {
-    const { send, fetcher, refresh, headers } = fixture(true);
+    const { send, fetcher, refresh, headers, stepUp } = fixture(true);
     send.mockImplementation(async () => new Response(null, { status: 401 }));
     await expect(fetcher(url, { method: 'POST', body: '{}' })).rejects.toMatchObject({
       code: 'mcp.auth_required',
+    });
+    expect(stepUp).toHaveBeenCalledExactlyOnceWith({
+      owner: { serverId: policy.serverId },
+      resource: url,
+      peer: { serverId: policy.serverId, configHash: policy.configHash },
     });
     expect(headers).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenCalledTimes(1);
@@ -89,10 +96,59 @@ describe('MCP physical requests', () => {
       owner: { serverId: policy.serverId },
       resource: url,
       scopes: ['edit', 'read'],
+      peer: { serverId: policy.serverId, configHash: policy.configHash },
     });
     expect(refresh).not.toHaveBeenCalled();
     expect(send).toHaveBeenCalledTimes(1);
   });
+  it('L15 AC 43: only an OAuth rejection can start an interactive grant after refresh fails', async () => {
+    const delegated = fixture(true);
+    delegated.send.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    delegated.refresh.mockRejectedValueOnce(new KodaError('mcp.auth_required'));
+    await expect(delegated.fetcher(url, { method: 'POST' })).rejects.toMatchObject({
+      code: 'mcp.auth_required',
+    });
+    expect(delegated.stepUp).toHaveBeenCalledExactlyOnceWith({
+      owner: { serverId: policy.serverId },
+      peer: { serverId: policy.serverId, configHash: policy.configHash },
+      resource: url,
+    });
+    expect(delegated.send).toHaveBeenCalledOnce();
+    const basic = fixture();
+    basic.send.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    await expect(basic.fetcher(url)).rejects.toMatchObject({ code: 'mcp.auth_required' });
+    expect(basic.stepUp).not.toHaveBeenCalled();
+    const outage = fixture(true);
+    outage.send.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    outage.refresh.mockRejectedValueOnce(new KodaError('net.timeout'));
+    await expect(outage.fetcher(url)).rejects.toMatchObject({ code: 'net.timeout' });
+    expect(outage.stepUp).not.toHaveBeenCalled();
+  });
+  it.each([401, 403] as const)(
+    'L15 AC 43: a late %i cannot challenge a replacement grant',
+    async (status) => {
+      const { send, fetcher, stepUp, checkChallenge, refresh, headers } = fixture(true);
+      checkChallenge.mockReturnValueOnce(false);
+      if (status === 401) send.mockResolvedValueOnce(new Response(null, { status: 401 }));
+      send.mockResolvedValueOnce(
+        new Response(null, {
+          status,
+          headers: { 'WWW-Authenticate': 'Bearer error="insufficient_scope", scope="read"' },
+        }),
+      );
+      await expect(fetcher(url, { method: 'POST' })).rejects.toMatchObject({
+        code: 'mcp.auth_required',
+      });
+      const sent = await (status === 401 ? refresh : headers).mock.results[0]?.value;
+      expect(checkChallenge).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ resource: url }),
+        sent,
+        status,
+      );
+      expect(checkChallenge.mock.calls[0]?.[1]).toBe(sent);
+      expect(stepUp).not.toHaveBeenCalled();
+    },
+  );
   it('rejects legacy SSE, ambient cookies and private transport diagnostics', async () => {
     const { send, fetcher } = fixture();
     await expect(fetcher(url, { headers: { Cookie: 'fixture' } })).rejects.toBeInstanceOf(

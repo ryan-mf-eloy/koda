@@ -163,6 +163,7 @@ it('L15 AC 17: a real SDK tool advertises an app and its own resource supplies t
     version: 'test',
     headers: vi.fn(),
     refresh: vi.fn(),
+    checkChallenge: vi.fn(),
     stepUp: vi.fn(),
     transport: { send: (request) => handler.fetch(request) },
   });

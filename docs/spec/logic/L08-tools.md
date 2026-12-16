@@ -397,6 +397,10 @@ interface ToolSpec<I, O> {
 
 ### 5.2 Risk classes of non-native tools
 
+The connection index is a search projection. Refresh it by owner from
+approved MCP snapshots or the connected native catalogue. Re-read live
+definitions and permissions before exposure and dispatch (R765).
+
 MCP tool classes are derived by L15 §5.7 (annotations can only raise them) and integration tool
 classes come from the L16 catalogue; L08 stores the result in `tool_definitions.classes`. MCP and
 integration results always `taint` (they carry third-party content). The user corrects classes

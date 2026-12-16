@@ -33,6 +33,7 @@ async function setup() {
       transport,
       headers: auth.headers,
       refresh: auth.refresh,
+      checkChallenge: auth.checkChallenge,
       stepUp,
     });
     const launch = createMcpLauncher({ ...h, authorization: auth, transport, dialer });
@@ -247,7 +248,12 @@ it('L15 AC 40 and L15 AC 43 exercise preview elicitation and step-up on the auth
     await expect(
       lease.peer.client.callTool({ name: 'echo', arguments: { text: 'step-up' } }),
     ).rejects.toThrow();
-    expect(f.stepUp).toHaveBeenCalledWith({ ...f.target, scopes: ['write'] });
+    expect(f.stepUp).toHaveBeenCalledTimes(1);
+    expect(f.stepUp).toHaveBeenCalledWith({
+      ...f.target,
+      peer: { serverId: f.server.id, configHash: f.server.configHash },
+      scopes: ['write'],
+    });
     expect(f.vendor.data.calls).toBe(before);
   } finally {
     f.vendor.data.insufficientScope = false;

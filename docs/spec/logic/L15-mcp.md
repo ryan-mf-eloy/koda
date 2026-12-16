@@ -256,7 +256,7 @@ Preflight does not spend a form needed at confirmation or put it in a preview or
 | `mcp.confirmAuthIssuer`                  | `{ flowId }` (answers the `confirming-issuer` step, §4.4)                                                       | `{ ok }`                                                                                                                                                                             | local-only                                              | `mcp.oauth_flow_not_found`                                                                  |
 | `mcp.provideAuthClient`                  | `{ flowId, clientId, secretFormId? }` in `needs-client`                                                         | `{ ok }`                                                                                                                                                                             | local-only                                              | `mcp.oauth_flow_not_found`                                                                  |
 | `mcp.cancelAuth`                         | `{ flowId }`                                                                                                    | `{ ok }`                                                                                                                                                                             | local-only                                              |                                                                                             |
-| `mcp.readResource`                       | `{ serverId, uri, sessionId? }`                                                                                 | `{ blobId?, text?, mimeType }` (attaches to a session when given)                                                                                                                    | remote-allowed                                          | `mcp.resource_too_large`                                                                    |
+| `mcp.readResource`                       | `{ serverId, uri, sessionId? }`                                                                                 | `{ blobId?, text?, mimeType, upload? }` (attach using the L14 receipt for the requested session)                                                                                     | remote-allowed                                          | `mcp.resource_too_large`                                                                    |
 | `mcp.getPrompt`                          | `{ serverId, name, args }`                                                                                      | `{ messages }` inserted into the composer                                                                                                                                            | remote-allowed                                          |                                                                                             |
 | `mcp.applyImport`                        | `{ candidates: { id, include: boolean, importSecrets: boolean, pinVersion?: string }[] }`                       | `McpServer[]` (all disabled)                                                                                                                                                         | local-only                                              | `mcp.unpinned`                                                                              |
 | `mcp.respondElicitation`                 | `{ id, action: 'accept'\|'decline'\|'cancel', values? }`                                                        | `{ ok }`                                                                                                                                                                             | remote-allowed                                          | `mcp.elicitation_expired`                                                                   |
@@ -345,6 +345,26 @@ terminate).
 
 ### 4.3 Tool definition
 
+An account identity check is a connection operation on the provisional
+peer. Invoke only the exact no-argument tool chosen by the reviewed
+catalogue binding if the server advertises it. Reject ambiguous, failed,
+oversized and secret-bearing replies before account matching. Discovery
+grants no agent authority (R768).
+
+R765. Resolve active definitions from enabled, consented servers and
+recompute their hashes and risk from the stored snapshots. Apply session
+scope, account grants and visibility before offering the result. Discovery
+and indexing open no connection. Rebuild each affected catalogue index
+after account adoption or removal and at startup, validating the snapshot
+again in the signed writer. Preserve explicit user overrides on upsert.
+
+L16 stages tool discovery using the same peer as the identity probe.
+Only the filtered initial definitions permitted at adoption receive
+approval. Save tool reviews, changes and account in one transaction.
+The signed projection is refreshed on live discovery. Authorization
+always reads the current review and grants, including during a cache
+miss (R759).
+
 | State      | Event                                                                                              | Next                                         | Exposed to agents |
 | ---------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------- |
 | —          | first seen in the enable preview, enabled with its `toolsHash`                                     | `approved`                                   | yes               |
@@ -425,6 +445,13 @@ The original call deadline remains in force, with a ten-minute upper bound. Canc
 expiry, a failed or replaced flow and process recovery grant nothing. Close the input with
 the run transition, respecting Stop and pause. The original tool attempt returns
 `mcp.auth_required` after sign-in. Never replay the failed operation automatically.
+
+Bind reverse requests to the exact live peer and operation. Modern in-request
+challenges use the active asynchronous request context. A legacy reverse request
+may have no trustworthy correlation. Only one outstanding operation can then receive
+a question. An ambiguous request is cancelled and never reaches a session.
+A success response cannot override the local refusal. Expire a whole paginated
+tool listing after 15 seconds, including callbacks and page changes (R746).
 
 ## 5. Rules and limits
 
@@ -510,6 +537,13 @@ Strip sensitive arguments before remote review. Cache a reviewed installation on
 
 Compute consent from the normalized private record on each use, replacing secret values with their positions and keeping the reviewed origin. Mark absent imports explicitly. Secure Forms are claimed in the server transaction. Changes invalidate all live previews. Keep immutable scopes and authentication kinds in consent. (R593).
 
+The same live client owns the preview, activation, tool revisions,
+server-initiated questions and active session roots. Reject previews of
+already enabled servers to preserve their working leases. The activation
+response omits the edit configuration. L16 controls activation of its
+account-managed peers. Reapply the shared-service filter at every refresh.
+A stopped peer invalidates associated frame and question state (R757).
+
 Consent shows: launch kind, package and exact version with the number of locked dependencies (or
 absolute binary path + hash and the hashed argv files), args (a secret arg as `•••`), cwd, env
 **keys**, sandbox state, host, and for HTTP the URL (a secret URL as its origin + `•••`), header
@@ -582,7 +616,12 @@ because most servers need network; the consent dialog states "not sandboxed".
 Exposed tool name = `mcp__<server-slug>__<tool>`, built by L08's naming rule (L08 §5.1: lower-cased,
 characters outside `[a-z0-9_]` replaced by `_`, names over 64 characters keep the first 57 and
 append `_` + 6 hex of sha256; a collision rejects the later definition with `tool.name_conflict`,
-shown on the server row). Integration servers use `<integration-key>__<tool>` (L16). The
+shown on the server row). Integration servers use `<integration-key>__<tool>` (L16).
+When a connector also has native tools, index those under
+`<integration-key>__api__<tool>` to keep different schemas and permissions
+distinct. Every MCP review preserves the signed native entries for that
+integration, including when the last MCP tool is disabled (R775).
+The
 model sees the server's `title`/`description` wrapped in the untrusted-content delimiters of L07.
 Tool results are untrusted content and taint the run (L09).
 
@@ -785,7 +824,14 @@ the supervisor's existing pipes. It owns framing and version negotiation. The la
 owns signals and orphan cleanup. Malformed frames and disconnects produce a typed
 failure without forwarding remote diagnostics. Each HTTP request checks the configured
 endpoint before reading credentials, disables redirects and uses one guarded request
-per attempt. Only an explicit OAuth 401 permits a single refresh and retry. An
+per attempt. A failed OAuth refresh or a second HTTP 401 passes the exact
+server ID and configuration digest back to the triggering operation for
+user reauthorization. Preserve that binding on a 403 scope challenge.
+Carry the actual header snapshot from the final physical request into the
+grant check. A response for a superseded grant must neither expire its
+replacement nor open a scope request for it (R773).
+Never turn a static-header refusal or a transient transport error into
+an OAuth grant (R769). Only an explicit OAuth 401 permits a single refresh and retry. An
 insufficient-scope challenge signals the active call and never resends it (R734).
 
 - Effective servers of a session = enabled workspace servers ∪ the agent's servers ∪ the project's
@@ -826,6 +872,14 @@ integrationAccountId, tool, args, purpose })` runs outside any run with principa
   cancellation, and do not hold a server or a concurrency slot (R745). A call through an integration
   account writes an L16 activity row with `agent_id` null. Results are untrusted content and are returned to the caller as such; the
   caller (L13) owns their taint marking.
+
+For internal sync, resolve a single enabled server and validate the account, origin,
+reviewed tool, derived classes and JSON arguments before starting a process. Reject
+ambiguous account mappings. Repeat the checks against the exact configuration
+and peer after waiting. Do not expose an app-only tool through search, model or
+internal sync. Never forward a peer error string or a credential through this port.
+An account read records the raw tool name and result status without argument or
+response bodies. Store no agent id for a system call (R750).
 
 ### 5.10 Registry discovery
 
@@ -933,6 +987,15 @@ frame.
   request to open a link (shown through L03's link confirmation, never opened directly), and
   `tools/call`. Any other method gets JSON-RPC error `-32601`. Messages from a frame whose
   `frameToken` does not match its block are dropped.
+- Follow the [MCP Apps tool visibility rules](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx).
+  Absent `_meta.ui.visibility` permits both audiences. Explicit lists permit only
+  the named audiences (`model`, `app`). Empty or malformed values permit neither.
+  The signed internal index retains approved, enabled definitions for either
+  audience. On a shared name prefer a model-visible definition over
+  app-only metadata, preserving normal account order within each group.
+  Ordinary inventory and internal sync require model visibility.
+  An app inventory request requires the exact producing server in `appServerId`
+  and app visibility, with the same scope and account checks (R1691).
 - Tool calls from a frame go through `mcp.appToolCall`: only tools of the **same server**
   (`mcp.app_tool_foreign` otherwise); only within 5 s of a user click or key press inside that frame
   (the renderer issues a one-use `gestureToken`; `mcp.app_gesture_required` otherwise); evaluated by
@@ -953,6 +1016,19 @@ frame.
   stated on the Labs row: a browser cannot cancel a frame's navigation of itself the way main does
   on the desktop, so a frame could send what it holds — the tool result its own server produced
   and anything the user types into it — to another site; it holds no Koda data beyond that.
+
+### 5.13.1 Resource and prompt content
+
+Commands revalidate the live enabled peer and caller after the read. List
+resources in pages. Do not expose opaque vendor cursor values to another
+server. Requests use the SDK and bypass stale content caches. Never interpret
+an MCP resource URI as a local file or fetch it with an unrelated client.
+Read only the exact requested URI. Return text inline up to 256 KiB. Stage
+binary and longer responses through L14, and always return a pending upload
+for the composer when `sessionId` is supplied. The uploader must be the caller.
+The Core never sends a message by reading a resource. Prompt material also
+needs review before the owner sends it. Reject content that contains a known
+credential, including a credential in decoded binary data (R752).
 
 ### 5.14 Limits
 
@@ -1117,6 +1193,12 @@ request reached the server (sent bytes) so L08 can classify an aborted call.
 
 - Boot does not start any server; idle Core CPU stays ≈ 0 % (L27).
 - Tool definitions are served from SQLite; listing tools for a session ≤ 5 ms for 500 tools.
+  Measure the first and repeated scoped inventory reads and exact-name lookups separately.
+  Each read uses one SQLite snapshot for server consent, scope, account order and tools.
+  Discard orphan account references and exclude disconnected accounts from scoped queries.
+  Owner reindexing retains reviewed definitions across transient account failures.
+  Reuse only verified user definitions with unchanged stored inputs and namespace.
+  Re-evaluate integration policy on every read and isolate mutable results (R1690).
 - One process per server per target is shared by all sessions; calls are multiplexed by JSON-RPC id.
 - `tools/list` hashing is done once per list response; logs are appended with a 100 ms buffer.
 - Registry search answers from cache in ≤ 50 ms; network refresh in the background.

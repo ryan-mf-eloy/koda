@@ -26,6 +26,7 @@ import {
 } from '../entities/mcp';
 import { SessionIdSchema } from '../entities/session';
 import { ToolClassSchema } from '../entities/tool';
+import { UploadRefSchema } from '../entities/uploads';
 import { BlobIdSchema } from '../entities/storage';
 import { Sha256Schema } from '../entities/uploads';
 import { SecureFormIdSchema } from '../entities/vault';
@@ -172,6 +173,7 @@ export const mcpContract = {
       commandResult(
         z.strictObject({
           blobId: BlobIdSchema.optional(),
+          upload: UploadRefSchema.optional(),
           text: z.string().optional(),
           mimeType,
         }),

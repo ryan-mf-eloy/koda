@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { CHUNK_BYTES } from '@koda/contracts/entities/uploads';
+import { CHUNK_BYTES, UploadIdSchema, UploadRefSchema } from '@koda/contracts/entities/uploads';
 import { KodaError } from '../kernel';
-import type { Intake } from './intake';
+import type { ContextCaller } from '@koda/contracts/rpc/context-service';
+import type { UploadsModule } from './ports';
 import type { BridgeFile, BridgeNotice } from './bridge-ports';
 
 export const bridgeCaller = { principal: 'system', clientId: 'bridge' } as const;
@@ -35,15 +36,15 @@ export function reason(error: unknown): BridgeNotice['key'] {
 }
 
 export async function downloadFile(
-  intake: Intake,
+  intake: Pick<UploadsModule, 'uploads'>,
   file: BridgeFile,
   name: string,
   signal?: AbortSignal,
+  caller: ContextCaller = bridgeCaller,
 ) {
   const { uploads } = intake;
-  const {
-    value: { uploadId },
-  } = await uploads.begin({ name, size: file.size }, bridgeCaller);
+  const { value } = await uploads.begin({ name, size: file.size }, caller);
+  const uploadId = UploadIdSchema.parse(value.uploadId);
   try {
     const sha = createHash('sha256');
     let received = 0;
@@ -58,16 +59,18 @@ export async function downloadFile(
         const part = Buffer.from(bytes.subarray(at, at + CHUNK_BYTES));
         await uploads.append(
           { uploadId, offset: received, bytes: part.toString('base64') },
-          bridgeCaller,
+          caller,
         );
         received += part.byteLength;
       }
     }
     if (signal?.aborted) throw new KodaError('rpc.cancelled');
     if (received !== file.size) throw new KodaError('upload.hash_mismatch');
-    return (await uploads.commit({ uploadId, sha256: sha.digest('hex') }, bridgeCaller)).value;
+    return UploadRefSchema.parse(
+      (await uploads.commit({ uploadId, sha256: sha.digest('hex') }, caller)).value,
+    );
   } catch (error) {
-    await uploads.cancel({ uploadId }, bridgeCaller);
+    await uploads.cancel({ uploadId }, caller);
     throw error;
   }
 }

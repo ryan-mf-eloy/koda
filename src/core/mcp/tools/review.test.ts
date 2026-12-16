@@ -2,6 +2,7 @@ import { it, expect, describe, vi, afterEach, beforeEach } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { createEventStore } from '../../db';
 import { createInbox } from '../../inbox';
+import { createInventory } from './inventory';
 import { createReviews } from './review';
 import type { IndexSigning } from './projection';
 import { KodaError } from '../../kernel';
@@ -9,6 +10,7 @@ import { KodaError } from '../../kernel';
 let t: MigratedTestDb;
 let id: string;
 let manager: ReturnType<typeof createReviews>;
+let inventory: ReturnType<typeof createInventory>;
 let mutations: (() => void) | undefined;
 const tool = {
   name: 'find',
@@ -63,13 +65,27 @@ beforeEach(() => {
     .run(id, config, config);
   mutations = undefined;
   const inbox = createInbox({ ...t, bus: { emit: vi.fn() } });
-  manager = createReviews({
+  const deps = {
     ...t,
     events: createEventStore(t),
     inbox,
     signing: verifySigning(),
     policy: () => null,
-  });
+    nativeIndex: (integrationId: string) => {
+      const name = integrationId + '__api__find';
+      return new Map([
+        [
+          name,
+          {
+            timeout: 15000,
+            row: { name, tool, hash: 'e'.repeat(64), risk: ['read' as const], tokenEstimate: 40 },
+          },
+        ],
+      ]);
+    },
+  };
+  manager = createReviews(deps);
+  inventory = createInventory(deps);
 });
 afterEach(() => t.close());
 describe('MCP definition reconciliation', () => {
@@ -202,4 +218,137 @@ describe('MCP definition reconciliation', () => {
     expect(count('mcp_servers WHERE enabled=1')).toBe(0);
     expect(() => manager.list(id)).toThrow(KodaError);
   });
+});
+
+it('L16 AC 16: approves only the first covered list and batches later changes, including on reconnect', async () => {
+  const account = t.ids.next('acc');
+  t.db.conn
+    .prepare(
+      `INSERT INTO integration_accounts(id,integration_id,external_id,name,handle,auth_method,connected_at) VALUES(?,'demo','1','Test','test','token',0)`,
+    )
+    .run(account);
+  t.db.conn
+    .prepare(
+      "UPDATE mcp_servers SET origin='integration',integration_account_id=?, enabled=1,auto_accept_tool_changes=1",
+    )
+    .run(account);
+  const policy = {
+    integrationId: 'demo',
+    transport: 'http' as const,
+    allowed: (name: string) => name !== 'unmatched',
+  };
+  const other = { ...tool, name: 'unmatched' };
+  const prepare = (tools: unknown[]) => manager.prepareAccount(tools, policy);
+  const initial = prepare([tool, other]);
+  expect(count('mcp_tools')).toBe(0);
+  const rows = t.db.write((tx) => initial.commit(tx, id, true));
+  expect(rows).toMatchObject([
+    { name: 'find', state: 'approved' },
+    { name: 'unmatched', state: 'pending' },
+  ]);
+  await inventory.reindex({ origin: 'integration', ref: 'demo' });
+  expect(count('tool_definitions')).toBe(2);
+  await manager.switchTool(id, 'find', false, 'local-desktop');
+  expect(t.db.conn.prepare('SELECT name FROM tool_definitions').pluck().all()).toEqual([
+    'demo__api__find',
+  ]);
+  const next = prepare([replacement, other, { ...tool, name: 'added' }]);
+  const refreshed = t.db.write((tx) => next.commit(tx, id, false));
+  expect(refreshed).toMatchObject([
+    { name: 'added', state: 'pending' },
+    { name: 'find', state: 'approved', enabled: false },
+    { name: 'unmatched', state: 'pending' },
+  ]);
+  const last = await observe([
+    replacement,
+    other,
+    { ...tool, name: 'added' },
+    { ...tool, name: 'last' },
+  ]);
+  expect(last.tools.find((t) => t.name === 'last')?.state).toBe('pending');
+  expect(t.db.conn.prepare('SELECT name FROM tool_definitions').pluck().all()).toEqual([
+    'demo__api__find',
+  ]);
+  expect(count('inbox_items')).toBe(1);
+  expect(() => t.db.write((tx) => initial.commit(tx, id, true))).toThrow(KodaError);
+});
+it('L16 AC 16: rejects a changed grant policy or mismatched server before adopting definitions', () => {
+  const eligible = vi.fn(() => true);
+  const ticket = manager.prepareAccount([tool], {
+    integrationId: 'demo',
+    transport: 'http',
+    allowed: eligible,
+  });
+  expect(() => t.db.write((tx) => ticket.commit(tx, id, true))).toThrow(KodaError);
+  t.db.conn
+    .prepare(
+      `INSERT INTO integration_accounts(id,integration_id,external_id,name,handle,auth_method,connected_at) VALUES('acc_1','demo','1','Test','test','token',0)`,
+    )
+    .run();
+  t.db.conn
+    .prepare("UPDATE mcp_servers SET origin='integration',integration_account_id='acc_1',enabled=1")
+    .run();
+  eligible.mockReturnValue(false);
+  expect(() => t.db.write((tx) => ticket.commit(tx, id, true))).toThrow(KodaError);
+  expect(count('mcp_tools')).toBe(0);
+});
+
+it('L15 AC 17: signs app-only tools, preserves them on reindex and withdraws disabled tools', async () => {
+  const display = { ...tool, _meta: { ui: { visibility: ['app'] } } };
+  const preview = await observe([display], true);
+  await manager.enable(id, true, preview.toolsHash, 'local-desktop');
+  const owner = { origin: 'mcp' as const, ref: id };
+  const signed = () => count("tool_definitions WHERE name='mcp__demo__find' AND mac='signed'");
+  expect(signed()).toBe(1);
+  await inventory.reindex(owner);
+  expect(signed()).toBe(1);
+  expect(inventory.approved({ owner })).toEqual([]);
+  expect(inventory.approved({ appServerId: id, owner })).toHaveLength(1);
+  await manager.switchTool(id, 'find', false, 'local-desktop');
+  expect(count('tool_definitions')).toBe(0);
+  await inventory.reindex(owner);
+  expect(count('tool_definitions')).toBe(0);
+  expect(inventory.approved({ appServerId: id })).toEqual([]);
+});
+
+it('L15 §5.13 prefers model-visible metadata over an app-only default and falls back on disable', async () => {
+  const owner = { origin: 'integration' as const, ref: 'demo' };
+  const policy = { integrationId: owner.ref, transport: 'http' as const, allowed: () => true };
+  const second = t.ids.next('mcp');
+  t.db.write((tx) => {
+    tx.conn
+      .exec(`INSERT INTO integration_accounts(id,integration_id,external_id,name,handle,auth_method,connected_at,is_default)
+      VALUES('acc_a','demo','a','App','a','token',0,1), ('acc_b','demo','b','Model','b','token',0,0);
+      UPDATE mcp_servers SET origin='integration',integration_account_id='acc_a',enabled=1;`);
+    tx.conn
+      .prepare(
+        `INSERT INTO mcp_servers(id,name,transport,url,config_hash,consented_hash,created_at,updated_at,origin,integration_account_id,enabled)
+      VALUES(?,'other','http','https://mcp.test',?,?,0,0,'integration','acc_b',1)`,
+      )
+      .run(second, config, config);
+    manager
+      .prepareAccount([{ ...tool, _meta: { ui: { visibility: ['app'] } } }], policy)
+      .commit(tx, id, true);
+    manager.prepareAccount([replacement], policy).commit(tx, second, true);
+  });
+  const description = () =>
+    t.db.conn
+      .prepare("SELECT description FROM tool_definitions WHERE name='demo__find'")
+      .pluck()
+      .get();
+  await inventory.reindex(owner);
+  expect(description()).toBe('Second');
+  await manager.switchTool(second, 'find', false, 'local-desktop');
+  expect(description()).toBe('First');
+  expect(inventory.approved({ owner })).toEqual([]);
+  await manager.switchTool(second, 'find', true, 'local-desktop');
+  expect(description()).toBe('Second');
+  const changed = await observe([tool]);
+  await manager.review(
+    { serverId: id, toolsHash: changed.toolsHash, approve: ['find'], reject: [] },
+    'local-desktop',
+  );
+  expect(description()).toBe('First');
+  await inventory.reindex(owner);
+  expect(description()).toBe('First');
 });

@@ -5,6 +5,8 @@ import type { InboxService } from '../../inbox';
 import { KodaError, type Clock } from '../../kernel';
 import { canonicalJson, toolDigest } from '../../tools';
 import {
+  accept,
+  toolView,
   entries,
   namespace,
   list,
@@ -15,7 +17,14 @@ import {
   type Observed,
 } from './records';
 import { compare, revise, stale, type ReviewAction } from './plan';
-import { project, updateIndex, type IndexSigning, type IndexEntry } from './projection';
+import {
+  project,
+  updateIndex,
+  includeNative,
+  type NativeIndex,
+  type IndexSigning,
+  type IndexEntry,
+} from './projection';
 
 export interface ReviewDeps {
   db: Db;
@@ -25,6 +34,7 @@ export interface ReviewDeps {
   events: EventStore;
   inbox: Pick<InboxService, 'resolve' | 'add'>;
   policy: PolicyClasses;
+  nativeIndex?: NativeIndex;
 }
 type Edit = KodaInputs['mcp']['reviewTools'];
 type ReviewDelta = ReturnType<typeof compare>;
@@ -49,8 +59,11 @@ function state(deps: ReviewDeps, id: string) {
     const items = entries(deps.db, other.id, namespace(other, deps.policy));
     for (const row of items) alternatives.push({ row, timeout: other.call_timeout_ms });
   }
-  const version = toolDigest(canonicalJson({ server, rows, alternatives }));
-  return { server, target, rows, alternatives, version };
+  const native = server.integration_id ? deps.nativeIndex?.(server.integration_id) : undefined;
+  const version = toolDigest(
+    canonicalJson({ server, rows, alternatives, native: native ? [...native] : [] }),
+  );
+  return { server, target, rows, alternatives, native, version };
 }
 function notification(
   deps: ReviewDeps,
@@ -99,14 +112,76 @@ function valid(server: ServerRow, action: ReviewAction) {
   if (action.type === 'observe' && !action.preview && !server.enabled)
     throw new KodaError('mcp.not_running');
 }
+
+export interface AccountReview {
+  integrationId: string;
+  transport: ServerRow['transport'];
+  allowed(name: string): boolean;
+}
+
 export function createReviews(deps: ReviewDeps) {
+  function apply(
+    tx: WriteTx,
+    server: ServerRow,
+    delta: ReviewDelta,
+    alternatives: IndexEntry[],
+    now: number,
+  ) {
+    const prune = tx.conn.prepare(
+      "DELETE FROM mcp_tools WHERE server_id=? AND name=? AND state='removed'",
+    );
+    for (const name of delta.purged) prune.run(server.id, name);
+    save(tx, server.id, delta.next);
+    if (server.enabled) notification(deps, tx, server, delta, alternatives, now);
+    deps.feed.append(tx, [
+      { topic: 'mcp', entityId: server.id, op: 'invalidate' },
+      { topic: 'tools', entityId: null, op: 'invalidate' },
+    ]);
+  }
+  function prepareAccount(tools: readonly unknown[], policy: AccountReview) {
+    const initialTarget = {
+      prefix: policy.integrationId,
+      transport: policy.transport,
+      policy: (name: string) => deps.policy(policy.integrationId, name),
+    };
+    const now = deps.clock.now();
+    function initial() {
+      const delta = compare([], tools, initialTarget, now, false);
+      delta.next = delta.next.map((row) => (policy.allowed(row.tool.name) ? accept(row) : row));
+      delta.pending = 0;
+      return delta;
+    }
+    const first = initial();
+    const fingerprint = (delta: ReviewDelta) => toolDigest(canonicalJson(delta.next.map(toolView)));
+    const expected = fingerprint(first);
+    return {
+      tools: first.next.map(toolView),
+      commit(tx: WriteTx, id: string, created: boolean) {
+        const { server, target, rows, alternatives } = state(deps, id);
+        if (
+          !server.enabled ||
+          server.integration_id !== policy.integrationId ||
+          server.transport !== policy.transport
+        )
+          stale();
+        valid(server, { type: 'observe', tools, preview: false });
+        if ((created && rows.length) || fingerprint(initial()) !== expected) stale();
+        const delta = created
+          ? first
+          : compare(rows, tools, target, now, !!server.auto_accept_tool_changes);
+        apply(tx, server, delta, alternatives, now);
+        return list(delta.next, server, delta.truncated).tools;
+      },
+    };
+  }
+
   const { db, signing } = deps;
   function read(id: string) {
     const server = readServer(db, id);
     return list(entries(db, id, namespace(server, deps.policy)), server);
   }
   async function edit(id: string, by: Principal, action: ReviewAction, guard: () => boolean) {
-    const { server, target, rows, alternatives, version } = state(deps, id);
+    const { server, target, rows, alternatives, native, version } = state(deps, id);
     valid(server, action);
     if (!guard()) stale();
     const now = deps.clock.now();
@@ -127,28 +202,20 @@ export function createReviews(deps: ReviewDeps) {
             purged: [],
           };
     const enabled = action.type === 'server' ? action.enabled : !!server.enabled;
-    const index = project(server, delta.next, enabled, alternatives);
+    const index = includeNative(project(server, delta.next, enabled, alternatives), native);
     return updateIndex(db, signing, server, index, now, by, (tx) => {
       if (!guard() || state(deps, id).version !== version) stale();
       if (action.type === 'server')
         tx.conn
           .prepare('UPDATE mcp_servers SET enabled=?,updated_at=? WHERE id=?')
           .run(Number(enabled), now, id);
-      const prune = tx.conn.prepare(
-        "DELETE FROM mcp_tools WHERE server_id=? AND name=? AND state='removed'",
-      );
-      for (const name of delta.purged) prune.run(id, name);
-      save(tx, id, delta.next);
-      if (server.enabled) notification(deps, tx, server, delta, alternatives, now);
-      deps.feed.append(tx, [
-        { topic: 'mcp', entityId: id, op: 'invalidate' },
-        { topic: 'tools', entityId: null, op: 'invalidate' },
-      ]);
+      apply(tx, server, delta, alternatives, now);
       return list(delta.next, { ...server, enabled: enabled ? 1 : 0 }, delta.truncated);
     });
   }
   return {
     list: read,
+    prepareAccount,
     observe: (
       id: string,
       configHash: string,
