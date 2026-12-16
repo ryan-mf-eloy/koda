@@ -311,7 +311,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       );
       return { status: 'failed', modelResult: text, errorCode };
     }
-    const decision = deps.guardrails.decide({
+    const input = {
       runId: call.runId,
       stepId: call.stepId,
       agentId: call.agentId,
@@ -321,9 +321,11 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       argsDigest: prepared.argsDigest,
       args: prepared.canonicalArgs,
       facts: prepared.facts,
-    });
+    };
+    const decision = deps.guardrails.decide(input);
     const approvalId = deps.db.write((tx) => {
       const id = recordDecision(deps, tx, call, prepared, decision, now);
+      deps.guardrails.recordDecision(tx, input, decision, id);
       // A call that may be replayed keeps its exact args sealed (L08 §5.6 "Replay", N7).
       if (decision.decision !== 'deny' && (id !== null || prepared.unknownSet !== null)) {
         replay.sweep(tx);

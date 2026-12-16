@@ -21,6 +21,19 @@ function setup(options: Parameters<typeof toolHarness>[1] = {}) {
 }
 
 describe('step ordering (L08 §5.3, core6#8)', () => {
+  it('N16: a failed check in a parallel group rejects once and admits no later call', async () => {
+    const { s, h } = setup({
+      decide: () => {
+        throw new Error('injected policy failure');
+      },
+    });
+    const calls = ['first', 'second'].map((id) => h.call('sleeper', { id }));
+    await expect(h.pipeline.runStep(calls, new AbortController().signal)).rejects.toThrow(
+      'injected policy failure',
+    );
+    expect(s.spy.calls).toEqual([]);
+  });
+
   it('L08 AC 20: at most 8 read-only calls of one step run concurrently', async () => {
     const { s, h } = setup();
     const ac = new AbortController();

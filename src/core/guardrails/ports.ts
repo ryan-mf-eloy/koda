@@ -57,6 +57,8 @@ export type DecisionFacts = Partial<Omit<CallFacts, 'toolName' | 'classes' | 'co
 };
 
 export interface Decision {
+  /** Core-only facts from this evaluation. They never enter the approval details. */
+  audit?: { principal: string; unattended: boolean; classes: readonly ToolClass[] };
   decision: 'allow' | 'ask' | 'deny';
   reasonCodes: readonly ReasonCode[];
   effectiveMode: EffectiveMode;

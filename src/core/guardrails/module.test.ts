@@ -78,14 +78,7 @@ describe('guardrails policy over the database (L09)', () => {
   it('L09 AC 33: every executed call writes exactly one guardrail_decisions row in its transaction', () => {
     const call = input('run_tests');
     const decision = g.guardrails.decide(call);
-    t.db.write((tx) =>
-      g.guardrails.recordDecision(tx, call, decision, {
-        principal: 'local-desktop',
-        unattended: false,
-        classes: ['execute'],
-        approvalId: null,
-      }),
-    );
+    t.db.write((tx) => g.guardrails.recordDecision(tx, call, decision, null));
     const page = g.audit.list({ runId: 'run_01' });
     expect(page.items).toHaveLength(1);
     expect(page.items[0]).toMatchObject({
@@ -368,14 +361,7 @@ describe('guardrails policy over the database (L09)', () => {
 
   it('§5.17: decisions older than the retention are pruned daily', () => {
     const call = input('run_tests');
-    t.db.write((tx) =>
-      g.guardrails.recordDecision(tx, call, g.guardrails.decide(call), {
-        principal: 'local-desktop',
-        unattended: false,
-        classes: ['execute'],
-        approvalId: null,
-      }),
-    );
+    t.db.write((tx) => g.guardrails.recordDecision(tx, call, g.guardrails.decide(call), null));
     g.start();
     t.clock.advance(91 * 86_400_000);
     expect(g.audit.list({}).items).toHaveLength(0);

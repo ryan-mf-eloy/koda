@@ -28,7 +28,6 @@ import { wireRunHolds } from './runner-holds';
 import { userUrlsOf } from './runner-urls';
 import { sessionLogSink } from './m3-wiring';
 import type { ToolCallOutcome } from '../../tools';
-import { isKodaError } from '../../kernel';
 import type { FakeModelHost, Kernel } from './types';
 import type { FakeModelFacade } from '../routes/recovery';
 import { coreFaults } from './recovery';
@@ -316,21 +315,10 @@ export function buildRunner(
   });
   pipelineRef.current = m3.tools.pipeline({
     log: driver.toolLog,
-    // L09 AC 29 (guardrails fixer's request): the identical-call limit, before the decision.
-    // A call of a run no drive has begun (none at M3: fresh calls come from a driven step) has no
-    // counters to compare with; the step limit already refuses such a run.
-    limits: {
-      beforeToolCall(runId, call) {
-        try {
-          return m3.safety.limits.loop.beforeToolCall(runId, call);
-        } catch (error) {
-          if (isKodaError(error) && error.code === 'core.internal') return { kind: 'ok' };
-          throw error;
-        }
-      },
-    },
+    limits: m3.safety.limits.loop,
     guardrails: {
       decide: (input) => callApprovals.decide(input),
+      recordDecision: policy.guardrails.recordDecision,
       shellClasses: shellLineClasses,
     },
     approvals: callApprovals.tool,

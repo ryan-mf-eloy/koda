@@ -1297,7 +1297,8 @@ are refused (`guardrail.unsandboxed_ack_required`).
 
 Wall time counts only time in `running`; time in `waiting_*`, `held` and `paused` does not count.
 A run whose counters were never begun (a resume that skipped the seeding) takes no step and no
-call: it is refused rather than run without limits (adv-m3 guardrails #16).
+call. The adapter propagates a missing counter failure to the driver before admission,
+including parallel read groups (adv-m3 guardrails #16).
 The automation editor (L18) cannot set a value above `unattendedWallMinutes`. Limit approvals never
 create rules. Durations use the monotonic clock within a process and persisted start times across
 restarts.
@@ -1512,10 +1513,13 @@ bar, tray menu, a global shortcut (`Ctrl+Alt+Shift+K` / `⌃⌥⇧K`, owned by m
 
 ### 5.17 Audit
 
-Every decision writes a `guardrail_decisions` row in the same transaction as the `tool_calls`
-state change; approvals, rule changes, egress changes, budget changes, mode/flag/grant changes (from
+Each new validated tool call writes one `guardrail_decisions` row in the transaction that
+persists its decision on `tool_calls`. Record the initiating principal, unattended flag and
+classes actually evaluated, including any policy reclassification. An ask records its approval
+ID. Answering it or recovering the same step does not create a second initial decision. A
+failed audit write rolls back admission, so the executor cannot run. Subsequent approvals, rule changes, egress changes, budget changes, mode/flag/grant changes (from
 L10 and L16 events), integrity failures and kill-switch changes are domain events in `events`.
-Arguments are stored only as `args_digest` plus the redacted target. Retention
+The audit stores only `args_digest` for arguments. Redacted targets belong to approval details. Retention
 `guardrails.auditRetentionDays` (90, 7–3,650); pruned daily.
 
 ### 5.18 CLI runtimes

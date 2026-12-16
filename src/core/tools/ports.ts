@@ -3,7 +3,13 @@ import type { SessionEventType } from '@koda/contracts/entities/session-events';
 import type { ToolCallState, ToolClass, ToolDefinitionView } from '@koda/contracts/entities/tool';
 import type { Buffer } from 'node:buffer';
 import type { WriteTx } from '../db';
-import type { Approvals, Decision, DecisionInput, RaiseApprovalInput } from '../guardrails';
+import type {
+  Approvals,
+  Decision,
+  DecisionInput,
+  GuardrailsService,
+  RaiseApprovalInput,
+} from '../guardrails';
 import type { RuleFields } from '@koda/contracts/entities/guardrails';
 import type { Workspace } from '../workspace';
 
@@ -108,6 +114,7 @@ export interface ToolSessionLog {
 /** G: the decision (L09 §5.2) and the shell argv classes (L09 §5.7.3). */
 export interface ToolGuardrails {
   decide(input: DecisionInput): Decision;
+  recordDecision: GuardrailsService['recordDecision'];
   /** Classes of one shell line (`read` or `execute`, `network`, `write` for redirects). */
   shellClasses(command: string): readonly ToolClass[];
 }

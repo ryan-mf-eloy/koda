@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import * as safety from './guardrails-safety';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { KodaClient } from '@koda/contracts/rpc';
@@ -40,6 +41,7 @@ let shared:
   | {
       t: ReturnType<typeof openTestCore>;
       home: ReturnType<typeof tempDir>;
+      loop: safety.SafetyArea['limits']['loop'];
       client: KodaClient;
       model: { providerId: string; modelId: string };
     }
@@ -93,6 +95,7 @@ interface Harness {
 async function core() {
   if (shared) return shared;
   const home = tempDir('koda-runner-adv-home-');
+  const safetyBuilder = vi.spyOn(safety, 'buildSafety');
   const t = openTestCore({}, undefined, {
     ports: {
       hostBridge: fakeHostBridge({ 'vault.anchorRead': () => ({ unsupported: true }) }),
@@ -101,10 +104,13 @@ async function core() {
       network: { testProviderBase: server.url },
     },
   });
+  const loop = safetyBuilder.mock.results[0]?.value?.limits.loop;
+  safetyBuilder.mockRestore();
+  if (!loop) throw new Error('The production loop was not built');
   const client = createInProcessClient(t.core);
   await client.vault.setup({ method: 'passphrase', passphrase: PASS });
   const model = await connectFakeOllama(client, server.url);
-  shared = { t, home, client, model };
+  shared = { t, home, client, model, loop };
   return shared;
 }
 
@@ -211,6 +217,83 @@ const writeScript = (path: string, done: string): FakeScriptInput => ({
     turn([call('write_file', { path, content: '# x\n' })]),
     turn([{ text: done }], { toolResultFor: 'write_file' }),
   ],
+});
+
+describe('L09 transactional checks on the composed runner', () => {
+  it.each([
+    ['full-access', 'allowed.md', 'allow'],
+    ['ask', 'ask.md', 'ask'],
+    ['full-access', '.git/blocked', 'deny'],
+  ] as const)('L09 AC 33: %s on %s records one %s decision', async (mode, path, decision) => {
+    const h = await open(writeScript(path, 'Done.'), mode);
+    const runId = await h.send('write this file');
+    await expect.poll(() => tick(h, runId), POLL).toMatch(/^(waiting_approval|completed)$/);
+    const { items } = await h.client.guardrails.audit({ runId });
+    const row = h.core.db.conn
+      .prepare('select step_id, args_digest, approval_id from tool_calls where run_id = ?')
+      .get(runId) as {
+      step_id: string;
+      args_digest: string;
+      approval_id: string | null;
+    };
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      agentId: h.agent.id,
+      runId,
+      stepId: row.step_id,
+      decision,
+      principal: 'local-desktop',
+      toolName: 'write_file',
+      approvalId: row.approval_id,
+      unattended: false,
+    });
+    expect(
+      h.core.db.conn
+        .prepare('select args_digest from guardrail_decisions where step_id = ?')
+        .pluck()
+        .get(row.step_id),
+    ).toBe(row.args_digest);
+    if (decision === 'ask') {
+      const approval = await firstPending(h, 'tool');
+      await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+      await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+      expect((await h.client.guardrails.audit({ runId })).items).toEqual(items);
+    }
+  });
+
+  it('L09 AC 33: an audit insertion failure rolls back the call before it can run', async () => {
+    const h = await open(writeScript('atomic.md', 'Done.'), 'full-access');
+    const db = h.core.db.conn;
+    db.exec(`CREATE TEMP TRIGGER fail_audit BEFORE INSERT ON guardrail_decisions
+             BEGIN SELECT RAISE(ABORT, 'injected audit failure'); END`);
+    try {
+      const runId = await h.send('write this file');
+      await expect.poll(() => tick(h, runId), POLL).toMatch(/^(failed|completed)$/);
+      expect(existsSync(join(h.outputDir, 'atomic.md'))).toBe(false);
+      expect(callRows(h, runId, 'write_file')).toHaveLength(0);
+      expect(h.status(runId)).toBe('failed');
+    } finally {
+      db.exec('DROP TRIGGER fail_audit');
+    }
+  });
+
+  it('N16: losing the loop counters before a tool decision refuses the call', async () => {
+    const h = await open(writeScript('ungated.md', 'Done.'), 'full-access');
+    const { loop } = await core();
+    const before = loop.beforeToolCall;
+    const hook = vi
+      .spyOn(loop, 'beforeToolCall')
+      .mockImplementationOnce((_, input) => before('missing-run', input));
+    try {
+      const runId = await h.send('write this file');
+      await expect.poll(() => tick(h, runId), POLL).toMatch(/^(failed|completed)$/);
+      expect(hook).toHaveBeenCalledOnce();
+      expect(existsSync(join(h.outputDir, 'ungated.md'))).toBe(false);
+      expect(h.status(runId)).toBe('failed');
+    } finally {
+      hook.mockRestore();
+    }
+  });
 });
 
 describe(
