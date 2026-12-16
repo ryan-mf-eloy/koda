@@ -86,23 +86,15 @@ interface StepRow {
   resolution: string | null;
 }
 
-/** Blocks as the history reads them: text, and the titles of decisions and forms (`textOf`). */
-const BlocksSchema = z.array(
-  z.looseObject({
-    type: z.string(),
-    markdown: z.string().optional(),
-    title: z.string().optional(),
-  }),
-);
+// The search projection also includes UI titles, including internal approval keys.
+const BlocksSchema = z.array(z.object({ type: z.string(), markdown: z.string().optional() }));
 
 function textOfBlocks(blocks: z.infer<typeof BlocksSchema>): string {
-  const parts: string[] = [];
-  for (const block of blocks) {
-    if (block.type === 'text' && block.markdown !== undefined) parts.push(block.markdown);
-    else if ((block.type === 'decision' || block.type === 'form') && block.title !== undefined)
-      parts.push(block.title);
-  }
-  return parts.join('\n');
+  return blocks
+    .flatMap((block) =>
+      block.type === 'text' && block.markdown !== undefined ? [block.markdown] : [],
+    )
+    .join('\n');
 }
 
 /** One model step of an agent message: its text and the calls it made. */
@@ -113,21 +105,21 @@ interface StepGroup {
 
 /**
  * Splits an agent message into its model steps (L07 §5.1 section 12): step i owns the blocks from
- * the previous step's `blocks_end` to its own, and the tool steps that follow it. Blocks after the
- * last step's end (a UI tool's decision) join the last step. A message with no model step, or one
- * written before `blocks_end` existed, is one group as stored.
+ * the previous step's `blocks_end` to its own, and the tool steps that follow it. An interrupted
+ * tail in older data has no end. It takes the remaining blocks without flattening earlier pairs.
+ * With no known boundaries the message stays in one group.
  */
 export function stepGroups(
   text: string,
   blocksJson: string,
   steps: readonly StepRow[],
 ): StepGroup[] {
-  const model = steps.filter((s) => s.kind === 'model');
   const parsed = BlocksSchema.safeParse(parseJson(blocksJson));
-  if (model.length === 0 || model.some((s) => s.blocks_end === null) || !parsed.success) {
-    return [{ text, calls: steps.filter((s) => s.kind === 'tool') }];
+  const blocks = parsed.success ? parsed.data : [];
+  if (!steps.some((s) => s.kind === 'model' && s.blocks_end !== null)) {
+    const prose = parsed.success && !blocks.length ? text : textOfBlocks(blocks);
+    return [{ text: prose, calls: steps.filter((s) => s.kind === 'tool') }];
   }
-  const blocks = parsed.data;
   const groups: (StepGroup & { from: number; to: number })[] = [];
   let from = 0;
   for (const step of steps) {

@@ -17,6 +17,8 @@ import {
   openTestCore,
   testKeyWrapper,
 } from '../testing';
+import { stepGroups } from './runner-context';
+import { BOOT_STABLE_AFTER_MS } from './types';
 
 /**
  * L07 §5.1 section 12 and §5.9 over a composed Core (adv-m3 renderer #4, #5, #6): a run of three
@@ -31,13 +33,28 @@ const POLL = { timeout: 30_000 };
 let server: FakeProviderServer;
 let home: ReturnType<typeof tempDir>;
 let t: ReturnType<typeof openTestCore>;
+let data: ReturnType<typeof tempDir>;
 let client: KodaClient;
 let model: { providerId: string; modelId: string };
 
 beforeAll(async () => {
   server = await startFakeProviderServer([...defaultRoutes]);
   home = tempDir('koda-history-steps-home-');
-  t = openTestCore({}, undefined, {
+  data = tempDir('koda-history-data-');
+  boot();
+  await client.vault.setup({ method: 'passphrase', passphrase: PASS });
+  model = await connectFakeOllama(client, server.url);
+});
+afterAll(() => {
+  t.close();
+  data.cleanup();
+  home.cleanup();
+  server.close();
+});
+
+function boot(clockStart?: number) {
+  t = openTestCore({}, data.path, {
+    ...(clockStart === undefined ? {} : { clockStart }),
     ports: {
       hostBridge: fakeHostBridge({ 'vault.anchorRead': () => ({ unsupported: true }) }),
       keyWrapper: testKeyWrapper(),
@@ -46,19 +63,12 @@ beforeAll(async () => {
     },
   });
   client = createInProcessClient(t.core);
-  await client.vault.setup({ method: 'passphrase', passphrase: PASS });
-  model = await connectFakeOllama(client, server.url);
-});
-afterAll(() => {
-  t.close();
-  home.cleanup();
-  server.close();
-});
+}
 
-function form(): CreationForm {
+function form(name = 'Scribe', mode: 'ask' | 'full-access' = 'full-access'): CreationForm {
   return {
     templateId: null,
-    name: 'Scribe',
+    name,
     role: 'Engineer',
     description: '',
     mascot: { seed: 'scribe', shape: 'circle', hue: 'moss', accessory: 'none' },
@@ -71,7 +81,7 @@ function form(): CreationForm {
     disabledSkills: [],
     knowledge: [],
     permissions: {
-      mode: 'full-access',
+      mode,
       canSendMessages: false,
       canSpendMoney: false,
       canDeleteFiles: true,
@@ -146,11 +156,6 @@ describe('history per model step (L07 §5.1, §5.9)', { timeout: 90_000 }, () =>
     const second = afterUser(calls[1] ?? {}, 'write two files');
     const third = afterUser(calls[2] ?? {}, 'write two files');
     expect(third.map((m) => m.role)).toEqual(['assistant', 'tool', 'assistant', 'tool']);
-    const textOf = (m: PromptMessage | undefined) =>
-      (m?.content as { type: string; text?: string }[])
-        .filter((p) => p.type === 'text')
-        .map((p) => p.text)
-        .join('');
     // Text written after a tool result comes after that result, never before the call.
     expect(textOf(third[0])).toBe('First I write a.');
     expect(textOf(third[2])).toBe('Then b.');
@@ -201,5 +206,225 @@ describe('history per model step (L07 §5.1, §5.9)', { timeout: 90_000 }, () =>
     const calls = (await client.test.fakeModel.calls({ connectionId: model.providerId })).calls;
     const prompt = JSON.stringify(calls[before]?.['prompt']);
     expect(prompt).toContain('Only the start of this result was kept');
+  });
+});
+
+const call = (name: string, args: Record<string, unknown>) => ({ toolCall: { name, args } });
+
+const status = (runId: string) =>
+  t.core.db.conn.prepare('select status from runs where id = ?').pluck().get(runId);
+
+async function request(name: string, turns: FakeScriptInput['turns']) {
+  const agent = (await client.agents.create({ form: form(name, 'ask') })).value;
+  const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
+  await client.test.fakeModel.load({ connectionId: model.providerId, script: { turns } });
+  const send = async (text: string) =>
+    (
+      await client.sessions.send({
+        conversationId: dm.id,
+        text,
+        uploadIds: [],
+        delivery: 'queue',
+      })
+    ).value.runId;
+  return { send, runId: await send(name) };
+}
+
+async function calls() {
+  return (await client.test.fakeModel.calls({ connectionId: model.providerId })).calls;
+}
+
+async function completed(runId: string) {
+  await expect
+    .poll(() => {
+      t.clock.advance(0);
+      return status(runId);
+    }, POLL)
+    .toBe('completed');
+}
+
+function modelEnds(runId: string) {
+  return t.core.db.conn
+    .prepare("select blocks_end from steps where run_id = ? and kind = 'model' order by ord")
+    .pluck()
+    .all(runId);
+}
+
+function textOf(m: PromptMessage | undefined) {
+  return (m?.content as { type: string; text?: string }[])
+    .filter((p) => p.type === 'text')
+    .map((p) => p.text)
+    .join('');
+}
+
+describe(
+  'L07 §5.1: cards belong to the tool phase and never become assistant prose',
+  { timeout: 30_000 },
+  () => {
+    const scenarios = [
+      { tool: 'fixture_write', block: 'decision', args: { note: 'write this' } },
+      {
+        tool: 'ask_user',
+        block: 'form',
+        args: {
+          title: 'Which colour?',
+          fields: [{ id: 'colour', kind: 'text', label: 'Colour' }],
+        },
+      },
+      {
+        tool: 'request_decision',
+        block: 'decision',
+        args: {
+          title: 'Go on?',
+          options: [
+            { id: 'yes', label: 'Yes' },
+            { id: 'no', label: 'No' },
+          ],
+        },
+      },
+    ];
+    it.each(scenarios)(
+      'keeps the $tool pair byte-stable as later steps arrive',
+      async ({ tool, block, args }) => {
+        const name = 'Choice ' + tool;
+        const { runId } = await request(name, [
+          turn([{ text: 'Before the choice.' }, call(tool, args)]),
+          turn([{ text: 'After the choice.' }, call('fixture_read', { n: 2 })]),
+          turn([{ text: 'Done.' }]),
+        ]);
+        if (tool === 'fixture_write') {
+          await expect.poll(() => status(runId), POLL).toBe('waiting_approval');
+          const pending = (await client.approvals.list({ state: 'pending' })).items;
+          const approval = pending.find((a) => a.runId === runId);
+          if (!approval) throw new Error('missing tool approval');
+          await client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
+        } else {
+          await expect.poll(() => status(runId), POLL).toBe('waiting_input');
+          const requestId = t.core.db.conn
+            .prepare("select id from agent_inputs where run_id = ? and state = 'pending'")
+            .pluck()
+            .get(runId) as string;
+          if (tool === 'ask_user')
+            await client.toolInputs.answer({ requestId, values: { colour: 'blue' } });
+          else await client.toolInputs.answer({ requestId, optionId: 'yes' });
+        }
+        await completed(runId);
+        const recorded = await calls();
+        expect(recorded).toHaveLength(3);
+        const second = afterUser(recorded[1] ?? {}, name);
+        const third = afterUser(recorded[2] ?? {}, name);
+        expect(second.map((m) => m.role)).toEqual(['assistant', 'tool']);
+        expect(third.map((m) => m.role)).toEqual(['assistant', 'tool', 'assistant', 'tool']);
+        const blocks = t.core.db.conn
+          .prepare("select blocks from messages where run_id = ? and author_kind = 'agent'")
+          .pluck()
+          .get(runId) as string;
+        expect(JSON.parse(blocks)).toEqual(
+          expect.arrayContaining([expect.objectContaining({ type: block })]),
+        );
+        expect(textOf(second[0])).toBe('Before the choice.');
+        expect(JSON.stringify(third.slice(0, 2))).toBe(JSON.stringify(second));
+        expect(textOf(third[2])).toBe('After the choice.');
+        expect(JSON.stringify(third)).not.toContain('pending.approval.');
+        expect(modelEnds(runId)).toEqual([2, 3, 4]);
+      },
+    );
+  },
+);
+
+describe('L07 §5.1: history after cutting a later model step', { timeout: 45_000 }, () => {
+  it.each(['stop', 'kill', 'quit', 'crash'] as const)(
+    'preserves earlier pairs through %s',
+    async (cut) => {
+      const name = 'Cut ' + cut;
+      const final = turn([{ text: 'Continued.' }]);
+      const { runId, send } = await request(name, [
+        turn([{ text: 'First step.' }, call('fixture_read', { n: 1 })]),
+        turn([{ text: 'Second step.' }, call('fixture_read', { n: 2 })]),
+        turn([{ text: 'Partial text.' }, { text: 'Never sent.', delayMs: 600_000 }]),
+        final,
+      ]);
+      const snapshot = t.core.db.conn
+        .prepare(
+          `select count(*) from session_events where run_id = ? and type = 'message.block_snapshot'
+         and json_extract(payload, '$.block.markdown') = 'Partial text.'`,
+        )
+        .pluck();
+      await expect
+        .poll(() => {
+          t.clock.advance(500);
+          return snapshot.get(runId);
+        }, POLL)
+        .toBeGreaterThan(0);
+      const before = afterUser((await calls())[2] ?? {}, name);
+      expect(before.map((m) => m.role)).toEqual(['assistant', 'tool', 'assistant', 'tool']);
+      let resumed = runId;
+      if (cut === 'stop') {
+        await client.runs.stop({ runId });
+        await expect.poll(() => status(runId), POLL).toBe('cancelled');
+        resumed = await send('continue after stop');
+      } else if (cut === 'kill') {
+        await client.guardrails.engageKillSwitch({});
+        try {
+          await expect.poll(() => status(runId), POLL).toBe('paused');
+        } finally {
+          await client.guardrails.releaseKillSwitch({ confirm: true });
+        }
+        await client.runs.resume({ runId });
+      } else {
+        t.core.markReady();
+        t.clock.advance(BOOT_STABLE_AFTER_MS + 1_000);
+        const nextBoot = t.clock.now() + 1_000;
+        if (cut === 'quit') {
+          await t.core.drain('quit', 15_000);
+          t.close();
+        } else t.crash();
+        boot(nextBoot);
+        await client.test.fakeModel.load({
+          connectionId: model.providerId,
+          script: { turns: [final] },
+        });
+        await client.vault.unlock({ passphrase: PASS });
+      }
+      await completed(resumed);
+      const last = afterUser((await calls()).at(-1) ?? {}, name);
+      expect(JSON.stringify(last.slice(0, 4))).toBe(JSON.stringify(before));
+      expect(textOf(last[4])).toBe('Partial text.');
+      expect(JSON.stringify(last)).not.toContain('Never sent.');
+      expect(modelEnds(runId).slice(0, 3)).toEqual([1, 2, 3]);
+    },
+  );
+});
+
+describe('L07 §2: history recorded before all step boundaries were durable', () => {
+  const blocks = JSON.stringify([
+    { type: 'text', markdown: 'First.' },
+    { type: 'decision', title: 'pending.approval.tool' },
+    { type: 'text', markdown: 'Partial.' },
+  ]);
+  const text = 'First.\npending.approval.tool\nPartial.';
+  const modelStep = (id: string, end: number | null) => ({
+    id,
+    kind: 'model',
+    blocks_end: end,
+    provider_call_id: null,
+    tool_name: null,
+    args_json: null,
+    status: null,
+    result_preview: null,
+    untrusted: null,
+    resolution: null,
+  });
+  it('keeps known boundaries when only the interrupted tail is missing', () => {
+    expect(stepGroups(text, blocks, [modelStep('one', 1), modelStep('two', null)])).toEqual([
+      { text: 'First.', calls: [] },
+      { text: 'Partial.', calls: [] },
+    ]);
+  });
+  it('uses only prose for a message with no known boundary', () => {
+    expect(stepGroups(text, blocks, [modelStep('old', null)])).toEqual([
+      { text: 'First.\nPartial.', calls: [] },
+    ]);
+    expect(stepGroups('Legacy text', '[]', [])).toEqual([{ text: 'Legacy text', calls: [] }]);
   });
 });
