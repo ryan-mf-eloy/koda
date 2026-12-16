@@ -120,9 +120,12 @@ export function stepGroups(
   text: string,
   blocksJson: string,
   steps: readonly StepRow[],
+  notices?: ReadonlySet<number>,
 ): StepGroup[] {
   const parsed = BlocksSchema.safeParse(parseJson(blocksJson));
   const blocks = parsed.success ? parsed.data : [];
+  for (const i of notices ?? [])
+    if (blocks[i]?.markdown === 'mcp.app_available_off') blocks[i] = { type: 'notice' };
   if (!steps.some((s) => s.kind === 'model' && s.blocks_end !== null)) {
     const prose = parsed.success && !blocks.length ? text : textOfBlocks(blocks);
     return [{ text: prose, calls: steps.filter((s) => s.kind === 'tool') }];
@@ -208,6 +211,14 @@ export function assemblerPortsOf(
   );
   const triggered = db.conn
     .prepare('select id from runs where input_message_id = ? order by queue_ord limit 1')
+    .pluck();
+  const appNotices = db.conn
+    .prepare(
+      `select json_extract(e.payload,'$.index') from session_events e
+    join steps s on s.id=e.step_id and s.message_id=e.message_id and s.kind='tool'
+    where e.message_id=? and e.type='message.block_closed'
+    and json_extract(e.payload,'$.block.markdown')='mcp.app_available_off'`,
+    )
     .pluck();
   const stepRows = db.conn.prepare(
     `select s.id, s.kind, s.blocks_end, c.provider_call_id, c.tool_name, c.args_json, c.status,
@@ -443,7 +454,10 @@ export function assemblerPortsOf(
               });
             } else {
               const steps = stepRows.all(row.id) as StepRow[];
-              for (const group of stepGroups(row.text, row.blocks, steps)) {
+              const notices = row.blocks.includes('mcp.app_available_off')
+                ? new Set(appNotices.all(row.id) as number[])
+                : undefined;
+              for (const group of stepGroups(row.text, row.blocks, steps, notices)) {
                 out.push({
                   kind: 'assistant',
                   messageId: row.id,

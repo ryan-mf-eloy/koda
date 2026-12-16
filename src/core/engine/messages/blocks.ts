@@ -19,7 +19,7 @@ export interface Streaming {
 }
 
 export interface BlockEffects {
-  appendIn(tx: WriteTx, messageId: string, block: MessageBlockEntity): number;
+  appendIn(tx: WriteTx, messageId: string, block: MessageBlockEntity, stepId?: string): number;
   updateIn(
     tx: WriteTx,
     messageId: string,
@@ -96,7 +96,7 @@ export function createBlockWriter(ctx: EngineCtx, open: ReadonlyMap<string, Stre
     });
   }
 
-  const appendIn: BlockEffects['appendIn'] = (tx, messageId, block) => {
+  const appendIn: BlockEffects['appendIn'] = (tx, messageId, block, stepId) => {
     const row = writable(tx, messageId);
     const state = open.get(messageId);
     if (state) closeText(tx, state);
@@ -106,6 +106,7 @@ export function createBlockWriter(ctx: EngineCtx, open: ReadonlyMap<string, Stre
       type: 'message.block_closed',
       principal: 'system',
       runId: row.run_id,
+      stepId: stepId ?? null,
       messageId,
       payload: { messageId, index, block },
     });

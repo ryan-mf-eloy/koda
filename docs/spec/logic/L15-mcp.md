@@ -814,6 +814,12 @@ result is shown per field, and the user can mark any other arg as secret in the 
 
 ### 5.13 MCP Apps
 
+R1380. Attach the validated UI block to the generating tool step in the same
+transaction as its sanitized result, after the result event. Require the original
+agent message in the live session. Ignore UI from failed or displaced calls.
+Only the result text belongs in model history. Identify a disabled-app notice by
+the producing step on its block event so identical authored words survive.
+
 R952. Bind the live app to its producing step and blob digest. Keep the trusted server,
 agent, session, run, configuration hash and approved origin intersection in Core memory.
 The registration and tool RPC identify that exact pair. They cannot select a server or

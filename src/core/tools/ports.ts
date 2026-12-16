@@ -139,12 +139,20 @@ export type AbortCause = 'stop' | 'kill' | 'quit' | 'drain';
 
 /** S: the session log and the step rows (L06 §2.3, §3.4). */
 export interface ToolSessionLog {
+  recordBlocks?(
+    tx: WriteTx,
+    call: Pick<ToolCallRequest, 'runId' | 'sessionId' | 'stepId' | 'agentId'>,
+    blocks: readonly MessageBlockEntity[],
+  ): void;
   /** L07 §2. Commit the model-facing result with its terminal state, before later calls run. */
   recordResult?(tx: WriteTx, stepId: string, text: string): void;
   /** Preserve even the envelope ID on an idempotent return. */
   recordedResult?(stepId: string): string | undefined;
   /** Creates the `steps` row (kind `tool`) in the transaction of `tool.requested`. */
-  openToolStep(tx: WriteTx, step: { runId: string; sessionId: string; stepId: string }): void;
+  openToolStep(
+    tx: WriteTx,
+    step: { runId: string; sessionId: string; stepId: string; mcpApp?: true },
+  ): void;
   /** `steps.status` is a copy of `tool_calls.status`, written in the same transaction. */
   setStepStatus(tx: WriteTx, stepId: string, status: ToolCallState, endedAt: number | null): void;
   append(

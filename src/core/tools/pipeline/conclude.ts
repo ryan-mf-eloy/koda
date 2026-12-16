@@ -92,6 +92,9 @@ async function finishDynamic(
     errorCode,
     text,
     untrusted: { source: 'mcp', origin: prepared.spec.name },
+    alsoInTx(tx) {
+      if (!errorCode && result.blocks?.length) deps.log.recordBlocks?.(tx, call, result.blocks);
+    },
     event: errorCode
       ? { type: 'tool.failed', payload: { errorCode } }
       : { type: 'tool.finished', payload: accountId ? { integrationAccountId: accountId } : {} },
