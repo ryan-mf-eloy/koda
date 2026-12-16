@@ -29,10 +29,15 @@ function channel(opts: InferenceOptions, reader: boolean) {
   function launch() {
     const w = new Worker(opts.workerUrl, {
       env: {},
+      stdout: true,
+      stderr: true,
       execArgv: [],
       resourceLimits: { maxOldGenerationSizeMb: 512 },
       workerData: { cacheDir: opts.cacheDir, ...(reader ? { dbFile: opts.dbFile } : {}) },
     });
+    // Third-party diagnostics can contain paths or bytes. Expose only validated replies.
+    w.stdout.resume();
+    w.stderr.resume();
     w.on('error', () => {
       if (w === worker) {
         worker = undefined;

@@ -1,8 +1,8 @@
 import { basename, dirname } from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
 import * as z from 'zod';
-import { assetPath, cached, readAsset } from './assets';
-import { MODEL_FILES } from './models';
+import { assetPath, cached } from './assets';
+import { recognizer } from './ocr';
 import { rank } from './ranking';
 import { vectorAvailable } from './vector-tables';
 import { Request, type Work } from './worker-protocol';
@@ -27,18 +27,6 @@ async function extractor() {
     local_files_only: true,
     session_options: { intraOpNumThreads: 2, interOpNumThreads: 1 },
   });
-}
-
-async function recognizer() {
-  const { createWorker } = await import('tesseract.js');
-  const root = assetPath(options.cacheDir, 'ocr');
-  const langs = await Promise.all(
-    MODEL_FILES.ocr.map(async (file) => ({
-      code: file.name.split('.')[0] ?? '',
-      data: await readAsset(root, file),
-    })),
-  );
-  return createWorker(langs, 1, { cacheMethod: 'none', gzip: false, errorHandler: () => {} });
 }
 
 async function reader() {
@@ -77,7 +65,7 @@ async function handle(work: Work) {
       return work.texts.map((_, i) => data.slice(i * 384, (i + 1) * 384));
     }
     case 'ocr': {
-      const engine = await (ocr ??= recognizer());
+      const engine = await (ocr ??= recognizer(options.cacheDir));
       const result = await engine.recognize(Buffer.from(work.image));
       return result.data.text;
     }
