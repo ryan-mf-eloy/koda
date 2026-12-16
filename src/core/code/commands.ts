@@ -4,6 +4,7 @@ import type { ExecHandle } from '../workspace';
 import type { KnowledgeGitDeps } from './ports';
 import { gitEnvironment, hardened, invalid, unavailable } from './policy';
 
+const REPOSITORY = 'repo';
 const OUTPUT_BYTES = 32 * 1024 * 1024;
 const DEADLINES = new Map([
   ['diff', 15_000],
@@ -51,7 +52,7 @@ export class Git {
     readonly home: string,
     readonly signal: AbortSignal,
   ) {
-    this.repo = join(home, 'repo');
+    this.repo = join(home, REPOSITORY);
   }
 
   async requireGit(remote: boolean) {
@@ -70,7 +71,7 @@ export class Git {
     const { workspace, env, clock } = this.d;
     const argv = [
       ...hardened(this.home, options.network),
-      ...(options.inRepo ? ['--git-dir=' + this.repo] : []),
+      ...(options.inRepo ? ['--git-dir=' + REPOSITORY] : []),
       ...args,
     ];
     const proc = await workspace

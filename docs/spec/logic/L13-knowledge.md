@@ -281,7 +281,9 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      returned object id, length and content hash per file.
      Pass `-c core.longpaths=true` on each private Git invocation. A SHA-256 pack and
      its index can exceed 260 characters in a temporary cache on Windows. Do not update
-     any persistent configuration to access them.
+     any persistent configuration to access them. Start commands in the private staging
+     directory. Pass its constant repository child as a relative Git directory so that pack
+     and index paths remain short even during Git initialization (R356).
      For local repositories, resolve files or packed references inside the grant. Recheck each
      path component before reading and the file identity before and after copying. Use only loose
      objects and pack data with their indexes. Reject external Git directories, hardlinked source
