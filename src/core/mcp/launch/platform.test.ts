@@ -106,7 +106,7 @@ it.skipIf(process.platform !== 'win32')(
   async ({ onTestFinished }) => {
     const h = await harness();
     onTestFinished(h.cleanup);
-    const cmd = join(h.home, 'fixture.cmd');
+    const cmd = join(h.home, 'fixture & spaces.cmd');
     await writeFile(cmd, '@echo off\r\nset KODA_ARG_1\r\n');
     const arg = 'a & echo bad > injected.txt %PATH%';
     const { value: s } = await h.m.createServer(
@@ -119,7 +119,8 @@ it.skipIf(process.platform !== 'win32')(
     if (peer?.transport !== 'stdio') throw new Error('missing peer');
     let output = '';
     peer.child.stdout?.on('data', (chunk) => (output += String(chunk)));
-    await peer.child.exited;
+    const status = await peer.child.exited;
+    expect(status.exitCode).toBe(0);
     expect(output).toContain('KODA_ARG_1=' + arg);
     expect(existsSync(join(h.root, 'data', s.id, 'injected.txt'))).toBe(false);
     lease.release();

@@ -38,11 +38,6 @@ export function runsShell(command: string, args: Args) {
   );
 }
 
-export function batchInvocation(file: string, values: string[]) {
-  const env = Object.fromEntries([file, ...values].map((value, i) => ['KODA_ARG_' + i, value]));
-  const tokens = Object.keys(env).map((name) => '"!' + name + '!"');
-  return { args: ['/d', '/v:on', '/s', '/c', tokens.join(' ')], env };
-}
 export function npmShim(file: string, content: string) {
   const wrapped = /"%_prog%"\s+"%dp0%[\\/]([^"\r\n%]+)"\s+%\*\s*$/i.exec(content)?.[1];
   return wrapped ? win32.resolve(win32.dirname(file), wrapped) : undefined;

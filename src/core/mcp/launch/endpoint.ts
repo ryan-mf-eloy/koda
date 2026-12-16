@@ -1,13 +1,13 @@
 import { delimiter, dirname, join } from 'node:path';
 import { rm } from 'node:fs/promises';
 import { KodaError } from '../../kernel';
-import type { SpawnedProcess } from '../../processes';
+import { batchInvocation, type SpawnedProcess } from '../../processes';
 import type { McpEndpoint, McpServerPolicy } from '../ports';
 import { masked } from './views';
 import type { Server } from './records';
 import { childEnv, type Kind } from './commands';
 import { privateValues, endpointUrl } from './fields';
-import { batchInvocation, binaryPins, invalid } from './review';
+import { binaryPins, invalid } from './review';
 import { engine, containerInvocation } from './packages';
 import { type Deps, ownDirectory, replay, sandboxAvailable, type Preview } from './prepare';
 import type { ServerLogs } from './logs';

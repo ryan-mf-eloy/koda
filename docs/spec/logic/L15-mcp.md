@@ -406,6 +406,10 @@ powershell.exe pwsh pwsh.exe` with `-c`/`/c`/`-Command` after it) are marked "ru
    referenced by delayed expansion (`"!KODA_ARG_1!"`), so no argument is parsed as cmd syntax (the
    rule of L24b §5.30); the batch file is hashed into `file_hashes_json`. `mcp.shim_refused` is
    retired.
+   Wrap the delayed references in one outer quote pair for `/s`. Only the
+   exact generated argument vector for this MCP launcher uses the Node
+   verbatim option. Every ordinary command retains its normal escaping
+   and all launches still use `shell: false` (R753).
 4. **Interpreter.** Koda never runs server code with Electron's own binary: the packaged build turns
    the `RunAsNode` fuse off (L29), so `ELECTRON_RUN_AS_NODE` does not exist. npm servers run on a
    `node` ≥ 20 with npm ≥ 9: the user's own when one is on `PATH` and new enough, else the managed

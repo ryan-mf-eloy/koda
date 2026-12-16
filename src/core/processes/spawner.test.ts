@@ -1,3 +1,4 @@
+import { batchInvocation, isBatchInvocation } from './windows-batch';
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
@@ -267,3 +268,17 @@ function isGone(pid: number): boolean {
     return true;
   }
 }
+
+it('L15 AC 2: recognises only the generated Windows argument template', () => {
+  const exact = {
+    command: String.raw`C:\Windows\System32\cmd.exe`,
+    ...batchInvocation(String.raw`C:\Profiles & tests\handler.cmd`, ['hello & goodbye', '%PATH%']),
+  };
+  expect(isBatchInvocation(exact)).toBe(true);
+  expect(isBatchInvocation({ ...exact, args: [...exact.args, 'extra'] })).toBe(false);
+  expect(isBatchInvocation({ ...exact, command: 'cmd.exe' })).toBe(false);
+  expect(isBatchInvocation({ ...exact, env: {} })).toBe(false);
+  expect(
+    isBatchInvocation({ ...exact, args: exact.args.map((v) => v.replace('!KODA_ARG_1!', 'text')) }),
+  ).toBe(false);
+});

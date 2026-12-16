@@ -9,6 +9,7 @@ import type {
   SpawnRequest,
   SpawnedProcess,
 } from './ports';
+import { isBatchInvocation } from './windows-batch';
 import { commandHash, type ProcessRows } from './rows';
 
 /**
@@ -139,6 +140,8 @@ function start(
       env: { ...launch.env },
       detached: platform !== 'win32',
       windowsHide: true,
+      windowsVerbatimArguments:
+        platform === 'win32' && request.owner === 'mcp' && isBatchInvocation(launch),
       shell: false,
       stdio: [request.stdin ?? 'pipe', 'pipe', 'pipe'],
     });
