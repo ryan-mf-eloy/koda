@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
-import { constants, fstatSync, lstatSync } from 'node:fs';
+import { constants, fstatSync, lstatSync, readSync, openSync, closeSync } from 'node:fs';
 import { open, type FileHandle } from 'node:fs/promises';
 import * as z from 'zod';
 import { BlobIdSchema } from '@koda/contracts/entities/storage';
+import type { UploadRef } from '@koda/contracts/entities/uploads';
 import type { ReviewSkill } from '@koda/contracts/entities/skills';
 import type { ArchiveFile, Blobs, validateArchiveEntries } from '../storage';
 import { KodaError } from '../kernel';
@@ -43,9 +44,12 @@ export function validatePaths(
 
 const SCRIPTS =
   /^scripts\/|\.(?:sh|bash|zsh|fish|ps1|bat|cmd|py|rb|pl|js|mjs|cjs|ts|php|exe|dll|so|dylib)$/i;
+function isScript(path: string, bytes: Uint8Array, executable: boolean) {
+  return executable || SCRIPTS.test(path) || (bytes[0] === 35 && bytes[1] === 33);
+}
 export function manifest({ name: path, bytes, mode }: ArchiveFile): StoredFile {
   const executable = Boolean(mode & 0o111);
-  const script = executable || SCRIPTS.test(path) || (bytes[0] === 35 && bytes[1] === 33);
+  const script = isScript(path, bytes, executable);
   return { path, sizeBytes: bytes.length, executable, script, blobId: 'blb_' + hash(bytes) };
 }
 
@@ -95,6 +99,31 @@ export async function readVerified(blobs: Blobs, file: StoredFile) {
       return await readBytes(fd, file);
     } finally {
       await fd.close();
+    }
+  } catch {
+    missing();
+  }
+}
+/** A form save already holds the write transaction. Read at most the shebang here,
+ * then reverify all bytes against the stored digest before any read or materialisation. */
+export function claimedFile(blobs: Blobs, upload: UploadRef): StoredFile {
+  const { blobId, sizeBytes, name: path } = upload;
+  const entry = blobs.resolve(blobId);
+  if (!entry || entry.size !== sizeBytes) missing();
+  try {
+    const fd = openSync(
+      entry.path,
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+    try {
+      const check = fstatSync(fd);
+      if (!check.isFile() || check.size !== sizeBytes) missing();
+      const head = Buffer.alloc(Math.min(2, sizeBytes));
+      if (readSync(fd, head) !== head.length) missing();
+      const executable = !!upload.flags.executable;
+      return { path, sizeBytes, blobId, executable, script: isScript(path, head, executable) };
+    } finally {
+      closeSync(fd);
     }
   } catch {
     missing();

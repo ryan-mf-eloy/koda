@@ -78,6 +78,7 @@ export function fixture(t: TestDb) {
     dataDir,
     archives,
     blobs,
+    timezone: () => t.clock.zone(),
     resourcesDirs: [],
     required: () => ({ granted: true, connected: true }),
     redact: (text) => text,

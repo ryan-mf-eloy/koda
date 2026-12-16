@@ -80,6 +80,8 @@ export interface SkillsDeps extends EventPublisher {
   ids: IdGenerator;
   logger: Logger;
   dataDir: string;
+  /** Effective local zone, matching budgets and the device timezone setting. */
+  timezone(): string;
   resourcesDirs: readonly string[];
   blobs: Blobs;
   claims: UploadClaims;
