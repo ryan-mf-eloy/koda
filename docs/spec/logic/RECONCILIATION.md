@@ -387,6 +387,7 @@ separately in the M3 exit gate.
 | R306 | Artifact eviction markers        | Remember only a path digest and a file fingerprint per agent for unchanged files evicted at the tracking cap. A later scan can identify genuinely new files even if their timestamps predate the eviction.                                                                | L02 §5.4, L14 §5.6                               |
 | R309 | Imported link admission          | Apply normal link validation and duplicate checks when staging knowledge for a new agent. Bind and enqueue links as explicitly untrusted in the same transaction as the agent.                                                                                            | L10 §5.9, L13 §5.2                               |
 | R310 | Office opening and preview       | Match the declared main part to an actual archive entry. Reject ambiguous packages and workbooks hiding VBA under a plain extension. Preview macro workbooks as data and require a separate native confirmation and identity recheck for external opening.                | L14 §5.2 and §5.10                               |
+| R317 | Private page derivatives         | An entry file's digest can be shared by unrelated snapshots. Bind the inline result and omissions to that artifact version, verify its source and require current visibility of the owning agent for each read.                                                           | L14 §5.9                                         |
 
 ## How to apply
 

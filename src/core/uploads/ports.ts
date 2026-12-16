@@ -76,7 +76,16 @@ export interface TemporaryDownload {
   mime: string;
 }
 
+export interface InlinePage {
+  source: string;
+  artifactId: string;
+  version: number;
+  check(): void;
+  make(): Promise<{ data: Uint8Array; omitted: string[] }>;
+}
+
 export interface UploadsModule {
+  inlinePage(input: InlinePage): Promise<{ blobId: string; omitted: string[] }>;
   download(input: TemporaryDownload): Promise<string>;
   bridge: BridgeAttachments;
   uploads: ContextService<'uploads'>;

@@ -11,7 +11,7 @@ import type { UploadStore } from './resources';
 
 export type { BlobVisibility } from './owner-queries';
 const link = z.object({ blob_id: BlobIdSchema, owner_id: z.string().min(1) });
-const scope = z.object({ scope: z.string(), visible: z.int() });
+const scope = z.object({ scope: z.string(), visible: z.int(), page: z.string().nullish() });
 const ref = z.object({ owner_kind: z.string(), owner_id: z.string(), created_at: z.int() });
 const CHAIN_LIMIT = 8;
 const REVIEW_TTL = 60 * 60_000;
@@ -34,20 +34,42 @@ export function createOwners(
       String(r.kind),
       {
         gate: r.gate,
-        lookup: db.conn.prepare(
-          `SELECT scope,visible FROM (${r.query}) WHERE blob_id=? AND owner_id=?`,
-        ),
+        lookup: db.conn.prepare(`SELECT * FROM (${r.query}) WHERE blob_id=? AND owner_id=?`),
       },
     ]),
   );
+  const pageOwner = db.conn
+    .prepare(
+      `
+    SELECT a.agent_id FROM artifact_versions v JOIN artifacts a ON a.id=v.artifact_id
+    JOIN blob_refs r ON r.blob_id=v.blob_id AND r.owner_kind='artifact_version'
+      AND r.owner_id=v.artifact_id||':'||v.version
+    WHERE v.artifact_id=? AND v.version=? AND v.blob_id=? AND a.state!='deleted'
+  `,
+    )
+    .pluck();
+  // Identical HTML can inline different private siblings in two artifact directories.
+  function ownsPage(principal: Principal, source: string, key: string) {
+    const [id, version, ...extra] = key.split(':');
+    if (!id || !isId('art', id) || !version || !/^[1-9][0-9]*$/.test(version) || extra.length)
+      return false;
+    const agent = pageOwner.get(id, version, source);
+    return (
+      typeof agent === 'string' &&
+      (principal === 'local-desktop' || visibility.agent(principal, agent))
+    );
+  }
   function checkGate(
     principal: Principal,
     gate: Gate,
     row: z.infer<typeof scope>,
     seen: Set<string>,
   ): boolean {
-    if (gate === 'source')
-      return row.visible > clock.now() - RETAIN_MS && permitted(principal, row.scope, seen);
+    if (gate === 'source') {
+      if (row.visible <= clock.now() - RETAIN_MS) return false;
+      if (row.page != null && !ownsPage(principal, row.scope, row.page)) return false;
+      return permitted(principal, row.scope, seen);
+    }
     if (gate === 'receipt')
       return (
         row.visible > clock.now() && (row.scope === principal || principal === 'local-desktop')
@@ -58,25 +80,22 @@ export function createOwners(
   function permitted(principal: Principal, id: string, seen: Set<string>): boolean {
     if (seen.size >= CHAIN_LIMIT || seen.has(id) || blobs.info(id)?.status !== 'ok') return false;
     const chain = new Set(seen).add(id);
-    for (const raw of refs.all(id)) {
-      const { owner_kind, owner_id, created_at } = ref.parse(raw);
-      if (owner_kind === 'skill_file' && reviewText(owner_id)) {
-        if (principal === 'local-desktop' && created_at > clock.now() - REVIEW_TTL) return true;
-        continue;
-      }
-      if (owner_kind === 'artifact_download') {
-        if (downloads.allowed(principal, owner_id, id)) return true;
-        continue;
-      }
-      const entry = lookups.get(owner_kind);
-      if (!entry) {
-        if (principal === 'local-desktop') return true;
-        continue;
-      }
-      const row = scope.safeParse(entry.lookup.get(id, owner_id));
-      if (row.success && checkGate(principal, entry.gate, row.data, chain)) return true;
-    }
-    return false;
+    return refs.all(id).some((raw) => visibleRef(principal, id, ref.parse(raw), chain));
+  }
+  function visibleRef(
+    principal: Principal,
+    id: string,
+    owner: z.infer<typeof ref>,
+    chain: Set<string>,
+  ) {
+    const { owner_kind, owner_id, created_at } = owner;
+    if (owner_kind === 'skill_file' && reviewText(owner_id))
+      return principal === 'local-desktop' && created_at > clock.now() - REVIEW_TTL;
+    if (owner_kind === 'artifact_download') return downloads.allowed(principal, owner_id, id);
+    const entry = lookups.get(owner_kind);
+    if (!entry) return principal === 'local-desktop';
+    const row = scope.safeParse(entry.lookup.get(id, owner_id));
+    return row.success && checkGate(principal, entry.gate, row.data, chain);
   }
   function authorize(principal: Principal, id: string) {
     const info = blobs.info(id);

@@ -592,7 +592,10 @@ or CSS `url()` as `data:` URIs. Limits: 10 MB for the whole document, 5 MB per i
 a file over a limit, a reference outside the snapshot, and any URL the page builds at run time
 (scripts' `fetch`, dynamic `src`) are not inlined: they are listed in `omitted` and the viewer
 shows "Some files of this page open only on your computer". Inlining runs once per version and
-the result is cached as a derivative (`page-inline`, §2).
+the result is cached as a derivative (`page-inline`, §2). Its parameters include the artifact
+id and version. Keep the omissions with that result. Two directories can share an identical
+entry while embedding private sibling files. A read requires the original version to still own
+that entry and the caller to still have access to its agent (R317).
 
 ### 5.10 Open, reveal, rename, delete
 
