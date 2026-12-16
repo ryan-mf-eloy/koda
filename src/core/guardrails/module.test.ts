@@ -248,6 +248,40 @@ describe('guardrails policy over the database (L09)', () => {
     expect(g.taint.state(sessionId(4))).toBe('clean');
   });
 
+  it('L09 AC 23: copies retain source provenance only on the same host and for equal content', () => {
+    const sha256 = 'a'.repeat(64);
+    const original = { path: '/w/source', hostId: null, sha256, sessionId: S1, runId: 'run_01' };
+    t.db.write((tx) => {
+      g.taint.raise(S1, 'tainted', 'web_fetch', tx);
+      g.taint.markFile(original, tx);
+    });
+    t.db.write((tx) => g.taint.clear(S1, tx));
+    const copy = (hostId: string | null, digest = sha256, from?: string) =>
+      t.db.write((tx) =>
+        g.taint.filesChanged(
+          {
+            hostId,
+            runId: 'run_02',
+            sessionId: S1,
+            files: [{ path: '/w/dest', sha256: digest, ...(from === undefined ? {} : { from }) }],
+          },
+          tx,
+        ),
+      );
+    copy('other');
+    expect(g.taint.fileMarked('/w/dest', 'other', sha256)).toBe(false);
+    copy(null);
+    expect(g.taint.fileMarked('/w/dest', null, sha256)).toBe(true);
+    expect(g.taint.fileMarked('/w/source', null, sha256)).toBe(true);
+    copy(null, 'b'.repeat(64));
+    expect(g.taint.fileMarked('/w/dest', null, sha256)).toBe(false);
+    copy(null, sha256, '/w/clean');
+    expect(g.taint.fileMarked('/w/dest', null, sha256)).toBe(false);
+    copy(null, sha256, '/w/source');
+    expect(g.taint.fileMarked('/w/dest', null, sha256)).toBe(true);
+    expect(g.taint.fileMarked('/w/source', null, sha256)).toBe(false);
+  });
+
   it('L09 AC 22: only the exact URL of a search result is free; proxy.golang.org is write-capable and not allowed while tainted', () => {
     t.db.write((tx) => {
       g.taint.raise(S1, 'tainted', 'web_fetch', tx);

@@ -1491,13 +1491,15 @@ CLAUDE.md GEMINI.md .cursorrules .cursor/rules/** .claude/** .agents/** .codex/*
    sha256 read after the call; L05), or (c) a file L14's CLI-runtime scan attributes to that run
    (`run_id` at registration, L14 §5.6 step 4, "Taint mark"); L14 and L05 call the marking port
    (`Taint.markFile(realpath, sha256, runId, hostId?)`, §3.2) for each such file; the native file
-   tools report every write (`write_file`, `edit_file`) and an untainted write drops the mark
-   (adv-m3 guardrails #13). Reading such a
-   file while its sha256 still matches wraps it as untrusted and taints the reading session, in any
-   later session too. The mark is removed when the file changes by an untainted write or outside
-   Koda, or by `guardrails.clearFileTaint`. Residual: files a CLI or a shell command of a tainted
-   run writes outside the scanned output folder with no mediated call are not recorded (stated in
-   §7).
+   tools report every write (`write_file`, `edit_file`) and an untainted write drops the mark.
+   A move preserves the source mark when the digest matches and removes it from the old path.
+   This applies to files in moved directories after `/clear` too. For a shell copy the source
+   path is unknown, so matching the digest of marked content on the same host preserves its
+   original provenance. This can also mark identical independently created content. An explicit
+   move uses its known source path and never inherits a mark solely from a different file.
+   Reading marked content wraps it as untrusted and taints the reading session, in any later
+   session too. A changed digest no longer matches. `guardrails.clearFileTaint` removes the mark.
+   Residual: unmediated CLI and shell writes outside scanned roots are not recorded (§7).
 6. Remote images in blocks are not loaded automatically, even from allow-listed hosts (L03 §5.10,
    L08 §5.11).
 

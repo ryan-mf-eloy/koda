@@ -36,6 +36,20 @@ export function normaliseUrl(text: string): string | null {
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
+interface FileMark {
+  path: string;
+  sha256: string;
+  sessionId: string;
+  runId: string;
+}
+
+interface FileChanges {
+  hostId: string | null;
+  sessionId: string;
+  runId: string;
+  files: readonly { path: string; sha256: string; from?: string }[];
+}
+
 export interface TaintStore extends Taint {
   /** Raises a session to `level` (never lowers it) and records the source. */
   raise(sessionId: string, level: 'exposed' | 'tainted', source: string, tx: WriteTx): void;
@@ -59,6 +73,9 @@ export interface TaintStore extends Taint {
     },
     tx: WriteTx,
   ): void;
+  /** A tainted run or a possible copy of an existing mark needs verified file digests. */
+  needsFingerprints(sessionId: string, hostId: string | null): boolean;
+  filesChanged(input: FileChanges, tx: WriteTx): void;
   clearFileTaint(path: string, hostId: string | null, by: Principal): CommandResult<{ ok: true }>;
   recordUrl(rootRunId: string, url: string, source: 'search' | 'user', tx: WriteTx): void;
   urlFree(rootRunId: string, url: string): boolean;
@@ -108,6 +125,30 @@ export function createTaintStore(ctx: StoreContext): TaintStore {
       .prepare('SELECT sources FROM session_taint WHERE session_id = ?')
       .get(sessionId) as { sources: string } | undefined;
     return row ? (JSON.parse(row.sources) as string[]) : [];
+  }
+
+  const saveMark = db.conn.prepare(
+    `INSERT INTO tainted_files (path, host_id, sha256, session_id, run_id, at)
+     VALUES (@path, @hostId, @sha256, @sessionId, @runId, @at)
+     ON CONFLICT (IFNULL(host_id, ''), path) DO UPDATE SET sha256 = @sha256,
+       session_id = @sessionId, run_id = @runId, at = @at`,
+  );
+  function putMark(mark: FileMark, hostId: string | null) {
+    saveMark.run({ ...mark, hostId, at: clock.now() });
+  }
+
+  function existingMarks(hostId: string | null, files: FileChanges['files'], tx: WriteTx) {
+    const rows = tx.conn
+      .prepare(
+        `SELECT path, sha256, session_id AS sessionId, run_id AS runId FROM tainted_files
+         WHERE IFNULL(host_id, '') = ? AND sha256 IN (SELECT value FROM json_each(?))
+         ORDER BY at, rowid`,
+      )
+      .all(hostId ?? '', JSON.stringify(files.map((file) => file.sha256))) as FileMark[];
+    return {
+      byPath: new Map(rows.map((row) => [row.path, row])),
+      byHash: new Map(rows.map((row) => [row.sha256, row])),
+    };
   }
 
   function trimMarks(tx: WriteTx) {
@@ -168,14 +209,7 @@ export function createTaintStore(ctx: StoreContext): TaintStore {
 
     markFile(input, tx) {
       if (state(input.sessionId) !== 'tainted') return;
-      tx.conn
-        .prepare(
-          `INSERT INTO tainted_files (path, host_id, sha256, session_id, run_id, at)
-           VALUES (@path, @hostId, @sha256, @sessionId, @runId, @at)
-           ON CONFLICT (IFNULL(host_id, ''), path) DO UPDATE SET sha256 = @sha256,
-             session_id = @sessionId, run_id = @runId, at = @at`,
-        )
-        .run({ ...input, at: clock.now() });
+      putMark(input, input.hostId);
       trimMarks(tx);
     },
 
@@ -195,6 +229,30 @@ export function createTaintStore(ctx: StoreContext): TaintStore {
     fileWritten(input, tx) {
       if (state(input.sessionId) === 'tainted') this.markFile(input, tx);
       else this.dropFileMark(input.path, input.hostId, tx);
+    },
+
+    needsFingerprints(sessionId, hostId) {
+      if (state(sessionId) === 'tainted') return true;
+      return (
+        db.conn
+          .prepare("SELECT 1 FROM tainted_files WHERE IFNULL(host_id, '') = ? LIMIT 1")
+          .get(hostId ?? '') !== undefined
+      );
+    },
+
+    filesChanged({ sessionId, runId, hostId, files }, tx) {
+      // Snapshot prior marks before dropping old names. A copy in the same batch may still
+      // refer to content at a path that the command has already replaced.
+      const tainted = state(sessionId) === 'tainted';
+      const known = tainted ? undefined : existingMarks(hostId, files, tx);
+      for (const { path, sha256, from } of files) {
+        const prior = from === undefined ? known?.byHash.get(sha256) : known?.byPath.get(from);
+        if (from !== undefined && from !== path) this.dropFileMark(from, hostId, tx);
+        if (tainted) putMark({ path, sha256, sessionId, runId }, hostId);
+        else if (prior?.sha256 === sha256) putMark({ ...prior, path }, hostId);
+        else this.dropFileMark(path, hostId, tx);
+      }
+      trimMarks(tx);
     },
 
     clearFileTaint(path, hostId) {

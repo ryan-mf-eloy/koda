@@ -22,6 +22,7 @@ export {
 export { askUserTool, requestDecisionTool, type InputToolDeps } from './input-tools';
 export { createLinkPreviews, type LinkPreviews } from './link-preview';
 export { reactTool, updatePlanTool, type MessageLookup } from './plan-react';
+export { renderTargets } from './render-check';
 export { renderBlockTool, type RenderBlockDeps } from './render-block';
 export {
   classesOf,

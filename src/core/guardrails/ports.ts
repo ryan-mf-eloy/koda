@@ -180,16 +180,23 @@ export interface RunFactsSource {
   agentRuntime(agentId: string): string | undefined;
 }
 
-/** The registry's classes of a tool (T, L08 §5.3 step 2); null for an unknown tool. */
+export interface ToolFacts {
+  /** The spec's persistence (L08 §2.1), for calls decided without T's facts (a retry). */
+  persistence?: 'memory' | 'skill' | 'routine' | 'instructions' | null;
+  /** A native file tool (`group: 'files'`): steps 4 and 17 apply. */
+  fileTool?: boolean;
+  /** Nested local and remote reads when the pipeline has no prepared facts. */
+  readTargets?(input: unknown): { paths: readonly string[]; urls: readonly string[] };
+}
+
+/** The registry's classes of a tool (T, L08 §5.3 step 2). */
 export interface ToolClassesSource {
-  lookup(toolName: string): {
-    classes: readonly ToolClass[];
-    dynamicClasses: boolean;
-    /** The spec's persistence (L08 §2.1), for calls decided without T's facts (a retry). */
-    persistence?: 'memory' | 'skill' | 'routine' | 'instructions' | null;
-    /** A native file tool (`group: 'files'`): steps 4 and 17 apply. */
-    fileTool?: boolean;
-  } | null;
+  lookup(toolName: string):
+    | (ToolFacts & {
+        classes: readonly ToolClass[];
+        dynamicClasses: boolean;
+      })
+    | null;
 }
 
 /** Facts of other packages `decide` reads every call (each defaults to the safe value). */

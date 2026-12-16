@@ -284,6 +284,18 @@ describe('render_block (L08 §5.10, §5.11)', () => {
     await expect(run(table)).rejects.toMatchObject({ code: 'tool.invalid_block' });
   });
 
+  it('L08 AC 14: a file block cannot open a blob identifier as an unclassified local path', async () => {
+    const source = `blb_${'a'.repeat(64)}`;
+    files.set(`/proj/${source}`, png(64, 32));
+    try {
+      await expect(run({ block: { type: 'file', source } })).rejects.toMatchObject({
+        code: 'tool.invalid_block',
+      });
+    } finally {
+      files.delete(`/proj/${source}`);
+    }
+  });
+
   it('a file block reports name, size and type of a file in scope', async () => {
     const { blocks } = await run({ block: { type: 'file', source: 'shot.png' } });
     expect(MessageBlockSchema.parse(blocks[0])).toMatchObject({

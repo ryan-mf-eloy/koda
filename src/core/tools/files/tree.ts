@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import { defineTool } from '../registry/spec';
-import { FILE_BASE, resolveFor } from './common';
+import { FILE_BASE, resolveFor, type FileToolDeps } from './common';
 
 /** `move_path` and `delete_path` (L08 §5.10; AC 9). */
 
@@ -13,7 +13,7 @@ const MoveInput = z
   })
   .strict();
 
-export function movePathTool() {
+export function movePathTool(deps: FileToolDeps) {
   return defineTool<z.infer<typeof MoveInput>, { from: string; to: string }>({
     ...FILE_BASE,
     name: 'move_path',
@@ -35,6 +35,7 @@ export function movePathTool() {
       await cp?.before(ctx.runId, from.real);
       await cp?.before(ctx.runId, to.real);
       await ctx.scope.workspace.move(from.real, to.real, { overwrite: input.overwrite });
+      await deps.taint.pathMoved?.({ runId: ctx.runId, from: from.real, to: to.real });
       await cp?.after(ctx.runId, from.real);
       await cp?.after(ctx.runId, to.real);
       return { output: { from: input.from, to: input.to } };

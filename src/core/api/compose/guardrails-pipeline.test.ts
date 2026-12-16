@@ -1,8 +1,10 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { PermissionMode } from '@koda/contracts/entities/common';
+import { SessionIdSchema } from '@koda/contracts/entities/session';
 import type { KodaClient } from '@koda/contracts/rpc';
 import type { FakeScriptInput } from '../../../../test/fake-model';
 import {
@@ -314,6 +316,47 @@ describe(
       expect(String(out.approval?.proposedRule?.matcher.glob)).toMatch(/[\\/]\.env$/);
     });
 
+    it.each([
+      { type: 'file', source: 'fixture.key' },
+      {
+        type: 'images',
+        images: [
+          { source: 'normal.png', alt: 'First' },
+          { source: 'fixture.key', alt: 'Second' },
+        ],
+      },
+      { type: 'cards', layout: 'grid', cards: [{ id: 'first', title: 'A', image: 'fixture.key' }] },
+    ])(
+      'L08 AC 14: $type sources are checked as reads before opening a local file',
+      async (block) => {
+        const out = await decideCall('auto-edit', 'render_block', () => ({ block }));
+        expect(out.decision).toBe('ask');
+        expect(out.approval?.reasonCodes).toContain('sensitive_file');
+        expect(out.approval?.proposedRule?.matcher).toMatchObject({ kind: 'path', access: 'read' });
+        const { client, t } = await core();
+        const sessionId = SessionIdSchema.parse(
+          t.core.db.conn.prepare('select session_id from runs where id = ?').pluck().get(out.runId),
+        );
+        const explanation = await client.guardrails.explain({
+          sessionId,
+          toolName: 'render_block',
+          args: { block },
+        });
+        expect(explanation.reasons).toContain('sensitive_file');
+      },
+    );
+
+    it('step 3: a denylisted render_block image is denied before its workspace read', async () => {
+      const { t } = await core();
+      const out = await decideCall('full-access', 'render_block', () => ({
+        block: {
+          type: 'images',
+          images: [{ source: join(t.dataDir, 'media-fixture.png'), alt: 'Image' }],
+        },
+      }));
+      expect(out).toMatchObject({ decision: 'deny', reason: 'denylisted_path' });
+    });
+
     it('step 20: a recursive delete_path of a directory with more than 50 entries asks bulk_delete', async () => {
       const out = await decideCall(
         'full-access',
@@ -387,6 +430,65 @@ describe(
   'file taint marks (L09 §5.15 effect 5, AC 23; adv-m3 guardrails #13)',
   { timeout: 90_000 },
   () => {
+    it.each(['file', 'directory'])(
+      'a tainted move_path records the destination of a %s',
+      async (kind) => {
+        const name = kind === 'file' ? 'source.md' : 'nested';
+        const to = kind === 'file' ? 'moved.md' : 'renamed';
+        const sourcePath = kind === 'file' ? name : join(name, 'sub', 'body.md');
+        const destination = kind === 'file' ? to : join(to, 'sub', 'body.md');
+        const content = 'fixture for a moved file';
+        const out = await decideCall(
+          'auto-edit',
+          'move_path',
+          () => ({ from: name, to }),
+          (h) => {
+            taint(h);
+            if (kind === 'directory')
+              mkdirSync(join(h.outputDir, name, 'sub'), { recursive: true });
+            writeFileSync(join(h.outputDir, sourcePath), content);
+          },
+        );
+        expect(out.decision).toBe('allow');
+        const { t } = await core();
+        const row = t.core.db.conn
+          .prepare('select path, sha256 from tainted_files where run_id = ?')
+          .get(out.runId);
+        expect(row).toMatchObject({
+          path: realpathSync(join(out.outputDir, destination)),
+          sha256: createHash('sha256').update(content).digest('hex'),
+        });
+      },
+    );
+
+    it('L09 AC 23: a clean session moving marked content keeps its origin', async () => {
+      const content = 'previously untrusted content';
+      const digest = createHash('sha256').update(content).digest('hex');
+      const { t } = await core();
+      const out = await decideCall(
+        'auto-edit',
+        'move_path',
+        () => ({ from: 'input', to: 'archive' }),
+        (h) => {
+          const file = join(h.outputDir, 'input', 'original.md');
+          mkdirSync(join(h.outputDir, 'input'), { recursive: true });
+          writeFileSync(file, content);
+          t.core.db.conn
+            .prepare(
+              'insert into tainted_files (path,host_id,sha256,session_id,run_id,at) values (?,null,?,?,?,0)',
+            )
+            .run(realpathSync(file), digest, 'prior-session', 'prior-run');
+        },
+      );
+      expect(out.decision).toBe('allow');
+      const marks = t.core.db.conn
+        .prepare('select path,sha256 from tainted_files where run_id = ?')
+        .all('prior-run');
+      expect(marks).toEqual([
+        { path: realpathSync(join(out.outputDir, 'archive', 'original.md')), sha256: digest },
+      ]);
+    });
+
     it('a tainted run that writes notes.md through write_file marks it', async () => {
       const marks = () =>
         shared?.t.core.db.conn
