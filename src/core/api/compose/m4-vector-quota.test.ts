@@ -73,3 +73,65 @@ it('L02 §5.12 retains the exact quota in both corpora after restarting without 
     load.mockRestore();
   }
 });
+
+it(
+  'L11 §6: eight daily Core starts do not delay weekly FTS repair or expiry of cached vectors',
+  { timeout: 60_000 },
+  async () => {
+    const t = await desktop();
+    await t.restart('restore');
+    t.clock.advance(0);
+    const { agent } = await t.chat('Beacon');
+    const { agent: other } = await t.chat('Harbor');
+    const space = retained(t, agent.id, other.id);
+    const day = 86_400_000;
+    const {
+      value: { id },
+    } = await t.client.memory.create({
+      scope: 'agent',
+      agentId: agent.id,
+      kind: 'fact',
+      title: 'Signal',
+      content: 'Amber lighthouse',
+    });
+    const hits = async () =>
+      (await t.client.memory.list({ agentId: agent.id, query: 'lighthouse' })).items.map(
+        (row) => row.id,
+      );
+    const removeIndex = () =>
+      t.db
+        .prepare(
+          "INSERT INTO memories_fts(memories_fts,rowid,title,content) SELECT 'delete',seq,title,content FROM memories WHERE id=?",
+        )
+        .run(id);
+    const cache = () =>
+      t.db.prepare('select text_hash from embedding_cache order by text_hash').pluck().all();
+    const add = (label: string, age: number) =>
+      t.db
+        .prepare(
+          'insert into embedding_cache(space_id,text_hash,vector,last_used_at) values(?,?,zeroblob(1536),?)',
+        )
+        .run(space, label, t.clock.now() - age * day);
+    expect(await hits()).toEqual([id]);
+    removeIndex();
+    add('expired', 31);
+    add('fresh', 1);
+    for (let i = 1; i <= 8; i++) {
+      await t.restart('restore', day);
+      t.clock.advance(0);
+      expect({ hits: await hits(), cache: cache() }, 'Day ' + i).toEqual({
+        hits: i < 7 ? [] : [id],
+        cache: i < 7 ? ['expired', 'fresh'] : ['fresh'],
+      });
+    }
+    removeIndex();
+    add('missed', 31);
+    await t.restart('restore', day);
+    t.clock.advance(0);
+    expect(await hits()).toEqual([]);
+    await t.restart('restore', 7 * day);
+    t.clock.advance(0);
+    expect(await hits()).toEqual([id]);
+    expect(cache()).toEqual(['fresh']);
+  },
+);

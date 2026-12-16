@@ -87,7 +87,7 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
       changed(tx);
     });
   }
-  function restore() {
+  function discardInvalidated() {
     for (const corpus of corpora) {
       const key = 'embedding.invalidated.' + corpus;
       const stale = meta.get(key);
@@ -101,6 +101,9 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
         meta.set(tx, key, []);
       });
     }
+  }
+  function restore() {
+    discardInvalidated();
     if (meta.get('embedding.disabled') === true) {
       const b = findSpace(db.conn, 'building');
       if (b) db.write((tx) => drop(d, tx, b));
@@ -204,12 +207,14 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
     async start() {
       if (off || stop.signal.aborted) return;
       await Promise.all([assets.ocr.restore(), enabled ? assets.e5.restore() : undefined]);
-      if (!enabled || stop.signal.aborted) return;
-      restore();
-      off = d.domainBus.on('provider.disconnected', (e) =>
-        db.whenIdle(() => disconnect(e.providerId)),
-      );
-      queue.start();
+      if (stop.signal.aborted) return;
+      if (enabled) {
+        restore();
+        off = d.domainBus.on('provider.disconnected', (e) =>
+          db.whenIdle(() => disconnect(e.providerId)),
+        );
+      }
+      queue.start(enabled);
     },
     idle: queue.idle,
     async close() {

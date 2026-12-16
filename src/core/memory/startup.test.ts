@@ -49,3 +49,53 @@ it('never uses a replacement local extractor to search a previous revision', asy
   await h.e.retrieve(h.input);
   expect(local).not.toHaveBeenCalled();
 });
+
+it('L11 §6: text-only maintenance retries a failed transaction without marking it complete', async ({
+  onTestFinished,
+}) => {
+  const t = migratedTestDb();
+  const end: (() => Promise<void>)[] = [];
+  onTestFinished(async () => {
+    for (const finish of end) await finish();
+  });
+  const h = embeddingFixture(t, seedToolRun(t).agentId, end, false);
+  const seq = h.memory();
+  const chunk = h.chunk();
+  const query = { ...h.input, corpus: 'knowledge' as const, itemIds: [chunk.item] };
+  const marker = 'embedding.maintenanceAt';
+  await h.e.start();
+  t.clock.advance(0);
+  const last = h.deps.meta.get(marker);
+  h.conn
+    .prepare(
+      "INSERT INTO memories_fts(memories_fts,rowid,title,content) SELECT 'delete',seq,title,content FROM memories WHERE seq=?",
+    )
+    .run(seq);
+  h.conn
+    .prepare(
+      "INSERT INTO knowledge_chunks_fts(knowledge_chunks_fts,rowid,heading_path,text) SELECT 'delete',id,heading_path,text FROM knowledge_chunks WHERE id=?",
+    )
+    .run(chunk.seq);
+  const day = 86_400_000;
+  t.clock.advance(5 * day);
+  await h.restart();
+  t.clock.advance(2 * day - 1);
+  expect(await h.e.retrieve(h.input)).toEqual([]);
+  expect(await h.e.retrieve(query)).toEqual([]);
+  h.conn.exec(`CREATE TEMP TRIGGER fail_maintenance BEFORE INSERT ON kernel_meta
+    WHEN new.key = '${marker}' BEGIN SELECT RAISE(ABORT,'unavailable'); END`);
+  t.clock.advance(1);
+  expect(h.deps.meta.get(marker)).toBe(last);
+  expect(await h.e.retrieve(h.input)).toEqual([]);
+  expect(await h.e.retrieve(query)).toEqual([]);
+  h.conn.exec('DROP TRIGGER fail_maintenance');
+  t.clock.advance(10 * 60_000);
+  expect(await h.e.retrieve(h.input)).toMatchObject([{ seq, vectorRank: null }]);
+  expect(await h.e.retrieve(query)).toMatchObject([{ seq: chunk.seq, vectorRank: null }]);
+  expect(h.deps.meta.get(marker)).toBe(t.clock.now());
+  t.db.write((tx) => h.deps.meta.set(tx, marker, t.clock.now() + day));
+  await h.restart();
+  t.clock.advance(0);
+  expect(h.deps.meta.get(marker)).toBe(t.clock.now());
+  expect(h.embed).not.toHaveBeenCalled();
+});

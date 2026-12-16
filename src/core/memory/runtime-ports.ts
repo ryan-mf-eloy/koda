@@ -1,4 +1,4 @@
-import type { Clock, IdGenerator } from '../kernel';
+import type { Clock, IdGenerator, Logger } from '../kernel';
 import type { Db, ChangeFeed, EventPublisher, SettingsRepository, KernelMeta } from '../db';
 import type { AgentAccounting, AgentQuota } from '../storage';
 import type { ModelDownload } from './models';
@@ -35,6 +35,7 @@ export interface LocalInference {
 }
 export interface EmbeddingDeps extends EventPublisher {
   vectorEnabled?: boolean;
+  logger?: Pick<Logger, 'warn'>;
   db: Db;
   clock: Clock;
   ids: IdGenerator;

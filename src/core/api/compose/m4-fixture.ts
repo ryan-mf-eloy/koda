@@ -12,6 +12,7 @@ import {
   fakeHostBridge,
   fakeOsUser,
   openTestCore,
+  openTestCoreWithRestore,
   testKeyWrapper,
 } from '../testing';
 import { BOOT_STABLE_AFTER_MS } from './types';
@@ -70,8 +71,9 @@ async function desktop(server: LoopbackServer, seed?: number) {
     'os.confirm': () => ({ confirmed: dialogs.confirmed }),
     'os.pickSave': () => ({ path: dialogs.save }),
   });
-  function boot(clockStart?: number) {
-    const test = openTestCore({ flavour: 'desktop' }, data.path, {
+  async function boot(clockStart?: number, restore = false) {
+    const open = restore ? openTestCoreWithRestore : openTestCore;
+    const test = await open({ flavour: 'desktop' }, data.path, {
       ...(clockStart === undefined ? {} : { clockStart }),
       ports: {
         hostBridge,
@@ -92,7 +94,7 @@ async function desktop(server: LoopbackServer, seed?: number) {
     return { ...test, client: createInProcessClient(test.core) };
   }
 
-  let current = boot(seed);
+  let current = await boot(seed);
   const { passphrase } = current;
   const providerKey = makeCanary();
   onTestFinished(async () => {
@@ -111,7 +113,8 @@ async function desktop(server: LoopbackServer, seed?: number) {
   await current.client.vault.setup({ method: 'passphrase', passphrase });
   const model = await connectFakeOllama(current.client, server.url);
 
-  async function restart(crash = false, offlineMs = 0) {
+  async function restart(mode: boolean | 'restore' = false, offlineMs = 0) {
+    const crash = mode === true;
     if (!crash) current.clock.advance(BOOT_STABLE_AFTER_MS + 1_000);
     const next = current.clock.now() + 1_000 + offlineMs;
     if (crash) current.crash();
@@ -119,7 +122,7 @@ async function desktop(server: LoopbackServer, seed?: number) {
       await current.core.drain('quit', 15_000);
       current.close();
     }
-    current = boot(next);
+    current = await boot(next, mode === 'restore');
     await current.client.vault.unlock({ passphrase });
   }
   async function grant(path: string, kind: 'file' | 'directory' = 'file') {

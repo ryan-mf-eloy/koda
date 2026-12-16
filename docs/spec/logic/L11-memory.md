@@ -601,6 +601,15 @@ Memory brought by an agent import (L10 §5.9, folder, zip or archive) is untrust
 | Crash mid-backfill                                        | `building` space resumes from the last batch checkpoint at boot                                                                    | progress continues                     |
 | FTS/vector out of sync (detected by integrity job weekly) | rebuild FTS from `memories`; re-embed missing vectors                                                                              | nothing                                |
 
+The weekly integrity job stores the last successful completion time under
+`embedding.maintenanceAt` in `kernel_meta` (R522). At boot, schedule the remaining time to
+seven days. If a check is overdue or the timestamp is missing or in the future, run it
+on the next timer tick. In one transaction, remove cached vectors unused for more than
+30 days, verify both external-content FTS indexes, rebuild any inconsistent index and
+record completion. A failure rolls back the timestamp and retries in ten minutes.
+This repair also runs in text-only mode. Only an available vector backend resumes the
+normal embedding queue, with its existing consent and budget rules.
+
 ## 7. Security
 
 - **Persistent prompt injection (finding 15):** agent writes after untrusted content need approval

@@ -81,6 +81,7 @@ export function buildLibraries(k: Kernel, d: Deps) {
   const cacheDir = join(d.content.resources.dataDir, 'cache', 'models');
   const embeddings = createEmbeddings({
     ...common,
+    logger,
     cacheDir,
     provider: models.embeddings,
     vectorEnabled: db.vector,
