@@ -15,17 +15,27 @@ export interface SupervisorView {
 
 const APP_URL = /^app:\/\/koda\//;
 
+/** The desktop takes Electron's profile lock before it resolves KODA_DATA_DIR. */
+export function desktopArgs(profile?: string): string[] {
+  return [
+    ...(process.platform === 'linux' ? ['--no-sandbox'] : []),
+    ...(profile ? [`--user-data-dir=${profile}`] : []),
+    '.',
+  ];
+}
+
 /** Launches the built app (`out/`) on `dataDir`, with `env` added to the parent's environment. */
 export function launch(
   dataDir: string,
   env: Record<string, string> = {},
+  profile?: string,
 ): Promise<ElectronApplication> {
   const full: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && key !== 'NODE_OPTIONS') full[key] = value;
   }
   return electron.launch({
-    args: [...(process.platform === 'linux' ? ['--no-sandbox'] : []), '.'],
+    args: desktopArgs(profile),
     env: { ...full, ...env, KODA_DATA_DIR: dataDir },
   });
 }
