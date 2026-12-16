@@ -89,6 +89,40 @@ describe.skipIf(process.platform === 'win32')('L09 AC 45: confined instruction r
   });
   afterEach(() => t.close());
 
+  it('does not follow a final .gitignore symlink even when its target is readable', async () => {
+    writeFileSync(join(root, 'rules'), '*.txt');
+    writeFileSync(join(root, 'ordinary.txt'), 'pending');
+    symlinkSync('rules', join(root, '.gitignore'));
+    const page = await workspace.listDir(root, { hidden: false, depth: 1, limit: 20 });
+    expect(page.items.map((entry) => entry.name)).toContain('ordinary.txt');
+    expect(await search('names')).toContain('ordinary.txt');
+    expect(await search('content')).toEqual(['ordinary.txt']);
+  });
+
+  it.each(['allow-once', 'deny'])(
+    'consults reviewed ignore rules only for approved bytes (%s)',
+    async (choice) => {
+      const file = join(root, 'AGENTS.md');
+      writeFileSync(join(root, 'ordinary.txt'), 'pending');
+      const cmd = await begin();
+      writeFileSync(file, '*.txt');
+      linkSync(file, join(root, '.gitignore'));
+      await cmd.finish();
+      const isVisible = async (shown: boolean) => {
+        const page = await workspace.listDir(root, { hidden: true, depth: 1, limit: 20 });
+        expect.soft(page.items.some((entry) => entry.name === 'ordinary.txt')).toBe(shown);
+        for (const mode of ['content', 'names'] as const)
+          expect.soft((await search(mode)).includes('ordinary.txt')).toBe(shown);
+      };
+      await isVisible(true);
+      answer(0, choice);
+      build();
+      await isVisible(choice !== 'allow-once');
+      writeFileSync(file, 'ordinary.txt');
+      await isVisible(true);
+    },
+  );
+
   it('keeps pending bytes out of file reads, aliases, glob, search and listing, across restart', async () => {
     const cmd = await begin();
     const path = join(root, 'AGENTS.md');

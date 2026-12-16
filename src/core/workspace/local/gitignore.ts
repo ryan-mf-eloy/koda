@@ -4,7 +4,7 @@ import { matchesGlob } from 'node:path';
  * The subset of `.gitignore` that `list_dir` and the search fallback honour (L08 §5.10): blank
  * lines and `#` comments, `!` negation (last match wins), a trailing `/` (directories only), a
  * leading or inner `/` (anchored to the file's directory), otherwise a match at any depth.
- * ripgrep applies the full rules when it runs.
+ * A reviewed ripgrep search applies this subset in the Core. Otherwise ripgrep reads its rules.
  */
 
 interface Rule {

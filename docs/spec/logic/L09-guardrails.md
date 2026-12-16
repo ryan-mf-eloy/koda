@@ -1212,8 +1212,14 @@ their paths (L02 §4.4). It retains recorded instruction fingerprints in quarant
 their approval links. A subsequent local command can submit the files for review.
 
 Workspace file reads, copies, listings, glob, search and project or skill loaders use this same
-gate. A path or file-identity match selects the most recently published record, regardless of
-when earlier reviews were answered. Allow once permits the exact recorded SHA-256, including
+gate. This includes ignore rules. An unreadable or unapproved `.gitignore` has no effect on
+listings or searches. Load it through the regular bounded reader and check both the path
+and the file identity. A hard link to a reviewed file only contributes rules for its approved
+bytes. A final symlink never grants read access. When the ripgrep adapter has a review
+gate, it disables automatic ignore discovery. The Core applies the workspace pattern
+subset to verified `.gitignore`, `.ignore` and `.rgignore` files under the search root.
+A path or file-identity match selects the latest published record, regardless of when
+earlier reviews were answered. Allow once permits the exact recorded SHA-256, including
 for a page read. Pending, denied, expired, cancelled or missing reviews keep that version in
 quarantine. Changing the bytes invalidates the grant. A later command can submit another version
 for review. CLI tools in the sandbox and host applications still see the files on disk.

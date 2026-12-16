@@ -1,10 +1,12 @@
-import { promises as fsp } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { matchesGlob } from 'node:path';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import type { SearchMatch, SearchOpts, StreamingSpawner } from '../ports';
 import { loadIgnore, walk } from './list';
+import { readFileVerified } from './fs-ops';
+import { visible } from './review';
+import type { FsEnv } from './verified';
 
 /**
  * `search` (L08 §5.7): ripgrep (`@vscode/ripgrep`, through P's spawner) when the workspace has it,
@@ -30,8 +32,9 @@ function toRel(root: string, path: string): string {
   return rel.split(sep).join('/');
 }
 
-export function rgArgs(opts: SearchOpts): string[] {
+export function rgArgs(opts: SearchOpts, reviewed = false): string[] {
   const args = ['--no-config', '--no-messages'];
+  if (reviewed) args.push('--no-ignore');
   if (opts.mode === 'names') {
     args.push('--files', opts.caseSensitive ? '--glob' : '--iglob', opts.pattern);
     if (opts.glob) args.push('--glob', opts.glob);
@@ -79,7 +82,7 @@ export async function* rgSearch(
     runId: null,
     stepId: null,
     command: rgPath,
-    args: rgArgs(opts),
+    args: rgArgs(opts, !!visible),
     cwd: opts.root,
     env,
     sandboxed: false,
@@ -128,15 +131,12 @@ function globMatch(path: string, glob: string, caseSensitive: boolean): boolean 
 
 /** The walker used when ripgrep is not available. `base` addresses the verified root. */
 export async function* fallbackSearch(
+  env: FsEnv,
   base: string,
   opts: SearchOpts,
-  reviewed?: {
-    visible(name: string): Promise<boolean>;
-    read(name: string): Promise<Buffer>;
-  },
 ): AsyncIterable<SearchMatch> {
   const regex = opts.mode === 'content' ? compile(opts) : null;
-  const ignore = await loadIgnore(base);
+  const ignore = await loadIgnore(env, base);
   const { entries } = await walk(base, { depth: 64, hidden: true, ignore, cap: FALLBACK_WALK_CAP });
   let count = 0;
   for (const entry of entries) {
@@ -145,28 +145,49 @@ export async function* fallbackSearch(
     if (opts.glob && !globMatch(entry.name, opts.glob, true)) continue;
     if (!regex) {
       if (!globMatch(entry.name, opts.pattern, opts.caseSensitive)) continue;
-      if (reviewed && !(await reviewed.visible(entry.name))) continue;
+      if (!(await visible(env, join(opts.root, entry.name)))) continue;
       yield { path: entry.name };
       if ((count += 1) >= opts.maxResults) return;
       continue;
     }
     if (entry.size > FALLBACK_FILE_MAX) continue;
-    const bytes = await (
-      reviewed ? reviewed.read(entry.name) : fsp.readFile(join(base, entry.name))
-    ).catch(() => null);
-    if (!bytes || bytes.subarray(0, 8000).includes(0)) continue;
-    const lines = bytes.toString('utf8').split(/\r?\n/);
-    const emitted = new Set<number>();
-    for (let i = 0; i < lines.length; i += 1) {
-      if (!regex.test(lines[i] ?? '')) continue;
-      const from = Math.max(0, i - opts.contextLines);
-      const to = Math.min(lines.length - 1, i + opts.contextLines);
-      for (let j = from; j <= to; j += 1) {
-        if (emitted.has(j)) continue;
-        emitted.add(j);
-        yield { path: entry.name, line: j + 1, text: (lines[j] ?? '').slice(0, 500) };
-        if (j === i && (count += 1) >= opts.maxResults) return;
-      }
+    for await (const { match, primary } of contentMatches(
+      env,
+      join(base, entry.name),
+      entry.name,
+      regex,
+      opts.contextLines,
+    )) {
+      yield match;
+      if (primary && (count += 1) >= opts.maxResults) return;
+    }
+  }
+}
+
+async function* contentMatches(
+  env: FsEnv,
+  file: string,
+  name: string,
+  regex: RegExp,
+  contextLines: number,
+): AsyncIterable<{ match: SearchMatch; primary: boolean }> {
+  const bytes = await readFileVerified(env, file)
+    .then((file) => Buffer.from(file.bytes))
+    .catch(() => null);
+  if (!bytes || bytes.subarray(0, 8000).includes(0)) return;
+  const lines = bytes.toString('utf8').split(/\r?\n/);
+  const emitted = new Set<number>();
+  for (let i = 0; i < lines.length; i += 1) {
+    if (!regex.test(lines[i] ?? '')) continue;
+    const from = Math.max(0, i - contextLines);
+    const to = Math.min(lines.length - 1, i + contextLines);
+    for (let j = from; j <= to; j += 1) {
+      if (emitted.has(j)) continue;
+      emitted.add(j);
+      yield {
+        match: { path: name, line: j + 1, text: (lines[j] ?? '').slice(0, 500) },
+        primary: j === i,
+      };
     }
   }
 }

@@ -207,9 +207,10 @@ describe('LocalWorkspace helpers', () => {
 
   it('L09 AC 45: filters pending names and snippets before the ripgrep result limit', async () => {
     const f = localFixture();
-    const names = ['AGENTS.md', 'visible.txt'];
+    const names = ['AGENTS.md', 'ignored.txt', 'visible.txt'];
+    writeFileSync(join(f.root, '.gitignore'), 'ignored.txt');
     for (const name of names) writeFileSync(join(f.root, name), 'hit');
-    const { spawner } = fakeSpawner((child) => {
+    const { spawner, children } = fakeSpawner((child) => {
       for (const name of names) {
         const path = join(f.root, name);
         const match = {
@@ -242,7 +243,8 @@ describe('LocalWorkspace helpers', () => {
           maxResults: 1,
         }))
           matches.push(match.path);
-        expect(matches).toEqual(['visible.txt']);
+        expect.soft(matches).toEqual(['visible.txt']);
+        expect.soft(children.at(-1)?.request.args).toContain('--no-ignore');
       }
     } finally {
       f.cleanup();

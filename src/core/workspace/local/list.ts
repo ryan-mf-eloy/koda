@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { DirEntry, DirPage } from '../ports';
 import { NO_IGNORE, parseGitignore, type IgnoreMatcher } from './gitignore';
 import { visible } from './review';
+import { readFileVerified } from './fs-ops';
 import { toStat, withDir, type FsEnv } from './verified';
 
 /** `listDir` (L08 §5.7, L09 §5.9 step 6): `lstat` only, never follows a link. */
@@ -16,9 +17,36 @@ export interface ListOpts {
   cursor?: string;
 }
 
-export async function loadIgnore(dir: string): Promise<IgnoreMatcher> {
-  const text = await fsp.readFile(join(dir, '.gitignore'), 'utf8').catch(() => null);
-  return text === null ? NO_IGNORE : parseGitignore(text);
+async function ignoreText(env: FsEnv, dir: string, name: string) {
+  // An alias may be a pending instruction. Ignore rules require the same reviewed bytes as a read.
+  const file = await readFileVerified(env, join(dir, name)).catch(() => null);
+  return file ? Buffer.from(file.bytes).toString('utf8') : '';
+}
+
+export async function loadIgnore(env: FsEnv, dir: string): Promise<IgnoreMatcher> {
+  const text = await ignoreText(env, dir, '.gitignore');
+  return text ? parseGitignore(text) : NO_IGNORE;
+}
+
+/** A reviewed helper cannot let a subprocess apply unreadable rules before returning matches. */
+export function reviewedSearchFilter(env: FsEnv, root: string) {
+  const byDirectory = new Map<string, IgnoreMatcher>();
+  return async (name: string) => {
+    const parts = name.split('/');
+    for (let i = 0; i < parts.length; i += 1) {
+      const dir = join(root, ...parts.slice(0, i));
+      let ignore = byDirectory.get(dir);
+      if (!ignore) {
+        const texts = await Promise.all(
+          ['.gitignore', '.ignore', '.rgignore'].map((file) => ignoreText(env, dir, file)),
+        );
+        ignore = parseGitignore(texts.join('\n'));
+        byDirectory.set(dir, ignore);
+      }
+      if (ignore.ignored(parts.slice(i).join('/'), false)) return false;
+    }
+    return visible(env, join(root, name));
+  };
 }
 
 /** Walks `base` (an already verified directory reference) breadth-first up to `depth`. */
@@ -58,7 +86,7 @@ export async function walk(
 
 export async function listDirVerified(env: FsEnv, path: string, opts: ListOpts): Promise<DirPage> {
   return withDir(env, path, 'read', async (dir) => {
-    const ignore = await loadIgnore(dir.ref);
+    const ignore = await loadIgnore(env, dir.ref);
     const depth = Math.min(5, Math.max(1, opts.depth));
     const { entries, capped } = await walk(dir.ref, {
       depth,
