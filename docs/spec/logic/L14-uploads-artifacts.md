@@ -356,6 +356,12 @@ reconciliation worker returns candidate corrections to the writer for revalidati
 
 ### 5.5 Voice
 
+The Core uses the session writer for synthesized audio and for a recording's transcript (R351).
+Match the message, attachment ordinal, blob and audio block before emitting a block update.
+Without a recording block the transcript stays a derivative. A failed update rolls back both.
+Blob reads recheck the live owner after RPC scope checks. An agent can use only its own
+scope, including its conversations and applicable skills. A deleted conversation confers no read.
+
 Prefer the active agent's connected native chat model when it accepts audio input. Otherwise
 select the first connected, enabled and available specialist with an installed adapter in
 directory order. Apply the same filters to speech. Recheck selection at dispatch, including
