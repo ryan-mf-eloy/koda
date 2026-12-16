@@ -251,9 +251,19 @@ flag off and finds neither.
   The check requires a validated result, a checked stream item or a catalogued rejection on each
   leg for every shipped path. It reports the subset with validated outputs or frames on both
   legs separately. Opening an iterator alone and a transport or internal failure give no credit.
-  The report contains paths, counts, file names and error codes only. Its scope and the
-  capabilities check share one list of deferrals (`storage.importAgents` and `storage.recount`
-  until M4). Run the whole project for this check. A filtered run leaves other paths uncovered.
+  The report contains paths, counts, file names and error codes only. The capabilities
+  check expects every registered procedure at its advertised version on each test transport.
+  The reporter checks all paths and breaks out the 90 context procedures plus
+  `storage.importAgents` and `storage.recount` (R344). In that group, `rpc.not_found`
+  never earns credit. The summary lists typed-only cases separately for each transport.
+  Run the whole project for this check. A filtered run leaves other paths uncovered.
+- **Local files.** Offer bytes and directories to the mock picker in process and redeem
+  the selection over RPC. A second mock client cannot stage, commit or discard the first
+  client's selection. The headless Core has no native dialog. Assert the exact refusal
+  and exercise successful grants separately through composition and desktop tests.
+  File writes for the real leg stay under the isolated agent output directory. Verify
+  that changes to a tracked page reach the search projection through rename, deletion and
+  restore. Neither the mock nor a headless refusal establishes OS integration.
 - **Behaviour cases**, for the ten commands in `test/contract/behaviour.list.json` (the commands
   with the most renderer call sites, counted by `scripts/contract-top-commands.ts`): a scripted
   sequence per command asserts the state-machine path its owning document defines (states in
@@ -296,6 +306,12 @@ flag off and finds neither.
 
 Each runs a real `koda-core` process with the fake model and asserts on RPC results, events and
 the database.
+
+For S7, start with a priced response from the loopback HTTP server, then script chat and
+summary calls separately on the same connection. Compare the number and price of the actual
+summary requests with `usage_events` for purpose `compaction`. Switching to a smaller window
+and restarting the Core must preserve the transcript, the compaction records and the charges.
+Keep the S14 budget hold and resume scenario in the same real project.
 
 | Id  | Scenario                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Runs in              |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |

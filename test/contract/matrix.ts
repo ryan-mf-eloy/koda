@@ -114,15 +114,15 @@ export const m4 = new Set([
   'voice.transcribe',
 ]);
 
-export const deferred = new Set([...m4].filter((path) => path !== 'storage.recount'));
-
 function cell(cases: RunCase[], path: string, leg: Leg) {
   const files = new Set<string>();
   const errors = new Set<string>();
   const counts = { called: 0, validated: 0, frames: 0, open: 0, empty: 0, setup: 0, ignored: 0 };
+  const applies = (call: Observation) =>
+    call.leg === leg && call.path === path && call.result !== 'missing';
   for (const row of cases) {
     for (const call of row.calls) {
-      if (call.leg !== leg || call.path !== path || call.result === 'missing') continue;
+      if (!applies(call)) continue;
       if (row.state !== 'passed') {
         if (row.state === 'setup') counts.setup++;
         else counts.ignored++;
