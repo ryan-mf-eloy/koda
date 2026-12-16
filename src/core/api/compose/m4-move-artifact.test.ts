@@ -114,3 +114,52 @@ it.each(['before', 'after'])(
     ).toBe(run);
   },
 );
+
+it.each(['file', 'directory'])(
+  'L14 §5.6: a tainted move_path of a %s cannot claim unrelated new or changed files',
+  async (kind) => {
+    const { t, root, call, create, list } = await mover();
+    const prior = await create('existing.md', 'First');
+    t.db
+      .prepare(
+        `insert into session_taint(session_id,state,exposed_at,tainted_at,sources)
+       select session_id,'tainted',0,0,'[]' from runs where id=?
+       on conflict(session_id) do update set state='tainted',tainted_at=0`,
+      )
+      .run(prior);
+    const folder = kind === 'directory';
+    const from = folder ? 'source' : 'source.md';
+    const to = folder ? 'moved' : 'moved.md';
+    const leaf = (path: string) => (folder ? join(root, path, 'notes.md') : join(root, path));
+    if (folder) mkdirSync(join(root, from));
+    const now = t.clock.now();
+    writeFileSync(leaf(from), 'File to move');
+    writeFileSync(join(root, 'moved-elsewhere.md'), 'Another author');
+    writeFileSync(join(root, 'existing.md'), 'Edited outside');
+    const run = await call('move_path', { from, to });
+    expect(t.clock.now() - now).toBeLessThan(500);
+
+    const files = await list();
+    const moved = files.find((item) => item.path === leaf(to));
+    expect(moved?.origin?.kind).toBe('conversation');
+    const item = files.find((item) => item.title === 'moved-elsewhere.md');
+    if (!item) throw new Error('Missing outside file');
+    expect.soft(item.origin).toBeUndefined();
+    const row = (path: string) =>
+      t.db
+        .prepare(
+          `select a.run_id as origin, v.author, v.run_id as writer
+       from artifacts a join artifact_versions v on v.artifact_id=a.id and v.version=a.current_version
+       where a.path=?`,
+        )
+        .get(path);
+    expect.soft(row(item.path)).toEqual({ origin: null, author: 'external', writer: null });
+    expect
+      .soft(row(join(root, 'existing.md')))
+      .toEqual({ origin: prior, author: 'external', writer: null });
+    expect.soft(row(leaf(to))).toEqual({ origin: run, author: 'agent', writer: run });
+    expect(t.db.prepare('select path,sha256 from tainted_files where run_id=?').all(run)).toEqual([
+      { path: leaf(to), sha256: digest(Buffer.from('File to move')) },
+    ]);
+  },
+);

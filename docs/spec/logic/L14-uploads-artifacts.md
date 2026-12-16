@@ -583,6 +583,10 @@ Registration (`create_artifact`, write tools, CLI-runtime scan after each run, w
    otherwise by `content_hash` only. A match gets its path updated and becomes `present`.
 4. Else, new row: origin from the run (task wins over conversation; label from the task key or the
    conversation's display name at that time), or none for files placed by the user.
+   A native move can attribute new files and versions only at its destination or under
+   the moved directory. Reconcile other discoveries as external changes with no run
+   for that version. Preserve the artifact's original origin. Deleting a file or moving
+   it out of the output tree attributes no other file to the run (R536).
    **Taint mark** (agents-data #2, L09 §5.15 effect 5). When the CLI-runtime scan after a run
    attributes a new or changed file to that run (`run_id` set at registration) and the run is
    tainted, L14 records the file through L09's marking port (`Taint.markFile(realpath, sha256,
