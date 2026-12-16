@@ -424,7 +424,9 @@ For each call the model emits in a step (`executor = koda`):
    reason code; `ask` with a blocking kind → the approval is created (L09 §5.8.2) and the call is
    `awaiting_approval`; it blocks the calls emitted after it in that step (ordering below); `ask`
    with a non-blocking kind → the
-   tool runs in proposal mode and returns `pending_approval` (L11, L12).
+   tool runs in proposal mode and returns `pending_approval` (L11, L12). Pass each policy reason
+   to the owning proposal as trusted metadata (R320), including on replay. Recheck run visibility,
+   record scope and the external-instruction flag before dispatch.
 5. In one transaction (durable for the three sets of §4.1): `status = running`, `started_at`,
    session event `tool.started` carrying the idempotency key (= `step_id`). Calls rehydrated after
    a restart and approved enter here.
@@ -913,6 +915,10 @@ L11)
 | `read_skill_file`  | `{ name, file }`                                                                                                                                             | `{ content }`                                                                                             | read                                  |
 | `create_skill`     | `{ name, title, description, instructions, files?[{ path, text }], tools?, scope?: 'agent'\|'global' = 'agent' }` (L12 §3.3; `global` always asks, L09 §5.2) | `{ skill_id, status: 'created'\|'pending_approval'\|'deferred' }`                                         | write; persistence `skill`            |
 | `revise_skill`     | `{ name, note, title?, description?, instructions?, tools?, files? }` (`note` required)                                                                      | `{ skill_id, version, status: 'created'\|'pending_approval'\|'deferred' }`                                | write; persistence `skill`            |
+
+Only the person editing a routine can authorize payload instructions. The shared model input
+schema rejects any `payloadIsRequest` field, including `false`, on both event and webhook
+triggers. Registration and trigger-specific validation belong to L18 §5.15.
 
 Untrusted skills materialise only `SKILL.md` (L12), so their scripts cannot be run from the session;
 running anything is governed by L09's `execute` rules.

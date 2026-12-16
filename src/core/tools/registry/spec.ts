@@ -54,6 +54,7 @@ export interface ToolResult<O = unknown> {
 }
 
 export interface AvailabilityCtx {
+  runId?: string;
   sessionId: string;
   agentId: string;
   /** Tainted sessions do not see `request_secret` (L08 AC 25). */
@@ -99,6 +100,8 @@ export interface ToolSpec<I = unknown, O = unknown> {
     target?: (input: I) => string;
   };
   available: (ctx: AvailabilityCtx) => boolean;
+  /** Persistence proposals own their non-blocking approval and never perform an unreviewed write. */
+  propose?: (input: I, ctx: ToolCtx, reasons: string[]) => Promise<ToolResult<O>>;
   execute: (input: I, ctx: ToolCtx) => Promise<ToolResult<O>>;
 }
 

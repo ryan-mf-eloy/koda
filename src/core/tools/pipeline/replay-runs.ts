@@ -5,7 +5,7 @@ import type { ToolCallOutcome, ToolCallRequest, ToolScope } from '../ports';
 import { event, readCall, setStatus, type CallRow } from './calls';
 import type { InFlight } from './execute';
 import type { PipelineDeps } from './pipeline';
-import { decisionInput, prepareCall, type PreparedCall } from './prepare';
+import { decisionInput, prepareCall, proposalCall, type PreparedCall } from './prepare';
 import type { ReplayStore } from './replay';
 import { resolveUnknown } from './resolve';
 import type { ToolCtx } from '../registry/spec';
@@ -22,7 +22,6 @@ export interface ReplayRunDeps {
   deps: PipelineDeps;
   replay: ReplayStore;
   inFlight: InFlight;
-  exposedNames: () => string[];
   ctxFor(call: ToolCallRequest, scope: ToolScope, signal: AbortSignal): ToolCtx;
   start(
     call: ToolCallRequest,
@@ -57,7 +56,7 @@ export function assertReplayIdentity(
 }
 
 export function createReplayRuns(r: ReplayRunDeps) {
-  const { deps, replay, inFlight, exposedNames, ctxFor, start, denyAnswered } = r;
+  const { deps, replay, inFlight, ctxFor, start, denyAnswered } = r;
 
   async function prepareReplay(call: ToolCallRequest, signal: AbortSignal) {
     const exact = replay.read(call.stepId);
@@ -66,11 +65,7 @@ export function createReplayRuns(r: ReplayRunDeps) {
     }
     const again = { ...call, args: exact.args };
     const scope = await deps.scopes.forRun(call.runId, call.sessionId, call.agentId);
-    const prepared = await prepareCall(
-      { ...deps, exposedNames },
-      again,
-      ctxFor(again, scope, signal),
-    );
+    const prepared = await prepareCall(deps, again, ctxFor(again, scope, signal));
     if (prepared.kind !== 'ok') throw new KodaError(prepared.errorCode);
     const row = readCall(deps.db, again.stepId);
     assertReplayIdentity(row, again);
@@ -104,7 +99,7 @@ export function createReplayRuns(r: ReplayRunDeps) {
     if (current.decision === 'deny') throw new KodaError('guardrail.denied');
     resolveUnknown(deps, call.stepId, 'run_again');
     // Row 19b permits the explicit replay while a run remains paused or interrupted.
-    return start(again, prepared, scope, signal, undefined, false);
+    return start(again, proposalCall(prepared, current), scope, signal, undefined, false);
   }
 
   async function runApproved(
@@ -123,7 +118,7 @@ export function createReplayRuns(r: ReplayRunDeps) {
     const current = deps.guardrails.decide(decisionInput(again, prepared));
     if (current.decision === 'deny')
       return denyAnswered(call, 'deny', signal, admitted, current.reasonCodes);
-    return start(again, prepared, scope, signal, admitted);
+    return start(again, proposalCall(prepared, current), scope, signal, admitted);
   }
 
   function failedApproval(call: ToolCallRequest, failed: string): ToolCallOutcome {

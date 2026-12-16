@@ -34,6 +34,18 @@ function stamp(r: Row) {
     r.agent_id ?? '',
   ]);
 }
+function proposalReasons(run: Facts, call: Call, r: Row, action: Action, pin: boolean) {
+  const reasons: ReasonCode[] = [];
+  if (pin) reasons.push('pin_request');
+  if (run.tainted || run.exposed) reasons.push('tainted_persistent');
+  if (run.external || !r.agent_id || (action === 'delete' && (r.source !== 'agent' || r.pinned)))
+    reasons.push('protected_record');
+  const askReasons = call.askReasons;
+  const all = [...new Set([...reasons, ...(askReasons ?? [])])].slice(0, 16);
+  if (!all.length) all.push('protected_record');
+  return all;
+}
+
 export function propose(
   d: MemoryDeps,
   tx: WriteTx,
@@ -44,14 +56,7 @@ export function propose(
   pin = false,
   replacesApprovalId?: string,
 ) {
-  const reasons: ReasonCode[] = [];
-  if (pin) reasons.push('pin_request');
-  if (run.tainted || run.exposed) reasons.push('tainted_persistent');
-  if (run.external || !r.agent_id || (action === 'delete' && (r.source !== 'agent' || r.pinned)))
-    reasons.push('protected_record');
   const askReasons = call.askReasons;
-  const all = [...new Set([...reasons, ...(askReasons ?? [])])].slice(0, 16);
-  if (!all.length) all.push('protected_record');
   const rows = [{ labelKey: 'approval.memory.title', value: r.title }];
   for (let start = 0; start < r.content.length; start += 2000)
     rows.push({ labelKey: 'approval.memory.content', value: r.content.slice(start, start + 2000) });
@@ -78,7 +83,7 @@ export function propose(
       details: { external: run.external, global: false, rows },
       alwaysOffered: false,
       options: ['allow-once', 'deny'],
-      reasonCodes: all,
+      reasonCodes: proposalReasons(run, call, r, action, pin),
       subjectRef: JSON.stringify({ action, id: r.id, stamp: stamp(r), pin, recorded, askReasons }),
       toolName: remove ? 'forget_memory' : 'remember',
       classes: [remove ? 'delete' : 'write'],

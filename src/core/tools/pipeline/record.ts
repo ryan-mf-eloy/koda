@@ -112,7 +112,7 @@ export function recordDecision(
     .prepare('update tool_calls set decision = ?, decision_reason = ? where step_id = ?')
     .run(decision.decision, reasonCodes[0] ?? null, call.stepId);
   let approvalId: string | null = null;
-  if (decision.decision === 'ask') {
+  if (decision.decision === 'ask' && !prepared.proposing) {
     // §5.8.1: the kind follows the reasons; only `tool` approvals ever offer "Always allow".
     const kind = approvalKindFor(reasonCodes);
     const card = shown(deps.redactor, decision);

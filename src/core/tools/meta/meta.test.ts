@@ -4,6 +4,7 @@ import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { defineTool } from '../registry/spec';
 import { toolHarness, type ToolHarness } from '../testing/harness';
 import { testSpecs } from '../testing/specs';
+import { RoutineCreateSchema } from './routine-input';
 import { sessionTools } from './deferred';
 import { specFromFixture } from './fixture';
 import { loadTools, toolSearchTool } from './tool-search';
@@ -20,6 +21,7 @@ beforeEach(() => {
       defineTool({
         ...s.write,
         name: 'routine_create',
+        input: RoutineCreateSchema,
         group: 'routines',
         description: 'Create a scheduled routine that runs a prompt',
       }),
@@ -217,4 +219,18 @@ describe('fixture tools (M3 breakdown §2.6)', () => {
     await h.pipeline.run(h.call('fixture_crash', {}), new AbortController().signal);
     expect(exits).toEqual([137]);
   });
+});
+
+it('L08 AC 34: a routine webhook input cannot grant its own payload instruction authority', () => {
+  const schema = h.registry.spec('routine_create')?.input;
+  const base = { name: 'New event', instruction: 'Summarize the event' };
+  const hook = { kind: 'webhook', scheme: 'github', filter: '' };
+  expect(schema?.safeParse({ ...base, trigger: hook }).success).toBe(true);
+  for (const trigger of [hook, { kind: 'event', source: 'github', event: 'issues.opened' }]) {
+    for (const payloadIsRequest of [true, false]) {
+      expect(
+        schema?.safeParse({ ...base, trigger: { ...trigger, payloadIsRequest } }).success,
+      ).toBe(false);
+    }
+  }
 });

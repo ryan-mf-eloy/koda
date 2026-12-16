@@ -24,7 +24,7 @@ import { event, readCall, setStatus, type CallRow } from './calls';
 import { conclude, markUnknown, type ConcludeDeps } from './conclude';
 import { createInFlight, executeCall, touchKeys } from './execute';
 import { asKodaError } from '../../kernel';
-import { decisionInput, prepareCall, type PreparedCall } from './prepare';
+import { decisionInput, prepareCall, proposalCall, type PreparedCall } from './prepare';
 import { denialText, recordDecision, recordDenied, recordFailed } from './record';
 import { createReplayStore } from './replay';
 import { assertReplayIdentity, createReplayRuns } from './replay-runs';
@@ -111,7 +111,6 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     emitOutput: () => undefined,
   });
 
-  const exposedNames = () => deps.registry.specs().map((s) => s.name);
   const runStatus = deps.db.conn.prepare('select status from runs where id = ?').pluck();
 
   async function start(
@@ -276,11 +275,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     const existing = readCall(deps.db, call.stepId);
     if (existing) return resume(existing, call, signal, admitted);
     const scope = await deps.scopes.forRun(call.runId, call.sessionId, call.agentId);
-    const prepared = await prepareCall(
-      { ...deps, exposedNames },
-      call,
-      ctxFor(call, scope, signal),
-    );
+    const prepared = await prepareCall(deps, call, ctxFor(call, scope, signal));
     const now = deps.clock.now();
     const fail = (errorCode: string, text: string): ToolCallOutcome => {
       admitted?.();
@@ -304,8 +299,9 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     }
     const input = decisionInput(call, prepared);
     const decision = deps.guardrails.decide(input);
+    const dispatch = proposalCall(prepared, decision);
     const approvalId = deps.db.write((tx) => {
-      const id = recordDecision(deps, tx, call, prepared, decision, now);
+      const id = recordDecision(deps, tx, call, dispatch, decision, now);
       deps.guardrails.recordDecision(tx, input, decision, id);
       // A call that may be replayed keeps its exact args sealed (L08 §5.6 "Replay", N7).
       if (decision.decision !== 'deny' && (id !== null || prepared.unknownSet !== null)) {
@@ -319,14 +315,13 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       return reject('denied', 'guardrail.denied', denialText(decision.reasonCodes));
     }
     if (approvalId !== null) return afterApproval(call, approvalId, signal, admitted);
-    return start(call, prepared, scope, signal, admitted);
+    return start(call, dispatch, scope, signal, admitted);
   }
 
   const { runAgain, runApproved } = createReplayRuns({
     deps,
     replay,
     inFlight,
-    exposedNames,
     ctxFor,
     start,
     denyAnswered,

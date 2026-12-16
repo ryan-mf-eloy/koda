@@ -1,10 +1,12 @@
 import type { ApprovalKind } from '@koda/contracts/entities/approval';
 import type { ReasonCode } from '@koda/contracts/entities/guardrails';
 import type { ToolClass } from '@koda/contracts/entities/tool';
+import type { Db } from '../../db';
+import { protectedRecord } from '../context/protection';
 import type { DecisionFacts } from '../../guardrails';
 import type { ToolScope } from '../ports';
 import { renderTargets } from '../ui/render-check';
-import type { AnyToolSpec } from '../registry/spec';
+import type { AnyToolSpec, ToolCtx } from '../registry/spec';
 
 /**
  * The call facts `decide` needs beyond the canonical args (L09 §5.1; adv-m3 guardrails #3, #4),
@@ -21,9 +23,7 @@ import type { AnyToolSpec } from '../registry/spec';
  * - native fetches and blocks: every remote URL (step 23), and every local image or file
  *   resolved as a read (steps 3 and 18).
  *
- * Recipient, protected-record, pre-authorised-send, borrowed-grant and external-read facts come
- * from integration, memory and skill tools, none of which is registered at M3; their owners add
- * them here with their tools (L16 M5, L11/L12 M4).
+ * Compute protected records against the current run, including each explicit replay.
  */
 
 interface PathField {
@@ -86,13 +86,16 @@ export async function decisionFactsFor(
   spec: AnyToolSpec,
   input: unknown,
   classes: readonly ToolClass[],
-  scope: ToolScope,
+  ctx: ToolCtx,
+  db: Db,
 ): Promise<DecisionFacts> {
+  const { scope } = ctx;
   const args = record(input);
   const facts: DecisionFacts = {};
   if (spec.persistence) {
     // No tool changes agent instructions (L08 §5.10): `instructions` asks like a routine.
     facts.persistence = spec.persistence === 'instructions' ? 'routine' : spec.persistence;
+    facts.protectedRecord = protectedRecord(db, spec.name, args, ctx);
   }
   if (spec.group === 'files') {
     facts.fileTool = true;
