@@ -1,0 +1,112 @@
+import type { IntegrationHostGrant, IntegrationView } from '@koda/contracts/entities/integrations';
+import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
+import type { ChangeFeed, Db, EventStore, WriteTx } from '../../db';
+import type { Clock, DomainBus, IdGenerator } from '../../kernel';
+import type { Secrets } from '../../secrets';
+import type { IntegrationCataloguePort, IntegrationHostService } from '../ports';
+
+export interface HostTarget {
+  id: string;
+  accountId: string;
+  hostId: string;
+}
+export interface HostRun extends HostTarget {
+  runId: string;
+  agentId: string;
+  tool: string;
+}
+export type HostRoute = { via: 'home' } | { via: 'host'; ref: string };
+export interface HostOwed extends IntegrationHostGrant {
+  accountLabel: string;
+  integrationId: string;
+}
+
+export interface HostRegistration {
+  externalId: string;
+  issuer: string;
+  resource: string;
+  clientId: string;
+  refreshToken: string;
+  accessExpiresAt: number;
+}
+export interface HostPolicy {
+  manageUrl: string;
+  tokenUrl: string;
+  revocation: 'manual' | 'endpoint';
+}
+export interface HostAuthorization {
+  /** Reviewed release policy. Endpoint requires evidence it only revokes one family. */
+  policy(id: string): HostPolicy | undefined;
+  /** The account flow owns progress, cancellation and disposal of unaccepted grants. */
+  start(
+    target: HostTarget,
+    caller: ConnectionCaller,
+    accept: (grant: HostRegistration, signal: AbortSignal) => Promise<void>,
+  ): Promise<{ flowId: string }>;
+  revoke(
+    input: { id: string; clientId: string; refreshToken: string; tokenUrl: string },
+    signal: AbortSignal,
+  ): Promise<boolean>;
+}
+type Credential = { ref: string; kind: 'integration'; value: string; expiresAt?: number };
+type VaultPut = { ref: string; value: string; scope: string[] } & (
+  | { kind: 'copy' }
+  | {
+      kind: 'oauth-grant';
+      oauth: { grantId: string; tokenUrl: string; client: string; accessExpiresAt: number };
+    }
+);
+export type HostDelivery =
+  | { method: 'hostlink.runs.credentials'; input: { runId: string; credentials: Credential[] } }
+  | { method: 'hostlink.vault.put'; input: VaultPut };
+
+export interface IntegrationHostLink {
+  /** Only trusted, locally installed automation ids for the requested account. */
+  inspect(
+    hostId: string,
+    accountId: string,
+  ):
+    | {
+        hostId: string;
+        encrypted: true;
+        online: boolean;
+        installed: boolean;
+        scope: string[];
+        vault: 'ready' | 'host_key_mismatch' | 'key_file_insecure' | 'orphan_deleted';
+      }
+    | undefined;
+  /** Fail on any change of peer or session between inspection and dispatch. */
+  send(hostId: string, payload: HostDelivery, signal: AbortSignal): Promise<{ ok: boolean }>;
+  queueDelete(tx: WriteTx, hostId: string, ref: string): void;
+}
+export interface IntegrationHostDeps {
+  db: Db;
+  feed: ChangeFeed;
+  events: EventStore;
+  domainBus: DomainBus;
+  clock: Clock;
+  ids: IdGenerator;
+  secrets: Pick<Secrets, 'api' | 'store'>;
+  random(size: number): Uint8Array;
+  catalogue: IntegrationCataloguePort;
+  view(id: string): IntegrationView;
+  link?: IntegrationHostLink;
+  authorization?: HostAuthorization;
+  /** Check the actual signed grant, tool, scope, account and run at dispatch. */
+  runAccess?(run: HostRun): boolean;
+  headers?(
+    target: { owner: { accountId: string }; resource: string },
+    signal: AbortSignal,
+  ): Promise<Headers>;
+}
+export interface IntegrationHostManager extends IntegrationHostService {
+  revokeHost(grantId: string, signal: AbortSignal): Promise<boolean>;
+  revokeAccount(accountId: string, signal: AbortSignal): Promise<boolean>;
+  revokeAll(signal: AbortSignal): Promise<boolean>;
+  grants(accountId: string): IntegrationHostGrant[];
+  owed(): HostOwed[];
+  cancelClient(clientId: string): void;
+  reconnect(hostId: string, signal: AbortSignal): Promise<void>;
+  installCopy(target: HostTarget, signal: AbortSignal): Promise<void>;
+  route(run: HostRun, signal: AbortSignal): Promise<HostRoute>;
+}

@@ -689,6 +689,12 @@ separately in the M3 exit gate.
 | R732 | Telegram credential placement        | Give the Telegram bridge a distinct path credential form without synthetic headers. Reject that choice on any other connector.                                                                                                                                                                                                                     | L16 §2.1                      |
 | R733 | Contract freeze checks               | Keep the exact shipped set on both transports. Check the 54 pending procedures and their stub behavior independently until the facades land.                                                                                                                                                                                                       | L28 §5.4                      |
 
+### M5 host authorizations
+
+| #     | Topic              | Decision                                                                                                                                                                                               | Applies to              |
+| ----- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
+| R1030 | Host grant custody | Confirm the current credential locally. Bind a separate grant to its account, client and host, send only through the authenticated link and preserve independent vendor and host deletion obligations. | L16 §5.11, L24b §5.33.3 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

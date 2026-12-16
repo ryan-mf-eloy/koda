@@ -720,6 +720,15 @@ client, account and current credential. Only a second local request with that ch
 can commit the change. Cancellation, disconnect or credential replacement invalidates
 it. Disabling needs no challenge. No copy is queued during review.
 
+**M5 boundary (R1030, ADR 0088).** The local desktop must confirm within five
+minutes. A newer review supersedes its predecessor for the same client and account.
+Bind approval to the current credential revision. Recheck account identity, client,
+grant generation and the installation before adopting a second grant. Only a reviewed
+family-specific policy may use automatic revocation. A manual or copy obligation
+survives disconnect, with a link supplied by reviewed policy. A failed endpoint call
+retains the sealed material for retry. A manual confirmation cannot clear it.
+The public account projection excludes revoked rows and all secret references.
+
 A run on a remote-core host (L24b §5.12) may use every integration; this section decides which
 credential may leave the desktop and how the rest is reached. L24b owns the transport (§5.20) and
 the host vault (§5.33.3).
