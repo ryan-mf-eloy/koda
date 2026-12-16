@@ -260,6 +260,14 @@ flag off and finds neither.
   order, the entity's fields that the owning document says change, the follow-up query results,
   the feed topics) on both backends. Values that are data (names, timestamps, IDs) may differ;
   states, transitions and counts may not.
+- **Live shell output** (L08 §3.4). The contract client waits for `live.snapshot` before it sends
+  a prompt and observes the stream through the run's terminal state. Each output frame must
+  belong to the executed step, in order between `tool.started` and `tool.finished`. A completed
+  run can also contain a denied call. Where the local sandbox cannot run and the local switch is
+  off, first verify `sandbox_unavailable` and zero output. Only the disposable test Core may then
+  acknowledge and enable the local switch for the fixed `echo hi` fixture, answer the shell
+  approval once and turn the switch off on exit. With `KODA_REQUIRE_SANDBOX=1`, require an
+  active sandbox and never take that path.
 - **Bundle checks** after `build` and `build:web` (L30 §5.12, §10 #1): the desktop renderer and
   PWA bundles contain no `KODA_MOCK_CORE_SENTINEL` and no `ZodError`; the web bundle contains the
   sentinel and no `ZodError`.
