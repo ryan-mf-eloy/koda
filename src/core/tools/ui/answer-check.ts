@@ -1,11 +1,7 @@
+import { checkFormValues, type AnswerValue } from '@koda/contracts/lib/form-answer';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
-import {
-  AskUserInputSchema,
-  RequestDecisionInputSchema,
-  checkFormValues,
-  type AnswerValue,
-} from './input-schemas';
+import { AskUserInputSchema, RequestDecisionInputSchema } from './input-schemas';
 
 /**
  * Checks a `toolInputs.answer` against the request it answers (L08 §3.2 `tool.input_invalid`):

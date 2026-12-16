@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { credentialAskedIn, mentionsCredential, normaliseForCheck } from './credential-check';
+import {
+  credentialAskedIn,
+  mentionsCredential,
+  normaliseForCheck,
+} from '@koda/contracts/security/credential-check';
 import type { AskField } from './input-schemas';
 
 /** adv-m3 tools #9 (L08 §5.10 `tool.use_request_secret`): every text, normalised, EN and pt-BR. */
@@ -82,6 +86,7 @@ describe('ask_user forms (adv-m3 tools #9)', () => {
     ['value', { title: 'Setup', fields: [text({ placeholder: 'your API key' })] }],
     ['value', { title: 'Setup', fields: [text({ help: 'The token from settings' })] }],
     ['value', { title: 'Setup', fields: [text({ label: 'Senha' })] }],
+    ['submit_label', { title: 'Setup', submit_label: 'Send password', fields: [text()] }],
     ['dbPassword', { title: 'Setup', fields: [text({ id: 'dbPassword' })] }],
     [
       'kind',

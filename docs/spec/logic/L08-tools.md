@@ -843,7 +843,7 @@ URL in `run_urls` is redacted and stripped of userinfo; the key is the hash of t
 
 `ask_user` refuses a form that asks for a credential with `tool.use_request_secret` (adv-m3
 tools #9): when the form has a field a value can be typed into (`text`, `textarea`, `number`,
-`date`), every text of it — title, description, and each field's id, label, placeholder, help and
+`date`), every text of it — title, description, submit label, and each field's id, label, placeholder, help and
 option texts — is checked after NFKC, removal of zero-width and other invisible characters and of
 diacritics, with letter-by-letter spellings joined, against credential terms in English
 (password, passphrase, passcode, PIN, one-time/verification/2FA code, token, secret, API/private/
@@ -852,6 +852,10 @@ access/SSH key, credentials, client secret, card number, CVV, recovery phrase, �
 acesso, credenciais, número do cartão, frase de recuperação, …), on whole words (`resenha` is not
 `senha`). A form of choices and switches only cannot carry a typed secret and is not checked. `request_decision` is the agent asking a
 question; it is not an approval and never grants a permission.
+
+The real Core and the mock apply the same credential screen and typed answer checks. Every
+required answer must be an own entry of the submitted values, including ids such as
+`constructor` and `toString`. A missing or invalid answer leaves the request open.
 
 **Memory, knowledge, skills** (semantics in L11, L13, L12; hidden when the agent's memory is off,
 L11)
