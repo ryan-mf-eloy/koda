@@ -296,6 +296,10 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
 
 #### 5.2.1 Reading images and media (opt-in per item)
 
+OCR has its own consent and revision-specific cache. Only verified English and Portuguese
+language data are passed to the offline runtime. Neither download grants permission for
+the other (R271).
+
 - **Images and image-only PDF pages**, with `read_images`:
   - `local` (ADR 0005): the ingest worker decodes the image or renders the page (150 dpi, EXIF
     stripped) and hands the bitmap to a Tesseract build compiled to WebAssembly running in the
