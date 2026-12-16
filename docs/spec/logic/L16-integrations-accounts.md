@@ -303,6 +303,10 @@ batched review, §5.5), `agent.deleted` (cascade), and the session event `tool.f
 
 ### 3.5 Ports (Core-internal)
 
+Catalogue reads return the validated entry for one stable id. Account transitions, agent
+policy and host grants use distinct subsets of the typed service. Both membership and
+permission loaders use the current stored row and the permission overlay (R576).
+
 | Port                                                | Used by         | Behaviour                                                                                                                                                                                                                      |
 | --------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `getForgeClient(accountId)`                         | L20             | one octokit/gitbeaker instance per account (§5.4); throws `integrations.account_expired` when not `connected`                                                                                                                  |
