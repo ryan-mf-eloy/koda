@@ -84,6 +84,7 @@ export function send(input: Record<string, unknown>, ctx: MockContext, rewindTo?
 /** `/clear`: a new session; the transcript stays readable (L06 §3.2, L07 §5.13). */
 function clear(input: Record<string, unknown>, ctx: MockContext) {
   const log = ctx.sim.sessions.log(str(input, 'conversationId'));
+  if (log.reason === 'import') fail('conversation.read_only');
   if (log.runs.some((run) => !isTerminal(run))) fail('conversation.busy', log.conversationId);
   const next = switchSession(ctx, log);
   ctx.sim.sessions.addMessage(log, { kind: 'system' }, [], {

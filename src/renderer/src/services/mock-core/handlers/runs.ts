@@ -41,6 +41,7 @@ function retryTarget(input: Record<string, unknown>, ctx: MockContext) {
     return { log, run, stored };
   }
   const { log, stored } = sessions.find(str(input, 'messageId'));
+  if (log.reason === 'import') fail('conversation.read_only');
   if (!stored.runId) fail('message.not_retryable', stored.message.id);
   return { log, stored, run: sessions.run(stored.runId).run };
 }

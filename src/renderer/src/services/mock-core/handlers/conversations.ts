@@ -79,12 +79,17 @@ function requireIdle(ctx: MockContext, id: string, force: boolean) {
 function finishable({ kind, origin }: Conversation) {
   return kind === 'session' || origin === 'fork' || origin === 'worker';
 }
+function validateMove(conversation: Conversation, to: Status) {
+  if (to === 'active' && conversation.origin === 'import') fail('conversation.read_only');
+  if (to === 'finished' && !finishable(conversation))
+    fail('conversation.kind_unsupported', conversation.kind);
+}
+
 function move(path: string, from: readonly Status[], to: Status) {
   return (input: Record<string, unknown>, ctx: MockContext) =>
     ctx.kernel.once(optionalKey(input), path, () => {
       const conversation = ctx.state.conversation(str(input, 'id'));
-      if (to === 'finished' && !finishable(conversation))
-        fail('conversation.kind_unsupported', conversation.kind);
+      validateMove(conversation, to);
       if (!from.includes(conversation.status)) return result(conversation, ctx.kernel.head);
       const log =
         to === 'active' ? undefined : requireIdle(ctx, conversation.id, input.force === true);

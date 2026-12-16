@@ -43,6 +43,7 @@ export interface ConversationLog {
   nextOrd: number;
   reason: SessionView['reason'];
   parents: Map<string, SessionView['id']>;
+  tainted: Set<string>;
   closed: SessionView[];
 }
 
@@ -87,9 +88,11 @@ export class MockSessions {
       nextOrd: 1,
       reason: 'new',
       parents: new Map(),
+      tainted: new Set(),
       closed: [],
     };
     this.logs.set(conversationId, log);
+    if (conversation.origin === 'import') return log;
     this.append(log, 'session.opened', { reason: 'new', seed: 'empty' }, null);
     this.seedFixture(log);
     return log;
@@ -141,6 +144,7 @@ export class MockSessions {
     blocks: MessageBlockEntity[],
     extra: Partial<MessageEntity> = {},
     runId?: RunView['id'],
+    imported?: { source: MessageEntity['id']; ord: number },
   ): MessageEntity {
     const message: MessageEntity = {
       id: this.kernel.newId('msg'),
@@ -150,8 +154,8 @@ export class MockSessions {
       blocks,
       ...extra,
     };
-    const ord = log.nextOrd;
-    log.nextOrd += 1;
+    const ord = imported?.ord ?? log.nextOrd;
+    log.nextOrd = Math.max(log.nextOrd, ord + 1);
     log.messages.push({
       sessionId: log.sessionId,
       createdSeq: log.events.length + 1,
@@ -164,6 +168,7 @@ export class MockSessions {
       'message.created',
       {
         messageId: message.id,
+        ...(imported ? { imported: true, copiedFromId: imported.source } : {}),
         ord,
         author,
         blocks,

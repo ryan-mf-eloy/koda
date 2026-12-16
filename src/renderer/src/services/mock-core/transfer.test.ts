@@ -120,6 +120,43 @@ it('L02 imports an inspected workspace into client-bound reviews with searchable
     (await c.messages.search({ conversationId: history!.id, q: 'needle' })).items[0]?.snippet,
   ).toContain('needle');
   expect((await c.agents.importReviews({ jobId })).items).toEqual([]);
+  const imported = history!.id;
+  const rows = await c.sessions.list({ conversationId: imported });
+  expect(rows).toMatchObject([{ reason: 'import', status: 'closed' }]);
+  const importedLog = core.sim.sessions.log(imported);
+  const sourceId = log.messages[0]!.message.id;
+  expect(importedLog.events.map((e) => e.type)).toEqual([
+    'session.opened',
+    'message.created',
+    'session.closed',
+  ]);
+  expect(importedLog.events[1]!.payload).toMatchObject({ copiedFromId: sourceId, imported: true });
+  const point = importedLog.messages[0]!.message.id;
+  expect(point).not.toBe(sourceId);
+  await expect(c.conversations.reopen({ id: imported })).rejects.toMatchObject({
+    code: 'conversation.read_only',
+  });
+  await expect(c.sessions.clear({ conversationId: imported })).rejects.toMatchObject({
+    code: 'conversation.read_only',
+  });
+  await expect(
+    c.sessions.rewind({ conversationId: imported, toMessageId: point, files: 'keep' }),
+  ).rejects.toMatchObject({ code: 'conversation.read_only' });
+  await expect(c.runs.retry({ messageId: point })).rejects.toMatchObject({
+    code: 'conversation.read_only',
+  });
+  const fork = (await c.conversations.fork({ fromMessageId: point })).value;
+  expect(fork).toMatchObject({ origin: 'fork', status: 'active' });
+  core.state.conversation(fork.id).modelId = core.state.providers.models[0]!.id;
+  const {
+    value: { runId },
+  } = await c.sessions.send({
+    conversationId: fork.id,
+    text: 'Read',
+    delivery: 'queue',
+    uploadIds: [],
+  });
+  expect((await c.runs.get({ id: runId })).sessionTaint).toBe('tainted');
   core.dispose();
 });
 it('L10 recount measures live output, version bytes, active notes, and pending import data again after mutation', async () => {
