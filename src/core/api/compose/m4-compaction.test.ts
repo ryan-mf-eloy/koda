@@ -160,3 +160,33 @@ it('L07 §5.5: a smaller window checks estimated file and prefix costs even afte
   ]);
   expect(o200kCount(last())).toBeLessThan(20000);
 });
+
+it('L07 AC 16: truncation retains all whole turns that fit after restoring the first user message', async () => {
+  const { t, send, compact } = await setup(false, 40000);
+  const ids: string[] = [];
+  for (let i = 0; i < 10; i++) ids.push(await send('turn ' + i + ' sea'.repeat(2700)));
+  expect((await compact())?.strategy).toBe('truncate');
+  const first = t.db
+    .prepare("select json_extract(reinjected,'$.tail') from compactions where strategy='truncate'")
+    .pluck()
+    .get();
+  const retained = ids.length - ids.indexOf(String(first));
+  expect(retained).toBeGreaterThan(4);
+  expect(retained).toBeLessThan(10);
+  const bounds = t.db
+    .prepare("select boundary_seq,tail_from_seq from compactions where strategy='truncate'")
+    .get();
+  expect(bounds).toEqual(
+    t.db
+      .prepare(
+        "select max(last_seq) boundary_seq, (select first_seq from messages where id=?) tail_from_seq from messages where first_seq<(select first_seq from messages where id=?) and author_kind in ('user','agent')",
+      )
+      .get(first, first),
+  );
+  const total = t.db
+    .prepare("select tokens_after from compactions where strategy='truncate'")
+    .pluck()
+    .get() as number;
+  expect(total).toBeLessThanOrEqual(26000);
+  expect(26000 - total).toBeLessThan(2750);
+});

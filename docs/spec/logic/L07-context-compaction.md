@@ -396,6 +396,8 @@ visible history since the last own boundary (L06 §5.8).
 **Tail**: the most recent messages totalling ≤ 20 % of the threshold, extended backwards to include
 at least the last complete user turn; a tool call and its result are never split.
 
+The 20% tail applies to summarisation only. After two failures reserve items 1–4 and fit the longest suffix of whole turns under the target. Advance through only the omitted prefix. If every turn fits, leave the boundary unchanged (R449).
+
 **When the target cannot be reached.** If the projected input is still above the threshold after
 layer 3, the re-injection items are dropped lowest priority first (§5.7, items 6 to 1), then the
 tail is shortened to the last user turn (whole turns; a call and its result stay together); if it

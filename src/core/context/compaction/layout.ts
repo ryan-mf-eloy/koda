@@ -136,6 +136,8 @@ export function fit(input: {
   limit: number;
   threshold: number;
   summary: number;
+  truncate?: boolean;
+  suffixTokens?: (offset: number, items: Restore[]) => number;
   overhead?: (items: Restore[]) => number;
   items: Restore[];
   tail: Turn[];
@@ -153,6 +155,15 @@ export function fit(input: {
     (input.overhead?.(items) ?? input.prefix + input.summary + extra) +
     tail.reduce((n, t) => n + t.tokens, 0);
   let total = size();
+  if (input.truncate) {
+    // Calibrate the candidate as a whole. Per-turn rounding can change the boundary.
+    const cost = input.suffixTokens;
+    const tokens = (n: number) =>
+      cost?.(n, items) ?? total - tail.slice(0, n).reduce((sum, t) => sum + t.tokens, 0);
+    const offset = firstFitting(tail.length, input.threshold, tokens);
+    total = tokens(offset);
+    tail.splice(0, offset);
+  }
   while (total > input.threshold && items.length) {
     extra -= count(items.pop()!.text);
     total = size();
@@ -160,4 +171,17 @@ export function fit(input: {
   while (total > input.threshold && tail.length > 1) total -= tail.shift()!.tokens;
   if (total > input.limit) throw new KodaError('context.window_exceeded');
   return { tail, items, total };
+}
+
+// The newest turn remains even when restoring every priority item is impossible.
+function firstFitting(length: number, target: number, tokens: (offset: number) => number) {
+  if (length <= 1 || tokens(0) <= target) return 0;
+  let start = 1,
+    end = length - 1;
+  while (start < end) {
+    const mid = Math.floor((start + end) / 2);
+    if (tokens(mid) <= target) end = mid;
+    else start = mid + 1;
+  }
+  return start;
 }

@@ -109,19 +109,30 @@ function finish(
   tail: ReturnType<typeof turns>,
 ) {
   const s = j.session;
-  const { threshold, target, native, tainted, all, measure, prefix, limit } = plan;
+  const { threshold, target, native, tainted, all, measure, prefix, limit, prune } = plan;
   const failed = result.strategy === 'truncate';
   const items = native ? [] : restore(d, s, all, covered, failed);
-  const preambleFor = (texts: string[]) =>
+  const preambleFor = (texts: string[], through = result.through!) =>
     summaryPreamble(s.id, j.id, tainted, result.summary ?? '', {
       from: result.from!,
-      through: result.through!,
+      through,
       items: texts,
     });
   const layout = fit({
     prefix,
     ...(measure
       ? {
+          suffixTokens: (offset: number, kept: typeof items) => {
+            if (!offset) return plan.after;
+            const through = plan.list[offset - 1]!.entries.at(-1)!.messageId;
+            return measure.estimate(
+              plan.list.slice(offset).flatMap((t) => t.entries),
+              preambleFor(
+                kept.map((i) => i.text),
+                through,
+              ),
+            ).estimateTokens;
+          },
           overhead: (kept: typeof items) =>
             measure.estimate([], preambleFor(kept.map((i) => i.text))).estimateTokens,
         }
@@ -129,12 +140,18 @@ function finish(
     limit,
     threshold: failed || j.trigger === 'overflow' ? target : threshold,
     summary: o200kCount(result.summary ?? ''),
-    tail,
+    tail: failed ? plan.list : tail,
+    truncate: failed,
     items,
   });
   result.tail = layout.tail[0]!.entries[0]!.messageId;
-  if (layout.tail.length < tail.length)
-    result.through = tail[tail.length - layout.tail.length - 1]!.entries.at(-1)!.messageId;
+  const dropped = plan.list.length - layout.tail.length;
+  if (!dropped) {
+    // A failed optional summary cannot justify advancing an already fitting boundary.
+    if (result.prunes.length) return prune();
+    throw new KodaError('context.compaction_failed');
+  }
+  result.through = plan.list[dropped - 1]!.entries.at(-1)!.messageId;
   result.items = layout.items.map((i) => i.text);
   const preamble = preambleFor(result.items);
   result.after =
