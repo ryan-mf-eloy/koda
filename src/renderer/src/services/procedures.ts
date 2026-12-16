@@ -317,6 +317,8 @@ export const PROCEDURES: Table = {
   'approvals.retry': approvalCmd,
   'approvals.continueWithout': approvalCmd,
   // L03 §3 click-to-load remote images (M3 closing).
+  'links.preview': c,
+  'media.blockedRedirect': q,
   'media.allowOnce': c,
   'media.addHost': vaultCmd,
   'media.removeHost': vaultCmd,

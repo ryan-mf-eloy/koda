@@ -1,5 +1,7 @@
 import { oc } from '@orpc/contract';
 import * as z from 'zod';
+import { LinkPreviewSchema } from '../entities/message-blocks';
+import { MessageIdSchema } from '../entities/session';
 import { defineTopics, type ProcedureMeta } from '../procedure-meta';
 import { commandInput, commandResult, OkResultSchema } from './feed';
 
@@ -40,7 +42,18 @@ export const listHosts = oc
   .input(z.strictObject({}))
   .output(z.object({ items: z.array(MediaHostSchema) }));
 
-export const mediaContract = { media: { allowOnce, addHost, listHosts, removeHost } };
+const blockedRedirect = oc
+  .input(z.strictObject({ url: RemoteUrl }))
+  .output(z.object({ host: z.string().min(1).max(253).nullable() }));
+
+const preview = oc
+  .input(commandInput({ url: RemoteUrl, messageId: MessageIdSchema.optional() }))
+  .output(commandResult(LinkPreviewSchema));
+
+export const mediaContract = {
+  media: { allowOnce, addHost, listHosts, removeHost, blockedRedirect },
+  links: { preview },
+};
 
 export type AllowOnceInput = z.infer<typeof AllowOnceInputSchema>;
 export type AllowOnceOutput = z.infer<typeof AllowOnceOutputSchema>;
@@ -54,6 +67,8 @@ const local = {
 } as const;
 
 export const mediaMeta = {
+  'media.blockedRedirect': { ...local, kind: 'query' },
+  'links.preview': { ...local, access: 'remote-allowed', scope: 'chat' },
   'media.allowOnce': local,
   'media.addHost': local,
   'media.removeHost': { ...local, allowedAtCriticalDisk: true },

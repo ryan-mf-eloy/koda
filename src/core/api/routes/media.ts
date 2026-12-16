@@ -21,7 +21,9 @@ export interface MediaFacade {
 export function mediaRoutes(os: Implementer, facade?: MediaFacade) {
   const f = facade;
   return {
+    links: { preview: os.links.preview.handler(notImplemented('links.preview')) },
     media: {
+      blockedRedirect: os.media.blockedRedirect.handler(notImplemented('media.blockedRedirect')),
       allowOnce: os.media.allowOnce.handler(
         f ? ({ input }) => f.allowOnce(input) : notImplemented('media.allowOnce'),
       ),

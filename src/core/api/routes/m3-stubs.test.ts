@@ -46,8 +46,8 @@ async function advertised(): Promise<Set<string>> {
 type Probe = [path: string, call: () => Promise<unknown>];
 
 describe('M3 stubs', () => {
-  it('the freeze added 75 procedures; the closing pass four more (`media.*`, R129, R203)', () => {
-    expect(M3_NEW).toHaveLength(79);
+  it('the freeze added 75 procedures; the closing pass six more (media and links)', () => {
+    expect(M3_NEW).toHaveLength(81);
   });
 
   it('answers rpc.not_found for every probed procedure the Core does not advertise', async () => {
