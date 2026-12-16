@@ -1,5 +1,5 @@
 import { access, mkdir, rename, symlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { migratedTestDb } from '../db/testing';
 import { repositoryCache } from './cache';
@@ -92,6 +92,24 @@ describe('L13 AC 19: grant-scoped local repository', () => {
     },
   );
 
+  it('keeps the path Git uses to open pack indexes relative to its private working directory', async () => {
+    const t = await setup('sha256');
+    const lease = await repositoryCache(t.d).open(t.input);
+    try {
+      const git = new Git(t.d, lease.home, t.input.signal);
+      await git.init('sha256', lease.measure);
+      const index = 'objects/pack/pack-' + t.revision + '.idx';
+      const path = (await git.run(['rev-parse', '--git-path', index], 1024, { inRepo: true }))
+        .toString()
+        .trim();
+      expect(resolve(lease.home, path)).toEqual(join(git.repo, index));
+      expect(isAbsolute(path)).toBe(false);
+      expect(path.length).toBeLessThan(120);
+    } finally {
+      await lease.close();
+      t.close();
+    }
+  });
   it('refuses a substituted object directory and a denied root', async () => {
     const t = await setup();
     try {
