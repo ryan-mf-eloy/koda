@@ -1,7 +1,8 @@
 import { dirname } from 'node:path';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
-import { sha256Hex } from '../../workspace';
+import { changeOutput } from './output';
+import { sha256Hex, type WorkspaceStat } from '../../workspace';
 import { defineTool, type ToolCtx } from '../registry/spec';
 import {
   FILE_BASE,
@@ -41,6 +42,41 @@ async function mkdirs(ctx: ToolCtx, dir: string) {
   for (const d of missing) await ws.mkdir(d);
 }
 
+async function persist(
+  deps: FileToolDeps,
+  ctx: ToolCtx,
+  real: string,
+  stat: WorkspaceStat | null,
+  bytes: Uint8Array,
+  options: { createDirs?: boolean; expectedHash?: string },
+) {
+  const expect = options.expectedHash
+    ? { expectSha256: options.expectedHash }
+    : stat
+      ? { expectMtimeMs: stat.mtimeMs }
+      : {};
+  await changeOutput(
+    deps,
+    ctx,
+    { to: { path: real, stat }, bytes: bytes.length },
+    {
+      async before() {
+        if (!stat && options.createDirs) await mkdirs(ctx, dirname(real));
+        await ctx.scope.checkpoints?.before(ctx.runId, real);
+      },
+      mutate: () => ctx.scope.workspace.writeFileAtomic(real, bytes, expect),
+      async after(written) {
+        recordWrite(deps, ctx, real, bytes);
+        // A current read stays current across this agent's edit.
+        const readAt = deps.ledger.readAt(ctx.sessionId, real);
+        if (!stat || !options.expectedHash || (readAt !== null && readAt >= stat.mtimeMs))
+          deps.ledger.record(ctx.sessionId, real, written.mtimeMs);
+        await ctx.scope.checkpoints?.after(ctx.runId, real);
+      },
+    },
+  );
+}
+
 export function writeFileTool(deps: FileToolDeps) {
   return defineTool<z.infer<typeof WriteInput>, { path: string; bytes: number; created: boolean }>({
     ...FILE_BASE,
@@ -66,18 +102,8 @@ export function writeFileTool(deps: FileToolDeps) {
         }
         const old = await ws.readFile(real);
         previous = looksBinary(old) ? '' : new TextDecoder().decode(old);
-      } else if (input.create_dirs) {
-        await mkdirs(ctx, dirname(real));
       }
-      await ctx.scope.checkpoints?.before(ctx.runId, real);
-      const written = await ws.writeFileAtomic(
-        real,
-        bytes,
-        stat ? { expectMtimeMs: stat.mtimeMs } : {},
-      );
-      await ctx.scope.checkpoints?.after(ctx.runId, real);
-      recordWrite(deps, ctx, real, bytes);
-      deps.ledger.record(ctx.sessionId, real, written.mtimeMs);
+      await persist(deps, ctx, real, stat, bytes, { createDirs: input.create_dirs });
       const created = stat === null;
       return {
         output: { path: input.path, bytes: bytes.length, created },
@@ -173,15 +199,7 @@ export function editFileTool(deps: FileToolDeps) {
       const result = applyEdits(new TextDecoder().decode(bytes), input.edits);
       const next = utf8.encode(result.text);
       if (next.length > MAX_WRITE_BYTES) throw tooLarge(`${next.length} bytes`);
-      await ctx.scope.checkpoints?.before(ctx.runId, real);
-      const written = await ws.writeFileAtomic(real, next, { expectSha256: sha256Hex(bytes) });
-      await ctx.scope.checkpoints?.after(ctx.runId, real);
-      recordWrite(deps, ctx, real, next);
-      // A read that was current stays current after the agent's own edit.
-      const readAt = deps.ledger.readAt(ctx.sessionId, real);
-      if (before && readAt !== null && readAt >= before.mtimeMs) {
-        deps.ledger.record(ctx.sessionId, real, written.mtimeMs);
-      }
+      await persist(deps, ctx, real, before, next, { expectedHash: sha256Hex(bytes) });
       return {
         output: {
           path: input.path,

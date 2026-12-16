@@ -5,7 +5,7 @@ import { readFileTool, readToolOutputTool } from './read';
 import { deletePathTool, movePathTool } from './tree';
 import { editFileTool, writeFileTool } from './write';
 
-/** The `files` group of L08 §5.10 (`read_attachment` arrives with L14, M5). */
+/** The `files` group of L08 §5.10 (`read_attachment` joins when uploads are ready). */
 export function fileTools(deps: FileToolDeps): AnyToolSpec[] {
   return [
     readFileTool(deps),
@@ -14,7 +14,7 @@ export function fileTools(deps: FileToolDeps): AnyToolSpec[] {
     writeFileTool(deps),
     editFileTool(deps),
     movePathTool(deps),
-    deletePathTool(),
+    deletePathTool(deps),
     readToolOutputTool(deps),
   ];
 }

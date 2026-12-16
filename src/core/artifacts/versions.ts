@@ -71,7 +71,11 @@ export function enforceCap(deps: ArtifactDeps, db: Catalog, tx: WriteTx, row: Ro
     .all(row.agent_id, row.id, FILE_CAP - 1) as Row[];
   for (const old of extra) purge(deps, db, tx, old, 'untracked');
 }
-export function reserve(deps: ArtifactDeps, id: string, n: number): SpaceReservation {
+export function reserve(
+  deps: Pick<ArtifactDeps, 'accounting'>,
+  id: string,
+  n: number,
+): SpaceReservation {
   const agent = deps.accounting.reserve(id, n);
   try {
     const workspace = deps.accounting.reserveWorkspace(n, 'artifact');

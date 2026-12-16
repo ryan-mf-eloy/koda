@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
+import { changeOutput } from './output';
 import { defineTool } from '../registry/spec';
 import { FILE_BASE, resolveFor, type FileToolDeps } from './common';
 
@@ -32,12 +33,23 @@ export function movePathTool(deps: FileToolDeps) {
       const from = await resolveFor(ctx, input.from, 'write');
       const to = await resolveFor(ctx, input.to, 'write');
       const cp = ctx.scope.checkpoints;
-      await cp?.before(ctx.runId, from.real);
-      await cp?.before(ctx.runId, to.real);
-      await ctx.scope.workspace.move(from.real, to.real, { overwrite: input.overwrite });
-      await deps.taint.pathMoved?.({ runId: ctx.runId, from: from.real, to: to.real });
-      await cp?.after(ctx.runId, from.real);
-      await cp?.after(ctx.runId, to.real);
+      const ws = ctx.scope.workspace;
+      const change = {
+        from: { path: from.real, stat: await ws.lstat(from.real) },
+        to: { path: to.real, stat: await ws.lstat(to.real) },
+      };
+      await changeOutput(deps, ctx, change, {
+        async before() {
+          await cp?.before(ctx.runId, from.real);
+          await cp?.before(ctx.runId, to.real);
+        },
+        mutate: () => ws.move(from.real, to.real, { overwrite: input.overwrite }),
+        async after() {
+          await deps.taint.pathMoved?.({ runId: ctx.runId, from: from.real, to: to.real });
+          await cp?.after(ctx.runId, from.real);
+          await cp?.after(ctx.runId, to.real);
+        },
+      });
       return { output: { from: input.from, to: input.to } };
     },
   });
@@ -48,7 +60,7 @@ const DeleteInput = z
   .strict();
 
 /** Moves to `<data>/trash/<runId>/` (purged after `tools.trashRetentionDays`, default 7). */
-export function deletePathTool() {
+export function deletePathTool(deps: FileToolDeps) {
   return defineTool<z.infer<typeof DeleteInput>, { path: string; trashed: string; count: number }>({
     ...FILE_BASE,
     name: 'delete_path',
@@ -78,9 +90,20 @@ export function deletePathTool() {
           });
         }
       }
-      await ctx.scope.checkpoints?.before(ctx.runId, real);
-      const { trashPath, count } = await ws.moveToTrash(real, ctx.runId);
-      await ctx.scope.checkpoints?.after(ctx.runId, real);
+      const { trashPath, count } = await changeOutput(
+        deps,
+        ctx,
+        { from: { path: real, stat } },
+        {
+          async before() {
+            await ctx.scope.checkpoints?.before(ctx.runId, real);
+          },
+          mutate: () => ws.moveToTrash(real, ctx.runId),
+          async after() {
+            await ctx.scope.checkpoints?.after(ctx.runId, real);
+          },
+        },
+      );
       return { output: { path: input.path, trashed: trashPath, count } };
     },
   });

@@ -8,6 +8,7 @@ import { purgeTrash } from '../workspace';
 import { contextTools } from './context/catalogue';
 import type { ContextToolDeps } from './context/ports';
 import { createToolsFacade, type ToolsFacade } from './facade';
+import type { OutputOwner } from './files/output';
 import { createReadLedger, fileTools } from './files/catalogue';
 import { createJobManager, type JobManager } from './jobs/jobs';
 import { toolSearchTool } from './meta/tool-search';
@@ -83,7 +84,7 @@ export interface PipelinePorts {
 
 export interface ToolsModule {
   registry: Registry;
-  registerContext(owners: ContextToolDeps): void;
+  registerContext(owners: ContextToolDeps & Omit<OutputOwner, 'db'>): void;
   results: ResultStore;
   jobs: JobManager;
   facade: ToolsFacade;
@@ -106,9 +107,11 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
   };
   const logLate: { log: ToolSessionLog | null } = { log: null };
   const log: Pick<ToolSessionLog, 'append'> = { append: (tx, e) => logLate.log?.append(tx, e) };
+  let output: OutputOwner | undefined;
   const specs: AnyToolSpec[] = [
     ...fileTools({
       ledger,
+      output: () => output,
       results,
       taint: {
         fileTainted: (p, s) => taintLate.taint.fileTainted(p, s),
@@ -144,6 +147,7 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
     results,
     jobs,
     registerContext(owners) {
+      output = { ...owners, db: deps.db };
       for (const spec of contextTools({ ...owners, db: deps.db, registry, log }))
         registry.register(spec);
       registry.sync();

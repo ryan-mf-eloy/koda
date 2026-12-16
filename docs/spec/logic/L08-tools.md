@@ -620,6 +620,7 @@ interface Workspace {
   };
   realpath(p: string): Promise<string>; // deepest existing ancestor + rest
   lstat(p: string): Promise<Stat | null>;
+  measureTree(p: string, signal: AbortSignal): Promise<number>;
   readFile(p: string, range?: { offset: number; length: number }): Promise<Uint8Array>;
   listDir(
     p: string,
@@ -690,6 +691,10 @@ invalidates the observation. A page of a file never stands in for its full finge
 After `move_path` succeeds, the Core verifies regular files at the destination and maps their
 digests to the source names for L09 §5.15. A moved directory includes hidden and ignored files.
 The walk skips links, devices and denylisted paths. Failed moves leave the marks unchanged.
+
+For an output directory entering or leaving the signed tree, `measureTree` sums regular-file
+lengths from verified directories with cancellation and scope checks. Include hidden and ignored
+files. Never follow links or open file contents. Fail the operation on a changed directory.
 
 The local Workspace enforces L09 §5.10 on every read of a command-generated instruction or
 workflow. Pending files and their aliases cannot supply bytes to tools, checkpoints or skill
@@ -797,6 +802,16 @@ session's working root (worktree for coding sessions, else the agent's `outputDi
 | `read_attachment`  | `{ message_id, ord, pages? }`                                                                                                   | per L14 §5                                                   | read          | Reads an uploaded attachment beyond what was inlined (L14); sets `exposed` (§5.5)                                                          |
 
 No file tool writes, moves or deletes inside a `.git` directory (L09 §5.2 step 4).
+
+For output mutations, check the signature and use the conversation subfolder for an external
+run (R321). Call L10 `ensureMeasured`, reserve positive growth against both the agent and
+workspace, then recheck the paths and grant before mutation. A move charges bytes entering
+the tree and credits bytes leaving it. Overwriting credits the old length. Trash credits
+removed bytes. Settle the signed live delta in a transaction, then release the leases even on
+failure. A refused reservation returns `guardrail.storage_full` before writing. Registration
+follows settlement. L14 alone decides whether a file qualifies and separately reserves any
+retained version. Rescan moved directories and removed paths to update the catalogue.
+`create_artifact` uses L14's own transaction and quota errors.
 
 At M4 `read_file` uses L14's verified converters for supported binary formats (including images,
 PDF and Office files). Unrecognized binary formats fail with `tool.binary_file`. The reads `write_file`'s stale check consults are held in memory per session: a

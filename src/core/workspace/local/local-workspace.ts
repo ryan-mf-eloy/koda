@@ -10,6 +10,7 @@ import { fallbackSearch, rgSearch } from './search';
 import {
   copyVerified,
   moveToTrashVerified,
+  measureTreeVerified,
   moveVerified,
   symlinkVerified,
   type TrashEnv,
@@ -121,6 +122,7 @@ export function createLocalWorkspace(deps: LocalWorkspaceDeps): Workspace {
     move: (from, to, opts) => moveVerified(env, from, to, opts?.overwrite ?? false),
     copy: (from, to, opts) => copyVerified(env, from, to, opts),
     symlink: (target, linkPath) => symlinkVerified(env, target, linkPath),
+    measureTree: (path, signal) => measureTreeVerified(env, path, signal),
     moveToTrash: (path, runId) => moveToTrashVerified(env, path, runId),
     exec: (file, args, opts) => spawnLocal(requireSpawner(), deps.clock, [file, ...args], opts),
     spawn: (argv, opts) => spawnLocal(requireSpawner(), deps.clock, argv, opts),

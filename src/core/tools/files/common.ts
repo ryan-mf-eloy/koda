@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { KodaError } from '../../kernel';
 import { insideGitDir, scopeError } from '../../workspace';
+import type { OutputOwner } from './output';
 import type { ResultStore } from '../result-store/result-store';
 import type { ToolTaint } from '../ports';
 import { GROUP_TIMEOUTS, DEFAULT_MAX_RESULT_TOKENS, type ToolCtx } from '../registry/spec';
@@ -47,6 +48,7 @@ export function createReadLedger(): ReadLedger {
 
 export interface FileToolDeps {
   ledger: ReadLedger;
+  output?: () => OutputOwner | undefined;
   results: ResultStore;
   taint: Pick<ToolTaint, 'fileTainted' | 'fileWritten' | 'pathMoved'>;
 }
