@@ -565,7 +565,10 @@ run is dispatched again (rows 4, 21) the driver, still on that step, runs the ap
 A stop or the kill switch cancels the waiting call; a quit leaves it `awaiting_approval` with its
 answered approval, and the run's next start after the restart runs it once under its own step id
 (the §6.1 step 6 rebuild) before the model is called. `run_again` (row 19b) is the one exception:
-it runs whatever the run's state.
+it may run on a non-terminal run without a dispatch, for a Koda-executed call only (§6.2).
+Every transition to `cancelled` closes pending inputs and cancels pending approvals with
+`run_stopped` in that transaction. An `outcome_unknown` approval remains answerable because
+the effect may already have happened (AC 70). A failed cleanup rolls the transition back.
 
 ### 4.2 Hold reasons
 

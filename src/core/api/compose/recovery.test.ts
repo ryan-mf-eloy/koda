@@ -427,6 +427,22 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
     });
   });
 
+  it('rolls back Stop when cancelling the approval fails (L09 §4.1)', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(toolCall('write_file', { path: 'a.txt', content: 'a' }));
+    const runId = await send(first.client, conversationId, 'write it');
+    await expect.poll(() => status(first.t, runId), { timeout: 10_000 }).toBe('waiting_approval');
+    first.t.core.db.write((tx) =>
+      tx.conn.exec(`create temp trigger reject_cleanup before update of state on approvals
+        when new.state = 'cancelled' begin select raise(abort, 'rollback test'); end`),
+    );
+    await expect(first.client.runs.stop({ runId })).rejects.toBeDefined();
+    expect(status(first.t, runId)).toBe('waiting_approval');
+    expect(row(first.t, 'select state from approvals where run_id = ?', runId)).toEqual({
+      state: 'pending',
+    });
+  });
+
   it('a stopped run leaves no pending approval behind (L09 §4.1: cancelled `run_stopped`)', async () => {
     const { first, conversationId } = await setup();
     replies.push(toolCall('write_file', { path: 'a.txt', content: 'a' }));
