@@ -6,6 +6,7 @@ import type { ArtifactDeps, ArtifactRun, ArtifactWatch } from './ports';
 import { tree } from './tree';
 
 const DEBOUNCE = 500;
+const RECOVER = 60_000;
 const DEGRADED = 10 * 60_000;
 const PERIODIC = 6 * 3_600_000;
 const native: ArtifactWatch = (root, changed, error) => {
@@ -72,12 +73,12 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
       .finally(() => inflight.delete(work));
     inflight.add(work);
   }
-  function schedule(id: string, item: Entry) {
+  function schedule(id: string, item: Entry, recovering = false) {
     item.cancel?.();
-    const delay = item.close ? PERIODIC : DEGRADED;
+    const delay = recovering ? RECOVER : item.close ? PERIODIC : DEGRADED;
     item.cancel = deps.clock.setTimer(delay, () => {
       if (active.get(id) !== item) return;
-      if (!item.close || deps.agents.output(id) !== item.path) {
+      if (!recovering && (!item.close || deps.agents.output(id) !== item.path)) {
         background(id, true);
         return;
       }
@@ -85,11 +86,11 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
       schedule(id, item);
     });
   }
-  function degraded(id: string, item: Entry) {
-    if (active.get(id) !== item) return;
+  function degraded(id: string, item: Entry, runtimeError = false) {
+    if (active.get(id) !== item || (runtimeError && !item.close)) return;
     item.close?.();
     delete item.close;
-    schedule(id, item);
+    schedule(id, item, runtimeError);
   }
   function debounce(id: string, item: Entry, path: string) {
     if (active.get(id) !== item) return;
@@ -142,8 +143,8 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
       if (root && deps.agents.output(id) === path)
         item.close = (deps.watch ?? native)(
           root.path,
-          (path) => void changed(id, item, path).catch(() => degraded(id, item)),
-          () => degraded(id, item),
+          (path) => void changed(id, item, path).catch(() => degraded(id, item, true)),
+          () => degraded(id, item, true),
         );
     } catch {
       degraded(id, item);

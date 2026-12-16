@@ -142,3 +142,19 @@ it('L14 §5.7: unlocking and listing in safe mode start no live watches', async 
   expect(page.liveUpdates).toBe(false);
   await expect.poll(() => handles.has(t.root)).toBe(false);
 });
+
+it('L14 §6: a running watcher error reconciles within one minute before ten-minute fallback', async () => {
+  const t = await live();
+  const client = await t.restart();
+  await client.artifacts.list({ agentId: t.agentId, limit: 10 });
+  await expect.poll(() => handles.has(t.root)).toBe(true);
+  await client.artifacts.rescan({ agentId: t.agentId });
+  handles.get(t.root)?.emit('error', new Error('overflow'));
+  const path = join(t.root, 'lost.md');
+  writeFileSync(path, 'lost');
+  t.clock.advance(60000);
+  await expect.poll(() => t.state(path)).toBe('present');
+  expect(handles.has(t.root)).toBe(false);
+  t.clock.advance(600000);
+  await expect.poll(() => handles.has(t.root)).toBe(true);
+});
