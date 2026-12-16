@@ -4,17 +4,19 @@ import type { LinkPreview } from '@/domain';
 import { RemoteImage } from '../media/RemoteImage';
 import { LinkFavicon } from './LinkFavicon';
 import { linkMeta } from './link-meta';
+import { useLinkPreview } from './use-link-preview';
 
 /** One link in a stack: favicon tile, title, meta line and a small thumbnail (play mark on videos). */
-export function LinkRow({ link }: { link: LinkPreview }) {
+export function LinkRow({ link: source, messageId }: { link: LinkPreview; messageId?: string }) {
+  const { link, action } = useLinkPreview(source, messageId);
   const { i18n } = useTranslation();
   return (
-    <li>
+    <li className="flex items-center gap-2 pr-2">
       <a
         href={link.url}
         target="_blank"
         rel="noreferrer"
-        className="group flex items-center gap-3 rounded-lg px-2.5 py-2 transition-colors duration-(--duration-fast) outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-line-strong"
+        className="group flex min-w-0 flex-1 items-center gap-3 rounded-lg px-2.5 py-2 transition-colors duration-(--duration-fast) outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-line-strong"
       >
         <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-inset">
           <LinkFavicon link={link} size={16} />
@@ -32,14 +34,16 @@ export function LinkRow({ link }: { link: LinkPreview }) {
               </span>
             ) : null}
           </span>
-        ) : link.remoteImage ? (
-          <RemoteImage
-            remote={link.remoteImage}
-            variant="thumb"
-            className="h-9 w-14 shrink-0 rounded-md"
-          />
         ) : null}
       </a>
+      {action}
+      {!link.image && link.remoteImage ? (
+        <RemoteImage
+          remote={link.remoteImage}
+          variant="thumb"
+          className="h-9 w-14 shrink-0 rounded-md"
+        />
+      ) : null}
     </li>
   );
 }

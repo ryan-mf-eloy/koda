@@ -809,7 +809,10 @@ the expected origin for the build: `app://koda` when packaged, the dev-server or
   fetches one page on request through the `link-preview` consumer. It grants no ongoing access.
   An image outside the allow-list remains a placeholder even when its page is requested.
   The optional message id scopes the image cache entry. A requested preview keeps a 24-hour
-  blob reference (L02 §2.3). A tool preview stays attached to its tool result.
+  blob reference (L02 §2.3). A tool preview stays attached to its tool result. Single links and
+  lists offer the action separately from the link itself. A reply applies only to the message
+  and URL that requested it. The title still opens the original URL. A `remoteImage` in the
+  reply follows the same click rules as a card, including inside a compact thumbnail (R211).
 - **Links**: markdown rendering does not enable raw HTML. Clicking an `http(s)` link opens the system
   browser through main; `koda://` links follow the deep-link allow-list (§5.8); when the visible text
   is a URL whose host differs from the target host, the UI shows the real URL first (key
