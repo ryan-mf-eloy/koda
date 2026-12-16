@@ -709,6 +709,12 @@ within 24 h (`template.limit_reached` when 200 live templates already exist); a 
 
 ### 5.9 Export and import
 
+Provider slugs of up to 200 characters may expand into L04 model IDs of up to 256
+characters. The primary and fallback must both fit the agent view after resolution.
+Validate both when staging and validate the resulting agent before committing the
+import or consuming its review. The same qualified IDs work in agent forms and team
+creation (R464).
+
 Register agent import before the job runner starts (R387). Expire previous-boot
 reviews and sweep current reviews hourly. Both export and replacement databases
 shed temporary upload and review ownership before they can become active.
