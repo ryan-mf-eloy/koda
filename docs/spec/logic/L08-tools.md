@@ -800,7 +800,10 @@ checks on writes and restores are independent of the watcher.
   deferred and `tool_search` is exposed. This is the only threshold; L15 does not define another.
 - `tool_search` is the single search surface over native, integration and MCP tools (there is no
   `mcp_tool_search`). It runs FTS5 BM25 over `tool_definitions_fts` (which L15 and L16 keep filled,
-  §2.1), returns names and one-line descriptions (top `limit`), and loads the matches into
+  §2.1). If an authorized dynamic tool is present, rank the scoped projection in a
+  temporary, in-memory FTS5 index with the same tokenizer (R780). A global index
+  could otherwise select a tool by matching words in an inaccessible account's
+  description. Search returns names and one-line descriptions (top `limit`) and loads the matches into
   `session_tools` from the next step; it emits `tools.loaded`. Loading a skill (`load_skill`) loads
   the tools its `tools` list names.
 - A tool's deferral is `deferred_override` when set, else `deferred_default` (§2.1).
