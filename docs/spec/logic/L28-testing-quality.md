@@ -533,6 +533,12 @@ release by the release workflow (L29).
 
 ### 5.9 CI gates and `spec:coverage`
 
+R779. Typecheck the Node, web and Core projects sequentially. The Core pass
+includes the contract and test sources in the same strict program. Give that
+compiler process up to 3 GiB of V8 old space. The macOS arm64 runner reached
+the 2 GiB default before the test phase with Node 22.23.5. The bound is local
+to that command and does not propagate to test workers or the application.
+
 On Linux and macOS, the Node test project sets `KODA_REQUIRE_SANDBOX=1` in CI. An inactive
 probe fails the suite. The check job always reports the probe result, including failures.
 Windows runs the platform policy tests without requiring a POSIX sandbox (R174).
