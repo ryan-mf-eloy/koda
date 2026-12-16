@@ -147,12 +147,12 @@ export function systemHandlers(identity: MockIdentity): MockHandlers {
     },
     'streams.ack': (input, ctx) =>
       ctx.kernel.once(optionalKey(input), 'streams.ack', () => {
-        ctx.feed.ack(str(input, 'streamId'), input.cursor);
+        ctx.feed.ack(str(input, 'streamId'), input.cursor, ctx.clientId);
         return result({ ok: true }, ctx.kernel.head);
       }),
     'streams.cancel': (input, ctx) =>
       ctx.kernel.once(optionalKey(input), 'streams.cancel', () => {
-        ctx.feed.cancel(str(input, 'streamId'));
+        ctx.feed.cancel(str(input, 'streamId'), ctx.clientId);
         return result({ ok: true }, ctx.kernel.head);
       }),
   };

@@ -1,3 +1,4 @@
+import { Connections } from './connections/state';
 import type {
   Agent,
   AgentDraft,
@@ -36,6 +37,7 @@ export class MockState {
   agents: Agent[];
   readonly conversations = new Map<string, Conversation>();
   readonly tools: MockTools;
+  readonly connections: Connections;
   readonly files: MockFiles;
   readonly transfers = new MockTransfers();
   readonly measurements = new Map<string, string>();
@@ -101,6 +103,7 @@ export class MockState {
     readonly kernel: MockKernel,
     seed: MockSeed,
   ) {
+    this.connections = new Connections(seed.agents.length > 0);
     this.tools = new MockTools(kernel);
     this.files = new MockFiles(kernel);
     this.skills = new MockSkills(kernel);

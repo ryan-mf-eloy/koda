@@ -1,3 +1,4 @@
+import { connectionMeta } from '@koda/contracts/connection-meta';
 import type { TaskMeta } from 'vitest';
 import type { KodaErrorCode } from '@koda/contracts/errors';
 
@@ -17,6 +18,8 @@ export interface RunCase {
   state: 'passed' | 'failed' | 'pending' | 'skipped' | 'setup';
   calls: Observation[];
 }
+
+export const m5 = new Set(Object.keys(connectionMeta));
 
 // L28 §5.4. Keep both storage commands in the M4 report, including recount covered by M1.
 export const m4 = new Set([
@@ -137,7 +140,13 @@ function cell(cases: RunCase[], path: string, leg: Leg) {
       if (call.code) errors.add(call.code);
     }
   }
-  return { ...counts, m4: m4.has(path), files: [...files].sort(), errors: [...errors].sort() };
+  return {
+    ...counts,
+    m4: m4.has(path),
+    m5: m5.has(path),
+    files: [...files].sort(),
+    errors: [...errors].sort(),
+  };
 }
 
 export function coverageRows(paths: Iterable<string>, cases: RunCase[]) {

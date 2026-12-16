@@ -346,6 +346,8 @@ permission loaders use the current stored row and the permission overlay (R576).
 
 ### 4.2 Connect flow
 
+The web simulator keeps integration and account identities separate (R1070). Scripted identity probes may request a name. A replacement cancels the earlier pending probe. Confirmation challenges and submitted forms are client-bound and single-use. Host enrollment remains unavailable without a host.
+
 | State              | Event                                                                | Next                                                                                                                                                                                                                                                                                        |
 | ------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `starting`         | method `oauth-mcp` / `oauth-pkce` / `byo-oauth`                      | `opening-browser` → `awaiting-user`                                                                                                                                                                                                                                                         |

@@ -53,7 +53,13 @@ function test(input: Record<string, unknown>, ctx: MockContext) {
   if (typeof draft.secretFormId === 'string') {
     // A peek: the form stays claimable by `addCredential` after an `ok` (L26 §5.9 row 2).
     const form = providers.forms.get(draft.secretFormId);
-    if (!form || form.state !== 'submitted' || form.outcome === null)
+    if (
+      !form ||
+      form.clientId !== ctx.clientId ||
+      form.kind !== 'provider-credential' ||
+      form.state !== 'submitted' ||
+      form.outcome === null
+    )
       return result(
         { ok: false, error: new KodaError('secret.not_found').toJSON() },
         ctx.kernel.head,

@@ -228,6 +228,8 @@ terminal state and keep the suite's existing test deadline as the hang guard (R4
 
 ### 5.4 Contract tests: mock Core versus real Core
 
+The M5 matrix tags all 54 paths in connection metadata on each leg (R1070). A typed refusal proves only the checked rejection. Count a success only after the validating client parses the result or a stream frame. An unopened handler or an unsupported path never provides evidence.
+
 A typed host refusal covers the headless boundary, but cannot demonstrate a successful
 file selection. The composed desktop suite drives `knowledge.addFolder`, `skills.export`,
 `skills.importStage` and `skills.importCommit` through the router, with native picker

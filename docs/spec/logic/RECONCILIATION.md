@@ -676,6 +676,12 @@ separately in the M3 exit gate.
 | R736 | MCP approval atomicity               | Commit changes to the tool inventory, covered search index, event log and review inbox together. Store manual raises separately from inferred risk.                                                                                                                                | L15 §2.2, §3.2, §5.6 and L08 §2.1 |
 | R739 | Discovery lifetime                   | Keep a single preview lease for ten minutes and bind it to the requesting client. A peer change, notification, disconnect or stop cancels it. Refresh live listings from the wire with bounded pagination and refuse sensitive descriptors.                                        | L15 §4.1, §5.6                    |
 
+### M5 web transport
+
+| #     | Topic                     | Decision                                                                                                                                                            | Documents                          |
+| ----- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| R1070 | Web connection simulation | Derive mock capabilities from all connection handlers, bind private operations to their client and report validated frames separately from checked domain refusals. | L15 §4, L16 §4, L28 §5.4, L30 §5.2 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

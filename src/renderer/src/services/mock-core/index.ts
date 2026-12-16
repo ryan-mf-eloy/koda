@@ -1,3 +1,4 @@
+import { connectionHandlers } from './connections';
 import type { KodaClient } from '@koda/contracts/rpc';
 import {
   Emitter,
@@ -161,6 +162,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...inboxHandlers,
     ...usageHandlers,
     ...contextHandlers,
+    ...connectionHandlers,
     ...(__KODA_TEST_HOOKS__ ? fixtureHandlers : {}),
   };
   let nextWindow = 0;
@@ -184,7 +186,11 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     params,
     identity,
     sim,
-    dispose: () => sim.dispose(),
+    dispose: () => {
+      state.connections.dispose();
+      feed.dispose();
+      sim.dispose();
+    },
     sentinel: mockCoreMarker.sentinel,
   };
 }
