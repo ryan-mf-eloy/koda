@@ -398,6 +398,19 @@ runs in the `check` job on the `ubuntu-latest` leg only, after `pnpm build`: fir
   Check that both session and message links open the earlier history and that a search hit
   from the cleared session remains reachable from the current conversation (L06 §5.18).
 
+**Frame isolation (M4, R432).** Run the real desktop with a temporary profile. Mint
+artifact and widget addresses through the attached IPC client. Confirm that a frame
+minted by another client cannot supply the document. Exercise a trusted drop on the
+same renderer and reject replay. Neither this narrow IPC test surface nor the synthetic
+widget may be available in a release build.
+
+For L03 AC 15 and 55 and L14 AC 14, repeat the desktop checks in a private Linux
+network namespace with loopback only (R433). Verify delivery to the stub resolver,
+the preconnect listener, the UDP listener and the allowed TLS endpoint with positive
+controls. Count only traffic at these synthetic endpoints. The ordinary Electron run
+suppresses resolution of fixture hint names and cannot prove DNS silence. This
+targeted check does not replace the general packet recorder in §5.3.
+
 ### 5.7 Invariants (run after every integration and e2e scenario)
 
 | Id  | Invariant                    | Check                                                                                                                                                                                                                                                                                                                                                                                          |
