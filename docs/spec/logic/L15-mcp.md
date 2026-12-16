@@ -834,7 +834,10 @@ integrationAccountId, tool, args, purpose })` runs outside any run with principa
 description, version, repository URL, and per package `{ registryType, identifier, version,
 transport }` or per remote `{ url, type }`. Installing prefills the draft with the exact version;
 registry text is untrusted (plain text, links not clickable without confirmation). Offline: the
-cache is shown with its age.
+cache is shown with its age. Return a validated page immediately even at or beyond 24 h.
+Refresh an expired page in the background once per query and cursor. Failed, malformed or
+cancelled responses leave the previous page intact. Cancel and drain outstanding requests
+at launcher shutdown. A miss still waits for a validated page (R1581).
 
 ### 5.11 Elicitation
 

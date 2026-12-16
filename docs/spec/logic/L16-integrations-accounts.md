@@ -1187,6 +1187,10 @@ m5-verify record must hold.
 
 - `integrations.list` is one query joining accounts and agent links: ≤ 20 ms for 100 entries and
   200 accounts. Catalogue parsed once at boot (≤ 5 ms).
+  Aggregate links and host grants independently and read scope overrides in the same
+  snapshot, including integrations with no accounts. Use catalogue defaults when no
+  override exists. Project only public fields and credential presence. Displayed links
+  do not authorize dispatch. Measure first use separately from repeated reads (R1580).
 - Identity probes and refreshes run off the request path; the UI updates from the change feed.
 - No polling for idle integrations except the 6-hourly probe, staggered by account id.
 

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { it, expect, vi } from 'vitest';
 import { harness } from '../../../../test/fixtures/mcp-launch/harness';
 import { desktop } from '../../../../test/fixtures/mcp-launch/testing';
-import { searchRegistry } from './registry';
+import { createRegistry } from './registry';
 import { launchTestDb } from '../../../../test/fixtures/mcp-launch/testing';
 
 it('L15 AC 19, L15 AC 37 scans read-only sources, masks values, and applies only selected rows', async ({
@@ -113,14 +113,15 @@ it('L15 AC 20 serves exactly the cached page and age when registry is offline', 
       }),
     )
     .mockRejectedValue(new Error('offline'));
-  const d = { ...t, transport: { send } };
-  const first = await searchRegistry(d, { query: 'demo' }, new AbortController().signal);
+  const { searchRegistry, drain } = createRegistry({ ...t, transport: { send } });
+  const first = await searchRegistry({ query: 'demo' }, new AbortController().signal);
   expect(first.items[0]?.name).toBe('demo');
   t.clock.advance(86400001);
-  expect(await searchRegistry(d, { query: 'demo' }, new AbortController().signal)).toEqual({
+  expect(await searchRegistry({ query: 'demo' }, new AbortController().signal)).toEqual({
     ...first,
     ageMs: 86400001,
   });
+  await drain();
   expect(send).toHaveBeenCalledTimes(2);
 });
 
