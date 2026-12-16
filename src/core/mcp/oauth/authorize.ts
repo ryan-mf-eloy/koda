@@ -1,0 +1,200 @@
+import type { McpAuthTarget } from '../ports';
+import { KodaError } from '../../kernel';
+import { channel, type Channel } from './channel';
+import type { OAuthCallback } from '../../provider-net';
+import type { clients, Client } from './clients';
+import { discover, endpoint, invalid, sameSite, type Discovery } from './discovery';
+import type { Flow } from './flow';
+import type { grants } from './grants';
+import type { McpAuthorizationDeps, OAuthMethod, DeviceMethod } from './ports';
+import { authorizationUrl, callbackCode, formRequest, readTokens } from './protocol';
+import { required } from './flow';
+import { isOpenableExternalUrl } from '@koda/contracts/security/external-url';
+
+export function checkTarget(t: McpAuthTarget, m?: OAuthMethod | DeviceMethod) {
+  const { entry } = t;
+  if ('serverId' in t.owner) {
+    if (entry || m) throw invalid();
+    return;
+  }
+  if (!entry || !m || !entry.auth.some((item) => item === m)) throw invalid();
+  const resource = endpoint(t.resource);
+  const urls = [
+    entry.mcp?.url,
+    ...(entry.mcp?.servers ?? []),
+    ...(entry.regions?.map((r) => r.mcpUrl) ?? []),
+  ];
+  if (m.type === 'oauth-mcp') {
+    if (!urls.some((url) => url && endpoint(url).href === resource.href))
+      throw new KodaError('mcp.oauth_resource_mismatch');
+  } else if (
+    !entry.native?.apiHosts.includes(resource.host) &&
+    !entry.regions?.some((r) => endpoint(r.apiBase).origin === resource.origin)
+  )
+    throw new KodaError('mcp.oauth_resource_mismatch');
+}
+async function descriptor(
+  io: Channel,
+  resource: string,
+  scopes: string[],
+  stepUp: boolean,
+  method?: OAuthMethod,
+) {
+  let d: Discovery;
+  if (method && method.type !== 'oauth-mcp' && method.authorizeUrl && method.tokenUrl) {
+    if (!isOpenableExternalUrl(method.authorizeUrl, 'server')) throw invalid();
+    await io.check(method.authorizeUrl);
+    await io.check(method.tokenUrl);
+    if (method.revokeUrl) await io.check(method.revokeUrl);
+    d = {
+      resource,
+      scope: scopes.join(' '),
+      extra: method.extraParams,
+      metadata: {
+        issuer: method.issuer ?? endpoint(method.authorizeUrl).origin,
+        authorization_endpoint: method.authorizeUrl,
+        token_endpoint: method.tokenUrl,
+        revocation_endpoint: method.revokeUrl,
+      },
+    };
+  } else {
+    d = await discover(io, resource, scopes, method?.issuer, io.privateUrl);
+    if (stepUp)
+      d.scope = [...new Set([...scopes, ...d.scope.split(' ')].filter(Boolean))].join(' ');
+  }
+  return d;
+}
+async function exchange(
+  deps: McpAuthorizationDeps,
+  flow: Flow,
+  io: Channel,
+  store: ReturnType<typeof grants>['store'],
+  d: Discovery,
+  client: Client,
+  callback: OAuthCallback,
+  state: string,
+  verifier: string,
+) {
+  const { metadata: m, resource } = d;
+  const url = authorizationUrl(d, {
+    clientId: client.client_id,
+    state,
+    verifier,
+    redirect: callback.uri,
+  });
+  flow.notify({ state: 'awaiting-browser' });
+  await flow.untilCancelled(deps.openExternal(url.href, 'server'));
+  const params = await callback.callback;
+  if (!params || params.getAll('state').length !== 1 || params.get('state') !== state)
+    throw new KodaError('mcp.oauth_state_mismatch');
+  const code = callbackCode(params, m);
+  if (!code) {
+    flow.finish({ state: 'denied' });
+    return;
+  }
+  flow.notify({ state: 'exchanging' });
+  const secret = client.client_secret_ref
+    ? store.resolve(client.client_secret_ref, m.token_endpoint)
+    : undefined;
+  const methods = m.token_endpoint_auth_methods_supported;
+  const response = await io.send(
+    formRequest(
+      m.token_endpoint,
+      {
+        grant_type: 'authorization_code',
+        client_id: client.client_id,
+        code,
+        resource,
+        redirect_uri: callback.uri,
+        code_verifier: verifier,
+      },
+      secret,
+      !!methods?.includes('client_secret_post') && !methods.includes('client_secret_basic'),
+    ),
+  );
+  return readTokens(response, resource, m.issuer);
+}
+export async function authorize(
+  deps: McpAuthorizationDeps,
+  registry: ReturnType<typeof clients>,
+  store: ReturnType<typeof grants>['store'],
+  flow: Flow,
+  target: McpAuthTarget,
+  method?: OAuthMethod,
+) {
+  checkTarget(target, method);
+  const resource = endpoint(target.resource).href;
+  const io = await channel(deps, target, flow);
+  const previous = store.find(target.owner);
+  const granted = previous && target.scopes ? store.load(target.owner).scope.split(' ') : [];
+  const scopes = [
+    ...new Set([...granted, ...(target.scopes ?? method?.scopes ?? [])].filter(Boolean)),
+  ];
+  const d = await descriptor(io, resource, scopes, !!target.scopes, method);
+  const m = d.metadata;
+  const issuerOrigin = endpoint(m.issuer).origin;
+  if (!target.entry && !sameSite(resource, m.issuer)) {
+    await flow.wait({
+      state: 'confirming-issuer',
+      reason: 'cross_domain',
+      serverOrigin: endpoint(resource).origin,
+      issuerOrigin,
+    });
+  }
+  flow.signal.throwIfAborted();
+  flow.notify({ state: 'registering' });
+  const state = Buffer.from(deps.random(32)).toString('base64url');
+  const verifier = Buffer.from(deps.random(64)).toString('base64url');
+  const callback = await deps.listen({
+    signal: flow.signal,
+    state,
+    ephemeral: !!m.registration_endpoint && method?.type !== 'byo-oauth',
+  });
+  let client: Awaited<ReturnType<typeof registry.select>> | undefined;
+  let keep = false;
+  try {
+    const byo = method?.type === 'byo-oauth';
+    client = await registry.select(flow, d, io, io.policy, callback, {
+      byo,
+      clientId: method && method.type !== 'byo-oauth' ? method.clientId : undefined,
+      catalogue: !!target.entry,
+      bound: method?.type === 'oauth-pkce' || method?.issuer === m.issuer,
+    });
+    flow.signal.throwIfAborted();
+    const tokens = await exchange(deps, flow, io, store, d, client, callback, state, verifier);
+    if (!tokens) return;
+    flow.signal.throwIfAborted();
+    const grant = await store.prepare(
+      target.owner,
+      d,
+      client,
+      io.policy,
+      tokens,
+      target.entry?.id ?? null,
+    );
+    try {
+      flow.signal.throwIfAborted();
+      if ('serverId' in target.owner) {
+        const { serverId } = target.owner;
+        store.publish(grant, previous?.id, (tx) => {
+          const current = tx.conn
+            .prepare('SELECT config_hash FROM mcp_servers WHERE id=?')
+            .pluck()
+            .get(serverId);
+          if (current !== io.configHash) throw required();
+        });
+        if (previous && previous.client_id !== client.id)
+          await registry.cleanup(previous.client_id, flow.signal);
+        return;
+      }
+      keep = true;
+      return { grant, client, ephemeral: callback.ephemeral };
+    } catch (error) {
+      deps.db.write((tx) => store.erase(tx, grant.id));
+      throw error;
+    }
+  } finally {
+    callback.close();
+    if (client && !keep) await registry.release(client, callback.ephemeral);
+  }
+}

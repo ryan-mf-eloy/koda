@@ -47,6 +47,7 @@ export interface McpAuthorization extends McpAuthorizationService {
   authorize(target: McpAuthTarget, caller: ConnectionCaller): Promise<{ flowId: string }>;
   /** Only the transport may apply these headers to the exact reviewed endpoint. */
   headers(target: McpAuthTarget, signal?: AbortSignal): Promise<Headers>;
+  refresh(target: McpAuthTarget, rejected: Headers, signal?: AbortSignal): Promise<Headers>;
   revoke(owner: AuthOwner): Promise<void>;
   revokeAll(): Promise<WipeOutcome>;
   close(): Promise<void>;

@@ -629,7 +629,21 @@ Use the same absolute ten-minute deadline for discovery, user decisions and exch
   `resource`. **No token passthrough**: tokens are never given to agents, tools, CLI runtimes,
   other servers, MCP App frames, or logs; Koda never accepts a token from an MCP server to use
   elsewhere.
-- Refresh: single-flight per grant, at `expires_at − 5 min` or after one 401; rotation stores the
+- A server URL with a vault reference can contain a private path or query. Use its
+  origin with a trailing slash for the public OAuth resource indicator. Require
+  the complete endpoint at dispatch and retain it only inside encrypted metadata.
+  Store just the origin in the grant index. Never build a discovery path from
+  private segments or copy them into an authorization URL (R644).
+- Grant custody (R643). Bind the resource, owner, issuer, client and token references to
+  guarded endpoints in encrypted vault metadata. Never reconstruct missing metadata from
+  a mutable server row. A legacy grant without metadata needs sign-in. Preserve credentials
+  under a distinct vault owner per generation, swap all refs together and clean up the old
+  generation in the same transaction. Before adoption an account may probe only its own
+  pending credential from the originating client. Expiry or cancellation discards it.
+  Commit identity, grant and reciprocal account pointers in one transaction after the probe.
+- Refresh: single-flight per grant, at `expires_at − 5 min` or after one 401;
+  pass the rejected headers to the Core so a late response for an old token does not
+  trigger a second rotation. Recheck grant identity at dispatch and commit. Rotation stores the
   new refresh token before the old is discarded (one SQLite transaction plus vault write). A
   `403 insufficient_scope` starts a step-up flow with the union of scopes (needs the user; the run
   is `waiting_input`, §4.5).

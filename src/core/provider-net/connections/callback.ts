@@ -6,7 +6,7 @@ import type { OAuthCallback, OAuthListener } from '../connection-transport';
 const page =
   '<!doctype html><meta charset="utf-8"><title>Koda</title><p lang="en">Return to Koda.</p><p lang="pt-BR">Volte ao Koda.</p>';
 
-async function bind(
+export async function bindOAuthCallback(
   port: number,
   state: string,
   signal: AbortSignal,
@@ -74,7 +74,7 @@ export const listenOAuth: OAuthListener = async ({ state, signal, ephemeral }) =
   if (ephemeral) ports.push(0);
   for (const port of ports) {
     signal.throwIfAborted();
-    const listener = await bind(port, state, signal);
+    const listener = await bindOAuthCallback(port, state, signal);
     if (listener) return listener;
   }
   throw new KodaError('mcp.oauth_ports_unavailable');

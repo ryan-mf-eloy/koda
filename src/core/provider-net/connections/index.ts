@@ -54,12 +54,12 @@ export function createConnectionTransport(
     request?: Request,
     maxBytes = 0,
   ) {
+    signal.throwIfAborted();
     let abort: () => void = () => {};
     let cancel = () => {};
     try {
       const stop = new Promise<never>((_, reject) => {
         abort = () => reject(new DOMException('Aborted', 'AbortError'));
-        if (signal.aborted) return abort();
         signal.addEventListener('abort', abort, { once: true });
         cancel = clock.setTimer(ms, () => reject(new KodaError('net.timeout')));
       });
@@ -128,6 +128,9 @@ export function createConnectionTransport(
         response.headers.delete('set-cookie');
         if (
           !response.body ||
+          (policy.kind === 'mcp-oauth' &&
+            request.method === 'GET' &&
+            request.headers.get('accept')?.includes('text/event-stream')) ||
           policy.kind === 'mcp' ||
           policy.kind === 'runtime' ||
           policy.kind === 'integration'

@@ -98,3 +98,46 @@ it('L15 AC 11 enforces each consumer destination and method before DNS', async (
     await expect(net.send(req, p)).rejects.toMatchObject(blocked);
   expect(resolver).not.toHaveBeenCalled();
 });
+it('L03 AC 45 does not resolve a destination after close or caller cancellation', async () => {
+  const client = createConnectionTransport({ clock, resolver });
+  const signal = AbortSignal.abort();
+  await expect(client.checkOAuth('https://unused.test', policy, signal)).rejects.toMatchObject({
+    name: 'AbortError',
+  });
+  client.close();
+  await expect(client.send(new Request('https://unused.test'), policy)).rejects.toMatchObject({
+    name: 'AbortError',
+  });
+  expect(resolver).not.toHaveBeenCalled();
+});
+it('L03 AC 45 a streaming challenge can be cancelled without waiting for an SSE stream to finish', async () => {
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { 'content-type': 'text/event-stream' });
+    res.write(': alive\n\n');
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error();
+    const serverOrigin = 'http://127.0.0.1:' + address.port;
+    let done = false;
+    const pending = net
+      .send(
+        new Request(serverOrigin, { headers: { accept: 'application/json, text/event-stream' } }),
+        { ...policy, serverOrigin },
+      )
+      .then(async (r) => {
+        await r.body?.cancel();
+        done = true;
+      });
+    try {
+      await vi.waitFor(() => expect(done).toBe(true));
+    } finally {
+      server.closeAllConnections();
+      await pending.catch(() => undefined);
+    }
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+});

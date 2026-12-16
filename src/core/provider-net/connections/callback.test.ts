@@ -1,3 +1,4 @@
+import { f, complete } from '../../../../test/fixtures/mcp-oauth/harness';
 import { expect, it } from 'vitest';
 import { KODA_OAUTH_REDIRECTS } from '@koda/contracts/oauth';
 import { listenOAuth } from './index';
@@ -25,6 +26,26 @@ it('L15 AC 7, L15 AC 9, L15 AC 28: reserve all fixed ports, fall back to ephemer
     expect((await first.callback)?.get('code')).toBe('sample');
     ctl.abort();
     expect(await extra.callback).toBeNull();
+  } finally {
+    ctl.abort();
+  }
+});
+it('L15 AC 7 and L15 AC 8: full loopback authorization uses first port and an ephemeral registration when all three are held', async () => {
+  f.deps.listen = listenOAuth;
+  await complete();
+  const first = new URL(f.browser.mock.calls[0]?.[0] ?? '');
+  expect(first.searchParams.get('redirect_uri')).toBe(KODA_OAUTH_REDIRECTS[0]);
+  const ctl = new AbortController();
+  try {
+    for (const uri of KODA_OAUTH_REDIRECTS) {
+      const held = await listenOAuth({ signal: ctl.signal, state: 'other', ephemeral: false });
+      expect(held.uri).toBe(uri);
+    }
+    await complete();
+    const temporary = new URL(f.browser.mock.calls[1]?.[0] ?? '');
+    expect(f.as.data.redirects).toEqual([temporary.searchParams.get('redirect_uri')]);
+    expect(KODA_OAUTH_REDIRECTS).not.toContain(f.as.data.redirects[0]);
+    expect(f.as.data.deletes).toBe(2);
   } finally {
     ctl.abort();
   }

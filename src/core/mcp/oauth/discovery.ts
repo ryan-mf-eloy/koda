@@ -53,6 +53,7 @@ const as = z.object({
 });
 export type Metadata = z.infer<typeof as>;
 export interface Discovery {
+  privateUrl?: string | undefined;
   resource: string;
   scope: string;
   metadata: Metadata;
@@ -95,11 +96,16 @@ export async function discover(
   resource: string,
   scopes: readonly string[],
   boundIssuer?: string,
+  privateUrl = false,
 ): Promise<Discovery> {
   const url = endpoint(resource);
   const { url: explicit, scope } = await challenge(io, url.href);
   const well = url.origin + '/.well-known/oauth-protected-resource';
-  const doc = await lookup(io, explicit ? [explicit] : [well + url.pathname, well], prm);
+  const doc = await lookup(
+    io,
+    explicit ? [explicit] : privateUrl ? [well] : [well + url.pathname, well],
+    prm,
+  );
   if (!resourceMatches(doc.resource, url.href)) throw new KodaError('mcp.oauth_resource_mismatch');
   const issuer = boundIssuer ?? doc.authorization_servers[0];
   if (!issuer || !doc.authorization_servers.includes(issuer))
@@ -130,5 +136,10 @@ export async function discover(
     if (raw) await io.check(endpoint(raw).href);
   }
   const requested = scopes.filter((s) => doc.scopes_supported?.includes(s));
-  return { resource: url.href, scope: scope ?? requested.join(' '), metadata };
+  return {
+    resource: privateUrl ? url.origin + '/' : url.href,
+    privateUrl: privateUrl ? url.href : undefined,
+    scope: scope ?? requested.join(' '),
+    metadata,
+  };
 }
