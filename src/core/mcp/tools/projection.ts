@@ -1,3 +1,4 @@
+import { modelVisible } from './definition';
 import type { Principal } from '@koda/contracts/principal';
 import type { Db, WriteTx } from '../../db';
 import { isKodaError, KodaError } from '../../kernel';
@@ -41,6 +42,7 @@ export function project(
   const include = (entry: IndexEntry) => {
     const { row } = entry;
     if (
+      modelVisible(row.tool) &&
       row.enabled &&
       row.state === 'approved' &&
       row.hash === row.approvedHash &&

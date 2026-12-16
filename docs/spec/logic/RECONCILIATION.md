@@ -678,6 +678,7 @@ separately in the M3 exit gate.
 | R744 | MCP session roots                    | Pin each local root to a call lease on the exact stdio client. Reference counts preserve concurrent sessions sharing a directory. HTTP, drafts, idle servers and system calls add no paths.                                                                                        | L15 §5.9                          |
 | R745 | Independent token budgets            | Reuse the kernel token calculation with independent instances. RPC returns a retry interval immediately. Internal reads wait at one token per second after an initial 60 per account or standalone server.                                                                         | L01 §5.10, L15 §5.9               |
 | R746 | MCP reverse requests                 | Route replies through the current operation on the exact peer. Reject ambiguous legacy prompts and out-of-run questions even if the peer then reports success. Scope challenges suspend only the triggering call and never resend it.                                              | L15 §§4.5, 5.8, 5.14              |
+| R750 | Tool execution leases                | Bind each MCP call to its reviewed definition and server. Repeat authorization after waiting, preserve per-account activity and refuse app-only or mutating internal reads before acquiring a process.                                                                             | L15 §§5.7, 5.9, 5.14              |
 
 ## How to apply
 

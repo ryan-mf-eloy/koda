@@ -707,6 +707,14 @@ integrationAccountId, tool, args, purpose })` runs outside any run with principa
   account writes an L16 activity row with `agent_id` null. Results are untrusted content and are returned to the caller as such; the
   caller (L13) owns their taint marking.
 
+For internal sync, resolve a single enabled server and validate the account, origin,
+reviewed tool, derived classes and JSON arguments before starting a process. Reject
+ambiguous account mappings. Repeat the checks against the exact configuration
+and peer after waiting. Do not expose an app-only tool through search, model or
+internal sync. Never forward a peer error string or a credential through this port.
+An account read records the raw tool name and result status without argument or
+response bodies. Store no agent id for a system call (R750).
+
 ### 5.10 Registry discovery
 
 `GET https://registry.modelcontextprotocol.io/v0.1/servers?search=<q>&cursor=&limit=30`, cached in

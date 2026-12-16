@@ -31,6 +31,7 @@ const serverRow = z.object({
   consented_hash: nullable,
   auto_accept_tool_changes: bit,
   call_timeout_ms: z.int(),
+  concurrency: z.int().min(1).max(32),
   updated_at: z.int(),
 });
 export type ServerRow = z.infer<typeof serverRow>;

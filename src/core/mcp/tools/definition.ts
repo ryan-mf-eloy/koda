@@ -55,6 +55,11 @@ function parseTool(raw: unknown) {
   if (!result.success) throw new KodaError('mcp.invalid_config');
   return result.data;
 }
+export function modelVisible(tool: Definition) {
+  const visibility = tool._meta?.ui['visibility'];
+  return visibility === undefined || (Array.isArray(visibility) && visibility.includes('model'));
+}
+
 export function definition(raw: unknown, target: Namespace, raised: readonly ToolClass[] = []) {
   const tool = parseTool(raw);
   const json = canonicalJson(tool);
