@@ -12,6 +12,7 @@ import { MOCK_RUN_SCRIPTS, isScriptName, type RunScript } from './scripts';
 export interface SimReply {
   agentId: Agent['id'];
   script: RunScript;
+  plan?: boolean;
   /** Blocks appended once the text has finished streaming. */
   after?: MessageBlockEntity[];
 }
@@ -117,8 +118,13 @@ export function replyFor(
       after: [{ type: 'memory', text: fact }],
     };
   }
+  const plan = /^\/plan\s+\S/u.test(trimmed);
   const pick = hash(message);
   if (conversation.kind === 'session')
-    return { agentId, script: sessionScript(sessionReplies[pick % sessionReplies.length] ?? '') };
-  return { agentId, script: text(chatReplies[pick % chatReplies.length] ?? '', 48) };
+    return {
+      agentId,
+      plan,
+      script: sessionScript(sessionReplies[pick % sessionReplies.length] ?? ''),
+    };
+  return { agentId, plan, script: text(chatReplies[pick % chatReplies.length] ?? '', 48) };
 }

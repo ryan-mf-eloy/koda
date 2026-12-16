@@ -46,6 +46,23 @@ function enabled(state: MockState, skill: Skill, agentId: string) {
     ? agentId === skill.agentId
     : !state.agent(agentId).disabledSkills.includes(skill.name);
 }
+export function skillCommands(state: MockState, agentId: NonNullable<Skill['agentId']>) {
+  const order = (skill: Skill) => (skill.agentId ? 0 : skill.source === 'built-in' ? 2 : 1);
+  return state.skills
+    .active()
+    .filter(
+      ({ skill, userInvocable }) =>
+        userInvocable !== false &&
+        enabled(state, skill, agentId) &&
+        view(state, skill, agentId).available,
+    )
+    .sort((a, b) => order(a.skill) - order(b.skill) || a.skill.name.localeCompare(b.skill.name))
+    .map(({ skill: { id, name, description } }) => ({
+      id,
+      name: '/' + name,
+      description: description.slice(0, 200).replace(/[\uD800-\uDBFF]$/, ''),
+    }));
+}
 function setEnabled(state: MockState, skill: Skill, agentId: string, on: boolean) {
   if (skill.agentId) fail('skill.not_library');
   const agent = state.agent(agentId);

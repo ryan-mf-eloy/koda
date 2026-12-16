@@ -669,7 +669,9 @@ patches the shared snapshot and rolls back on failure. A transcript reload or lo
 page never adds a local estimate. Only a committed `context.compacted` reports token savings.
 Offer a summary link only for a summary record. Read its text when the person opens that link.
 
-The slash menu follows the active conversation, including runtime changes. A typed built-in
+The slash menu follows the active conversation, including changes in runtime, skill availability
+and tool grants. On a native conversation it offers eligible skills of the lead after built-ins.
+It scrolls the selected command into view and inserts only the command name. A typed built-in
 that is unavailable leaves the draft in place. `/clear` asks for confirmation, `/help` lists
 available commands, and `/plan` without text arms the next message in that composer until sent
 or cancelled. The renderer passes plan, memory and skill invocations as text for Core handling.

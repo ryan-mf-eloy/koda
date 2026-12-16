@@ -278,7 +278,7 @@ export const PROCEDURES: RuntimeTable = {
   'conversations.fork': c,
   'conversations.switchModel': conversationCmd,
   'conversations.export': conversationCmd,
-  'chat.slashCommands': { ...q, topics: conversationTopics('tools') },
+  'chat.slashCommands': { ...q, topics: conversationTopics('tools', 'skills', 'agents') },
   'tools.list': { ...q, topics: fixed('tools') },
   'tools.get': { ...q, topics: fixed('tools') },
   'tools.forSession': { ...q, topics: fixed('tools', 'conversations') },

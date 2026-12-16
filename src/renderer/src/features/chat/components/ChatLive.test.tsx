@@ -733,3 +733,30 @@ describe('L07 §9: action routing from the chat', () => {
     expect(harness.callsTo('sessions.send')).toHaveLength(0);
   });
 });
+
+it('L07 §5.10: exposes invocable skills beyond the built-in rows and inserts only the command name', async () => {
+  await selectNativeChat(harness, fixtureId('cnv', 'dm-nova'));
+  const box = await open();
+  const form = {
+    name: '1-local-report',
+    scope: 'global' as const,
+    title: 'My notes',
+    description: 'Check the report in detail.',
+    instructions: 'Private body, do not put in draft',
+    tools: [],
+    files: [],
+  };
+  await harness.client.skills.create({ form });
+  await advance(1000);
+  fireEvent.change(box, { target: { value: '/' } });
+  const option = await screen.findByRole('option', { name: /1-local-report/ });
+  fireEvent.mouseDown(option);
+  expect(box).toHaveValue('/1-local-report ');
+  expect(harness.callsTo('sessions.send')).toHaveLength(0);
+  fireEvent.change(box, { target: { value: '/1-local-report monday' } });
+  fireEvent.keyDown(box, { key: 'Enter' });
+  await advance(600);
+  expect(harness.callsTo('sessions.send').at(-1)?.input).toMatchObject({
+    text: '/1-local-report monday',
+  });
+});

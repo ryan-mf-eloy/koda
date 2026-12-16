@@ -87,7 +87,7 @@ export class MockRuns {
       runtime: 'native',
       modelId: conversation.modelId ?? agent.modelId ?? 'unknown',
       effort: conversation.effort,
-      permissionMode: 'ask',
+      permissionMode: reply.plan ? 'plan' : (conversation.permissionMode ?? agent.permissions.mode),
       retryOfRunId: options.retryOf ?? null,
       parentRunId: null,
       rootRunId: id,
