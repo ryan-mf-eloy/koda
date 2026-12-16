@@ -1,9 +1,7 @@
 import type { SearchHit } from '@koda/contracts/entities/search';
 import { isId } from '@koda/contracts/ids';
-import { rawText } from '@koda/contracts/text';
 import { toIso } from '../kernel';
 import type { Db } from '../db';
-import { snippetOf } from './snippet';
 
 /**
  * Message hits of `search.query`, folded into their conversation (L25 §5.1 rule 4, AC 3): the
@@ -21,7 +19,6 @@ const CANDIDATES = 500;
 interface Row {
   entity_id: string;
   parent_id: string;
-  body: string;
   updated_at: number;
   title: string;
   rank: number;
@@ -30,19 +27,19 @@ interface Row {
 export interface FoldedHit {
   hit: SearchHit;
   at: number;
+  messageId?: string;
 }
 
 export function messageHits(input: {
   db: Pick<Db, 'conn'>;
   match: string;
-  text: string;
   qlen: number;
   now: number;
   recency: (updatedAt: number, now: number) => number;
 }): Map<string, FoldedHit> {
   const rows = input.db.conn
     .prepare(
-      `select d.entity_id, d.parent_id, d.body, d.updated_at, p.title,
+      `select d.entity_id, d.parent_id, d.updated_at, p.title,
               bm25(f.search_fts, 10.0, 1.0, 4.0) as rank
          from search_fts f
          join search_docs d on d.rowid = f.rowid
@@ -59,9 +56,9 @@ export function messageHits(input: {
     const score = tier * MESSAGE_WEIGHT * input.recency(row.updated_at, input.now);
     const known = best.get(row.parent_id);
     if (known && known.hit.score >= score) continue;
-    const { snippet } = snippetOf(row.body, input.text);
     best.set(row.parent_id, {
       at: row.updated_at,
+      messageId: row.entity_id,
       hit: {
         kind: 'conversation',
         entityId: row.parent_id,
@@ -70,7 +67,6 @@ export function messageHits(input: {
         ranges: [],
         at: toIso(row.updated_at),
         href: `/chat/${row.parent_id}?message=${row.entity_id}`,
-        subtitle: rawText(snippet),
         score,
       },
     });

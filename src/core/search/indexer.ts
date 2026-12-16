@@ -1,3 +1,4 @@
+import { isId } from '@koda/contracts/ids';
 import type { Logger } from '../kernel';
 import type { ChangeFeed, ChangeRow, Db, KernelMeta, WriteTx } from '../db';
 import { clearDocuments, rebuildFts, removeDocument, upsertDocument } from './documents';
@@ -12,6 +13,7 @@ import type { SearchSource } from './ports';
  * registered kinds (`search.kinds`), rebuilds the index from the sources.
  */
 
+const ARTIFACT_CURSOR = 'search.artifactCursor';
 const CURSOR_KEY = 'search.cursor';
 const KINDS_KEY = 'search.kinds';
 /** Documents per rebuild transaction (L25 §6). */
@@ -54,6 +56,20 @@ export function createIndexer(deps: IndexerDeps): Indexer {
     }
   };
 
+  // The feed names the owning agent. The durable event names the individual file, even after
+  // its last database row vanished. Catch up in the same transaction as each page of changes.
+  const indexArtifacts = (tx: WriteTx, source: SearchSource) => {
+    const head = tx.conn.prepare('select coalesce(max(seq),0) from events').pluck().get() as number;
+    const start = meta.get(ARTIFACT_CURSOR);
+    const rows = tx.conn
+      .prepare(
+        "select distinct entity_id from events where seq>? and name glob 'artifact.*' and entity_kind='artifact'",
+      )
+      .all(typeof start === 'number' ? start : 0) as { entity_id: string }[];
+    for (const row of rows) if (isId('art', row.entity_id)) reindex(tx, source, row.entity_id);
+    meta.set(tx, ARTIFACT_CURSOR, head);
+  };
+
   const rebuild = () => {
     const head = feed.head();
     db.write(clearDocuments);
@@ -72,6 +88,11 @@ export function createIndexer(deps: IndexerDeps): Indexer {
     }
     db.write((tx) => {
       rebuildFts(tx);
+      meta.set(
+        tx,
+        ARTIFACT_CURSOR,
+        tx.conn.prepare('select coalesce(max(seq),0) from events').pluck().get() as number,
+      );
       meta.set(tx, CURSOR_KEY, head);
       meta.set(tx, KINDS_KEY, kindsKey());
     });
@@ -102,8 +123,12 @@ export function createIndexer(deps: IndexerDeps): Indexer {
     });
     // Rows of other collections only move the in-memory position; persisting it is not needed:
     // after a restart those rows are read again and still match nothing.
-    if (work.length > 0) {
+    const artifacts = rows.some((row) => row.topic === 'artifacts')
+      ? deps.sources().find((s) => s.kind === 'artifact')
+      : undefined;
+    if (work.length > 0 || artifacts) {
       db.write((tx) => {
+        if (artifacts) indexArtifacts(tx, artifacts);
         for (const { source, entityId } of work) reindex(tx, source, entityId);
         meta.set(tx, CURSOR_KEY, to);
       });

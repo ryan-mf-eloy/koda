@@ -302,6 +302,12 @@ time. When the conversation itself also matches, the higher score wins. Scope `m
 only message hits, in the conversations group. `messages.search` (L06 §3.1) reads the same index
 (token prefixes on `body`, best bm25 first) for one conversation and pages by `ord`.
 
+M4 projects the artifact ids from durable events because each artifact feed row identifies its
+agent. The event position advances with the document changes, including removal on a missing or
+deleted file. A rebuild advances both cursors together. Search filters current access before
+counting or paging. Only returned message and artifact hits read excerpt text. A message also
+keeps the original raw subtitle. Excerpt bounds preserve complete UTF-16 code points.
+
 M1 details: the body-tier score is `qlen × s / (1 + s)` with `s = −bm25` (so a body hit never
 outranks a full title hit) and has no highlight ranges; the `#` (channels) scope returns
 conversations whose title starts with `#`; result hrefs are `/agents/<id>` and `/chat/<id>`.

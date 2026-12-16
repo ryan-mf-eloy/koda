@@ -5,6 +5,8 @@ import type {
   SearchHit,
   SearchResult,
 } from '@koda/contracts/entities/search';
+import { rawText } from '@koda/contracts/text';
+import { snippetOf } from './snippet';
 import { isId } from '@koda/contracts/ids';
 import { fuzzyMatch } from '@koda/contracts/lib/fuzzy';
 import { toIso } from '../kernel';
@@ -36,6 +38,7 @@ const WEIGHT: Record<SearchDocKind, number> = {
   agent: 1.2,
   conversation: 1.0,
   message: MESSAGE_WEIGHT,
+  artifact: 0.9,
 };
 
 type GroupKind = Exclude<SearchDocKind, 'message'>;
@@ -44,15 +47,18 @@ type GroupKind = Exclude<SearchDocKind, 'message'>;
 const GROUPS: readonly { id: SearchGroupId; kind: GroupKind }[] = [
   { id: 'agents', kind: 'agent' },
   { id: 'conversations', kind: 'conversation' },
+  { id: 'artifacts', kind: 'artifact' },
 ];
 
-const HREF: Record<GroupKind, (id: string) => string> = {
+const HREF: Record<GroupKind, (id: string, parent: string | null) => string> = {
+  artifact: (id, parent) => `/agents/${parent}?artifact=${id}`,
   agent: (id) => `/agents/${id}`,
   conversation: (id) => `/chat/${id}`,
 };
 
 interface DocRow {
   entity_id: string;
+  parent_id: string | null;
   title: string;
   updated_at: number;
   rank?: number;
@@ -80,7 +86,12 @@ function wantedGroups(scope: ReadQuery['scope']): { id: SearchGroupId; kind: Gro
   return GROUPS.filter((group) => group.id === scope);
 }
 
-export function runQuery(db: Db, now: number, input: SearchQueryInput): SearchResult {
+export function runQuery(
+  db: Db,
+  now: number,
+  input: SearchQueryInput,
+  visible: (kind: GroupKind, id: string) => boolean,
+): SearchResult {
   const read = readQuery(input.q, input.scope);
   if (read.scope === RENDERER_ONLY || read.text === '') return { groups: [] };
   const limit = input.limit ?? (read.scope === undefined ? UNSCOPED_DEFAULT : SCOPED_DEFAULT);
@@ -89,7 +100,7 @@ export function runQuery(db: Db, now: number, input: SearchQueryInput): SearchRe
   const select = (from: string, match: string, kind: GroupKind, rank = '') =>
     db.conn
       .prepare(
-        `select d.entity_id, d.title, d.updated_at${rank} from ${from} f
+        `select d.entity_id, d.parent_id, d.title, d.updated_at${rank} from ${from} f
          join search_docs d on d.rowid = f.rowid
          where f.${from} match ? and d.kind = ? and d.hidden = 0 limit ${CANDIDATES}`,
       )
@@ -111,16 +122,20 @@ export function runQuery(db: Db, now: number, input: SearchQueryInput): SearchRe
     }
     const hits = [...merged.values()]
       .filter(({ hit }) => read.scope !== 'channels' || hit.title.startsWith('#'))
-      .sort((a, b) => b.hit.score - a.hit.score || b.at - a.at || a.hit.id.localeCompare(b.hit.id))
-      .map(({ hit }) => hit);
+      .filter(({ hit }) => visible(hit.kind, hit.entityId))
+      .sort((a, b) => b.hit.score - a.hit.score || b.at - a.at || a.hit.id.localeCompare(b.hit.id));
     if (hits.length > 0)
-      groups.push({ id: group.id, total: hits.length, items: hits.slice(0, limit) });
+      groups.push({
+        id: group.id,
+        total: hits.length,
+        items: hits.slice(0, limit).map((entry) => withSnippet(db, entry, read.text)),
+      });
   }
   return { groups };
 
   function foldMessages(): Map<string, FoldedHit> {
     const match = prefixQuery(read.text, ['body']);
-    return match ? messageHits({ db, match, text: read.text, qlen, now, recency }) : new Map();
+    return match ? messageHits({ db, match, qlen, now, recency }) : new Map();
   }
 
   function score(kind: GroupKind, scored: Map<string, Scored>): void {
@@ -149,6 +164,19 @@ export function runQuery(db: Db, now: number, input: SearchQueryInput): SearchRe
   }
 }
 
+// Read bodies only for the visible page, after folding and ranking (L25 §8).
+function withSnippet(db: Db, { hit, messageId }: FoldedHit, query: string): SearchHit {
+  if (!messageId && hit.kind !== 'artifact') return hit;
+  const body = db.conn
+    .prepare('select body from search_docs where kind=? and entity_id=?')
+    .pluck()
+    .get(messageId ? 'message' : 'artifact', messageId ?? hit.entityId) as string | undefined;
+  if (!body) return hit;
+  const { snippet, ranges: snippetRanges } = snippetOf(body, query);
+  if (messageId) return { ...hit, snippet, snippetRanges, subtitle: rawText(snippet) };
+  return snippetRanges.length ? { ...hit, snippet, snippetRanges } : hit;
+}
+
 function toHit(
   kind: GroupKind,
   row: DocRow,
@@ -161,11 +189,16 @@ function toHit(
     title: row.title,
     ranges,
     at: toIso(row.updated_at),
-    href: HREF[kind](row.entity_id),
+    href: HREF[kind](row.entity_id, row.parent_id),
     score: tier * WEIGHT[kind] * recency(row.updated_at, now),
   };
   const id = row.entity_id;
   // A row whose id does not carry its kind's prefix is not served (the index is data, L25 §7).
+  if (kind === 'artifact') {
+    return isId('art', id) && row.parent_id && isId('agt', row.parent_id)
+      ? { hit: { ...base, kind, entityId: id }, at: row.updated_at }
+      : null;
+  }
   if (kind === 'agent') {
     return isId('agt', id) ? { hit: { ...base, kind, entityId: id }, at: row.updated_at } : null;
   }
