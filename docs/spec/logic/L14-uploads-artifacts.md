@@ -444,6 +444,9 @@ the kill switch and applicable period budgets, and cancel in-flight calls on eng
   the composer release the microphone, including a request that resolves after leaving. A retry
   reuses the existing upload when its transcription target is still selected. The composer
   preserves typed text and waits for an explicit send.
+  When an agent is selected, attribute dictation to that agent, without assigning it to a
+  conversation. When the provider reports no usage, preserve an unknown cost. Reusing a
+  consumed receipt must never start another provider call (R509).
 - **No transcription path yet:** the composer's voice button stays, disabled, with the tooltip
   "Connect a model that can transcribe speech" and a link to Settings â†’ Providers
   (`voice.capabilities.dictation = false`, `needs: 'transcription-model'`). The renderer never
@@ -456,6 +459,9 @@ durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call â
   append stale audio. Audio ownership and the conversation feed change commit alongside the new
   block. With no speech model connected, "Read aloud" stays in the menu, disabled,
   with the same connect link (`needs: 'speech-model'`).
+  Attribute speech to the message's conversation and its lead agent. Preserve the original
+  author. The system appends the audio block through the session log. Rebuilding the projection
+  reuses the committed bytes without another request or charge (R509).
   Playback uses the local blob and the media element's position and duration. The transcript
   remains available as text. A missing or unreadable source disables playback and seeking.
 - Commit a speech block with its blob ownership. A transcription updates the existing audio
