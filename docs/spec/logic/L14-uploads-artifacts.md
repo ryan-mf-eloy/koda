@@ -49,6 +49,8 @@ entry file's blob and params = `<art_id>:<version>`, §5.9), `blob_id`, `meta` J
 `temp_path`, `expires_at` (+1 h), `created_at`. A committed upload persists its `declared_hash`
 (if supplied), `blob_id`, width, height, duration, page count and flags. Its lifetime becomes
 24 hours. A claim transfers ownership before removing the receipt.
+The stored flags object may also hold exactly 64 waveform samples between zero and one.
+These samples stay out of public upload flags. Only audio presentation uses them (R272).
 
 **`message_attachments`** — `message_id` FK→messages CASCADE, `ord`, `blob_id`, `name`, `mime`,
 `size_bytes`, `width` NULL, `height` NULL, `duration_ms` NULL, `page_count` NULL, `flags` JSON
@@ -281,7 +283,11 @@ At context assembly (L07 asks, this module answers), each attachment becomes one
 | Video, archives, binaries | any                                       | placeholder with name, type and size                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 Derivatives are computed once per `(blob, kind, params)` in a worker and cached as blobs. Images use
-`sharp` (prebuilt libvips). The original blob is always kept; the display rendition
+`sharp` (prebuilt libvips). The media worker runs one conversion at a time with a
+256 MiB old generation limit and a ten-second deadline per request. It discards parser diagnostics,
+stops on timeout or cancellation, and starts afresh on demand. The image decoder checks dimensions
+and decodes before admission. An undecodable image returns `upload.image_too_large` as for the
+pixel limit. File size caps stated in MB use decimal bytes. The original blob is always kept; the display rendition
 (`display-image`, long edge ≤ 4 096 px) is what the UI shows.
 
 ### 5.5 Voice
