@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import { launch, mainWindow, supervisor as supervisorOf, type SupervisorView } from './launch';
 
@@ -78,4 +79,61 @@ test('L03 AC 19: the app checks microphone access but denies camera and location
     return [microphone.state, camera.state, location.state];
   });
   expect(states).toEqual(['granted', 'denied', 'denied']);
+});
+
+test('L03 AC 13: the renderer and its session reject a direct remote image and local file access', async () => {
+  const remote = 'https://example.com/x.png';
+  const local = pathToFileURL(resolve('out/renderer/index.html')).href;
+  const probe = await app.evaluateHandle(({ BrowserWindow }) => {
+    const ui = BrowserWindow.getAllWindows().find((w) =>
+      w.webContents.getURL().startsWith('app://koda/'),
+    )?.webContents.session;
+    if (!ui) throw new Error('missing renderer session');
+    // Even if the filter regresses, the request can only reach a local test response.
+    let requests = 0;
+    ui.protocol.handle('https', () => {
+      requests++;
+      return new Response('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>', {
+        headers: { 'Content-Type': 'image/svg+xml' },
+      });
+    });
+    return {
+      async result(url: string) {
+        try {
+          const response = await ui.fetch(url);
+          await response.body?.cancel();
+          return response.status;
+        } catch (error) {
+          return error instanceof Error ? error.message : 'unknown';
+        }
+      },
+      requests: () => requests,
+      restore: () => ui.protocol.unhandle('https'),
+    };
+  });
+  try {
+    const loaded = await page.evaluate(
+      (url) =>
+        new Promise<boolean>((done) => {
+          const image = new Image();
+          image.onload = () => done(true);
+          image.onerror = () => done(false);
+          image.src = url;
+        }),
+      remote,
+    );
+    expect(loaded).toBe(false);
+    // The page CSP can reject an image before it reaches the session. Probe that layer independently.
+    const check = (url: string) => probe.evaluate((p, target) => p.result(target), url);
+    expect(await check('app://koda/index.html')).toBe(200);
+    const blocked = 'net::ERR_BLOCKED_BY_CLIENT';
+    expect({
+      remote: await check(remote),
+      local: await check(local),
+      requests: await probe.evaluate((p) => p.requests()),
+    }).toEqual({ remote: blocked, local: blocked, requests: 0 });
+  } finally {
+    await probe.evaluate((p) => p.restore());
+    await probe.dispose();
+  }
 });

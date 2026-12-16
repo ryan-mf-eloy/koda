@@ -1,5 +1,35 @@
 import { app, session } from 'electron';
-import { APP_ORIGIN } from './protocol';
+import { APP_ORIGIN, APP_SCHEME, IMAGE_SCHEME } from './protocol';
+
+const UI_SCHEMES = new Set([
+  APP_SCHEME + ':',
+  IMAGE_SCHEME + ':',
+  'koda-blob:',
+  'koda-frame:',
+  'koda-artifact:',
+  'data:',
+  'blob:',
+  'devtools:',
+]);
+
+function allowRequest(request: Electron.OnBeforeRequestListenerDetails, devOrigin?: string) {
+  let target: URL;
+  try {
+    target = new URL(request.url);
+  } catch {
+    return false;
+  }
+  if (UI_SCHEMES.has(target.protocol)) return true;
+  if (!devOrigin || target.username || target.password) return false;
+  if (target.protocol === 'http:' || target.protocol === 'https:')
+    return target.origin === devOrigin;
+  // Vite uses the dev server's own origin with the corresponding WebSocket scheme.
+  return (
+    request.resourceType === 'webSocket' &&
+    (target.protocol === 'ws:' || target.protocol === 'wss:') &&
+    target.origin === devOrigin.replace(/^http/, 'ws')
+  );
+}
 
 interface PermissionSource {
   isMainFrame: boolean;
@@ -27,8 +57,12 @@ function allowed(
 
 /** L03 §5.8. Native window controls do not need Chromium's fullscreen permission. */
 export function hardenSessions(devServerUrl?: string): void {
-  const origin = devServerUrl ? new URL(devServerUrl).origin : APP_ORIGIN;
+  const devOrigin = devServerUrl ? new URL(devServerUrl).origin : undefined;
+  const origin = devOrigin ?? APP_ORIGIN;
   const ui = session.defaultSession;
+  ui.webRequest.onBeforeRequest((request, reply) => {
+    reply({ cancel: !allowRequest(request, devOrigin) });
+  });
   ui.setPermissionRequestHandler((_wc, permission, callback, details) => {
     const media = 'mediaTypes' in details ? details.mediaTypes : undefined;
     callback(allowed(origin, permission, details, media?.length === 1 && media[0] === 'audio'));
