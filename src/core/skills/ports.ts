@@ -86,7 +86,9 @@ export interface SkillsDeps extends EventPublisher {
   blobs: Blobs;
   claims: UploadClaims;
   archives: SkillArchives;
-  approvals: Pick<ApprovalsService, 'raise'>;
+  approvals: Pick<ApprovalsService, 'raise'> & {
+    supersedeProposal(tx: WriteTx, id: string): boolean;
+  };
   redact(text: string): string;
   required(
     agentId: string | undefined,

@@ -12,12 +12,14 @@ import {
   event,
   placement,
   read,
+  reviewable,
   taken,
   type Context,
   type Draft,
   type Row,
 } from './records';
 import { append, create, purge } from './versions';
+import { replacePending } from './approvals';
 import { view } from './queries';
 import { setEnabled } from './enabled';
 
@@ -120,12 +122,12 @@ export function changes(ctx: Context): Changes {
       });
     },
     async update({ id, baseVersion, form, files = [] }, { principal }) {
-      const before = editable(read(ctx, id, undefined, true));
+      const before = editable(reviewable(ctx, id, principal));
       const target = placement(form);
       const upload = await fromUploads(ctx, principal, form, files, before);
       return command(ctx, (tx) => {
-        let row = editable(read(ctx, id, undefined, true));
-        if (row.state === 'deleted') throw new KodaError('skill.not_found');
+        let row = editable(reviewable(ctx, id, principal));
+        if (before.state !== row.state) throw new KodaError('db.conflict');
         if (row.currentVersion !== baseVersion || before.version !== baseVersion)
           throw new KodaError('db.conflict');
         const next = target.scope === 'agent' ? target.agentId : null;
@@ -148,7 +150,9 @@ export function changes(ctx: Context): Changes {
           runId: null,
           note: null,
         };
-        return view(ctx, append(ctx, tx, row, draft, principal));
+        const saved = append(ctx, tx, row, draft, principal);
+        if (saved.state === 'pending') replacePending(ctx, tx, id, saved);
+        return view(ctx, saved);
       });
     },
     restoreVersion({ id, version }, { principal }) {
@@ -197,10 +201,11 @@ export function changes(ctx: Context): Changes {
     },
     delete({ id }, { principal }) {
       return command(ctx, (tx) => {
-        const row = editable(read(ctx, id, undefined, true));
-        if (row.state === 'deleted') throw new KodaError('skill.not_found');
-        if (row.state === 'pending') purge(ctx, tx, id);
-        else {
+        const row = editable(reviewable(ctx, id, principal));
+        if (row.state === 'pending') {
+          replacePending(ctx, tx, id);
+          purge(ctx, tx, id);
+        } else {
           const now = ctx.clock.now();
           tx.conn
             .prepare("update skills set state='deleted',deleted_at=?,updated_at=? where id=?")

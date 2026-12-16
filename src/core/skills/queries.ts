@@ -4,7 +4,7 @@ import { KodaError, toIso } from '../kernel';
 import { readVerified, utf8 } from './files';
 import { MAX_SOURCE } from './format';
 import type { SkillAudience, SkillsModule } from './ports';
-import { active, read, requireAgent, type Context, type Row } from './records';
+import { active, reviewable, read, requireAgent, type Context, type Row } from './records';
 
 type Queries = Pick<ContextService<'skills'>, 'list' | 'get' | 'file' | 'effective' | 'usage'>;
 type Tools = Pick<SkillsModule, 'discover' | 'index' | 'search' | 'load' | 'readFile' | 'readText'>;
@@ -71,7 +71,8 @@ async function bytes(ctx: Context, row: Row, path: string) {
   const file = row.files.find((f) => f.path === path);
   if (!file) throw new KodaError('skill.file_not_found');
   const data = await readVerified(ctx.blobs, file);
-  read(ctx, row.id, row.version);
+  const after = read(ctx, row.id, row.version, row.state === 'pending');
+  if (after.state !== row.state) throw new KodaError('db.conflict');
   return { file, data };
 }
 
@@ -175,11 +176,11 @@ export function createQueries(ctx: Context) {
         nextCursor: offset + items.length < list.length ? (items.at(-1)?.id ?? null) : null,
       };
     },
-    get({ id, version }) {
-      return detail(ctx, read(ctx, id, version));
+    get({ id, version }, { principal }) {
+      return detail(ctx, reviewable(ctx, id, principal, version));
     },
-    async file({ id, version, path }) {
-      const { file, data } = await bytes(ctx, read(ctx, id, version), path);
+    async file({ id, version, path }, { principal }) {
+      const { file, data } = await bytes(ctx, reviewable(ctx, id, principal, version), path);
       const text = data.length <= MAX_SOURCE ? utf8(data) : undefined;
       return text === undefined ? { blobUrl: 'koda-blob://' + file.blobId } : { text };
     },

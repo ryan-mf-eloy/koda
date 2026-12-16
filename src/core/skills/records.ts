@@ -85,6 +85,12 @@ export function read(ctx: Context, id: string, version?: number, anyState = fals
   return parse(ctx, row);
 }
 
+export function reviewable(ctx: Context, id: string, principal: Principal, version?: number) {
+  const row = read(ctx, id, version, principal === 'local-desktop');
+  if (row.state === 'deleted') throw new KodaError('skill.not_found');
+  return row;
+}
+
 export function active(ctx: Context) {
   return ctx.db.conn
     .prepare(

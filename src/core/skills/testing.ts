@@ -115,6 +115,15 @@ export function fixture(t: TestDb) {
       },
     },
     approvals: {
+      supersedeProposal(tx, id) {
+        return (
+          tx.conn
+            .prepare(
+              "update approvals set state='cancelled',resolution_reason='superseded' where id=? and state='pending' and kind='skill.write'",
+            )
+            .run(id).changes === 1
+        );
+      },
       raise(input, tx) {
         const approvalId = ids.next('apr');
         tx.conn

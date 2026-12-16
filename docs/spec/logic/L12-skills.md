@@ -194,14 +194,21 @@ bus only; availability). Agent delete reaches this module as a port call of L10 
 | `deleted`    |                      |                                           |                              |          |                 |                                         |           | `active`         | purged; blob refs released |
 
 A `revise_skill` needing approval leaves the skill `active` on its current version and stores the
-proposed version as `pending` in the approval payload; approve appends it as the next version.
+proposed version as `pending` in the approval payload. Approval appends it only if the original
+version and owner still match. Keep proposed blobs referenced until resolution. Denial, expiry
+and cancellation release them without changing an active version. A new `pending` skill is
+invisible to discovery, list and load. Only the local desktop can review or edit it by explicit
+ID. Each edit supersedes its old card and issues a fresh one in the same transaction. Only the
+card bound to the reviewed version may activate it. An agent-authored revision starts untrusted,
+including a text-only edit, so it cannot turn previously approved files into new instructions
+for execution without a fresh review (R274).
 
 ### 4.2 Script trust (per skill)
 
-| From \ Event | `skills.trustScripts` (`local-desktop`) | new version that adds, removes or changes **any** file (not only files classified as scripts), authored by `agent`, `import` or `external`, or created by any principal other than `local-desktop` | new version by the user at `local-desktop` | new version that changes no file |
-| ------------ | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------- |
-| `untrusted`  | `trusted`                               | `untrusted`                                                                                                                                                                                        | `untrusted`                                | `untrusted`                      |
-| `trusted`    | —                                       | `untrusted`                                                                                                                                                                                        | `trusted`                                  | `trusted`                        |
+| From \ Event | `skills.trustScripts` (`local-desktop`) | new version that adds, removes or changes **any** file (not only files classified as scripts), authored by `agent`, `import` or `external`, or created by any principal other than `local-desktop` | new version by the user at `local-desktop` | new user-authored version that changes no file |
+| ------------ | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------- |
+| `untrusted`  | `trusted`                               | `untrusted`                                                                                                                                                                                        | `untrusted`                                | `untrusted`                                    |
+| `trusted`    | —                                       | `untrusted`                                                                                                                                                                                        | `trusted`                                  | `trusted`                                      |
 
 Trust covers every file of the version, because a file not classified as a script (`helper.txt`)
 can still be run with `sh helper.txt` (work#16).
@@ -299,7 +306,10 @@ copy as a new version.
 Every agent write records `author = agent`, `run_id`, `tainted`, `note`, appears in the run's `work`
 block as a tool call, and adds a `tool` activity entry (L10 §5.6.4). Limits: 10 skill writes per run,
 50 per agent per day; a write past either fails with tool error `skill.limit_reached` and creates
-nothing. Files given inline are text only (≤ 256 KB each, ≤ 20 per call).
+nothing. Charge the request even when it awaits approval. Resolve local days in the effective
+budget timezone. Keep a receipt keyed by run and call ID with a canonical input digest and
+result only, so reconnects replay the original outcome without a second write or charge.
+Reusing that key for different input fails with `db.conflict`. Files given inline are text only (≤ 256 KB each, ≤ 20 per call).
 
 ### 5.6 Materialising skills for agent CLIs
 
