@@ -153,13 +153,13 @@ export function candidate(d: EmbeddingDeps, choice: Choice) {
   if (!result.success) throw new KodaError('embedding.model_unsupported');
   return { providerId, model, ...result.data };
 }
-export function build(
+// Planning and applying are synchronous so the quote and the replacement see the same rows.
+export function planBuild(
   d: EmbeddingDeps,
-  tx: WriteTx,
   choice: Choice,
   confirmation: 'ask' | 'automatic' | 'confirmed',
-) {
-  const { conn } = tx;
+): (tx: WriteTx) => Space {
+  const { conn } = d.db;
   const p = candidate(d, choice);
   const same = (s: Space) =>
     s.providerId === p.providerId &&
@@ -167,37 +167,40 @@ export function build(
     s.modelRevision === p.revision &&
     s.dimensions === p.dimensions;
   const building = findSpace(conn, 'building');
-  if (building && same(building)) return building;
+  if (building && same(building)) return () => building;
   const active = findSpace(conn, 'active');
-  if (building) drop(d, tx, building);
-  if (active && same(active)) return active;
-  const { tokens, costMicro } = estimate(d, p);
+  const keep = active && same(active) ? active : undefined;
+  const { tokens, costMicro } = keep ? { tokens: 0, costMicro: 0 } : estimate(d, p);
   const confirm = tokens > threshold && confirmation !== 'confirmed';
   if (confirm && confirmation === 'ask')
     throw new KodaError('embedding.confirm_required', {
       params: { tokens, costMicro: costMicro ?? 'unknown' },
     });
-  const id = d.ids.next('ems');
-  createTables(conn, id, p.dimensions);
-  conn
-    .prepare(
-      `INSERT INTO embedding_spaces(id,kind,provider_id,model,model_revision,dimensions,recall_floor,vector_only_floor,state,estimated_tokens,estimated_cost_micro,created_at)
+  return (tx) => {
+    if (building) drop(d, tx, building);
+    if (keep) return keep;
+    const id = d.ids.next('ems');
+    createTables(conn, id, p.dimensions);
+    conn
+      .prepare(
+        `INSERT INTO embedding_spaces(id,kind,provider_id,model,model_revision,dimensions,recall_floor,vector_only_floor,state,estimated_tokens,estimated_cost_micro,created_at)
  VALUES(?,?,?,?,?,?,?,?,'building',?,?,?)`,
-    )
-    .run(
-      id,
-      choice.kind,
-      p.providerId,
-      p.model,
-      p.revision,
-      p.dimensions,
-      p.recallFloor,
-      p.vectorOnlyFloor,
-      tokens,
-      costMicro,
-      d.clock.now(),
-    );
-  publishEvent(d, tx, 'embedding.space_building', 'system', { spaceId: id });
-  if (confirm) pause(d, tx, id, 'confirm');
-  return findSpace(conn, 'building')!;
+      )
+      .run(
+        id,
+        choice.kind,
+        p.providerId,
+        p.model,
+        p.revision,
+        p.dimensions,
+        p.recallFloor,
+        p.vectorOnlyFloor,
+        tokens,
+        costMicro,
+        d.clock.now(),
+      );
+    publishEvent(d, tx, 'embedding.space_building', 'system', { spaceId: id });
+    if (confirm) pause(d, tx, id, 'confirm');
+    return findSpace(conn, 'building')!;
+  };
 }

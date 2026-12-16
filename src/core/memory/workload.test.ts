@@ -5,7 +5,7 @@ import { realClock } from '../kernel';
 import { createLocalInference } from './local-inference';
 import { it, expect, afterEach } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
-import { caller, note, memoryFixture } from './testing';
+import { caller, embeddingFixture, note, memoryFixture } from './testing';
 import { createMemory } from './memory';
 import { rank, type RankRequest } from './ranking';
 import { table, createTables } from './vector-tables';
@@ -215,5 +215,33 @@ it.runIf(process.env['KODA_MEMORY_BENCH'] === 'local')(
         afterRecallRss,
       }),
     );
+  },
+);
+
+it.runIf(process.env['KODA_MEMORY_BENCH'] === 'provider')(
+  'L11 §8: provider quote without inference or writer retention',
+  async ({ annotate }) => {
+    const { o200kCount } = await import('../context');
+    const t = migratedTestDb();
+    const h = embeddingFixture(t, seedToolRun(t).agentId, clean, true);
+    const body = 'A quiet harbor at dawn. '.repeat(126).trim();
+    const bodyTokens = o200kCount(body);
+    const passages = 2000;
+    for (let i = 0; i < passages; i++) h.chunk(bodyTokens, body, 'Harbor ' + i, String(i));
+    let inWriter = 0;
+    h.deps.estimateTokens = (text) => {
+      if (h.conn.inTransaction) inWriter++;
+      return o200kCount('passage: ' + text);
+    };
+    await h.e.start();
+    const quote = await timed(9, async () => {
+      await expect(Promise.resolve().then(() => h.set())).rejects.toMatchObject({
+        code: 'embedding.confirm_required',
+        messageRef: { params: { tokens: 1_527_000 } },
+      });
+    });
+    await annotate(JSON.stringify({ unit: 'ms', passages, bodyTokens, quote, inWriter }));
+    expect(h.embed).not.toHaveBeenCalled();
+    expect(inWriter).toBe(0);
   },
 );

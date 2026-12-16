@@ -106,7 +106,11 @@ it.each(['admission', 'dispatch'])(
   'L11 AC 22: guards a 1.5M-token rebuild and resumes after a budget pause at %s',
   async (phase) => {
     const h = harness();
-    h.deps.estimateTokens = () => 1500000;
+    let inWriter = 0;
+    h.deps.estimateTokens = () => {
+      if (h.conn.inTransaction) inWriter++;
+      return 1500000;
+    };
     h.chunk(3);
     await h.e.start();
     expect(() => h.set()).toThrow(
@@ -132,6 +136,11 @@ it.each(['admission', 'dispatch'])(
     expect(h.embed).toHaveBeenCalledTimes(phase === 'admission' ? 0 : 1);
     const build = (await h.status()).building;
     if (!build) throw new Error('Expected a paused build');
+    expect(() => h.set('other')).toThrow(
+      expect.objectContaining({ code: 'embedding.confirm_required' }),
+    );
+    expect((await h.status()).building).toEqual(build);
+    expect(inWriter).toBe(0);
     expect(() =>
       h.e.service.resumeEmbedding(
         { confirmEstimate: true, expectedSpaceId: 'ems_01JF0000000000000000000000' },

@@ -501,6 +501,12 @@ start a new transfer. A replacement local extractor cannot search a previous rev
 Edits during a vector extension outage invalidate the affected row ids before hybrid search
 resumes.
 
+**Timing of a replacement (R545).** On the single writer, price a new provider
+space before opening its change transaction. Apply the decision without yielding
+between the last read and that transaction. Leave the current build untouched
+if confirmation is needed. Repeat the quote for a new selection. Switching back
+to the existing active space must still retire a different unfinished build.
+
 **Cost guard for provider spaces (work#34).** Before building a provider space, the Core estimates
 the tokens to embed from complete provider passages for knowledge and active memories, including
 document prefixes and headings (R534, L13 §5.2.1). Use the same estimator when admitting each
@@ -629,6 +635,13 @@ effects and cannot establish a hard per-thread RSS bound. See the [measurement p
 | `remember`                 | 30 ms + embedding (async)              | insert synchronous, vector written by the worker after commit                                             |
 | Backfill                   | ≥ 200 texts/s local on a 4-core laptop | batches of 64, yields between batches                                                                     |
 | KNN on 2 500 vectors × 384 | < 5 ms                                 | `vec0` partitioned by `agent_key`                                                                         |
+
+To measure the provider quote without a provider account, set
+`KODA_MEMORY_BENCH=provider` on the workload command below. It prices 2,000
+passages with distinct titles, reports the first of ten quotes and the warm p95,
+and checks that token counting takes place outside the writer transaction.
+This measures the quotation alone. L27 B14 still needs concurrent streaming,
+report reads and ingestion.
 
 Run `pnpm exec vitest run --project node src/core/memory/workload.test.ts --reporter verbose`
 for the SQLite workload. Its annotation reports the first sample and the warm p95 separately.
