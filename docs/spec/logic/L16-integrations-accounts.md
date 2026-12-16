@@ -749,6 +749,13 @@ vendor revocation. Keep shared registrations until the last reference disappears
 
 ### 5.8 Identity
 
+R763. On the reviewed hosted Notion endpoint the optional
+`notion-get-self` call takes no parameters. Use the workspace ID as
+the external ID so the independent REST bot credential can match it.
+Normalize UUID punctuation and case on both paths. If a session lacks the
+tool, retain the naming flow but never infer a REST identity from a label.
+Malformed or ambiguous self responses cannot prove account identity.
+
 Fetch a forge avatar through the media allow-list after adoption. Remove query parameters and fragments and store at most 256 KiB as a raster image. A failed download leaves a usable account without a picture (R843).
 
 Both Dropbox OAuth client methods request `account_info.read` to verify the connected
@@ -1025,6 +1032,12 @@ on`, inside `BEGIN READ ONLY`, with `statement_timeout` (default 30 s, 1–300 s
   outbound-only and the drawer says why. `bridgeUpdates(accountId)` (§3.5) serves all three.
 
 ### 5.13 Event access per integration (R69)
+
+A Notion REST probe must show the same workspace via the current bot
+and a successful page read before recording `read_content`. A workspace
+with no visible pages proves no content scope. The forge probes preserve
+the configured HTTPS origin and only report permissions returned by the
+provider. A missing verified adapter cannot authorize a secondary token.
 
 L18 §5.7 owns event delivery: sources, webhook and poll paths, cursors, dedup keys, latency and
 taint. This document supplies, per integration, the credential the intake uses and the facts the

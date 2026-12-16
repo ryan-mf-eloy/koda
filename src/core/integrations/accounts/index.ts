@@ -83,3 +83,5 @@ export function createIntegrationAccounts(d: IntegrationAccountDeps): AccountMan
   };
 }
 export { accountBinding } from './binding';
+export { notionIdentity } from './notion';
+export { createApiProbe } from './api-probe';
