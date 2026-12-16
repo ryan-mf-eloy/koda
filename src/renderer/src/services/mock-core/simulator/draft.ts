@@ -2,6 +2,8 @@ import type { MessageEntity } from '@koda/contracts/entities/message';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
 import type { RunView } from '@koda/contracts/entities/session';
+import { fail } from '../kernel';
+import type { Question } from './questions';
 import type { ConversationLog, MockSessions } from './sessions';
 
 type WorkBlock = Extract<MessageBlockEntity, { type: 'work' }>;
@@ -19,6 +21,7 @@ export class MessageDraft {
   private textIndex: number | undefined;
   private text = '';
   private workIndex: number | undefined;
+  private pending: { requestId: string; kind: 'ask_user' | 'request_decision' } | undefined;
 
   constructor(
     private readonly sessions: MockSessions,
@@ -133,6 +136,27 @@ export class MessageDraft {
 
   addBlock(block: MessageBlockEntity): void {
     this.setBlock(this.blocks.length, block, 'message.block_closed');
+  }
+
+  get waitingForInput(): boolean {
+    return this.pending !== undefined;
+  }
+
+  ask(card: Question): void {
+    this.pending = {
+      requestId: card.id,
+      kind: card.type === 'form' ? 'ask_user' : 'request_decision',
+    };
+    this.emit('input.requested', this.pending);
+    this.addBlock(card);
+  }
+
+  // Keep the draft in sync with the transcript so later deltas cannot undo an answer.
+  answer(index: number, block: Question): void {
+    if (this.pending?.requestId !== block.id) fail('tool.input_not_pending', block.id);
+    this.blocks[index] = block;
+    this.emit('input.answered', this.pending);
+    this.pending = undefined;
   }
 
   complete(status: 'complete' | 'stopped' | 'failed'): void {

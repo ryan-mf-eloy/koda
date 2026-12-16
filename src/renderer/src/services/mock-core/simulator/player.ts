@@ -5,6 +5,7 @@ import type { KeyText } from '@koda/contracts/text';
 import { MessageDraft } from './draft';
 import type { MockAgentLive } from './live';
 import { SETTLE_MS, compile, toolActivity, toolTarget, type PlaybackAction } from './playback';
+import { question, type Question } from './questions';
 import type { SimReply } from './replies';
 import type { MockRuns, RunSimDeps } from './runs';
 import { explain, recordDecision } from '../decisions';
@@ -60,11 +61,19 @@ export class RunPlayer {
   /** Picks up after a halt: an answered approval is applied, else the next action is played. */
   proceed(): void {
     this.halted = false;
+    if (this.draft.waitingForInput) return;
+    const run = this.deps.sessions.run(this.runId).run;
+    if (run.state === 'waiting_input') this.runs.transition(this.log, run, 'running');
     if (this.waiting) {
       if (this.decision) this.applyDecision();
       return;
     }
     this.schedule();
+  }
+
+  inputAnswered(index: number, block: Question): void {
+    this.draft.answer(index, block);
+    if (!this.halted) this.proceed();
   }
 
   /** An answer to this run's pending approval (`approvals.answer`). */
@@ -190,8 +199,7 @@ export class RunPlayer {
         this.cursor++;
         return 'next';
       }
-      this.startTool(action);
-      return 'next';
+      return this.startTool(action);
     }
     const approval = this.deps.approvals.create({
       run,
@@ -241,15 +249,15 @@ export class RunPlayer {
       this.draft.setRow('failed');
       this.cursor += 2; // the call and its `tool-done`
     } else {
-      this.startTool(action);
+      if (this.startTool(action) === 'wait') return;
       this.cursor += 1;
     }
     this.decision = null;
     this.schedule();
   }
 
-  private startTool(action: ToolAction): void {
-    if (!this.toolStep) return;
+  private startTool(action: ToolAction): 'next' | 'wait' {
+    if (!this.toolStep) return 'next';
     this.putStep({ ...this.toolStep, status: 'running' });
     const activity = toolActivity(action.name, action.args);
     this.event('tool.started', {
@@ -259,6 +267,24 @@ export class RunPlayer {
       activityKey: activity.key,
     });
     this.live('working', activity);
+    const card = question(this.deps.kernel, action.name, action.args);
+    if (card) {
+      this.cursor += 1;
+      if ('errorCode' in card) {
+        this.closeStep(this.toolStep, 'failed', card.errorCode);
+        this.event('tool.failed', {
+          stepId: this.toolStep.id,
+          runId: this.runId,
+          errorCode: card.errorCode,
+        });
+        this.draft.setRow('failed');
+        return 'next';
+      }
+      this.draft.ask(card);
+      this.runs.transition(this.log, this.deps.sessions.run(this.runId).run, 'waiting_input');
+      this.live('waiting', { key: 'agent.activity.waiting', params: { title: card.title } });
+      return 'wait';
+    }
     // L08 §3.4: a shell call's live output, ephemeral like a delta (the mock echoes the command).
     const command = action.args['command'];
     if (action.name === 'shell' && typeof command === 'string') {
@@ -275,6 +301,7 @@ export class RunPlayer {
         ),
       });
     }
+    return 'next';
   }
 
   private finishTool(): void {

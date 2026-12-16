@@ -92,6 +92,7 @@ export class MockTools {
     const call = this.calls.get(step.id);
     if (!call) return;
     call.status = step.status;
+    call.errorCode = step.errorCode;
     call.timings.endedAt = step.endedAt;
     if (step.status === 'running') call.timings.startedAt = this.kernel.iso();
     if (step.status === 'done') {

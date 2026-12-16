@@ -211,6 +211,11 @@ so a stored override that breaks it has no effect, whoever wrote it (core5#2). T
 for approvals (`apr_` ids, including "Did this happen?"), and `secrets.submitRequested` (L03) for
 `request_secret` forms (`sfm_` ids). There is no generic `blocks.answer`.
 
+An invalid answer leaves a pending request open. The first valid answer marks the
+card submitted or sets its `resolvedOptionId`, and releases the waiting run once. A second
+answer to that request gets `tool.input_already_answered`. Stopping the run while the
+request is still pending closes it with `tool.input_not_pending` for later answers.
+
 ### 3.3 Streams
 
 | Name               | Input                          | Output                                                 | Principal      |
