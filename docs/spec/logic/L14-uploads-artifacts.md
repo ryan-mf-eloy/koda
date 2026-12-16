@@ -216,7 +216,13 @@ their version blobs.
 ### 4.2 Pending upload
 
 `begun` → (`append`)* → `committed` | `cancelled` | `expired` (1 h without `append`). Temp files of
-expired uploads are deleted by the GC job.
+expired uploads are deleted by the GC job. Resumable bytes live at
+`blobs/uploads/<uploadId>`, outside both boot-swept temporary directories and the exported SHA
+tree. The Core derives this location from a validated id, ignoring paths in stored rows. At boot it
+restores workspace reservations, discards unowned parts and preserves live parts if quota is
+temporarily unavailable. An append at the durable offset replaces any uncommitted tail. A failed
+hash check discards the part and its receipt. A portable import discards pending ownership and
+per-message transcription choices tied to the original connections.
 
 ### 4.3 Blob
 
