@@ -8,15 +8,13 @@ import { KodaError, type Clock } from '../kernel';
 import type { ConnectorAccount, ConnectorFile, Picked } from './source-ports';
 
 export function connectors(accounts: () => readonly ConnectorAccount[]) {
-  function tile(brand: KnowledgeBrand) {
-    const all = accounts().filter((a) => a.brand === brand);
+  const usable = (account: ConnectorAccount) => !account.needs && account.fetchAvailable !== false;
+  function tile(brand: KnowledgeBrand, accounts: readonly ConnectorAccount[]) {
+    const all = accounts.filter((a) => a.brand === brand);
+    const active = all.filter(usable);
     const pages = brand === 'notion' || brand === 'confluence';
-    const mode = pages
-      ? all.some((a) => a.mode === 'api' || a.fetchAvailable === false)
-        ? 'api'
-        : 'mcp'
-      : 'native';
-    const usable = all.filter((a) => a.mode === mode && !a.needs && a.fetchAvailable !== false);
+    const missing = all.some((a) => a.mode === 'api' || a.fetchAvailable === false);
+    const mode = active[0]?.mode ?? (pages ? (missing ? 'api' : 'mcp') : 'native');
     const needs =
       all.find((a) => a.needs)?.needs ??
       (mode === 'api'
@@ -27,27 +25,24 @@ export function connectors(accounts: () => readonly ConnectorAccount[]) {
     return KnowledgeSourceSchema.parse({
       brand,
       mode,
-      connected: usable.length > 0,
-      accountIds: usable.map((a) => a.id),
-      ...(usable.length ? {} : { needs }),
+      connected: !!active.length,
+      accountIds: active.map((a) => a.id),
+      ...(active.length ? {} : { needs }),
     });
   }
   return {
-    sources: () => KnowledgeBrandSchema.options.map(tile),
+    sources() {
+      const current = accounts();
+      return KnowledgeBrandSchema.options.map((brand) => tile(brand, current));
+    },
     require(brand: KnowledgeBrand, id: string) {
-      const info = tile(brand);
-      if (info.needs)
-        throw new KodaError('knowledge.source_unavailable', { params: { needs: info.needs } });
-      const a = accounts().find(
-        (v) =>
-          v.brand === brand &&
-          v.id === id &&
-          v.mode === info.mode &&
-          !v.needs &&
-          v.fetchAvailable !== false,
-      );
-      if (!a) throw new KodaError('integrations.not_connected');
-      return a;
+      const current = accounts();
+      const selected = current.filter((a) => a.brand === brand && a.id === id);
+      const account = selected.find(usable);
+      if (account) return account;
+      const { needs } = tile(brand, selected.length ? selected : current);
+      if (needs) throw new KodaError('knowledge.source_unavailable', { params: { needs } });
+      throw new KodaError('integrations.not_connected');
     },
   };
 }

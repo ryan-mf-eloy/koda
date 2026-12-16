@@ -67,3 +67,24 @@ it('L13 AC 24: Drive changes export only eligible picked documents and preserve 
   expect(next.docs).toHaveLength(0);
   expect(fetchFile).toHaveBeenCalledTimes(1);
 });
+
+it('L13 AC 16: a missing tool or a REST credential on another account does not reroute MCP reads', () => {
+  const t = testKernel();
+  const base: ConnectorAccount = {
+    brand: 'notion',
+    id: t.ids.next('acc'),
+    mode: 'mcp',
+    browse: vi.fn(),
+    fetchFile: vi.fn(),
+  };
+  const pending = { ...base, id: t.ids.next('acc'), fetchAvailable: false };
+  const api: ConnectorAccount = { ...base, id: t.ids.next('acc'), mode: 'api' };
+  const c = connectors(() => [pending, base, api]);
+  expect(c.sources().find((s) => s.brand === 'notion')).toMatchObject({
+    accountIds: [base.id, api.id],
+    mode: 'mcp',
+  });
+  expect(c.require('notion', base.id)).toBe(base);
+  expect(c.require('notion', api.id)).toBe(api);
+  expect(() => c.require('notion', pending.id)).toThrow('knowledge.source_unavailable');
+});

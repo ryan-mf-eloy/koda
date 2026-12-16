@@ -49,8 +49,13 @@ function reusable(prior: Previous | undefined, mode: ReadingMode): prior is Prev
   return prior.status === 'indexed' || typeof mode === 'string';
 }
 
+function reportTruncation({ i, warnings }: Task) {
+  if (i.origin === 'connector' && i.last_synced_at !== null)
+    throw new KodaError('knowledge.truncated');
+  warnings.add('knowledge.truncated');
+}
 export async function plan(task: Task, source: Fetch, mode: ReadingMode) {
-  const { d, i, signal, warnings } = task;
+  const { d, i, signal } = task;
   const rows = d.db.conn
     .prepare(
       'SELECT d.*, (SELECT count(*) FROM knowledge_chunks c WHERE c.doc_id=d.id) count FROM knowledge_docs d WHERE item_id=?',
@@ -166,7 +171,7 @@ export async function plan(task: Task, source: Fetch, mode: ReadingMode) {
     }
     await visit(file);
   }
-  if (truncated) warnings.add('knowledge.truncated');
+  if (truncated) reportTruncation(task);
   if (removed && i.origin === 'git' && isAbsolute(i.location)) {
     for (const row of old.values()) {
       if (removed.has(row.external_id)) continue;

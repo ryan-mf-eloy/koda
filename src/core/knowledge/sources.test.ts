@@ -310,3 +310,24 @@ it('L09 AC 74, L13 AC 26: Guardrails marks from an earlier write force send appr
   await k.retrieve(h.query);
   expect(taint.state(sessionId)).toBe('exposed');
 });
+
+it('L13 AC 24: a truncated replacement listing cannot mix new files with the old selection', async () => {
+  const h = setup();
+  h.acc.mode = 'native';
+  h.acc.brand = 'google-drive';
+  const id = await h.connect();
+  h.acc.changes = async () => ({
+    files: Array.from({ length: 2001 }, (_, n) => ({
+      externalId: String(n),
+      name: 'new',
+      mime: 'text/plain',
+    })),
+    cursor: 'bad',
+  });
+  await h.s.updateSelection({ id, selection: [{ externalId: 'other', name: 'Other' }] }, caller);
+  await h.drain();
+  expect(
+    h.t.db.conn.prepare('SELECT external_id FROM knowledge_docs WHERE item_id=?').pluck().all(id),
+  ).toEqual(['first']);
+  expect((await h.s.get({ id }, caller)).warnings).toContainEqual({ key: 'knowledge.sync_failed' });
+});

@@ -258,6 +258,12 @@ the item, never through a model. Browsing uses the operations behind the connect
 `fetchFile(fileId)`, which stores the bytes (or the Google export) as a blob for §5.2. Exact vendor
 operation and field names are fixed by L16's M0 spike per connector (L16 §5.12, `m5-verify`).
 
+Resolve the read method per account (R1190). A tile lists every usable account
+and shows the first usable account's method. A missing fetch tool on one
+account does not hide a reviewed MCP pair on another. With no usable accounts,
+show the outstanding requirement. A truncated replacement of an existing
+connector snapshot fails before publication, preserving the last complete index.
+
 A cursor is valid for one account and one selection. A successful complete
 read without a cursor reconciles the whole selected set, even if the adapter
 also returns an empty list of removals. This applies to the first sync, a new
