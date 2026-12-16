@@ -1,0 +1,122 @@
+import { Readable } from 'node:stream';
+import { READ_BYTES } from '@koda/contracts/entities/uploads';
+import type { MainCallParams } from '@koda/contracts/host-bridge';
+import type { Principal } from '@koda/contracts/principal';
+import type { ContextService } from '@koda/contracts/rpc/context-service';
+import { KodaError } from '../kernel';
+import type { BlobStreams } from './ports';
+import { createOwners, type BlobVisibility } from './blob-owners';
+import { createDerivatives } from './derivatives';
+import { checkedFile, readRange, recheck, sourceStream } from './source';
+import type { UploadResources } from './resources';
+
+type Query = Parameters<ContextService<'blobs'>['url']>[0];
+export function blobUrl(id: string, variant?: Query['derivative']) {
+  return 'koda-blob://' + id + (variant ? '?derivative=' + variant : '');
+}
+
+function createStreams(deps: UploadResources): BlobStreams {
+  async function* stream(id: string) {
+    const info = deps.blobs.info(id);
+    if (info?.status !== 'ok' || !info.refs) throw new KodaError('blob.not_found');
+    const file = await checkedFile(deps, deps.blobs.pathOf(id));
+    try {
+      if (file.stat.size !== info.sizeBytes) throw new KodaError('blob.not_found');
+      yield* sourceStream(file);
+    } finally {
+      await file.fh.close();
+    }
+  }
+  return {
+    async putStream(stream, { maxBytes, owner, mime }) {
+      if (!Number.isSafeInteger(maxBytes) || maxBytes < 0) throw new KodaError('upload.too_large');
+      const hold = deps.quota.reserveWorkspace(maxBytes, 'upload');
+      try {
+        const { id, sizeBytes } = await deps.blobs.put(stream, owner, {
+          maxBytes,
+          ...(mime ? { mime } : {}),
+        });
+        return { blobId: id, sizeBytes };
+      } finally {
+        hold.release();
+      }
+    },
+    getStream: (id) => Readable.from(stream(id), { objectMode: false }),
+  };
+}
+
+export function createBlobAccess(deps: UploadResources, visibility: BlobVisibility) {
+  const { authorize, reconcile } = createOwners(deps, visibility);
+  const derivatives = createDerivatives(deps);
+  async function target(principal: Principal, { blobId, derivative }: Query) {
+    const check = () => authorize(principal, blobId);
+    check();
+    const id = derivative ? await derivatives.image(blobId, derivative, check) : blobId;
+    check();
+    const info = authorize(principal, id);
+    const resolved = deps.blobs.resolve(id);
+    if (!resolved || resolved.size !== info.sizeBytes) throw new KodaError('blob.not_found');
+    const file = await checkedFile(deps, resolved.path);
+    const reauthorize = () => {
+      check();
+      authorize(principal, id);
+    };
+    try {
+      reauthorize();
+      if (file.stat.size !== info.sizeBytes) throw new KodaError('blob.not_found');
+      return { file, info, resolved, reauthorize };
+    } catch (error) {
+      await file.fh.close();
+      throw error;
+    }
+  }
+  async function resolve(input: MainCallParams<'blobs.resolve'>) {
+    try {
+      const { resolved, file, reauthorize } = await target('local-desktop', {
+        blobId: input.id,
+        derivative: input.derivative,
+      });
+      await file.fh.close();
+      reauthorize();
+      return resolved;
+    } catch {
+      return null;
+    }
+  }
+  const blobs: ContextService<'blobs'> = {
+    async url(query, caller) {
+      const { file, reauthorize } = await target(caller.principal, query);
+      await file.fh.close();
+      reauthorize();
+      return { url: blobUrl(query.blobId, query.derivative) };
+    },
+    async read(query, caller) {
+      const { offset, length } = query;
+      if (length > READ_BYTES || length < 1 || offset < 0)
+        throw new KodaError('blob.range_invalid');
+      const { file, info, reauthorize } = await target(caller.principal, query);
+      const { sizeBytes: totalBytes, mime } = info;
+      let data: Buffer;
+      try {
+        if (offset >= totalBytes && (totalBytes || offset))
+          throw new KodaError('blob.range_invalid');
+        data = await readRange(file.fh, offset, Math.min(totalBytes - offset, length));
+        await recheck(file);
+      } finally {
+        await file.fh.close();
+      }
+      reauthorize();
+      return { bytes: data.toString('base64'), totalBytes, mime };
+    },
+  };
+  return {
+    blobs,
+    resolve,
+    authorize,
+    reconcile,
+    derivatives,
+    streams: createStreams(deps),
+    expire: derivatives.expire,
+  };
+}
+export type BlobAccess = ReturnType<typeof createBlobAccess>;

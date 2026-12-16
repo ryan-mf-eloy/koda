@@ -129,7 +129,9 @@ blobs, exports and the other kinds of L06, L07, L08, L16, L18, L20) is `blob.for
 | `derivative`                   | it may read the source blob by a row above                                       |
 
 `local-desktop` reads any blob that has at least one ref. Every DTO that carries an image or file source uses that same form for every
-principal. The desktop renderer loads it through the protocol handler (L03). A paired device has no
+principal. The Core matches both the blob id and owner id to the live record. It follows at most
+eight entries in a derivative chain and rejects cycles. A location or range is checked again after
+file I/O, including after a cold conversion. The desktop renderer loads it through the protocol handler (L03). A paired device has no
 such protocol and there is no HTTPS blob route (edge#23): the PWA's resolver (L30) parses the id and
 reads the bytes over the encrypted `/rpc` channel with `blobs.read` (owned here, R43: chunked,
 ≤ 256 KiB per call, same visibility check as `blobs.url`; L24 states the device scope that may call
