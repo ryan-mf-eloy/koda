@@ -46,6 +46,8 @@ export interface BudgetsService {
   onChanged(listener: (change: BudgetChange) => void): () => void;
   /** Arms the period rollover timer (local midnight, §5.13). */
   start(): void;
+  /** Reconcile workspace periods and the next timer after sleep. */
+  resume(): void;
   stop(): void;
 }
 
@@ -75,12 +77,14 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
     const rows = ctx.store
       .all()
       .filter((r) => r.scope === 'agent-day' || (monthChanged && r.scope === 'workspace-month'));
-    if (rows.length === 0) return;
     deps.db.write((tx) => {
       for (const row of rows) {
         ctx.emit(tx, 'budget.changed', 'system', { budgetId: row.id, scope: row.scope });
-        ctx.touch(tx, row.id);
       }
+      ctx.touch(
+        tx,
+        rows.map((row) => row.id),
+      );
     });
     rows.forEach(notify);
   });
@@ -177,6 +181,7 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
       return () => listeners.delete(listener);
     },
     start: rollover.start,
+    resume: rollover.resume,
     stop: rollover.stop,
   };
 }

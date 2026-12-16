@@ -1373,6 +1373,12 @@ restarts.
 `limit_tokens` range: 100,000–100,000,000. A per-agent row (`agent_id` set) overrides the default
 row of its scope for that agent. Setting or removing a budget is `local-only`.
 
+The local period changes at the first instant of the next workspace day (L21 §5.6). On
+`power.resumed` the Core checks the current date, publishes one `budget.changed` for each
+applicable row if the date changed (month rows only when the month changed), and schedules
+the next midnight from the current clock. A wake before midnight also resets that timer.
+L06 §4.2 checks held runs independently on each pass, including at startup.
+
 **Basis.** `billable` counts money actually charged: `billedMicro` of L21 `spend` (the sum of
 `billed_micro`, L21 §2.1: API keys). `equivalent` counts `billedMicro + equivalentMicro` (the sum
 of `billed_micro + equivalent_micro`), i.e. charged money plus the API-equivalent cost of

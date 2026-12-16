@@ -157,6 +157,7 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     : undefined;
   // Budget levels move with recorded usage (§5.13); with no `Spend` they stay unknown.
   const offUsage = k.domainBus.on('usage.recorded', (event) => budgets.onUsageRecorded(event));
+  const offResume = k.bus.on('power.resumed', () => budgets.resume());
   if (!k.config.safeMode) budgets.start();
   const facade: SafetyFacade = { approvals, budgets, limits, killSwitch: engaged };
   return {
@@ -168,6 +169,7 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
     host,
     stop() {
       offUsage();
+      offResume();
       host?.stop();
       approvals.stop();
       budgets.stop();

@@ -46,6 +46,8 @@ export function buildLive(
     sandboxStatus: () => string;
     /** L01 §5.5 counts from the run table (`core/status`). */
     activity: () => Activity;
+    /** L21 §5.9.9: both the budget timer and status readers observe the same boundary. */
+    onDayChanged: () => void;
   },
 ): LiveArea {
   const { conn } = k.db;
@@ -117,9 +119,7 @@ export function buildLive(
     version: k.opened.appVersion,
     today,
     killSwitch: deps.killSwitch,
-    // L21 §5.9.9 at local midnight (adv-m3 renderer #10): `usage.today` readers refetch too.
-    onDayChanged: () =>
-      k.db.write((tx) => k.feed.append(tx, [{ topic: 'usage', entityId: null, op: 'invalidate' }])),
+    onDayChanged: deps.onDayChanged,
     sandbox: { local: () => ({ target: 'local', status: deps.sandboxStatus() }) },
     // A's `needsYou.count` replaces this read of the projection when the producers land.
     needsYou: { count: () => needsYou.get() as number },

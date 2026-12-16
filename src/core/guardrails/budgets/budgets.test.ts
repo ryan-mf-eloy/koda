@@ -246,6 +246,27 @@ describe('pre-call evaluation', () => {
     expect(changes).toEqual([true, false, true, true]);
   });
 
+  it('L06 AC 36: a timer started just before midnight rolls at the first millisecond of the day', () => {
+    const midnight = Date.UTC(2026, 6, 2);
+    t.clock.set(midnight - 1);
+    budgets.start();
+    t.clock.advance(1);
+    expect(events('budget.changed')).toHaveLength(1);
+  });
+
+  it('a month rollover invalidates usage once across the day and month budgets', async () => {
+    await budgets.set({ scope: 'workspace-month', limitMicroUsd: 60 * USD }, 'local-desktop');
+    const cursor = t.feed.head();
+    t.clock.set(Date.UTC(2026, 0, 31, 12));
+    budgets.start();
+    t.clock.advance(DAY);
+    const page = t.feed.read(cursor);
+    expect(
+      page.type === 'items' && page.items.filter((r) => r.topic === 'guardrails'),
+    ).toHaveLength(2);
+    expect(page.type === 'items' && page.items.filter((r) => r.topic === 'usage')).toHaveLength(1);
+  });
+
   it('L06 AC 36: the rollover into the next day notifies the agent-day listeners', () => {
     const changes: string[] = [];
     budgets.onChanged((c) => changes.push(c.budgetId));
