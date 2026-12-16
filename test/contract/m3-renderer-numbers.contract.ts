@@ -164,7 +164,7 @@ describe('honest numbers on the mock Core, scripted runs (adv-m3 round 2)', () =
       fixtureId(prefix: string, slug: string): string;
     };
     const core = mock.createMockCore({ params: new URLSearchParams('live=on') });
-    const { client } = validatingClient(core.client);
+    const { client } = validatingClient(core.client, 'mock');
     const conversationId = mock.fixtureId('cnv', 'dm-nova') as `cnv_${string}`;
     const items: SessionStreamItem[] = [];
     const errors: unknown[] = [];
