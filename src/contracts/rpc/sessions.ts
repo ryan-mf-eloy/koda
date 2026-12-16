@@ -133,6 +133,10 @@ export const RewindInputSchema = commandInput({
   toMessageId: MessageIdSchema,
   files: z.enum(['restore', 'keep']),
   force: z.boolean().optional(),
+  expectedConflictDigest: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
 });
 export type RewindInput = z.infer<typeof RewindInputSchema>;
 

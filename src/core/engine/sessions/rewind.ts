@@ -1,7 +1,7 @@
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import type { Db, WriteTx } from '../../db';
-import { conflictsOf, planRestore } from '../checkpoints/store';
+import { planRestore, reviewRestore } from '../checkpoints/store';
 import { requireMessage, type MessageRow } from '../messages/rows';
 import type { EngineCtx } from '../runs/context';
 import { requireConversation, requireIdle } from './maintenance';
@@ -22,6 +22,7 @@ export interface RewindInput {
   toMessageId: string;
   files: 'restore' | 'keep';
   force?: boolean | undefined;
+  expectedConflictDigest?: string | undefined;
 }
 
 /** The active session and its `inherit` ancestors, newest first. */
@@ -160,13 +161,10 @@ async function restoreAndCommit(
       throw new KodaError('rewind.no_checkpoint', { params: { messageId: target.id } });
     }
     const plan = planRestore(ctx.db, runs);
-    const conflicts = await conflictsOf(files, plan);
-    if (conflicts.length > 0 && !input.force) {
-      throw new KodaError('rewind.conflict', {
-        params: { paths: conflicts.slice(0, 20).join('\n') },
-      });
+    const current = await reviewRestore(files, plan, input);
+    for (const item of plan) {
+      await files.restore(item.path, item.blobId, item.mode, current.get(item.path) ?? null);
     }
-    for (const item of plan) await files.restore(item.path, item.blobId, item.mode);
     restoredPaths = plan.map((item) => item.path);
   }
   const done = ctx.db.write((tx) => commitRewind(ctx, tx, input, principal));
