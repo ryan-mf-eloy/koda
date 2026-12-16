@@ -540,3 +540,43 @@ describe('list', () => {
     expect(approvals.accessRow(tid('apr', 999))).toBeUndefined();
   });
 });
+
+describe('L09 AC 45: post-command instruction review', () => {
+  function review() {
+    return raise('instructions.write', RUN1, null, {
+      postCommand: true,
+      reasonCodes: ['persistent_instructions'],
+    });
+  }
+
+  it('does not re-run a finished command or resume its run', async () => {
+    addRun(RUN1, [STP1], { status: 'completed' });
+    const id = review();
+    expect(approvals.get(id)).toMatchObject({
+      blocking: false,
+      stepId: null,
+      options: ['allow-once', 'deny'],
+    });
+    await approvals.answer({ approvalId: id, answer: 'allow-once' }, 'local-desktop');
+    expect(calls.log).toEqual([]);
+    expect(runs.log).toEqual([]);
+    const normal = raise('instructions.write', RUN1, STP1);
+    expect(approvals.get(normal).blocking).toBe(true);
+  });
+
+  it('neither consumes a blocking slot nor releases another call on expiry', async () => {
+    const steps = Array.from({ length: MAX_PENDING_PER_RUN }, (_, i) => tid('stp', i + 1));
+    addRun(RUN1, steps);
+    for (const step of steps) raise('tool', RUN1, step);
+    const id = review();
+    t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
+    expect(approvals.get(id).state).toBe('expired');
+    await expect(code(() => approvals.continueWithout(id))).resolves.toBe(
+      'approval.not_continuable',
+    );
+    await expect(code(() => approvals.retry(id, 'local-desktop'))).resolves.toBe(
+      'approval.not_continuable',
+    );
+    expect(runs.log.some((event) => event.approvalId === id)).toBe(false);
+  });
+});

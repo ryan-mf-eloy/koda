@@ -24,6 +24,8 @@ export function raiseApproval(
   tx: WriteTx,
 ): { approvalId: string; changeSeq: number } {
   const spec = KIND_SPECS[input.kind];
+  const review = input.postCommand && input.kind === 'instructions.write' && input.stepId === null;
+  const blocking = spec.blocking && !review;
   const facts = input.runId === null ? undefined : ctx.runs.facts(input.runId);
   if (input.runId !== null && !facts) {
     throw new KodaError('run.not_found', { params: { id: input.runId } });
@@ -31,7 +33,7 @@ export function raiseApproval(
   if (input.kind !== 'remote_call' && !facts) {
     throw new KodaError('core.internal', { detail: `${input.kind} approval without a run` });
   }
-  if (facts && spec.blocking && ctx.store.pendingCount(facts.id) >= MAX_PENDING_PER_RUN) {
+  if (facts && blocking && ctx.store.pendingCount(facts.id) >= MAX_PENDING_PER_RUN) {
     throw new KodaError('guardrail.denied', { params: { reason: 'too_many_approvals' } });
   }
   const unattended = facts?.unattended ?? false;
@@ -51,7 +53,7 @@ export function raiseApproval(
     id,
     kind: input.kind,
     answerableBy: spec.answerableBy,
-    blocking: spec.blocking,
+    blocking,
     runId: facts?.id ?? null,
     sessionId: facts?.sessionId ?? null,
     conversationId: facts?.conversationId ?? null,
