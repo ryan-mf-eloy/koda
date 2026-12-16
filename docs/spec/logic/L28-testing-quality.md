@@ -263,7 +263,13 @@ flag off and finds neither.
 - **Cloud usage** (L21 §5.3, §5.8). Start each leg with an empty workspace and submit synthetic
   provider credentials through Secure Forms. The shared `connectFakeCloud` fixture installs a
   user price before the first model sync. The connected model and its catalogue entry must both
-  expose that price. The CLI sends all provider traffic to the loopback fake server.
+  expose that price. The CLI sends all provider traffic to the loopback fake server. Exercise
+  an unpriced API model, a model with a known user price and an interrupted stream. Compare
+  daily and per-model charges, unknown prices and estimates through both `usage.today` and
+  `status.snapshot`. Read the real ledger without writing it to check the source, status and
+  price version of each attempt. The scripted transport estimates its own matched prompt and
+  delivered text or reasoning at four characters per token, rounded up. Its estimated token
+  counts can differ from the CLI's, and each subtotal must match the price of its own counts.
 - **Live shell output** (L08 §3.4). The contract client waits for `live.snapshot` before it sends
   a prompt and observes the stream through the run's terminal state. Each output frame must
   belong to the executed step, in order between `tool.started` and `tool.finished`. A completed

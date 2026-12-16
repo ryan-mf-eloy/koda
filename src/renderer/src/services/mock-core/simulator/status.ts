@@ -16,6 +16,8 @@ export interface StatusDeps {
   version: string;
 }
 
+const usd = (micro: number | null) => (micro === null ? null : micro / 1_000_000);
+
 /** The workspace facts no M3 module measures, from the web fixtures (default seed only). */
 interface Base {
   todayTokens: number;
@@ -112,9 +114,8 @@ export class MockStatus {
       needsYou: visible + ambient.needsYou().length,
       todayTokens: todayTokens + today.tokens,
       // A seeded workspace carries the fixture day's money; an empty one reads usage.today.
-      todayCostUsd:
-        todayCostUsd ?? (today.billedMicro === null ? null : today.billedMicro / 1_000_000),
-      todayEquivalentUsd: null,
+      todayCostUsd: todayCostUsd ?? usd(today.billedMicro),
+      todayEquivalentUsd: usd(today.equivalentMicro),
       today: {
         inputTokens: today.inputTokens,
         outputTokens: today.outputTokens,
@@ -127,8 +128,8 @@ export class MockStatus {
           modelId: row.modelId,
           label: row.label,
           tokens: row.tokens,
-          billedUsd: null,
-          equivalentUsd: null,
+          billedUsd: usd(row.billedMicro),
+          equivalentUsd: usd(row.equivalentMicro),
           share: row.share,
         })),
       },

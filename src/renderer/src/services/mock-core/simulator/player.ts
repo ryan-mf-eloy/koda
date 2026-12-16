@@ -142,7 +142,7 @@ export class RunPlayer {
         this.closeModel('done');
         this.modelStep = this.openStep('model', null);
         this.event('step.started', { stepId: this.modelStep.id, kind: 'model' });
-        this.deps.usage.record(this.deps.sessions.run(this.runId).run.modelId, action.usage);
+        this.deps.usage.record(this.deps.sessions.run(this.runId).run, action.usage);
         this.deps.kernel.change('usage', null);
         return 'next';
       case 'tool':

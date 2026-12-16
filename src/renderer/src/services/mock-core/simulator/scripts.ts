@@ -22,7 +22,14 @@ export type ScriptItem = ScriptText | ScriptToolCall;
 export interface ScriptTurn {
   when?: { toolResultFor?: string };
   stream: ScriptItem[];
-  usage?: { input: number; output: number; costUsd?: number; estimated?: boolean; cached?: number };
+  usage?: {
+    input: number;
+    output: number;
+    costUsd?: number;
+    estimated?: boolean;
+    cacheRead?: number;
+    cacheWrite?: number;
+  };
 }
 
 export interface RunScript {

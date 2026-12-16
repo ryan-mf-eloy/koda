@@ -759,6 +759,10 @@ equivalentUsd }; projected: { billedUsd, equivalentUsd } }`.
    counts from the estimator fake. Check `usage.today` across an accepted local request, a 401,
    a successful retry of the held run after an explicit credential test (L04 AC 27), and a
    stream cut with retries disabled. Only the interrupted call increases `estimatedRequests`.
+   On both contract transports, a disconnect before the first response costs zero even with
+   no price rule. After generation starts, the interrupted API stream contributes the price
+   of its estimated counts. An unpriced API call alongside it remains visible as unpriced without
+   replacing the known subtotal. An absent subscription source contributes zero.
 9. The claude `result` fixture with `modelUsage` for two models in one turn produces two rows with
    distinct idempotency keys, `calls = null`, and `requests = 2`, `cliTurns = 2` in the report;
    replaying the same `result` adds nothing.
