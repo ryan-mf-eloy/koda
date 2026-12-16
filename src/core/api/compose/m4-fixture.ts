@@ -152,12 +152,19 @@ async function desktop(server: LoopbackServer, seed?: number) {
     await expect
       .poll(() => {
         current.clock.advance(0);
-        return current.core.db.conn
-          .prepare('SELECT status FROM runs WHERE id=?')
-          .pluck()
-          .get(runId);
+        const run = current.core.db.conn
+          .prepare('SELECT status, error_code AS code FROM runs WHERE id=?')
+          .get(runId) as { status: string; code: string | null };
+        return run.status === status || ['failed', 'cancelled', 'completed'].includes(run.status)
+          ? run
+          : null;
       }, POLL)
-      .toBe(status);
+      .not.toBeNull();
+    expect(
+      current.core.db.conn
+        .prepare('SELECT status, error_code AS code FROM runs WHERE id=?')
+        .get(runId),
+    ).toMatchObject({ status });
   }
   return {
     get client() {

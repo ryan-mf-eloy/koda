@@ -42,6 +42,7 @@ export default defineConfig({
         define,
         test: {
           name: 'node',
+          globalSetup: [resolve(import.meta.dirname, 'test/setup/reader.ts')],
           ...ciLimits,
           ...(process.env.CI && ['darwin', 'linux'].includes(process.platform)
             ? { env: { KODA_REQUIRE_SANDBOX: '1' } }

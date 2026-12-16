@@ -78,7 +78,12 @@ export function buildLibraries(k: Kernel, d: Deps) {
       clock,
       dbFile: k.opened.layout.db,
       cacheDir,
-      workerUrl: new URL('./embedder-worker.js', import.meta.url),
+      workerUrl: new URL(
+        import.meta.url.endsWith('.ts')
+          ? '../../../../out/test-readers/embedder-worker.mjs'
+          : './embedder-worker.js',
+        import.meta.url,
+      ),
     }),
     async download(url, bytes, signal) {
       if (__KODA_TEST_HOOKS__ && k.ports.network?.testProviderBase)
