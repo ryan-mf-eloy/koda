@@ -48,6 +48,14 @@ export function same(a: Account, b: Account) {
     a.external_id === b.external_id
   );
 }
+type StateDeps = Pick<Deps, 'db' | 'clock' | 'feed' | 'ids' | 'events' | 'domainBus'>;
+
+export function expireAccountGrant(d: StateDeps, tx: WriteTx, accountId: string, grantId: string) {
+  const current = load(d.db, accountId);
+  if (current.grant_id !== grantId || current.status === 'expired') return;
+  changeState(d, tx, current, 'refresh_failed', 'system');
+}
+
 export function transition(
   d: Deps,
   row: Account,
@@ -59,28 +67,41 @@ export function transition(
   d.db.write((tx) => {
     const current = load(d.db, accountId, integrationId);
     if (!same(current, row)) return;
-    const next = status(reason);
-    tx.conn
-      .prepare(
-        'UPDATE integration_accounts SET status=?,status_reason=?,checked_at=?,expires_at=coalesce(?,expires_at) WHERE id=?',
-      )
-      .run(next, reason, d.clock.now(), expiresAt ?? null, accountId);
-    changed(d.feed, tx, integrationId);
-    if (current.status === next && current.status_reason === reason) return;
-    const link = { integrationId, accountId, actor };
-    if (next !== 'connected') {
-      publishEvent(
-        d,
-        tx,
-        next === 'expired' ? 'integration.account_expired' : 'integration.account_error',
-        actor,
-        {
-          ...link,
-          reason: 'integrations.' + reason,
-        },
-      );
-      if (reason === 'refresh_failed') activity(d).system(tx, link, 'refresh_failed', 'failure');
-    }
-    if (reason && reason !== 'unreachable') d.notify(tx, { integrationId, accountId, reason });
+    if (changeState(d, tx, current, reason, actor, expiresAt) && reason && reason !== 'unreachable')
+      d.notify(tx, { integrationId, accountId, reason });
   });
+}
+
+function changeState(
+  d: StateDeps,
+  tx: WriteTx,
+  current: Account,
+  reason: Reason,
+  actor: Principal,
+  expiresAt?: number,
+) {
+  const { integration_id: integrationId, id: accountId } = current;
+  const next = status(reason);
+  tx.conn
+    .prepare(
+      'UPDATE integration_accounts SET status=?,status_reason=?,checked_at=?,expires_at=coalesce(?,expires_at) WHERE id=?',
+    )
+    .run(next, reason, d.clock.now(), expiresAt ?? null, accountId);
+  changed(d.feed, tx, integrationId);
+  if (current.status === next && current.status_reason === reason) return false;
+  const link = { integrationId, accountId, actor };
+  if (next !== 'connected') {
+    publishEvent(
+      d,
+      tx,
+      next === 'expired' ? 'integration.account_expired' : 'integration.account_error',
+      actor,
+      {
+        ...link,
+        reason: 'integrations.' + reason,
+      },
+    );
+    if (reason === 'refresh_failed') activity(d).system(tx, link, 'refresh_failed', 'failure');
+  }
+  return true;
 }

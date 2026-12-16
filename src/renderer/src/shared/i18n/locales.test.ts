@@ -63,3 +63,30 @@ it('localizes connection events, MCP actions and the host warning', () => {
     }
   }
 });
+
+it('L25 AC 17: connection inbox messages resolve display values in both locales', () => {
+  initI18n({}, 'pt-BR');
+  for (const lng of ['en', 'pt-BR']) {
+    const keys = keysOf(lng === 'en' ? en : ptBR);
+    for (const id of [
+      'account_expired',
+      'account_error',
+      'token_expiring',
+      'mcp_failed',
+      'mcp_auth_required',
+      'mcp_runtime_failed',
+    ]) {
+      const key = 'inbox.' + id;
+      expect(keys).toContain(key);
+      expect(
+        i18n.t(key, {
+          lng,
+          account: 'Sample',
+          integration: 'brand',
+          server: 'Sample',
+          kind: 'Sample',
+        }),
+      ).toContain('Sample');
+    }
+  }
+});

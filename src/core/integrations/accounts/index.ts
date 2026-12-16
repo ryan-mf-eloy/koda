@@ -10,6 +10,7 @@ import { removals, setDefault } from './remove';
 import { load, projections } from './views';
 import type { IntegrationAccountDeps, AccountManager } from './ports';
 export type * from './ports';
+export { expireAccountGrant } from './expiry';
 export type { ActivityInput } from './activity';
 
 export function createIntegrationAccounts(d: IntegrationAccountDeps): AccountManager {

@@ -7,6 +7,11 @@ import type { WriteTx } from '../../db';
  */
 
 export const CONSUMED_EVENTS = [
+  'integration.account_expired',
+  'integration.account_error',
+  'mcp.auth_required',
+  'mcp.server_failed',
+  'mcp.runtime_failed',
   'approval.requested',
   'approval.resolved',
   'approval.expired',
@@ -33,6 +38,7 @@ interface EventRow {
   seq: number;
   name: string;
   at: number;
+  principal: string;
   payload: string;
 }
 
@@ -56,7 +62,7 @@ export function readEvents(
 ): { events: ConsumedEvent[]; last: number | undefined; full: boolean } {
   const rows = tx.conn
     .prepare(
-      `select seq, name, at, payload from events where seq > ? and name in (${NAMES_SQL})
+      `select seq, name, at, principal, payload from events where seq > ? and name in (${NAMES_SQL})
        order by seq limit ?`,
     )
     .all(cursor, limit) as EventRow[];
@@ -70,7 +76,9 @@ export function readEvents(
       continue;
     }
     const parsed = parseEventPayload(name, payload);
+    if (name.startsWith('mcp.') && row.principal !== 'system') continue;
     if (parsed.success) {
+      if ('actor' in parsed.data && parsed.data.actor !== row.principal) continue;
       events.push({ seq: row.seq, at: row.at, name, payload: parsed.data } as ConsumedEvent);
     }
   }

@@ -43,6 +43,8 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
           "UPDATE mcp_oauth_grants SET status=?,updated_at=? WHERE id=? AND status!='revoked'",
         )
         .run(state, clock.now(), b.id);
+      if (result.changes && state === 'expired' && 'accountId' in b.owner)
+        deps.expireAccount?.(tx, b.owner.accountId, b.id);
       if (result.changes)
         store.changed(tx, b.owner, state === 'expired' ? 'mcp.auth_required' : undefined);
       return !!result.changes;
@@ -86,7 +88,9 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
   }
   function needsRefresh(b: Binding, resource: string, rejected?: Headers) {
     const failed =
-      rejected && rejected.get('authorization') === store.headers(b, resource).get('authorization');
+      rejected &&
+      issued.get(rejected) === b.id &&
+      rejected.get('authorization') === store.headers(b, resource).get('authorization');
     const due = b.expiresAt !== null && b.expiresAt - clock.now() <= 300000;
     return active.has(b.id) || failed || retry.has(b.id) || (due && !rejected);
   }

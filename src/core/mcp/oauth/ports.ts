@@ -14,6 +14,7 @@ export interface McpSignInAttempt {
   cancel(): void;
 }
 export interface McpAuthorizationDeps {
+  expireAccount?(tx: WriteTx, accountId: string, grantId: string): void;
   signIn?(target: McpAuthTarget, caller: ConnectionCaller): McpSignInAttempt | undefined;
   db: Db;
   feed: ChangeFeed;

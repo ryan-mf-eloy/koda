@@ -47,6 +47,7 @@ it('L15 AC 34 persists checksum refusal and never retries a bad pin', async ({
     preferManaged: () => true,
     stopRuntime: async () => [],
   };
+  const before = t.feed.head();
   for (let i = 0; i < 2; i++) {
     const manager = createRuntimeManager(deps);
     await expect(manager.install('node')).rejects.toMatchObject({
@@ -55,6 +56,7 @@ it('L15 AC 34 persists checksum refusal and never retries a bad pin', async ({
     expect(existsSync(join(t.root, 'runtime/node-26.1.0'))).toBe(false);
     await manager.close();
   }
+  expect(t.feed.head()).toBeGreaterThan(before);
   expect(send).toHaveBeenCalledTimes(1);
 });
 it.skipIf(process.platform === 'win32')(
