@@ -681,6 +681,7 @@ separately in the M3 exit gate.
 | R732 | Telegram credential placement        | Give the Telegram bridge a distinct path credential form without synthetic headers. Reject that choice on any other connector.                                                                                                                                                     | L16 §2.1                      |
 | R733 | Contract freeze checks               | Keep the exact shipped set on both transports. Check the 54 pending procedures and their stub behavior independently until the facades land.                                                                                                                                       | L28 §5.4                      |
 | R737 | Account credential bindings          | Keep a per-account method index and unique field-to-reference mapping independent of form expiry. Cascade the mapping on disconnect and reject inline data.                                                                                                                        | L16 §2.2                      |
+| R840 | Account activity                     | Store only stable routing metadata and a fixed message key. Paginate by time and activity id and keep at most 500 rows per account.                                                                                                                                                | L16                           |
 
 ## How to apply
 
