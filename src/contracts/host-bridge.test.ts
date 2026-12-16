@@ -146,6 +146,9 @@ describe('HostBridge protocol (L01 §3.6)', () => {
     const accepts = (method: string, params: unknown) =>
       MainToCoreMessageSchema.safeParse({ type: 'call', id: 1, method, params }).success;
     expect(accepts('frames.resolve', { id: token, clientId: 'c1' })).toBe(true);
+    for (const action of ['mount', 'touch', 'unmount'])
+      expect(accepts('frames.resolve', { id: token, clientId: 'c1', action })).toBe(true);
+    expect(accepts('frames.resolve', { id: token, clientId: 'c1', action: 'extend' })).toBe(false);
     const load = { token, path: '/index.html', entry: true, clientId: 'c1' };
     expect(accepts('artifacts.resolveFrame', load)).toBe(true);
     expect(accepts('artifacts.resolveFrame', { ...load, entry: 1 })).toBe(false);

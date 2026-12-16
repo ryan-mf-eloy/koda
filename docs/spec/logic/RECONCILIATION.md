@@ -369,6 +369,7 @@ separately in the M3 exit gate.
 | R302 | Unlinked artifacts               | Expose host.offline when a remote artifact cannot be read because its host is offline. A manual reconnect is required before requesting the content again.                                                                                                                | L14 §5.6, L24b §3                                |
 | R306 | Artifact eviction markers        | Remember only a path digest and a file fingerprint per agent for unchanged files evicted at the tracking cap. A later scan can identify genuinely new files even if their timestamps predate the eviction.                                                                | L02 §5.4, L14 §5.6                               |
 | R316 | Drop identity and frame clients  | Bind each dropped path to a private stat snapshot. Retain the snapshot through single-use redemption. Bind frame reads to the window client and distinguish entry navigation from an asset request. A frame identifies its CSP class explicitly.                          | L03 §5.8                                         |
+| R325 | Private frame lifetime           | Separate the first authorized navigation from renewal and release. Only a mount needs content. Verify the attached client and current access on renewals. Expire abandoned frames when a window stops renewing.                                                           | L03 §5.8                                         |
 
 ## How to apply
 

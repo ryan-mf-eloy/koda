@@ -886,6 +886,10 @@ blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 
   blocks every frame navigation after the first load and denies media permissions to `koda-frame:`. Frame ids are registered by
   `frames.register` and expire 10 min after the iframe unmounts. The parent accepts `postMessage` only from that iframe's
   `contentWindow` and validates each message with the MCP Apps bridge schema (L15).
+- The private `frames.resolve` request uses `mount` to retrieve the document. A `touch`
+  revalidates the live client and its access without returning the document a second time.
+  An `unmount` starts the expiry period. A lost client stops renewing, so a crashed window
+  cannot retain live access indefinitely (R325).
 - **One frame CSP.** The policy text above is exported once, as `frameCsp(connectDomains:
 string[]): string` in `src/contracts/security/frame-csp.ts` (pure, no imports; an empty list
   yields `connect-src 'none'`, otherwise the listed `https:` origins). The `koda-frame:` handler

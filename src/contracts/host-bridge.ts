@@ -131,7 +131,11 @@ export const MAIN_TO_CORE_CALLS = {
     timeoutMs: BRIDGE_TIMEOUT_MS,
   },
   'frames.resolve': {
-    params: z.strictObject({ id: FrameToken, clientId: ClientId.optional() }),
+    params: z.strictObject({
+      id: FrameToken,
+      clientId: ClientId.optional(),
+      action: z.enum(['mount', 'touch', 'unmount']).optional(),
+    }),
     result: z
       .strictObject({
         data: FrameData,
