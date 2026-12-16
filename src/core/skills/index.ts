@@ -4,6 +4,7 @@ import { seedBuiltins } from './builtins';
 import { createLibrary } from './library';
 import { createMaterializer } from './materialize';
 import type { SkillsDeps, SkillsModule } from './ports';
+import { skillInputs } from './write-request';
 import { createWrites } from './writes';
 
 export type * from './ports';
@@ -31,6 +32,7 @@ export function createSkills(deps: SkillsDeps): SkillsModule {
     readFile: lib.readFile,
     readText: lib.readText,
     ...writes,
+    inputs: skillInputs,
     materialize: cli.materialize,
     settle: cli.settle,
     exportFiles: archives.exportFiles,

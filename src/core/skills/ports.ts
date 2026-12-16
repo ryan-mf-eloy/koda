@@ -4,6 +4,8 @@ import type {
   SkillDetail,
   ReviewSkill,
 } from '@koda/contracts/entities/skills';
+import type { ReasonCode } from '@koda/contracts/entities/guardrails';
+import type { skillInputs } from './write-request';
 import type { Principal } from '@koda/contracts/principal';
 import type { ContextService } from '@koda/contracts/rpc/context-service';
 import type { FormSkill, SkillsPort } from '../agents';
@@ -50,6 +52,7 @@ export interface WriteProvenance {
   depth: number;
 }
 export interface SkillWrite extends WriteProvenance {
+  askReasons?: ReasonCode[] | undefined;
   op: 'create_skill' | 'revise_skill';
   input: unknown;
 }
@@ -134,6 +137,7 @@ export interface SkillImport {
 }
 
 export interface SkillsModule {
+  inputs: typeof skillInputs;
   service: ContextService<'skills'>;
   agents: SkillAgents;
   index(agentId: string, audience?: SkillAudience): Skill[];

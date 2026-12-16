@@ -5,9 +5,9 @@ import { createLibrary, importNotes, local } from './library';
 import { clearAgent } from './mutations';
 import type { MemoryDeps } from './ports';
 import { resolveApproval } from './proposals';
-import { memoryReader } from './recall';
+import { memoryReader, Search } from './recall';
 import { snapshot } from './snapshot';
-import { agentWrites } from './writes';
+import { agentWrites, Remember, Forget } from './writes';
 
 export function createMemory(d: MemoryDeps) {
   const jobs = consolidation(d);
@@ -23,6 +23,7 @@ export function createMemory(d: MemoryDeps) {
     service,
     ...memoryReader(d),
     ...agentWrites(d),
+    inputs: { remember: Remember, forget_memory: Forget, memory_search: Search },
     importNotes: importNotes.bind(null, d),
     resolveApproval: resolveApproval.bind(null, d),
     snapshot: snapshot.bind(null, d),

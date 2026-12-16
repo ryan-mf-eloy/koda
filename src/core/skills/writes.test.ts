@@ -304,3 +304,30 @@ it('keeps edited proposals local and gives each version a new card, invalidating
     scriptsTrusted: false,
   });
 });
+
+it('L09 §5.8.1: clean skill writes retain a rule ask on replay without tainting the skill', async () => {
+  const first = request('review', { askReasons: ['rule_ask'] });
+  const result = await writes.write(first);
+  expect(result.status).toBe('pending_approval');
+  expect(await writes.replay(first, clean)).toEqual(result);
+  expect(lib.search(run.agentId, 'review')).toEqual([]);
+  decide(String(result.skill_id));
+  expect(read(lib.ctx, String(result.skill_id))).toMatchObject({
+    title: 'Weekly plan',
+    tainted: false,
+  });
+  const revise = request('review', {
+    op: 'revise_skill',
+    askReasons: ['mode_ask'],
+    input: { name: 'review', title: 'New title', note: 'Rename' },
+  });
+  expect((await writes.write(revise)).status).toBe('pending_approval');
+  expect(
+    t.db.conn.prepare('select kind,blocking,reason_codes from approvals order by rowid').all(),
+  ).toEqual([
+    { kind: 'skill.write', blocking: 0, reason_codes: '["rule_ask"]' },
+    { kind: 'skill.write', blocking: 0, reason_codes: '["mode_ask"]' },
+  ]);
+  decide(String(result.skill_id), 'deny');
+  expect(lib.load(run.agentId, 'review').title).toBe('Weekly plan');
+});

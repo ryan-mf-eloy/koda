@@ -929,6 +929,11 @@ The kind of an approval that comes from `decide` follows the tool: persistence `
 only on `tool` and `egress` approvals, only when every reason offers it (§5.2), and never in an
 unattended run (§5.2 "Unattended runs"). Limit approvals never create rules.
 
+A persistence ask routes its ordered reasons into the owner's non-blocking proposal (R320).
+A deny prevents dispatch. The owner still checks the current protected record and taint at commit,
+and a stricter decision wins. An ask for a clean write can come from a rule or a permission mode.
+It keeps its reasons through retries and edits without marking the source as tainted.
+
 A confined command can also produce one `instructions.write` review when it finishes (§5.10).
 This review has `blocking = 0` and no waiting step. It uses the same expiry and choices. Its
 answer applies only to the recorded files. It survives cancellation of interrupted calls on

@@ -6,7 +6,7 @@ import type { MemoryDeps } from './ports';
 import { lookup, validate, type Row } from './rows';
 import { settle } from './mutations';
 import { KodaError } from '../kernel';
-import { Recorded } from './run';
+import { Recorded, WriteCall } from './run';
 import { charge, runFacts, type Call, type Facts } from './run';
 import { counts, erase, updated } from './mutations';
 import { digest } from './inference';
@@ -17,6 +17,7 @@ const Subject = z.strictObject({
   stamp: z.string().length(64),
   pin: z.boolean(),
   recorded: Recorded.optional(),
+  askReasons: WriteCall.shape.askReasons,
 });
 type Action = z.output<typeof Subject>['action'];
 function stamp(r: Row) {
@@ -46,7 +47,11 @@ export function propose(
   const reasons: ReasonCode[] = [];
   if (pin) reasons.push('pin_request');
   if (run.tainted || run.exposed) reasons.push('tainted_persistent');
-  if (!reasons.length || run.external || !r.agent_id) reasons.push('protected_record');
+  if (run.external || !r.agent_id || (action === 'delete' && (r.source !== 'agent' || r.pinned)))
+    reasons.push('protected_record');
+  const askReasons = call.askReasons;
+  const all = [...new Set([...reasons, ...(askReasons ?? [])])].slice(0, 16);
+  if (!all.length) all.push('protected_record');
   const rows = [{ labelKey: 'approval.memory.title', value: r.title }];
   for (let start = 0; start < r.content.length; start += 2000)
     rows.push({ labelKey: 'approval.memory.content', value: r.content.slice(start, start + 2000) });
@@ -73,8 +78,8 @@ export function propose(
       details: { external: run.external, global: false, rows },
       alwaysOffered: false,
       options: ['allow-once', 'deny'],
-      reasonCodes: reasons,
-      subjectRef: JSON.stringify({ action, id: r.id, stamp: stamp(r), pin, recorded }),
+      reasonCodes: all,
+      subjectRef: JSON.stringify({ action, id: r.id, stamp: stamp(r), pin, recorded, askReasons }),
       toolName: remove ? 'forget_memory' : 'remember',
       classes: [remove ? 'delete' : 'write'],
     },
@@ -185,7 +190,13 @@ export function refreshProposal(d: MemoryDeps, tx: WriteTx, row: Row, id: string
     d,
     tx,
     run,
-    { runId: row.run_id, messageId: row.message_id, callId: id, recorded: subject.recorded },
+    {
+      runId: row.run_id,
+      messageId: row.message_id,
+      callId: id,
+      recorded: subject.recorded,
+      ...(subject.askReasons ? { askReasons: subject.askReasons } : {}),
+    },
     row,
     'save',
     subject.pin,
