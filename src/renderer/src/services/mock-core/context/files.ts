@@ -29,6 +29,12 @@ export class MockFiles {
     string,
     { clientId: string; expires: number; selection: Selection }
   >();
+  readonly outputs = new Map<string, Map<string, Uint8Array>>();
+  output(agentId: string, path: string, bytes: Uint8Array) {
+    const entries = this.outputs.get(agentId) ?? new Map<string, Uint8Array>();
+    entries.set(path, bytes.slice());
+    this.outputs.set(agentId, entries);
+  }
   readonly blobs = new Map<string, StoredFile>();
   private readonly pending = new Map<string, Transfer>();
   constructor(private readonly kernel: MockKernel) {}

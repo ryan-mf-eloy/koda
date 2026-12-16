@@ -10,6 +10,7 @@ import { skillHandlers } from './skills';
 import { skillImportHandlers } from './skill-import';
 import { contextUsageHandlers } from './usage';
 import { voiceHandlers } from './voice';
+import { artifactHandlers } from './artifacts';
 import { uploadHandlers } from './uploads';
 import type { ContextHandlers } from './types';
 
@@ -21,6 +22,7 @@ const handlers = {
   ...skillImportHandlers,
   ...contextUsageHandlers,
   ...voiceHandlers,
+  ...artifactHandlers,
   ...uploadHandlers,
 } satisfies ContextHandlers;
 type Served = keyof typeof handlers;

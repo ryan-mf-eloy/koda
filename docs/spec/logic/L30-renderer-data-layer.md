@@ -266,6 +266,10 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   bytes. Message ownership lasts until conversation deletion. Spoken output and transcripts
   require a selected simulated route and a corresponding local sample. Missing routes yield
   the typed, disabled state. No audio is sent to a provider.
+- **Artifacts.** Scanning reads only the virtual agent output tree. Versions own their
+  blobs. Renames and restores check current file identity and refuse conflicting writes.
+  Opening or revealing validates a virtual file. Frame references are inert in a browser.
+  HTML bytes remain available through the content blob for the isolated viewer.
 - **Vault.** The browser starts unlocked unless onboarding selects another state. A submitted
   secret leaves metadata and at most a masked hint. A provider reveal reconstructs a fixture
   from its hint. The mock keeps only a transient verifier for comparing passphrases on re-key.

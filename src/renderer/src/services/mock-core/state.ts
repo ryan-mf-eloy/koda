@@ -15,6 +15,7 @@ import { MockKnowledge } from './context/library';
 import { MockSkills } from './context/skill-library';
 import type { CompactRow } from './context/usage';
 import { MockVoice } from './context/voice';
+import type { ArtifactRow } from './context/artifact-library';
 import { MockFiles } from './context/files';
 import { fail, type MockKernel } from './kernel';
 import { modelStatusOf } from './providers-ops';
@@ -35,6 +36,7 @@ export class MockState {
   readonly conversations = new Map<string, Conversation>();
   readonly tools: MockTools;
   readonly files: MockFiles;
+  readonly artifacts = new Map<string, ArtifactRow>();
   readonly voice = new MockVoice();
   readonly compactions = new Map<string, CompactRow>();
   readonly skills: MockSkills;
