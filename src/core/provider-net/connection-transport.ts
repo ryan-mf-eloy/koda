@@ -15,3 +15,15 @@ export type OAuthPolicy = Extract<ConnectionPolicy, { kind: 'mcp-oauth' }>;
 export interface OAuthTransport extends ConnectionTransport {
   checkOAuth(url: string, policy: OAuthPolicy, signal?: AbortSignal): Promise<void>;
 }
+
+export interface OAuthCallback {
+  uri: string;
+  ephemeral: boolean;
+  callback: Promise<URLSearchParams | null>;
+  close(): void;
+}
+export type OAuthListener = (input: {
+  state: string;
+  ephemeral: boolean;
+  signal: AbortSignal;
+}) => Promise<OAuthCallback>;

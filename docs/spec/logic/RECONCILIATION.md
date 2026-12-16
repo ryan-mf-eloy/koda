@@ -670,9 +670,10 @@ separately in the M3 exit gate.
 
 ### M5 OAuth
 
-| #    | Topic            | Decision                                                                                                                                                                                            | Documents           |
-| ---- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| R640 | Connection guard | Reuse the pinned hop and decoded body guard for five Core-only policies. Separate configured server origins from confirmed private HTTPS exceptions. Recheck every send, including after preflight. | L03 §5.11, L15 §5.8 |
+| #    | Topic             | Decision                                                                                                                                                                                            | Documents           |
+| ---- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R640 | Connection guard  | Reuse the pinned hop and decoded body guard for five Core-only policies. Separate configured server origins from confirmed private HTTPS exceptions. Recheck every send, including after preflight. | L03 §5.11, L15 §5.8 |
+| R641 | Browser callbacks | Bind one listener per flow, keep it alive on unmatched state, and close it on matching state, cancellation or expiry.                                                                               | L15 §5.8            |
 
 ## How to apply
 

@@ -511,6 +511,12 @@ origin. "Default-derived" means exactly the transport default (`network` or `exe
 
 ### 5.8 Streamable HTTP and OAuth 2.1
 
+One Core listener belongs to one flow (R641). Bind before registering redirects.
+Require a GET with the exact loopback Host, path and a single matching state.
+The page contains only fixed bilingual text. Cancellation closes outstanding sockets.
+A duplicate authorization code, issuer or error parameter cannot complete a grant.
+Use the same absolute ten-minute deadline for discovery, user decisions and exchange.
+
 - Transport: Streamable HTTP only; servers that answer the initial POST with 404/405 and expect
   the 2024-11-05 HTTP+SSE transport fail with `mcp.transport_unsupported`. Protocol versions
   accepted: `2026-07-28`, `2025-11-25`, `2025-06-18` (negotiated by the SDK); older →
