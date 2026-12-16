@@ -667,6 +667,7 @@ separately in the M3 exit gate.
 | R584 | Catalogue schema              | Require unique service and scope ids, scoped native tools and explicit delivery. Project registrations remain optional and unavailable when absent. Keep reconnect and risk notices separate from the error catalogue. Exclude retired launch and region codes before publication. | L03 §3, L15 §5.1, L16 §2.1    |
 | R585 | Managed runtime compatibility | Select the Node 22 LTS fallback by the target product version on macOS 13.0–13.4. Require the Node 26 pin from 13.5 and separate Linux libc pins. Release provenance and execution checks remain explicit.                                                                         | L15 §5.17, L29 §5.10          |
 | R586 | Connection module seams       | Separate supervised launches from the negotiated SDK session and isolate authorization from tool use. Share the guarded transport across connector consumers. Partition account, grant and host transitions within one service.                                                    | L15 §5.9, L16 §3.5            |
+| R590 | Launch review | Normalize npx and uvx exactly once before reviewing. Pin absolute binary and script paths as well as their contents. Resolve the reviewed Windows shim before execution and pass batch values only by delayed variable expansion. Reject ambiguous package selectors. | L15 5.1 |
 
 ## How to apply
 

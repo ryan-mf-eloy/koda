@@ -368,6 +368,8 @@ answers the server with `cancel` and the tool call returns `mcp.elicitation_expi
 
 ### 5.1 stdio launch: no shell, pinned code
 
+Normalize npx and uvx exactly once before reviewing. Pin absolute binary and script paths as well as their contents. Resolve the reviewed Windows shim before execution and pass batch values only by delayed variable expansion. Reject ambiguous package selectors. (R590).
+
 The managed process registry owns one process per attempt. Run the official MCP client
 over bounded supervised pipes without the SDK launcher or its inherited environment.
 All HTTP requests, including protocol probes, go through the guarded adapter. See
