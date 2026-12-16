@@ -892,6 +892,48 @@ describe(
       await explained(h, runId, expect.poll(() => livePid(h, runId), POLL).toBeUndefined());
     });
 
+    it('L08 §4.2, §5.6: the requested background lifetime outlasts the run and terminates the process', async (ctx) => {
+      const timeout = 30_000;
+      const command = process.platform === 'win32' ? 'Start-Sleep -Seconds 120' : 'sleep 120';
+      const h = await open({
+        turns: [
+          turn([call('shell', { command, background: true, timeout_ms: timeout })]),
+          turn([{ text: 'Started.' }], { toolResultFor: 'shell' }),
+        ],
+      });
+      const local = (await h.client.guardrails.state({})).sandbox.find(
+        (target) => target.target === 'local',
+      );
+      sandboxOrSkip(local?.status === 'active', ctx, 'background job needs a working sandbox');
+      const runId = await h.send('start a background job');
+      await expect.poll(() => h.status(runId), POLL).toMatch(/^(waiting_approval|completed)$/);
+      if (h.status(runId) === 'waiting_approval') await answerFirst(h, runId, 'allow-once');
+      await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('completed'));
+      const { sessionId } = await h.client.runs.get({ id: runId });
+      const [job] = (await h.client.shellJobs.list({ sessionId })).items;
+      if (!job) throw new Error('expected the completed run to leave a job');
+      const live = () =>
+        h.core.db.conn
+          .prepare('select pid from shell_jobs where id = ? and ended_at is null')
+          .pluck()
+          .get(job.id) as number | undefined;
+      try {
+        const pid = live();
+        if (!pid) throw new Error('expected the background job to have a pid');
+        h.clock.advance(timeout - 1);
+        expect(alive(pid)).toBe(true);
+        h.clock.advance(1);
+        h.clock.advance(3_000);
+        await expect.poll(live, POLL).toBeUndefined();
+        expect(alive(pid)).toBe(false);
+        expect((await h.client.shellJobs.list({ sessionId })).items).toMatchObject([
+          { id: job.id, status: 'killed' },
+        ]);
+      } finally {
+        await h.client.shellJobs.kill({ jobId: job.id });
+      }
+    });
+
     it('L09 AC 32 (shell half): engaging the kill switch kills a running shell', async (ctx) => {
       const h = await open(sleepScript, 'ask');
       const runId = await h.send('sleep');

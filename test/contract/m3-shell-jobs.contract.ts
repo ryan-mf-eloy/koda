@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { sandboxOrSkip } from '../../src/core/kernel/testing';
 import type { ShellJobOutputItem } from '@koda/contracts/entities/tool';
 import { LEGS, type TransportFactory } from './transport';
 import { startTool } from './m3-tool-runs';
@@ -11,10 +12,11 @@ const command =
     ? `Write-Output '${output}'; Start-Sleep -Seconds 30`
     : `echo '${output}'; sleep 30`;
 
-async function launch(factory: TransportFactory) {
+async function launch(factory: TransportFactory, timeout?: number) {
   const { client, runId, readRun } = await startTool(factory, 'shell', {
     command,
     background: true,
+    ...(timeout ? { timeout_ms: timeout } : {}),
   });
   const state = async () => (await readRun()).state;
   await expect.poll(state, { timeout: 15_000 }).toMatch(/^(waiting_approval|completed)$/);
@@ -46,9 +48,39 @@ async function readAll(stream: AsyncIterable<ShellJobOutputItem>) {
 
 for (const leg of LEGS) {
   describe.skipIf(!leg.enabled)(`background jobs on the ${leg.name} Core`, () => {
-    for (const action of ['kill', 'archive', 'kill switch']) {
+    const hour = 3_600_000;
+    it.each([false, true])(
+      'L08 §5.6: invalid lifetime never starts a job (background=%s)',
+      async (background) => {
+        const timeout_ms = 1 + (background ? 24 * hour : 600_000);
+        const { client, readRun } = await startTool(leg.factory, 'shell', {
+          command: 'echo marker',
+          background,
+          timeout_ms,
+        });
+        await expect
+          .poll(async () => (await readRun()).state, { timeout: 15_000 })
+          .toBe('completed');
+        const run = await readRun();
+        const jobs = await client.shellJobs.list({ sessionId: run.sessionId });
+        try {
+          expect(run.steps.filter((step) => step.kind === 'tool')).toMatchObject([
+            { status: 'failed', errorCode: 'tool.invalid_input' },
+          ]);
+          expect(jobs.items).toEqual([]);
+        } finally {
+          for (const job of jobs.items) await client.shellJobs.kill({ jobId: job.id });
+        }
+      },
+    );
+
+    for (const [action, timeout] of [
+      ['kill', undefined],
+      ['archive', 24 * hour],
+      ['kill switch', 90_000],
+    ] as const) {
       it(`L08 AC 12: the job outlives the run and streams until ${action}`, async (ctx) => {
-        const { client, run, call, job } = await launch(leg.factory);
+        const { client, run, call, job } = await launch(leg.factory, timeout);
         if (leg.name === 'real' && call.decisionReason === 'sandbox_unavailable') {
           const local = (await client.guardrails.state({})).sandbox.find(
             (s) => s.target === 'local',
@@ -57,7 +89,11 @@ for (const leg of LEGS) {
           expect(['unavailable', 'unsandboxed', 'not_applicable']).toContain(local?.status);
           expect(call).toMatchObject({ status: 'denied', errorCode: 'guardrail.denied' });
           expect(await job()).toBeUndefined();
-          ctx.skip('The Core refused to start a process without a working sandbox.');
+          sandboxOrSkip(
+            false,
+            ctx,
+            'The Core refused to start a process without a working sandbox.',
+          );
         }
         expect(call.status).toBe('done');
         const started = await job();
@@ -102,7 +138,7 @@ for (const leg of LEGS) {
             { kind: 'exited', status: 'killed' },
           ]);
           expect(Date.parse(started.expiresAt) - Date.parse(started.startedAt)).toBe(
-            8 * 60 * 60_000,
+            timeout ?? 8 * hour,
           );
         } finally {
           controller.abort();
