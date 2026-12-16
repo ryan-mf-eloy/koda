@@ -1,14 +1,15 @@
-import { startWitness } from './frame-witness';
+import { frameLab } from './frame-witness';
 import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
 import { expect, type ElectronApplication, type Frame } from '@playwright/test';
 import { startTlsUpstream, TEST_TLS } from '../../test/fake-provider-http/tunnel';
 
 export async function startFrameNetwork() {
+  const lab = await frameLab();
   const socket = createSocket('udp4');
   let packets = 0;
   socket.on('message', () => packets++);
-  socket.bind(0, '127.0.0.1');
+  socket.bind(lab?.stun ?? 0, '127.0.0.1');
   await once(socket, 'listening');
   const headers = {
     'Access-Control-Allow-Origin': '*',
@@ -26,12 +27,12 @@ export async function startFrameNetwork() {
     }
     response.writeHead(200, headers);
     response.end('fixture ok');
-  }).catch((error: unknown) => {
+  }, lab?.approved).catch((error: unknown) => {
     socket.close();
     throw error;
   });
   // Observe TCP accepts separately. A failed handshake would otherwise look like a blocked hop.
-  const blocked = await startTlsUpstream().catch(async (error: unknown) => {
+  const blocked = await startTlsUpstream(undefined, lab?.denied).catch(async (error: unknown) => {
     socket.close();
     await fake.close();
     throw error;
@@ -40,13 +41,13 @@ export async function startFrameNetwork() {
     socket.close();
     await Promise.all([fake.close(), blocked.close()]);
   }
-  const witness = await startWitness().catch(async (error: unknown) => {
+  const witness = await lab?.start().catch(async (error: unknown) => {
     await closeListeners();
     throw error;
   });
   const rules = [
     'MAP api.vendor.test:443 127.0.0.1:' + fake.port,
-    'MAP api.vendor.test:444 127.0.0.1:' + fake.port,
+    'MAP api.vendor.test:444 127.0.0.1:' + blocked.port,
     'MAP *.vendor.test ~NOTFOUND',
     'MAP blocked.frames.test:443 127.0.0.1:' + blocked.port,
   ];
@@ -55,10 +56,12 @@ export async function startFrameNetwork() {
   return {
     args: ['--host-resolver-rules=' + rules.join(',')],
     port: socket.address().port,
-    tls: fake.port,
+    tls: blocked.port,
     connections: () => fake.peers.length,
+    checkpoint: witness?.checkpoint,
     async pin(app: ElectronApplication) {
       if (witness) {
+        await witness.checkpoint('before');
         const probe = createSocket('udp4');
         try {
           probe.send('control', socket.address().port, '127.0.0.1');
@@ -80,6 +83,7 @@ export async function startFrameNetwork() {
     },
     async assertOnlyApproved(app: ElectronApplication) {
       await witness?.assertSilent(app);
+      await witness?.checkpoint('after');
       expect(packets).toBe(witness ? 1 : 0);
       expect(fake.requests.map((r) => r.path)).toEqual(['/redirect', '/allowed']);
       expect(redirects).toBe(1);

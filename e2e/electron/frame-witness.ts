@@ -1,6 +1,7 @@
 import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
-import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
 import { createConnection, createServer } from 'node:net';
 import { expect, type ElectronApplication } from '@playwright/test';
 
@@ -34,7 +35,14 @@ function question(query: Buffer) {
   return { name, reply: ipv4 ? Buffer.concat([reply, answer]) : reply };
 }
 
-export async function startWitness() {
+function labPort(name: string) {
+  const port = Number(process.env['KODA_FRAME_' + name + '_PORT']);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535)
+    throw new Error('Frame lab requires a monitored fixture port');
+  return port;
+}
+
+export async function frameLab() {
   if (process.env['KODA_FRAME_PACKET_WITNESS'] !== '1') return;
   // The namespace runner supplies the marker and the resolver before Electron starts.
   if (
@@ -43,6 +51,23 @@ export async function startWitness() {
       'nameserver 127.0.0.1\noptions attempts:1 timeout:1\n'
   )
     throw new Error('Frame witness requires the isolated Linux lab');
+  return {
+    stun: labPort('STUN'),
+    approved: labPort('APPROVED'),
+    denied: labPort('DENIED'),
+    start: () => startWitness(labPort('CONTROL')),
+  };
+}
+
+// Only the namespace supervisor reads the kernel counters. Synchronize over
+// its private tmpfs so scheduling cannot move a request across a sample.
+async function checkpoint(phase: 'before' | 'documents' | 'requests' | 'after') {
+  const marker = '/run/koda-frame-' + phase;
+  await writeFile(marker, '', { flag: 'wx' });
+  await expect.poll(() => existsSync(marker + '.counted'), { intervals: [10] }).toBe(true);
+}
+
+async function startWitness(controlPort: number) {
   const dns = createSocket('udp4');
   let hints = 0,
     connections = 0;
@@ -76,9 +101,10 @@ export async function startWitness() {
     expect(seen.has(host)).toBe(true);
   }
   return {
+    checkpoint,
     async confirm(app: ElectronApplication) {
       await resolve(app, 'control.frames.test');
-      const probe = createConnection(443, loopback);
+      const probe = createConnection({ host: loopback, port: 443, localPort: controlPort });
       await once(probe, 'close');
       expect(connections).toBe(1);
     },

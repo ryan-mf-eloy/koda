@@ -421,11 +421,23 @@ a timeout as evidence of a block. Keep the original widget document and verify t
 it can still fetch the allowed resource after following the redirect fails.
 
 For L03 AC 15 and 55 and L14 AC 14, repeat the desktop checks in a private Linux
-network namespace with loopback only (R433). Verify delivery to the stub resolver,
-the preconnect listener, the UDP listener and the allowed TLS endpoint with positive
-controls. Count only traffic at these synthetic endpoints. The ordinary Electron run
-suppresses resolution of fixture hint names and cannot prove DNS silence. This
-targeted check does not replace the general packet recorder in §5.3.
+network namespace with loopback only (R433, R503). Follow the
+[frame lab](../../testing/frame-isolation.md). Calibrate and zero kernel counters for
+the synthetic destinations before launching Electron. The build and Electron must
+lack network administration privileges. Check both the endpoint results and the
+outbound packet counts through shutdown. Report desktop startup separately. From
+before the first frame until after revocation, require exactly the two control DNS
+datagrams and no new connections to the closed proxy. Across both scenarios, require
+only the UDP control on the STUN port and the known control connection on TCP 443.
+The approved TLS port must receive its first traffic during the two widget requests
+and no new connection attempts after them. The denied TLS port must see no packets,
+including the redirect, wrong-port and IP-literal probes. Collect counters without
+packet data.
+
+The ordinary Electron run suppresses resolver hints and cannot establish DNS silence.
+Check the shared CSP and first script separately for L03 AC 35. Exercise grant expiry
+with the main-process clock and verify the platform-specific proxy during a live
+mount and removal. Keep the broader §5.3 packet and LAN checks separate.
 
 ### 5.7 Invariants (run after every integration and e2e scenario)
 

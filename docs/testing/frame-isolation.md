@@ -21,9 +21,11 @@ node --experimental-strip-types scripts/release-bundle.ts
 ## Linux loopback lab
 
 Use a disposable copy of this revision with its Linux dependencies and Electron
-already installed. Run as an ordinary user with user namespaces, bubblewrap, iproute2,
-Bash, Node, pnpm, Xvfb and xauth available. The runner builds in the copy and writes
-Playwright results there.
+already installed. Run as an ordinary user with user namespaces, bubblewrap,
+iproute2, iptables, setpriv, Bash 4+, Node, pnpm, Xvfb and xauth available. The
+runner builds in the copy and writes Playwright results there. It requires permission
+to create filter counters inside its own network namespace. Leave the host firewall
+alone if a prerequisite is missing.
 
 ```sh
 bash e2e/electron/frame-lab.sh
@@ -33,13 +35,75 @@ The runner creates private user, network, process, IPC and mount namespaces.
 It supplies temporary resolver files, a home and a display. The resolver only
 answers synthetic questions and never forwards them. Chromium must resolve both
 control names through that resolver. The listener on port 443 and a UDP listener
-must each receive one control. The TLS fixture accepts the allowed widget request
+must each receive one control. The TLS fixture accepts the allowed widget requests
 on a separate port. The app keeps its own proxy configuration and frame policy.
 The driver trusts only the fixture certificate for the permitted hostname.
 
-A regular Electron run maps the hint names to `NOTFOUND`. Only the isolated run
-uses the recording resolver. These checks count traffic at the fixture endpoints.
-They do not capture other traffic or establish process-wide packet totals.
+A regular Electron run maps the hint names to `NOTFOUND` and uses ephemeral
+listener ports. Only the isolated run uses this resolver and the packet counters.
+
+## Packet controls (R503)
+
+The supervisor checks for a single loopback link and no default route. It creates a
+fresh counting chain for IPv4 output to `127.0.0.1` on that link. Each rule counts
+one synthetic destination and protocol. No rule logs data or changes a verdict.
+Only the supervisor can administer the network. It drops that permission before
+the offline build, calibration probes and Electron run. The rules disappear with
+the namespace.
+
+Before any server binds, the harness sends a single connection attempt or empty
+datagram to each monitored port. Each rule must count exactly one packet. The
+supervisor zeroes the counters once, then samples them before the first frame,
+after both documents load, after the two widget requests and after revocation.
+The driver waits for each reading on a private temporary filesystem. The last
+sample, taken after Playwright exits, covers startup and shutdown of both desktop
+instances. A separate rule counts TCP 443 packets with the control source port 14443. It must match the full TCP 443 count, including acknowledgements and close
+packets. Endpoint assertions distinguish the two expected DNS names and the
+approved widget requests. No packet payloads are collected.
+
+The scope is the selected IPv4 destinations across the namespace. The counts
+cannot identify the sending process or attribute a packet on a reused TLS
+connection to a frame. Check the ordered HTTPS requests and the number of accepted
+connections around the sibling artifact probes as well. Keep the whole-system
+measurements in L28 §5.3 separate.
+
+Linux exercises fixed proxy rules while mounting and removing a live widget.
+Run the following deterministic tests for macOS and Windows PAC generation,
+the ten-minute expiry while a renewal is outstanding, and the shared CSP and first
+script on desktop and device. These tests use a simulated clock and platform.
+They do not exercise a native macOS or Windows network stack.
+
+```sh
+pnpm exec vitest run --project node src/main/frame-access.test.ts src/main/frame-csp.test.ts src/main/frame-protocol.test.ts
+```
+
+### Packet measurements on 2026-12-16
+
+On Debian 12 arm64 with the nftables backend of iptables, two independent
+runs calibrated all 12 rules. Both passed the two Electron cases without retries.
+The values below count outgoing packets in each fresh namespace.
+
+| Destination                   | First run | Second run | Check                                                                                                               |
+| ----------------------------- | --------: | ---------: | ------------------------------------------------------------------------------------------------------------------- |
+| UDP 53                        |        20 |         14 | Both runs went from 6 before mounting to 8 after revocation. Only the two controls arrived during the frame checks. |
+| TCP 9                         |         1 |          2 | Both runs had 1 before mounting and 1 after revocation.                                                             |
+| TCP 443                       |         3 |          3 | All matched the control source port.                                                                                |
+| UDP 13478                     |         1 |          1 | Only the STUN listener control arrived.                                                                             |
+| TCP 19443                     |        12 |         12 | No packet before the widget requests. One SYN for the two requests. No new SYN during the artifact probes or later. |
+| TCP and UDP 19444             |         0 |          0 | The blocked redirect, wrong port and literal address share this destination.                                        |
+| TCP 53, UDP 443 and UDP 19443 |         0 |          0 | No packets to any of these destinations.                                                                            |
+
+The second desktop launch tests a native file drop without any frame.
+Neither the DNS total nor the closed proxy total identifies a specific caller.
+Keep the full totals visible and compare the readings around the frame checks.
+
+For a negative control in a disposable copy, send one connection attempt and
+one empty UDP datagram to loopback port 19444 inside the namespace after the
+reset and before the listeners open. Both Electron cases passed with zero denied
+accepts. The lab correctly failed with one denied TCP packet and one denied UDP
+packet. A second negative control sent one empty datagram to UDP 53 after the
+first sample. The resolver saw no extra valid question. The counter detected
+three datagrams instead of two and failed the run.
 
 ## Redirect check (R476)
 
@@ -95,8 +159,8 @@ refused second claim.
 On macOS 27.2.1 arm64 the unmarked production build passed the release check and both
 fixture searches were empty. The following run passed both cases and delivered
 the approved HTTPS request through the unchanged PAC. Resolver mappings confined
-fixture destinations to loopback or `NOTFOUND`. DNS and packet counts were
-measured only in the Linux lab. Windows was not exercised.
+fixture destinations to loopback or `NOTFOUND`. The original Linux lab measured
+DNS questions and listener events. Windows was not exercised.
 
 ```sh
 pnpm e2e:electron --retries=0 e2e/electron/frames.electron.ts

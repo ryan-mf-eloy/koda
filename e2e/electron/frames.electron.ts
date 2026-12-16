@@ -134,8 +134,10 @@ test('L03 AC 15, L03 AC 55, L14 AC 14, L14 AC 35: desktop page and MCP traffic s
     const widget = await loaded(page, 'widget', 'Widget');
     expect(await proxyForApp(app)).toBe('DIRECT');
     await assertFrameSession(app);
+    await network.checkpoint?.('documents');
     await probeRedirect(widget);
     expect(await fetchAllowed(widget, 'https://api.vendor.test/allowed')).toBe(true);
+    await network.checkpoint?.('requests');
     const approvedConnections = network.connections();
     expect(approvedConnections).toBeGreaterThan(0);
     await app.evaluate(({ BrowserWindow }) => {
