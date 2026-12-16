@@ -2,7 +2,9 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
-import { FakeClock, KodaError } from '../../kernel';
+import { pdf } from '../../../../test/fixtures/pdf';
+import { createMediaWorker } from '../../uploads';
+import { FakeClock, KodaError, realClock } from '../../kernel';
 import {
   contentClass,
   createSystemGuardedFetch,
@@ -45,6 +47,62 @@ function fakeGuard(pages: Record<string, GuardedResponse>) {
 }
 
 describe('web_fetch (L08 §5.10)', () => {
+  const media = createMediaWorker({ clock: realClock });
+  afterEach(() => media.close());
+  it('L08 §5.10: extracts PDF pages only after egress checks and binds provenance to the final URL', async () => {
+    const link = 'https://example.com/file',
+      url = 'https://example.com/report.pdf';
+    const { guarded, calls } = fakeGuard({
+      [link]: { ...response(url, 'application/pdf', ''), body: pdf(2) },
+    });
+    const tool = webFetchTool({ guarded, clock: realClock, media });
+    await expect(
+      tool.execute(tool.input.parse({ url: 'https://blocked.example/file.pdf' }), fakeCtx()),
+    ).rejects.toMatchObject({ code: 'net.ssrf_blocked' });
+    const ctx = fakeCtx();
+    const data = tool.input.parse({ url: link });
+    const value = await tool.execute(data, ctx);
+    expect(value.output.content).toContain('Example page 2');
+    expect(value.untrusted).toEqual({ source: 'web_fetch', origin: url });
+    expect(await tool.execute(data, ctx)).toEqual(value);
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.options?.signal).toBe(ctx.signal);
+  });
+  it.each(['text', 'markdown'])(
+    'L08 §5.10: extracts an article in %s without navigation or script text',
+    async (format) => {
+      const url = 'https://example.com/story';
+      const prose =
+        '<p>People read this article about a quiet river and the landscape that surrounds it.</p>'.repeat(
+          20,
+        );
+      const html =
+        '<html><body><nav><a href="/other">Skip this menu</a></nav><main><article>' +
+        prose +
+        '</article></main><script>forbidden()</script></body></html>';
+      const { guarded, calls } = fakeGuard({ [url]: response(url, 'text/html', html) });
+      const tool = webFetchTool({ guarded, clock: realClock, media });
+      const { output } = await tool.execute(tool.input.parse({ url, format }), fakeCtx());
+      expect(output.content).toContain('quiet river');
+      expect(output.content).not.toContain('Skip this menu');
+      expect(output.content).not.toContain('forbidden');
+      expect(calls).toHaveLength(1);
+    },
+  );
+  it('L08 §5.10: abort during conversion publishes no partial or cached response', async () => {
+    const url = 'https://example.com/document.pdf';
+    const { guarded, calls } = fakeGuard({
+      [url]: { ...response(url, 'application/pdf', ''), body: pdf(2) },
+    });
+    const controller = new AbortController();
+    const tool = webFetchTool({ guarded, clock: realClock, media });
+    const data = tool.input.parse({ url });
+    const result = tool.execute(data, { ...fakeCtx(), signal: controller.signal });
+    controller.abort();
+    await expect(result).rejects.toMatchObject({ code: 'rpc.cancelled' });
+    expect((await tool.execute(data, fakeCtx())).output.content).toContain('Example page 2');
+    expect(calls).toHaveLength(2);
+  });
   it('returns HTML as Markdown or text, without scripts, wrapped as untrusted web_fetch content', async () => {
     const url = 'https://example.com/docs';
     const { guarded, calls } = fakeGuard({ [url]: response(url, 'text/html', PAGE) });

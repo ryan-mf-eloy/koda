@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { ReasonCodeSchema } from '@koda/contracts/entities/guardrails';
 import { SkillFormSchema } from '@koda/contracts/entities/skills';
 import { PermissionModeSchema } from '@koda/contracts/entities/common';
 import { idSchema } from '@koda/contracts/schemas/ids';
@@ -32,7 +33,10 @@ const revise = z
     name: fields.name,
     note: z.string().trim().min(1).max(1024),
   });
+export const skillInputs = { create_skill: create, revise_skill: revise };
+export const askReasons = z.array(ReasonCodeSchema).min(1).max(16).optional();
 const facts = {
+  askReasons,
   agentId: idSchema('agt'),
   rootRunId: idSchema('run'),
   runId: idSchema('run'),
@@ -83,5 +87,5 @@ export function requireRun(ctx: Context, request: Request) {
 }
 
 export function needsApproval(request: Request, global: boolean) {
-  return global || request.tainted || request.exposed || request.external;
+  return !!request.askReasons || global || request.tainted || request.exposed || request.external;
 }

@@ -424,7 +424,9 @@ For each call the model emits in a step (`executor = koda`):
    reason code; `ask` with a blocking kind → the approval is created (L09 §5.8.2) and the call is
    `awaiting_approval`; it blocks the calls emitted after it in that step (ordering below); `ask`
    with a non-blocking kind → the
-   tool runs in proposal mode and returns `pending_approval` (L11, L12).
+   tool runs in proposal mode and returns `pending_approval` (L11, L12). Pass each policy reason
+   to the owning proposal as trusted metadata (R320), including on replay. Recheck run visibility,
+   record scope and the external-instruction flag before dispatch.
 5. In one transaction (durable for the three sets of §4.1): `status = running`, `started_at`,
    session event `tool.started` carrying the idempotency key (= `step_id`). Calls rehydrated after
    a restart and approved enter here.
@@ -618,6 +620,7 @@ interface Workspace {
   };
   realpath(p: string): Promise<string>; // deepest existing ancestor + rest
   lstat(p: string): Promise<Stat | null>;
+  measureTree(p: string, signal: AbortSignal): Promise<number>;
   readFile(p: string, range?: { offset: number; length: number }): Promise<Uint8Array>;
   listDir(
     p: string,
@@ -688,6 +691,10 @@ invalidates the observation. A page of a file never stands in for its full finge
 After `move_path` succeeds, the Core verifies regular files at the destination and maps their
 digests to the source names for L09 §5.15. A moved directory includes hidden and ignored files.
 The walk skips links, devices and denylisted paths. Failed moves leave the marks unchanged.
+
+For an output directory entering or leaving the signed tree, `measureTree` sums regular-file
+lengths from verified directories with cancellation and scope checks. Include hidden and ignored
+files. Never follow links or open file contents. Fail the operation on a changed directory.
 
 The local Workspace enforces L09 §5.10 on every read of a command-generated instruction or
 workflow. Pending files and their aliases cannot supply bytes to tools, checkpoints or skill
@@ -796,10 +803,39 @@ session's working root (worktree for coding sessions, else the agent's `outputDi
 
 No file tool writes, moves or deletes inside a `.git` directory (L09 §5.2 step 4).
 
+For output mutations, check the signature and use the conversation subfolder for an external
+run (R321). Call L10 `ensureMeasured`, reserve positive growth against both the agent and
+workspace, then recheck the paths and grant before mutation. A move charges bytes entering
+the tree and credits bytes leaving it. Overwriting credits the old length. Trash credits
+removed bytes. Settle the signed live delta in a transaction, then release the leases even on
+failure. A refused reservation returns `guardrail.storage_full` before writing. Registration
+follows settlement. L14 alone decides whether a file qualifies and separately reserves any
+retained version. Rescan moved directories and removed paths to update the catalogue.
+`create_artifact` uses L14's own transaction and quota errors.
+
 At M4 `read_file` uses L14's verified converters for supported binary formats (including images,
-PDF and Office files). Unrecognized binary formats fail with `tool.binary_file`. The reads `write_file`'s stale check consults are held in memory per session: a
+PDF and Office files). Unrecognized binary formats fail with `tool.binary_file`.
+ZIP-based conversion in `read_file` and L13 ingestion uses the shared storage reader on a
+snapshot of the authorized bytes. Each caller supplies its own archive limits. The reader
+validates an exclusive temporary file and removes it even on cancellation, so conversion
+cannot reopen a mutable workspace path.
+
+Conversion uses the L14 file limit and worker. For PDF and Office, paginate the converted
+lines using the regular `read_file` offsets and budget. For images, the text result carries
+the source MIME type and digest, with zero text lines. Store the metadata-stripped model
+derivative as a `tool_result` blob owned by that step (R322). L07 requests it only for a
+visible, successful `read_file` and a model accepting images. Before and after a bounded,
+hash-verified read, check the exact blob reference, current run, agent, session, step name,
+completion and resolution. An absent or revoked image supplies no part. In all cases the
+source digest determines provenance and the textual result retains its normal envelope.
+
+The reads `write_file`'s stale check consults are held in memory per session: a
 Core restart forgets them, so the first overwrite after a restart needs a fresh `read_file`.
 `edit_file` needs no prior read: its exact-match rule is its own staleness check.
+
+For `create_artifact`, resolve both the destination and the optional copy source under L14's
+effective output root. Check those targets with L09 and reject a changed or revoked root before
+creating the file. Emit the artifact block only after the artifacts owner returns a version.
 
 File reads are bounded (adv-m3 tools #8): the Workspace opens a file for reading non-blocking and
 refuses anything but a regular file (`tool.invalid_input`, a FIFO or device would block an I/O
@@ -846,8 +882,11 @@ not trigger the observer.
 | `web_fetch`  | `{ url, format?='markdown'\|'text', max_bytes? }`        | `{ url (final), status, content_type, title?, content }`    | read, network; taint | http/https only; SSRF guard row `web-fetch` of L03 §5.11 (redirects, size cap, user agent); HTML → Markdown (defuddle + turndown); PDF → text (unpdf); other binary → `tool.unsupported_content`; no cookies; 15-min per-session cache |
 | `web_search` | `{ query, max_results?=8 (1–20), site?, recency_days? }` | `{ results[{ title, url, site, snippet, published_at? }] }` | read, network; taint | Backend order: the model's provider-native search when its profile has it (L04; per-request fee to L21), else a connected search integration (L16), else not exposed                                                                   |
 
-At M3 (R109, Q9) only the provider-native backend exists: where the model's profile has no search
-tool, `web_search` is absent from the definitions (never failing at call time).
+At M4 the only supported backend is provider-native (R249, R280). The registry checks the
+profile, then the runtime checks the resolved target, policy and remaining allowance before
+sending the declaration. An absent capability or adapter, an ask or a denial omits the tool.
+On the provider wire use its own query schema. Additional filters in the common input apply
+only to backends that implement them. Connected search belongs to M5.
 
 Every URL returned by `web_search` and every URL a person wrote in the conversation is recorded in
 `run_urls` for the root run (L09 §5.15). Loopback: on a local target, `web_fetch` may reach
@@ -855,17 +894,28 @@ Every URL returned by `web_search` and every URL a person wrote in the conversat
 listening on (`Workspace.listListeningPorts`), so an agent can fetch its own dev server; every other
 private or loopback address stays blocked by the SSRF guard. Such fetches do not taint.
 
-At M3 `web_fetch` converts HTML with turndown alone (its DOM-less parser; script, style and embedded
-content dropped) and has no PDF text extraction: a PDF is `tool.unsupported_content` like other
-binary content until unpdf and defuddle are added. The conversion is bounded work (adv-m3 tools #7): the
-converters see at most the first 2 MiB of the decoded page; comments and dropped elements are
-removed by a linear scanner (an element never closed drops the rest, as a browser would), text and
-title extraction are linear scanners, and turndown — quadratic on deeply nested markup — runs under
-a 1 s hard limit (a `node:vm` timeout), past which the page is returned as plain text. Measured on
-10 MiB hostile inputs: scanner ≤ 0.4 s, text ≤ 0.12 s, Markdown ≤ 1.2 s. The provider runs `web_search` inside the model
-call; the engine passes the provider's result to `recordSearch` (`core/tools/web`), which keeps only
-`http(s)` URLs, shapes `{ results }` and records them in `run_urls` before the model sees them. The
-URL in `run_urls` is redacted and stripped of userinfo; the key is the hash of the normalised URL.
+After the network guard releases the response, `web_fetch` uses the isolated L14 worker to
+extract PDF text with unpdf or the main article with Defuddle. Conversion receives bytes only
+and cannot fetch linked resources. The final URL supplies the origin for the untrusted envelope.
+Abort the conversion on cancellation and cache only a completed result. Unsupported or unreadable
+documents fail with `tool.unsupported_content`.
+
+Keep HTML work bounded (adv-m3 tools #7). Limit the input and extracted HTML to 2 MiB of
+characters each. Remove comments, script and embedded content in a linear scan, dropping the rest
+after an unclosed element. Text and title extraction are linear scans. Turndown runs under a
+1 s hard limit in `node:vm` and falls back to plain text on timeout. Before article extraction,
+the scanner, plain text and Markdown stages measured ≤0.4 s, ≤0.12 s and ≤1.2 s respectively
+on 10 MiB hostile inputs. These figures exclude worker time.
+
+The provider runs `web_search` inside the model call and controls its own network access.
+Before consuming the following text, the Core pairs each server action with its result by
+provider call id and validates the actual query, public URLs and returned fields. Missing,
+mismatched or conflicting parts fail the response. The pipeline checks policy again, writes a
+tool step with audit and stores the enveloped result. Its terminal transaction also taints the
+session and records normalized URLs with `recordSearch` under the root run. A duplicate receipt
+for the same step, query and result has no effect. These calls count toward the same 16-call
+ceiling as client tools, including across retries of the model step. The Core never repeats
+the provider action. A subsequent `web_fetch` still goes through L03.
 
 **UI** (group `ui`)
 
@@ -913,6 +963,22 @@ L11)
 | `read_skill_file`  | `{ name, file }`                                                                                                                                             | `{ content }`                                                                                             | read                                  |
 | `create_skill`     | `{ name, title, description, instructions, files?[{ path, text }], tools?, scope?: 'agent'\|'global' = 'agent' }` (L12 §3.3; `global` always asks, L09 §5.2) | `{ skill_id, status: 'created'\|'pending_approval'\|'deferred' }`                                         | write; persistence `skill`            |
 | `revise_skill`     | `{ name, note, title?, description?, instructions?, tools?, files? }` (`note` required)                                                                      | `{ skill_id, version, status: 'created'\|'pending_approval'\|'deferred' }`                                | write; persistence `skill`            |
+
+Use current run visibility for explicit calls as well as the model's tool list. The model
+cannot supply the call identity, session, external audience, taint, grant or approval reasons.
+Store the tool step ID as the call ID on memory and skill mutations. The memory owner emits
+the memory block once. The skill library checks audience and availability again when reading
+an attachment. Load only enabled tools for the skill's declared integrations. The registry
+continues to apply class and visibility checks after deferred loading.
+
+The attachment reader verifies conversation ownership. The knowledge reader classifies each
+snippet by source. Wrap the complete model result after redaction and truncation, including its
+metadata. Re-reading a result page in the same session keeps that envelope and its original
+exposure level. A page cannot promote a local attachment to a remote source.
+
+Only the person editing a routine can authorize payload instructions. The shared model input
+schema rejects any `payloadIsRequest` field, including `false`, on both event and webhook
+triggers. Registration and trigger-specific validation belong to L18 §5.15.
 
 Untrusted skills materialise only `SKILL.md` (L12), so their scripts cannot be run from the session;
 running anything is governed by L09's `execute` rules.

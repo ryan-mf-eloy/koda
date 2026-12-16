@@ -4,7 +4,15 @@ import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import { assertInScope } from '../guard';
 import { mkdirVerified, readFileVerified, writeAtomic, type WriteEnv } from './fs-ops';
-import { errno, fsFailure, lstatOrNull, realpathDeep, recheckDir, withDir } from './verified';
+import {
+  errno,
+  fsFailure,
+  lstatOrNull,
+  realpathDeep,
+  recheckDir,
+  scopeRace,
+  withDir,
+} from './verified';
 
 /** Moves, copies, links and trash of `LocalWorkspace` (L08 §5.7; L09 §5.9 steps 4–6). */
 
@@ -66,6 +74,33 @@ export async function countEntries(path: string): Promise<number> {
   let total = 1;
   for (const name of await fsp.readdir(path)) total += await countEntries(join(path, name));
   return total;
+}
+
+/** Count physical file bytes, independent of the listing filter, without opening file contents. */
+export async function measureTreeVerified(env: WriteEnv, path: string, signal: AbortSignal) {
+  const check = () => {
+    if (signal.aborted) throw new KodaError('rpc.cancelled');
+  };
+  async function visit(path: string): Promise<number> {
+    check();
+    return withDir(env, path, 'write', async (dir) => {
+      let total = 0;
+      const entries = await fsp.opendir(dir.ref);
+      for await (const entry of entries) {
+        check();
+        const child = join(dir.ref, entry.name);
+        const stat = await lstatOrNull(child);
+        if (!stat) throw scopeRace(dir.real);
+        if (stat.isFile()) total += stat.size;
+        else if (stat.isDirectory()) total += await visit(child);
+      }
+      check();
+      await recheckDir(env, dir, 'write');
+      if ((await dir.fh.stat()).ctimeMs !== dir.stat.ctimeMs) throw scopeRace(dir.real);
+      return total;
+    });
+  }
+  return visit(path);
 }
 
 export async function copyVerified(

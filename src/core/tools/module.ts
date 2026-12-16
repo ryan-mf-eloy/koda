@@ -5,7 +5,11 @@ import type { FaultPoints } from '../kernel/faults';
 import type { Clock, IdGenerator, RandomSource } from '../kernel';
 import type { SecretRedactor } from '../secrets';
 import { purgeTrash } from '../workspace';
+import { contextTools } from './context/catalogue';
+import type { ContextToolDeps } from './context/ports';
 import { createToolsFacade, type ToolsFacade } from './facade';
+import { imageForStep, type FileMedia, type ToolImageRequest } from './files/media';
+import type { OutputOwner } from './files/output';
 import { createReadLedger, fileTools } from './files/catalogue';
 import { createJobManager, type JobManager } from './jobs/jobs';
 import { toolSearchTool } from './meta/tool-search';
@@ -81,6 +85,8 @@ export interface PipelinePorts {
 
 export interface ToolsModule {
   registry: Registry;
+  registerContext(owners: ContextToolDeps & Omit<OutputOwner & FileMedia, 'db'>): void;
+  toolImage(input: ToolImageRequest): ReturnType<typeof imageForStep>;
   results: ResultStore;
   jobs: JobManager;
   facade: ToolsFacade;
@@ -102,9 +108,13 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
     taint: { fileTainted: () => false },
   };
   const logLate: { log: ToolSessionLog | null } = { log: null };
+  const log: Pick<ToolSessionLog, 'append'> = { append: (tx, e) => logLate.log?.append(tx, e) };
+  let output: (OutputOwner & FileMedia) | undefined;
   const specs: AnyToolSpec[] = [
     ...fileTools({
       ledger,
+      output: () => output,
+      media: () => output,
       results,
       taint: {
         fileTainted: (p, s) => taintLate.taint.fileTainted(p, s),
@@ -129,12 +139,7 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
       db: deps.db,
       clock: deps.clock,
       registry,
-      log: {
-        openToolStep: (tx, s) => logLate.log?.openToolStep(tx, s),
-        setStepStatus: (tx, id, st, at) => logLate.log?.setStepStatus(tx, id, st, at),
-        append: (tx, e) => logLate.log?.append(tx, e),
-        publishOutput: (s, id, text) => logLate.log?.publishOutput(s, id, text),
-      },
+      log,
     }),
     ...(deps.extraSpecs ?? []),
   ];
@@ -144,6 +149,15 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
     registry,
     results,
     jobs,
+    async toolImage(input) {
+      return output ? imageForStep(output, input) : undefined;
+    },
+    registerContext(owners) {
+      output = { ...owners, db: deps.db };
+      for (const spec of contextTools({ ...owners, db: deps.db, registry, log }))
+        registry.register(spec);
+      registry.sync();
+    },
     facade: createToolsFacade({ ...deps, registry, results, jobs }),
     async boot() {
       registry.sync();

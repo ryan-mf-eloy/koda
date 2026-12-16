@@ -159,6 +159,8 @@ export interface Workspace {
   /** Realpath of the deepest existing ancestor plus the remaining components. */
   realpath(path: string): Promise<string>;
   lstat(path: string): Promise<WorkspaceStat | null>;
+  /** Aggregate all regular bytes, including hidden and ignored descendants, without following links. */
+  measureTree(path: string, signal: AbortSignal): Promise<number>;
   readFile(path: string, range?: { offset: number; length: number }): Promise<Uint8Array>;
   listDir(
     path: string,

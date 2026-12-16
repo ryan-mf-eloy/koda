@@ -136,11 +136,7 @@ export function createRegistry(deps: RegistryDeps): Registry {
       const isExposed = (r: (typeof rows)[number]) => {
         const spec = specs.get(r.name);
         if (r.origin === 'native' && !spec) return false;
-        if (
-          spec &&
-          !spec.available({ sessionId: ctx.sessionId, agentId: ctx.agentId, tainted: ctx.tainted })
-        )
-          return false;
+        if (spec && !spec.available(ctx)) return false;
         if (!coveredValues(r, deps.covered).enabled) return false;
         const classes = registry.effectiveFor(r.name, declaredOf(r, spec));
         return classes.length === 0 || classes.some((c) => visible.has(c));

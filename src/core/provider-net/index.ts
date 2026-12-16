@@ -163,6 +163,7 @@ export {
 } from './scripted/registry';
 export * from './guarded';
 export type * from './ports';
+export type { NativeSearch, SearchReceipt, SearchRequest } from './native-search';
 export {
   createStepStream,
   type StepFinishReason,

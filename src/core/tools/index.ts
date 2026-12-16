@@ -3,6 +3,8 @@
  * groups (`files`, `shell`, `meta`), background jobs and the RPC facade.
  */
 export type * from './ports';
+export type { ToolImageRequest } from './files/media';
+export type { ContextToolDeps } from './context/ports';
 // Package U: web, UI and secret tools, agent inputs (`tools/{web,ui,secret}`).
 export * from './ui';
 export * from './web';

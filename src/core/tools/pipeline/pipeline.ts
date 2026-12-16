@@ -3,7 +3,7 @@ import type { ReasonCode } from '@koda/contracts/entities/guardrails';
 import type { Db } from '../../db';
 import type { KillSwitch } from '../../guardrails';
 import type { FaultPoints } from '../../kernel/faults';
-import type { Clock, RandomSource } from '../../kernel';
+import type { Clock, RandomSource, IdGenerator } from '../../kernel';
 import type { SecretRedactor } from '../../secrets';
 import type {
   ReplayArgs,
@@ -23,9 +23,11 @@ import type { ResultStore } from '../result-store/result-store';
 import { event, readCall, setStatus, type CallRow } from './calls';
 import { conclude, markUnknown, type ConcludeDeps } from './conclude';
 import { createInFlight, executeCall, touchKeys } from './execute';
-import { asKodaError } from '../../kernel';
-import { decisionInput, prepareCall, type PreparedCall } from './prepare';
-import { denialText, recordDecision, recordDenied, recordFailed } from './record';
+import { asKodaError, KodaError } from '../../kernel';
+import { nativeSearch, attachSearch, type SearchDelivery } from './native-search';
+import type { NativeSearch } from '../../provider-net';
+import { decisionInput, prepareCall, proposalCall, type PreparedCall } from './prepare';
+import { denial, recordDecision, recordDenied, recordFailed } from './record';
 import { createReplayStore } from './replay';
 import { assertReplayIdentity, createReplayRuns } from './replay-runs';
 import { touchLoaded } from '../meta/tool-search';
@@ -36,6 +38,7 @@ import { storedModelResult } from './stored-result';
 /** The call pipeline of L08 §5.3 (steps 1–8) and the call state machine of §4.1. */
 
 export interface PipelineDeps {
+  ids?: IdGenerator;
   db: Db;
   clock: Clock;
   random: RandomSource;
@@ -74,6 +77,7 @@ export interface RunGate {
 }
 
 export interface Pipeline extends ToolPipeline {
+  search: NativeSearch;
   /** One step's calls in emission order (parallel reads, at most 16 calls; core6#8). */
   runStep(calls: readonly ToolCallRequest[], signal: AbortSignal): Promise<ToolCallOutcome[]>;
   /** `outcome_unknown` answered `happened` or `skip` (A calls it with the answer). */
@@ -94,12 +98,6 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
   const cd: ConcludeDeps = { ...deps, replayable: (stepId) => replay.available(stepId) };
   // Executors that outlived their abort (adv-m3 tools #10): `run_again` waits for them.
   const inFlight = createInFlight();
-  const reject = (status: 'denied' | 'cancelled', code: string, text: string): ToolCallOutcome => ({
-    status,
-    modelResult: text,
-    errorCode: code,
-  });
-
   const ctxFor = (call: ToolCallRequest, scope: ToolScope, signal: AbortSignal) => ({
     runId: call.runId,
     stepId: call.stepId,
@@ -111,7 +109,6 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     emitOutput: () => undefined,
   });
 
-  const exposedNames = () => deps.registry.specs().map((s) => s.name);
   const runStatus = deps.db.conn.prepare('select status from runs where id = ?').pluck();
 
   async function start(
@@ -170,7 +167,11 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
         reason,
       });
     });
-    return reject('cancelled', reason === 'killed' ? 'guardrail.killed' : 'run.user_stopped', text);
+    return {
+      status: 'cancelled',
+      errorCode: reason === 'killed' ? 'guardrail.killed' : 'run.user_stopped',
+      modelResult: text,
+    };
   }
 
   async function settledWithin(busy: Promise<void>, ms: number): Promise<boolean> {
@@ -246,7 +247,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     if (answer === 'cancelled') return cancelBeforeStart(call, 'stop');
     const reasonCodes = reasons ?? [answer === 'expired' ? 'approval_expired' : 'user_denied'];
     deps.db.write((tx) => recordDenied(deps.log, tx, call, reasonCodes, deps.clock.now()));
-    return reject('denied', 'guardrail.denied', denialText(reasonCodes));
+    return denial(call.toolName, reasonCodes);
   }
 
   async function resume(
@@ -272,15 +273,12 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     call: ToolCallRequest,
     signal: AbortSignal,
     admitted?: () => void,
+    search?: SearchDelivery,
   ): Promise<ToolCallOutcome> {
     const existing = readCall(deps.db, call.stepId);
     if (existing) return resume(existing, call, signal, admitted);
     const scope = await deps.scopes.forRun(call.runId, call.sessionId, call.agentId);
-    const prepared = await prepareCall(
-      { ...deps, exposedNames },
-      call,
-      ctxFor(call, scope, signal),
-    );
+    const prepared = await prepareCall(deps, call, ctxFor(call, scope, signal));
     const now = deps.clock.now();
     const fail = (errorCode: string, text: string): ToolCallOutcome => {
       admitted?.();
@@ -304,8 +302,11 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     }
     const input = decisionInput(call, prepared);
     const decision = deps.guardrails.decide(input);
+    // A provider result cannot be deferred to an approval or retried as a local action.
+    if (search && decision.decision === 'ask') throw new KodaError('guardrail.denied');
+    const dispatch = search ? attachSearch(prepared, search) : proposalCall(prepared, decision);
     const approvalId = deps.db.write((tx) => {
-      const id = recordDecision(deps, tx, call, prepared, decision, now);
+      const id = recordDecision(deps, tx, call, dispatch, decision, now);
       deps.guardrails.recordDecision(tx, input, decision, id);
       // A call that may be replayed keeps its exact args sealed (L08 §5.6 "Replay", N7).
       if (decision.decision !== 'deny' && (id !== null || prepared.unknownSet !== null)) {
@@ -316,23 +317,25 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     });
     if (decision.decision === 'deny') {
       admitted?.();
-      return reject('denied', 'guardrail.denied', denialText(decision.reasonCodes));
+      return denial(call.toolName, decision.reasonCodes);
     }
     if (approvalId !== null) return afterApproval(call, approvalId, signal, admitted);
-    return start(call, prepared, scope, signal, admitted);
+    return start(call, dispatch, scope, signal, admitted);
   }
 
   const { runAgain, runApproved } = createReplayRuns({
     deps,
     replay,
     inFlight,
-    exposedNames,
     ctxFor,
     start,
     denyAnswered,
   });
 
   return {
+    search: nativeSearch(deps, (call, signal, delivery) =>
+      runOne(call, signal, undefined, delivery),
+    ),
     run: (call, signal) => runOne(call, signal),
     runStep: (calls, signal) => runStep({ ...deps, runOne }, calls, signal),
     resolveUnknown: (stepId, answer) => resolveUnknown(deps, stepId, answer),

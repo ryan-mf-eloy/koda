@@ -7,6 +7,7 @@ import {
   type ToolSet,
 } from 'ai';
 import * as z from 'zod';
+import { searchExchange, type NativeSearch } from './native-search';
 import type { EffortLevel } from '@koda/contracts/entities/model';
 import type {
   UsageCounts,
@@ -34,7 +35,7 @@ export interface StepTool {
   name: string;
   description: string;
   inputSchema: Readonly<Record<string, unknown>>;
-  /** Tool-level options (the BP1 cache marker of L07 §5.9 rides on the last tool). */
+  /** Client tool options. The assembler places BP1 on a stable prefix message (L07 §5.9). */
   providerOptions?: StepProviderOptions | undefined;
 }
 
@@ -82,6 +83,7 @@ export type StepStreamPart =
   | { type: 'failed'; usageEventId: string | null; retryAfterMs: number | null };
 
 export interface StepStreamDeps {
+  search?: () => NativeSearch;
   languageModel(target: ModelTarget): Parameters<typeof streamText>[0]['model'];
   targets: ModelTargets;
   effort: EffortMapper;
@@ -110,9 +112,16 @@ const FINISH = new Set<StepFinishReason>([
   'other',
 ]);
 
-function toolSet(tools: readonly StepTool[]): ToolSet {
+function toolSet(
+  tools: readonly StepTool[],
+  search: ReturnType<typeof searchExchange>['offered'],
+): ToolSet {
   const out: ToolSet = {};
   for (const t of tools) {
+    if (t.name === 'web_search') {
+      if (search) out[t.name] = search;
+      continue;
+    }
     // No `execute`: the SDK reports the call and stops the step (L05 AC 3).
     out[t.name] = tool({
       description: t.description,
@@ -156,12 +165,15 @@ export function createStepStream(deps: StepStreamDeps) {
       input.credentialId,
       input.attribution?.runId,
     );
+    const search = searchExchange(deps, input, target);
     const startedAt = deps.clock.now();
     const base = baseEvent(input, target, startedAt);
     let firstAt: number | undefined;
     const record = (row: Pick<UsageEventInput, 'usage' | 'status'> & Partial<UsageEventInput>) => {
       const at = deps.clock.now();
+      const toolFees = search.fees();
       const result = deps.usage.record({
+        ...(toolFees ? { toolFees } : {}),
         ...base,
         ...row,
         at,
@@ -195,11 +207,13 @@ export function createStepStream(deps: StepStreamDeps) {
       return recordPreservingOutcome(() => record(row), deps.logger);
     };
     try {
+      const tools = toolSet(input.tools, search.offered);
       const result = streamText({
         model: deps.languageModel(target),
-        messages: [...input.messages],
+        messages: search.messages,
+        includeRawChunks: !!search.offered,
         allowSystemInMessages: true,
-        ...(input.tools.length > 0 ? { tools: toolSet(input.tools) } : {}),
+        ...(Object.keys(tools).length > 0 ? { tools } : {}),
         ...(input.maxOutputTokens === undefined ? {} : { maxOutputTokens: input.maxOutputTokens }),
         ...(Object.keys(providerOptions).length > 0
           ? { providerOptions: OptionsSchema.parse(providerOptions) as SdkProviderOptions }
@@ -216,10 +230,25 @@ export function createStepStream(deps: StepStreamDeps) {
       for await (const part of result.fullStream) {
         if (!NOT_A_RESPONSE.has(part.type)) seen.responded = true;
         if (FIRST_TOKEN.has(part.type)) firstAt ??= deps.clock.now();
-        if (part.type === 'text-delta') yield { type: 'text-delta', text: part.text };
-        else if (part.type === 'reasoning-delta')
+        if (part.type === 'raw') {
+          const link = search.raw(part.rawValue);
+          if (link) yield { type: 'text-delta', text: link };
+        } else if (
+          part.type === 'tool-result' &&
+          (part.providerExecuted || part.toolName === 'web_search')
+        ) {
+          await search.complete(part);
+        } else if (
+          part.type === 'tool-error' &&
+          (part.providerExecuted || part.toolName === 'web_search')
+        ) {
+          throw new KodaError('provider.bad_response');
+        } else if (part.type === 'text-delta') {
+          search.assertSettled();
+          yield { type: 'text-delta', text: part.text };
+        } else if (part.type === 'reasoning-delta')
           yield { type: 'reasoning-delta', text: part.text };
-        else if (part.type === 'tool-call')
+        else if (part.type === 'tool-call' && !search.called(part))
           yield {
             type: 'tool-call',
             toolCallId: part.toolCallId,
@@ -235,6 +264,7 @@ export function createStepStream(deps: StepStreamDeps) {
         } else if (part.type === 'error') throw part.error;
         else if (part.type === 'abort') throw new KodaError('rpc.cancelled');
       }
+      search.assertSettled();
       const usage = seen.usage;
       const cost = providerCostMicro(metadata);
       // A stream that ended with an `error` finish is a failed call in the ledger (adv-m3 #8).

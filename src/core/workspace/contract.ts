@@ -93,6 +93,23 @@ export function workspaceContract(name: string, make: () => WorkspaceFixture) {
       expect(text(await f.ws.readFile(path))).toBe('two');
     });
 
+    it('L08 §5.7: measureTree counts ignored and hidden regular bytes without following links, and honors cancellation', async () => {
+      const dir = join(f.root, 'package');
+      await fsp.mkdir(join(dir, '.hidden'), { recursive: true });
+      await fsp.writeFile(join(dir, '.gitignore'), 'bundle\n');
+      await fsp.writeFile(join(dir, 'bundle'), 'é');
+      await fsp.writeFile(join(dir, '.hidden', 'body'), 'one');
+      await fsp.writeFile(join(f.outside, 'other.txt'), 'outside');
+      await fsp.symlink(join(f.outside, 'other.txt'), join(dir, 'other.txt'));
+      const signal = new AbortController();
+      expect(await f.ws.measureTree(dir, signal.signal)).toBe(12);
+      signal.abort();
+      expect(await codeOf(f.ws.measureTree(dir, signal.signal))).toBe('rpc.cancelled');
+      await expect(f.ws.measureTree(f.outside, new AbortController().signal)).rejects.toMatchObject(
+        { code: expect.stringMatching(/^guardrail\./) },
+      );
+    });
+
     it('a final symlink is never followed: read and write fail guardrail.scope_race', async () => {
       await fsp.writeFile(join(f.outside, 'secret.txt'), 'outside');
       await fsp.symlink(join(f.outside, 'secret.txt'), join(f.root, 'link.txt'));

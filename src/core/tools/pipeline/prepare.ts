@@ -4,7 +4,8 @@ import type { SecretRedactor } from '../../secrets';
 import type { ToolCallRequest } from '../ports';
 import type { Registry } from '../registry/registry';
 import type { AnyToolSpec, ToolCtx, ViewKind } from '../registry/spec';
-import type { DecisionFacts, DecisionInput } from '../../guardrails';
+import type { Db, WriteTx } from '../../db';
+import type { Decision, DecisionFacts, DecisionInput } from '../../guardrails';
 import { canonicalJson } from './calls';
 import { decisionFactsFor } from './decision-facts';
 import { unknownSetOf } from './unknown';
@@ -19,6 +20,8 @@ export const MAX_ARGS_JSON = 65_536;
 export interface PreparedCall {
   kind: 'ok';
   spec: AnyToolSpec;
+  proposing?: true;
+  onFinish?: (tx: WriteTx) => void;
   input: unknown;
   classes: ToolClass[];
   unknownSet: UnknownSet | null;
@@ -46,10 +49,24 @@ export function decisionInput(call: ToolCallRequest, prepared: PreparedCall): De
   };
 }
 
+export function proposalCall(call: PreparedCall, decision: Decision): PreparedCall {
+  if (decision.decision !== 'ask') return call;
+  const { propose, origin, persistence } = call.spec;
+  if (origin !== 'native' || !propose || (persistence !== 'memory' && persistence !== 'skill'))
+    return call;
+  // Keep the review path specific to this attempt. The registry is shared across sessions.
+  const execute = (input: unknown, ctx: ToolCtx) => propose(input, ctx, [...decision.reasonCodes]);
+  return { ...call, proposing: true, spec: { ...call.spec, execute } };
+}
+
 export interface RejectedCall {
   kind: 'rejected';
   errorCode:
-    'tool.not_found' | 'tool.invalid_input' | 'tool.secret_ref_not_accepted' | 'tool.unavailable';
+    | 'artifact.path_forbidden'
+    | 'tool.not_found'
+    | 'tool.invalid_input'
+    | 'tool.secret_ref_not_accepted'
+    | 'tool.unavailable';
   modelText: string;
   argsJson: string;
   argsDigest: string;
@@ -99,22 +116,52 @@ export function argsColumns(redactor: SecretRedactor, args: unknown) {
   return { argsJson, argsDigest: sha256(canonical) };
 }
 
+export function availability(
+  db: Db,
+  call: Pick<ToolCallRequest, 'agentId' | 'sessionId' | 'runId'>,
+) {
+  return {
+    agentId: call.agentId,
+    sessionId: call.sessionId,
+    runId: call.runId,
+    tainted:
+      db.conn
+        .prepare('select state from session_taint where session_id=?')
+        .pluck()
+        .get(call.sessionId) === 'tainted',
+  };
+}
+
+function unavailable(
+  registry: Registry,
+  call: ToolCallRequest,
+  ctx: ReturnType<typeof availability>,
+  known: boolean,
+  cols: ReturnType<typeof argsColumns>,
+): RejectedCall {
+  const names = registry
+    .specs()
+    .filter((tool) => tool.available(ctx) && registry.enabled(tool.name))
+    .map((tool) => tool.name);
+  const near = closestNames(call.toolName, names);
+  return {
+    kind: 'rejected',
+    errorCode: known ? 'tool.unavailable' : 'tool.not_found',
+    modelText: `Error ${known ? 'tool.unavailable' : 'tool.not_found'}: no tool named "${call.toolName}" is available. Closest: ${near.join(', ') || 'none'}.`,
+    ...cols,
+  };
+}
+
 export async function prepareCall(
-  deps: { registry: Registry; redactor: SecretRedactor; exposedNames: () => string[] },
+  deps: { db: Db; registry: Registry; redactor: SecretRedactor },
   call: ToolCallRequest,
   ctx: ToolCtx,
 ): Promise<PreparedCall | RejectedCall> {
   const cols = argsColumns(deps.redactor, call.args);
   const spec = deps.registry.spec(call.toolName);
-  if (!spec || !deps.registry.enabled(call.toolName)) {
-    const near = closestNames(call.toolName, deps.exposedNames());
-    return {
-      kind: 'rejected',
-      errorCode: spec ? 'tool.unavailable' : 'tool.not_found',
-      modelText: `Error ${spec ? 'tool.unavailable' : 'tool.not_found'}: no tool named "${call.toolName}" is available. Closest: ${near.join(', ') || 'none'}.`,
-      ...cols,
-    };
-  }
+  const visibility = availability(deps.db, call);
+  if (!spec || !deps.registry.enabled(call.toolName) || !spec.available(visibility))
+    return unavailable(deps.registry, call, visibility, !!spec, cols);
   const parsed = spec.input.safeParse(call.args);
   if (!parsed.success) {
     const issues = parsed.error.issues
@@ -144,7 +191,19 @@ export async function prepareCall(
   const requested = spec.requestedTimeoutMs?.(parsed.data);
   const timeoutMs = Math.min(requested ?? spec.timeout.defaultMs, spec.timeout.maxMs);
   const targetRaw = spec.view.target?.(parsed.data) ?? null;
-  const facts = await decisionFactsFor(spec, parsed.data, classes, ctx.scope);
+  const facts = await decisionFactsFor(spec, parsed.data, classes, ctx, deps.db);
+  if (spec.fileTargets) {
+    const paths = spec.fileTargets(parsed.data, ctx);
+    if (!paths)
+      return {
+        kind: 'rejected',
+        errorCode: 'artifact.path_forbidden',
+        modelText: 'Error artifact.path_forbidden: choose a path inside the output folder.',
+        ...cols,
+      };
+    facts.fileTool = true;
+    facts.paths = paths;
+  }
   const canonical = JSON.parse(canonicalJson(deps.redactor.redactValue(parsed.data))) as unknown;
   return {
     kind: 'ok',

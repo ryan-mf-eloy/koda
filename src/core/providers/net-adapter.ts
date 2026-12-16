@@ -59,6 +59,7 @@ function listedOf(m: NetListedModel): ListedModel {
     ...(m.maxOutput !== undefined ? { maxOutput: m.maxOutput } : {}),
     ...(m.tools !== undefined ? { tools: m.tools } : {}),
     ...(m.vision !== undefined ? { vision: m.vision } : {}),
+    ...(m.webSearch !== undefined ? { webSearch: m.webSearch } : {}),
     ...(m.thinking !== undefined ? { thinking: m.thinking } : {}),
     ...(m.kind === 'embedding' ? { embedding: true } : {}),
   };

@@ -31,6 +31,17 @@ describe('the committed catalogue snapshot', () => {
   const file = read('catalogue.json.gz');
   const parsed = parseSnapshot(file);
 
+  it('L04 §2.6: only a verified direct model carries the bundled search capability and fee', () => {
+    const koda = parseKodaOverrides(read('models.overrides.json'));
+    const key = 'anthropic/claude-opus-5-5';
+    const entry = parsed.entries.get(key);
+    expect(koda?.models[key]?.webSearch).toBe(true);
+    expect(entry?.price?.toolFees?.['web_search']?.perCallMicro).toBe(10_000);
+    expect(koda?.models['anthropic/claude-sonnet-4-6']?.webSearch).toBeUndefined();
+    for (const e of parsed.entries.values()) {
+      if (e.provider !== 'anthropic') expect(e.price?.toolFees?.['web_search']).toBeUndefined();
+    }
+  });
   it('parses with the Core schema and stays within the size budget', () => {
     expect(file.byteLength).toBeLessThanOrEqual(600 * 1024);
     expect(parsed.entries.size).toBeGreaterThan(100);

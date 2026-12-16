@@ -223,3 +223,31 @@ it('L11 AC 12: forgotten cards keep their original message and cannot resolve to
   expect((await h.remember()).memory_id).not.toBe(first.memory_id);
   expect(() => h.library.get({ id: first.memory_id }, caller)).toThrow('memory.not_found');
 });
+
+it('L09 §5.8.1: a rule asks once for clean memory changes and survives a replay', async () => {
+  const h = setup();
+  const save = { ...h.context(), askReasons: ['rule_ask'] };
+  const pending = await h.writes.remember(note, save);
+  expect(pending.status).toBe('pending_approval');
+  expect(await h.writes.remember(note, save)).toEqual(pending);
+  expect(h.last()).toMatchObject({
+    blocking: false,
+    kind: 'memory.write',
+    reasonCodes: ['rule_ask'],
+  });
+  await h.answer();
+  expect(await h.get(pending.memory_id)).toMatchObject({ status: 'active', tainted: false });
+  const del = { ...h.context(), askReasons: ['mode_ask'] };
+  const remove = { memory_id: pending.memory_id };
+  const ask = await h.writes.forget(remove, del);
+  expect(ask.status).toBe('pending_approval');
+  expect(await h.writes.forget(remove, del)).toEqual(ask);
+  expect(h.last()).toMatchObject({
+    blocking: false,
+    kind: 'memory.delete',
+    reasonCodes: ['mode_ask'],
+  });
+  expect(h.t.db.conn.prepare('select count(*) from approvals').pluck().get()).toBe(2);
+  await h.answer('deny');
+  expect(await h.get(pending.memory_id)).toMatchObject({ status: 'active' });
+});

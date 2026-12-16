@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import { BlobIdSchema } from '@koda/contracts/entities/storage';
 import { KodaError, matchesDrop, sameFileIdentity } from '../kernel';
 import type { FileIdentity, UploadFiles, UploadResources } from './resources';
-import { FILE_BYTES, type Inspection } from './media-schema';
+import { FILE_BYTES, OFFICE_ARCHIVE_LIMITS, type Inspection } from './media-schema';
 import { mismatch } from './sniff';
 import { officeMime } from './office';
 
@@ -107,16 +107,10 @@ export async function readBlob(
 }
 
 async function inspectOffice(deps: UploadResources, file: Opened, signal?: AbortSignal) {
-  const files = await deps
-    .readZip(
-      file.path,
-      { maxFiles: 2000, maxFileBytes: FILE_BYTES, maxTotalBytes: FILE_BYTES },
-      signal,
-    )
-    .catch(() => {
-      if (signal?.aborted) throw new KodaError('rpc.cancelled');
-      return [];
-    });
+  const files = await deps.readZip(file.path, OFFICE_ARCHIVE_LIMITS, signal).catch(() => {
+    if (signal?.aborted) throw new KodaError('rpc.cancelled');
+    return [];
+  });
   return officeMime(files);
 }
 

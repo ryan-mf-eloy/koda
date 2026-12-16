@@ -3,7 +3,7 @@ import type { Db, WriteTx } from '../../db';
 import type { Clock } from '../../kernel';
 import type { ToolSessionLog } from '../ports';
 import { MAX_LOADED_DEFERRED, TOOL_SEARCH, type Registry } from '../registry/registry';
-import { GROUP_TIMEOUTS, defineTool } from '../registry/spec';
+import { GROUP_TIMEOUTS, defineTool, type ToolCtx } from '../registry/spec';
 
 /**
  * `tool_search` (L08 §5.8, AC 16): FTS5 BM25 over `tool_definitions_fts`, loading the matches into
@@ -14,7 +14,7 @@ import { GROUP_TIMEOUTS, defineTool } from '../registry/spec';
 export interface ToolSearchDeps {
   db: Db;
   clock: Clock;
-  log: ToolSessionLog;
+  log: Pick<ToolSessionLog, 'append'>;
   registry: Registry;
 }
 
@@ -51,6 +51,39 @@ export function touchLoaded(tx: WriteTx, sessionId: string, name: string, now: n
 const Input = z
   .object({ query: z.string().min(1).max(500), limit: z.number().int().min(1).max(10).default(5) })
   .strict();
+
+type LoadDeps = Omit<ToolSearchDeps, 'clock'>;
+function publish(deps: LoadDeps, ctx: ToolCtx, names: string[]) {
+  if (!names.length) return;
+  deps.db.write((tx) => {
+    loadTools(tx, ctx.sessionId, names, ctx.clock.now());
+    deps.log.append(tx, {
+      sessionId: ctx.sessionId,
+      runId: ctx.runId,
+      stepId: ctx.stepId,
+      type: 'tools.loaded',
+      payload: { runId: ctx.runId, names },
+    });
+  });
+}
+
+export function loadToolNames(deps: LoadDeps, ctx: ToolCtx, requested: readonly string[]) {
+  const wanted = new Set(requested);
+  const names = deps.registry
+    .list()
+    .filter(
+      (tool) =>
+        tool.enabled &&
+        tool.deferred &&
+        (wanted.has(tool.name) ||
+          (tool.origin === 'integration' && !!tool.originRef && wanted.has(tool.originRef))),
+    );
+  publish(
+    deps,
+    ctx,
+    names.slice(0, MAX_LOADED_DEFERRED).map((tool) => tool.name),
+  );
+}
 
 export function toolSearchTool(deps: ToolSearchDeps) {
   return defineTool<z.infer<typeof Input>, { tools: { name: string; description: string }[] }>({
@@ -106,23 +139,11 @@ export function toolSearchTool(deps: ToolSearchDeps) {
           name: r.name,
           description: r.description.split('\n')[0]?.slice(0, 200) ?? '',
         }));
-      if (tools.length > 0) {
-        deps.db.write((tx) => {
-          loadTools(
-            tx,
-            ctx.sessionId,
-            tools.map((t) => t.name),
-            ctx.clock.now(),
-          );
-          deps.log.append(tx, {
-            sessionId: ctx.sessionId,
-            runId: ctx.runId,
-            stepId: ctx.stepId,
-            type: 'tools.loaded',
-            payload: { runId: ctx.runId, names: tools.map((t) => t.name) },
-          });
-        });
-      }
+      publish(
+        deps,
+        ctx,
+        tools.map((t) => t.name),
+      );
       return Promise.resolve({ output: { tools } });
     },
   });

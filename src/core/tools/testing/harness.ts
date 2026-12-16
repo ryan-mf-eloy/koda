@@ -57,6 +57,7 @@ export function toolHarness(t: TestDb, options: HarnessOptions = {}) {
   const redactor = createRedactor();
   const results = createResultStore({ db: t.db, blobs: blobs.blobs });
   const pipeline: Pipeline = createToolPipeline({
+    ids: t.ids,
     db: t.db,
     clock: t.clock,
     random: seededRandom(7),

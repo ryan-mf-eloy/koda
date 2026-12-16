@@ -82,7 +82,7 @@ export async function finishCall(deps: FinishDeps, f: Finishing): Promise<ToolCa
       },
       now,
     );
-    if (mark) {
+    if (mark && !mark.ownerRecorded) {
       deps.taint.recordUntrusted(tx, {
         sessionId: f.call.sessionId,
         runId: f.call.runId,

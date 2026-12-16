@@ -161,6 +161,7 @@ export async function executeCall(
   const ctx = {
     ...call,
     signal: controller.signal,
+    approvedPaths: prepared.facts.paths,
     scope,
     clock: deps.clock,
     emitOutput,

@@ -231,6 +231,10 @@ reported in `ContextUsage` as dropped (L07) and the Memory section shows a warni
 
 ### 5.2 Writes by the agent
 
+The L09 decision precedes this table (R320). An ask requires one non-blocking proposal even when
+the table would allow an immediate change. Preserve the policy reasons on the card, including
+when an edit replaces it. A replay with the same run, call, input and policy uses the receipt.
+
 `remember` executes:
 
 1. Validate fields and limits; a workspace-scope write with a kind other than `fact`/`preference`

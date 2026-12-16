@@ -934,6 +934,11 @@ The kind of an approval that comes from `decide` follows the tool: persistence `
 only on `tool` and `egress` approvals, only when every reason offers it (§5.2), and never in an
 unattended run (§5.2 "Unattended runs"). Limit approvals never create rules.
 
+A persistence ask routes its ordered reasons into the owner's non-blocking proposal (R320).
+A deny prevents dispatch. The owner still checks the current protected record and taint at commit,
+and a stricter decision wins. An ask for a clean write can come from a rule or a permission mode.
+It keeps its reasons through retries and edits without marking the source as tainted.
+
 A confined command can also produce one `instructions.write` review when it finishes (§5.10).
 This review has `blocking = 0` and no waiting step. It uses the same expiry and choices. Its
 answer applies only to the recorded files. It survives cancellation of interrupted calls on
@@ -1587,8 +1592,11 @@ CLAUDE.md GEMINI.md .cursorrules .cursor/rules/** .claude/** .agents/** .codex/*
    Guardrails owns one URL store for user messages and structured search results. Only HTTP(S)
    URLs are recorded. Matching uses the digest of the complete normalized URL. The display field
    omits userinfo and is redacted before clipping. Assistant prose and fetched text cannot register
-   search results. At M3 no runtime advertises provider-native search (L08 R109), so the production
-   input is user messages only.
+   search results. For a provider-native search (L08 R280), preflight the effective classes and
+   active run before offering the server tool. The query is still unknown. Only allow permits
+   the declaration. Check again with the actual query before accepting its result. An ask at
+   this point discards the result because an approval cannot undo or repeat the provider action.
+   Record the URLs and raise taint together before accepting subsequent answer text.
 4. `request_secret` is not exposed (step 1).
 5. **Files written** by a tainted run are recorded in `tainted_files` (path + sha256) when the write
    is (a) a native file tool or `browser_download` (L23 §5.1: the Core moves the download into the

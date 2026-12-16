@@ -123,6 +123,7 @@ export async function conclude(
         exitCode: result.exitCode ?? null,
         viewKind: result.viewKind ?? null,
       },
+      ...(prepared.onFinish ? { alsoInTx: prepared.onFinish } : {}),
       event: { type: 'tool.finished', payload: {} },
     });
   }

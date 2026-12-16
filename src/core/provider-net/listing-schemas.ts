@@ -32,7 +32,22 @@ export const OpenAiListSchema = z.object({
 
 /** Anthropic `GET /v1/models` (paged with `after_id`). */
 export const AnthropicListSchema = z.object({
-  data: z.array(z.object({ id: Slug, display_name: Name.optional() })).max(MAX_ITEMS),
+  data: z
+    .array(
+      z.object({
+        id: Slug,
+        display_name: Name.optional(),
+        capabilities: z
+          .object({
+            server_tools: z.object({
+              web_search: z.object({ supported: z.boolean() }),
+            }),
+          })
+          .optional()
+          .catch(undefined),
+      }),
+    )
+    .max(MAX_ITEMS),
   has_more: z.boolean().optional(),
   last_id: z.string().max(200).nullable().optional(),
 });

@@ -48,6 +48,7 @@ export interface ListedModel {
   tools?: boolean;
   /** Local servers (L04 §5.7): `vision` / `vlm`, `thinking`, `embedding`. */
   vision?: boolean;
+  webSearch?: boolean;
   thinking?: boolean;
   embedding?: boolean;
 }

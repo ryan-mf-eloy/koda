@@ -17,7 +17,7 @@ export {
   SKILL_ARCHIVE_LIMITS,
   validateArchiveEntries,
 } from './archive-entries';
-export { readValidatedFolder, readValidatedZip } from './archive-files';
+export { readValidatedFolder, readValidatedZip, readZipBytes } from './archive-files';
 export { writeZip, type ZipSource } from './zip-write';
 export type { AgentArchiveSource, AgentImportTarget, ImportAgents } from './import-agents';
 export { temporaryContentSanitizer } from './import-agents-hygiene';

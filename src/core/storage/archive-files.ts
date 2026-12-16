@@ -1,12 +1,13 @@
 import { constants, fstatSync, lstatSync, realpathSync, type Stats } from 'node:fs';
-import { open, opendir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { open, opendir, mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { basename, dirname, join, relative } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { crc32, createInflateRaw } from 'node:zlib';
 import { KodaError } from '../kernel';
 import type { ArchiveEntry, ArchiveFile, ArchiveLimits } from './agent-usage-ports';
-import { validateArchiveEntries } from './archive-entries';
+import { validateArchiveEntries, AGENT_ARCHIVE_LIMITS } from './archive-entries';
 import { badName, badType } from './archive-check';
 import { readAt, readZipListing, type ListedEntry } from './zip-read';
 
@@ -161,6 +162,25 @@ export function readValidatedZip(
   );
 }
 
+// Work from the approved bytes so a conversion never resolves the user's path a second time.
+export async function readZipBytes(
+  bytes: Uint8Array,
+  signal: AbortSignal,
+  limits: ArchiveLimits = AGENT_ARCHIVE_LIMITS,
+) {
+  cancelled(signal);
+  const dir = await mkdtemp(join(tmpdir(), 'koda-package-'));
+  try {
+    const file = join(dir, 'archive');
+    await writeFile(file, bytes, { mode: 0o600, flag: 'wx', signal });
+    return await readValidatedZip(file, limits, signal);
+  } catch (error) {
+    cancelled(signal);
+    throw error;
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
+}
 interface DiskEntry extends ArchiveEntry {
   path: string;
   stat: Stats;

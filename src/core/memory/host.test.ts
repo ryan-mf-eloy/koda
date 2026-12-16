@@ -185,3 +185,20 @@ it('L11 AC 29: offline recall applies the same query and context budgets as home
   expect(await link.recall('pessoal', copy)).toHaveLength(1);
   expect(await link.recall('a'.repeat(512) + ' pessoal', copy)).toEqual([]);
 });
+
+it('preserves the mandatory review across offline replay without inventing taint', async () => {
+  const h = setup();
+  h.link.defer('remember', note, { ...h.call, askReasons: ['rule_ask'] });
+  await h.link.replay(h.home());
+  await h.link.replay(h.home());
+  expect(h.last()).toMatchObject({
+    blocking: false,
+    kind: 'memory.write',
+    reasonCodes: ['rule_ask'],
+  });
+  expect(h.appendBlock).toHaveBeenCalledTimes(1);
+  expect(h.t.db.conn.prepare('select status, tainted from memories').get()).toEqual({
+    status: 'pending',
+    tainted: 0,
+  });
+});

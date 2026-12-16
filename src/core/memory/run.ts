@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { ReasonCodeSchema } from '@koda/contracts/entities/guardrails';
 import { idSchema } from '@koda/contracts/schemas/ids';
 import { KodaError } from '../kernel';
 import type { WriteTx } from '../db';
@@ -18,6 +19,7 @@ export const WriteCall = z.strictObject({
   messageId: idSchema('msg'),
   callId: z.string().min(1).max(256),
   recorded: Recorded.optional(),
+  askReasons: z.array(ReasonCodeSchema).min(1).max(16).exactOptional(),
   signal: z.instanceof(AbortSignal).optional(),
 });
 export type Call = z.input<typeof WriteCall>;

@@ -3,7 +3,9 @@ import { KodaError } from '../../kernel';
 import { createHash } from 'node:crypto';
 import { estimateTokens } from '../registry/definition';
 import { defineTool, type ToolCtx, type ToolResult } from '../registry/spec';
-import { FILE_BASE, looksBinary, resolveFor, type FileToolDeps } from './common';
+import type { WorkspaceStat } from '../../workspace';
+import { convertedFile, needsConversion, type FileMedia } from './media';
+import { FILE_BASE, resolveFor, type FileToolDeps } from './common';
 
 /** `read_file` and `read_tool_output` (L08 §5.10, §5.4, §5.5). */
 
@@ -31,6 +33,15 @@ export const READ_CHUNK_BYTES = 1024 * 1024;
 /** The most characters of one line kept while paging (longer lines are cut). */
 const LINE_CAP = 1024 * 1024;
 
+function takeConvertedLines(content: string, take: (line: string) => void) {
+  for (let from = 0; from < content.length;) {
+    const end = content.indexOf('\n', from);
+    take(content.slice(from, Math.min(end < 0 ? content.length : end, from + LINE_CAP)));
+    if (end < 0) break;
+    from = end + 1;
+  }
+}
+
 /**
  * The lines of a file streamed by range (adv-m3 tools #8): memory stays bounded by one chunk and
  * the page, whatever the file's size; the whole file is still hashed and its lines counted. The
@@ -39,9 +50,11 @@ const LINE_CAP = 1024 * 1024;
 async function pageLines(
   ctx: ToolCtx,
   real: string,
-  size: number,
-  want: { start: number; limit: number; budget: number; path: string },
-): Promise<{ taken: string[]; totalLines: number; sha256: string }> {
+  stat: WorkspaceStat,
+  want: { start: number; limit: number; budget: number },
+  media?: FileMedia,
+): Promise<{ taken: string[]; totalLines: number; sha256: string; mime: string }> {
+  const size = stat.size;
   const ws = ctx.scope.workspace;
   const hash = createHash('sha256');
   const decoder = new TextDecoder();
@@ -64,8 +77,11 @@ async function pageLines(
     if (ctx.signal.aborted) throw new KodaError('tool.timeout');
     const bytes = await ws.readFile(real, { offset, length: READ_CHUNK_BYTES });
     if (bytes.length === 0) break;
-    if (offset === 0 && looksBinary(bytes))
-      throw new KodaError('tool.binary_file', { params: { path: want.path } });
+    if (offset === 0 && needsConversion(bytes)) {
+      const { mime, content, sha256 } = await convertedFile(media, ctx, real, stat, bytes);
+      takeConvertedLines(content, take);
+      return { taken, totalLines: line, sha256, mime };
+    }
     hash.update(bytes);
     const parts = decoder.decode(bytes, { stream: true }).split('\n');
     // One line is held at most to `LINE_CAP` chars: a file that is one huge line stays bounded.
@@ -79,20 +95,20 @@ async function pageLines(
   }
   if (carry.length < LINE_CAP) carry += decoder.decode().slice(0, LINE_CAP - carry.length);
   if (carry !== '') take(carry);
-  return { taken, totalLines: line, sha256: hash.digest('hex') };
+  return { taken, totalLines: line, sha256: hash.digest('hex'), mime: 'text/plain' };
 }
 
 /**
  * Whole lines from `offset_line` up to `limit_lines` and the result budget (never head/tail
- * truncated, §5.4). Binary files fail `tool.binary_file` (images and PDF need L14, M5). Any size
- * is read, by range (adv-m3 tools #8).
+ * truncated, §5.4). Text streams by range regardless of size. Document and image conversion
+ * uses a bounded snapshot so only the bytes that passed the Workspace checks reach a worker.
  */
 export function readFileTool(deps: FileToolDeps) {
   return defineTool<z.infer<typeof ReadFileInput>, ReadFileOutput>({
     ...FILE_BASE,
     name: 'read_file',
     description:
-      'Read a text file. Returns whole lines starting at offset_line (1-based), at most limit_lines; when more remain, next_offset is the line to continue from.',
+      'Read text, PDF, Office documents or images. Returns whole lines starting at offset_line (1-based), at most limit_lines; when more remain, next_offset is the line to continue from.',
     input: ReadFileInput,
     classes: ['read'],
     taints: false,
@@ -106,12 +122,17 @@ export function readFileTool(deps: FileToolDeps) {
       if (stat.kind !== 'file') {
         throw new KodaError('tool.invalid_input', { detail: 'not a regular file' });
       }
-      const { taken, totalLines, sha256 } = await pageLines(ctx, real, stat.size, {
-        start: input.offset_line - 1,
-        limit: input.limit_lines,
-        budget: FILE_BASE.maxResultTokens * 3.5 * 0.9,
-        path: input.path,
-      });
+      const { taken, totalLines, sha256, mime } = await pageLines(
+        ctx,
+        real,
+        stat,
+        {
+          start: input.offset_line - 1,
+          limit: input.limit_lines,
+          budget: FILE_BASE.maxResultTokens * 3.5 * 0.9,
+        },
+        deps.media?.(),
+      );
       deps.ledger.record(ctx.sessionId, real, stat.mtimeMs);
       const start = input.offset_line - 1;
       const next = start + taken.length;
@@ -120,7 +141,7 @@ export function readFileTool(deps: FileToolDeps) {
         content: taken.join('\n'),
         total_lines: totalLines,
         ...(next < totalLines ? { next_offset: next + 1 } : {}),
-        mime: 'text/plain',
+        mime,
         sha256,
       };
       const outside = !inRoots || deps.taint.fileTainted(real, sha256);
@@ -172,7 +193,14 @@ export function readToolOutputTool(deps: FileToolDeps) {
         text: `${page.text}${footer}`,
         selfLimited: true,
         ...(source.untrusted
-          ? { untrusted: { source: source.toolName, origin: source.target } }
+          ? {
+              untrusted: {
+                source: source.toolName,
+                origin: source.target,
+                ownerRecorded:
+                  source.toolName === 'read_attachment' || source.toolName === 'knowledge_search',
+              },
+            }
           : {}),
       };
     },

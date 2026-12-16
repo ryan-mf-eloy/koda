@@ -5,9 +5,10 @@ import type { WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import { read, snapshot, type Context, type Row, type Draft } from './records';
 import { append, publish, purge, refs } from './versions';
-import type { Request } from './write-request';
+import { type Request, askReasons } from './write-request';
 
 const proposal = z.strictObject({
+  askReasons,
   agentId: idSchema('agt'),
   runId: idSchema('run'),
   id: SkillIdSchema,
@@ -20,6 +21,14 @@ const proposal = z.strictObject({
   draft: snapshot.nullable(),
 });
 type Proposal = z.infer<typeof proposal>;
+
+function proposalReasons(p: Proposal) {
+  const reasons = new Set<string>();
+  if (p.tainted || p.external || p.exposed) reasons.add('tainted_persistent');
+  if (p.global) reasons.add('protected_record');
+  for (const reason of p.askReasons ?? []) reasons.add(reason);
+  return [...reasons].slice(0, 16);
+}
 
 function flags(p: Proposal) {
   return [
@@ -37,7 +46,10 @@ const pending = (id: string) => ({ kind: 'skill_file' as const, id: 'pending:' +
 export function ask(
   ctx: Context,
   tx: WriteTx,
-  r: Pick<Request, 'agentId' | 'runId' | 'tainted' | 'external' | 'exposed' | 'sources' | 'op'>,
+  r: Pick<
+    Request,
+    'agentId' | 'runId' | 'tainted' | 'external' | 'exposed' | 'sources' | 'op' | 'askReasons'
+  >,
   row: Row,
   draft: Draft | null,
 ) {
@@ -47,6 +59,7 @@ export function ask(
     agentId,
     runId,
     id: row.id,
+    askReasons: r.askReasons,
     global,
     tainted,
     external,
@@ -63,9 +76,7 @@ export function ask(
       toolName: r.op,
       subjectRef: row.id,
       options: ['allow-once', 'deny'],
-      reasonCodes: [
-        tainted || external || exposed ? 'tainted_persistent' : 'persistent_instructions',
-      ],
+      reasonCodes: proposalReasons(payload),
       details: {
         global,
         external,

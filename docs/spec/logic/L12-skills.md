@@ -292,6 +292,10 @@ copy as a new version.
 
 ### 5.5 Agent-written skills
 
+L09 can require review even for a clean, agent-scoped change (R320). Carry its reasons on the
+same non-blocking proposal that protects the new skill or revision. Preserve them on host replay
+and card replacement. A rule or permission mode by itself leaves the taint flag unchanged.
+
 "Exposed" is L09's run flag set when knowledge snippets or attachment content entered the context
 (work#15); it does not taint (R11) but gates these persistent writes like taint does.
 

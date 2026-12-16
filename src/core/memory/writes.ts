@@ -26,8 +26,8 @@ const Result = z.strictObject({
 const Receipt = z.strictObject({ hash: z.string(), result: Result });
 type Result = z.output<typeof Result>;
 
-function ask(run: Facts) {
-  return run.tainted || run.exposed || run.external;
+function ask(run: Facts, call: Call) {
+  return !!call.askReasons || run.tainted || run.exposed || run.external;
 }
 function canUpdate(r: Row, run: Facts, text: Text) {
   return (
@@ -52,6 +52,7 @@ function receipt(d: MemoryDeps, call: Call, input: unknown) {
     JSON.stringify(input),
     call.messageId,
     JSON.stringify(call.recorded ?? null),
+    ...(call.askReasons ? [JSON.stringify(call.askReasons)] : []),
   ]);
   function prior() {
     const raw = d.meta.get(key);
@@ -128,7 +129,7 @@ function save(
     }
     return { memory_id: old.id, status: 'duplicate' };
   }
-  const pending = ask(run) || !owner || n.pin;
+  const pending = ask(run, call) || !owner || n.pin;
   const provenance = {
     author: run.agentId,
     runId: call.runId,
@@ -193,7 +194,7 @@ export function agentWrites(d: MemoryDeps) {
       const run = check(d, call);
       charge(d, null, run);
       const lookup =
-        n.scope === 'agent' && !n.pin && !ask(run) && !duplicate(d, run.agentId, n, true);
+        n.scope === 'agent' && !n.pin && !ask(run, call) && !duplicate(d, run.agentId, n, true);
       const near = lookup ? await nearest(d, run, n, call) : undefined;
       return ticket.commit((tx, current) => save(d, tx, call, current, n, near));
     },
@@ -204,7 +205,7 @@ export function agentWrites(d: MemoryDeps) {
         const r = requireRow(tx.conn, target.memory_id);
         if (r.status !== 'active' || (r.agent_id && r.agent_id !== run.agentId))
           throw new KodaError('memory.not_found');
-        if (ask(run) || run.unattended || r.source !== 'agent' || !r.agent_id || r.pinned) {
+        if (ask(run, call) || run.unattended || r.source !== 'agent' || !r.agent_id || r.pinned) {
           const approvalId = propose(d, tx, run, call, r, 'delete');
           return { memory_id: r.id, status: 'pending_approval', approvalId };
         }
