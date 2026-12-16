@@ -223,6 +223,10 @@ flag off and finds neither.
   (a) the in-memory mock Core used by the web build (L30 §5.2), wrapped in
   `test/contract/validating-client.ts`, which parses every input and output with the real Zod
   schemas (the mock imports no Zod), and (b) a real Core in a temp dir over the WS transport, connected by dev attach (§5.1).
+- **Process contention.** Run the real contract files in a single worker. A crash scenario
+  starts two Cores and inspects the first process's files before recovery. Independent
+  launches in other files must not consume that scenario's deadline. Keep the normal
+  test limit and the concurrency exercised inside a scenario (R431).
 - **Starting state.** Shape and behaviour cases start from the same state on both legs, reached
   through public procedures only (`test/contract/seed.ts`): the mock starts with `?seed=empty`, the
   real Core with a fresh data dir, and both then run `onboarding.starterTeam` and

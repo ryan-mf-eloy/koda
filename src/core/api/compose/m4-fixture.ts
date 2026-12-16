@@ -128,9 +128,20 @@ async function desktop(server: LoopbackServer, seed?: number) {
     return grants[0]!;
   }
 
-  async function chat(name = 'Rune') {
+  async function chat(name = 'Rune', mode: 'ask' | 'auto-edit' = 'ask') {
     const { client } = current;
-    const form = tableForm(model.providerId, { name, modelId: model.modelId });
+    const form = tableForm(model.providerId, {
+      name,
+      modelId: model.modelId,
+      permissions: {
+        mode,
+        canSendMessages: false,
+        canSpendMoney: false,
+        canDeleteFiles: false,
+        canPublish: false,
+        audience: 'only-me',
+      },
+    });
     const agent = (await client.agents.create({ form })).value;
     const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
     return { agent, conversationId: dm.id };

@@ -457,8 +457,9 @@ the agent's `external_knowledge` is on (L10 §2, §3.3 here), in which case they
 At the end of a run, the Core appends one `sources` block to the final assistant message listing the
 distinct knowledge documents whose chunks entered the run's context (injection or search), ordered
 by best rank, at most 8. Each entry: `title`, `url` (link URL, connector web URL, or
-`koda://knowledge/<kno>?doc=<docId>` for files, folders and repos, which the renderer opens in the
-knowledge preview or reveals the file), `site` (host or brand name), `brand`, and `ref`. If the
+`koda://knowledge/<kno>?doc=<docId>&chunk=<chunkId>` for files, folders and repos, which the renderer opens in the
+knowledge preview or reveals the file). The preview reads the exact `knowledge.chunk` identifier
+within its item. Older document-only links cannot identify a particular chunk (R405). Other fields include `site` (host or brand name), `brand`, and `ref`. If the
 model's text contains `[kN]` markers, only cited refs are listed. The block is a record of what was
 consulted, not a claim about correctness. The writer filters against all closed text blocks of
 that assistant message and appends the result in the same transaction as completion. Cancelled and
@@ -485,7 +486,10 @@ docs stay usable). Ingestion also stops with `storage.quota_exceeded` when the a
 A Git sync reserves both agent and workspace capacity for its private staging directory. It
 checks disk state before creating the stage, reserves object copies before writing and measures
 transfer growth during and after Git, including when the server ignores the blob filter. On
-exhaustion, stop the process group and discard the stage. Keep the item cache and stage out of
+exhaustion, stop the process group and discard the stage. Git can briefly create a symlink
+to probe the filesystem or unlink a file during sampling. Count the entry itself without
+following links. After Git exits, validate the stage again and reject any remaining link
+before reading, publishing or deleting it (R430). Keep the item cache and stage out of
 eviction while a reader holds them. Publish only after a complete read, charge the difference in
 cache bytes and release temporary reservations on every exit. Removing an active item cache
 returns `knowledge.busy`. Validate the owner IDs, canonical directories and file identities before

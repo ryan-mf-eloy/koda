@@ -106,7 +106,11 @@ it('L13 AC 11: final sources keep eight ranked distinct documents or only explic
   const hits = await h.r.retrieve({ ...h.query, mode: 'search' });
   expect(h.r.citations(h.a.runId, 'unspecified')?.sources).toHaveLength(8);
   expect(h.r.citations(h.a.runId, 'see [k2]')?.sources).toMatchObject([
-    { ref: 'k2', title: hits[1]?.title },
+    {
+      ref: 'k2',
+      title: hits[1]?.title,
+      url: `koda://knowledge/${hits[1]?.itemId}?doc=${hits[1]?.docId}&chunk=${hits[1]?.chunk}`,
+    },
   ]);
   expect(h.r.citations(h.a.runId, '[k123]')).toBeNull();
 });

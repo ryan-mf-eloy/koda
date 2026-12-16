@@ -133,7 +133,8 @@ it('L13 AC 19: kills and reaps a transfer as soon as staging exceeds quota', asy
   try {
     await expect(
       git.run(['fetch'], 0, {
-        measure: async () => {
+        measure: async (mode) => {
+          expect(mode).toBe('sample');
           throw new KodaError('storage.quota_exceeded');
         },
       }),

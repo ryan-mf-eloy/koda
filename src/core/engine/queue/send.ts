@@ -90,7 +90,8 @@ function attachSend(
   if (!input.uploadIds.length) return;
   const { attachments } = ctx;
   if (!attachments?.attach) throw new KodaError('upload.not_found');
-  const files = input.uploadIds.map((uploadId) => ({ uploadId }));
+  const peaks = new Map(input.waveforms?.map(({ uploadId, waveform }) => [uploadId, waveform]));
+  const files = input.uploadIds.map((uploadId) => ({ uploadId, waveform: peaks.get(uploadId) }));
   const choices = new Map(
     (input.transcriptions ?? []).map(({ uploadId, modelId }) => [
       input.uploadIds.indexOf(uploadId),

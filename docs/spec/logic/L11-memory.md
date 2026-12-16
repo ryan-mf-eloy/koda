@@ -264,6 +264,10 @@ when an edit replaces it. A replay with the same run, call, input and policy use
    | `agent`     | yes                     | ask → `pending` (approval kind `memory.write`) |
    | `workspace` | any                     | ask → `pending` (always, finding 15)           |
 
+   An allow here still needs the base decision in L09 §5.3. An agent capped at `ask` gets
+   a pending proposal even for a clean run, including when its conversation requests a higher
+   mode. A clean agent-scope write in effective `auto-edit` can be saved directly (R410).
+
    Unattended runs (routines, automations, webhooks) follow the same table; their approvals
    expire per L09 §5.14 and expiry means `rejected`.
 
@@ -608,7 +612,7 @@ The editor shows workspace, active and pending items separately. The reset count
 All criteria run in the `node` Vitest project on `linux-ci` with the fake clock and fake embedder
 unless tagged otherwise (core#42).
 
-1. An untainted run's `remember` to agent scope creates an `active` entry with run, session,
+1. In effective `auto-edit`, an untainted run's `remember` to agent scope creates an `active` entry with run, session,
    conversation and message provenance and appends a `memory` block with `status: 'saved'`.
 2. After the fake provider returns web content (run tainted), `remember` creates a `pending` entry
    and an approval; approving makes it `active`, rejecting makes it `rejected`, and the same proposal

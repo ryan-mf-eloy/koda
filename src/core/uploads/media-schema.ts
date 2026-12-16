@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { WaveformSchema as Waveform } from '../../contracts/schemas/waveform.ts';
 
 export const MB = 1_000_000;
 export const FILE_BYTES = 100 * MB;
@@ -14,7 +15,7 @@ export const MAX_PDF_BYTES = 32 * MB;
 export const MODEL_IMAGE_BYTES = 5 * MB;
 export const MAX_PIXELS = 50_000_000;
 export const MAX_DOC_CHARS = 8_000_000;
-export const Waveform = z.array(z.number().min(0).max(1)).length(64);
+export { Waveform };
 const count = z.int().nonnegative();
 const flags = z.strictObject({
   executable: z.boolean().optional(),
@@ -27,6 +28,7 @@ export const Inspection = z.strictObject({
   height: count.optional(),
   pageCount: count.optional(),
   durationMs: count.optional(),
+  waveform: Waveform.optional(),
 });
 export type Inspection = z.infer<typeof Inspection>;
 export const Rendition = z.enum(['model-image', 'display-image', 'thumbnail', 'avatar']);

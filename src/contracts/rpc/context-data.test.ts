@@ -79,6 +79,27 @@ describe('L01 context data boundary', () => {
     expect(check([{ ...choice, modelId: 'voice' }])).toBe(false);
     expect(check([{ ...choice, uploadId: 'upl_01JF0000000000000000000001' }])).toBe(false);
   });
+  it('L14 §5.5 binds exactly 64 measured peaks to each attached recording once', () => {
+    const send = {
+      conversationId: 'cnv_' + ulid,
+      uploadIds: [uploadId],
+      text: '',
+      delivery: 'queue',
+    };
+    const choice = { uploadId, waveform: Array<number>(64).fill(0.75) };
+    const check = (waveforms: unknown[]) =>
+      SendInputSchema.safeParse({ ...send, waveforms }).success;
+    expect(check([choice])).toBe(true);
+    expect(check([choice, choice])).toBe(false);
+    expect(check([{ ...choice, uploadId: 'upl_01JF0000000000000000000001' }])).toBe(false);
+    for (const waveform of [
+      choice.waveform.slice(1),
+      [...choice.waveform, 1],
+      Array<number>(64).fill(1.1),
+    ]) {
+      expect(check([{ ...choice, waveform }])).toBe(false);
+    }
+  });
   it('bounds model progress and keeps download failure text out of status', () => {
     const status = { active: null, building: null, mode: 'text-only', download: 'not-asked' };
     const e5 = { bytes: 2, received: 0, ready: false, downloading: false };

@@ -53,7 +53,12 @@ export async function repos(cache: string, agentId: string, create: boolean) {
 }
 
 /** Recheck the root and each parent before unlinking, with no recursive rm or link following. */
-export async function walkPrivate(root: string, expected: Stats, remove = false): Promise<number> {
+export async function walkPrivate(
+  root: string,
+  expected: Stats,
+  mode: 'sample' | 'verify' | 'remove' = 'verify',
+): Promise<number> {
+  const remove = mode === 'remove';
   const dir = await directory(root, expected);
   let size = 0;
   for (const name of await readdir(root)) {
@@ -62,7 +67,13 @@ export async function walkPrivate(root: string, expected: Stats, remove = false)
     // Pack and lock names can disappear between readdir and lstat while Git runs.
     if (!stat) continue;
     if (stat.isDirectory()) {
-      size += await walkPrivate(path, stat, remove);
+      size += await walkPrivate(path, stat, mode);
+      continue;
+    }
+    // Git probes symlink support and can unlink a lock between readdir and lstat.
+    // Charge only the entry during polling. The mandatory final walk rejects links.
+    if (mode === 'sample' && (stat.isSymbolicLink() || (stat.isFile() && stat.nlink === 0))) {
+      size += stat.size;
       continue;
     }
     if (!stat.isFile() || stat.nlink !== 1) throw unavailable();

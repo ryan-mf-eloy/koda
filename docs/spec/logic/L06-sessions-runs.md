@@ -455,6 +455,10 @@ that causes it, so the projector stays pure (§5.9) and a rebuild yields the sam
 
 Never persisted: `delta`, `live.snapshot`, `tool.output` (L08), `heartbeat`.
 
+Optional `sessions.send.waveforms` entries bind 64 normalized peaks to distinct upload ids
+in the same send. The attachment owner validates the recording and retains the measurements
+privately when it consumes the receipt (L14 §5.5, R409).
+
 At enqueue, `directive` binds an explicit user command to `{ kind: 'remember' }` or
 `{ kind: 'skill', id, version }`. Arguments stay in the input message. Unmarked events, including
 older versions, never acquire a directive at dispatch. Recheck skill visibility, identity and

@@ -83,7 +83,7 @@ async function stage(d: KnowledgeGitDeps, roots: Roots, signal: AbortSignal, unl
     if (closed) return;
     closed = true;
     try {
-      if (identity) await walkPrivate(home, identity, true);
+      if (identity) await walkPrivate(home, identity, 'remove');
     } finally {
       budget.release();
       unlock();
@@ -101,9 +101,9 @@ async function stage(d: KnowledgeGitDeps, roots: Roots, signal: AbortSignal, unl
     throw error;
   }
   const original = identity;
-  async function measure() {
+  async function measure(mode?: 'sample') {
     signal.throwIfAborted();
-    budget.measured(await walkPrivate(home, original));
+    budget.measured(await walkPrivate(home, original, mode));
   }
   return {
     ...roots,
@@ -157,7 +157,7 @@ export function repositoryCache(d: KnowledgeGitDeps) {
         if (!(await repos(d.cacheRoot, agentId, false))) return;
         const stat = await statOrNull(roots.cache);
         if (!stat) return;
-        const bytes = await walkPrivate(roots.cache, stat, true);
+        const bytes = await walkPrivate(roots.cache, stat, 'remove');
         try {
           charge(d, agentId, -bytes);
         } catch (error) {

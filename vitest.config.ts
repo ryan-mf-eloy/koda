@@ -76,6 +76,8 @@ export default defineConfig({
         define,
         test: {
           name: 'contract-real',
+          // Recovery boots two Cores under the same deadline, including on single-CPU hosts.
+          maxWorkers: 1,
           root: import.meta.dirname,
           environment: 'node',
           include: ['test/contract/**/*.contract.ts'],

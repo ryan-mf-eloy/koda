@@ -323,7 +323,9 @@ export type MessageBlock =
   | { type: 'artifact'; artifactId: ID; agentId: ID }
   | {
       type: 'sources';
-      sources: Pick<LinkPreview, 'title' | 'url' | 'site' | 'brand' | 'favicon'>[];
+      sources: (Pick<LinkPreview, 'title' | 'url' | 'site' | 'brand' | 'favicon'> & {
+        ref?: string;
+      })[];
     }
   | {
       type: 'memory';

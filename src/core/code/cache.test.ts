@@ -1,4 +1,4 @@
-import { access, mkdir, readFile, rename, symlink, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rename, symlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { migratedTestDb } from '../db/testing';
@@ -38,6 +38,31 @@ describe('L13 AC 19: cache is scoped per agent and item', () => {
       await cache.remove(agentId, itemId);
       expect(usage).toEqual({ held: 0, workspace: 0, cache: 0 });
       await expect(access(lease.cache)).rejects.toMatchObject({ code: 'ENOENT' });
+    } finally {
+      kernel.close();
+    }
+  });
+
+  it('samples a Git symlink probe without entering it and rejects a probe left behind', async () => {
+    const kernel = migratedTestDb();
+    try {
+      const { d, input, usage, root } = await gitFixture(kernel, process.env);
+      const lease = await repositoryCache(d).open(input);
+      const target = join(root, 'outside');
+      const link = join(lease.home, 'repo', 'probe');
+      await mkdir(join(lease.home, 'repo'));
+      await mkdir(target);
+      await writeFile(join(target, 'sentinel'), 'x'.repeat(8192));
+      await symlink(target, link, process.platform === 'win32' ? 'junction' : 'dir');
+      await lease.measure('sample');
+      expect(usage.held).toBeLessThan(8192);
+      await expect(lease.measure()).rejects.toMatchObject({ code: 'storage.dir_unavailable' });
+      await expect(lease.publish()).rejects.toMatchObject({ code: 'storage.dir_unavailable' });
+      await unlink(link);
+      await lease.measure();
+      await lease.close();
+      expect(usage).toEqual({ held: 0, workspace: 0, cache: 0 });
+      expect((await readFile(join(target, 'sentinel'))).length).toBe(8192);
     } finally {
       kernel.close();
     }

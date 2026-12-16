@@ -107,7 +107,7 @@ export function bindReceipt(
   if (current.blob_id || current.declared_size !== size)
     throw new KodaError('upload.hash_mismatch');
   const waveform = inspection.mime.startsWith('audio/')
-    ? decodeFlags(row.flags).waveform
+    ? (decodeFlags(row.flags).waveform ?? inspection.waveform)
     : undefined;
   const { width, height, pageCount, durationMs, mime, flags } = inspection;
   tx.conn

@@ -427,7 +427,10 @@ durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call â
 - Commit a speech block with its blob ownership. A transcription updates the existing audio
   block at its assigned index only after checking the original blob id.
 - **Uploaded audio files** in messages render as `audio` blocks with the waveform computed in the
-  renderer from decoded audio (Web Audio) and sent with the upload as `meta.waveform`; the transcript
+  renderer from decoded audio (Web Audio) and sent with the upload as `meta.waveform`. For grants,
+  `sessions.send.waveforms` pairs each decoded 64-peak array with its attached upload id once.
+  The Core verifies ownership and audio type. Its worker can measure PCM WAV directly. Explicit
+  receipt metadata takes precedence, and missing samples are never invented (R409). The transcript
   is filled lazily when transcription is available. The first successful transcription updates
   the corresponding message and ordinal in the transaction that records its derivative.
   Cached reads do not append duplicate log entries. Recording blocks appear in attachment order

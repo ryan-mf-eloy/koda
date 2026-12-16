@@ -33,7 +33,9 @@ async function rulesFired(path: string, code: string): Promise<string[]> {
 
 /** The Zod-free contract modules the renderer may import as values (eslint.config.js). */
 const VALUE_IMPORTS = [
+  'ids',
   'meta',
+  'context-data-meta',
   'errors',
   'topics',
   'version',
@@ -41,8 +43,14 @@ const VALUE_IMPORTS = [
   'legacy-settings',
   'shortcuts',
   'lib/fuzzy',
+  'lib/form-answer',
   'lib/usage-cost',
+  'security/credential-check',
+  'security/ip',
+  'security/media-host',
   'security/deep-link',
+  'security/frame-csp',
+  'providers/brands',
 ];
 
 const FEATURE = 'src/renderer/src/features/agents/lint-fixture.ts';
@@ -82,7 +90,8 @@ describe('renderer import rules (L30 §5.12)', () => {
       '/entities/agent',
       '/schemas/common',
       '/procedure-meta',
-      '/ids',
+      '/schemas/ids',
+      '/schemas/id-schema',
     ]) {
       expect(
         await rulesFired(DATA, `import * as m from '@koda/contracts${name}';\nvoid m;`),

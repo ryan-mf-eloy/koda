@@ -1,5 +1,6 @@
 import { oc } from '@orpc/contract';
 import * as z from 'zod';
+import { WaveformSchema } from '../schemas/waveform';
 import { idSchema } from '../schemas/ids';
 import { PathGrantSchema } from '../schemas/path-grant';
 import { BlobIdSchema } from '../entities/storage';
@@ -40,7 +41,7 @@ export const uploadsContract = {
         name: upload.shape.name,
         size: count,
         sha256: sha256.optional(),
-        meta: z.strictObject({ waveform: z.array(z.number().min(0).max(1)).length(64) }).optional(),
+        meta: z.strictObject({ waveform: WaveformSchema }).optional(),
       }),
     )
     .output(

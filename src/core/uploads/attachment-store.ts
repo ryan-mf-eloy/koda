@@ -87,12 +87,15 @@ export function attachmentStore(
         const meta = decodeFlags(receipt(tx, principal, uploadId, clock.now()).flags);
         const transcribeWith = choices?.get(ord);
         const audio = mime.startsWith('audio/');
+        const peaks = uploads[ord]?.waveform;
+        if (peaks && (!audio || !Waveform.safeParse(peaks).success))
+          throw new KodaError('rpc.invalid_input');
         if (transcribeWith && (!audio || !ModelIdSchema.safeParse(transcribeWith).success))
           throw new KodaError('rpc.invalid_input');
         claims.claim(tx, principal, uploadId, owner(id, ord));
         const privateFlags = {
           ...flags,
-          waveform: meta.waveform,
+          waveform: meta.waveform ?? peaks,
           transcribeWith,
           bridgeVoice: location.bridge && audio ? true : undefined,
         };

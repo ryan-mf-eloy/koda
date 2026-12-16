@@ -18,7 +18,7 @@ interface Options {
   inRepo?: boolean;
   network?: readonly string[];
   stdin?: Uint8Array;
-  measure?(): Promise<void>;
+  measure?(mode?: 'sample'): Promise<void>;
 }
 
 function watch(clock: Clock, proc: ExecHandle, measure: Options['measure']) {
@@ -29,7 +29,7 @@ function watch(clock: Clock, proc: ExecHandle, measure: Options['measure']) {
   function schedule() {
     if (!measure || stopped) return;
     cancel = clock.setTimer(CHECK_GROWTH_MS, () => {
-      active = measure().then(schedule, (error: unknown) => {
+      active = measure('sample').then(schedule, (error: unknown) => {
         failure = error;
         proc.kill('SIGKILL');
       });
@@ -123,7 +123,7 @@ export class Git {
     return Buffer.concat(chunks, size);
   }
 
-  async init(algorithm: 'sha1' | 'sha256', measure: () => Promise<void>) {
+  async init(algorithm: 'sha1' | 'sha256', measure: NonNullable<Options['measure']>) {
     await this.run(
       ['init', '--bare', '--template=', '--quiet', '--object-format=' + algorithm, '--', this.repo],
       512,

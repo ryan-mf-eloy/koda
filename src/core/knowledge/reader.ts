@@ -15,7 +15,7 @@ interface Turn {
   refs: Map<number, RecordRef>;
 }
 function source(r: Hit, ref: string, title: string): RecordRef {
-  let url = 'koda://knowledge/' + r.item + '?doc=' + r.doc,
+  let url = 'koda://knowledge/' + r.item + '?doc=' + r.doc + '&chunk=' + r.seq,
     site = 'Koda';
   if (r.url && r.url.length <= 2048 && URL.canParse(r.url)) {
     const parsed = new URL(r.url);

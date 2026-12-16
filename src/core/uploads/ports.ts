@@ -40,7 +40,7 @@ export interface Attachments {
     tx: WriteTx,
     principal: Principal,
     messageId: string,
-    uploads: readonly Pick<UploadRef, 'uploadId'>[],
+    uploads: readonly (Pick<UploadRef, 'uploadId'> & { waveform?: number[] | undefined })[],
     transcribeWith?: ReadonlyMap<number, string>,
     runId?: string,
   ): void;

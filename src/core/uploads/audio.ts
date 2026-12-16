@@ -53,6 +53,13 @@ export function pcmWaveform(input: Uint8Array): Wave {
 }
 
 export async function audioMetadata(bytes: Uint8Array, mime: string) {
+  if (mime === 'audio/wav') {
+    try {
+      return pcmWaveform(bytes);
+    } catch {
+      /* A compressed WAV may still expose valid duration metadata. */
+    }
+  }
   const { parseBuffer, TrackType } = await import('music-metadata');
   const { format } = await parseBuffer(bytes, mime, { duration: true, skipCovers: true });
   // Both microphone recordings and WebM video use the same EBML header.
