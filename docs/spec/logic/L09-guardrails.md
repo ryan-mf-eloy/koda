@@ -1227,6 +1227,11 @@ When confinement is unavailable the executor requires an effective `allowUnsandb
 that target, including the local Windows default. A pending approval does not retain a
 revoked setting. Failure to launch a confined command never retries it without confinement.
 
+On Linux the launcher uses `exec` for the library's single bubblewrap invocation. The
+recorded group leader must be the sandbox supervisor. A separate waiting shell can exit
+while the supervisor still owns the output pipes. Stop and the kill switch both wait for
+process accounting to finish before the same target can execute again (L08 §5.6).
+
 The status comes from a probe, not from the library's dependency check (which sees binaries
 only): on Linux `bwrap` must start a user, PID and network namespace (`/bin/true` inside), the
 library's seccomp helper (`apply-seccomp`, which runs every confined command) must start its own

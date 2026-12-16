@@ -149,7 +149,8 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
       let released = false;
       return {
         command: '/bin/sh',
-        args: ['-c', wrapped],
+        // dash keeps a waiting parent without exec. Keep the supervisor at the recorded PID.
+        args: ['-c', deps.platform === 'linux' ? `exec ${wrapped}` : wrapped],
         env: { ...env },
         async release() {
           if (released) return;
