@@ -1,10 +1,15 @@
 import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Message } from '@/domain';
-import { legacyEntityId, toApprovalCard, useQuery } from '@/services';
+import { legacyEntityId, readQuery, toApprovalCard, useQuery } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { rememberApprovals } from '@/shared/lib/approval-facts';
-import { dropHeldAnswer, forgetSentAnswer, useAnswerEntries } from '@/shared/lib/deferred-answers';
+import {
+  answerEntry,
+  dropHeldAnswer,
+  forgetSentAnswer,
+  useAnswerEntries,
+} from '@/shared/lib/deferred-answers';
 import {
   approvalBlock,
   pendingRequests,
@@ -50,18 +55,28 @@ export function usePendingRequests(): PendingRequest[] {
     if (approvals.data) rememberApprovals(approvals.data.items);
   }, [approvals.data]);
 
-  // An approval that expired or was answered elsewhere while our answer waited for the undo
-  // window: forget the answer and tell the person (never answer a closed request). A sent answer
-  // whose approval is no longer pending has done its part: forget it too.
+  // A page can predate the streamed block, list a different session or stop before this id.
+  // Only the request itself can prove it closed. Never cancel a newer choice with an old read.
   const held = useAnswerEntries();
   useEffect(() => {
     if (!approvals.data || approvals.refetching) return;
+    let current = true;
     const open = new Set<string>(approvals.data.items.map((approval) => approval.id));
     for (const [key, entry] of Object.entries(held)) {
-      if (!key.startsWith('apr_') || open.has(key)) continue;
-      if (entry.phase === 'held') dropHeldAnswer(key);
-      else if (entry.phase === 'sent') forgetSentAnswer(key);
+      if (!key.startsWith('apr_') || open.has(key) || entry.phase === 'sending') continue;
+      void readQuery('approvals.get', { approvalId: key as `apr_${string}` }).then(
+        (row) => {
+          if (!current || row.id !== key || answerEntry(key) !== entry || row.state === 'pending')
+            return;
+          if (entry.phase === 'held') dropHeldAnswer(key);
+          else forgetSentAnswer(key);
+        },
+        () => undefined, // The eventual send still gets an authoritative answer.
+      );
     }
+    return () => {
+      current = false;
+    };
   }, [approvals.data, approvals.refetching, held]);
 
   return useMemo(() => {
@@ -85,6 +100,11 @@ export function usePendingRequests(): PendingRequest[] {
     });
     const toBlock = (card: PendingApproval): PendingBlock =>
       approvalBlock(card, (key, params) => t(key, params ?? {}));
-    return withApprovals(pendingRequests(messages, streamingId), cards, toBlock);
-  }, [approvals.data, messages, streamingId, t, unsandboxed]);
+    return withApprovals(
+      pendingRequests(messages, streamingId),
+      cards,
+      toBlock,
+      (key) => held[key]?.phase === 'held',
+    );
+  }, [approvals.data, messages, streamingId, t, unsandboxed, held]);
 }

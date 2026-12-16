@@ -1030,7 +1030,10 @@ Undo (and Edit on a just-sent form) inside the window cancels the send and resto
 answer is never dropped _silently_: if the Core resolves the request meanwhile anyway (another window
 answered, the run was stopped, the kill switch fired), the held answer is not sent (the Core would
 refuse it), the real state is shown and the person is told with a notice ("this request was closed
-before your answer went out"). If a held answer is sent and the Core refuses it (the approval
+before your answer went out"). A missing item on a page of `approvals.list` does not prove the
+request closed. The page can predate a live block or cover another session. The current choice
+and its Undo remain available until the block resolves or `approvals.get` confirms closure.
+If a held answer is sent and the Core refuses it (the approval
 expired between send and receipt), the command's own error shows, and so does the same notice (a send
 that is refused or throws never vanishes silently; an answer given again while the first is on its
 way owns the entry, the first result is ignored). The window clamp applies to every answerable block
