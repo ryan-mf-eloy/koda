@@ -72,11 +72,11 @@ export function createMcpAuthorization(deps: McpAuthorizationDeps): OAuthManager
     target: McpAuthTarget,
     caller: ConnectionCaller,
     method?: OAuthMethod,
-    challenge?: { method: DeviceMethod; response: Response },
+    source: 'standalone' | 'sign-in' | { method: DeviceMethod; response: Response } = 'standalone',
   ) {
     local(caller);
     if (closed) throw required();
-    const attempt = challenge ? undefined : deps.signIn?.(target, caller);
+    const attempt = source === 'sign-in' ? deps.signIn?.(target, caller) : undefined;
     const replaced = cancelOwner(target.owner);
     const signal =
       attempt && caller.signal
@@ -103,8 +103,8 @@ export function createMcpAuthorization(deps: McpAuthorizationDeps): OAuthManager
     flows.set(flowId, flow);
     const work = replaced.then(() => {
       flow.signal.throwIfAborted();
-      return challenge
-        ? device(deps, registry, store, flow, target, challenge.method, challenge.response)
+      return typeof source === 'object'
+        ? device(deps, registry, store, flow, target, source.method, source.response)
         : authorize(deps, registry, store, flow, target, method);
     });
     const job = work
@@ -133,7 +133,7 @@ export function createMcpAuthorization(deps: McpAuthorizationDeps): OAuthManager
         caller,
         target.entry?.auth.find((m) => m.type === 'oauth-mcp'),
       ),
-    authorizeAccount: (target, method, caller) => begin(target, caller, method),
+    authorizeAccount: (target, method, caller) => begin(target, caller, method, 'sign-in'),
     stageDevice: (target, method, response, caller) =>
       begin(target, caller, undefined, { method, response }),
     async startAuth(input, caller) {
@@ -150,6 +150,7 @@ export function createMcpAuthorization(deps: McpAuthorizationDeps): OAuthManager
         target,
         caller,
         target.entry?.auth.find((m) => m.type === 'oauth-mcp'),
+        'serverId' in input ? 'sign-in' : 'standalone',
       );
       return { value, changeSeq: deps.feed.head() };
     },

@@ -403,6 +403,8 @@ requested scopes. For an account, the identity probe and adoption must commit be
 can succeed. A refresh alone cannot answer the request. The server review exposes explicit
 sign-in after consent for an enabled OAuth server. A managed server links to its account for
 reconnection. Its tool review offers neither standalone consent nor standalone sign-in.
+A standalone account draft has no adoption step and cannot claim a reconnect wait (R1501).
+An explicit reconnect through the account service binds authorization to the identity probe.
 
 The original call deadline remains in force, with a ten-minute upper bound. Cancellation,
 expiry, a failed or replaced flow and process recovery grant nothing. Close the input with

@@ -81,3 +81,15 @@ it('L15 AC 43: issuer drift is rejected before opening the authorization page', 
   expect(f.browser).not.toHaveBeenCalled();
   expect(attempt.cancel).toHaveBeenCalledOnce();
 });
+it('L15 AC 43: a standalone account draft cannot claim the pending reconnect', async () => {
+  const target = accountTarget('https://tools.test/mcp', 'https://issuer.test');
+  await f.auth.close();
+  const signIn = vi.fn(() => undefined);
+  f.auth = createMcpAuthorization({ ...f.deps, signIn, accountDraft: async () => target });
+  const { value } = await f.auth.startAuth(
+    { accountDraft: { integrationId: 'fixture', accountId: target.owner.accountId } },
+    caller,
+  );
+  await f.auth.cancelAuth(value, caller);
+  expect(signIn).not.toHaveBeenCalled();
+});
