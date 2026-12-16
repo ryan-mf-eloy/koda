@@ -108,7 +108,7 @@ Indexes: `UNIQUE(scope_kind, IFNULL(scope_id,''), name)`, `(integration_account_
 | `rejected_hash`                            | TEXT    | yes      | hash the user rejected (§4.3); null = never rejected                 |
 | `state`                                    | TEXT    | no       | `pending` \| `approved` \| `changed` \| `rejected` \| `removed`      |
 | `user_enabled`                             | INTEGER | no       | default 1; per-tool switch                                           |
-| `risk_json`                                | TEXT    | no       | risk classes derived per §5.7                                        |
+| `risk_json`                                | TEXT    | no       | manual raises, added to classes recomputed per §5.7                  |
 | `ui_resource_uri`                          | TEXT    | yes      | MCP Apps `ui://` resource linked to the tool                         |
 | `ui_json`                                  | TEXT    | yes      | Canonical UI metadata included in the definition hash                |
 | `token_estimate`                           | INTEGER | no       | Deferred definition estimate, refreshed on definition changes        |
@@ -236,7 +236,7 @@ Preflight does not spend a form needed at confirmation or put it in a preview or
 | `mcp.setEnabled`                         | `{ id, enabled, toolsHash? }` (`toolsHash` required when enabling)                                              | `McpServer`; enabling approves exactly the previewed tools                                                                                                                           | enabling: local-only; disabling: remote-allowed         | `mcp.consent_required`, `mcp.hash_stale` (tool list changed since the preview)              |
 | `mcp.start` / `mcp.stop` / `mcp.restart` | `{ id }`                                                                                                        | `McpServer`                                                                                                                                                                          | remote-allowed                                          | `mcp.consent_required`, `mcp.runtime_missing`, `mcp.spawn_failed`, `mcp.initialize_timeout` |
 | `mcp.testDraft`                          | `{ draft, confirmedHash? }`                                                                                     | `{ needsConsent: true, consentSummary, configHash } \| { ok: true, tools: {name, description}[], latencyMs, protocolVersion } \| { ok: false, error: KodaError, logTail: string[] }` | local-only                                              | — (failure is the result)                                                                   |
-| `mcp.reviewTools`                        | `{ serverId, toolsHash, approve: string[], reject: string[] }`                                                  | `{ tools: McpToolView[], toolsHash }`                                                                                                                                                | local-only                                              | `mcp.hash_stale`                                                                            |
+| `mcp.reviewTools`                        | `{ serverId, toolsHash, approve: string[], reject: string[], raise?: { name, classes }[] }`                     | `{ tools: McpToolView[], toolsHash }`                                                                                                                                                | local-only                                              | `mcp.hash_stale`                                                                            |
 | `mcp.setToolEnabled`                     | `{ serverId, name, enabled }`                                                                                   | `McpToolView`                                                                                                                                                                        | remote-allowed when disabling; local-only when enabling |                                                                                             |
 | `mcp.startAuth`                          | `{ serverId }` or `{ accountDraft }` (L16)                                                                      | `{ flowId }`                                                                                                                                                                         | local-only                                              | `mcp.oauth_*` (§6)                                                                          |
 | `mcp.confirmAuthIssuer`                  | `{ flowId }` (answers the `confirming-issuer` step, §4.4)                                                       | `{ ok }`                                                                                                                                                                             | local-only                                              | `mcp.oauth_flow_not_found`                                                                  |
@@ -515,6 +515,14 @@ Keep the last approved definition for the review diff while a replacement awaits
 review. The review uses the hash of the complete displayed tool set. Recompute under
 the writer before applying any approval or rejection. A stale snapshot fails the whole
 request with `mcp.hash_stale`, even if every name still matches (R556).
+Bind the revision to the server consent, enabled state, manual raises, prior decisions
+and original names. Compare again inside the transaction after any vault round trip.
+An ambiguous approval or an unknown tool rejects the entire batch. A manual raise
+can add a class even if an annotation also declares it today. Keep the added class
+through later observations. Withdraw an unavailable row and its search entry in
+the same transaction as the review. Apply signed changes or the locked revocation
+overlay to the L08 index. A preview exceeding 200 tools returns the first 200 by name
+and the warning key `mcp.tool_limit` (R736).
 
 ### 5.7 Risk classes of MCP tools
 

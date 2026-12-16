@@ -542,6 +542,8 @@
     "loop_detected": "Esta execução parou porque ficou repetindo o mesmo passo."
   },
   "mcp": {
+    "review_tools": "Revise as mudanças nas ferramentas de {{name}}",
+    "tool_limit": "Somente as primeiras 200 ferramentas em ordem alfabética estão disponíveis.",
     "app_available_off": "Há um app interativo disponível. Ative os apps MCP para usá-lo.",
     "consent": {
       "runs_shell": "Este servidor executa um shell. Os comandos podem carregar código que muda depois da aprovação.",

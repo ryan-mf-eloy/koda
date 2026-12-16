@@ -78,13 +78,13 @@ export function definition(raw: unknown, target: Namespace, raised: readonly Too
   };
 }
 
-const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+export const compareNames = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 export function catalogue(rows: readonly unknown[], target: Namespace) {
   const originals = new Set<string>();
   const exposed = new Set<string>();
   const items = rows
     .map((raw) => definition(raw, target))
-    .sort((a, b) => compare(a.tool.name, b.tool.name));
+    .sort((a, b) => compareNames(a.tool.name, b.tool.name));
   for (const row of items) {
     if (originals.has(row.tool.name) || exposed.has(row.name))
       throw new KodaError('tool.name_conflict');
@@ -95,7 +95,7 @@ export function catalogue(rows: readonly unknown[], target: Namespace) {
 }
 export function toolsHash(items: readonly Pick<Candidate, 'hash' | 'tool'>[]) {
   const pairs = items.map((item) => [item.tool.name, item.hash] as const);
-  pairs.sort(([a], [b]) => compare(a, b));
+  pairs.sort(([a], [b]) => compareNames(a, b));
   return toolDigest(canonicalJson(pairs));
 }
 

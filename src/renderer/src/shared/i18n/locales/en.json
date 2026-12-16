@@ -542,6 +542,8 @@
     "loop_detected": "This run stopped because it kept repeating the same step."
   },
   "mcp": {
+    "review_tools": "Review tool changes from {{name}}",
+    "tool_limit": "Only the first 200 tools by name are available.",
     "app_available_off": "An interactive app is available. Turn on MCP Apps to use it.",
     "consent": {
       "runs_shell": "This server runs a shell. Its commands may load code that changes after approval.",
