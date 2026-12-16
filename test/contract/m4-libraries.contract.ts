@@ -12,11 +12,8 @@ for (const leg of LEGS) {
       return { client: b.client, agentId: agent.id, name: agent.name };
     }
     it('L11 verifies revisions, rollback, scoped counts and confirmed clearing', async () => {
-      const {
-        client: { memory },
-        agentId,
-        name,
-      } = await team();
+      const { client, agentId, name } = await team();
+      const { memory } = client;
       const note = {
         agentId,
         scope: 'agent',
@@ -26,7 +23,29 @@ for (const leg of LEGS) {
       } as const;
       const {
         value: { id },
+        changeSeq,
       } = await memory.create(note);
+      const streamId = 'memory-grant-feed';
+      const feed = await client.feed.changes({
+        after: changeSeq - 1,
+        streamId,
+        topics: ['memory:agent:' + agentId],
+      });
+      try {
+        expect((await feed.next()).value).toMatchObject({
+          type: 'items',
+          items: expect.arrayContaining([
+            expect.objectContaining({
+              topic: 'memory',
+              entityId: 'agent:' + agentId,
+              op: 'invalidate',
+            }),
+          ]),
+        });
+      } finally {
+        await client.streams.cancel({ streamId });
+        await feed.return(undefined);
+      }
       await expect(memory.create(note)).rejects.toMatchObject({ code: 'memory.duplicate' });
       expect(
         (
