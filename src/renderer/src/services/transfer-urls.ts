@@ -28,7 +28,7 @@ function address({ blobId, derivative }: BlobReference) {
   return url;
 }
 function check(signal?: AbortSignal) {
-  if (signal?.aborted) throw new DOMException('Read cancelled', 'AbortError');
+  signal?.throwIfAborted();
 }
 
 /** Limit simultaneous reads across all consumers in the same window. */
@@ -37,7 +37,10 @@ export class BlobAccess {
   private readonly waiting: Array<() => void> = [];
   private readonly urls = new Map<string, { url: string; size: number }>();
   private total = 0;
-  private generation = 0;
+  private access = new AbortController();
+  get signal() {
+    return this.access.signal;
+  }
   constructor(private readonly limit = LIMIT) {}
   async read<T>(task: () => Promise<T>) {
     if (this.available) this.available--;
@@ -58,7 +61,9 @@ export class BlobAccess {
     this.urls.delete(key);
   }
   clear() {
-    this.generation++;
+    const prior = this.access;
+    this.access = new AbortController();
+    prior.abort(new KodaError('blob.forbidden'));
     for (const key of this.urls.keys()) this.remove(key);
   }
   private get(key: string) {
@@ -69,11 +74,11 @@ export class BlobAccess {
     return row.url;
   }
   async acquire(key: string, load: () => Promise<Blob>): Promise<ObjectUrl> {
-    const generation = this.generation;
+    const signal = this.signal;
     let url = this.get(key);
     if (!url) {
       const file = await load();
-      if (generation !== this.generation) throw new KodaError('blob.forbidden');
+      check(signal);
       url = this.get(key) ?? this.add(key, file);
     }
     return {
@@ -132,7 +137,12 @@ function decoded(text: string) {
     throw new KodaError('blob.range_invalid');
   }
 }
-async function collect(layer: DataLayer, ref: BlobReference, options: ReadOptions, limit: number) {
+async function collect(layer: DataLayer, ref: BlobReference, input: ReadOptions, limit: number) {
+  const access = layer.blobAccess.signal;
+  const options = {
+    ...input,
+    signal: input.signal ? AbortSignal.any([access, input.signal]) : access,
+  };
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   let total: number | undefined;
   let mime: string | undefined;

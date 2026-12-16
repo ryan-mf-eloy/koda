@@ -76,6 +76,7 @@ export function createUpload(
   }
   async function cancel() {
     cancelled = true;
+    committed = undefined;
     done();
     await active?.catch(() => {});
     await discard();

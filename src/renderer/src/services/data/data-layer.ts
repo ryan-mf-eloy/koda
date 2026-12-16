@@ -125,13 +125,16 @@ export class DataLayer {
     input: InputOf<'blobs.read'>,
     signal?: AbortSignal,
   ): Promise<OutputOf<'blobs.read'>> {
-    await this.connection.whenReady();
+    const { state } = this.connection.current;
+    if (state === 'locked' || state === 'unpaired') throw new KodaError('blob.forbidden');
+    await this.connection.whenReady(signal);
     if (!this.connection.serves('blobs.read')) throw new KodaError('rpc.not_found');
     signal?.throwIfAborted();
     const output = await procedureCall(this.transport.client, 'blobs.read')(
       input,
       signal ? { signal } : undefined,
     );
+    signal?.throwIfAborted();
     this.connection.seen();
     return output as OutputOf<'blobs.read'>;
   }

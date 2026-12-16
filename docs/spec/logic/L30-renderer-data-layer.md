@@ -146,7 +146,8 @@ For a retryable chip use `createUpload`. Its `run()` reports acknowledged bytes 
 bytes to `onProgress`. Another explicit `run()` resumes from the last acknowledgement.
 A mismatched or expired cursor on Retry starts a new transfer once. An ambiguous
 sensitive append never replays on reconnect. `cancel()` or an abort signal discards
-partial data. The Core's expiry handles an unreachable cancel.
+partial data. Removing a committed chip invalidates its pending receipt, so another `run()`
+requires a fresh upload. The Core's expiry handles an unreachable cancel.
 
 ### 4.2 Command lifecycle (per `runCommand` call)
 
@@ -762,7 +763,9 @@ edge#23). Components never put a `koda-blob://` ref in `src` directly; they call
   The shared services expose `readBlob` for downloads and `resolveBlobUrl` for media.
   Chunk replies bypass the query cache. A zero-length reply before the end, a change of
   MIME or total size, and a range larger than requested abort the read. The URL cache
-  belongs to the data layer and is cleared on sign-out, replacement or disposal.
+  belongs to the data layer and is cleared on sign-out, replacement or disposal. Locking
+  the device also cancels pending reads and discards responses already in flight. A mounted
+  `useBlobUrl` hides the old reference while locked and reacquires bytes after unlock.
 - PWA: parses `koda-blob://<blb_id>[?d=<derivative>]`, reads the bytes with L14's `blobs.read { blobId,
 derivative?, offset, length }` (R43) in chunks of at most 256 KiB, at most 2 blob reads in flight,
   builds a `Blob` with the row's content type and returns `URL.createObjectURL(blob)`.

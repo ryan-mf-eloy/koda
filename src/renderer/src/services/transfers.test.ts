@@ -93,6 +93,60 @@ it('L30 AC 27: reads 600 KiB in three bounded chunks and releases the URL at dis
   h.layer.dispose();
   expect(revoke).toHaveBeenCalledWith('blob:fixture');
 });
+it('drops a late direct read if access was revoked while waiting for bytes', async () => {
+  let release!: () => void;
+  const paused = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let ready!: () => void;
+  const requested = new Promise<void>((resolve) => {
+    ready = resolve;
+  });
+  h = createHarness({
+    target: 'pwa',
+    client: (core) =>
+      wrapClient(core.client, (path, call) =>
+        path === 'blobs.read'
+          ? async (input) => {
+              const out = await call(input);
+              ready();
+              await paused;
+              return out;
+            }
+          : call,
+      ),
+  });
+  const { blobId } = await uploadBytes(h.layer, input(3));
+  const read = readBlob(h.layer, { blobId });
+  await requested;
+  h.layer.connection.setState('locked');
+  release();
+  await expect(read).rejects.toMatchObject({ code: 'blob.forbidden' });
+});
+it('does not return an invalidated receipt after removing a committed chip', async () => {
+  h = createHarness();
+  const upload = createUpload(h.layer, input(10));
+  await upload.run();
+  await upload.cancel();
+  await expect(upload.run()).rejects.toMatchObject({ name: 'AbortError' });
+  expect(h.callsTo('uploads.cancel')).toHaveLength(1);
+});
+
+it('aborts a queued read while offline, before reconnect or any RPC', async () => {
+  h = createHarness({ target: 'pwa' });
+  await h.layer.connection.whenReady();
+  h.layer.connection.setState('reconnecting');
+  const control = new AbortController();
+  const read = readBlob(h.layer, { blobId: 'blb_' + 'a'.repeat(64) }, { signal: control.signal });
+  await Promise.resolve();
+  control.abort();
+  const result = await Promise.race([
+    read.catch((error: unknown) => error),
+    new Promise<string>((resolve) => setTimeout(() => resolve('still waiting'), 50)),
+  ]);
+  expect(result).toMatchObject({ name: 'AbortError' });
+  expect(h.callsTo('blobs.read')).toHaveLength(0);
+});
 it('rejects a response with no progress before a second read', async () => {
   h = createHarness({
     client: (core) =>
