@@ -32,7 +32,7 @@ const oauth = {
 const clientId = label.optional();
 const secretField = z.string().regex(/^[A-Za-z_][A-Za-z_0-9]{0,127}$/);
 const header = z.string().regex(/^[A-Za-z0-9-]{1,128}$/);
-export const IntegrationAuthMethodSchema = z.discriminatedUnion('type', [
+const standardAuth = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('oauth-mcp'), ...oauth, clientId }),
   z.strictObject({
     type: z.literal('device'),
@@ -87,6 +87,14 @@ export const IntegrationAuthMethodSchema = z.discriminatedUnion('type', [
     fields: z.array(secretField).min(1),
   }),
 ]);
+
+const telegramToken = z.strictObject({
+  type: z.literal('token'),
+  transport: z.literal('telegram-path'),
+  guideUrl,
+  scopes: scopeList,
+});
+export const IntegrationAuthMethodSchema = z.union([standardAuth, telegramToken]);
 
 const classes = z.array(ToolClassSchema).max(9);
 const native = z.strictObject({
@@ -213,9 +221,12 @@ function validTarget(row: Entry): boolean {
 function unique(rows: readonly { id: string }[]) {
   return new Set(rows.map((item) => item.id)).size === rows.length;
 }
-function distinctHeaders(row: Entry) {
+function validTokenBinding(row: Entry) {
   return row.auth.every((method) => {
-    if (method.type !== 'token' || !method.extraHeaders) return true;
+    if (method.type !== 'token') return true;
+    if ('transport' in method)
+      return row.id === 'telegram' && row.connector === 'telegram' && row.kind === 'bridge';
+    if (!method.extraHeaders) return true;
     const seen = new Set([
       method.header.toLowerCase(),
       'host',
@@ -235,7 +246,7 @@ function distinctHeaders(row: Entry) {
   });
 }
 export const IntegrationEntrySchema = entry
-  .refine(distinctHeaders, { message: 'Conflicting credential header' })
+  .refine(validTokenBinding, { message: 'Invalid credential binding' })
   .refine(validTarget, { message: 'Invalid connector target' })
   .refine((value) => unique(value.scopes) && unique(value.regions ?? []), {
     message: 'Duplicate scope or region',
