@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { PathGrantSchema } from '@koda/contracts/schemas/path-grant';
 import { ImportReviewSchema, type ImportReview } from '@koda/contracts/entities/agent-import';
+import { ModelIdSchema } from '@koda/contracts/entities/model';
 import { agentNameKey } from '@koda/contracts/entities/agent';
 import type { ArchiveFile, AgentArchiveSource } from '../storage';
 import { KodaError, toIso } from '../kernel';
@@ -124,10 +125,17 @@ export async function prepareDraft(
 
 export function models(t: TransferContext, agent: PortableAgent) {
   const { modelId, fallbackModelId } = agent.brain;
-  return {
-    primary: modelId ? t.resolveModel(modelId) : null,
-    fallback: fallbackModelId ? t.resolveModel(fallbackModelId) : null,
+  const resolve = (slug: string | null) => {
+    const match = slug ? t.resolveModel(slug) : null;
+    if (
+      match &&
+      (!ModelIdSchema.safeParse(match.modelId).success ||
+        match.modelId !== match.providerId + ':' + slug)
+    )
+      invalid();
+    return match;
   };
+  return { primary: resolve(modelId), fallback: resolve(fallbackModelId) };
 }
 
 function warnings(t: TransferContext, d: Draft, unavailable: boolean) {

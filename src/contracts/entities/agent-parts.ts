@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { ModelIdSchema, ModelSlugSchema } from './model';
 import { idSchema } from '../schemas/ids';
 import { KeyTextSchema } from '../text';
 import { EffortLevelSchema, PERMISSION_MODES, PermissionModeSchema } from './common';
@@ -43,8 +44,8 @@ export const AGENT_LIMITS = {
   recentActivityMax: 20,
 } as const;
 
-/** Upper bound on a model or connection id string (L04 owns the format). */
-export const ModelRefSchema = z.string().min(1).max(128);
+/** Portability uses a slug, installed connections use the qualified L04 ID. */
+export const ModelRefSchema = ModelSlugSchema.or(ModelIdSchema);
 export const AgentPathSchema = z.string().min(1).max(4_096);
 const PathString = AgentPathSchema;
 

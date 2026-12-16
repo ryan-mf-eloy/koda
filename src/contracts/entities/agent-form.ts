@@ -97,7 +97,7 @@ export const CreationFormSchema = z.strictObject({
     accessory: z.string().max(32),
   }),
   providerId: z.string().max(128),
-  modelId: z.string().max(128),
+  modelId: ModelRef.or(z.literal('')),
   effort: ReasoningEffortSchema,
   instructions: z.string().max(100_000),
   tools: z.array(AgentToolGrantSchema).max(200),

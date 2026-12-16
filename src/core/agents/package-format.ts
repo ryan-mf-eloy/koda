@@ -26,7 +26,10 @@ function portableModel(id: string | null) {
 }
 
 const patch = AgentPatchSchema.shape;
-const model = ModelSlugSchema.nullable().transform(portableModel);
+const model = ModelSlugSchema.or(ModelIdSchema)
+  .nullable()
+  .transform(portableModel)
+  .pipe(ModelSlugSchema.nullable());
 const brain = z.object({
   modelId: model.default(null),
   fallbackModelId: model.default(null),

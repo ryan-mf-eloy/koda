@@ -2,7 +2,11 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { Agent } from '@koda/contracts/entities/agent';
-import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
+import {
+  OLLAMA_TAGS,
+  defaultRoutes,
+  startFakeProviderServer,
+} from '../../../../test/fake-provider-http';
 import { desktopFixture, type Desktop } from './m4-fixture';
 
 const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
@@ -37,6 +41,51 @@ async function folder(t: Desktop, a: Agent) {
 }
 
 describe('L10 §5.9 desktop review and commit', { timeout: 45_000 }, () => {
+  it.each(['modelId', 'fallbackModelId'] as const)(
+    'L10 AC 32: long qualified %s survives review, commit and reboot',
+    async (field) => {
+      const slug = 'z'.repeat(200);
+      const extra = { ...OLLAMA_TAGS.models[0], name: slug, model: slug };
+      const open = desktopFixture(() =>
+        startFakeProviderServer([
+          (r) =>
+            r.path === '/api/tags'
+              ? { status: 200, json: { models: [...OLLAMA_TAGS.models, extra] } }
+              : undefined,
+          ...defaultRoutes,
+        ]),
+      );
+      const t = await open();
+      const { agent } = await t.chat();
+      const id = t.model.providerId + ':' + slug;
+      expect(t.model.modelIds).toContain(id);
+      const { path, file, raw } = await folder(t, agent);
+      const pkg = JSON.parse(raw) as { agent: { brain: Record<string, string> } };
+      pkg.agent.brain[field] = slug;
+      writeFileSync(file, JSON.stringify(pkg));
+      const { agents } = t.client;
+      const { value: review } = await agents.importStage({
+        grant: await t.grant(path, 'directory'),
+      });
+      expect(review.modelUnavailable).toBe(false);
+      const { value: copy } = await agents.importCommit(choice(review.importId));
+      expect(copy[field]).toBe(id);
+      await t.restart();
+      expect((await t.client.agents.get({ id: copy.id }))[field]).toBe(id);
+      expect((await t.client.agents.list({})).items.map((a) => a.id)).toContain(copy.id);
+      t.dialogs.save = join(t.home, 'exported-again');
+      const {
+        value: { path: again },
+      } = await t.client.agents.export({
+        id: copy.id,
+        include: { memory: false, knowledgeFiles: false },
+      });
+      const saved = readFileSync(join(again, 'agent.json'), 'utf8');
+      expect(saved).toContain(slug);
+      expect(saved).not.toContain(t.model.providerId);
+    },
+  );
+
   it('L10 AC 32: only a fresh grant from the selecting window may stage a real folder', async () => {
     const t = await desktop();
     const { agent } = await t.chat();
