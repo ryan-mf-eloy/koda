@@ -1,0 +1,190 @@
+import { createHash } from 'node:crypto';
+import { expect, onTestFinished } from 'vitest';
+import type { KodaClient } from '@koda/contracts/rpc';
+import { assertCanaryFree, type CanaryScenario } from '../../../../test/canaries';
+import { tableForm } from '../../../../test/fixtures/agent-validation-table';
+import { tempDir } from '../../kernel/testing';
+import {
+  connectFakeOllama,
+  createInProcessClient,
+  fakeGitConfig,
+  fakeHostBridge,
+  fakeOsUser,
+  openTestCore,
+  testKeyWrapper,
+} from '../testing';
+import { BOOT_STABLE_AFTER_MS } from './types';
+
+export const POLL = { timeout: 15_000 };
+
+export const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+
+export async function upload(client: KodaClient, name: string, bytes: Buffer, waveform?: number[]) {
+  const sha256 = digest(bytes);
+  const meta = waveform ? { waveform } : undefined;
+  const {
+    value: { uploadId, chunkBytes },
+  } = await client.uploads.begin({ name, size: bytes.length, sha256, meta });
+  for (let offset = 0; offset < bytes.length; offset += chunkBytes) {
+    const chunk = bytes.subarray(offset, offset + chunkBytes);
+    const result = await client.uploads.append({
+      uploadId,
+      offset,
+      bytes: chunk.toString('base64'),
+    });
+    expect(result.value.received).toBe(offset + chunk.length);
+  }
+  return (await client.uploads.commit({ uploadId, sha256 })).value;
+}
+
+export const turn = (stream: object[]) => ({ stream, usage: { input: 120, output: 14 } });
+
+interface LoopbackServer {
+  url: string;
+  requests: NonNullable<CanaryScenario['requests']>;
+  close(): Promise<void>;
+}
+
+export function desktopFixture(start: () => Promise<LoopbackServer>) {
+  return async (seed?: number) => desktop(await start(), seed);
+}
+
+/** Only OS dialogs, credential storage, time and the loopback model cross the test boundary. */
+async function desktop(server: LoopbackServer, seed?: number) {
+  onTestFinished(() => server.close());
+  const home = tempDir('koda-m4-home-');
+  onTestFinished(home.cleanup);
+  const data = tempDir('koda-m4-data-');
+  onTestFinished(data.cleanup);
+  const dialogs = {
+    files: [] as string[],
+    folder: null as string | null,
+    save: null as string | null,
+    confirmed: false,
+  };
+  const hostBridge = fakeHostBridge({
+    'vault.anchorRead': () => ({ unsupported: true }),
+    'os.pickFolder': () => ({ path: dialogs.folder }),
+    'os.pickFiles': () => ({ paths: dialogs.files }),
+    'os.confirm': () => ({ confirmed: dialogs.confirmed }),
+    'os.pickSave': () => ({ path: dialogs.save }),
+  });
+  function boot(clockStart?: number) {
+    const test = openTestCore({ flavour: 'desktop' }, data.path, {
+      ...(clockStart === undefined ? {} : { clockStart }),
+      ports: {
+        hostBridge,
+        gitConfig: fakeGitConfig(),
+        keyWrapper: testKeyWrapper(),
+        osUser: fakeOsUser({ homeDir: home.path }),
+        network: { testProviderBase: server.url },
+      },
+    });
+    test.core.markReady();
+    for (const clientId of ['in-process', 'another-window']) {
+      test.core.recordClient('connected', {
+        clientId,
+        kind: 'desktop',
+        principal: 'local-desktop',
+      });
+    }
+    return { ...test, client: createInProcessClient(test.core) };
+  }
+
+  let current = boot(seed);
+  const { passphrase } = current;
+  onTestFinished(async () => {
+    try {
+      await current.core.drain('quit', 15_000);
+    } finally {
+      current.close();
+      await assertCanaryFree({
+        markers: [passphrase],
+        roots: [home.path, data.path],
+        requests: server.requests,
+      });
+    }
+  });
+  await current.client.vault.setup({ method: 'passphrase', passphrase });
+  const model = await connectFakeOllama(current.client, server.url);
+
+  async function restart(crash = false) {
+    if (!crash) current.clock.advance(BOOT_STABLE_AFTER_MS + 1_000);
+    const next = current.clock.now() + 1_000;
+    if (crash) current.crash();
+    else {
+      await current.core.drain('quit', 15_000);
+      current.close();
+    }
+    current = boot(next);
+    await current.client.vault.unlock({ passphrase });
+  }
+  async function grant(path: string, kind: 'file' | 'directory' = 'file') {
+    if (kind === 'file') dialogs.files = [path];
+    else dialogs.folder = path;
+    const { grants } = (await current.client.app.pickGrants({ kind })).value;
+    expect(grants).toHaveLength(1);
+    expect(grants[0]).not.toBe(path);
+    return grants[0]!;
+  }
+
+  async function chat(name = 'Rune') {
+    const { client } = current;
+    const form = tableForm(model.providerId, { name, modelId: model.modelId });
+    const agent = (await client.agents.create({ form })).value;
+    const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agent.id] })).value;
+    return { agent, conversationId: dm.id };
+  }
+  const load = (turns: object[], connectionId = model.providerId) =>
+    current.client.test.fakeModel.load({ connectionId, script: { turns } });
+  const calls = async (connectionId = model.providerId) =>
+    (await current.client.test.fakeModel.calls({ connectionId })).calls;
+  async function waitForJob(jobId: string) {
+    current.clock.advance(0);
+    let last;
+    for await (const frame of await current.client.jobs.watch({ jobId })) {
+      if (frame.type === 'snapshot') last = frame.value;
+    }
+    expect(last).toMatchObject({ status: 'done' });
+    expect(current.core.db.conn.inTransaction).toBe(false);
+  }
+  async function waitForRun(runId: string, status = 'completed') {
+    await expect
+      .poll(() => {
+        current.clock.advance(0);
+        return current.core.db.conn
+          .prepare('SELECT status FROM runs WHERE id=?')
+          .pluck()
+          .get(runId);
+      }, POLL)
+      .toBe(status);
+  }
+  return {
+    get client() {
+      return current.client;
+    },
+    get other() {
+      return createInProcessClient(current.core, 'local-desktop', 'another-window');
+    },
+    get db() {
+      return current.core.db.conn;
+    },
+    get clock() {
+      return current.clock;
+    },
+    home: home.path,
+    dialogs,
+    hostBridge,
+    model,
+    server,
+    restart,
+    grant,
+    chat,
+    load,
+    calls,
+    waitForRun,
+    waitForJob,
+  };
+}
+
+export type Desktop = Awaited<ReturnType<typeof desktop>>;

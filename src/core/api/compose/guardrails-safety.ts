@@ -7,6 +7,7 @@ import {
   createKillSwitch,
   createKillSwitchHost,
   createLimits,
+  type ApprovalsDeps,
   type ApprovalCalls,
   type ApprovalsService,
   type BudgetsService,
@@ -47,6 +48,7 @@ export interface SafetyArea {
 }
 
 export interface SafetyDeps {
+  onResolved: NonNullable<ApprovalsDeps['onResolved']>;
   signing: CoveredSigning;
   policy: GuardrailsPolicy;
   engineRuns: Late<EngineRuns>;
@@ -103,6 +105,7 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
   });
   const killRef: { current?: KillSwitchService } = {};
   const approvals = createApprovals({
+    onResolved: deps.onResolved,
     db: k.db,
     feed: k.feed,
     events: k.events,

@@ -39,6 +39,7 @@ export interface EngineRunsDeps {
   settings: RunSettings;
   holds?: HoldProbe;
   /** L09 §4.1 requires cancellation of pending requests to commit with the run. */
+  onFinished?: (runId: string) => void;
   onCancelled?: (runId: string, tx: WriteTx) => void;
   bus: EngineEvents;
   models?: ModelCheck;

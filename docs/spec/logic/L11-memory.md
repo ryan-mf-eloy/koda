@@ -172,6 +172,12 @@ reaches this module as the `memory.clear` port call of L10 §5.4, not as an even
 
 ## 4. State machines
 
+The Core shares a single local index worker and memory owner between RPC and context
+assembly (R378). Recover consented assets before accepting work. Apply each approval
+to its exact pending card in the deciding transaction, including the previous id on
+edits. Clear run-local recall after terminal commit. Drain consolidation before closing
+the shared embedding worker. Safe mode starts neither background job.
+
 ### 4.1 Memory entry
 
 | From \ Event                                    | approve (user)                                                                                                 | reject (user) | approval expires (system) | update (user)                              | delete/forget | consolidation merge (system)                               |

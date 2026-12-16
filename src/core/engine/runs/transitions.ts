@@ -100,7 +100,10 @@ export function writeTransition(
   const now = ctx.clock.now();
   const from = row.status;
   const terminal = TERMINAL.has(target.state);
-  if (terminal) tx.afterCommit(() => ctx.attachments?.endTurn?.(row.id));
+  if (terminal) {
+    tx.afterCommit(() => ctx.attachments?.endTurn?.(row.id));
+    tx.afterCommit(() => ctx.onFinished?.(row.id));
+  }
   const holdReason = target.state === 'held' ? (target.holdReason ?? row.hold_reason) : null;
   const holdUntil = target.state === 'held' ? (facts.holdUntil ?? null) : null;
   const resumeTo =

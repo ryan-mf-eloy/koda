@@ -71,6 +71,7 @@ import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
 import { bootStorage, buildStorage } from './compose/storage';
 import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
+import { buildLibraries } from './compose/libraries';
 import { buildContent } from './compose/content';
 import { mediaPolicy } from './compose/media-policy';
 import { o200kCount } from '../context';
@@ -298,7 +299,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   // M3 step 10 (L), the part A and the tray read first: `Spend` over the ledger, the run counts.
   const spend = createSpend({ db: k.db });
   const runActivity = createRunActivity({ db: k.db });
+  const librariesLate = late<ReturnType<typeof buildLibraries>>('libraries');
   const m3 = buildM3(k, {
+    onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
     secrets,
     signing,
     storage,
@@ -359,6 +362,18 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     signing,
   });
   contentLate.set(content);
+  const libraries = buildLibraries(k, {
+    storage,
+    content,
+    m3,
+    policy: modelPolicy.policy,
+    net: providerNet,
+    models,
+    secrets,
+    guarded: () => runner.guarded,
+    runs: engineRunsLate,
+  });
+  librariesLate.set(libraries);
   const engine = buildConversations(k, { agents, storage, modelCheck: modelPolicy.modelCheck });
   engineLate.set(engine);
   // M3 step 8 (S): sessions, runs, log, scheduler, session streams.
@@ -369,6 +384,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     settings,
     modelCheck: modelPolicy.modelCheck,
     killSwitch: m3.safety.killSwitch,
+    onFinished: libraries.memory.finishRun,
     onCancelled(runId, tx) {
       m3.safety.approvals.cancel({ runId }, 'run_stopped', tx);
       m3.toolInputs.inputs.cancelForRun(runId, tx);
@@ -386,7 +402,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
   // --- M3 step 9 (N): the native runtime and the run driver over S, X, T, U, G and A. ---
   const runner = buildRunner(k, {
-    resources: { attachments: content.uploads.attachments },
+    resources: { ...libraries.resources, attachments: content.uploads.attachments },
     secrets,
     storage,
     catalogue,
@@ -433,6 +449,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   function start() {
     if (!overrides.recovery) recovery.recover(k.facts);
     if (!k.config.safeMode) {
+      libraries.start();
       engineRuns.runs.scheduler.start();
       m3.safety.approvals.start();
       catalogue.start();
@@ -453,6 +470,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       settings: f?.settings ?? { ...settings, clearAvatar: content.uploads.clearAvatar },
       contextServices: {
         ...content.services,
+        ...libraries.services,
         context: runner.compactions.service,
         ...f?.contextServices,
       },
@@ -527,6 +545,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
+      await libraries.close();
       await content.close();
     },
     // Stops the scheduler, the catalogue timer, the M3 areas, provider-net's pooled sockets, then
@@ -539,6 +558,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       // L06 row 32: in-flight calls are cut and `running` runs become `interrupted`.
       if (mode === 'close') void runner.quit();
       runner.close();
+      void libraries.close();
       void content.close();
       catalogue.stop();
       m3.close();
@@ -550,8 +570,12 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   vaults.set(core, secrets.vault);
   return {
     start,
-    recover: content.recover,
+    async recover() {
+      await content.recover();
+      await libraries.recover();
+    },
     async abort() {
+      await libraries.close();
       await content.close();
       abandon();
     },
