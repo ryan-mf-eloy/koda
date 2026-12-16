@@ -671,6 +671,12 @@ separately in the M3 exit gate.
 | R731 | Connection review state              | Distinguish an unset secret URL from an active endpoint. Keep approved grant endpoints in the vault, private installation locks in blob accounting and complete UI metadata in the tool digest.                                                                                    | L02 §2.2 and L15 §2           |
 | R732 | Telegram credential placement        | Give the Telegram bridge a distinct path credential form without synthetic headers. Reject that choice on any other connector.                                                                                                                                                     | L16 §2.1                      |
 
+### M5 integration catalogue
+
+| ID   | Topic           | Decision                                                                                                                                                                         | Affected               |
+| ---- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| R690 | Bundled paths   | Bind account projections and method availability to the signed release catalogue. Preserve native and MCP alternatives on mixed rows and expose unmet registration requirements. | L16 §§5.1–5.3, AC 1, 2 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

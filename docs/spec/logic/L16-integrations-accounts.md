@@ -385,6 +385,16 @@ Retain the rest of that entry's ordered methods and guides. If none verifies, ke
 entry and show the §5.2 notice before an explicit attempt. A missing required parameter
 never becomes a placeholder on the wire (R553, R559).
 
+**Bundled policy (R690).** Validate the ordered methods, release targets, evidence references,
+native risk floors, grant coverage and region keys when constructing the catalogue. Use the
+same validated snapshot for method selection and for projecting all summaries. M5 exposes the
+MCP side of Bitbucket alongside the shared Atlassian service. Its native methods, like the
+Intercom and Vercel native alternatives, require M6. CLI detection reports only success and
+runs on an explicit local request. Keep project and user registrations distinct. PagerDuty's
+CIMD path requires the configured client. Preserve the manual token option.
+The setup records in [guides](../../research/integrations/guides/) describe unverified
+paths, with links to the observed evidence and the provider's instructions.
+
 **URLs handed to the OS browser.** A device-flow `verification_uri` (and `verification_uri_complete`),
 an `oauth-pkce`/`byo-oauth`/`authorize-token` authorization URL, and every action link the drawer
 opens from vendor data (SSO URL of §5.6, revoke links) must pass the external-URL allow-list owned
