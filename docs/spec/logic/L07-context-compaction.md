@@ -90,9 +90,12 @@ intact. This lets the next step reuse the exact bytes of finished pairs at a cac
 Each call writes `context_sent_results` in its terminal transaction, even when the next call
 waits for approval or fails. History replays those bytes. If a copy is missing, the tools module
 reconstructs the result from its redacted blob under the tool's current token budget and the
-assembler tries to save it. With no readable blob, a retained preview gets the fixed "only the
-start was kept" line. Both fallbacks wrap untrusted text with an id derived from the step so
-later requests stay stable during a storage fault. See [ADR 0012](../../adr/0012-tool-result-history.md).
+assembler tries to save it. Reconstruction considers only current, visible messages. After the
+blob read the assembler checks visibility again before saving or sending the result, so a message
+deleted, superseded or rewound during that read stays excluded. With no readable blob, a retained
+preview gets the fixed "only the start was kept" line. Both fallbacks wrap untrusted text with an
+id derived from the step so later requests stay stable during a storage fault.
+See [ADR 0012](../../adr/0012-tool-result-history.md).
 
 Agent text is estimated by content (`section_token_cache`), never by message id, because
 an agent message grows while its run streams; `message_token_estimates` holds user messages only.

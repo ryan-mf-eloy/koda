@@ -82,7 +82,6 @@ interface StepRow {
   args_json: string | null;
   status: string | null;
   result_preview: string | null;
-  result_blob: string | null;
   untrusted: number | null;
   resolution: string | null;
 }
@@ -177,16 +176,27 @@ export function assemblerPortsOf(
          on v.agent_id = a.id and v.version = a.instructions_version
       where a.id = ?`,
   );
+  const visible = "m.branch = 'current' and m.status not in ('deleted', 'superseded')";
+  const missingResults = db.conn
+    .prepare(
+      `select c.step_id from tool_calls c
+       join steps s on s.id = c.step_id
+       join messages m on m.id = s.message_id and m.session_id = c.session_id
+      where c.session_id = ? and c.result_blob is not null and m.author_kind = 'agent'
+        and ${visible}
+        and not exists (select 1 from context_sent_results r where r.step_id = c.step_id)`,
+    )
+    .pluck();
   const messageRows = db.conn.prepare(
-    `select id, author_kind, run_id, text, blocks, status, branch from messages
-      where session_id = ? and author_kind <> 'system' order by ord`,
+    `select id, author_kind, run_id, text, blocks, status, branch from messages m
+      where session_id = ? and author_kind <> 'system' and ${visible} order by ord`,
   );
   const triggered = db.conn
     .prepare('select id from runs where input_message_id = ? order by queue_ord limit 1')
     .pluck();
   const stepRows = db.conn.prepare(
     `select s.id, s.kind, s.blocks_end, c.provider_call_id, c.tool_name, c.args_json, c.status,
-       c.result_preview, c.result_blob, c.untrusted, c.resolution
+       c.result_preview, c.untrusted, c.resolution
        from steps s left join tool_calls c on c.step_id = s.id
       where s.message_id = ? order by s.ord`,
   );
@@ -212,33 +222,34 @@ export function assemblerPortsOf(
       origin: null,
     });
   };
-  const toolCall = (row: StepRow, missing: HistoryToolCall[]): HistoryToolCall => {
+  const recover = async (sessionId: string) => {
+    const results = new Map<string, string>();
+    for (const stepId of missingResults.all(sessionId) as string[]) {
+      const text = await recoverModelResult(
+        { db, registry: deps.tools.registry, results: deps.tools.results },
+        stepId,
+        recoveryId(stepId),
+      );
+      if (text !== undefined) results.set(stepId, text);
+    }
+    return results;
+  };
+  const toolCall = (row: StepRow, recovered: ReadonlyMap<string, string>): HistoryToolCall => {
     const sent = deps.sent.get(row.id);
-    const call: HistoryToolCall = {
+    const restored = recovered.get(row.id);
+    if (sent === undefined && restored !== undefined) {
+      // A storage fault must not suppress a result already recovered from the blob.
+      db.whenIdle(() => deps.sent.record(row.id, restored));
+    }
+    return {
       stepId: row.id,
       providerCallId: row.provider_call_id,
       toolName: row.tool_name ?? '',
       args: parseJson(row.args_json ?? '{}'),
       status: CALL_STATUS.parse(row.status),
-      modelResult: sent ?? preview(row),
+      modelResult: sent ?? restored ?? preview(row),
       resolution: RESOLUTION.parse(row.resolution),
     };
-    if (sent === undefined && row.result_blob !== null) missing.push(call);
-    return call;
-  };
-
-  const recover = async (call: HistoryToolCall) => {
-    const text = await recoverModelResult(
-      { db, registry: deps.tools.registry, results: deps.tools.results },
-      call.stepId,
-      recoveryId(call.stepId),
-    );
-    if (text === undefined) return;
-    call.modelResult = deps.sent.get(call.stepId) ?? text;
-    // Repair the projection when possible. A new storage failure must not suppress this result.
-    db.whenIdle(() => {
-      if (deps.sent.get(call.stepId) === undefined) deps.sent.record(call.stepId, text);
-    });
   };
 
   return {
@@ -333,7 +344,9 @@ export function assemblerPortsOf(
     messages: {
       async history(sessionId) {
         const out: HistoryEntry[] = [];
-        const missing: HistoryToolCall[] = [];
+        // A message may be deleted while its blob is read. Only the fresh visible rows below
+        // can publish a recovered result or restore its history copy.
+        const recovered = await recover(sessionId);
         for (const row of messageRows.all(sessionId) as MessageRow[]) {
           const status = STATUS.parse(row.status);
           const branch = BRANCH.parse(row.branch);
@@ -357,14 +370,13 @@ export function assemblerPortsOf(
                 runId: row.run_id,
                 text: group.text,
                 reasoning: null,
-                toolCalls: group.calls.map((row) => toolCall(row, missing)),
+                toolCalls: group.calls.map((row) => toolCall(row, recovered)),
                 status,
                 branch,
               });
             }
           }
         }
-        for (const call of missing) await recover(call);
         return out;
       },
       text: (messageId) =>
