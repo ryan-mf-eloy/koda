@@ -652,7 +652,8 @@ The walk skips links, devices and denylisted paths. Failed moves leave the marks
 
 The local Workspace enforces L09 §5.10 on every read of a command-generated instruction or
 workflow. Pending files and their aliases cannot supply bytes to tools, checkpoints or skill
-imports. Directory listings, glob and content search omit quarantined entries. File tools still
+imports. Recheck the open handle after reading, including pages, before exposing bytes.
+Directory listings, glob and content search omit quarantined entries. File tools still
 use the normal pre-write policy and sandboxed processes retain access within their scope.
 
 **Member semantics and the Windows mechanisms (R60, R75; core4#17).** This section owns what every

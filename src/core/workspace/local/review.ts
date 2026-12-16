@@ -18,7 +18,8 @@ export function requireReadable(review: FileReview | undefined, file: Verified) 
 /** The approval binds a whole file, including the bytes outside the requested page. */
 export async function checkVersion(review: FileReview | undefined, file: Verified) {
   if (!review) return;
-  const decision = requireReadable(review, file);
+  // A command may have replaced the contents while this handle was being read.
+  const decision = requireReadable(review, { ...file, stat: await file.fh.stat() });
   if (!decision || decision === 'allow') return;
   const fingerprint = await fingerprintOf(file.fh);
   const current = await file.fh.stat();

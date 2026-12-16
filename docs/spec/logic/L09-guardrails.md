@@ -1191,7 +1191,9 @@ as instructions when they appear in the real tree. Koda never follows an externa
 to fingerprint its target.
 
 The private `sandbox_commands` journal saves the pre-command inventory until reconciliation.
-Incomplete commands withhold instruction reads in their roots. After the orphan reaper, the Core
+Until every overlapping scan finishes, Workspace readers also withhold new or changed regular
+files in those roots. Such a file can be the target of an instruction link even under an ordinary
+name. Unchanged ordinary files stay readable. After the orphan reaper, the Core
 reconciles unfinished scans before releasing those reads. Failure leaves the command pending.
 After a command with changes, one transaction records the changed files and requests one
 nonblocking `instructions.write` review (§5.8). The card shows the file count. It includes no
