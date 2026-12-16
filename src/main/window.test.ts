@@ -1,6 +1,8 @@
 import { EventEmitter } from 'node:events';
+import type { BrowserWindowConstructorOptions } from 'electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const created: BrowserWindowConstructorOptions[] = [];
 const contents = Object.assign(new EventEmitter(), {
   setWindowOpenHandler: vi.fn(),
   isLoadingMainFrame: vi.fn(() => false),
@@ -8,11 +10,16 @@ const contents = Object.assign(new EventEmitter(), {
 });
 vi.mock('electron', () => ({
   BrowserWindow: class extends EventEmitter {
+    constructor(options: BrowserWindowConstructorOptions) {
+      super();
+      created.push(options);
+    }
     id = 1;
     webContents = contents;
     loadURL = vi.fn(() => Promise.resolve());
     isDestroyed = () => false;
   },
+  app: { isPackaged: false },
   shell: {},
   protocol: {},
   session: {},
@@ -75,6 +82,27 @@ describe('L03 §5.8: main-window navigation', () => {
     contents.getURL.mockReturnValue(base + session);
     navigateChat(window, undefined, route + session);
     expect(window.loadURL).toHaveBeenCalledTimes(2);
+  });
+
+  it('L03 §5.8: gives the startup window the same restrictive preferences with no preload', async () => {
+    const { supervisorUi } = await import('./dialogs');
+    const { mainStrings } = await import('./strings');
+    createMainWindow(undefined);
+    const desktop = created.at(-1)?.webPreferences;
+    supervisorUi(mainStrings('en'), {
+      restart: vi.fn(),
+      retry: vi.fn(),
+      quit: vi.fn(),
+      dataDir: 'unused',
+    }).updating(true);
+    const startup = created.at(-1)?.webPreferences;
+    expect(desktop?.sandbox).toBe(true);
+    expect(desktop?.navigateOnDragDrop).toBe(false);
+    expect({ ...startup, preload: desktop?.preload }).toEqual(desktop);
+    expect(startup?.preload).toBeUndefined();
+    expect(
+      contents.setWindowOpenHandler.mock.lastCall?.[0]({ url: 'https://blocked.frames.test/' }),
+    ).toEqual({ action: 'deny' });
   });
 
   it('keeps the trusted development origin and base path when a route arrives', () => {

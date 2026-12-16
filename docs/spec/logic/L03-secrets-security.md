@@ -731,7 +731,7 @@ L13, L14). This document keeps the threats (T1, T13, T14) and two rules the chec
 | Global                                                  | `app.enableSandbox()`; `app.setAsDefaultProtocolClient('koda')` for deep links only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `webPreferences` (every window)                         | `sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`, `nodeIntegrationInSubFrames: false`, `webSecurity: true`, `allowRunningInsecureContent: false`, `experimentalFeatures: false`, `navigateOnDragDrop: false`, `safeDialogs: true`, `webviewTag: false`, `devTools: !app.isPackaged \|\| process.env.KODA_DEVTOOLS === '1'`                                                                                                                                                                                                                                                                          |
 | Renderer origin                                         | `app://koda/index.html` (production); `ELECTRON_RENDERER_URL` only when unpackaged                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Navigation                                              | `will-navigate`, `will-redirect`, `will-frame-navigate`: `preventDefault` unless the target is `app://koda/` (or the dev server origin when unpackaged), or the first navigation of a frame to its registered `koda-frame://<id>/` or `koda-artifact://<token>/` URL (storage-secrets #15); every later frame navigation is prevented (§5.10). The main window compares canonical origins, including the custom `app:` origin. Subframes are denied until L14 supplies live frame registrations in M4                                                                                                                  |
+| Navigation                                              | `will-navigate`, `will-redirect`, `will-frame-navigate`: `preventDefault` unless the target is `app://koda/` (or the dev server origin when unpackaged), or the first navigation of a frame to its registered `koda-frame://<id>/` or `koda-artifact://<token>/` URL (storage-secrets #15); every later frame navigation is prevented (§5.10). The main window compares canonical origins, including the custom `app:` origin. A subframe needs the current window client and a live registration                                                                                                                      |
 | New windows                                             | `setWindowOpenHandler` → always `{ action: 'deny' }`; a URL that passes the external-URL allow-list of §5.12 for a user-clicked link (`https:`, `http:`, `mailto:`) goes to `shell.openExternal` after WHATWG parsing; other schemes dropped                                                                                                                                                                                                                                                                                                                                                                           |
 | Deep links                                              | `koda://<route>` from the OS (second-instance argv) and in rendered content are matched against an allow-list of route prefixes registered by owners (`chat/` L06, `knowledge/` L13, `session` L06); a match navigates the renderer, anything else is dropped; a deep link never runs a command                                                                                                                                                                                                                                                                                                                        |
 | Webviews                                                | `will-attach-webview` → `preventDefault`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -794,9 +794,13 @@ font-src 'self' data:; connect-src 'self'; frame-src koda-frame: koda-artifact:;
 object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 ```
 
-The HTML `<meta>` policy also lists `koda-img:` in `img-src`. Chromium enforces both policies
-on the desktop, so the response header alone cannot enable the Core image proxy. Neither
-policy permits direct HTTP or HTTPS images.
+Chromium enforces the HTML `<meta>` policy and the desktop header together. Both include
+`koda-img:` for images, `koda-blob:` for images and media, and only the two registered
+frame schemes in `frame-src`. Neither permits direct HTTP or HTTPS images. Main verifies
+the path, single-link file identity and content hash of each resolved blob before
+streaming from the same handle. It checks ownership and file identity between chunks
+and supports a single byte range. HTML and SVG are attachments of type
+`application/octet-stream`.
 
 `style-src 'unsafe-inline'` is kept because Radix and motion inject style elements; with scripts
 restricted to `'self'` and no remote `img-src`/`font-src`, CSS cannot exfiltrate. Shiki uses its
@@ -882,14 +886,20 @@ the expected origin for the build: `app://koda` when packaged, the dev-server or
 blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors app://koda` and
   `Referrer-Policy: no-referrer`. The one exception to `connect-src 'none'`: an MCP App whose
   resource declares connect domains gets those of them the user allowed for that server (L15).
-  The handler prepends the frame bootstrap below and then L15's bridge bootstrap script; main
-  blocks every frame navigation after the first load and denies media permissions to `koda-frame:`. Frame ids are registered by
+  The handler prepends the single frame bootstrap below. The bridge listens in the parent
+  under L15 §5.13. Main blocks every frame navigation after the first load and denies
+  media permissions to `koda-frame:`. Frame ids are registered by
   `frames.register` and expire 10 min after the iframe unmounts. The parent accepts `postMessage` only from that iframe's
   `contentWindow` and validates each message with the MCP Apps bridge schema (L15).
 - The private `frames.resolve` request uses `mount` to retrieve the document. A `touch`
   revalidates the live client and its access without returning the document a second time.
   An `unmount` starts the expiry period. A lost client stops renewing, so a crashed window
-  cannot retain live access indefinitely (R325). Only an authorized server resource
+  cannot retain live access indefinitely (R325). The desktop checks for detached frames
+  every second, renews a live mount after five minutes and revokes all the window's
+  leases on reload or process loss. A rejected mount never unmounts a different frame.
+  Main serializes updates to the session proxy and still checks each request against the
+  initiating frame's own domains. Failure to install the initial proxy keeps both active
+  content protocols unavailable. Only an authorized server resource
   can supply connect domains. A `frames.register` request for an artifact version instead
   uses the bounded, self-contained page with the artifact policy and no bridge. A device
   cannot call either registration route. See ADR 0039.

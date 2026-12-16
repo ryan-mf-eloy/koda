@@ -54,13 +54,34 @@ describe('L03 §5.8: outbound requests from the renderer session', () => {
     return reply.mock.calls[0]?.[0].cancel;
   }
 
+  it('L03 AC 55: fails closed when Electron detaches a child before the request handler runs', () => {
+    const handler = ui.webRequest.onBeforeRequest.mock.lastCall?.[0];
+    const reply = vi.fn();
+    const detached = {
+      url: 'koda-blob://object/',
+      resourceType: 'image',
+      get frame() {
+        throw new Error('Frame disposed');
+      },
+    };
+    const lost = {
+      url: 'koda-img://proxy/a',
+      resourceType: 'image',
+      frame: null,
+      initiatorOrigin: 'null',
+    };
+    const lostReply = vi.fn();
+    handler?.(lost as Electron.OnBeforeRequestListenerDetails, lostReply);
+    expect(lostReply).toHaveBeenCalledExactlyOnceWith({ cancel: true });
+    handler?.(detached as unknown as Electron.OnBeforeRequestListenerDetails, reply);
+    expect(reply).toHaveBeenCalledExactlyOnceWith({ cancel: true });
+  });
+
   it('permits the packaged protocols while denying direct file, network and socket requests', () => {
     for (const target of [
       page,
       'koda-img://proxy/a',
       'koda-blob://object/a',
-      'koda-frame://one/',
-      'koda-artifact://one/',
       'data:image/png,1',
       'blob:app://koda/one',
       'devtools://devtools/',
@@ -70,12 +91,24 @@ describe('L03 §5.8: outbound requests from the renderer session', () => {
     for (const target of [
       'https://example.com/x.png',
       'file:///fixture',
+      'koda-frame://one/',
+      'koda-artifact://one/',
       'http://localhost:5173',
       'ws://localhost:5173/',
       'https://localhost/',
       'not-a-url',
     ]) {
       expect(cancelled(target), target).toBe(true);
+    }
+  });
+
+  it('L03 AC 55: refuses dropped frame ownership and unregistered children even on allowed app schemes', () => {
+    for (const url of [
+      'app://koda/index.html',
+      'koda-frame://' + 'a'.repeat(32) + '/',
+      'koda-artifact://' + 'a'.repeat(32) + '/index.html',
+    ]) {
+      expect(cancelled(url, 'subFrame')).toBe(true);
     }
   });
 
