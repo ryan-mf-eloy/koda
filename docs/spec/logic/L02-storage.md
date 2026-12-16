@@ -865,6 +865,13 @@ memory) stays in that backup until it rotates out or the user deletes it (`stora
 the Delete action of each row of the Backups list). Settings → Privacy & data says so (key
 `settings.privacy.backups_keep_deleted`, core#35).
 
+The per-profile MCP root (L15 §2) contributes its total to `mcpBytes` and
+the subset under `runtime/` to `runtimeBytes`. These exclude logs, which
+already contribute to `logsBytes`. Missing directories count as zero. Unavailable
+or redirected roots yield unknown counts and a failed deletion result. Wipe
+awaits client shutdown before revocation, and interrupted wipe derives the same
+profile path at boot without trusting a path from a marker (R1312).
+
 ### 5.8 Backups and restore
 
 - Daily backup (L26 setting `backup.auto`, default `true`; `backup.keep`, default 7, range 1–30):
@@ -879,7 +886,11 @@ the Delete action of each row of the Backups list). Settings → Privacy & data 
 - A backup is the database only. Files are never in a backup or an export (§5.10): in particular
   `crash/outbox/` (R65) and the managed runtimes under `<MCP root>/runtime/` (R66, re-downloadable
   and re-verified against their pins, L15 §5.17) are excluded, as are `Crashpad/`, caches, logs and
-  the MCP root as a whole.
+  the MCP root as a whole. The detached copy also drops `mcp_runtimes` and
+  `mcp_runtime_failures` before publication. Restore and import repeat that reset on
+  staging so an older copy cannot reinstate an executable path or runtime consent.
+  A failed-start forensic copy of unreadable files is retained verbatim for recovery
+  and is never selected automatically (R1311).
 - Backups contain `secrets` ciphertext and `vault_keys`, so restoring on the same machine and OS
   account recovers secrets; on another machine secrets are unreadable unless a recovery passphrase
   was set (L03 §5.2).
@@ -1047,7 +1058,10 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     again) and empty the user rows of the media allow-list (L03 §5.10);
   - set `acp_agents.trusted_at = NULL` (L05);
   - set `mcp_servers.enabled = 0` and clear `consented_hash` and every `mcp_tools.approved_hash`
-    (L15);
+    (L15). Foreign restore also requires new consent. Reset installation scripts,
+    automatic tool changes and confirmed OAuth origins. Drop private field bindings,
+    OAuth registrations, host grants and connection details. Keep the account label
+    for reconnection. A pending elicitation cannot survive replacement (R1313);
   - set `skills.scripts_trusted = 0` (L12);
   - pause every automation and routine (`enabled = 0`, `paused_reason = 'import'`, L18);
   - delete `agent_extra_dirs` rows outside the workspace folder (L10);

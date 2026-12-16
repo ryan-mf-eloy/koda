@@ -118,7 +118,14 @@ A server can only be enabled while its consent matches the current hash.
 A missing secret is represented by an unset field at its original position,
 never an empty credential. The server's secret URL is stored by origin only.
 An imported URL awaiting a value cannot be enabled or have a secret reference yet.
+Detached copies drop credential bindings and origin approvals. Validate package
+selectors, lock ids and paths before rebuilding a disabled review. Re-consent
+is mandatory, even when the recomputed digest equals the old one (R1313).
 The lock file is an internal blob with owner `mcp_lock` and the exact server id.
+Review stages the bytes under the ordinary zero-reference grace period. Only the
+server write transaction binds them. Failure leaves no provisional owner, even when
+the same package was reviewed twice. Replay checks ownership, the 16 MiB limit
+and the content digest before returning bytes (R1310).
 Reconciliation checks both ids and never grants RPC read access through this owner.
 Refresh and revocation endpoints must be checked against their original grant binding
 after restart. Never redirect credentials using an unverified database value (R731).
@@ -181,6 +188,9 @@ schema_json, state TEXT, created_at, answered_at)` — `session_id` and `run_id`
   (§5.4): macOS `~/Library/Application Support/Koda MCP/`, Linux `$XDG_DATA_HOME/koda-mcp/`
   (default `~/.local/share/koda-mcp/`), Windows `%LOCALAPPDATA%\Koda MCP\`. Layout:
   `pkgs/<kind>/<name>@<version>/`, `data/<server_id>/`, `tmp/<server_id>/` (emptied at each start).
+  Each data directory uses its own child named by the SHA-256 of the canonical
+  data directory path under the platform base above. This child is the MCP root
+  throughout this document. A wipe never deletes the shared parent (R1312).
   Directories are created 0700. The root is listed in L02's directory table and removed by wipe.
 - Process ids of running stdio servers go in the L01 child-process table (reaped at boot).
 
@@ -493,6 +503,17 @@ into the redactor for that child); it never enters the database, a view, a log, 
 a run bundle. Env values never enter argv (for `oci` see §5.1). Stderr is passed through the L03
 redactor, which knows the exact secret values of that server.
 
+**Platform binding (R1422).** Build a dedicated MCP spawner over the normal
+process registry. Permit reviewed keys and the base and MCP consumer rows
+only. Reject forbidden names without regard to case. Windows argument slots
+are reserved to the generated batch template. The test profile uses its own
+home and empty search path, refuses package helpers and permits no proxy
+destinations. Bind import reads to files under that home and verify the opened
+file identity. Read project sources only for registered local project paths supplied
+by the repository owner (M6). Resolve managed pins for the running architecture
+and OS, using the macOS product version for compatibility releases. Read the
+workspace runtime preference on each decision.
+
 ### 5.4 Sandbox
 
 `sandbox=1` wraps the launch with the same sandbox runtime L09 §5.10 uses for the shell (Seatbelt
@@ -502,6 +523,12 @@ root; reads allowed to its package dir and the toolchain paths, denied for the L
 `sandbox_hosts_json` (default empty; registries are not needed at run time because packages are
 pre-installed). Roots (§5.9) are advisory to the server and are not a control; only the sandbox
 limits what a server can read.
+
+Bind a separate listener credential to each sandboxed peer on the common
+sandbox proxy port (R1420). Match only its reviewed host names, ignoring
+DNS case. Reject all other destinations without a run approval. The shared
+dialer still rejects local and reserved addresses. Closing the peer retires
+its credential and active tunnels.
 
 Test host isolation against a real read-only bind and the underlying host filesystem.
 Bubblewrap may accept a write to a hidden path in its private, temporary mount.

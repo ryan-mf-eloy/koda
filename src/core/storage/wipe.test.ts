@@ -1,5 +1,15 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import {
+  linkSync,
+  symlinkSync,
+  realpathSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
@@ -233,10 +243,12 @@ describe('wipe crash safety (L02 §5.11; review M1 #9, #10)', () => {
     a.t.close();
     // A path the killed wipe had not reached yet: the boot finishes the deletions.
     writeFileSync(join(data.path, 'late-file'), 'x');
+    mkdirSync(join(profile(), 'runtime'), { recursive: true });
     const b = boot();
     expect(b.t.core.settings.get('theme')).toBeUndefined();
     b.t.close();
     expect(existsSync(join(data.path, 'late-file'))).toBe(false);
+    expect(existsSync(profile())).toBe(false);
     expect(storedWiped()).toContainEqual(
       expect.objectContaining({ step: 'wipe', target: 'interrupted', ok: false }),
     );
@@ -289,4 +301,111 @@ describe('wipe crash safety (L02 §5.11; review M1 #9, #10)', () => {
     b.t.close();
     expect(storedWiped()).toEqual(value.results);
   });
+});
+
+it('L02 AC 32: measures the isolated profile and removes only that root after asynchronous shutdown', async () => {
+  const a = boot({
+    participants: {
+      async stopWork() {
+        await Promise.resolve();
+        calls.push('stopped');
+      },
+      mcpRevokeAll: async () => {
+        calls.push('revoke');
+        return [];
+      },
+    },
+  });
+  try {
+    const root = profile();
+    await expect(a.client.storage.stats({})).resolves.toMatchObject({
+      mcpBytes: 0,
+      runtimeBytes: 0,
+    });
+    mkdirSync(join(root, 'runtime'), { recursive: true });
+    writeFileSync(join(root, 'runtime', 'node'), '123');
+    writeFileSync(join(root, 'package'), '45');
+    const sibling = join(root, '..', 'another-profile');
+    writeFileSync(sibling, 'keep');
+    await expect(a.client.storage.stats({})).resolves.toMatchObject({
+      mcpBytes: 5,
+      runtimeBytes: 3,
+    });
+    await a.client.storage.wipe({ confirm: 'delete-all' });
+    expect(calls.slice(0, 2)).toEqual(['stopped', 'revoke']);
+    expect(existsSync(root)).toBe(false);
+    expect(readFileSync(sibling, 'utf8')).toBe('keep');
+  } finally {
+    a.t.close();
+  }
+});
+
+it('L02 AC 32: redirected MCP base cannot redirect measurement or a wipe', async () => {
+  const a = boot();
+  try {
+    const root = profile();
+    const victim = join(tmp.path, 'unrelated');
+    mkdirSync(join(victim, basename(root)), { recursive: true });
+    const sentinel = join(victim, basename(root), 'keep');
+    writeFileSync(sentinel, 'keep');
+    symlinkSync(victim, dirname(root), 'junction');
+    await expect(a.client.storage.stats({})).resolves.toMatchObject({
+      mcpBytes: null,
+      runtimeBytes: null,
+    });
+    const { value } = await a.client.storage.wipe({ confirm: 'delete-all' });
+    expect(value.results).toContainEqual(
+      expect.objectContaining({ step: 'delete', target: 'mcp-root', ok: false }),
+    );
+    expect(readFileSync(sentinel, 'utf8')).toBe('keep');
+  } finally {
+    a.t.close();
+  }
+});
+
+function profile() {
+  return join(
+    realpathSync.native(tmp.path),
+    'koda-mcp',
+    createHash('sha256').update(realpathSync.native(data.path)).digest('hex'),
+  );
+}
+
+it('L02 AC 32: rejected shutdown is reported before best-effort revocation', async () => {
+  const a = boot({
+    participants: {
+      stopWork: async () => {
+        throw new KodaError('core.no_host');
+      },
+      mcpRevokeAll: async () => {
+        calls.push('revoke');
+        return [];
+      },
+    },
+  });
+  try {
+    const { value } = await a.client.storage.wipe({ confirm: 'delete-all' });
+    expect(value.results).toContainEqual({
+      step: 'stop',
+      target: 'work',
+      ok: false,
+      errorKey: 'core.no_host',
+    });
+    expect(calls.filter((c) => c === 'revoke')).toHaveLength(1);
+  } finally {
+    a.t.close();
+  }
+});
+
+it('L02 AC 32: a linked log for today cannot truncate an external file during wipe', async () => {
+  const a = boot();
+  try {
+    const file = join(tmp.path, 'retained.log');
+    writeFileSync(file, 'keep');
+    linkSync(file, join(data.path, 'logs', 'mcp-2026-01-01.log'));
+    await a.client.storage.wipe({ confirm: 'delete-all' });
+    expect(readFileSync(file, 'utf8')).toBe('keep');
+  } finally {
+    a.t.close();
+  }
 });

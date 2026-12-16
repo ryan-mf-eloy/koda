@@ -1,3 +1,4 @@
+import { mcpStoragePaths } from './m5-storage-paths';
 import { transientContent } from './restore';
 import { realpathSync } from 'node:fs';
 import { join, sep } from 'node:path';
@@ -17,6 +18,7 @@ import {
   type CoreRestart,
   type ImportSanitizer,
   type Storage,
+  type WipeParticipants,
 } from '../../storage';
 import type { Logger } from '../../kernel';
 import { noHostBridge } from '../port-defaults';
@@ -64,6 +66,9 @@ export function buildStorage(
   k: Kernel,
   deps: {
     secrets: Secrets;
+    m5?: Pick<WipeParticipants, 'mcpRevokeAll' | 'integrationsRevokeAll'> & {
+      stopMcp(): Promise<void>;
+    };
     search: Late<SearchService>;
     providers: Late<Providers>;
     signing: CoveredSigning;
@@ -73,6 +78,7 @@ export function buildStorage(
   },
 ): Storage {
   const { ports, overrides, opened } = k;
+  const m5 = deps.m5;
   const home = ports.osUser.homeDir;
   // Resolve only the OS-supplied prefix. A subsequent redirect below it must still fail.
   const canonicalHome = home && resolveHome(home);
@@ -99,6 +105,7 @@ export function buildStorage(
     random: () => randomInt(0x100000000) / 0x100000000,
     randomToken: () => randomBytes(16).toString('base64url'),
     dataDir: realpathSync.native(opened.layout.root),
+    mcpRoot: () => mcpStoragePaths(k).root,
     domainBus: k.domainBus,
     agentFolders(id) {
       const scope = agentStorage(k, id, deps.signing.effective('agents', id));
@@ -136,9 +143,11 @@ export function buildStorage(
     temporary: transientContent,
     sanitizers: [providersSanitizer(deps.providers)],
     prepareSeal: deps.secrets.rowMac.prepareReplacement,
-    // Wipe participants (L02 §5.11 steps 2–4, 6) and further import sanitizers arrive with their
-    // owners (M3 runs and hooks, M5 MCP and integrations, M6 worktrees, M10 devices and hosts).
     ...overrides.storage,
+    participants: {
+      ...(m5 ? { stopWork: m5.stopMcp, ...m5 } : {}),
+      ...overrides.storage?.participants,
+    },
   });
 }
 

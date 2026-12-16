@@ -130,6 +130,7 @@ export function egressPolicyOf(
     )
     .pluck();
   return {
+    killEngaged,
     decide({ runId, agentId, host }) {
       if (killEngaged()) return { allow: false, reason: 'killed', hostClass: 'write-capable' };
       const run = runRow.get(runId, agentId) as

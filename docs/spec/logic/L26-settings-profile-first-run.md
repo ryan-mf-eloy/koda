@@ -448,7 +448,7 @@ and L29 provide their respective commands.
     §5.11 step 2), every integration and MCP grant is revoked at the vendor where possible (L15,
     L16), every paired device is revoked (L24),
     Koda's files on reachable SSH hosts are deleted (L24b), the login item is removed, and
-    backups, crash reports, browser profiles, the downloaded browser, MCP package folders, model
+    backups, crash reports, browser profiles, the downloaded browser, MCP package folders and managed runtimes for this profile (R1312), model
     caches and the updater cache are deleted; files under `workspaceFolder` and Koda-created
     worktrees are deleted only with the checkbox "Also delete files in ~/Koda" (default off);
   - main removes the login item and resets `launchAtLogin` before the restart (§5.7);

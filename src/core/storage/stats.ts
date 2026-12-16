@@ -61,15 +61,36 @@ export function workspaceUsage(layout: StorageLayout, paths: readonly string[]) 
   return { blobsBytes, cacheBytes, browserProfilesBytes, workspaceBytes };
 }
 
+function mcpUsage(root: (() => string) | undefined) {
+  const unknown = { mcpBytes: null, runtimeBytes: null };
+  if (!root) return unknown;
+  try {
+    const path = root();
+    let mcpBytes = 0,
+      runtimeBytes = 0;
+    if (!managed(path)) return { mcpBytes, runtimeBytes };
+    for (const name of readdirSync(path)) {
+      const bytes = sizeOf(join(path, name));
+      mcpBytes += bytes;
+      if (name === 'runtime') runtimeBytes = bytes;
+    }
+    return { mcpBytes, runtimeBytes };
+  } catch {
+    // An unavailable profile must not hide disk pressure in the main data directory.
+    return unknown;
+  }
+}
+
 /**
  * `storage.stats` (L02 §3, §5.12), measured on the Core thread (no read workers in M1).
- * `mcpBytes` and `runtimeBytes` are `null` until M5. `freeDiskBytes` is `null` when the volume
+ * `freeDiskBytes` is `null` when the volume
  * cannot be measured.
  */
 export function storageStats(deps: {
   db: Db;
   layout: StorageLayout;
   disk: DiskMonitor;
+  mcpRoot: (() => string) | undefined;
   workspaceAgentsDir: string;
   outputDirs: readonly string[];
 }): StorageStats {
@@ -83,8 +104,7 @@ export function storageStats(deps: {
     blobCount: deps.db.conn.prepare('select count(*) from blobs').pluck().get() as number,
     backupsBytes: sizeOf(layout.backups),
     logsBytes: sizeOf(layout.logs),
-    mcpBytes: null,
-    runtimeBytes: null,
+    ...mcpUsage(deps.mcpRoot),
     freeDiskBytes: free === undefined ? null : Math.max(0, Math.trunc(free)),
     diskState: deps.disk.state(),
   };

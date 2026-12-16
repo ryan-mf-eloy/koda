@@ -9,6 +9,7 @@ import {
 import type { CoreConfig } from '../kernel';
 import { MIGRATIONS, acquireDataDirLock, openDb, runMigrations } from '../db';
 import type { Db } from '../db';
+import { mcpStoragePaths } from './compose/m5-storage-paths';
 import { applyPendingReplacement, storageLayout } from '../storage';
 import {
   contextShareOf,
@@ -169,7 +170,10 @@ function prepareCore(config: CoreConfig, ports: CorePorts, overrides: CoreOverri
   let db: Db | undefined;
   function open() {
     // L02 §4.4, §5.11: finish a committed replacement or wipe before the database opens.
-    const wiped = applyPendingReplacement(storage);
+    const wiped = applyPendingReplacement(
+      storage,
+      () => mcpStoragePaths({ config, ports, overrides }).root,
+    );
     db = openDb(layout.db, { clock, logger });
     // Step 5 (L01 §5.2), with `boot.progress` for the backup and each migration as it starts.
     const onStep = bootProgressOf(ports.bootProgress);

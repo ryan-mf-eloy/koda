@@ -246,3 +246,15 @@ describe('runMigrations', () => {
     expect(() => runMigrations(db, options([...MIGRATIONS, ...MIGRATIONS]))).toThrow(/duplicate/);
   });
 });
+
+it('L02 AC 32: pre-migration backups omit managed runtime paths on a partial head', () => {
+  const db = open();
+  runMigrations(db, options());
+  db.conn.exec(
+    "CREATE TABLE mcp_runtimes(path TEXT); INSERT INTO mcp_runtimes VALUES('/fixture/private-runtime/node')",
+  );
+  const { backupPath } = runMigrations(db, options([...MIGRATIONS, extra]));
+  if (!backupPath) throw new Error('missing backup');
+  expect(readFileSync(backupPath).includes('/fixture/private-runtime/node')).toBe(false);
+  expect(db.conn.prepare('SELECT count(*) FROM mcp_runtimes').pluck().get()).toBe(1);
+});

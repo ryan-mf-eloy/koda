@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, rmSync, truncateSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, rmSync, truncateSync } from 'node:fs';
 import { join } from 'node:path';
 import * as z from 'zod';
 import {
@@ -47,6 +47,7 @@ export interface WipeDeps {
   logger: Logger;
   layout: StorageLayout;
   bridge: StorageBridge;
+  mcpRoot?: () => string;
   participants: WipeParticipants;
   vault: SecretsForStorage | undefined;
   workspaceFolder: () => Promise<string>;
@@ -120,7 +121,13 @@ async function wipeSteps(
   // database whatever happens below (L02 §5.11 M1).
   writeMarker(layout, { op: 'wipe', phase: 'started', results: [] });
   const results: WipeStepResult[] = [];
-  if (p.stopWork) results.push(attempt('stop', 'work', () => void p.stopWork?.()));
+  if (p.stopWork)
+    results.push(
+      ...(await participant(deps, 'stop', 'work', async () => {
+        await p.stopWork?.();
+        return [{ step: 'stop', target: 'work', ok: true }];
+      })),
+    );
   // 2. Vendor hooks first, then OAuth grants (storage-secrets #21).
   results.push(...(await participant(deps, 'revoke', 'vendor-hooks', p.removeVendorHooks)));
   results.push(...(await participant(deps, 'revoke', 'mcp', p.mcpRevokeAll)));
@@ -153,16 +160,11 @@ async function wipeSteps(
       deps.logger.warn('vault forget failed', { code: asKodaError(error).code });
     }
   }
-  results.push(...deleteDataDirEntries(layout.root));
+  results.push(...deleteDataDirEntries(layout.root, deps.mcpRoot));
   const today = toIso(deps.clock.now()).slice(0, 10);
   results.push(
     attempt('delete', 'logs', () => {
-      if (!existsSync(layout.logs)) return;
-      for (const name of readdirSync(layout.logs)) {
-        const path = join(layout.logs, name);
-        if (name.includes(today)) truncateSync(path, 0);
-        else rmSync(path, { recursive: true, force: true });
-      }
+      clearLogs(layout.logs, today);
     }),
   );
   results.push(
@@ -177,4 +179,16 @@ async function wipeSteps(
   writeMarker(layout, { op: 'wipe', phase: 'done', results: fitted });
   deps.restart.request('wipe');
   return fitted.length <= WIPE_RESULTS_MAX ? fitted : fitted.slice(0, WIPE_RESULTS_MAX);
+}
+
+function clearLogs(logs: string, today: string) {
+  if (!existsSync(logs)) return;
+  if (!lstatSync(logs).isDirectory()) throw new KodaError('storage.dir_unavailable');
+  for (const name of readdirSync(logs)) {
+    const path = join(logs, name);
+    const stat = lstatSync(path);
+    // An alias must never truncate a file outside this profile.
+    if (name.includes(today) && stat.isFile() && stat.nlink === 1) truncateSync(path, 0);
+    else rmSync(path, { recursive: true, force: true });
+  }
 }

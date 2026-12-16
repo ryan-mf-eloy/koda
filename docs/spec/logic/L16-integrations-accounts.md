@@ -409,6 +409,15 @@ CIMD path requires the configured client. Preserve the manual token option.
 The setup records in [guides](../../research/integrations/guides/) describe unverified
 paths, with links to the observed evidence and the provider's instructions.
 
+**Local login tools (R1421).** Resolve the selected executable on absolute PATH
+entries. Use a supervised, shell-free invocation with the base environment and
+closed stdin. A new login probe targets the public forge. Reconnection looks
+up the selected account's exact host, including a non-default port. Reject
+noncanonical authorities and cross-forge public hosts. Discard stderr and
+accept only one nonempty printable ASCII credential, at most 16 KiB, within
+five seconds. Drop it after use. Cancellation and Core shutdown terminate
+outstanding helpers. Test boots disable discovery of user login tools.
+
 **URLs handed to the OS browser.** A device-flow `verification_uri` (and `verification_uri_complete`),
 an `oauth-pkce`/`byo-oauth`/`authorize-token` authorization URL, and every action link the drawer
 opens from vendor data (SSO URL of §5.6, revoke links) must pass the external-URL allow-list owned
@@ -628,7 +637,9 @@ overlay when the vault is locked and reconcile on unlock (R589).
 
 R790. Removing an agent from its last account resets access to off. Subsequent
 membership starts at read with approval required and without a reply exception.
-An explicit off resets both switches. A device cannot restore a missing link.
+An import or foreign restore clears host grants and connection credentials.
+Accounts retain their identities for reconnect and start expired with reason
+`secrets_unreadable` (R1313). An explicit off resets both switches. A device cannot restore a missing link.
 Recheck membership, the grant and its version in the transaction that commits
 a change. Only the effective signed grant may authorize a call. While locked,
 a stored value can bound an overlay reduction but cannot authorize a call.

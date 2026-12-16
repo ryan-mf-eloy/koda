@@ -243,3 +243,5 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
   };
   return launcher;
 }
+export { clearMcpReview } from './reset';
+export { executable as resolveLaunchExecutable } from './review';

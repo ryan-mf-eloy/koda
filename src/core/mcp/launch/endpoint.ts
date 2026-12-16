@@ -133,6 +133,7 @@ async function local(
     args,
     cwd,
     env,
+    mcpEnvKeys: Object.keys(v.env),
     sandboxed: c.sandbox,
     ...(listener
       ? {

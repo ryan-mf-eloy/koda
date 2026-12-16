@@ -36,7 +36,7 @@ async function metadata(transport: ConnectionTransport, url: string, signal: Abo
   }
   return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
 }
-function checkName(pkg: Package) {
+export function checkName(pkg: Package) {
   const { kind, name, bin } = pkg;
   if (!(kind === 'npm' ? npmName : simple).test(name) || (bin && !simple.test(bin))) invalid();
   const selector = pkg.version ?? 'latest';

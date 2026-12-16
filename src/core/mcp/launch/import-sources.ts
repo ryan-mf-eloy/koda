@@ -1,6 +1,6 @@
 import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
-import { join } from 'node:path';
+import { open, realpath, stat } from 'node:fs/promises';
+import { isAbsolute, join, relative, sep } from 'node:path';
 import * as z from 'zod';
 import { parse } from 'smol-toml';
 import {
@@ -8,6 +8,7 @@ import {
   type McpImportCandidate,
   type McpScope,
 } from '@koda/contracts/entities/mcp';
+import { sameFileIdentity } from '../../kernel';
 import type { McpLauncherDeps } from './ports';
 const entries = z.record(z.string(), z.unknown()).default({});
 const contents = z.object({
@@ -16,14 +17,25 @@ const contents = z.object({
   projects: z.record(z.string(), z.object({ mcpServers: entries })).default({}),
 });
 type Source = McpImportCandidate['source'];
-export async function read(file: string) {
-  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+export async function read(file: string, root?: string) {
+  // O_NOFOLLOW protects only the final component. A config directory can itself be a link.
+  const canonical = root ? await realpath(file) : file;
+  if (root) {
+    const path = relative(root, canonical);
+    if (!path || isAbsolute(path) || path === '..' || path.startsWith('..' + sep)) return;
+  }
+  const expected = root ? await stat(canonical) : undefined;
+  const handle = await open(
+    canonical,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
   try {
-    const stat = await handle.stat();
-    if (!stat.isFile() || stat.size > 1024 * 1024) return;
-    const data = Buffer.alloc(stat.size + 1);
+    const actual = await handle.stat();
+    if (expected && (actual.nlink !== 1 || !sameFileIdentity(expected, actual))) return;
+    if (!actual.isFile() || actual.size > 1024 * 1024) return;
+    const data = Buffer.alloc(actual.size + 1);
     const { bytesRead } = await handle.read(data, 0, data.length, 0);
-    if (bytesRead !== stat.size) return;
+    if (bytesRead !== actual.size) return;
     const text = data.subarray(0, bytesRead).toString('utf8');
     return contents.parse(file.endsWith('.toml') ? parse(text) : JSON.parse(text));
   } finally {

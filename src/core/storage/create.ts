@@ -61,6 +61,7 @@ export interface StorageDeps extends AccountingPorts {
   paths?: PathGrants | undefined;
   secrets?: SecretsForStorage | undefined;
   settings: StorageSettings;
+  mcpRoot?: () => string;
   participants?: WipeParticipants;
   sanitizers?: readonly ImportSanitizer[];
   /** Temporary owners cleared on detached copies only, including exports. */
@@ -245,6 +246,7 @@ export function createStorage(deps: StorageDeps): Storage {
       logger,
       layout,
       bridge: deps.bridge,
+      ...opt('mcpRoot', deps.mcpRoot),
       participants: deps.participants ?? {},
       vault: deps.secrets,
       workspaceFolder,

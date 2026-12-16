@@ -33,6 +33,8 @@ export interface McpLauncherDeps extends CommandDeps, Store, Credentials {
   random: RandomSource;
   logs: string;
   home: string;
+  /** Optional canonical boundary for isolated import fixtures. */
+  importRoot?: string;
   locks: Locks;
   transport: ConnectionTransport;
   target: RuntimeTarget;

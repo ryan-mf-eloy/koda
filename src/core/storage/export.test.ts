@@ -455,6 +455,12 @@ describe('import of a crafted archive (L02 §5.10, L03 §5.13; review M1 #3, #4)
              values ('vk_garbage', 'safe-storage', x'00', x'00', 1);
            insert into secrets (id, kind, label, key_id, nonce, ciphertext, created_at, updated_at)
              values ('sec_evil', 'api-key', 'k', 'vk_garbage', x'01', x'02', 1, 1);
+           insert into mcp_servers(id,name,transport,launch_kind,command,enabled,config_hash,consented_hash,created_at,updated_at)
+             values ('mcp_01KDY021J00000000000000000','fixture','stdio','binary','node',1,printf('%064x',0),printf('%064x',0),0,0);
+           insert into mcp_tools(server_id,name,exposed_name,input_schema_json,def_hash,approved_hash,state,risk_json,seen_at)
+             values ('mcp_01KDY021J00000000000000000','list','list','{}','a','a','approved','[]',0);
+           insert into integration_accounts(id,integration_id,external_id,name,handle,auth_method,secret_ref,allow_on_hosts,connected_at)
+             values ('acc_01KDY021J00000000000000000','github','one','User','test','token','secret://sec_evil',1,0);
            insert into kernel_meta (key, value, updated_at) values ('vault.unlockAttempts', '{}', 1);
            insert into kernel_meta (key, value, updated_at)
              values ('guardrail.anchor', '{"clear":{"reset":"foreign"}}', 1),
@@ -487,6 +493,17 @@ describe('import of a crafted archive (L02 §5.10, L03 §5.13; review M1 #3, #4)
     expect(existsSync(victim())).toBe(false);
     const conn = new Database(join(data.path, 'koda.db'), { readonly: true });
     const count = (sql: string) => conn.prepare(sql).pluck().get();
+    expect(
+      count('select count(*) from mcp_servers where enabled=0 and consented_hash is null'),
+    ).toBe(1);
+    expect(
+      count("select count(*) from mcp_tools where approved_hash is null and state='pending'"),
+    ).toBe(1);
+    expect(
+      count(
+        "select count(*) from integration_accounts where allow_on_hosts=0 and secret_ref is null and status='expired'",
+      ),
+    ).toBe(1);
     expect(count('select count(*) from trusted_folders')).toBe(0);
     expect(count("select count(*) from media_allowlist where source = 'user'")).toBe(0);
     expect(count('select count(*) from secrets')).toBe(0);

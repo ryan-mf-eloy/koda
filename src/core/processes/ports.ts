@@ -20,6 +20,8 @@ export interface SpawnRequest {
   cwd: string;
   /** Allow-listed environment only (secrets `ChildEnv`); never the Core's own env. */
   env: Readonly<Record<string, string>>;
+  /** Names reviewed for this server only. Never extends an ordinary spawner's authority. */
+  mcpEnvKeys?: readonly string[];
   sandboxed: boolean;
   /**
    * Required when `sandboxed` (P): what the sandbox confines the command to (L09 §5.10). The

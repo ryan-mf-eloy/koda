@@ -27,3 +27,4 @@ export { createKernelMeta } from './kernel-meta';
 export { publishEvent, type EventPublisher } from './publish-event';
 export { createEventStore } from './events';
 export type * from './ports';
+export { backupCopy, clearRuntimeInstalls } from './backup-copy';
