@@ -111,6 +111,10 @@ export class CoreSupervisor {
     this.machine.notify({ type });
   }
 
+  clientForWindow(id: number): string | undefined {
+    return this.machine.clientForWindow(id);
+  }
+
   /** A renderer asked for a port (on every load). Handed now, or when the Core is ready. */
   requestPort(contents: WebContents): void {
     if (!this.watched.has(contents.id)) {

@@ -23,6 +23,11 @@ export class PortBroker<P> {
     if (serving) this.hand(entry, serving, coreEpoch);
   }
 
+  clientForWindow(id: number): string | undefined {
+    const entry = this.clients.get(id);
+    return entry && !entry.target.isGone() ? entry.clientId : undefined;
+  }
+
   forget(id: number, child: CoreChild<P> | undefined): void {
     const entry = this.clients.get(id);
     this.clients.delete(id);

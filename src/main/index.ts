@@ -1,13 +1,18 @@
 import { MAIN_TO_CORE_CALLS } from '@koda/contracts/host-bridge';
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, powerMonitor } from 'electron';
-import { CORE_PORT_REQUEST_CHANNEL, QUIT_REQUEST_CHANNEL } from '@koda/contracts/desktop-ipc';
+import { handleDrop } from './drop-grants';
+import {
+  CORE_PORT_REQUEST_CHANNEL,
+  QUIT_REQUEST_CHANNEL,
+  GRANT_DROPPED_FILES_CHANNEL,
+} from '@koda/contracts/desktop-ipc';
 import { AnswerBarrier } from './answer-flush';
 import { CoreSupervisor } from './core-supervisor';
 import { askLeaveWithoutAnswers, askQuit, supervisorUi } from './dialogs';
 import { electronHost } from './electron-host';
 import { hardenSessions } from './hardening';
-import { applyDevCsp, registerAppScheme, serveImages, serveRenderer } from './protocol';
+import { APP_ORIGIN, applyDevCsp, registerAppScheme, serveImages, serveRenderer } from './protocol';
 import { holdOsShutdown, requestQuitDecision, type QuitTrigger } from './quit-gate';
 import { claimSingleInstance, registerChatProtocol } from './single-instance';
 import { mainStrings, type MainStrings } from './strings';
@@ -117,10 +122,28 @@ if (!startDesktop) {
     }
   }
 
-  ipcMain.on(CORE_PORT_REQUEST_CHANNEL, (event) => supervisor.requestPort(event.sender));
+  const origin = devServerUrl ? new URL(devServerUrl).origin : APP_ORIGIN;
+  function trusted(event: Electron.IpcMainEvent) {
+    const { sender, senderFrame } = event;
+    return (
+      !sender.isDestroyed() &&
+      senderFrame === sender.mainFrame &&
+      !!BrowserWindow.fromWebContents(sender) &&
+      senderFrame.url.startsWith(origin + '/')
+    );
+  }
+  ipcMain.on(CORE_PORT_REQUEST_CHANNEL, (event) => {
+    if (trusted(event)) supervisor.requestPort(event.sender);
+  });
+  ipcMain.on(GRANT_DROPPED_FILES_CHANNEL, (event, paths: unknown) => {
+    const client = () => (trusted(event) ? supervisor.clientForWindow(event.sender.id) : undefined);
+    void handleDrop(event, paths, client, (params) =>
+      supervisor.callCore('paths.grant', params, MAIN_TO_CORE_CALLS['paths.grant'].timeoutMs),
+    ).catch(() => {});
+  });
   // Only one of our windows may ask; the request goes through the same gate as Cmd+Q.
   ipcMain.on(QUIT_REQUEST_CHANNEL, (event) => {
-    if (BrowserWindow.fromWebContents(event.sender)) void gate('quit');
+    if (trusted(event)) void gate('quit');
   });
 
   void app.whenReady().then(() => {

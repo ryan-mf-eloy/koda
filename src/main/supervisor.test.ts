@@ -53,6 +53,26 @@ function crashAndWait(t: ReturnType<typeof setup>): FakeChild {
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 describe('supervisor (L01 §4.1)', () => {
+  it('L03 AC 57: exposes only the client of the current window and Core generation', () => {
+    const t = setup();
+    t.supervisor.requestPort(t.window(3));
+    expect(t.supervisor.clientForWindow(3)).toBeUndefined();
+    t.supervisor.start();
+    t.cores.last().send(READY);
+    const first = t.supervisor.clientForWindow(3);
+    expect(first).toBe('client-id-1');
+    expect(t.supervisor.clientForWindow(4)).toBeUndefined();
+    t.supervisor.requestPort(t.window(3));
+    expect(t.supervisor.clientForWindow(3)).not.toEqual(first);
+    t.cores.last().exit(1);
+    expect(t.supervisor.clientForWindow(3)).toBeUndefined();
+    t.clock.advance(8_000);
+    t.cores.last().send(READY);
+    expect(t.supervisor.clientForWindow(3)).toBe('client-id-3');
+    t.supervisor.forget(3);
+    expect(t.supervisor.clientForWindow(3)).toBeUndefined();
+  });
+
   it('starts, runs on ready, and hands every window a port with the epoch', () => {
     const t = setup();
     t.supervisor.requestPort(t.window(1));

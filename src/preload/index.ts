@@ -8,6 +8,7 @@ import {
   type CorePortMessage,
 } from '@koda/contracts/desktop-ipc';
 import type { KodaBridge } from './api';
+import { droppedFiles } from './drop-grants';
 
 /**
  * Hands the Core MessagePort to the page (L01 §3.1 step 4). Ports cannot cross `contextBridge`,
@@ -40,6 +41,7 @@ ipcRenderer.on(ANSWER_FLUSH_CHANNEL, async (event) => {
 
 const bridge: KodaBridge = {
   platform: process.platform,
+  grantDroppedFiles: droppedFiles(),
   requestPort: () => ipcRenderer.send(CORE_PORT_REQUEST_CHANNEL),
   quit: () => ipcRenderer.send(QUIT_REQUEST_CHANNEL),
   onAnswerFlush: (handler) => {
