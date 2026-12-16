@@ -9,6 +9,7 @@ import { z } from 'zod';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import type { FakeProviderServer, FakeReply } from '../fake-provider-http';
+import type { HeadlessCanaries } from './headless-canaries';
 import { validatingClient, type ObservedCall } from './validating-client';
 
 /**
@@ -79,7 +80,7 @@ async function waitForAttach(
   throw new Error('timed out waiting for the headless Core dev-attach listener');
 }
 
-async function attach(port: number, token: string, deadline: number) {
+async function attach(port: number, token: string, deadline: number, guard: HeadlessCanaries) {
   const remaining = () => Math.max(1, deadline - Date.now());
   const socket = new WebSocket(`ws://127.0.0.1:${port}/rpc`, {
     headers: { Origin: DEV_ORIGIN },
@@ -90,12 +91,15 @@ async function attach(port: number, token: string, deadline: number) {
       socket.once('open', done);
       socket.once('error', fail);
     });
+    socket.on('message', (data) => guard.captureReply(data));
     socket.send(token);
     const link = new RPCLink({ websocket: socket as unknown as globalThis.WebSocket });
     const raw = createORPCClient(link) as KodaClient;
     // Confirm authentication before recording the suite's calls.
     await raw.system.ping({}, { signal: AbortSignal.timeout(remaining()) });
-    return { ...validatingClient(raw, 'real'), close: () => socket.close() };
+    const connection = validatingClient(raw, 'real');
+    guard.captureCalls(connection.calls);
+    return { ...connection, close: () => socket.close() };
   } catch (error) {
     socket.terminate();
     throw error;
@@ -116,8 +120,9 @@ export interface RealCore {
 
 /** `koda-core serve` on `dataDir` with dev attach; `faults` is `KODA_FAULTS`. */
 export async function startCore(
-  dirs: { dataDir: string; home: string },
+  dirs: { dataDir: string; home: string; temp: string },
   provider: FakeProviderServer,
+  guard: HeadlessCanaries,
   faults?: string,
 ): Promise<RealCore> {
   const since = Date.now();
@@ -125,20 +130,26 @@ export async function startCore(
     process.execPath,
     [CORE_CLI, 'serve', '--data-dir', dirs.dataDir, '--listen', '127.0.0.1:0', '--dev-attach'],
     {
-      stdio: ['ignore', 'ignore', 'inherit'],
+      stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         PATH: process.env['PATH'] ?? '',
         HOME: dirs.home,
         USERPROFILE: dirs.home,
+        TMPDIR: dirs.temp,
+        TEMP: dirs.temp,
+        TMP: dirs.temp,
+        KODA_PARENT_CANARY: guard.nextParent(),
         KODA_TEST_PROVIDER_BASE: provider.url,
         KODA_TEST_HOOKS: '1',
         ...(faults ? { KODA_FAULTS: faults } : {}),
       },
     },
   );
+  guard.captureProcess(child);
+  // The close event follows exit and drains both pipes even after a fault killed the Core.
   const exited = new Promise<number | null>((done) => {
     child.once('error', () => done(null));
-    child.once('exit', (code) => done(code));
+    child.once('close', (code) => done(code));
   });
   let previous: string | undefined;
   let current: { close(): void } | undefined;
@@ -147,7 +158,7 @@ export async function startCore(
     const deadline = previous === undefined ? since + 20_000 : Date.now() + 5_000;
     const { port, token } = await waitForAttach(dirs.dataDir, child, since, previous, deadline);
     ensureRunning(child);
-    const connection = await attach(port, token, deadline);
+    const connection = await attach(port, token, deadline, guard);
     previous = token;
     current = connection;
     return connection;

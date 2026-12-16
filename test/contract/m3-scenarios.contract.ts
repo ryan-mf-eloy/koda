@@ -1,6 +1,4 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
@@ -12,7 +10,8 @@ import {
   type FakeReply,
   type FakeRoute,
 } from '../fake-provider-http';
-import { CORE_CLI, agentForm, startCore, textReply, toolCall, type RealCore } from './real-core';
+import { headlessScenario, type HeadlessScenario } from './headless-scenario';
+import { CORE_CLI, agentForm, textReply, toolCall } from './real-core';
 import { connectFakeModel } from './seed';
 import { REAL_CORE_LEG } from './transport';
 
@@ -36,9 +35,8 @@ describe.skipIf(!REAL_CORE_LEG)(
         ? replies.shift()
         : undefined;
     let provider: FakeProviderServer;
-    let root: string;
+    let scenario: HeadlessScenario;
     let dataDir: string;
-    const cores: RealCore[] = [];
 
     beforeAll(async () => {
       if (!existsSync(CORE_CLI))
@@ -47,20 +45,15 @@ describe.skipIf(!REAL_CORE_LEG)(
     });
     afterAll(() => provider.close());
     afterEach(async () => {
-      for (const core of cores.splice(0)) await core.stop();
       replies.length = 0;
-      await rm(root, { recursive: true, force: true });
+      await scenario?.close();
     });
 
     async function boot(mode: 'ask' | 'auto-edit' = 'ask') {
-      root = await mkdtemp(join(tmpdir(), 'koda-scenario-'));
-      dataDir = join(root, 'data');
-      const home = join(root, 'home');
-      await mkdir(dataDir);
-      await mkdir(home);
-      await writeFile(join(dataDir, '.koda-dev'), '');
-      const core = await startCore({ dataDir, home }, provider);
-      cores.push(core);
+      scenario = await headlessScenario(provider);
+      dataDir = scenario.dirs.dataDir;
+      const { home } = scenario.dirs;
+      const core = await scenario.start();
       await core.client.vault.setup({ method: 'passphrase', passphrase: PASS });
       const model = await connectFakeModel(core.client, provider.url);
       const agent = (await core.client.agents.create({ form: agentForm(model, mode) })).value;
@@ -93,13 +86,7 @@ describe.skipIf(!REAL_CORE_LEG)(
 
     it('L28 §5.4: each child binds its own port and publishes its actual loopback listener', async () => {
       const { core } = await boot();
-      const peerDir = join(root, 'peer-data');
-      const peerHome = join(root, 'peer-home');
-      await mkdir(peerDir);
-      await mkdir(peerHome);
-      await writeFile(join(peerDir, '.koda-dev'), '');
-      const peer = await startCore({ dataDir: peerDir, home: peerHome }, provider);
-      cores.push(peer);
+      const { dataDir: peerDir, core: peer } = await scenario.peer();
       const ports = new Set<number>();
       for (const [dir, running] of [
         [dataDir, core],
@@ -122,8 +109,8 @@ describe.skipIf(!REAL_CORE_LEG)(
     });
 
     it('L01 §4.3: a second Core reports the lock exit without disturbing the live owner', async () => {
-      const { core, home } = await boot();
-      const duplicate = startCore({ dataDir, home }, provider).then((other) => cores.push(other));
+      const { core } = await boot();
+      const duplicate = scenario.start();
       await expect(duplicate).rejects.toThrow(/exited.*code 3/);
       expect(existsSync(join(dataDir, 'dev-attach.token'))).toBe(true);
       await core.client.system.ping({});
