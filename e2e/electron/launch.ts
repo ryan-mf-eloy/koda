@@ -1,3 +1,5 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import {
   _electron as electron,
   expect,
@@ -24,18 +26,50 @@ export function desktopArgs(profile?: string): string[] {
   ];
 }
 
+export function desktopHome(dataDir: string) {
+  return { HOME: dataDir, USERPROFILE: dataDir, XDG_CONFIG_HOME: dataDir, APPDATA: dataDir };
+}
+
+/** A real second executable sharing the first desktop's profile lock. */
+export async function launchAgain(
+  app: ElectronApplication,
+  dataDir: string,
+  profile: string,
+  args: string[] = [],
+) {
+  const start = performance.now();
+  const second = spawn(app.process().spawnfile, [...desktopArgs(profile), ...args], {
+    env: {
+      ...desktopHome(dataDir),
+      KODA_DATA_DIR: dataDir,
+      DISPLAY: process.env['DISPLAY'],
+      XAUTHORITY: process.env['XAUTHORITY'],
+      PATH: process.env['PATH'],
+      SystemRoot: process.env['SystemRoot'],
+    },
+    stdio: 'ignore',
+    timeout: 1_000,
+    killSignal: 'SIGKILL',
+  });
+  const [exitCode, signal] = await once(second, 'exit');
+  const elapsed = performance.now() - start;
+  expect({ exitCode, signal }).toEqual({ exitCode: 0, signal: null });
+  expect(elapsed).toBeLessThanOrEqual(1_000);
+}
+
 /** Launches the built app (`out/`) on `dataDir`, with `env` added to the parent's environment. */
 export function launch(
   dataDir: string,
   env: Record<string, string> = {},
   profile?: string,
+  args: string[] = [],
 ): Promise<ElectronApplication> {
   const full: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined && key !== 'NODE_OPTIONS') full[key] = value;
   }
   return electron.launch({
-    args: desktopArgs(profile),
+    args: [...desktopArgs(profile), ...args],
     env: { ...full, ...env, KODA_DATA_DIR: dataDir },
   });
 }
