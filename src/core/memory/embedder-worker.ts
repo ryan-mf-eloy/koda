@@ -4,7 +4,8 @@ import * as z from 'zod';
 import { assetPath, cached } from './assets';
 import { recognizer } from './ocr';
 import { rank } from './ranking';
-import { enableVectors, vectorAvailable } from '../db';
+import { vectorAvailable } from '../db';
+import { openRankReader } from './rank-reader';
 import { Request, type Work } from './worker-protocol';
 
 const options = z
@@ -36,11 +37,7 @@ async function extractor() {
 
 async function reader() {
   if (!options.dbFile) throw new Error('missing database');
-  const { default: Database } = await import('better-sqlite3');
-  const db = new Database(options.dbFile, { readonly: true, fileMustExist: true });
-  db.pragma('trusted_schema = OFF');
-  enableVectors(db);
-  return db;
+  return openRankReader(options.dbFile);
 }
 let model: ReturnType<typeof extractor> | undefined;
 let ocr: ReturnType<typeof recognizer> | undefined;

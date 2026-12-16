@@ -5,6 +5,7 @@ import { enableVectors } from '../db';
 import { migratedTestDb, seedToolRun } from '../db/testing';
 import { testChunk } from './testing';
 import { rank, type RankRequest } from './ranking';
+import { openRankReader } from './rank-reader';
 import { createTables, normalize, table } from './vector-tables';
 
 const cleanups: (() => void)[] = [];
@@ -93,6 +94,23 @@ it('L11 AC 20: preserves scoped FTS and vector joins on seq after VACUUM INTO an
   cleanups.push(() => restored.close());
   expect(enableVectors(restored)).toBe(true);
   expect(rank(restored, input)).toEqual(before);
+});
+
+it('L02 §5.2 applies the writer mapping limit on a read-only ranking connection', async () => {
+  const { conn, input, add, t } = fixture();
+  const reader = await openRankReader(t.file);
+  cleanups.push(() => reader.close());
+  expect(reader.readonly).toBe(true);
+  const get = (name: string) => reader.pragma(name, { simple: true });
+  for (const name of ['trusted_schema', 'foreign_keys', 'busy_timeout', 'temp_store', 'mmap_size'])
+    expect(get(name)).toEqual(conn.pragma(name, { simple: true }));
+  expect(get('cache_size')).toBe(-16384);
+  expect(get('query_only')).toBe(1);
+  reader.pragma('mmap_size=0');
+  const seq = add('trabalho', 0.8);
+  expect(rank(reader, input)[0]?.seq).toBe(seq);
+  conn.prepare('DELETE FROM memories WHERE seq=?').run(seq);
+  expect(rank(reader, input)).toEqual([]);
 });
 
 it('rejects invalid dimensions, zero norms and non-finite inputs before storage', () => {

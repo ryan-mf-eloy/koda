@@ -1,6 +1,6 @@
 /** Storage (L02): the writer connection, migrations, change feed, settings and the data-dir lock. */
 export { enableVectors, vectorAvailable } from './vectors';
-export { openDb, type OpenDbOptions } from './sqlite';
+export { openDb, READER_PRAGMAS, type OpenDbOptions } from './sqlite';
 export { acquireDataDirLock, type DataDirLock, type LockInfo } from './lock';
 export {
   defaultFreeDiskBytes,
