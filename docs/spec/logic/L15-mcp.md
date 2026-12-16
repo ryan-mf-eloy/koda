@@ -522,6 +522,15 @@ origin. "Default-derived" means exactly the transport default (`network` or `exe
 
 ### 5.8 Streamable HTTP and OAuth 2.1
 
+One Core listener belongs to one flow (R641). Bind before registering redirects.
+Require a GET with the exact loopback Host, path and a single matching state.
+The page contains only fixed bilingual text. Cancellation closes outstanding sockets.
+A duplicate authorization code, issuer or error parameter cannot complete a grant.
+Use the same absolute ten-minute deadline for discovery, user decisions and exchange.
+Core composition supplies the authorization manager, guarded connection transport
+and bundled catalogue as separate dependencies. Account adoption and refresh share
+the same grant owner. Consumers obtain only the operations their flow needs (R587).
+
 - Transport: Streamable HTTP only; servers that answer the initial POST with 404/405 and expect
   the 2024-11-05 HTTP+SSE transport fail with `mcp.transport_unsupported`. Protocol versions
   accepted: `2026-07-28`, `2025-11-25`, `2025-06-18` (negotiated by the SDK); older →
@@ -561,6 +570,12 @@ origin. "Default-derived" means exactly the transport default (`network` or `exe
   sense and is exempt like the server origin, for that server only. Never offered and never exempt:
   a non-`https` scheme, link-local addresses (`169.254.0.0/16`, `fe80::/10`) and the cloud-metadata
   addresses of L03 §5.11; they fail with `net.ssrf_blocked`. Catalogue integrations (L16) never take this path; their issuers are fixed.
+- Discovery and registration (R642) use a fresh guarded request for every physical hop.
+  Reject malformed endpoints before prompting or opening the browser. Match the resource
+  on a segment boundary, including any resource query. An explicit catalogue issuer is
+  authoritative. Never infer a pre-registered client from an arbitrary discovered issuer.
+  A catalogue row without an issuer may use DCR or BYO. Compare sites including private
+  suffixes. Ignore unknown metadata extensions and validate each consumed field.
 - OAuth discovery: on 401, read `resource_metadata` from `WWW-Authenticate`; else try
   `/.well-known/oauth-protected-resource<path>` then `/.well-known/oauth-protected-resource`
   (RFC 9728). The PRM `resource` must equal the server URL or be a path prefix of it on the same
@@ -617,13 +632,28 @@ origin. "Default-derived" means exactly the transport default (`network` or `exe
   `resource`. **No token passthrough**: tokens are never given to agents, tools, CLI runtimes,
   other servers, MCP App frames, or logs; Koda never accepts a token from an MCP server to use
   elsewhere.
-- Refresh: single-flight per grant, at `expires_at − 5 min` or after one 401; rotation stores the
+- A server URL with a vault reference can contain a private path or query. Use its
+  origin with a trailing slash for the public OAuth resource indicator. Require
+  the complete endpoint at dispatch and retain it only inside encrypted metadata.
+  Store just the origin in the grant index. Never build a discovery path from
+  private segments or copy them into an authorization URL (R644).
+- Grant custody (R643). Bind the resource, owner, issuer, client and token references to
+  guarded endpoints in encrypted vault metadata. Never reconstruct missing metadata from
+  a mutable server row. A legacy grant without metadata needs sign-in. Preserve credentials
+  under a distinct vault owner per generation, swap all refs together and clean up the old
+  generation in the same transaction. Before adoption an account may probe only its own
+  pending credential from the originating client. Expiry or cancellation discards it.
+  Commit identity, grant and reciprocal account pointers in one transaction after the probe.
+- Refresh: single-flight per grant, at `expires_at − 5 min` or after one 401;
+  pass the rejected headers to the Core so a late response for an old token does not
+  trigger a second rotation. Recheck grant identity at dispatch and commit. Rotation stores the
   new refresh token before the old is discarded (one SQLite transaction plus vault write). A
   `403 insufficient_scope` starts a step-up flow with the union of scopes (needs the user; the run
   is `waiting_input`, §4.5).
 - Revocation on remove/disconnect: RFC 7009 `revocation_endpoint` for the refresh then access token
   when advertised; RFC 7592 `DELETE registration_client_uri` when the last grant of a DCR client
-  goes away. Failures are logged, never block removal. The port `McpPort.revokeAll()` revokes every
+  goes away. Retire the local registration before waiting for remote deletion so a new
+  sign-in cannot reuse a retiring client (R645). Failures are logged, never block removal. The port `McpPort.revokeAll()` revokes every
   grant this way (5 s per grant, failures returned as a list); L02/L26 call it first during "Delete
   all data".
 

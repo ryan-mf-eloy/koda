@@ -1026,6 +1026,23 @@ configuration in the sense of the paragraph above: exempt like the server origin
 only. Never offered, and never exempt: a non-`https` scheme, link-local addresses and the cloud
 metadata addresses.
 
+**Connection requests (R640).** A Core-only transport uses the same pinned hop,
+proxy and decoded stream limits. It checks every DNS answer again on send. A preflight
+can request private-origin approval but cannot authorize a later socket. Distinguish
+the configured server origin (loopback HTTP allowed) from individually confirmed HTTPS
+origins. Never infer an exemption from the submitted URL. User-configured MCP endpoints
+use their exact origin, public service endpoints use HTTPS on port 443. Only explicitly
+configured self-hosted integration origins may opt in to private HTTPS. No credentials
+or caller-supplied routing headers go to a registry or managed runtime host. Expose
+redirect metadata for manual runtime downloads only. Never follow a redirect implicitly.
+
+| Policy      | Methods and destination                                      | Connect / total                 | Decoded response             |
+| ----------- | ------------------------------------------------------------ | ------------------------------- | ---------------------------- |
+| MCP         | GET, POST and DELETE at the configured origin                | 5 s / 30 min, bounded by caller | 32 MiB                       |
+| Integration | REST methods at listed origins                               | 5 s / 120 s                     | 64 MiB                       |
+| Registry    | GET at the MCP listing, npm metadata and PyPI JSON endpoints | 5 s / 15 s                      | 16 MiB                       |
+| Runtime     | GET at listed Node and GitHub release origins                | 10 s / 120 s                    | Manifest limit up to 256 MiB |
+
 ### 5.12 Input validation and audit
 
 - All client input is validated by L01 §5.10. Additional rules: strings default to ≤ 64 KiB unless

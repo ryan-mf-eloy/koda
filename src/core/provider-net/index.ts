@@ -175,3 +175,8 @@ export {
   type StepStreamPart,
   type StepTool,
 } from './stream-step';
+export {
+  createConnectionTransport,
+  listenOAuth,
+  type ConnectionTransportDeps,
+} from './connections';
