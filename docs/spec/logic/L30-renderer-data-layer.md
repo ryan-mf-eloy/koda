@@ -216,6 +216,8 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
 - **Coverage** (core#43). Each shipped procedure has a browser handler in the list at
   `mock-core/implemented.ts`, including paths outside the web e2e, a11y and screenshot routes.
   The contract suite (L28 §5.4) exercises the same contract on the mock and the headless Core.
+  A missing handler fails the case on either backend. The test builds advertise every M0–M3
+  procedure at its declared version. Only `storage.importAgents` and `storage.recount` await M4.
   Unshipped procedures are absent from `hello.capabilities` and answer `rpc.not_found`, so the
   data layer shows "Coming soon". Browser system information identifies an in-memory workspace
   and native file-manager requests answer `core.no_host`. The frozen v1 run controls operate on

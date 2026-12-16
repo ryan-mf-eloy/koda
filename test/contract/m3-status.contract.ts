@@ -1,13 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
-import { CONTRACT_VERSION } from '@koda/contracts/version';
 import { LEGS, type ContractBackend } from './transport';
 
 /**
  * Shape cases of package L's procedures (L10 §3.3, L21 §5.9.9, L22 §3.2, M3): `agents.live`,
  * `usage.today` and `status.*` on a backend seeded with the onboarding team. Every call goes
  * through the validating client, so inputs, outputs and every stream frame are parsed with the
- * contract schemas. A case runs on a leg only when that backend serves every procedure it calls.
+ * contract schemas.
  */
 
 const CLIENT = 'contract-window-1';
@@ -15,22 +14,14 @@ const CLIENT = 'contract-window-1';
 for (const leg of LEGS) {
   describe.skipIf(!leg.enabled)(`live facts and status on the ${leg.name} Core (L22 §3)`, () => {
     let backend: ContractBackend | undefined;
-    let advertised = new Set<string>();
     const ready = (): ContractBackend => {
       if (!backend) throw new Error(`the ${leg.name} backend did not start`);
       return backend;
     };
-    const served = (...paths: string[]) =>
-      paths.every((p) => ready().inScope(p) && advertised.has(p));
     const client = (): KodaClient => ready().client;
 
     beforeAll(async () => {
       backend = await leg.factory('team');
-      const hello = await backend.client.system.hello({
-        contractVersion: CONTRACT_VERSION,
-        client: { kind: 'dev', version: '1' },
-      });
-      advertised = new Set(hello.capabilities.map((c) => c.slice(0, c.lastIndexOf('@'))));
     }, 30_000);
     afterAll(async () => {
       await backend?.close();
@@ -50,8 +41,7 @@ for (const leg of LEGS) {
       }
     }
 
-    it('usage.today: a day with no model call is zero tokens and zero money, no top models', async (ctx) => {
-      if (!served('usage.today')) ctx.skip();
+    it('usage.today: a day with no model call is zero tokens and zero money, no top models', async () => {
       const today = await client().usage.today({});
       expect(today).toMatchObject({ tokens: 0, requests: 0 });
       expect(today.topModels).toEqual([]);
@@ -59,8 +49,7 @@ for (const leg of LEGS) {
       expect(today).toMatchObject({ billedMicro: 0, equivalentMicro: 0 });
     });
 
-    it('status.snapshot: the number fields equal usage.today and the M8 fields are honest', async (ctx) => {
-      if (!served('status.snapshot', 'usage.today')) ctx.skip();
+    it('status.snapshot: the number fields equal usage.today and the M8 fields are honest', async () => {
       const [snapshot, today] = await Promise.all([
         client().status.snapshot({}),
         client().usage.today({}),
@@ -88,8 +77,7 @@ for (const leg of LEGS) {
       }
     });
 
-    it('status.setVisibility and status.setFocus: acknowledged with a change sequence', async (ctx) => {
-      if (!served('status.setVisibility', 'status.setFocus')) ctx.skip();
+    it('status.setVisibility and status.setFocus: acknowledged with a change sequence', async () => {
       const visibility = await client().status.setVisibility({
         clientId: CLIENT,
         visible: true,
@@ -101,8 +89,7 @@ for (const leg of LEGS) {
       expect(focus.value).toEqual({ ok: true });
     });
 
-    it('status.watch: a full snapshot comes first, also with an `after` the Core never kept', async (ctx) => {
-      if (!served('status.watch')) ctx.skip();
+    it('status.watch: a full snapshot comes first, also with an `after` the Core never kept', async () => {
       const item = await first((signal) =>
         client().status.watch(
           { clientId: CLIENT, visible: true, focused: true, after: 7 },
@@ -112,15 +99,13 @@ for (const leg of LEGS) {
       expect('full' in item).toBe(true);
     });
 
-    it('agents.live: opens and closes on both legs', async (ctx) => {
-      if (!served('agents.live')) ctx.skip();
+    it('agents.live: opens and closes on both legs', async () => {
       const controller = new AbortController();
       await client().agents.live({}, { signal: controller.signal });
       controller.abort();
     });
 
-    it('agents.live: one item for every agent first, then changes (both legs)', async (ctx) => {
-      if (!served('agents.live', 'agents.list')) ctx.skip();
+    it('agents.live: one item for every agent first, then changes (both legs)', async () => {
       const agents = await client().agents.list({});
       const controller = new AbortController();
       const seen = new Map<string, string>();
