@@ -23,6 +23,7 @@ export default defineConfig(({ mode }) => ({
           'storage-recount': resolve(import.meta.dirname, 'src/core/storage/storage-recount.ts'),
           'upload-worker': resolve(import.meta.dirname, 'src/core/uploads/worker.ts'),
           'upload-reconcile': resolve(import.meta.dirname, 'src/core/uploads/reconcile-worker.ts'),
+          'audio-demux': resolve(import.meta.dirname, 'src/core/uploads/audio-demux.ts'),
           'core-cli': resolve(import.meta.dirname, 'src/core/host/node-entry.ts'),
         },
       },

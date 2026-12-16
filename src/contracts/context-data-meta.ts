@@ -39,6 +39,18 @@ const manage = {
   since: '0.5',
   sensitive: false,
 } as const;
+const mediaReading = {
+  ...manage,
+  accessFor: defineAccessFor<{
+    readImages?: string;
+    ocrModelId?: string;
+    transcribeMedia?: boolean;
+  }>((v) =>
+    v.readImages === 'model' || v.ocrModelId !== undefined || v.transcribeMedia
+      ? 'local-only'
+      : 'remote-allowed',
+  ),
+} as const;
 const chat = { ...manage, scope: 'chat' } as const;
 const approved = { ...manage, access: 'remote-with-approval' } as const;
 const local = { kind: 'command', access: 'local-only', since: '0.5', sensitive: false } as const;
@@ -85,7 +97,7 @@ export const contextDataMeta = {
   'knowledge.sourceBrowse': { ...localQuery, topics: () => ['knowledge', 'providers', 'tools'] },
   'knowledge.sources': { ...read, topics: () => ['knowledge', 'providers', 'tools'] },
   'knowledge.chunk': { ...read, topics: () => ['knowledge'] },
-  'knowledge.addFiles': manage,
+  'knowledge.addFiles': mediaReading,
   'knowledge.addLink': manage,
   'knowledge.addFolder': { ...local, ...privateCall },
   'knowledge.addRepo': {
@@ -107,18 +119,7 @@ export const contextDataMeta = {
     ),
   },
   'knowledge.resume': local,
-  'knowledge.setMediaReading': {
-    ...manage,
-    accessFor: defineAccessFor<{
-      readImages?: string;
-      ocrModelId?: string;
-      transcribeMedia?: boolean;
-    }>((v) =>
-      v.readImages === 'model' || v.ocrModelId !== undefined || v.transcribeMedia
-        ? 'local-only'
-        : 'remote-allowed',
-    ),
-  },
+  'knowledge.setMediaReading': mediaReading,
   'knowledge.acceptOcrDownload': { ...local, timeoutMs: 120_000 },
   'knowledge.setHostCopy': local,
   'uploads.fromPaths': { ...local, ...privateCall, timeoutMs: 120_000 },
