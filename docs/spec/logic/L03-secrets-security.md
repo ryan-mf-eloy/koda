@@ -695,6 +695,9 @@ empty string for local calls. None of these values comes from a repository or th
 whose name matches the secret pattern of §5.3 is refused with `env.secret_name` (use an MCP or
 integration instead). This is the primary control against `env` dumping secrets into a transcript.
 Redaction (§5.6) is a second, best-effort layer.
+The Windows batch adapter alone emits transient numbered argument slots
+for the fixed command template in L15 §5.1 (R1422). A server declaration
+cannot provide those names or any case variant.
 
 A static test (storage-secrets #18) collects every environment variable name that a spawn in
 `src/core` sets and fails when a name is in neither the base groups nor a consumer row above.

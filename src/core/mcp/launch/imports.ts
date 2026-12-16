@@ -173,7 +173,7 @@ export function createImports(d: McpLauncherDeps, create: Create) {
     for (const [source, path, target] of sources) {
       if (views.length >= 200) break;
       try {
-        const rows = await read(path);
+        const rows = await read(path, d.importRoot);
         if (!rows) continue;
         await add(source, target, source === 'codex' ? rows.mcp_servers : rows.mcpServers);
         if (source === 'claude-user')

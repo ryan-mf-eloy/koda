@@ -501,6 +501,17 @@ into the redactor for that child); it never enters the database, a view, a log, 
 a run bundle. Env values never enter argv (for `oci` see §5.1). Stderr is passed through the L03
 redactor, which knows the exact secret values of that server.
 
+**Platform binding (R1422).** Build a dedicated MCP spawner over the normal
+process registry. Permit reviewed keys and the base and MCP consumer rows
+only. Reject forbidden names without regard to case. Windows argument slots
+are reserved to the generated batch template. The test profile uses its own
+home and empty search path, refuses package helpers and permits no proxy
+destinations. Bind import reads to files under that home and verify the opened
+file identity. Read project sources only for registered local project paths supplied
+by the repository owner (M6). Resolve managed pins for the running architecture
+and OS, using the macOS product version for compatibility releases. Read the
+workspace runtime preference on each decision.
+
 ### 5.4 Sandbox
 
 `sandbox=1` wraps the launch with the same sandbox runtime L09 §5.10 uses for the shell (Seatbelt

@@ -47,6 +47,7 @@ export interface ProcessesArea {
   processes: ProcessesModule;
   sandbox: LocalSandbox;
   egress: EgressProxy;
+  killEngaged(): boolean;
   targets: UnsandboxedTargets;
   /**
    * P2: the spawner of one run's scope (for the runner's workspaces, N): sandboxed requests are
@@ -177,6 +178,7 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     files,
     sandbox,
     egress,
+    killEngaged: () => deps.egressPolicy.killEngaged?.() ?? false,
     targets,
     spawnerFor: (scope) => sandboxedSpawnerOf(base, spawnDeps, scope),
     // The library is a process singleton: release it so the next Core in this process starts
