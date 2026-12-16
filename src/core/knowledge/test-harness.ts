@@ -4,7 +4,7 @@ import { createStorage, type StorageDeps } from '../storage';
 import { createSettingsRepository, createEventStore, createKernelMeta, MIGRATIONS } from '../db';
 import { createDomainBus, seededRandom, KodaError, type FakeClock } from '../kernel';
 import { createRedactor } from '../secrets';
-import { createEmbeddings, type EmbeddingProvider } from '../memory';
+import { createEmbeddings, type EmbeddingDeps, type EmbeddingProvider } from '../memory';
 import { createMediaWorker } from '../uploads';
 import type { UploadRef } from '@koda/contracts/entities/uploads';
 import type { Id } from '@koda/contracts/ids';
@@ -21,6 +21,7 @@ export function harness(
   t: Kernel,
   run: { agentId: Id<'agt'>; runId: Id<'run'> },
   end: (() => Promise<void>)[],
+  offline?: Pick<EmbeddingDeps, 'cacheDir' | 'local' | 'estimateTokens'>,
 ) {
   const shared = {
     ...t,
@@ -63,22 +64,24 @@ export function harness(
     texts.map(() => new Float32Array(128).fill(1)),
   );
   const permit = vi.fn(async () => true);
-  const estimateTokens = (text: string) => Math.ceil(text.length / 4);
+  const estimateTokens = offline?.estimateTokens ?? ((text: string) => Math.ceil(text.length / 4));
+  const settings = createSettingsRepository(t);
+  const download = vi.fn<EmbeddingDeps['download']>();
   const embeddings = createEmbeddings({
     ...shared,
-    settings: createSettingsRepository(t),
+    settings,
     quota,
     estimateTokens,
-    cacheDir: join(t.dir, 'cache'),
+    cacheDir: offline?.cacheDir ?? join(t.dir, 'cache'),
     vectorEnabled: true,
-    local: { embed: vi.fn(), ocr: vi.fn(), close: vi.fn() },
+    local: offline?.local ?? { embed: vi.fn(), ocr: vi.fn(), close: vi.fn() },
     provider: {
       profile: () => ({ revision: 'a', dimensions: 128, recallFloor: 0.35, vectorOnlyFloor: 0.5 }),
       estimateCost: () => 20,
       permit,
       embed,
     },
-    download: vi.fn(),
+    download,
   });
   const media = createMediaWorker(t),
     worker = createIngestWorker(t.clock);
@@ -157,11 +160,13 @@ export function harness(
     estimateCost: () => 0,
   };
   const model = async () => {
+    if (offline) settings.set('memory.embeddingDownloadAccepted', true, 'local-desktop');
     await embeddings.start();
-    await embeddings.service.setEmbeddingModel(
-      { kind: 'provider', providerId: t.ids.next('prv'), model: 'mock' },
-      caller,
-    );
+    if (!offline)
+      await embeddings.service.setEmbeddingModel(
+        { kind: 'provider', providerId: t.ids.next('prv'), model: 'mock' },
+        caller,
+      );
     await embeddings.idle();
   };
   const drain = async () => {
@@ -175,6 +180,7 @@ export function harness(
     t,
     query: { ...run, query: 'postal', limit: 8, mode: 'search' as const, external: false },
     model,
+    download,
     embed,
     permit,
     paths,

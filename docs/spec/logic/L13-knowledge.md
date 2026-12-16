@@ -589,6 +589,45 @@ for the full local workload. It uses temporary SQLite, FTS5, sqlite-vec, real pa
 and deterministic provider vectors. The 100-page PDF is synthetic. This fixture measures
 pipeline costs separately from the pinned local model and the four-core release benchmark.
 
+### Local ingestion and hybrid search (R395)
+
+After `pnpm build`, set `KODA_INFERENCE_CACHE` to a verified offline model cache and run
+`KODA_KNOWLEDGE_BENCH=local pnpm exec vitest run --project node --silent=false --reporter=verbose src/core/knowledge/workload.test.ts`.
+The test starts with a migrated temporary workspace and stored consent, opens the cached
+E5 model read-only and fails if a download or provider embedding is attempted.
+
+- Generate [the B14 report](../../../src/core/knowledge/workload-data.ts) in memory. Each of its
+  100 pages has text and a generated chart. A test pins the SHA-256 of the 20,000,000 bytes.
+  Time `knowledge.addFiles` through the last ingestion job and pending embedding work, including
+  model startup. Exclude generating and uploading the file and the initial cache check. Require
+  every page marker in the indexed text and one 384-value vector per chunk. Observe synchronous
+  writer calls including commit. Count inserted rows after each call, outside its timer.
+- In another workspace seed 1,000 documents of 100 chunks each for one agent. Reuse vectors
+  only for identical text and heading pairs across documents. The built E5 worker encodes
+  1,000 distinct passages before timing. Measure the full `knowledge_search` call for 33
+  distinct queries, including query encoding, worker ranking and result assembly. Require
+  both FTS and vector matches every time. Report the first query separately, then nearest-rank
+  p95 of 32 warm queries. Run the first 20 warm requests again on each ranking channel alone.
+  The additional bare partition scan omits document eligibility and is diagnostic only.
+- Time an unchanged sync of 5,000 generated Markdown files after initial indexing. This
+  exercises the stat check in text-only mode. Upload claims and quota use test adapters.
+
+Baseline on 2026-12-16 with the production code at `9be70a4d`. One complete instrumented
+process per platform. Both used the same ARM64 Apple M4 Pro host. Linux ran offline in
+Colima with CPU affinity 0–3, verified inside the container. All times are milliseconds.
+
+| Platform                                     |  PDF | Max write | First search | Warm p95 | Worker rank p95 | Re-sync |
+| -------------------------------------------- | ---: | --------: | -----------: | -------: | --------------: | ------: |
+| Darwin 27.2.0, 14 CPUs, 48 GiB, Node 26.10.0 | 7595 |      9.03 |       164.56 |    93.84 |           89.00 |     170 |
+| Linux 6.8.0, 4 CPUs, 11.7 GiB, Node 24.24.0  | 9654 |      9.78 |       161.29 |   106.03 |           98.03 |     400 |
+
+Both indexed all 103 chunks in embedding batches of up to 64 and a single chunk insert
+batch. Both missed the search and write budgets. The slowest of 15 writes added vectors.
+The p95 times for lexical ranking, vector ranking and the isolated partition scan were
+2.12, 88.22 and 26.53 ms on Darwin and 2.45, 98.86 and 38.38 ms on Linux. These are
+development measurements. Windows and concurrent streaming and report queries in B14
+remain separate release checks.
+
 ## 9. UI mapping
 
 | Screen / type                       | Fed by                                               | UI change required                                                                                                                                                                                                                                                            |
