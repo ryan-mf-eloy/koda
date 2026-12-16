@@ -16,9 +16,8 @@ import { launch, mainWindow, rpc, supervisor } from './launch';
  * the packaged test build, against the fake provider server: an agent's reply is streaming when
  * the Core process is killed; the supervisor restarts it, boot recovery leaves the run
  * `interrupted` (resumable, not terminal) with its partial reply kept, the window's renderer
- * reaches the new Core, and resuming the run completes it. The renderer's chat does not read
- * runs from the Core yet (R-b), so the run is read and resumed through main's test-build RPC
- * port, which follows the restarted Core.
+ * reaches the new Core, and resuming the run completes it. Main's test-build RPC port follows
+ * the restarted Core, so the test can check its transcript independently of renderer state.
  */
 
 const PASS = 'run recovery pass phrase';
@@ -164,7 +163,20 @@ test('a Core killed during a run restarts with the run interrupted; the window r
   const page1 = await rpc<{ items: Message[] }>(app, 'messages.list', {
     conversationId: dm.value.id,
   });
-  expect(page1.items.map((m) => m.author.kind)).toEqual(['user', 'agent']);
+  // Ollama adjusts the requested effort. That routing notice belongs to the same
+  // transcript and must survive the crash with the original message and partial reply.
+  expect(page1.items).toMatchObject([
+    { author: { kind: 'user' }, blocks: [{ type: 'text', markdown: 'hello' }] },
+    {
+      author: { kind: 'agent' },
+      status: 'stopped',
+      blocks: [{ type: 'text', markdown: 'Half a rep' }],
+    },
+    {
+      author: { kind: 'system' },
+      notice: { kind: 'run', key: 'run.notice.model_effort_adjusted' },
+    },
+  ]);
 
   // The window's renderer reaches the restarted Core through its new port (L01 §5.4).
   await openAbout();

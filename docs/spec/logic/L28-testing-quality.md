@@ -323,6 +323,9 @@ runs in the `check` job on the `ubuntu-latest` leg only, after `pnpm build`: fir
   during a run (the run continues and the transcript rebuilds); Core crash → supervisor restart →
   renderer resubscribes; quit with active runs shows the gate (`confirmClose`); deep link opens a
   conversation; tray keeps the app alive with the window closed; two windows stay in sync.
+- In the interrupted-stream scenario, verify the recovered transcript before resuming. It
+  retains the user's message, the stopped partial reply and the effort adjustment notice
+  from the fake Ollama model (L04 §5.4, L06 §3.4).
 
 ### 5.7 Invariants (run after every integration and e2e scenario)
 
