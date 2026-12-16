@@ -42,6 +42,26 @@ describe('native chat retries on a composed Core', () => {
     }
   });
 
+  it.each([false, true])(
+    'L07 §6: an overflow rebuilds once with automatic compaction (second overflow %s)',
+    async (again) => {
+      const overflow = { error: { kind: 'context_length' } };
+      const h = await open([overflow, again ? overflow : response, response]);
+      const run = await h.send();
+      await expect
+        .poll(() => h.row(run))
+        .toMatchObject(
+          again
+            ? { status: 'failed', error_code: 'context.window_exceeded' }
+            : { status: 'completed' },
+        );
+      expect(h.ledger(run)).toMatchObject([
+        { status: 'error', error_code: 'provider.context_overflow' },
+        again ? { status: 'error', error_code: 'provider.context_overflow' } : { status: 'ok' },
+      ]);
+    },
+  );
+
   it('L04 AC 10: the server delay replaces the first jitter interval', async () => {
     const h = await open([limit(2), response]);
     const run = await h.send();

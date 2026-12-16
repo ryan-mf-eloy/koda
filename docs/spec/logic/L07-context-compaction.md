@@ -368,6 +368,13 @@ reply".
 
 ### 5.5 Layered strategy
 
+The composed Core uses one coordinator for the five context RPCs, manual jobs, switches
+and model-call boundaries (R372). The run driver assembles the live attachments on each
+attempt. After a provider overflow, reassemble and retry once when enabled. Charge every
+attempt separately. An overflow with automatic compacting disabled or a second overflow
+ends the turn with `context.window_exceeded`. Recover interrupted compactions before
+dispatch. Kill aborts active jobs and settles scheduled jobs. Normal drain waits for them.
+
 Compaction stays: every provider has a finite window, long agent sessions exceed it, and a
 server-side transcript cannot be assumed. Layers 2–4 always run with the local estimate; layer 1
 runs per model profile (core#43). Layers run in order until the projected input is at or below

@@ -120,6 +120,22 @@ describe('chat end to end (composed Core, fake provider)', () => {
       .toBe('completed');
   });
 
+  it('L07 §3: context queries expose live usage and section attribution after delivery', async () => {
+    const { client, dm, core } = await open();
+    const key = { conversationId: dm.id };
+    expect((await client.context.compactions(key)).items).toEqual([]);
+    const { runId } = (
+      await client.sessions.send({ ...key, text: 'Measure me', uploadIds: [], delivery: 'queue' })
+    ).value;
+    await expect
+      .poll(() => core.db.conn.prepare('select status from runs where id=?').pluck().get(runId))
+      .toBe('completed');
+    const usage = await client.context.usage(key);
+    expect(usage.limitTokens).toBeGreaterThan(0);
+    expect(usage.compacting).toBe(false);
+    expect(await client.context.inspect(key)).not.toHaveLength(0);
+  });
+
   it('L07 AC 3, AC 5 end to end: a sent message gets the model reply; run, message, step, ledger row, snapshot', async () => {
     const { client, dm, core } = await open();
     const before = chatBodies().length;

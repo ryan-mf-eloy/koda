@@ -383,6 +383,7 @@ function compose(
   m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
   // --- M3 step 9 (N): the native runtime and the run driver over S, X, T, U, G and A. ---
   const runner = buildRunner(k, {
+    resources: { attachments: content.uploads.attachments },
     secrets,
     storage,
     catalogue,
@@ -444,7 +445,11 @@ function compose(
       storage: f?.storage ?? storage.service,
       agents: f?.agents ?? agents.service,
       settings: f?.settings ?? { ...settings, clearAvatar: content.uploads.clearAvatar },
-      contextServices: { ...content.services, ...f?.contextServices },
+      contextServices: {
+        ...content.services,
+        context: runner.compactions.service,
+        ...f?.contextServices,
+      },
       // Archiving kills the sessions' background jobs (L08 §5.6, adv-m3 tools #14).
       conversations: f?.conversations ?? killJobsOnArchive(k, engine.service, m3.tools.jobs),
       search: f?.search ?? { search, inbox },
