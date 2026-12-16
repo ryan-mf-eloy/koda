@@ -249,6 +249,28 @@ connected; the UI shows every brand and sends a tile with `needs` to the matchin
 add an API key, set up your own app, ask your administrator) before `ConnectSourceDialog` browses
 real entries via `knowledge.sourceBrowse`.
 
+The system reads only the selected account (R1191). Check the delivery gate,
+connection, expiry, read policy and applicable OAuth scopes again before
+dispatch. Both MCP tools must be enabled, approved and read-only on the same
+consented integration server. Call the internal dispatcher with the account
+ID and page arguments only. Reject failed calls, unsafe output and invalid
+pages before writing the index. A disconnected account cancels work for that
+account alone. The Core retains previously published documents.
+
+Use a creation date lower bound for Notion browsing only when the reviewed
+search schema exposes that date filter. Never restrict the result to pages
+created by the connected user. A warning about ignored filters, truncation
+or an unconsumed continuation fails the read with `knowledge.truncated`.
+A search result never determines removals.
+
+Notion REST uses the separate credential with verified `read_content`,
+the [page-only search filter](https://developers.notion.com/reference/post-search)
+and version `2026-12-01`. Page contents come from paginated block children.
+Read child pages and nested block lists by ID. Keep the bearer on
+`https://api.notion.com` and check credential ownership and scope for each
+request. A missing or unverified Confluence site and REST authentication
+method leaves its API fallback unavailable. No token is inferred from MCP.
+
 **Native sources** (Google Drive, Dropbox, OneDrive and SharePoint) read through the account's L16
 native connector client (L16 §5.12: its host allow-list, Zod parsing of vendor responses, 30 s
 timeout and `Retry-After` handling), called by the Core with the `system` principal on behalf of

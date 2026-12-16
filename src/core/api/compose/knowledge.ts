@@ -14,8 +14,11 @@ import type { mediaPolicy } from './media-policy';
 import { cryptoRandom } from './runner-tools';
 import type { Kernel } from './types';
 import type { Secrets } from '../../secrets';
+import { forgeHelper } from './m5-knowledge-helper';
+import { knowledgeAccounts, type KnowledgeIntegrations } from './m5-knowledge';
 
 interface Deps {
+  integrations?: KnowledgeIntegrations;
   content: ReturnType<typeof buildContent>;
   guarded(): GuardedFetch;
   m3: M3Area;
@@ -72,11 +75,18 @@ export function buildKnowledge(k: Kernel, d: Deps, embeddings: Embeddings) {
     },
     async authorize({ url, accountId, signal }) {
       signal.throwIfAborted();
-      if (accountId !== undefined) throw new KodaError('integrations.account_expired');
       const endpoint = httpsRepository(url);
       const target = await pinRepository(endpoint, k.ports.network?.resolver);
       signal.throwIfAborted();
-      return target;
+      if (accountId === undefined) return target;
+      if (!d.integrations) throw new KodaError('integrations.account_expired');
+      const credential = await forgeHelper(
+        { ...d.integrations, db, clock, secrets },
+        accountId,
+        endpoint,
+        signal,
+      );
+      return { ...target, credential };
     },
   });
   const knowledge = createKnowledge({
@@ -103,7 +113,7 @@ export function buildKnowledge(k: Kernel, d: Deps, embeddings: Embeddings) {
     allowed,
     git,
     link: linkReader(d.guarded),
-    accounts: () => [],
+    ...knowledgeAccounts(k, secrets, d.integrations),
     ...d.models.knowledge,
     demux: (input) => demuxAudio(clock, input),
   });

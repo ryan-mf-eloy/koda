@@ -144,7 +144,7 @@ e.g. Zoom Server-to-Server). `oauth-pkce` and `byo-oauth` accept `extraParams` (
 | `status_reason`                                | TEXT    | yes            |               | `token_rejected`, `refresh_failed`, `missing_scope`, `sso_required`, `suspended`, `cli_logged_out`, `token_expiring`, `vendor_auth_changed`, `secrets_unreadable`, `unreachable` |
 | `expires_at`                                   | INTEGER | yes            |               | for tokens with a known expiry (GitLab PAT, OAuth refresh limit)                                                                                                                 |
 | `allow_on_hosts`                               | INTEGER | no             | 0             | bool; lets a non-expiring credential of this account travel to remote-core host runs (§5.11); local-only                                                                         |
-| `api_secret_ref`                               | TEXT    | yes            |               | `secret://…` of the optional API credential beside an MCP sign-in, used only for event access and L17 sync (§5.13)                                                               |
+| `api_secret_ref`                               | TEXT    | yes            |               | `secret://…` of the optional API credential beside an MCP sign-in, used only for L13 reads, event access and L17 sync (§5.13)                                                    |
 | `api_scopes`                                   | TEXT    | no             | `''`          | permissions the API credential's probe reported (space-separated; empty when the vendor does not report them)                                                                    |
 | `region`                                       | TEXT    | yes            |               | `regions[].id` for vendors with regional endpoints (Intercom, Datadog)                                                                                                           |
 | `is_default`                                   | INTEGER | no             | 0             |                                                                                                                                                                                  |
@@ -993,7 +993,7 @@ m5-verify record must hold.
   the vendor's REST API. `integrations.setApiCredential` stores an optional second credential on the
   same account (`api_secret_ref`) through a Secure Form. Before saving, its identity probe must
   return the account's `external_id` (else `integrations.api_credential_wrong_account`); the
-  reported permissions go to `api_scopes`. It is used only by the L18 intake and L17 sync
+  reported permissions go to `api_scopes`. It is used only by L13 page reads (R1191), L18 intake and L17 sync
   (`api-credential` in L18's credential order), never exposed as tools, never sent to hosts except
   as an autonomous-host `copy` (§5.11). Disconnect deletes it with the account.
 - **Guides.** Each source's guide names the **read-only** permissions events need and, separately,
