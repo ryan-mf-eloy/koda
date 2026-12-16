@@ -12,9 +12,9 @@ import { KnowledgeDetails } from './KnowledgeDetails';
 
 afterEach(() => setDataLayerForTests(undefined));
 
-async function setup(locale: 'en' | 'pt-BR' = 'en') {
+async function setup(locale: 'en' | 'pt-BR' = 'en', target: 'desktop' | 'pwa' = 'desktop') {
   initI18n({ agents: { en, 'pt-BR': ptBR }, settings: settingsFeature.locales }, locale);
-  const h = createHarness({ target: 'desktop' });
+  const h = createHarness({ target });
   setDataLayerForTests(h.layer);
   const agent = await loadAgentView('nova');
   if (!agent) throw new Error('Missing fixture');
@@ -205,4 +205,40 @@ it('L13: refreshes a superseded estimate without automatically approving its rep
   ]);
   expect(await button('Confirm this estimate')).toBeEnabled();
   expect(item.paused?.estimateId).toBe(second);
+});
+
+it('R546: requests a complete local reread only through the labelled action', async () => {
+  const { h, item, show } = await setup();
+  item.status = 'indexed';
+  show();
+  fireEvent.click(await button('Reread files'));
+  await waitFor(() =>
+    expect(h.callsTo('knowledge.setMediaReading')[0]?.input).toMatchObject({
+      id: item.id,
+      reread: true,
+    }),
+  );
+});
+it('R546: a paired edit can disable transcription without submitting the paid image model', async () => {
+  const { h, item, show } = await setup('en', 'pwa');
+  item.status = 'indexed';
+  item.transcribeMedia = true;
+  item.readImages = 'model';
+  item.ocrModelId = 'offline-model';
+  show();
+  const check = await screen.findByRole('checkbox', { name: en.indexing.transcribe });
+  fireEvent.click(check);
+  fireEvent.click(await button('Save'));
+  await waitFor(() =>
+    expect(h.callsTo('knowledge.setMediaReading')[0]?.input).toMatchObject({
+      id: item.id,
+      transcribeMedia: false,
+    }),
+  );
+  const request = h.callsTo('knowledge.setMediaReading')[0]!.input;
+  expect(request).not.toHaveProperty('readImages');
+  expect(request).not.toHaveProperty('ocrModelId');
+  expect(request).not.toHaveProperty('reread');
+  await waitFor(() => expect(h.core.state.knowledge.get(item.id).item.transcribeMedia).toBe(false));
+  expect(h.core.state.knowledge.get(item.id).item.ocrModelId).toBe('offline-model');
 });

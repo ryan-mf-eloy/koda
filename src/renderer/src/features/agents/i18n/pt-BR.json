@@ -93,6 +93,7 @@
     "tokens_other": "{{value}} tokens",
     "seconds": "{{value}} s",
     "readFiles": "Ler arquivos",
+    "reread": "Reler arquivos",
     "addFiles": "Adicionar arquivos",
     "chooseImages": "Escolha como ler o texto das imagens selecionadas.",
     "chooseAudio": "Ative a transcrição para adicionar o áudio ou vídeo selecionado.",

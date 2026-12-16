@@ -2,7 +2,14 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Checkbox, Field, ModelSelect, Select, Skeleton } from '@/design-system/primitives';
 import { DownloadControl } from '@/features/settings';
-import { coreModelId, useDataLayer, useQuery, type OutputOf, type QueryResult } from '@/services';
+import {
+  mediaReadingPatch,
+  coreModelId,
+  useDataLayer,
+  useQuery,
+  type OutputOf,
+  type QueryResult,
+} from '@/services';
 import { useModelSelectLabels } from '@/shared/models';
 import { missingReading } from '../lib/knowledge';
 import { Retry } from './Retry';
@@ -12,12 +19,10 @@ type Providers = OutputOf<'providers.list'>;
 type VoiceRoute = { modelId: string } | Pick<QueryResult<unknown>, 'status' | 'refetch'>;
 export type Reading = Pick<Item, 'readImages' | 'ocrModelId' | 'transcribeMedia'>;
 type Agent = { agentId?: string; wizardModelId?: string };
-type Props = Agent & {
-  item?: Item;
-  files?: File[];
-  busy: boolean;
-  submit: (options: Reading) => void;
-};
+type Props = Agent & { busy: boolean } & (
+    | { item: Item; files?: never; submit: (change: Partial<Reading> & { reread?: true }) => void }
+    | { item?: never; files: File[]; submit: (options: Reading) => void }
+  );
 
 function available(providers: Providers | undefined) {
   return (
@@ -112,10 +117,14 @@ function useReading(
   return { local, options, voice, setImages, setModel, transcribe, ...images, all, imagesReady };
 }
 
-function canSubmit({ options, local, imagesReady, voice }: ReturnType<typeof useReading>) {
-  if (!imagesReady) return false;
-  if (!options.transcribeMedia) return true;
-  return local && 'modelId' in voice;
+function canSubmit(
+  { options, local, imagesReady, voice }: ReturnType<typeof useReading>,
+  patch: Partial<Reading> | undefined,
+) {
+  if (!local && !patch) return false;
+  const requested = patch ?? options;
+  if (requested.readImages && !imagesReady) return false;
+  return !requested.transcribeMedia || (local && 'modelId' in voice);
 }
 
 function ImageModel({ reading }: { reading: ReturnType<typeof useReading> }) {
@@ -155,11 +164,25 @@ function TranscriptionRoute({ voice }: { voice: VoiceRoute }) {
   return <p role="alert">{t('indexing.voiceSetup')}</p>;
 }
 
+function readingAction(item: Item | undefined, { options, local }: ReturnType<typeof useReading>) {
+  const patch = item ? mediaReadingPatch(item, options) : options;
+  const label = !item
+    ? 'indexing.addFiles'
+    : local && !patch
+      ? 'indexing.reread'
+      : 'common:actions.save';
+  return { patch, label } as const;
+}
 export function KnowledgeReading({ item, files, busy, submit, ...agent }: Props) {
   const { t } = useTranslation('agents');
   const reading = useReading(item, agent);
   const { options, local, voice } = reading;
   const { readImages, transcribeMedia } = options;
+  const { patch, label } = readingAction(item, reading);
+  function send() {
+    if (item) submit(patch ?? { reread: true });
+    else submit(options);
+  }
   const missing = missingReading(
     (files ?? []).map((f) => f.type),
     options,
@@ -190,12 +213,8 @@ export function KnowledgeReading({ item, files, busy, submit, ...agent }: Props)
         <p className="text-xs text-fg-secondary">{t('indexing.charge')}</p>
       )}
       {missing && <p className="text-xs text-fg-secondary">{t(missing)}</p>}
-      <Button
-        loading={busy}
-        disabled={!canSubmit(reading) || !!missing}
-        onClick={() => submit(options)}
-      >
-        {t(files ? 'indexing.addFiles' : 'common:actions.save')}
+      <Button loading={busy} disabled={!canSubmit(reading, patch) || !!missing} onClick={send}>
+        {t(label)}
       </Button>
     </>
   );

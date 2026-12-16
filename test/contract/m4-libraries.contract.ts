@@ -119,6 +119,8 @@ for (const leg of LEGS) {
       expect((await k.setHostCopy({ id, enabled: true })).value.hostCopy).toBe(true);
       expect((await k.setMediaReading({ id, readImages: 'off' })).value.readImages).toBe('off');
       await indexed();
+      expect((await k.setMediaReading({ id, reread: true })).value.readImages).toBe('off');
+      await indexed();
       await k.syncNow({ id });
       await indexed();
       await k.remove({ ids: [id] });

@@ -36,6 +36,7 @@ export type { QueryStatus } from './data/entry';
 export { DATA_LAYER_KEYS, setCommandFeedback, type CommandFeedback } from './data/feedback';
 export { getDataLayer } from './data/runtime';
 export type { DataLayer } from './data/data-layer';
+export { mediaReadingPatch } from '@koda/contracts/context-data-meta';
 export { isId } from '@koda/contracts/ids';
 export { audioWave } from './audio-wave';
 export { useBlobUrl } from './use-blob-url';

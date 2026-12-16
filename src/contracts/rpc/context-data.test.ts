@@ -61,6 +61,7 @@ describe('L01 context data boundary', () => {
       'remote-with-approval',
     );
     const media = contextDataMeta['knowledge.setMediaReading'].accessFor;
+    expect(media({ reread: true }, undefined, 'local-desktop')).toBe('local-only');
     expect(media({ readImages: 'local' }, undefined, 'local-desktop')).toBe('remote-allowed');
     expect(media({ ocrModelId: 'ocr' }, undefined, 'local-desktop')).toBe('local-only');
   });

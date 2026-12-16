@@ -1,12 +1,14 @@
 import { isAbsolute, join } from 'node:path';
 import { KodaError } from '../kernel';
 import type { ChunkInput } from '../memory';
+import type { ReadingMode } from './consent';
 import { convert } from './convert';
 import { digest, type Fetch, type InputFile } from './fetch';
 import { Pause, type Task } from './media';
 import { unpack } from './archive';
 
 interface Previous {
+  mime: string;
   id: number;
   external_id: string;
   mtime: number | null;
@@ -36,7 +38,18 @@ function available(task: Task) {
     .get(i.agent_id) as { total: number; own: number };
   return Math.min(100000 - own, 500000 - total);
 }
-export async function plan(task: Task, source: Fetch, force: boolean) {
+function affected(mode: ReadingMode, mime: string) {
+  if (typeof mode === 'boolean') return mode;
+  if (mime === 'application/pdf' || mime.startsWith('image/')) return mode !== 'audio';
+  return mode !== 'images' && /^(audio|video)\//.test(mime);
+}
+
+function reusable(prior: Previous | undefined, mode: ReadingMode): prior is Previous {
+  if (!prior || affected(mode, prior.mime)) return false;
+  return prior.status === 'indexed' || typeof mode === 'string';
+}
+
+export async function plan(task: Task, source: Fetch, mode: ReadingMode) {
   const { d, i, signal, warnings } = task;
   const rows = d.db.conn
     .prepare(
@@ -72,8 +85,7 @@ export async function plan(task: Task, source: Fetch, force: boolean) {
       if (!!row.tainted !== value) marks.set(row.id, value);
     }
     if (
-      !force &&
-      prior?.status === 'indexed' &&
+      reusable(prior, mode) &&
       mtime !== undefined &&
       mtime === prior.mtime &&
       size === prior.size_bytes
@@ -96,8 +108,7 @@ export async function plan(task: Task, source: Fetch, force: boolean) {
       if (size > max) throw new KodaError('knowledge.too_large');
       const bytes = await file.read();
       doc.hash = digest(bytes);
-      if (!force && prior?.status === 'indexed' && doc.hash === prior.content_hash)
-        return keep(prior);
+      if (reusable(prior, mode) && doc.hash === prior.content_hash) return keep(prior);
       doc.tainted = tainted(doc.hash);
       const probe = await d.media.probe(bytes, doc.title.slice(0, 512), signal);
       doc.mime =

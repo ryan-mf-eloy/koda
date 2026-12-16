@@ -36,12 +36,23 @@ The provider adapter supplies a counter for its current document format. The mem
 passes the same heading and text that it will embed. Admission and the last network check
 share that projection. Only an explicit budget hold is eligible for continuation.
 
+A reader change persists its scope alongside the job's force flag (R546). A
+partial setting cannot authorize repeating an unchanged paid reader. A patch
+with no effective change preserves the previous receipt and any pending decision.
+A full reread requires an explicit local request. The job keeps its boolean flag
+for older records and stores a restricted reader when one applies. A lost job
+can recover the same restriction from the item's consent metadata. An invalid
+restriction cannot widen the authorization.
+
 ## Consequences
 
 A changed quote can prompt again. A prior index remains searchable after exhausted sync.
 Recovery uses existing transactional storage and requires no queue schema migration.
 
 ## Alternatives considered
+
+Forcing all readers on every edit can repeat an unrelated charge. Rejecting all
+remote edits would remove the ability to disable individual readers.
 
 A global resume bit cannot identify which charge the user accepted. Replaying from
 scratch on duplication would repeat successful calls. Resetting attempts on boot

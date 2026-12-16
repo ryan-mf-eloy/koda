@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { expect, onTestFinished } from 'vitest';
+import type { DeviceScope } from '@koda/contracts/procedure-meta';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { assertCanaryFree, makeCanary, type CanaryScenario } from '../../../../test/canaries';
 import { keyForm } from '../../../../test/contract/key-form';
@@ -48,12 +49,21 @@ interface LoopbackServer {
 }
 
 type Device = `device:${string}`;
-export function desktopFixture(start: () => Promise<LoopbackServer>, paired?: Device) {
-  return async (seed?: number) => desktop(await start(), seed, paired);
+export function desktopFixture(
+  start: () => Promise<LoopbackServer>,
+  paired?: Device,
+  scopes: DeviceScope[] = ['read', 'chat'],
+) {
+  return async (seed?: number) => desktop(await start(), seed, paired, scopes);
 }
 
 /** Only OS dialogs, credential storage, time and the loopback model cross the test boundary. */
-async function desktop(server: LoopbackServer, seed?: number, paired?: Device) {
+async function desktop(
+  server: LoopbackServer,
+  seed: number | undefined,
+  paired: Device | undefined,
+  scopes: DeviceScope[],
+) {
   onTestFinished(() => server.close());
   const home = tempDir('koda-m4-home-');
   onTestFinished(home.cleanup);
@@ -79,7 +89,7 @@ async function desktop(server: LoopbackServer, seed?: number, paired?: Device) {
       ...(paired
         ? {
             guards: {
-              scopes: { scopesOf: (principal) => (principal === paired ? ['read', 'chat'] : []) },
+              scopes: { scopesOf: (principal) => (principal === paired ? scopes : []) },
             },
           }
         : {}),

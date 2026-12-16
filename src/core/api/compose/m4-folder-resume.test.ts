@@ -67,7 +67,7 @@ describe('L13 §5.3: resuming a folder sync', { timeout: 90_000 }, () => {
     expect(sent.every((heading) => heading.includes('Section '))).toBe(true);
   });
 
-  it.each(['current', 'legacy', 'expired'])(
+  it.each(['current', 'legacy', 'scoped-job', 'expired'])(
     'recovers forced media reading only with evidence (profile %s)',
     async (format) => {
       const t = await desktopFixture(startVisionProvider)();
@@ -81,7 +81,12 @@ describe('L13 §5.3: resuming a folder sync', { timeout: 90_000 }, () => {
           .prepare('delete from kernel_meta where key glob ? and key<>?')
           .run('knowledge-consent:' + id + ':*', 'knowledge-consent:' + id + ':offer');
       }
-      if (format !== 'legacy') {
+      if (format === 'legacy') {
+        t.db
+          .prepare("UPDATE jobs SET payload=json_remove(payload,'$.reader') WHERE dedup_key=?")
+          .run('knowledge:' + id);
+      }
+      if (['current', 'expired'].includes(format)) {
         const deleted = t.db
           .prepare("delete from jobs where dedup_key=? and status='done'")
           .run('knowledge:' + id);
@@ -104,6 +109,14 @@ describe('L13 §5.3: resuming a folder sync', { timeout: 90_000 }, () => {
           .pluck()
           .get('knowledge:' + id),
       ).toBe(format === 'expired' ? 0 : 1);
+      expect(
+        t.db
+          .prepare(
+            "SELECT json_extract(payload,'$.reader') FROM jobs WHERE dedup_key=? AND status='queued'",
+          )
+          .pluck()
+          .get('knowledge:' + id),
+      ).toBe(['current', 'scoped-job'].includes(format) ? 'images' : null);
       expect(ocrLedger(t)).toHaveLength(0);
     },
   );

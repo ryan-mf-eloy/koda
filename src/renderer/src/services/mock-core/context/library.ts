@@ -1,3 +1,4 @@
+import { requestedPaidReaders } from '@koda/contracts/context-data-meta';
 import type {
   KnowledgeBrand,
   KnowledgeDocument,
@@ -123,13 +124,18 @@ export function removeKnowledge(state: MockState, rows: readonly KnowledgeRow[])
 export function mediaReading(
   state: MockState,
   agentId: string,
-  input: Partial<Reading>,
+  input: Partial<Reading> & { reread?: true | undefined },
   prior?: Reading,
 ): Reading {
   const readImages = input.readImages ?? prior?.readImages ?? 'off';
   const ocrModelId = readImages === 'model' ? (input.ocrModelId ?? prior?.ocrModelId) : undefined;
   const transcribeMedia = input.transcribeMedia ?? prior?.transcribeMedia ?? false;
-  verifyReading(state, agentId, { readImages, transcribeMedia, ocrModelId });
+  const requested = requestedPaidReaders(input);
+  verifyReading(state, agentId, {
+    readImages: requested.vision ? readImages : 'off',
+    transcribeMedia: requested.voice && transcribeMedia,
+    ocrModelId,
+  });
   return { readImages, transcribeMedia, ocrModelId };
 }
 function verifyReading(

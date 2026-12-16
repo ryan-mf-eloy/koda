@@ -42,6 +42,8 @@ describe('L13 recovery', { timeout: 60_000 }, () => {
       estimateId: expect.any(String),
     });
     await knowledge.setMediaReading({ id, readImages: 'model', ocrModelId: t.model.modelId });
+    expect((await knowledge.get({ id })).paused).toEqual(paused);
+    await knowledge.setMediaReading({ id, reread: true });
     await awaitStatus(t, id, 'confirm');
     const replacement = (await knowledge.get({ id })).paused;
     expect(replacement?.pages).toBe(201);

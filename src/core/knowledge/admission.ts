@@ -1,5 +1,6 @@
 import * as z from 'zod';
-import { ReadImagesSchema } from '@koda/contracts/entities/knowledge';
+import { KnowledgeMediaOptions } from '@koda/contracts/entities/knowledge';
+import { requestedPaidReaders } from '@koda/contracts/context-data-meta';
 import type { ContextCaller } from '@koda/contracts/rpc/context-service';
 import { publishEvent, type WriteTx } from '../db';
 import { KodaError } from '../kernel';
@@ -19,11 +20,15 @@ import { enqueue, payload, fail } from './states';
 import { copyRows } from './write';
 import type { KnowledgeDeps } from './ports';
 
-const options = z.object({
-  readImages: ReadImagesSchema.optional(),
-  ocrModelId: z.string().optional(),
-  transcribeMedia: z.boolean().optional(),
-});
+const options = z.object({ ...KnowledgeMediaOptions, reread: z.literal(true).optional() });
+function effective(o: z.infer<typeof options>, prior?: Item) {
+  const mode = o.readImages ?? prior?.read_images ?? 'off';
+  return {
+    mode,
+    model: mode === 'model' ? (o.ocrModelId ?? prior?.ocr_model_id ?? null) : null,
+    transcribe: o.transcribeMedia ?? !!prior?.transcribe_media,
+  };
+}
 export function reading(
   d: KnowledgeDeps,
   agentId: string,
@@ -32,14 +37,14 @@ export function reading(
   prior?: Item,
 ) {
   const o = options.parse(input);
-  if (o.readImages === 'model' || o.ocrModelId || o.transcribeMedia) local(caller);
-  const mode = o.readImages ?? prior?.read_images ?? 'off',
-    model = o.ocrModelId ?? prior?.ocr_model_id ?? null;
-  const transcribe = o.transcribeMedia ?? !!prior?.transcribe_media;
-  if (mode === 'model' && (!model || !d.vision(model)))
+  const requested = requestedPaidReaders(o);
+  if (requested.vision || requested.voice) local(caller);
+  const next = effective(o, prior);
+  if (requested.vision && next.mode === 'model' && (!next.model || !d.vision(next.model)))
     throw new KodaError('knowledge.ocr_model_invalid');
-  if (transcribe && !d.voicePaths(agentId).transcription) throw new KodaError('voice.unavailable');
-  return { mode, model: mode === 'model' ? model : null, transcribe };
+  if (requested.voice && next.transcribe && !d.voicePaths(agentId).transcription)
+    throw new KodaError('voice.unavailable');
+  return next;
 }
 export interface Source {
   kind: Item['kind'];
