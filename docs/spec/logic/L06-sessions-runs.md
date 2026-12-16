@@ -254,6 +254,10 @@ transaction that records the write); PK `(checkpoint_id, path)`.
 messages as today); with `sessionId` it returns that session's messages (deep link `?session=`,
 §5.18). `chat.messages(conversationId)` in today's `KodaServices` becomes `messages.list` (paged).
 
+Every `RunView` includes the latest 20 steps in execution order. A tool step's `errorCode`
+comes from its `tool_calls` row, matching `toolCalls.get` (L08 §3.1). Model steps use their
+own stored error (§2.3).
+
 Internal port `RunRegistry` (Core only): `rootsInUse(agentId) → { runId, roots: string[] }[]`, the
 working roots of the agent's non-terminal runs, which L10 checks before moving or removing an output
 or extra dir; and `pathsHeldOpen(agentId) → string[]`, the realpaths of files that the agent's

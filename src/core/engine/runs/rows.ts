@@ -147,10 +147,12 @@ interface StepRow {
 function steps(db: Pick<Db, 'conn'>, runId: string): StepView[] {
   const rows = db.conn
     .prepare(
-      `select s.id, s.ord, s.kind, s.status, s.message_id, s.error_code, s.created_at, s.ended_at,
+      `select s.id, s.ord, s.kind, s.status, s.message_id, s.created_at, s.ended_at,
+              case when s.kind = 'tool' then c.error_code else s.error_code end as error_code,
               (select json_extract(e.payload, '$.toolName') from session_events e
                 where e.step_id = s.id and e.type = 'tool.requested' limit 1) as tool_name
-         from steps s where s.run_id = ? order by s.ord desc limit 20`,
+         from steps s left join tool_calls c on c.step_id = s.id
+        where s.run_id = ? order by s.ord desc limit 20`,
     )
     .all(runId) as StepRow[];
   return rows.reverse().flatMap((row) => {
