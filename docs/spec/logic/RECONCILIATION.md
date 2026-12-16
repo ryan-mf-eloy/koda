@@ -364,6 +364,7 @@ separately in the M3 exit gate.
 | R290 | Edited proposals                 | Replace the exact pending memory approval with a fresh review in one transaction. Leave unrelated calls alone. Keep skill review labels and materialization warnings localized.                                                                                           | L09 §5.8.2, L11 §4.1, L12 §5.6                   |
 | R291 | Stale memories                   | Expose staleness as a computed optional flag on memory entries. Listing a stale entry does not remove it.                                                                                                                                                                 | L11 §5.7                                         |
 | R293 | Message side effects             | Commit memory and audio blocks with their owner records, identify the proposal on memory cards, and advance live text state only after commit.                                                                                                                            | L06 §5.11, L11 §5.2, L14 §5.5                    |
+| R296 | Edited skill proposals           | Expose only the validated skill identifier on a skill write card. Replace the proposal transactionally after a pending edit so an obsolete decision cannot authorize a different version.                                                                                 | L09 §5.8, L12 §4.1                               |
 
 ## How to apply
 

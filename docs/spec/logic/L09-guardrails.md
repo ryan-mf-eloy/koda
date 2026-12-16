@@ -937,8 +937,10 @@ approval slot, changes a run's state or accepts Retry or Continue without.
 
 #### 5.8.2 Lifecycle
 
-The memory owner can supersede an individual pending, non-blocking memory proposal when
-its reviewed contents change. This internal operation cannot cancel a different kind of call.
+The memory and skill owners can supersede one pending, non-blocking proposal of their
+own when the reviewed content changes. Replacing the proposal and its edit is atomic.
+A skill write card may expose the validated `skillId` for local review. No other private
+subject reference is projected. An old decision cannot authorize an edited version.
 
 Memory and skill owners resolve their staged change in the transaction that closes the
 approval. Resolve it once, including on cancellation or expiry. An error rolls back both
