@@ -268,6 +268,7 @@ const CONTRACT_VALUE_IMPORTS = [
   'legacy-settings',
   'shortcuts',
   'lib/fuzzy',
+  'lib/attachment-input',
   'lib/form-answer',
   'lib/usage-cost',
   'security/credential-check',

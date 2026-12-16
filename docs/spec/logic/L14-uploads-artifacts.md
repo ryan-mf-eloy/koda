@@ -328,6 +328,10 @@ auto-opened.
 
 ### 5.4 Per-model adaptation
 
+Use the same native PDF and audio eligibility checks for composer warnings and
+Core adaptation (R443). Require a positive measured page count. The Core repeats
+the checks against the retained metadata and current model at each call.
+
 At context assembly (L07 asks, this module answers), each attachment becomes one of:
 
 | Attachment                | Model capability (L04 profile)            | Sent as                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |

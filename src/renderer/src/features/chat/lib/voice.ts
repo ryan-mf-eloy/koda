@@ -1,6 +1,7 @@
+import { MAX_AUDIO_BYTES as AUDIO_LIMIT, MAX_AUDIO_MS as RECORDING_LIMIT_MS } from '@/services';
+
 const RECORDING_MIME = 'audio/webm;codecs=opus';
-const RECORDING_LIMIT_MS = 600_000;
-export const AUDIO_LIMIT = 25_000_000;
+export { AUDIO_LIMIT };
 const BARS = 48;
 
 export interface Recording {

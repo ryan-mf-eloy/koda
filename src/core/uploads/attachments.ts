@@ -1,16 +1,11 @@
+import { acceptsNativeFile } from '@koda/contracts/lib/attachment-input';
 import type { AttachmentPart, AdaptOptions, Attachments, UploadClaims } from './ports';
 import { KodaError } from '../kernel';
 import { attachmentStore, messageLocation, type FileRow } from './attachment-store';
 import type { BlobVisibility } from './blob-owners';
 import type { BlobAccess } from './blobs';
-import {
-  createDocumentParts,
-  filePart,
-  nativePdf,
-  textPart,
-  type TokenClipper,
-} from './document-parts';
-import { MAX_AUDIO_BYTES, MODEL_IMAGE_BYTES } from './media-schema';
+import { createDocumentParts, filePart, textPart, type TokenClipper } from './document-parts';
+import { MODEL_IMAGE_BYTES } from './media-schema';
 import type { UploadResources } from './resources';
 import { readBlob } from './source';
 import { createTranscripts } from './transcripts';
@@ -75,9 +70,6 @@ export function createAttachments(
       throw new KodaError('blob.not_found');
     return { type: 'image', image: bytes, mediaType };
   }
-  function audioInput(file: FileRow, audio: boolean) {
-    return audio && file.mime.startsWith('audio/') && file.sizeBytes <= MAX_AUDIO_BYTES;
-  }
   const parts: Attachments['parts'] = async (messageId, model, signal, options = {}) => {
     const files = store.files(messageId);
     if (!files.length) return [];
@@ -90,7 +82,7 @@ export function createAttachments(
       if (file.mime.startsWith('image/')) {
         result.push(await image(file, model.input.includes('image') && slots > 0, check, signal));
         slots--;
-      } else if (nativePdf(file, model) || audioInput(file, model.input.includes('audio'))) {
+      } else if (acceptsNativeFile(file, model)) {
         result.push(filePart(file, await readBlob(deps, file.blobId)));
       } else if (file.mime.startsWith('audio/')) {
         const text = await transcripts.transcript({

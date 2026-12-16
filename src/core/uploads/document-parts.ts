@@ -2,11 +2,11 @@ import { KodaError } from '../kernel';
 import type { FileRow } from './attachment-store';
 import type { Derivatives } from './derivatives';
 import type { UploadResources } from './resources';
-import { FILE_BYTES, MAX_PDF_BYTES } from './media-schema';
+import { FILE_BYTES } from './media-schema';
 import { readBlob } from './source';
 import { isOffice } from './office';
 import { officeType } from './sniff';
-import type { AttachmentModel, AttachmentPart } from './ports';
+import type { AttachmentPart } from './ports';
 
 const MAX_INLINE = 100_000;
 const TRUNCATED = '\n[Truncated. Use read_attachment for the rest.]';
@@ -41,15 +41,6 @@ function pages(range: string, pageCount: number) {
     while (next <= last) selected.push(next++);
   }
   return selected;
-}
-export function nativePdf(file: FileRow, model: AttachmentModel) {
-  return (
-    file.mime === 'application/pdf' &&
-    !!file.pageCount &&
-    model.input.includes('pdf') &&
-    file.pageCount <= Math.min(model.pdfLimits?.maxPages ?? 100, 100) &&
-    file.sizeBytes <= Math.min(model.pdfLimits?.maxBytes ?? MAX_PDF_BYTES, MAX_PDF_BYTES)
-  );
 }
 export function filePart(file: FileRow, data: Uint8Array): AttachmentPart {
   return { type: 'file', filename: file.name, mediaType: file.mime, data };

@@ -774,7 +774,7 @@ ESLint (`eslint.config.js`):
    `@typescript-eslint/no-restricted-imports`: every `@koda/contracts` path is type-only
    (`allowTypeImports: true`) except the Zod-free value-import list `@koda/contracts/meta`,
    `ids`, `context-data-meta`, `errors`, `topics`, `version`, `desktop-ipc`, `legacy-settings`, `shortcuts`, `providers/brands`, `lib/fuzzy`,
-   `lib/form-answer`, `lib/usage-cost`, `security/credential-check`, `security/ip`, `security/media-host`, `security/frame-csp` and
+   `lib/attachment-input`, `lib/form-answer`, `lib/usage-cost`, `security/credential-check`, `security/ip`, `security/media-host`, `security/frame-csp` and
    `security/deep-link` (R213, R429). The ID schemas in `schemas/ids` and
    `schemas/id-schema` remain type-only. The OS handler and renderer accept the three L06 §5.18
    chat targets with an exact conversation id and at most one typed session or message

@@ -9,9 +9,7 @@ export const OFFICE_ARCHIVE_LIMITS = {
   maxTotalBytes: FILE_BYTES,
 } as const;
 export const MESSAGE_BYTES = 2 * FILE_BYTES;
-export const MAX_AUDIO_BYTES = 25 * MB;
-export const MAX_AUDIO_MS = 10 * 60_000;
-export const MAX_PDF_BYTES = 32 * MB;
+export { MAX_AUDIO_BYTES, MAX_AUDIO_MS } from '../../contracts/lib/attachment-input.ts';
 export const MODEL_IMAGE_BYTES = 5 * MB;
 export const MAX_PIXELS = 50_000_000;
 export const MAX_DOC_CHARS = 8_000_000;

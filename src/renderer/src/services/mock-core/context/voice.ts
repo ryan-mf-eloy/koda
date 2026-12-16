@@ -1,3 +1,4 @@
+import { MAX_AUDIO_BYTES, MAX_AUDIO_MS } from '@koda/contracts/lib/attachment-input';
 import type { MessageEntity } from '@koda/contracts/entities/message';
 import type { UploadRef } from '@koda/contracts/entities/uploads';
 import { sha256 } from '../../binary';
@@ -42,7 +43,7 @@ function capabilities(state: MockState, agentId?: string) {
 function transcribe(state: MockState, uploadId: string, agentId?: string) {
   const file = state.files.receipt(uploadId);
   if (!file.mime.startsWith('audio/') || !file.durationMs) fail('voice.unavailable');
-  if (file.durationMs > 600_000 || file.sizeBytes > 25_000_000) fail('voice.too_long');
+  if (file.durationMs > MAX_AUDIO_MS || file.sizeBytes > MAX_AUDIO_BYTES) fail('voice.too_long');
   const text = state.voice.transcripts.get(file.blobId);
   if (!text || !capabilities(state, agentId).dictation) fail('voice.unavailable');
   state.files.cancel(uploadId);
