@@ -5,6 +5,7 @@ import { publishEvent, type WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import type { BlobOwner } from '../storage';
 import { fileSchema, validatePaths, type StoredFile } from './files';
+import { reviseDisabledAgents } from './enabled';
 import {
   checkName,
   editable,
@@ -166,6 +167,7 @@ export function append(ctx: Context, tx: WriteTx, row: Row, draft: Draft, princi
     )
     .run(version, draft.name, Number(draft.trusted), ctx.clock.now(), id, currentVersion);
   if (!update.changes) throw new KodaError('db.conflict');
+  if (row.name !== draft.name) reviseDisabledAgents(ctx, tx, id);
   insert(ctx, tx, id, version, draft);
   const next = read(ctx, id, undefined, true);
   if (next.state === 'active') publish(ctx, tx, principal, next, false);

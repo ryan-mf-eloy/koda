@@ -100,3 +100,44 @@ it('L12 AC 14: round-trips reviewable script bytes, pins review to one window, a
   ).rejects.toMatchObject({ code: 'skill.not_found' });
   core.dispose();
 });
+
+it.each(['toggle', 'copy'])(
+  'L10 AC 4: %s invalidates a pending agent form exactly once',
+  async (action) => {
+    const core = fixture();
+    const { skills, agents } = core.client;
+    const other = core.connect();
+    const { value: a } = await skills.create({ form });
+    const { value: b } = await skills.create({ form: { ...form, name: 'review-notes' } });
+    const { id, rev } = await other.agents.get({ id: agentId });
+    const placement = { scope: 'agent' as const, agentId };
+    const patch = { disabledSkills: [b.name] };
+    const toggle = () => skills.setEnabled({ agentId, skillId: a.id, enabled: false });
+    if (action === 'copy')
+      await skills.copy({ id: a.id, placement, title: 'Local notes', suffix: 'my' });
+    else await toggle();
+    await expect(other.agents.update({ id, rev, patch })).rejects.toMatchObject({
+      code: 'db.conflict',
+    });
+    await toggle();
+    expect(await agents.get({ id })).toMatchObject({ rev: rev + 1, disabledSkills: [a.name] });
+    const updated = await other.agents.update({ id, rev: rev + 1, patch });
+    expect(updated.value).toMatchObject({ rev: rev + 2, ...patch });
+    const renamed = { ...form, name: 'updated-guide' };
+    await skills.update({ id: b.id, baseVersion: 1, form: renamed });
+    expect(await agents.get({ id })).toMatchObject({
+      rev: rev + 3,
+      disabledSkills: [renamed.name],
+    });
+    await skills.delete({ id: b.id });
+    expect(await agents.get({ id })).toMatchObject({ rev: rev + 4, disabledSkills: [] });
+    await skills.restore({ id: b.id });
+    expect(await agents.get({ id })).toMatchObject({
+      rev: rev + 5,
+      disabledSkills: [renamed.name],
+    });
+    await skills.move({ id: b.id, placement });
+    expect(await agents.get({ id })).toMatchObject({ rev: rev + 6, disabledSkills: [] });
+    core.dispose();
+  },
+);

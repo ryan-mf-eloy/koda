@@ -68,6 +68,22 @@ export function agentChange(id: string, op: ChangeEntry['op'] = 'upsert'): Chang
   return { topic: 'agents', entityId: id, op };
 }
 
+/** Library changes invalidate the same revision as edits to the agent's disabled names. */
+export function disabledSkillRevisions({ clock, feed }: Pick<AgentsContext, 'clock' | 'feed'>) {
+  return (tx: WriteTx, ids: readonly string[]) => {
+    const change = tx.conn.prepare(
+      "UPDATE agents SET rev=rev+1, updated_at=? WHERE id=? AND state!='deleting'",
+    );
+    const now = clock.now();
+    const changed = ids.filter((id) => change.run(now, id).changes);
+    if (changed.length)
+      feed.append(
+        tx,
+        changed.map((id) => agentChange(id)),
+      );
+  };
+}
+
 /** The stored agent, or `agent.not_found` (a `deleting` row is not found). */
 export function requireAgent(ctx: AgentsContext, id: string): AgentRow {
   const row = ctx.store.get(id);
