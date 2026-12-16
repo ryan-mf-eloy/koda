@@ -727,3 +727,129 @@ describe(
     );
   },
 );
+
+it(
+  'L09 AC 58: a second fork still wraps both imported speakers after purge and leaves the new user turn trusted',
+  { timeout: 30_000 },
+  async () => {
+    const owner = (await client.agents.create({ form: form('Archive editor', 'ask') })).value.id;
+    const { db } = t.core,
+      id = t.ids.next('cnv'),
+      sid = t.ids.next('ses');
+    const messages = [
+      { id: t.ids.next('msg'), author: 'user', text: 'Archive request' },
+      { id: t.ids.next('msg'), author: 'agent', text: 'Archive answer' },
+    ] as const;
+    // Start at the boundary output of the L06 importer. The application service does not expose
+    // an RPC for setting the import marker, attaching a closed session or changing its taint.
+    db.write(({ conn }) => {
+      conn
+        .prepare(
+          `insert into conversations(id,kind,origin,title,status,lead_agent_id,created_at,updated_at)
+      values (?,'session','import','Archived','archived',?,0,0)`,
+        )
+        .run(id, owner);
+      conn
+        .prepare(
+          `insert into sessions(id,conversation_id,status,opened_reason,seed,last_seq,created_at,closed_at)
+      values (?,?,'closed','import','empty',4,0,0)`,
+        )
+        .run(sid, id);
+      conn
+        .prepare(
+          `insert into session_taint(session_id,state,exposed_at,tainted_at,sources)
+      values (?,'tainted',0,0,'["import"]')`,
+        )
+        .run(sid);
+      for (const [pos, msg] of messages.entries()) {
+        const blocks = [{ type: 'text', markdown: msg.text }],
+          copied = t.ids.next('msg');
+        const agent = msg.author === 'agent' ? owner : null;
+        conn
+          .prepare(
+            `insert into messages(id,conversation_id,session_id,ord,author_kind,author_agent_id,status,blocks,text,
+        first_seq,last_seq,copied_from_id,created_at,updated_at) values (?,?,?,?,?,?,'complete',?,?,?,?,?,0,0)`,
+          )
+          .run(
+            msg.id,
+            id,
+            sid,
+            pos + 1,
+            msg.author,
+            agent,
+            JSON.stringify(blocks),
+            msg.text,
+            pos + 2,
+            pos + 2,
+            copied,
+          );
+        conn
+          .prepare(
+            `insert into session_events(session_id,seq,type,v,at,principal,message_id,payload)
+        values (?,?,'message.created',1,0,'system',?,?)`,
+          )
+          .run(
+            sid,
+            pos + 2,
+            msg.id,
+            JSON.stringify({
+              messageId: msg.id,
+              author: agent ? { kind: 'agent', agentId: agent } : { kind: 'user' },
+              ord: pos + 1,
+              blocks,
+              copiedFromId: copied,
+              imported: true,
+            }),
+          );
+      }
+    });
+    const point = messages[1].id;
+    const fork = (await client.conversations.fork({ fromMessageId: point })).value;
+    const continued = (await client.messages.list({ conversationId: fork.id, limit: 5 })).items;
+    const answer = continued.find((msg) => msg.author.kind === 'agent');
+    if (!answer) throw new Error('No copied answer');
+    const copy = (await client.conversations.fork({ fromMessageId: answer.id })).value;
+    const levels = db.conn
+      .prepare(
+        `select state from session_taint t join sessions s on s.id=t.session_id where conversation_id=?`,
+      )
+      .pluck();
+    expect(levels.get(copy.id)).toBe('tainted');
+    db.write(({ conn }) =>
+      conn.prepare('delete from conversations where id in (?,?)').run(id, fork.id),
+    );
+    await client.test.fakeModel.load({
+      connectionId: model.providerId,
+      script: { turns: [turn([{ text: 'Done' }])] },
+    });
+    const sent = await client.sessions.send({
+      conversationId: copy.id,
+      text: 'Continue with care',
+      uploadIds: [],
+      delivery: 'queue',
+    });
+    await completed(sent.value.runId);
+    expect(
+      db.conn
+        .prepare('select text from messages where conversation_id=? order by ord limit 2')
+        .pluck()
+        .all(copy.id),
+    ).toEqual(messages.map((m) => m.text));
+    // The auxiliary title request can follow the normal model step.
+    const prompt = (await calls()).find((c) =>
+      (c['prompt'] as PromptMessage[]).some((item) => item.role === 'assistant'),
+    )?.['prompt'] as PromptMessage[];
+    expect(prompt).toBeDefined();
+    for (const msg of messages) {
+      const part = prompt.find((item) => JSON.stringify(item.content).includes(msg.text));
+      expect(part?.role).toBe(msg.author === 'agent' ? 'assistant' : 'user');
+      expect(textOf(part)).toMatch(
+        /^<untrusted_content id="([0-9a-f]{16})" source="import:msg_[^"]+">\nArchive (?:answer|request)\n<\/untrusted_content id="\1">$/,
+      );
+    }
+    const current = prompt.find((item) =>
+      JSON.stringify(item.content).includes('Continue with care'),
+    );
+    expect(textOf(current)).not.toContain('<untrusted_content');
+  },
+);

@@ -342,6 +342,11 @@ untrusted content (L07 §5.1.1, §5.13):
 | a message **delivered into a conversation by another run** — an automation or routine result in its destination or the agent's DM, a host-synced result, a worker post (work4#2): the receiving session takes at least the delivering run's state, and the message is wrapped as untrusted when that run was tainted; source `{ kind: 'delivered', ref: run_… }` | L18 §5.8 (stores `automation_runs.tainted` on the delivered message), L06 §5.10, L19 |
 | a desktop-side decision for a host run's `home.*` call, and a desktop worker started for a host caller: tainted, source `{ kind: 'host', ref: hst_… }`, whatever the host reports (edge4#12)                                                                                                                                                                     | §5.20, L24b §5.19, §5.32                                                             |
 
+Every copied message marked as imported by L06 §3.2 retains its speaker. Before sending
+its text to a model, Core wraps it as untrusted content with a stable envelope derived
+from the fresh local message id. This also applies to a later fork after an ancestor
+has been purged. The new local turn retains its own provenance (R311).
+
 Only `seed = empty` (`/clear`, "Clear conversation") starts clean. `/clear` does not clear `tainted_files` marks (§5.15), so re-reading a file a tainted
 run wrote re-taints the session.
 
