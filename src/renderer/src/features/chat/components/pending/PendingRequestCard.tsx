@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { AgentAvatar } from '@/design-system/mascots';
 import { fadeUp, useVariants } from '@/design-system/motion';
 import { Button, IconButton } from '@/design-system/primitives';
+import { approvalFacts } from '@/shared/lib/approval-facts';
 import { useAnswerEntries } from '@/shared/lib/deferred-answers';
 import { useReducedMotion } from '@/shared/preferences';
 import { formatDuration } from '@/shared/lib/format';
@@ -72,7 +73,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
       ) {
         event.preventDefault();
         const option = block.options[digit - 1];
-        if (option && !answers[block.id]) deferDecision(block.id, option.id);
+        if (option && !answers[block.id]) deferDecision(block.id, option.id, block.expiresAt);
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         setCursor(
@@ -127,7 +128,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
           <span className="truncate text-sm font-medium text-fg">{current.block.title}</span>
           <span className="truncate text-xs text-fg-muted">
             {label}
-            {current.approval ? <Expiry expiresAt={current.approval.expiresAt} /> : null}
+            {current.block.expiresAt ? <Expiry expiresAt={current.block.expiresAt} /> : null}
             {pending.length > 1 ? (
               <span className="tabular">
                 {' · '}
@@ -172,7 +173,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
         </Button>
       </div>
       <PendingAnnouncer
-        expiresAt={current.approval?.expiresAt ?? null}
+        expiresAt={current.block.expiresAt ?? null}
         held={answers[current.block.id]?.phase === 'held'}
       />
       {expanded ? (
@@ -181,7 +182,9 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
             <DecisionBlock
               block={current.block}
               onAnswer={decide}
-              expiresAt={() => current.approval?.expiresAt}
+              expiresAt={() =>
+                current.approval?.expiresAt ?? approvalFacts(current.block.id)?.expiresAt
+              }
               compact
             />
           ) : (
@@ -190,6 +193,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
               onSubmit={submit}
               undoable={canUndo(current.block.id)}
               unavailable={!canAnswer(current.block.id)}
+              expiresAt={() => approvalFacts(current.block.id)?.expiresAt}
               compact
             />
           )}

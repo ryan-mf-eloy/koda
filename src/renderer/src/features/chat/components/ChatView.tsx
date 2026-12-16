@@ -1,3 +1,4 @@
+import { ConversationTaint } from './ConversationTaint';
 import { useMemo } from 'react';
 import type {
   Agent,
@@ -15,7 +16,6 @@ import { useChatStore } from '../store/chat-store';
 import { ChatContext, type ChatContextValue } from './chat-context';
 import { ChatSession } from './ChatSession';
 import { ComposerDock } from './composer/ComposerDock';
-import { EmptyConversation } from './EmptyConversation';
 import { ChatHeader } from './header/ChatHeader';
 import { ChatRightPanel } from './panel/ChatRightPanel';
 import { Mention } from './transcript/Mention';
@@ -116,7 +116,9 @@ export function ChatView({
           <ChatSession conversationId={conversation.id} />
           <ChatHeader />
           <div className="relative flex min-h-0 flex-1 flex-col">
-            {empty ? <EmptyConversation /> : <Transcript />}
+            <ConversationTaint conversationId={conversation.id}>
+              <Transcript empty={empty} />
+            </ConversationTaint>
           </div>
           <ComposerDock />
           <ChatRightPanel />

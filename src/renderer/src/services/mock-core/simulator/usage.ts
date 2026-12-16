@@ -1,3 +1,4 @@
+import type { ScriptTurn } from './scripts';
 import type { TodayUsage } from '@koda/contracts/entities/usage';
 
 interface ModelTotals {
@@ -13,13 +14,17 @@ export class MockUsage {
   private input = 0;
   private output = 0;
   private requests = 0;
+  private estimates = 0;
+  private cached = 0;
   private readonly models = new Map<string, ModelTotals>();
 
-  record(modelId: string, usage: { input: number; output: number } | undefined): void {
+  record(modelId: string, usage: ScriptTurn['usage']): void {
     if (!usage) return;
     this.input += usage.input;
     this.output += usage.output;
     this.requests += 1;
+    this.cached += usage.cached ?? 0;
+    if (usage.estimated) this.estimates++;
     const row = this.models.get(modelId) ?? { tokens: 0 };
     row.tokens += usage.input + usage.output;
     this.models.set(modelId, row);
@@ -45,14 +50,14 @@ export class MockUsage {
     return {
       inputTokens: this.input,
       outputTokens: this.output,
-      cachedTokens: 0,
+      cachedTokens: this.cached,
       tokens: total,
       requests: this.requests,
       cliTurns: 0,
       billedMicro: this.requests === 0 ? 0 : null,
       equivalentMicro: this.requests === 0 ? 0 : null,
       unpricedRequests: this.requests,
-      estimatedRequests: 0,
+      estimatedRequests: this.estimates,
       topModels: top,
     };
   }

@@ -91,6 +91,14 @@ export const settingsHandlers: MockHandlers = {
       return result({ ok: true }, ctx.kernel.change('settings', null, 'invalidate'));
     }),
   'profile.get': (_input, ctx) => ctx.state.profile,
+  'profile.clearAvatar': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'profile.clearAvatar', () => {
+      const profile = ctx.state.profile;
+      if (profile.avatarUrl === undefined) return result(profile, ctx.kernel.head);
+      const { avatarUrl: _avatar, ...cleared } = profile;
+      ctx.state.profile = cleared;
+      return result(cleared, ctx.kernel.change('profile', profile.id));
+    }),
   'profile.update': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'profile.update', () => {
       const next = { ...ctx.state.profile };

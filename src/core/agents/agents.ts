@@ -15,6 +15,7 @@ import {
 } from './lifecycle';
 import { createTeam } from './onboarding';
 import type {
+  AgentBudgets,
   AgentConversations,
   AgentCoveredWrites,
   AgentDirectory,
@@ -60,6 +61,7 @@ export interface AgentsDeps {
   settings: AgentSettings;
   conversations: AgentConversations;
   runs: RunControl;
+  budgets: AgentBudgets;
   catalog: ModelCatalog;
   trust: FolderTrust;
   skills: SkillsPort;

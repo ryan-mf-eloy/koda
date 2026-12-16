@@ -4,6 +4,8 @@ import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { KodaError } from '../kernel';
 import type { Secrets } from './create-secrets';
 import type { SecretRow } from './secret-rows';
+import { insertRule, seedBootFacts } from './row-mac/test-harness';
+import { readState, stateMacValid } from './row-mac/state';
 import { secretsHarness, type HarnessOptions } from './test-harness';
 import type { VaultKeyWrapper } from './ports';
 
@@ -66,8 +68,140 @@ function readAll(s: Secrets, values: Map<string, string>): void {
 }
 
 describe('interrupted rekey (L03 §5.2, §6)', () => {
+  it('keeps permission decisions restricted if the old signing key is temporarily unavailable', async () => {
+    t = migratedTestDb();
+    seedBootFacts(t.db);
+    for (let i = 0; i < COUNT; i++) insertRule(t.db, 'rul_' + i, 'ask');
+    const wrapper = testKeyWrapper();
+    let s = start({ keyWrapper: wrapper, fault: crashAfterFirstBatch() });
+    await s.vault.ready();
+    await s.rowMac.load();
+    const before = readState(t.db.conn);
+    await expect(s.api.vaultRekey({}, P)).rejects.toMatchObject({ code: 'core.internal' });
+    s.close();
+
+    let calls = 0;
+    s = start({
+      keyWrapper: {
+        ...wrapper,
+        unwrap: (wrapped) =>
+          ++calls === 1
+            ? wrapper.unwrap(wrapped)
+            : Promise.reject(new KodaError('vault.unreadable')),
+      },
+    });
+    await s.vault.ready();
+    expect((await s.api.vaultStatus()).state).toBe('unlocked');
+    const status = await s.rowMac.load();
+    expect(readState(t.db.conn).epoch).toBe(before.epoch);
+    expect(status).toBe('pending');
+    expect(s.rowMac.reader.capAtAsk()).toBe(true);
+    await expect(s.vault.prepareCovered([])).rejects.toMatchObject({ code: 'vault.locked' });
+    await expect(
+      s.api.vaultSetup({ method: 'passphrase', passphrase: t.ids.next('vk') }, P),
+    ).rejects.toMatchObject({ code: 'vault.locked' });
+    await expect(s.api.vaultRekey({}, P)).rejects.toMatchObject({ code: 'vault.locked' });
+    s.close();
+
+    s = start({ keyWrapper: wrapper });
+    await s.vault.ready();
+    expect(await s.rowMac.load()).toBe('verified');
+    expect(readState(t.db.conn).epoch).toBe(before.epoch);
+    expect(s.rowMac.integrity.view().resets).toEqual([]);
+  });
+
+  it('refuses a permission modified between batches and retries with the repaired version', async () => {
+    t = migratedTestDb();
+    seedBootFacts(t.db);
+    for (let i = 0; i < COUNT; i++) insertRule(t.db, 'rul_' + i, 'ask');
+    const wrapper = testKeyWrapper();
+    let changed = false;
+    let s = start({
+      keyWrapper: wrapper,
+      fault: (point) => {
+        if (point !== 'rekey.afterBatch' || changed) return;
+        changed = true;
+        const stale = t.db.conn
+          .prepare(
+            `
+        update guardrail_rules set effect='allow'
+        where id=(select id from guardrail_rules
+          where instr(mac,(select id from vault_keys where status='retired')||':')=1 limit 1)
+      `,
+          )
+          .run();
+        expect(stale.changes).toBe(1);
+      },
+    });
+    await s.vault.ready();
+    await s.rowMac.load();
+    const old = s.vault.activeKey().id;
+    await expect(s.api.vaultRekey({}, P)).rejects.toMatchObject({ code: 'db.conflict' });
+    expect(keyRows().find((k) => k.id === old)?.retired_at).toBeNull();
+    expect(s.vault.keyFor(old) !== undefined).toBe(true);
+    await s.rowMac.load();
+    expect(s.rowMac.integrity.view().reviewPending).toBe(true);
+    expect(
+      t.db.conn.prepare("select count(*) from guardrail_rules where effect='allow'").pluck().get(),
+    ).toBe(0);
+    s.close();
+    s = start({ keyWrapper: wrapper });
+    await s.vault.ready();
+    expect(await s.rowMac.load()).toBe('verified');
+    expect(keyRows().find((k) => k.id === old)?.retired_at).not.toBeNull();
+    expect(s.rowMac.integrity.view().reviewPending).toBe(true);
+    expect(
+      t.db.conn.prepare("select count(*) from guardrail_rules where effect='allow'").pluck().get(),
+    ).toBe(0);
+  });
+
+  it('resumes covered batches after a crash even without secrets pointing at the old key', async () => {
+    t = migratedTestDb();
+    seedBootFacts(t.db);
+    for (let i = 0; i < COUNT; i++) insertRule(t.db, 'rul_' + i, 'ask');
+    const wrapper = testKeyWrapper();
+    let s = start({ keyWrapper: wrapper, fault: crashAfterFirstBatch() });
+    await s.vault.ready();
+    await s.rowMac.load();
+    const old = s.vault.activeKey().id;
+    const before = readState(t.db.conn);
+    const remaining = () =>
+      Number(
+        t.db.conn
+          .prepare("select count(*) from guardrail_rules where instr(mac,?||':')=1")
+          .pluck()
+          .get(old),
+      );
+    expect(remaining()).toBe(COUNT);
+    await expect(s.api.vaultRekey({}, P)).rejects.toMatchObject({ code: 'core.internal' });
+    expect(remaining()).toBe(COUNT - 200);
+    expect(keyRows().find((k) => k.id === old)?.retired_at).toBeNull();
+    const meta = t.db.conn
+      .prepare("select json_extract(value,'$.keyId') from kernel_meta where key='guardrail.anchor'")
+      .pluck()
+      .get();
+    expect(meta).toBe(s.vault.activeKey().id);
+    expect(stateMacValid(readState(t.db.conn), s.vault.keyFor)).toBe(true);
+    expect(await s.rowMac.load()).toBe('verified');
+    s.close();
+    s = start({ keyWrapper: wrapper });
+    await s.vault.ready();
+    expect(await s.rowMac.load()).toBe('verified');
+    expect(remaining()).toBe(0);
+    expect(readState(t.db.conn).row_versions).toEqual(before.row_versions);
+    expect(readState(t.db.conn).epoch).toBe(before.epoch);
+    expect(s.rowMac.integrity.view()).toEqual({
+      anchorUnconfirmed: null,
+      resets: [],
+      reviewPending: false,
+    });
+    expect(keyRows().find((k) => k.id === old)?.retired_at).not.toBeNull();
+    expect(s.vault.keyFor(old) === undefined).toBe(true);
+  });
+
   it('L03 AC 5: passphrase mode — a rekey killed after the first batch stays readable and the next unlock finishes it', async () => {
     t = migratedTestDb();
+    seedBootFacts(t.db);
     let s = start({ fault: crashAfterFirstBatch() });
     await s.api.vaultSetup({ method: 'passphrase', passphrase: PASS }, P);
     const values = await fill(s);
@@ -91,6 +225,7 @@ describe('interrupted rekey (L03 §5.2, §6)', () => {
 
   it('L03 AC 5: safe-storage mode — the boot unlock resumes the rekey; nothing is marked unreadable', async () => {
     t = migratedTestDb();
+    seedBootFacts(t.db);
     const wrapper: VaultKeyWrapper = testKeyWrapper();
     let s = start({ keyWrapper: wrapper, fault: crashAfterFirstBatch() });
     await s.vault.ready();

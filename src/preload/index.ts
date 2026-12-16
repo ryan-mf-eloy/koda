@@ -1,5 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
+  ANSWER_FLUSH_CHANNEL,
+  ANSWER_FLUSHED_CHANNEL,
   CORE_PORT_CHANNEL,
   CORE_PORT_REQUEST_CHANNEL,
   QUIT_REQUEST_CHANNEL,
@@ -20,10 +22,29 @@ ipcRenderer.on(CORE_PORT_CHANNEL, (event, meta: CorePortMessage) => {
   window.postMessage(message, window.location.origin, event.ports);
 });
 
+// Main transfers a fresh reply port for each attempt. An old completion cannot
+// acknowledge a later close, and the page receives no IPC primitive.
+let flush: (() => Promise<boolean>) | undefined;
+ipcRenderer.on(ANSWER_FLUSH_CHANNEL, async (event) => {
+  const reply = event.ports[0];
+  if (!reply) return;
+  try {
+    // Before renderer startup there is no answer the person could already have made.
+    if (!flush || (await flush())) reply.postMessage(ANSWER_FLUSHED_CHANNEL);
+  } catch {
+    // Closing without the acknowledgement leaves the window open.
+  } finally {
+    reply.close();
+  }
+});
+
 const bridge: KodaBridge = {
   platform: process.platform,
   requestPort: () => ipcRenderer.send(CORE_PORT_REQUEST_CHANNEL),
   quit: () => ipcRenderer.send(QUIT_REQUEST_CHANNEL),
+  onAnswerFlush: (handler) => {
+    flush = handler;
+  },
 };
 
 contextBridge.exposeInMainWorld('koda', bridge);

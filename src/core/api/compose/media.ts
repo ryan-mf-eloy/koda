@@ -1,21 +1,32 @@
 import { MAIN_TO_CORE_CALLS } from '@koda/contracts/host-bridge';
+import type { Principal } from '@koda/contracts/principal';
+import type { WriteTx } from '../../db';
+import { createSecurityEmitter, type SecretRedactor } from '../../secrets';
 import { KodaError } from '../../kernel';
 import type { Media } from '../../media';
 import type { MediaFacade } from '../routes/media';
 import type { Kernel } from './types';
 
-/**
- * `media.*` (L03 §3) over `core/media`: `addHost` publishes under `settings` (the Privacy pane
- * lists the allow-list there), `allowOnce` writes nothing.
- */
-export function mediaFacade(k: Pick<Kernel, 'feed'>, media: Media): MediaFacade {
+export function mediaFacade(
+  k: Pick<Kernel, 'feed' | 'events'>,
+  media: Media,
+  redactor: SecretRedactor,
+): MediaFacade {
+  const audit = createSecurityEmitter({ events: k.events, redactor });
+  const publish =
+    (principal: Principal, name: 'media.host_added' | 'media.host_removed') =>
+    (tx: WriteTx, host: string, changed: boolean) => {
+      if (!changed) return k.feed.head();
+      audit.emit(tx, name, principal, { host });
+      return k.feed.append(tx, [{ topic: 'vault', entityId: 'media.allowlist', op: 'invalidate' }]);
+    };
   return {
-    // A command result like every command's (renderer fixer's request); nothing is written.
+    blockedRedirect: (input) => media.blockedRedirect(input),
     allowOnce: (input) => ({ value: media.allowOnce(input), changeSeq: k.feed.head() }),
-    addHost: (input) =>
-      media.addHost(input, (tx) =>
-        k.feed.append(tx, [{ topic: 'settings', entityId: 'media.allowlist', op: 'upsert' }]),
-      ),
+    listHosts: () => media.listHosts(),
+    addHost: (input, principal) => media.addHost(input, publish(principal, 'media.host_added')),
+    removeHost: (input, principal) =>
+      media.removeHost(input, publish(principal, 'media.host_removed')),
   };
 }
 

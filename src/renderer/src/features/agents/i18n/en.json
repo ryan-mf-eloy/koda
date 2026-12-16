@@ -843,6 +843,8 @@
     "resetHint_one": "Forget {{count}} memory. Instructions and knowledge stay.",
     "resetHint_other": "Forget all {{count}} memories. Instructions and knowledge stay.",
     "resetHint_zero": "Forget all {{count}} memories. Instructions and knowledge stay.",
+    "resetHintUnknown": "Forget everything it remembers. Instructions and knowledge stay.",
+    "resetConfirmHintUnknown": "Everything it remembers will be forgotten.",
     "resetAction": "Reset memory",
     "resetConfirm": "Reset {{name}}'s memory?",
     "resetConfirmHint_one": "{{count}} memory will be forgotten.",

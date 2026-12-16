@@ -56,7 +56,7 @@ async function* agentsLive(
  * an approval that blocks a run shares that run's row (`run:<id>`), any other has its own
  * (`apr:<id>`); the title names the tool (`tool_name ?? target`); the link carries the message.
  */
-function needsYou(ctx: MockContext): NeedsYouItem[] {
+export function needsYou(ctx: MockContext): NeedsYouItem[] {
   const approvals: NeedsYouItem[] = ctx.sim.approvals
     .list()
     .filter((row) => row.state === 'pending')
@@ -94,8 +94,8 @@ function needsYou(ctx: MockContext): NeedsYouItem[] {
  * The inbox items the Core's producers write for the mock's approvals (L25 §5.2): one unread
  * `decision` per pending approval, keyed by it, newest first (`inbox.latest`, the bell's rows).
  */
-export function inboxItems(ctx: MockContext): InboxItem[] {
-  return needsYou(ctx)
+export function inboxItems(ctx: MockContext, projection = needsYou(ctx)): InboxItem[] {
+  return projection
     .filter((row) => row.approvalId !== null)
     .map((row): InboxItem => ({
       id: `inb_${(row.approvalId ?? '').slice('apr_'.length)}`,
@@ -108,6 +108,7 @@ export function inboxItems(ctx: MockContext): InboxItem[] {
       at: row.pendingSince,
       read: false,
     }))
+    .filter((row) => (ctx.state.snoozes.get(row.id) ?? 0) <= ctx.kernel.now())
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || (a.id < b.id ? 1 : -1));
 }
 

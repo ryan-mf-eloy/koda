@@ -179,10 +179,10 @@ export interface LiveFacts {
   forAgent(agentId: string): RunLiveFacts[];
 }
 
-/** L10's `RunControl` (`agents.runs`): active runs and cancelling them on archive or pause. */
+/** L10 §4.1: archive and deletion include queued, held and resumable runs. */
 export interface EngineRunControl {
   activeRuns(agentId: string): number;
-  cancelRuns(agentId: string): void;
+  cancelRuns(agentId: string, tx?: WriteTx): void;
 }
 
 /** L06 §3.1 `RunRegistry`: paths the agent's non-terminal runs hold open. */
@@ -290,6 +290,11 @@ export interface MessageIndex {
 export interface RewindFiles {
   /** sha256 of the path's current content, null when absent. */
   currentSha256(path: string): Promise<string | null>;
-  /** Writes the preimage blob back (deletes the path when `blobId` is null). */
-  restore(path: string, blobId: string | null, mode: number | null): Promise<void>;
+  /** Restores only the reviewed bytes (or reviewed absence). A null preimage moves the file to trash. */
+  restore(
+    path: string,
+    blobId: string | null,
+    mode: number | null,
+    reviewedSha256: string | null,
+  ): Promise<void>;
 }

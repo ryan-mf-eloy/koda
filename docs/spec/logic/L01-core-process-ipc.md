@@ -492,6 +492,18 @@ resubscribed in **≤ 3 s** p95 (500 ms backoff + 400 ms boot + hello + refetch)
 
 ### 5.5 Quit and update gate
 
+Before closing a desktop window, stopping the Core or keeping it in the background,
+main asks each affected application window to flush any deferred replies (L06 §5.11.1,
+R204, ADR 0018). The usual quit confirmation comes first. Cancelling it leaves Undo
+available. A reload with pending replies waits for the same exchange. A fresh reply port
+links `koda:answer-flush` to `koda:answer-flushed` for that attempt. Neither signal carries
+content. Answers use the authenticated Core port with the same deadlines and authorization.
+
+A refusal keeps the window open with a notice. If a window fails to reply within 1.5 s, a
+native warning lets the person cancel (default) or proceed despite possible loss. Windows
+answer in parallel. OS shutdown never shows this warning and counts the exchange against
+its 5 s deadline. A crashed renderer has already lost its in-memory queue.
+
 `Activity` = `{ runningRuns, waitingRuns (approval/input), queuedRuns, heldRuns, activeTerminals,
 activeComputerUse: boolean, keepAwake: boolean }`; `active = runningRuns + activeTerminals > 0 ||
 activeComputerUse`.
@@ -755,6 +767,11 @@ with `owner` (run, session, MCP server, terminal, job) and `role` (`runtime`, `m
 crashed Core is L06's boot recovery (L06 §2.6, run at step 8 of §5.2). Drain (§5.5) terminates
 every live group.
 
+The M3 implementation is `core/processes`. L06 §2.6 stores the process role in `processes.owner`
+(`tool` for a shell call) and identifies the owning run and step with `run_id` and `step_id`.
+POSIX children lead their own groups. On Windows M3 stops a live tree with `taskkill /T /F`.
+Crash cleanup through Job Objects remains a release requirement for M11 (R124).
+
 ### 5.12 Multi-window
 
 Up to 8 windows. Each window is a client with its own port, principal `local-desktop` and streams.
@@ -879,7 +896,7 @@ the Core is `suspended` (§5.6) and re-armed by `resume`.
 | UI                                                              | Change                                                                                                                                                                                                                                                                                                                                       |
 | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/main/index.ts`                                             | becomes the supervisor: single-instance lock, `app://` protocol (L03), Core spawn via `utilityProcess.fork(join(import.meta.dirname, 'core.js'), ['--core-epoch', n, ...], { serviceName: 'Koda Core', stdio: 'pipe' })`, port handover, tray, quit/update gate, power blocker, bridge calls of §3.6                                         |
-| `src/preload/index.ts`, `api.d.ts`                              | `KodaBridge` (`window.koda`) is `{ platform, requestPort(), quit() }`; `quit()` sends `koda:quit-request`, which main accepts only from its own windows and runs through the quit gate (§5.5), so "Quit Koda" quits on macOS too; the preload forwards `koda:core-port` to the page (§3.1) and dropped-file grants (L03 §5.8). No other API. |
+| `src/preload/index.ts`, `api.d.ts`                              | `KodaBridge` (`window.koda`) is `{ platform, requestPort(), quit(), onAnswerFlush(handler) }`. Main accepts `koda:quit-request` only from its own windows and applies §5.5. This includes quits on macOS. The handler only confirms delivery. The preload forwards `koda:core-port` (§3.1) and dropped-file grants (L03 §5.8). No other API. |
 | Settings → General "Confirm before closing with running agents" | drives §5.5 (setting `confirmClose`, L26)                                                                                                                                                                                                                                                                                                    |
 | Settings → General "Launch at login"                            | §5.6                                                                                                                                                                                                                                                                                                                                         |
 | Settings → About "Check for updates"                            | real updater states (L29) and the update gate                                                                                                                                                                                                                                                                                                |

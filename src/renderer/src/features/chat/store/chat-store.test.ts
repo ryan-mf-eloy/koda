@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComposerSettings, MessageBlock } from '@/domain';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, fixtureId, type Harness } from '@/services/data/test-harness';
-import { answerDecision, canAnswer, requestKind } from './chat-answers';
+import { answerEntry, resetAnswers } from '@/shared/lib/deferred-answers';
+import { answerDecision, canAnswer, deferDecision, requestKind } from './chat-answers';
 import {
   clearConversation,
   continueQueue,
@@ -69,6 +70,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   stop();
+  resetAnswers();
   setDataLayerForTests(undefined);
   vi.useRealTimers();
 });
@@ -119,6 +121,10 @@ describe('L30 AC 19: sending (L06 §3.2, §9)', () => {
     );
     const sent = await sendMessage(SCREEN, { text: 'fixture:textReply' });
     expect(sent?.disposition).toBe('started');
+    // The fake model clock and the browser's animation frame advance independently.
+    await run(200);
+    flushChat(SCREEN);
+    expect(chat().phase).toBe('thinking');
     await run(30_000);
     flushChat(SCREEN);
     unsubscribe();
@@ -162,6 +168,7 @@ describe('the queue and the run controls (L06 §5.3, §5.5, §9)', () => {
   it('a message sent while a reply runs waits in the queue, outside the transcript', async () => {
     await sendMessage(SCREEN, { text: 'fixture:longReply' });
     await run(200);
+    flushChat(SCREEN);
     const count = chat().messages.length;
     const queued = await sendMessage(SCREEN, { text: 'one more thing' });
     expect(queued?.disposition).toBe('queued');
@@ -317,6 +324,14 @@ describe('messages and the conversation (L06 §3.1, §5.16)', () => {
 });
 
 describe('answering decisions and forms (L06 §5.11.1)', () => {
+  it('sends a keyboard decision immediately when its block is about to expire', async () => {
+    const id = fixtureId('dec', 'deadline');
+    deferDecision(id, 'yes', new Date(Date.now() + 2_500).toISOString());
+    expect(answerEntry(id)?.phase).toBe('sending');
+    await run(0);
+    expect(harness.callsTo('toolInputs.answer')).toHaveLength(1);
+  });
+
   it('picks the one command each id names', () => {
     expect(requestKind('apr_01')).toBe('approval');
     expect(requestKind('dec_01')).toBe('decision');

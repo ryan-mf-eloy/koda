@@ -5,13 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/design-system/primitives';
 import { DataLayerProvider } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
-import { createHarness, type Harness } from '@/services/data/test-harness';
+import { createHarness, fixtureId, wrapClient, type Harness } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
 import { resetAnswers } from '@/shared/lib/deferred-answers';
 import { RightPanelProvider } from '@/shared/layout';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
-import { resetChatStore } from '../store/chat-store';
+import { resetChatStore, useChatStore } from '../store/chat-store';
 import { ChatPage } from './ChatPage';
 
 initI18n({ chat: { en, 'pt-BR': ptBR } }, 'en');
@@ -145,6 +145,32 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
     expect(lists.every((input) => typeof input.sessionId === 'string')).toBe(true);
   });
 
+  it('never asks for pending approvals without a session while the read point is unknown (adv-m3 #21)', async () => {
+    // The page carries no read point, so the session id only arrives with the event stream. Unguarded,
+    // the query would first list every pending approval of every conversation (no `sessionId`).
+    harness = createHarness({
+      target: 'web',
+      params: 'live=off',
+      client: (core) =>
+        wrapClient(core.client, (path, call) =>
+          path === 'messages.list'
+            ? async (input, options) => ({
+                ...((await call(input, options)) as object),
+                asOf: null,
+              })
+            : call,
+        ),
+    });
+    setDataLayerForTests(harness.layer);
+    await open('/chat/dm-sage', 'Sage');
+    await advance(2_000);
+    const lists = harness
+      .callsTo('approvals.list')
+      .map((call) => call.input as { sessionId?: string });
+    expect(lists.length).toBeGreaterThan(0);
+    expect(lists.every((input) => typeof input.sessionId === 'string')).toBe(true);
+  });
+
   describe('Undo after answering an approval (deferred commit, L06 §5.11.1)', () => {
     async function askApproval() {
       const box = await open('/chat/dm-sage', 'Sage');
@@ -263,10 +289,93 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
     fireEvent.click(within(dialog).getByRole('button', { name: 'Rewind to here' }));
     await advance(1_000);
     expect(harness.callsTo('sessions.rewind')).toHaveLength(1);
+    expect(harness.callsTo('sessions.rewind')[0]?.input).toMatchObject({ files: 'keep' });
+    const history = await screen.findByRole('button', { name: 'Rewound · 2 messages' });
+    expect(history).toHaveAttribute('aria-expanded', 'false');
     await waitFor(() => expect(screen.queryByText('Hello! How can I help?')).toBeNull());
     expect(await screen.findByRole('textbox', { name: /Message Nova/ })).toHaveValue(
       'fixture:textReply',
     );
+    await user.click(history);
+    expect(history).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByText('Hello! How can I help?')).toBeVisible();
+    expect(within(screen.getByRole('log')).getByText('fixture:textReply')).toBeVisible();
+    await user.click(history);
+    expect(screen.queryByText('Hello! How can I help?')).toBeNull();
+    expect(box).toHaveValue('fixture:textReply');
+  });
+
+  it('L06 AC 24: a clear in another window leaves the old messages behind an on-demand divider', async () => {
+    const box = await open();
+    await type(box, 'fixture:textReply');
+    await advance(20_000);
+    await screen.findByText('Hello! How can I help?');
+    await type(box, 'unfinished note', '');
+    const conversationId = fixtureId('cnv', 'dm-nova');
+    const before = (await harness.client.sessions.list({ conversationId }))[0];
+    if (!before) throw new Error('missing session');
+    const opened = await harness.client.sessions.clear({ conversationId });
+    await advance(500);
+    expect(useChatStore.getState().chats['dm-nova']?.asOf?.sessionId).toBe(opened.value.sessionId);
+    expect(screen.queryByText('Hello! How can I help?')).toBeNull();
+    expect(box).toHaveValue('unfinished note');
+    const previous = await screen.findByRole('button', {
+      name: `Previous session · ${before.messageCount} messages`,
+    });
+    const calls = () =>
+      harness
+        .callsTo('messages.list')
+        .filter(({ input }) => (input as { sessionId?: string }).sessionId === before.id);
+    expect(calls()).toHaveLength(0);
+    fireEvent.click(previous);
+    await advance(500);
+    expect(calls()).toHaveLength(1);
+    expect(await screen.findByText('Hello! How can I help?')).toBeVisible();
+    fireEvent.click(previous);
+    expect(screen.queryByText('Hello! How can I help?')).toBeNull();
+    expect(box).toHaveValue('unfinished note');
+  });
+
+  it('L06 AC 71: an external rewind preserves drafts and keeps skipped history accessible once', async () => {
+    const box = await open();
+    const conversationId = fixtureId('cnv', 'dm-nova');
+    const send = async () => {
+      const { value } = await harness.client.sessions.send({
+        conversationId,
+        text: 'fixture:textReply',
+        uploadIds: [],
+        delivery: 'queue',
+      });
+      await advance(20_000);
+      return value.messageId;
+    };
+    const first = await send();
+    const second = await send();
+    await type(box, 'my own draft', '');
+    const started = (await harness.client.sessions.list({ conversationId }))[0]?.id;
+    const rewind = (toMessageId: typeof first) =>
+      harness.client.sessions.rewind({ conversationId, toMessageId, files: 'keep' });
+    const middle = await rewind(second);
+    await advance(500);
+    expect(screen.getByRole('button', { name: 'Rewound · 2 messages' })).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Previous session/ })).toBeNull();
+    expect(screen.getAllByText('Hello! How can I help?')).toHaveLength(1);
+    await send();
+    const final = await rewind(first);
+    await advance(500);
+    const rows = await harness.client.sessions.list({ conversationId });
+    expect(rows.at(-1)).toMatchObject({
+      id: final.value.sessionId,
+      parentSessionId: started,
+      predecessorSessionId: middle.value.sessionId,
+    });
+    expect(box).toHaveValue('my own draft');
+    expect(screen.queryByText('Hello! How can I help?')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Rewound · 4 messages' })).toBeVisible();
+    const previous = screen.getByRole('button', { name: 'Previous session · 2 messages' });
+    fireEvent.click(previous);
+    await advance(500);
+    expect(screen.getAllByText('Hello! How can I help?')).toHaveLength(1);
   });
 
   it('Fork from here opens the new conversation with the copied history', async () => {

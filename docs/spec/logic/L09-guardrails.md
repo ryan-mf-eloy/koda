@@ -231,11 +231,12 @@ Core cannot produce a decision within 10 s (for example while the vault is locke
 answers `deny` with `decision_timeout`. An `ask` decision returns the approval id; the bridge waits
 on `approval.resolved`.
 
-Internal port `Budgets.copyAgentDay(fromAgentId, toAgentId, tx)`: inside the caller's transaction,
-copies the source agent's own `agent-day` row of `budgets` (if it has one; the default row with
-`agent_id` NULL is never copied) to the new agent with a fresh id and a fresh MAC (§5.19). L10 calls
-it when duplicating an agent (L10 §5.3); `budget_state` is not copied. Deleting an agent's rows is the
-`budgets.agent_id` FK cascade (§2.3).
+Internal port `await Budgets.copyAgentDay(fromAgentId)` prepares a fresh budget ID and, when
+unlocked, its signing ticket (§5.19). L10 §5.3 invokes the returned function with
+`(toAgentId, tx)` inside the agent insertion transaction. It copies only the source agent's own
+effective `agent-day` row. The default row (`agent_id` NULL) and `budget_state` stay untouched.
+A locked vault permits only the narrow default-row insertion of L03 §5.14. The agent's budget
+rows are deleted by the `budgets.agent_id` FK cascade (§2.3). See ADR 0015.
 
 Internal port `Taint.fileMark(realpath, sha256, hostId?): boolean` (work5#3): a read of
 `tainted_files` — true when a mark exists for that realpath (and host) whose `sha256` equals the
@@ -1206,6 +1207,10 @@ After a command with changes, one transaction records the changed files and requ
 nonblocking `instructions.write` review (§5.8). The card shows the file count. It includes no
 command text, contents or paths. The Core clears the temporary inventory after reconciliation.
 
+An import or foreign restore closes the source machine's unfinished scans without visiting
+their paths (L02 §4.4). It retains recorded instruction fingerprints in quarantine and clears
+their approval links. A subsequent local command can submit the files for review.
+
 Workspace file reads, copies, listings, glob, search and project or skill loaders use this same
 gate. A path or file-identity match selects the most recently published record, regardless of
 when earlier reviews were answered. Allow once permits the exact recorded SHA-256, including
@@ -2059,7 +2064,9 @@ namespaces for `bwrap`.
     with an `unknown` call, paused by the switch, after release still offers Retry (a new approval,
     no `run.invalid_transition`), and resume returns it to `held(approval-expired)`.
 33. `[linux-ci]` Every executed tool call has exactly one `guardrail_decisions` row written in its
-    start transaction.
+    start transaction. On both transports, a dry run of a pending write via `guardrails.explain`
+    leaves that approval unchanged and adds no decision. Neither Retry nor Continue without can
+    resolve the approval before it expires.
 34. `[linux-ci]` `guardrails.enforcement` for a CLI agent returns its L05 §5.9 column unchanged, and
     the composer offers only the modes L05 §5.7 offers for that runtime.
 35. `[linux-ci]` A `write_file` into `.git/config` or `.git/hooks/pre-commit` is denied

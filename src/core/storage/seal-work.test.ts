@@ -83,6 +83,40 @@ describe('sealing live work (L02 §4.4 steps 1, 2, 5)', () => {
     expect(conn.prepare('select ended_at from processes').pluck().get()).toBe(NOW);
   });
 
+  it('L02 AC 27: pending requests cannot reappear as local recovery or retry work', () => {
+    seed();
+    const conn = t.db.conn;
+    conn.exec(`
+      insert into approval_retry_waits(run_id) values ('run_1');
+      insert into sandbox_commands(id,roots,git_before,instruction_before,started_at)
+        values ('old','["foreign"]','["foreign"]','[["path","stamp",null]]',1);
+      insert into steps(id,run_id,session_id,ord,kind,status,created_at)
+        values ('stp_1','run_1','ses_1',0,'tool','running',0);
+      insert into tool_calls(step_id,run_id,session_id,agent_id,tool_name,args_json,args_digest,
+        classes,view_kind,status,requested_at)
+        values ('stp_1','run_1','ses_1','agt_1','shell','{}',printf('%064x',0),'[]','shell','running',0);
+    `);
+    sealLiveWork(conn, (name) => hasTable(conn, name), NOW);
+    expect.soft(conn.prepare('select run_id from approval_retry_waits').all()).toEqual([]);
+    for (const table of ['steps', 'tool_calls']) {
+      expect.soft(conn.prepare(`select status,ended_at,error_code from ${table}`).get()).toEqual({
+        status: 'unknown',
+        ended_at: NOW,
+        error_code: 'data.replaced',
+      });
+    }
+    expect(
+      conn
+        .prepare('select roots,git_before,instruction_before,scan_complete from sandbox_commands')
+        .get(),
+    ).toEqual({
+      roots: '[]',
+      git_before: '[]',
+      instruction_before: '[]',
+      scan_complete: 1,
+    });
+  });
+
   it('skips the tables a staged database of an older head does not have', () => {
     expect(sealLiveWork(t.db.conn, () => false, NOW)).toEqual({ runs: 0 });
   });

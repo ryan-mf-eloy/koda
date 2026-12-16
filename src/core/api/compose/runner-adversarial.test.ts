@@ -469,6 +469,22 @@ describe(
   },
 );
 
+function expectInputDeadline(h: Harness, requestId: string): void {
+  const db = h.core.db.conn;
+  const expected = db
+    .prepare('select expires_at from agent_inputs where id = ?')
+    .pluck()
+    .get(requestId) as number;
+  const actual = db
+    .prepare(
+      `select json_extract(payload, '$.block.expiresAt') from session_events
+         where type = 'message.block_closed' and json_extract(payload, '$.block.id') = ?`,
+    )
+    .pluck()
+    .get(requestId);
+  expect(actual).toBe(new Date(expected).toISOString());
+}
+
 describe('adv-m3 engine #4: waiting_input (L06 rows 8, 9, 12b; §5.4)', { timeout: 30_000 }, () => {
   const askScript = (done: string): FakeScriptInput => ({
     turns: [
@@ -488,6 +504,33 @@ describe('adv-m3 engine #4: waiting_input (L06 rows 8, 9, 12b; §5.4)', { timeou
       .pluck()
       .get(runId) as string | undefined;
 
+  it('L08 AC 15: inherited property names cannot satisfy a required form field', async () => {
+    const h = await open(
+      {
+        turns: [
+          turn([
+            call('ask_user', {
+              title: 'Which builder?',
+              fields: [{ id: 'constructor', kind: 'text', label: 'Builder', required: true }],
+            }),
+          ]),
+          turn([{ text: 'Received.' }], { toolResultFor: 'ask_user' }),
+        ],
+      },
+      'ask',
+    );
+    const runId = await h.send('pick a builder');
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_input');
+    const requestId = pendingInput(h, runId);
+    if (!requestId) throw new Error('no agent input');
+    await expect(h.client.toolInputs.answer({ requestId, values: {} })).rejects.toMatchObject({
+      code: 'tool.input_invalid',
+    });
+    expect(pendingInput(h, runId)).toBe(requestId);
+    await h.client.toolInputs.answer({ requestId, values: { constructor: 'builder' } });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+  });
+
   it('row 8 → 9: ask_user waits in waiting_input without a slot; the answer resumes the run', async () => {
     const h = await open(askScript('Blue it is.'), 'ask');
     h.core.db.conn.prepare('update agents set task_limit = 1 where id = ?').run(h.agent.id);
@@ -495,6 +538,7 @@ describe('adv-m3 engine #4: waiting_input (L06 rows 8, 9, 12b; §5.4)', { timeou
     await expect.poll(() => h.status(runId), POLL).toBe('waiting_input');
     const requestId = pendingInput(h, runId);
     if (!requestId) throw new Error('no agent input');
+    expectInputDeadline(h, requestId);
     // §5.4: a run waiting on a person holds no slot; another run of the agent may run meanwhile.
     const slots = h.core.db.conn
       .prepare("select count(*) from runs where agent_id = ? and status = 'running'")
@@ -616,6 +660,7 @@ describe(
         .prepare("select id from agent_inputs where run_id = ? and state = 'pending'")
         .pluck()
         .get(first) as string;
+      expectInputDeadline(h, requestId);
       await h.client.toolInputs.answer({ requestId, optionId: 'yes' });
       await expect.poll(() => h.status(first), POLL).toBe('completed');
       expect(tick(h, second)).toBe('held');

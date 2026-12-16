@@ -16,6 +16,7 @@ import {
   webFetchTool,
   webSearchTool,
   type AnyToolSpec,
+  type LinkPreviews,
   type NativeToolSpec,
   type SessionEventSink,
   type ToolScope,
@@ -29,6 +30,7 @@ import {
   type Workspace,
 } from '../../workspace';
 import { DEFAULT_LISTEN, KodaError } from '../../kernel';
+import type { TaintStore } from '../../guardrails';
 import type { Kernel } from './types';
 
 /**
@@ -46,6 +48,7 @@ import type { Kernel } from './types';
 export function webTools(
   k: Kernel,
   deps: {
+    taint: Pick<TaintStore, 'state'>;
     secrets: Pick<Secrets, 'agentForms'>;
     storage: Pick<Storage, 'blobs'>;
     events: SessionEventSink;
@@ -57,6 +60,7 @@ export function webTools(
 ): {
   guarded: GuardedFetch & { close(): void };
   sessionPorts: SessionPorts;
+  previews: LinkPreviews;
   specs(adapt: <I, O>(spec: NativeToolSpec<I, O>) => AnyToolSpec): AnyToolSpec[];
 } {
   const jobPids = k.db.conn
@@ -115,6 +119,7 @@ export function webTools(
     clock: k.clock,
     proxy: network.proxy,
     resolver: network.resolver,
+    testCa: network.testPreviewCa,
     sessionPorts,
     kodaPorts,
     mediaAllowlist: allowlist,
@@ -128,11 +133,21 @@ export function webTools(
     resolve: async (source, ctx) => (await scopeOf(ctx.stepId).resolvePath(source, 'read')).real,
     blobOfSession: (blobId, sessionId) => blobOfSession.get(blobId, sessionId) !== undefined,
   });
-  const previews = createLinkPreviews({ guarded, allowlist, media });
+  const messageSession = k.db.conn.prepare('select session_id from messages where id = ?').pluck();
+  const previews = createLinkPreviews({
+    guarded,
+    allowlist,
+    media,
+    canLoadImages(messageId) {
+      const session = messageSession.get(messageId);
+      return typeof session === 'string' && deps.taint.state(session) !== 'tainted';
+    },
+  });
   const agentExists = k.db.conn.prepare('select 1 from agents where id = ?').pluck();
   return {
     guarded,
     sessionPorts,
+    previews,
     specs: (adapt) => [
       adapt(webFetchTool({ guarded, clock: k.clock })),
       adapt(webSearchTool()),

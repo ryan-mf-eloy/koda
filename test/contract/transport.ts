@@ -13,8 +13,6 @@ export interface ContractBackend {
   name: 'mock' | 'real';
   client: KodaClient;
   calls: ObservedCall[];
-  /** The procedures this backend is held to: the mock's implemented list, or every path. */
-  inScope(path: string): boolean;
   /**
    * The connection and model agent forms name: the mock's fixture, or on a real `team` backend a
    * fake Ollama model synced through public procedures (a `fresh` real Core holds none).
@@ -68,14 +66,13 @@ export const mockTransport: TransportFactory = async (state = 'fresh') => {
   const mock = await loadMockCore();
   const params = new URLSearchParams(state === 'fresh' ? 'live=off' : 'live=off&seed=empty');
   const core = mock.createMockCore({ params });
-  const { client, calls } = validatingClient(core.client);
+  const { client, calls } = validatingClient(core.client, 'mock');
   if (state === 'team') await seedTeam(client);
   return {
     name: 'mock',
     client,
     calls,
     model: MOCK_MODEL,
-    inScope: (path) => path in mock.MOCK_IMPLEMENTED,
     close: () => Promise.resolve(),
   };
 };
@@ -129,7 +126,6 @@ export const realTransport: TransportFactory = async (state = 'fresh') => {
       client,
       calls,
       ...(model === undefined ? {} : { model }),
-      inScope: () => true,
       home,
       dataDir,
       provider,

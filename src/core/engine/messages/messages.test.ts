@@ -92,6 +92,31 @@ describe('streaming persistence (L06 §5.1)', () => {
     expect(projection()).toEqual(before);
   });
 
+  it('L06 §5.1: a rolled-back stop leaves the live block, snapshot timer and writer intact', () => {
+    const { runId } = h.send(conversationId, 'continue');
+    const writer = h.core.writer;
+    const messageId = writer.startAgentMessage(runId, agentId);
+    writer.delta(messageId, 'text', 'first');
+    expect(() =>
+      h.db.write((tx) => {
+        writer.completeRun(runId, 'stopped', tx);
+        throw new Error('archive rolled back');
+      }),
+    ).toThrow('archive rolled back');
+    expect(h.status(runId)).toBe('running');
+    h.clock.advance(SNAPSHOT_MS);
+    expect(events('message.block_snapshot')).toHaveLength(1);
+    expect(events('message.completed')).toEqual([]);
+    writer.delta(messageId, 'text', ' second');
+    writer.complete(messageId, 'complete');
+    expect(projection()).toContainEqual(
+      expect.objectContaining({ id: messageId, status: 'complete', text: 'first second' }),
+    );
+    expect(events('message.block_snapshot')).toEqual([]);
+    expect(events('message.block_closed')).toHaveLength(1);
+    expect(events('message.completed')).toHaveLength(1);
+  });
+
   it('L06 AC 12: snapshots every 500 ms while streaming; one block_closed per block and no snapshot after completion', () => {
     const { runId } = h.send(conversationId, 'q');
     const messageId = h.core.writer.startAgentMessage(runId, agentId);

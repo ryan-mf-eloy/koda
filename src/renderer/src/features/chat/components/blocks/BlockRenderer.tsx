@@ -49,9 +49,15 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
     case 'audio':
       return <AudioBlock block={block} />;
     case 'link':
-      return <LinkBlock block={block} />;
+      return (
+        <LinkBlock
+          key={[context.messageId, block.url].join(':')}
+          block={block}
+          messageId={context.messageId}
+        />
+      );
     case 'links':
-      return <LinksBlock block={block} />;
+      return <LinksBlock key={context.messageId} block={block} messageId={context.messageId} />;
     case 'cards':
       return <CardsBlock block={block} />;
     case 'list':
@@ -81,6 +87,7 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
           onSubmit={answers && ((values) => answers.submit(block.id, values))}
           undoable={answers ? answers.undoable(block.id) : false}
           unavailable={answers ? !answers.canAnswer(block.id) : false}
+          expiresAt={answers?.expiresAt && (() => answers.expiresAt?.(block.id))}
         />
       );
     case 'task':

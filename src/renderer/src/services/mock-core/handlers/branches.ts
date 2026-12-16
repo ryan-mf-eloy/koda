@@ -4,6 +4,7 @@ import { fail, optionalKey, result, str } from '../kernel';
 import { newConversation } from '../seed';
 import { isTerminal } from '../simulator/runs';
 import type { ConversationLog, StoredMessage } from '../simulator/sessions';
+import { ancestry, switchSession } from './history';
 import type { MockContext, MockHandlers } from './types';
 
 /** A message the model sees: not deleted, not a draft of a stream, not on a rewound branch. */
@@ -40,7 +41,7 @@ function fork(input: Record<string, unknown>, ctx: MockContext) {
     autoCompact: source.autoCompact,
   });
   ctx.state.putConversation(conversation, true);
-  copyInto(ctx, log, stored.ord, id, source.title);
+  copyInto(ctx, log, stored, id, source.title);
   const last = ctx.sim.sessions.log(id).messages.at(-1)?.message;
   const seq = ctx.state.putConversation({
     ...ctx.state.conversation(id),
@@ -53,7 +54,7 @@ function fork(input: Record<string, unknown>, ctx: MockContext) {
 function copyInto(
   ctx: MockContext,
   source: ConversationLog,
-  upToOrd: number,
+  point: StoredMessage,
   conversationId: string,
   sourceTitle: string,
 ): void {
@@ -61,6 +62,7 @@ function copyInto(
   const log = sessions.log(conversationId);
   // The log was opened as a new session; a fork's first session says it copies (L06 §5.6).
   log.events = [];
+  log.reason = 'fork';
   sessions.append(
     log,
     'session.opened',
@@ -69,14 +71,16 @@ function copyInto(
       seed: 'copy',
       copiedFrom: {
         conversationId: source.conversationId,
-        sessionId: source.sessionId,
-        upToSeq: source.events.length,
+        sessionId: point.sessionId,
+        upToSeq: point.createdSeq,
       },
     },
     null,
   );
   const remap = new Map<string, MessageEntity['id']>();
-  for (const row of source.messages.filter((item) => item.ord <= upToOrd && copyable(item))) {
+  const parents = ancestry(source, point.sessionId);
+  for (const row of source.messages) {
+    if (!parents.has(row.sessionId) || row.ord > point.ord || !copyable(row)) continue;
     const { reactions, replyToId, blocks, ...rest } = row.message;
     const added = sessions.addMessage(
       log,
@@ -105,12 +109,14 @@ function isOpenRequest(block: MessageEntity['blocks'][number]): boolean {
 }
 
 /** `sessions.rewind` (L06 §5.6): messages from the target on fold away; its text comes back. */
-function rewind(input: Record<string, unknown>, ctx: MockContext) {
+export function rewind(input: Record<string, unknown>, ctx: MockContext) {
   const conversationId = str(input, 'conversationId');
   const { log, stored } = ctx.sim.sessions.find(str(input, 'toMessageId'));
   const target = stored.message;
+  const parents = ancestry(log);
   if (
     log.conversationId !== conversationId ||
+    !parents.has(stored.sessionId) ||
     target.author.kind !== 'user' ||
     target.branch === 'rewound' ||
     target.status === 'deleted'
@@ -120,40 +126,18 @@ function rewind(input: Record<string, unknown>, ctx: MockContext) {
   // The demo keeps no file checkpoints: restoring files is not offered (L06 §5.13).
   if (input.files === 'restore') fail('rewind.no_checkpoint', target.id);
   const sessions = ctx.sim.sessions;
-  const from = log.sessionId;
-  const next = ctx.kernel.newId('ses');
   const folded = log.messages.filter(
-    (row) => row.ord >= stored.ord && row.message.branch !== 'rewound',
+    (row) =>
+      parents.has(row.sessionId) && row.ord >= stored.ord && row.message.branch !== 'rewound',
   );
-  sessions.append(log, 'messages.rewound', { fromOrd: stored.ord }, null);
+  for (const sessionId of new Set(folded.map((row) => row.sessionId)))
+    sessions.append(log, 'messages.rewound', { fromOrd: stored.ord }, null, sessionId);
   for (const row of folded) row.message = { ...row.message, branch: 'rewound' };
-  log.closed = [
-    ...(log.closed ?? []),
-    {
-      id: from,
-      createdAt: log.createdAt,
-      closedAt: ctx.kernel.iso(),
-      messageCount: log.messages.length,
-    },
-  ];
-  log.sessionId = next;
-  log.events = [];
-  sessions.publish(log, {
-    kind: 'session.switched',
-    fromSessionId: from,
-    toSessionId: next,
-    reason: 'rewind',
-  });
-  sessions.append(
-    log,
-    'session.opened',
-    { reason: 'rewind', seed: 'inherit', parentSessionId: from, parentSeq: 0 },
-    null,
-  );
-  const text = target.blocks
-    .map((block) => (block.type === 'text' ? block.markdown : ''))
-    .join('\n');
-  const last = log.messages.filter((row) => row.message.branch !== 'rewound').at(-1)?.message;
+  const next = switchSession(ctx, log, stored);
+  const text = textOf(target);
+  const last = log.messages.findLast(
+    (row) => parents.has(row.sessionId) && row.message.branch !== 'rewound',
+  )?.message;
   ctx.state.putConversation({
     ...ctx.state.conversation(conversationId),
     preview: last ? textOf(last).slice(0, 140) : '',
@@ -166,7 +150,7 @@ function rewind(input: Record<string, unknown>, ctx: MockContext) {
   );
 }
 
-function textOf(message: MessageEntity): string {
+export function textOf(message: MessageEntity): string {
   return message.blocks.map((block) => (block.type === 'text' ? block.markdown : '')).join('\n');
 }
 

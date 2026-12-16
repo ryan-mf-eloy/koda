@@ -3,21 +3,34 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/design-system/primitives';
 import { DataLayerProvider } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
-import { createHarness, type Harness } from '@/services/data/test-harness';
+import { createHarness, wrapClient, type Harness } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
 import { Markdown } from '../text/Markdown';
 import { ImageTaintContext, RemoteImage } from './RemoteImage';
-import { base64url, proxyUrl, remoteOf, resetRemoteImages } from './remote-images';
+import { base64url, proxyUrl, remoteOf } from './remote-images';
 
 initI18n({}, 'en');
 
 const remote = { url: 'https://img.example.com/a.png?x=1', host: 'img.example.com' };
 let harness: Harness;
+let denied: string | null;
 
 beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  resetRemoteImages();
-  harness = createHarness({ target: 'web', params: 'live=off' });
+  denied = null;
+  harness = createHarness({
+    target: 'web',
+    params: 'live=off',
+    client: ({ client }) =>
+      wrapClient(client, (path, call) =>
+        path === 'media.blockedRedirect'
+          ? async (...args) => {
+              await call(...args);
+              return { host: denied };
+            }
+          : call,
+      ),
+  });
   setDataLayerForTests(harness.layer);
 });
 afterEach(() => {
@@ -120,6 +133,98 @@ describe('RemoteImage (L03 §5.10)', () => {
     expect(clean.container.querySelector('img')?.getAttribute('src')).toBe(
       `koda-img://proxy/${base64url(other.url)}`,
     );
+  });
+
+  it('N6: sees a grant issued in another window and removes a displayed image on revocation', async () => {
+    await harness.client.media.addHost({ host: remote.host });
+    const { container } = show(
+      <ImageTaintContext value="clean">
+        <RemoteImage remote={remote} alt="Chart" />
+      </ImageTaintContext>,
+    );
+    await settle();
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(proxyUrl(remote.url));
+    await act(async () => {
+      await harness.client.media.removeHost({ host: remote.host });
+    });
+    await settle();
+    expect(container.querySelector('img')).toBeNull();
+  });
+
+  it('N6: a default grant covers only its exact secure avatar path in a clean session', async () => {
+    const host = 'avatars.githubusercontent.com';
+    const urls = [
+      'https://avatars.githubusercontent.com/u/7',
+      'https://avatars.githubusercontent.com/uploads/7',
+      'http://avatars.githubusercontent.com/u/7',
+    ];
+    const { container } = show(
+      <ImageTaintContext value="clean">
+        {urls.map((url) => (
+          <RemoteImage key={url} remote={{ url, host }} />
+        ))}
+      </ImageTaintContext>,
+    );
+    await settle();
+    expect(Array.from(container.querySelectorAll('img'), (img) => img.getAttribute('src'))).toEqual(
+      [proxyUrl('https://avatars.githubusercontent.com/u/7')],
+    );
+  });
+
+  it('N6: a one-off click never transfers to another message with the same URL', async () => {
+    const first = show(<RemoteImage remote={remote} />);
+    fireEvent.click(screen.getByRole('button', { name: /Load once/i }));
+    await settle();
+    expect(first.container.querySelector('img')).not.toBeNull();
+    first.unmount();
+    const next = show(
+      <ImageTaintContext value="tainted">
+        <RemoteImage remote={remote} />
+      </ImageTaintContext>,
+    );
+    await settle();
+    expect(next.container.querySelector('img')).toBeNull();
+  });
+
+  it('derives the proposed grant from the URL, even if the block supplies another hostname', () => {
+    show(<RemoteImage remote={{ ...remote, host: 'decoy.example' }} />);
+    expect(screen.getByText('Load image from img.example.com')).toBeInTheDocument();
+    expect(screen.queryByText(/decoy/)).toBeNull();
+  });
+
+  it('L03 §5.10: shows the denied hop and confirms that host, then retries the original URL', async () => {
+    await harness.client.media.addHost({ host: remote.host });
+    show(
+      <ImageTaintContext value="clean">
+        <RemoteImage remote={remote} alt="Chart" />
+      </ImageTaintContext>,
+    );
+    await settle();
+    for (const host of ['cdn.example', 'edge.example']) {
+      denied = host;
+      fireEvent.error(screen.getByRole('img', { name: 'Chart' }));
+      await settle();
+      expect(harness.callsTo('media.blockedRedirect').at(-1)?.input).toEqual({ url: remote.url });
+      expect(screen.getByText('Load image from ' + host)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Always load from ' + host }));
+      expect(screen.getByRole('dialog')).toHaveTextContent('every image on ' + host);
+      expect(screen.getByRole('dialog')).toHaveTextContent('IP address');
+      expect(harness.callsTo('media.addHost').at(-1)?.input).not.toMatchObject({ host });
+      fireEvent.click(screen.getByRole('button', { name: 'Always load' }));
+      await settle();
+      expect(harness.callsTo('media.addHost').at(-1)?.input).toMatchObject({ host });
+      expect(screen.getByRole('img', { name: 'Chart' }).getAttribute('src')).toBe(
+        proxyUrl(remote.url),
+      );
+    }
+    expect(harness.callsTo('media.allowOnce')).toHaveLength(0);
+    denied = 'one-off.example';
+    fireEvent.error(screen.getByRole('img', { name: 'Chart' }));
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Load once' }));
+    await settle();
+    expect(harness.callsTo('media.allowOnce').at(-1)?.input).toMatchObject({ url: remote.url });
+    expect(harness.callsTo('media.addHost')).toHaveLength(3);
   });
 
   it('shows the placeholder again, naming the host, when the proxy refuses the image', async () => {

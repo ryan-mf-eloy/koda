@@ -57,8 +57,8 @@ export {
 export { migrateSidebarV1, type SidebarV1, type SidebarV2 } from './legacy/sidebar-v1';
 export { readQuery } from './data/read';
 export { defaultSidebarLayout } from './sidebar-layout';
-export { errorCode, isValidationError } from './errors';
-export { allowRemoteImageOnce } from './media';
+export { errorCode, errorParams, isValidationError } from './errors';
+export { allowRemoteImageOnce, blockedImageHost, hostAllows } from './media';
 // Contract shapes the agents screens pass to commands (type-only: nothing enters the bundle).
 export type {
   Agent as CoreAgent,
@@ -177,3 +177,4 @@ export {
 } from './provider-connect';
 export { REVEAL_MS, REVEAL_OFFERED, revealCredentialKey } from './secret-reveal';
 export { ON_MOCK_CORE } from './demo';
+export { storageJobSucceeded } from './storage';

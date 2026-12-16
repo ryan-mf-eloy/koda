@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import Database from 'better-sqlite3';
 import { expect, test, type ElectronApplication, type Page } from '@playwright/test';
 import {
   defaultRoutes,
@@ -9,6 +10,8 @@ import {
   type FakeReply,
   type FakeRoute,
 } from '../../test/fake-provider-http';
+import { keepInBackground, quitAfterResetHold } from './background-quit';
+import { observeImages, prepareImage, seedTaintedSession } from './image-fixture';
 import { launch, mainWindow, rpc, supervisor } from './launch';
 
 /**
@@ -28,6 +31,7 @@ const scripted: FakeRoute = (r) =>
     : undefined;
 
 let app: ElectronApplication;
+let closed = false;
 let page: Page;
 let server: FakeProviderServer;
 let dataDir: string;
@@ -86,11 +90,20 @@ function toolCall(name: string, args: Record<string, unknown>): FakeReply {
   };
 }
 
-test.beforeAll(async () => {
+async function launchChat() {
+  app = await launch(dataDir, { KODA_TEST_PROVIDER_BASE: server.url });
+  closed = false;
+  app.once('close', () => {
+    closed = true;
+  });
+  page = await mainWindow(app);
+}
+
+test.beforeEach(async () => {
+  replies.length = 0;
   server = await startFakeProviderServer([scripted, ...defaultRoutes]);
   dataDir = mkdtempSync(join(tmpdir(), 'koda-e2e-chat-'));
-  app = await launch(dataDir, { KODA_TEST_PROVIDER_BASE: server.url });
-  page = await mainWindow(app);
+  await launchChat();
   await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: PASS });
   // A reload re-reads the onboarding state: mark it done so the window stays on the chat.
   await rpc(app, 'onboarding.complete', {
@@ -147,8 +160,8 @@ test.beforeAll(async () => {
   conversationId = dm.value.id;
 });
 
-test.afterAll(async () => {
-  await app?.close();
+test.afterEach(async () => {
+  if (!closed) await app?.close();
   await server?.close();
   rmSync(dataDir, { recursive: true, force: true });
 });
@@ -225,4 +238,212 @@ test('reload the window during a run: same Core, the transcript resumes from the
   expect(after.pid).toBe(before.pid);
   expect(after.coreEpoch).toBe(before.coreEpoch);
   await expect.poll(runningRuns, { timeout: 10_000 }).toBe(0);
+});
+
+/** Query the disposable fixture even after Electron and its Core have exited. */
+function recordedChoice(id?: string): { choice: string | null; answeredAt: number | null } {
+  const db = new Database(join(dataDir, 'koda.db'), { readonly: true });
+  try {
+    const row = id
+      ? db
+          .prepare('select answer as choice, answered_at as answeredAt from approvals where id = ?')
+          .get(id)
+      : db.prepare('select state as choice, answered_at as answeredAt from agent_inputs').get();
+    if (!row) throw new Error('the request is missing');
+    return row as { choice: string | null; answeredAt: number | null };
+  } finally {
+    db.close();
+  }
+}
+
+async function holdChoice(): Promise<{ id: string; started: number }> {
+  await openChat();
+  replies.push(
+    toolCall('write_file', { path: 'choice.md', content: 'Saved' }),
+    text(['Choice recorded.']),
+  );
+  await composer().fill('write the choice');
+  await page.keyboard.press('Enter');
+  const card = page.getByLabel(/Rhea needs a decision/);
+  await expect(card).toBeVisible({ timeout: 30_000 });
+  await card.getByRole('button', { name: 'Answer' }).click();
+  await expect.poll(runningRuns).toBe(0);
+  const pending = await rpc<{ items: { id: string }[] }>(app, 'approvals.list', {
+    state: 'pending',
+  });
+  const id = pending.items[0]?.id;
+  if (!id) throw new Error('missing approval');
+  const allow = page.getByRole('button', { name: /Allow once/ }).first();
+  await allow.click();
+  const undo = page.getByRole('button', { name: 'Undo' }).first();
+  await undo.click();
+  expect(recordedChoice(id).choice).toBeNull();
+  const started = Date.now();
+  await allow.click();
+  await expect(undo).toBeVisible();
+  expect(recordedChoice(id).choice).toBeNull();
+  return { id, started };
+}
+
+async function reloadPending() {
+  // Electron handles beforeunload through will-prevent-unload. Playwright's
+  // automatic dismiss would race Chromium after that dialog has gone.
+  page.once('dialog', (dialog) => expect(dialog.type()).toBe('beforeunload'));
+  const loaded = page.waitForEvent('domcontentloaded');
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.webContents.reload());
+  await loaded;
+}
+
+for (const trigger of ['pagehide', 'reload', 'close', 'quit'] as const) {
+  test(`L06 §5.11.1: ${trigger} delivers a held answer to the Core before the undo timer`, async () => {
+    const { id, started } = await holdChoice();
+    if (trigger === 'pagehide') {
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
+    } else if (trigger === 'reload') {
+      await reloadPending();
+    } else if (trigger === 'close') {
+      const closed = page.waitForEvent('close');
+      await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+      await closed;
+    } else {
+      const closed = app.waitForEvent('close');
+      await app.evaluate(({ app }) => {
+        setImmediate(() => app.quit());
+      });
+      await closed;
+    }
+    await expect.poll(() => recordedChoice(id).choice, { timeout: 3_000 }).toBe('allow-once');
+    expect(recordedChoice(id).answeredAt).toBeLessThan(started + 5_000);
+    if (trigger === 'pagehide' || trigger === 'reload') {
+      await expect(transcript().getByText('Choice recorded.')).toBeVisible({ timeout: 15_000 });
+      await expect.poll(runningRuns).toBe(0);
+    }
+  });
+}
+
+for (const kind of ['ask_user', 'request_decision'] as const) {
+  test(`L06 §5.11.1: reload preserves a held ${kind} answer`, async () => {
+    await openChat();
+    const form = kind === 'ask_user';
+    const question = form
+      ? { title: 'Pick a colour', fields: [{ id: 'colour', kind: 'text', label: 'Colour' }] }
+      : {
+          title: 'Pick a colour',
+          options: [
+            { id: 'red', label: 'Red' },
+            { id: 'blue', label: 'Blue' },
+          ],
+        };
+    replies.push(toolCall(kind, question), text(['Colour recorded.']));
+    await composer().fill('ask for a colour');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText('Pick a colour').first()).toBeVisible({ timeout: 30_000 });
+    const started = Date.now();
+    if (form) {
+      const input = page.getByRole('form', { name: 'Pick a colour' }).first();
+      await input.getByLabel('Colour').fill('Blue');
+      await input.getByRole('button', { name: 'Send' }).press('Enter');
+    } else {
+      await page.getByRole('button', { name: /Blue/ }).first().click();
+    }
+    await expect(page.getByRole('button', { name: form ? /Edit/ : /Undo/ }).first()).toBeVisible();
+    expect(recordedChoice().choice).toBe('pending');
+    await reloadPending();
+    expect(recordedChoice().choice).toBe('answered');
+    expect(recordedChoice().answeredAt).toBeLessThan(started + 5_000);
+    await expect(transcript().getByText('Colour recorded.')).toBeVisible({ timeout: 15_000 });
+    await expect.poll(runningRuns).toBe(0);
+  });
+}
+
+test('an answer won by another client is never replaced and shows a warning', async () => {
+  const { id } = await holdChoice();
+  await rpc(app, 'approvals.answer', { approvalId: id, answer: 'deny' });
+  await expect(
+    page.getByText(/This request was closed before your answer went out/).first(),
+  ).toBeVisible({
+    timeout: 3_500,
+  });
+  await page.reload();
+  expect(recordedChoice(id).choice).toBe('deny');
+  await expect.poll(runningRuns).toBe(0);
+});
+
+async function sendRun(text: string) {
+  const sent = await rpc<{ value: { runId: string } }>(app, 'sessions.send', {
+    conversationId,
+    text,
+    uploadIds: [],
+    delivery: 'queue',
+  });
+  return sent.value.runId;
+}
+
+test('L03 AC 14: a tainted session still asks before loading an allowed markdown image', async () => {
+  await openChat();
+  const { host, remote, width } = await prepareImage(page, dataDir);
+  const cleanRequests = await observeImages(app);
+  replies.push(text([`![A chart](${remote})`]));
+  const id = await sendRun('show a chart');
+  const run = () =>
+    rpc<{ sessionId: string; sessionTaint: string; state: string }>(app, 'runs.get', {
+      id,
+    });
+  const placeholder = () => transcript().getByText('Load image from ' + host);
+  const image = () => transcript().getByRole('img', { name: 'A chart' });
+  await expect(placeholder()).toBeVisible();
+  await expect.poll(run).toMatchObject({ state: 'completed', sessionTaint: 'clean' });
+  const { sessionId } = await run();
+  expect(await cleanRequests()).toBe(0);
+  await rpc(app, 'media.addHost', { host });
+  await expect(image()).toHaveJSProperty('naturalWidth', width);
+  await expect.poll(cleanRequests).toBe(1);
+
+  // Hold the same message, cache and host grant constant. Only the saved session taint changes.
+  await app.close();
+  expect(closed).toBe(true);
+  seedTaintedSession(dataDir, sessionId);
+  await launchChat();
+  const taintedRequests = await observeImages(app);
+  await rpc(app, 'vault.unlock', { passphrase: PASS });
+  await openChat();
+  await expect.poll(run).toMatchObject({ sessionId, sessionTaint: 'tainted' });
+  const grants = await rpc<{ items: { host: string }[] }>(app, 'media.listHosts');
+  expect(grants.items).toContainEqual({ host, source: 'user', pathPrefix: null });
+  await expect(placeholder()).toBeVisible();
+  await expect(image()).toHaveCount(0);
+  expect(await taintedRequests()).toBe(0);
+  await transcript().getByRole('button', { name: 'Load once' }).click();
+  await expect(image()).toHaveJSProperty('naturalWidth', width);
+  await expect.poll(taintedRequests).toBe(1);
+});
+
+test('L01 §5.5: Cancel keeps the chat, Keep running closes all windows and the same run finishes', async () => {
+  await openChat();
+  let resume: () => void = () => undefined;
+  const until = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  replies.push(text(['Working, ', 'finished.'], { chunks: 1, until }));
+  const id = await sendRun('continue in the background');
+  try {
+    await expect(transcript().getByText('Working,')).toBeVisible();
+    await expect.poll(runningRuns).toBe(1);
+    await keepInBackground(app, page, id);
+  } finally {
+    resume();
+  }
+  await expect.poll(() => rpc(app, 'runs.get', { id })).toMatchObject({ state: 'completed' });
+  await expect.poll(runningRuns).toBe(0);
+});
+
+test('L01 §5.5: closing the last window retains a run with a usage reset, then honors idle shutdown', async () => {
+  await openChat();
+  replies.push({
+    status: 429,
+    headers: { 'retry-after': '120' },
+    json: { error: { type: 'rate_limit_error', message: 'Try again later.' } },
+  });
+  const id = await sendRun('hit a usage limit');
+  await quitAfterResetHold(app, page, id);
 });

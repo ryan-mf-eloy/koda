@@ -22,8 +22,8 @@ export interface SettingsValues {
   worktreePath: string;
   draftPrs: boolean;
   coAuthor: boolean;
-  /** No registry key yet (L26 §5.6, L02): kept in memory for this window only. */
-  storeLocally: boolean;
+  automaticBackups: boolean;
+  backupRetention: number;
 }
 
 /**
@@ -48,7 +48,8 @@ export const settingsDefaults: SettingsValues = {
   worktreePath: '',
   draftPrs: true,
   coAuthor: true,
-  storeLocally: true,
+  automaticBackups: true,
+  backupRetention: 7,
 };
 
 interface SettingsState extends SettingsValues {

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Button, ConfirmDialog, toast } from '@/design-system/primitives';
 import { runCommand } from '@/services';
+import { knownMemoryCount } from '../lib/counts';
 import { useDraft } from '../store/draft-context';
 import { DeleteAgentDialog } from './DeleteAgentDialog';
 import { SectionFrame } from './SectionFrame';
@@ -33,6 +34,7 @@ export function DangerSection() {
   const navigate = useNavigate();
   const draft = useDraft((state) => state.draft);
   const set = useDraft((state) => state.set);
+  const memoryCount = knownMemoryCount(draft.memory);
   const [dialog, setDialog] = useState<'reset' | 'archive' | 'delete' | null>(null);
 
   return (
@@ -40,7 +42,11 @@ export function DangerSection() {
       <div className="divide-y divide-danger-line rounded-lg border border-danger-line">
         <DangerRow
           title={t('danger.reset')}
-          description={t('danger.resetHint', { count: draft.memory.length })}
+          description={
+            memoryCount === null
+              ? t('danger.resetHintUnknown')
+              : t('danger.resetHint', { count: memoryCount })
+          }
           action={
             <Button
               variant="outline"
@@ -83,7 +89,11 @@ export function DangerSection() {
         open={dialog === 'reset'}
         onOpenChange={(open) => !open && setDialog(null)}
         title={t('danger.resetConfirm', { name: draft.name })}
-        description={t('danger.resetConfirmHint', { count: draft.memory.length })}
+        description={
+          memoryCount === null
+            ? t('danger.resetConfirmHintUnknown')
+            : t('danger.resetConfirmHint', { count: memoryCount })
+        }
         confirmLabel={t('danger.resetAction')}
         cancelLabel={t('common:actions.cancel')}
         onConfirm={() => {

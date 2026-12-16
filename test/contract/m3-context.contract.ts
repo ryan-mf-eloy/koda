@@ -15,8 +15,7 @@ import { LEGS, type ContractBackend } from './transport';
  * Package X (L07 at M3): `chat.slashCommands` shape cases on both legs (team brief rule 9), and the
  * UI parity of L07 AC 7 (the Core's threshold equals the renderer's `compactThreshold()`). Every
  * call goes through the validating client, so inputs and outputs are parsed with the contract
- * schemas. The mock leg runs a case only once the mock Core implements the procedure
- * (`MOCK_IMPLEMENTED`, package R-a).
+ * schemas.
  */
 
 const UNKNOWN = 'cnv_01JM0CK0000000000000000077';
@@ -37,7 +36,6 @@ for (const leg of LEGS) {
       if (!backend) throw new Error(`the ${leg.name} backend did not start`);
       return backend;
     };
-    const inScope = (...paths: string[]) => paths.every((p) => ready().inScope(p));
     const client = (): KodaClient => ready().client;
 
     beforeAll(async () => {
@@ -48,8 +46,7 @@ for (const leg of LEGS) {
       backend = undefined;
     });
 
-    it('advertises chat.slashCommands', async (ctx) => {
-      if (!inScope('chat.slashCommands')) ctx.skip();
+    it('advertises chat.slashCommands', async () => {
       const hello = await client().system.hello({
         contractVersion: CONTRACT_VERSION,
         client: { kind: 'dev', version: '1' },
@@ -57,8 +54,7 @@ for (const leg of LEGS) {
       expect(hello.capabilities).toContain('chat.slashCommands@0.4');
     });
 
-    it('chat.slashCommands: a DM lists slash-named commands with message-key descriptions, no /compact at M3', async (ctx) => {
-      if (!inScope('chat.slashCommands', 'conversations.list')) ctx.skip();
+    it('chat.slashCommands: a DM lists slash-named commands with message-key descriptions, no /compact at M3', async () => {
       const page = await client().conversations.list({});
       const dm = page.items.find((c) => c.kind === 'dm');
       if (!dm) throw new Error('the seeded team has no DM');
@@ -72,8 +68,7 @@ for (const leg of LEGS) {
       expect(commands.map((c) => c.id)).not.toContain('compact');
     });
 
-    it('chat.slashCommands: an unknown conversation fails conversation.not_found', async (ctx) => {
-      if (!inScope('chat.slashCommands')) ctx.skip();
+    it('chat.slashCommands: an unknown conversation fails conversation.not_found', async () => {
       expect(await codeOf(client().chat.slashCommands({ conversationId: UNKNOWN }))).toBe(
         'conversation.not_found',
       );

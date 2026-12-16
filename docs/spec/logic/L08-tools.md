@@ -211,6 +211,11 @@ so a stored override that breaks it has no effect, whoever wrote it (core5#2). T
 for approvals (`apr_` ids, including "Did this happen?"), and `secrets.submitRequested` (L03) for
 `request_secret` forms (`sfm_` ids). There is no generic `blocks.answer`.
 
+An invalid answer leaves a pending request open. The first valid answer marks the
+card submitted or sets its `resolvedOptionId`, and releases the waiting run once. A second
+answer to that request gets `tool.input_already_answered`. Stopping the run while the
+request is still pending closes it with `tool.input_not_pending` for later answers.
+
 ### 3.3 Streams
 
 | Name               | Input                          | Output                                                 | Principal      |
@@ -543,6 +548,13 @@ the original group, including those in other sessions. It checks each captured P
 start ticks again before signalling it. An exited parent alone does not end the
 three-second grace while one of those children still owns the pipes (R207).
 
+`shell.timeout_ms` sets the foreground timeout or, for `background: true`, the lifetime
+of the job from its recorded start. The launch keeps the normal shell call timeout.
+Durations must be positive whole milliseconds within the matching limit. A job reaching
+its lifetime is `killed` (§4.2) and records `reason: 'timeout'` in `shell_job.exited`.
+An explicit stop records `reason: 'killed'`. If the job loses its output reader to a
+write failure, the Core stops the child before retiring the job.
+
 On timeout: SIGTERM to the process group (Windows: terminate the Job Object), then SIGKILL to every
 member still alive after 3 s (L06 AC 9's grace), also when the leader has already exited;
 the call ends per §4.1 once its executor has observed the abort — the pipeline waits up to 5 s
@@ -634,7 +646,7 @@ interface Workspace {
   forward(remotePort: number, remoteHost?: string): Promise<{ localPort: number; close(): void }>; // host targets; local returns the same port
 }
 interface WatchHandle extends Disposable {
-  readonly mode: 'native' | 'polling'; // per watcher: a native watch can fall back (ENOSPC, EMFILE)
+  readonly mode: 'native' | 'polling'; // falls back on native resource errors, including asynchronous ones
   readonly pollIntervalMs: number | null; // the current interval when polling (L24b §5.5: setting `hosts.watchPollSeconds`, slower for large roots), shown by the view
 }
 interface ExecOpts {
@@ -722,6 +734,12 @@ Rules every implementation follows:
   so `hosts.forget` removes it, L24b), kept setting `tools.trashRetentionDays` (7, range 1–30) for
   undo. The Core that owns the workspace (the desktop for local and agentless targets, the remote
   Core on its host) deletes trash entries older than the retention at boot and once a day.
+
+A directory change can race native watcher startup. Recheck the root modification time once
+at startup. If the root changed before a notification arrived, issue a single pathless change
+so subscribers refresh the directory. Stop both the startup check and polling on disposal.
+Native events are hints. A pathless event provides no authority to open a file, and content
+checks on writes and restores are independent of the watcher.
 
 ### 5.8 Deferred loading and `tool_search` (R6)
 
@@ -854,9 +872,15 @@ URL in `run_urls` is redacted and stripped of userinfo; the key is the hash of t
 | `render_block`     | `{ block: RenderableBlock }` (§5.11)                                                                                        | `{ ok, block_index }`                                          | _read_ local, _network_ remote, else inert | the given block                                                        |
 | `react`            | `{ message_id, emoji, on: boolean }`                                                                                        | `{ ok }`                                                       | write                                      | none (`view_kind = none`); only messages of its own conversation (L06) |
 
+The `form` and `decision` message blocks may carry `expiresAt`, an ISO UTC timestamp
+from the request or null when there is no deadline. Older blocks may omit the field.
+The renderer checks this value before deferring an answer. The Core remains authoritative.
+When `ask_user` omits `submit_label` or supplies only whitespace, the form uses the translated
+Send action as the visible button text and accessible name. A supplied label remains visible.
+
 `ask_user` refuses a form that asks for a credential with `tool.use_request_secret` (adv-m3
 tools #9): when the form has a field a value can be typed into (`text`, `textarea`, `number`,
-`date`), every text of it — title, description, and each field's id, label, placeholder, help and
+`date`), every text of it — title, description, submit label, and each field's id, label, placeholder, help and
 option texts — is checked after NFKC, removal of zero-width and other invisible characters and of
 diacritics, with letter-by-letter spellings joined, against credential terms in English
 (password, passphrase, passcode, PIN, one-time/verification/2FA code, token, secret, API/private/
@@ -865,6 +889,10 @@ access/SSH key, credentials, client secret, card number, CVV, recovery phrase, �
 acesso, credenciais, número do cartão, frase de recuperação, …), on whole words (`resenha` is not
 `senha`). A form of choices and switches only cannot carry a typed secret and is not checked. `request_decision` is the agent asking a
 question; it is not an approval and never grants a permission.
+
+The real Core and the mock apply the same credential screen and typed answer checks. Every
+required answer must be an own entry of the submitted values, including ids such as
+`constructor` and `toString`. A missing or invalid answer leaves the request open.
 
 **Memory, knowledge, skills** (semantics in L11, L13, L12; hidden when the agent's memory is off,
 L11)
@@ -1062,7 +1090,10 @@ Rules for remote resources (link previews, `og:image`, images, favicons), aligne
   rendered from `koda-blob://`.
 - Otherwise the Core stores the URL only, and the renderer shows L03's placeholder ("Load image from
   `<host>`", "Show preview"); no Core request is made until the person clicks.
-- The renderer never loads a remote URL (L03).
+- The renderer never loads a remote URL (L03). A requested page uses `links.preview`, separate
+  from automatic `block-resolve` requests. Both resolve image and icon references against the
+  final document URL. A refused Open Graph image retains a `remoteImage` placeholder. An icon
+  is optional and is never fetched outside image policy.
 
 Local sources (adv-m3 tools #19): a block that names a local path (an image, a card image, a file)
 gets class `read`, so the decision applies the path rules and the sensitive-name check as for

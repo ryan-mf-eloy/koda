@@ -4,9 +4,18 @@
  * external-URL check, and the row MAC of §5.14 (M3): `COVERED_ROWS`, the write protocol, the anchor,
  * the overlay, the sealing steps and the integrity surface.
  */
-export { createSecrets, PRIME_AT_UNLOCK, type Secrets, type SecretsDeps } from './create-secrets';
+export { prepareBootSeal } from './row-mac/replacement';
+export { createCoveredSanitizer } from './row-mac/sanitizer';
+export {
+  createSecretsRegistry,
+  createSecrets,
+  PRIME_AT_UNLOCK,
+  type Secrets,
+  type SecretsDeps,
+} from './create-secrets';
 export { AGENT_FORM_FIELD, AGENT_FORM_PURPOSE } from './agent-forms';
 export { bridgeKeyWrapper } from './bridge-key-wrapper';
+export { createEmitter as createSecurityEmitter } from './emit';
 export { createRedactor } from './redactor';
 export { redactingLogger } from './redacting-logger';
 export {

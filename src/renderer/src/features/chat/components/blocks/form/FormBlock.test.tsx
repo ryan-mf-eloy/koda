@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { TooltipProvider } from '@/design-system/primitives';
 import { initI18n } from '@/shared/i18n';
 import { UNDO_WINDOW_MS, flushHeldAnswers, resetAnswers } from '@/shared/lib/deferred-answers';
@@ -130,6 +131,30 @@ describe('FormBlock answer held for the undo window (L06 §5.11.1)', () => {
     resetAnswers();
   });
 
+  it.each([
+    ['', 'Send'],
+    ['  ', 'Send'],
+    ['Choose a project', 'Choose a project'],
+  ])(
+    'names the submit button for label %j and accepts a keyboard submit',
+    async (submitLabel, name) => {
+      vi.useRealTimers();
+      const onSubmit = vi.fn().mockResolvedValue(true);
+      renderPlain(onSubmit, { block: { ...plain, submitLabel } });
+      fireEvent.change(screen.getByLabelText('Headline'), { target: { value: 'News' } });
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeVisible();
+      expect(button).toHaveAttribute('type', 'submit');
+      button.focus();
+      const user = userEvent.setup();
+      await user.keyboard('{Enter}');
+      await act(async () => {
+        await flushHeldAnswers();
+      });
+      expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ headline: 'News' });
+    },
+  );
+
   it('shows the answer with Edit at once and sends it when the window closes', async () => {
     const onSubmit = vi.fn().mockResolvedValue(true);
     renderPlain(onSubmit);
@@ -142,6 +167,37 @@ describe('FormBlock answer held for the undo window (L06 §5.11.1)', () => {
     expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ headline: 'Simple' });
     // Sent: final, no more Edit.
     expect(screen.queryByRole('button', { name: /Edit/ })).toBeNull();
+  });
+
+  it('reads the deadline of an ask_user block without any approval facts', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(true);
+    renderPlain(onSubmit, {
+      block: { ...plain, id: 'frm_1', expiresAt: new Date(Date.now() + 2_500).toISOString() },
+    });
+    fireEvent.change(screen.getByLabelText('Headline'), { target: { value: 'Just in time' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ headline: 'Just in time' });
+  });
+
+  it('sends at once when the request expires within the margin (ask_user, adv-m3 round 2 #3)', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(true);
+    renderPlain(onSubmit, { expiresAt: () => new Date(Date.now() + 2_500).toISOString() });
+    fireEvent.change(screen.getByLabelText('Headline'), { target: { value: 'Late' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ headline: 'Late' });
+  });
+
+  it('clamps the window to what is left of the request', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(true);
+    renderPlain(onSubmit, { expiresAt: () => new Date(Date.now() + 5_000).toISOString() });
+    fireEvent.change(screen.getByLabelText('Headline'), { target: { value: 'Soon' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await act(() => vi.advanceTimersByTimeAsync(2_900));
+    expect(onSubmit).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(200));
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
   it('Edit inside the window cancels the send and reopens the form with what was typed', async () => {

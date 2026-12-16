@@ -1,4 +1,8 @@
-import { createServer as createHttpServer, type IncomingMessage } from 'node:http';
+import {
+  createServer as createHttpServer,
+  type IncomingMessage,
+  type RequestListener,
+} from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import net, { type AddressInfo, type Socket } from 'node:net';
 import type { RecordedRequest } from './server';
@@ -60,7 +64,7 @@ function readBody(req: IncomingMessage): Promise<string> {
  * handed to an HTTPS server answering `{ "data": [] }`; anything else is recorded as cleartext and
  * closed.
  */
-export async function startTlsUpstream(): Promise<TlsUpstream> {
+export async function startTlsUpstream(serve?: RequestListener): Promise<TlsUpstream> {
   const requests: RecordedRequest[] = [];
   const cleartext: Buffer[] = [];
   const peers: number[] = [];
@@ -73,6 +77,7 @@ export async function startTlsUpstream(): Promise<TlsUpstream> {
         headers: { ...req.headers },
         body,
       });
+      if (serve) return serve(req, res);
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end('{"data":[]}');
     });
@@ -135,7 +140,10 @@ export interface ConnectProxy {
   close(): Promise<void>;
 }
 
-export async function startConnectProxy(mode: ProxyMode = 'tunnel'): Promise<ConnectProxy> {
+export async function startConnectProxy(
+  mode: ProxyMode = 'tunnel',
+  loopbackPort?: number,
+): Promise<ConnectProxy> {
   const connects: string[] = [];
   const fromClient: Buffer[] = [];
   const upstreamPorts: number[] = [];
@@ -167,7 +175,9 @@ export async function startConnectProxy(mode: ProxyMode = 'tunnel'): Promise<Con
   });
   function relay(req: IncomingMessage, client: Socket, head: Buffer): void {
     const [host = '', port = '0'] = (req.url ?? '').split(/:(?=\d+$)/);
-    const upstream = net.connect(Number(port), host.replace(/^\[|\]$/g, ''), () => {
+    // A pinned public address can stand for a fixture without connecting outside loopback.
+    const address = loopbackPort === undefined ? host.replace(/^\[|\]$/g, '') : '127.0.0.1';
+    const upstream = net.connect(loopbackPort ?? Number(port), address, () => {
       upstreamPorts.push(upstream.localPort ?? 0);
       client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
       if (head.length > 0) {

@@ -217,7 +217,9 @@
       "detail": "Quitting stops them. You can keep Koda running in the background instead.",
       "stop": "Stop agents and quit",
       "keepRunning": "Keep running in background",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "answersUnconfirmed": "Koda could not confirm delivery. Pending answers may be lost.",
+      "leaveAnyway": "Leave anyway"
     },
     "updating": "Updating your data…",
     "coreFailed": {
@@ -242,7 +244,7 @@
     "confirm": {
       "restore": {
         "title": "Restore this backup?",
-        "detail": "Koda restarts and replaces your current data with the backup. Anything that changed since the backup was made is lost."
+        "detail": "Koda restarts and replaces your current data with the backup. You lose changes made since the backup. You will need to grant permissions again for trusted folders, always-allow rules and security acknowledgements."
       },
       "delete_backup": {
         "title": "Delete this backup?",
@@ -268,6 +270,7 @@
       "job_removed": "Queued background job removed.",
       "table_emptied": "Data not carried over from the archive.",
       "file_skipped": "File skipped: its path points outside the agents folder.",
+      "work_cancelled": "Pending work from the previous database was cancelled.",
       "covered_reset": "A permission from the archive was reset to its default."
     },
     "integrity_failed": "Koda found a problem in its database. Restore a backup to fix it.",
@@ -487,5 +490,9 @@
   },
   "answers": {
     "dropped": "This request was closed before your answer went out, so it was not sent."
+  },
+  "runLimit": {
+    "max_output_tokens": "The reply was cut off: it reached the model's output limit.",
+    "loop_detected": "This run stopped because it kept repeating the same step."
   }
 }

@@ -379,13 +379,19 @@ describe('copyAgentDay', () => {
       insert.run(third, 'Cy', 'cy', 3);
     });
     // No own row: nothing is copied.
-    expect(t.db.write((tx) => budgets.copyAgentDay(AGENT, other, tx))).toBeNull();
+    const noOverride = await budgets.copyAgentDay(AGENT);
+    expect(t.db.write((tx) => noOverride(other, tx))).toBeNull();
     const own = await budgets.set(
       { scope: 'agent-day', agentId: AGENT, limitMicroUsd: 10 * USD },
       'local-desktop',
     );
-    const ticket = await covered.prepare([{ table: 'budgets', key: 'copy', op: 'insert' }]);
-    const copied = t.db.write((tx) => budgets.copyAgentDay(AGENT, other, tx, ticket));
+    // An override appeared after the previous preparation. Never drop it silently.
+    expect(() => t.db.write((tx) => noOverride(other, tx))).toThrow(
+      expect.objectContaining({ code: 'db.conflict' }),
+    );
+    const copy = await budgets.copyAgentDay(AGENT);
+    const copied = t.db.write((tx) => copy(other, tx));
+    expect(covered.prepared.at(-1)).toEqual([{ table: 'budgets', key: copied, op: 'insert' }]);
     expect(copied).not.toBeNull();
     expect(copied).not.toBe(own.value.id);
     const row = t.db.conn
@@ -401,10 +407,11 @@ describe('copyAgentDay', () => {
       mac: `mac:budgets:${String(copied)}`,
     });
     // Rolled back with the caller's transaction.
+    const failedCopy = await budgets.copyAgentDay(AGENT);
     const before = t.db.conn.prepare('select count(*) from budgets').pluck().get();
     expect(() =>
       t.db.write((tx) => {
-        budgets.copyAgentDay(AGENT, third, tx, ticket);
+        failedCopy(third, tx);
         throw new Error('caller failed');
       }),
     ).toThrow('caller failed');

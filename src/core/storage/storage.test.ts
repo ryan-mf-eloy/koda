@@ -71,6 +71,12 @@ describe('disk guard (L02 §5.12)', () => {
     expect((await failure(a.client.storage.backup({})))?.code).toBe('db.readonly');
     expect((await failure(a.client.storage.checkIntegrity({})))?.code).toBe('db.readonly');
     await expect(a.client.storage.stats({})).resolves.toMatchObject({ diskState: 'critical' });
+    const grant = { host: 'secure.gravatar.com' };
+    await expect(a.client.media.removeHost(grant)).resolves.toMatchObject({ value: { ok: true } });
+    expect((await failure(a.client.media.addHost(grant)))?.code).toBe('db.readonly');
+    expect((await a.client.media.listHosts({})).items.map((row) => row.host)).not.toContain(
+      grant.host,
+    );
     if (!manual) throw new Error('no manual backup');
     await expect(a.client.storage.deleteBackup({ id: manual.id })).resolves.toMatchObject({
       value: { ok: true },

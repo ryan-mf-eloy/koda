@@ -68,7 +68,7 @@ const BlockVisual = z.discriminatedUnion('kind', [
 ]);
 const BlockAction = z.object({ label: Label, href: z.string().max(2_048).optional() });
 
-const LinkPreview = z.object({
+export const LinkPreviewSchema = z.object({
   url: z.string().max(2_048),
   site: Label,
   title: Short,
@@ -223,8 +223,8 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
     waveform: z.array(z.number()).max(1_000),
     transcript: Long.optional(),
   }),
-  LinkPreview.extend({ type: t('link'), layout: z.enum(['large', 'compact']).optional() }),
-  z.object({ type: t('links'), links: z.array(LinkPreview).max(20) }),
+  LinkPreviewSchema.extend({ type: t('link'), layout: z.enum(['large', 'compact']).optional() }),
+  z.object({ type: t('links'), links: z.array(LinkPreviewSchema).max(20) }),
   z.object({
     type: t('cards'),
     title: Short.optional(),
@@ -267,6 +267,7 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
   z.object({
     type: t('decision'),
     id: Id,
+    expiresAt: IsoTime.nullable().optional(),
     title: Short,
     description: Short.optional(),
     details: z
@@ -289,6 +290,7 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
   z.object({
     type: t('form'),
     id: Id,
+    expiresAt: IsoTime.nullable().optional(),
     title: Short,
     description: Short.optional(),
     fields: z.array(FormField).max(20),
@@ -309,7 +311,9 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
   z.object({
     type: t('sources'),
     sources: z
-      .array(LinkPreview.pick({ title: true, url: true, site: true, brand: true, favicon: true }))
+      .array(
+        LinkPreviewSchema.pick({ title: true, url: true, site: true, brand: true, favicon: true }),
+      )
       .max(50),
   }),
   z.object({ type: t('memory'), text: Long }),

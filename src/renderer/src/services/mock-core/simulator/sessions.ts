@@ -1,6 +1,6 @@
 import type { MessageEntity } from '@koda/contracts/entities/message';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
-import type { RunView } from '@koda/contracts/entities/session';
+import type { RunView, SessionView } from '@koda/contracts/entities/session';
 import type {
   SessionEventItem,
   SessionEventType,
@@ -10,9 +10,13 @@ import type { Message as LegacyMessage } from '@/domain';
 import { messagesByConversation } from '../../../mocks/chat';
 import { fail, fixtureId, type MockKernel } from '../kernel';
 import type { MockState } from '../state';
+import { eventsOf } from './session-replay';
 
 /** One stored message and its position in the conversation (L06 §2.5 `ord`). */
 export interface StoredMessage {
+  sessionId: SessionView['id'];
+  createdSeq: number;
+  runId?: RunView['id'];
   ord: number;
   message: MessageEntity;
 }
@@ -24,20 +28,22 @@ export interface StreamingBlock {
   text: string;
 }
 
-/** Everything the mock keeps per conversation: its one session, messages, events and runs. */
+/** The event stream follows the active session. The transcript keeps closed sessions too. */
 export interface ConversationLog {
   conversationId: string;
   sessionId: `ses_${string}`;
   createdAt: string;
   messages: StoredMessage[];
   events: SessionEventItem[];
+  archived: Map<string, SessionEventItem[]>;
   /** Every run of the session, oldest first (`queueOrd` order). */
   runs: RunView[];
   streaming: Map<string, StreamingBlock>;
   listeners: Set<(item: SessionStreamItem) => void>;
   nextOrd: number;
-  /** Sessions closed by `/clear`, oldest first (`sessions.list` lists them after the active one). */
-  closed?: { id: `ses_${string}`; createdAt: string; closedAt: string; messageCount: number }[];
+  reason: SessionView['reason'];
+  parents: Map<string, SessionView['id']>;
+  closed: SessionView[];
 }
 
 type Author = MessageEntity['author'];
@@ -74,10 +80,14 @@ export class MockSessions {
       createdAt: conversation.createdAt,
       messages: [],
       events: [],
+      archived: new Map(),
       runs: [],
       streaming: new Map(),
       listeners: new Set(),
       nextOrd: 1,
+      reason: 'new',
+      parents: new Map(),
+      closed: [],
     };
     this.logs.set(conversationId, log);
     this.append(log, 'session.opened', { reason: 'new', seed: 'empty' }, null);
@@ -96,19 +106,22 @@ export class MockSessions {
     type: SessionEventType,
     payload: Record<string, unknown>,
     runId: RunView['id'] | null,
+    sessionId = log.sessionId,
   ): SessionEventItem {
+    const events = eventsOf(log, sessionId);
+    if (!events) fail('session.not_found', sessionId);
     const item: SessionEventItem = {
       kind: 'event',
-      sessionId: log.sessionId,
-      seq: log.events.length + 1,
+      sessionId,
+      seq: events.length + 1,
       type,
       v: 1,
       at: this.kernel.iso(),
       runId,
       payload,
     };
-    log.events.push(item);
-    this.publish(log, item);
+    events.push(item);
+    if (sessionId === log.sessionId) this.publish(log, item);
     return item;
   }
 
@@ -127,6 +140,7 @@ export class MockSessions {
     author: Author,
     blocks: MessageBlockEntity[],
     extra: Partial<MessageEntity> = {},
+    runId?: RunView['id'],
   ): MessageEntity {
     const message: MessageEntity = {
       id: this.kernel.newId('msg'),
@@ -138,7 +152,13 @@ export class MockSessions {
     };
     const ord = log.nextOrd;
     log.nextOrd += 1;
-    log.messages.push({ ord, message });
+    log.messages.push({
+      sessionId: log.sessionId,
+      createdSeq: log.events.length + 1,
+      ...(runId ? { runId } : {}),
+      ord,
+      message,
+    });
     this.append(
       log,
       'message.created',
@@ -149,8 +169,9 @@ export class MockSessions {
         blocks,
         ...(message.replyToId ? { replyToId: message.replyToId } : {}),
         ...(message.notice ? { notice: message.notice } : {}),
+        ...(runId ? { runId } : {}),
       },
-      null,
+      runId ?? null,
     );
     return message;
   }
@@ -200,7 +221,7 @@ export class MockSessions {
       log,
       'message.block_updated',
       { messageId: stored.message.id, index, block, by },
-      null,
+      stored.runId ?? null,
     );
     this.touch(log);
   }
@@ -234,7 +255,7 @@ export class MockSessions {
     }
     for (const legacy of messagesByConversation[slug] ?? []) {
       const message = fromFixture(legacy, log.conversationId, ids, slug);
-      log.messages.push({ ord: log.nextOrd, message });
+      log.messages.push({ sessionId: log.sessionId, createdSeq: 0, ord: log.nextOrd, message });
       log.nextOrd += 1;
     }
   }

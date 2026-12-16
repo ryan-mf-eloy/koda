@@ -59,7 +59,8 @@ export function createBlobStore(deps: {
   );
   const insertRef = c.prepare(
     `insert into blob_refs (blob_id, owner_kind, owner_id, created_at) values (?, ?, ?, ?)
-     on conflict do nothing`,
+     on conflict (blob_id, owner_kind, owner_id) do update set created_at = excluded.created_at
+     where excluded.owner_kind = 'link_preview'`,
   );
   const deleteRef = c.prepare(
     'delete from blob_refs where blob_id = ? and owner_kind = ? and owner_id = ?',

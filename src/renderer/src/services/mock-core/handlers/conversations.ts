@@ -67,21 +67,37 @@ function update(input: Record<string, unknown>, ctx: MockContext) {
 
 type Status = Conversation['status'];
 
+function requireIdle(ctx: MockContext, id: string, force: boolean) {
+  const log = ctx.sim.sessions.all().find((row) => row.conversationId === id);
+  if (log && ctx.sim.runs.head(log)) {
+    if (!force) fail('conversation.busy', id);
+    ctx.sim.runs.stopAll(log);
+  }
+  return log;
+}
+
 function move(path: string, from: readonly Status[], to: Status) {
   return (input: Record<string, unknown>, ctx: MockContext) =>
     ctx.kernel.once(optionalKey(input), path, () => {
       const conversation = ctx.state.conversation(str(input, 'id'));
-      if (to === 'finished' && conversation.kind === 'dm')
-        fail('conversation.kind_unsupported', 'dm');
-      if (!from.includes(conversation.status))
-        fail('rpc.invalid_input', `${conversation.status} → ${to}`);
+      const finishable =
+        conversation.kind === 'session' ||
+        conversation.origin === 'fork' ||
+        conversation.origin === 'worker';
+      if (to === 'finished' && !finishable)
+        fail('conversation.kind_unsupported', conversation.kind);
+      if (!from.includes(conversation.status)) return result(conversation, ctx.kernel.head);
+      const log =
+        to === 'active' ? undefined : requireIdle(ctx, conversation.id, input.force === true);
       const at = ctx.kernel.iso();
       const seq = ctx.state.putConversation({
-        ...conversation,
+        ...ctx.state.conversation(conversation.id),
         status: to,
         finishedAt: to === 'finished' ? at : to === 'active' ? null : conversation.finishedAt,
         archivedAt: to === 'archived' ? at : to === 'active' ? null : conversation.archivedAt,
       });
+      if (to === 'archived' && log)
+        ctx.state.tools.killJobs(new Set([log.sessionId, ...log.archived.keys()]));
       return result(ctx.state.conversation(conversation.id), seq);
     });
 }
@@ -117,6 +133,7 @@ export const conversationHandlers: MockHandlers = {
   'conversations.delete': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'conversations.delete', () => {
       const conversation = ctx.state.conversation(str(input, 'id'));
+      requireIdle(ctx, conversation.id, false);
       ctx.state.conversations.delete(conversation.id);
       return result({ ok: true }, ctx.kernel.change('conversations', conversation.id, 'delete'));
     }),

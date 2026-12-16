@@ -74,7 +74,13 @@ describe('ask_user and request_decision (L08 §5.9, §5.10)', () => {
     await flush();
     const id = pendingId('dec_');
     expect(ctx.blocks).toEqual([
-      { type: 'decision', id, title: 'Which branch?', options: decisionArgs.options },
+      {
+        type: 'decision',
+        id,
+        expiresAt: new Date(t.clock.now() + DEFAULT_INPUT_EXPIRY.expiryMs(false)).toISOString(),
+        title: 'Which branch?',
+        options: decisionArgs.options,
+      },
     ]);
     const answers = await Promise.allSettled([
       Promise.resolve().then(() =>

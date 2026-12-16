@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
+import { resolveExpired } from './m3-expired-approval';
 import {
   defaultRoutes,
   startFakeProviderServer,
@@ -18,7 +19,7 @@ import { LEGS, REAL_CORE_LEG, type ContractBackend } from './transport';
 
 /**
  * Package V (L06 §6.1, L01 §3.3, L28 §5.5). Shape cases of the frozen `system.v1.listRuns` /
- * `stopRuns` on both legs (the mock leg runs a case once the mock implements its paths), and the
+ * `stopRuns` on both legs, and the
  * headless crash scenarios S2 and S2a against a real `koda-core` test build: the Core is killed
  * at a named fault point (`KODA_FAULTS`, test builds only) during a tool call, restarted on the
  * same data dir, and recovered before it serves anything.
@@ -39,16 +40,14 @@ for (const leg of LEGS) {
       backend = undefined;
     });
 
-    it('listRuns answers the frozen shape; an empty Core lists nothing', async (ctx) => {
-      if (!ready().inScope('system.v1.listRuns')) ctx.skip();
+    it('listRuns answers the frozen shape; an empty Core lists nothing', async () => {
       expect(await ready().client.system.v1.listRuns({})).toEqual({ items: [] });
       expect(await ready().client.system.v1.listRuns({ states: ['running', 'waiting'] })).toEqual({
         items: [],
       });
     });
 
-    it('stopRuns with nothing to stop stops nothing', async (ctx) => {
-      if (!ready().inScope('system.v1.stopRuns')) ctx.skip();
+    it('stopRuns with nothing to stop stops nothing', async () => {
       expect(await ready().client.system.v1.stopRuns({ runIds: ['run_absent'] })).toEqual({
         stopped: 0,
       });
@@ -61,10 +60,18 @@ for (const leg of LEGS) {
 // Headless crash scenarios (L28 §5.5 S2, S2a): a real Core killed and restarted.
 
 /** The dead Core's previous start counts as stable (as if it had run 60 s, L01 §5.2 step 12). */
-function markStable(dataDir: string): void {
+function markStable(dataDir: string, expired?: string): void {
   const db = new Database(join(dataDir, 'koda.db'));
   try {
     db.prepare("update kernel_meta set value = 'true' where key = 'boot.stable'").run();
+    // Model a missed deadline while this isolated Core was down. Recovery must expire the
+    // approval itself and hold the run before another model call can start.
+    if (expired)
+      expect(
+        db
+          .prepare("update approvals set expires_at = requested_at where id=? and state='pending'")
+          .run(expired).changes,
+      ).toBe(1);
   } finally {
     db.close();
   }
@@ -113,13 +120,19 @@ describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)
     return { core, conversationId: dm.id };
   }
 
-  async function restart(dead: RealCore) {
-    expect(await dead.exited).toBe(137);
+  async function restart(dead: RealCore, expired?: string) {
+    const code = await dead.exited;
+    if (!expired) expect(code).toBe(137);
+    else if (process.platform === 'win32') {
+      // Windows reports process termination with an exit code instead of a Unix signal.
+      expect(code).toEqual(expect.any(Number));
+      expect(code).not.toBe(0);
+    } else expect(dead.child.signalCode).toBe('SIGKILL');
     const lock = () =>
       JSON.parse(readFileSync(join(dirs.dataDir, 'koda.lock.json'), 'utf8')) as unknown;
     expect(lock()).toMatchObject({ pid: dead.child.pid, devAttach: true });
     expect(existsSync(join(dirs.dataDir, 'dev-attach.token'))).toBe(true);
-    markStable(dirs.dataDir);
+    markStable(dirs.dataDir, expired);
     const core = await startCore(dirs, provider);
     cores.push(core);
     expect(lock()).toMatchObject({ pid: core.child.pid, devAttach: true });
@@ -158,6 +171,28 @@ describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)
 
   const stateOf = async (client: KodaClient, runId: string) =>
     (await client.runs.get({ id: runId as never })).state;
+
+  it.each(['retry', 'continueWithout'] as const)(
+    'L09 AC 16: %s after a deadline passed while offline',
+    async (action) => {
+      const { core, conversationId } = await firstCore('', 'ask');
+      replies.push(toolCall('write_file', { path: 'waiting.txt', content: 'only after approval' }));
+      const runId = await send(core.client, conversationId, 'write waiting.txt');
+      await expect
+        .poll(() => stateOf(core.client, runId), { timeout: 15_000 })
+        .toBe('waiting_approval');
+      const [approval] = (await core.client.approvals.list({ kind: 'tool' })).items;
+      if (!approval?.expiresAt) throw new Error('expected a pending tool approval');
+      expect((await core.client.test.crash({ process: 'core' })).value).toEqual({ ok: true });
+      const second = await restart(core, approval.id);
+      const files = () => filesUnder(dirs.home).filter((file) => file.endsWith('waiting.txt'));
+      expect(files()).toEqual([]);
+      const check = await resolveExpired(second.client, approval, action);
+      await expect.poll(() => stateOf(second.client, runId), { timeout: 15_000 }).toBe('completed');
+      await check();
+      expect(files()).toHaveLength(action === 'retry' ? 1 : 0);
+    },
+  );
 
   it('S2a: a kill during write_file fails the call run.interrupted, raises no approval, re-queues the run once', async () => {
     const { core, conversationId } = await firstCore('tool.afterStarted:exit', 'auto-edit');

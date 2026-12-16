@@ -145,3 +145,14 @@ describe('M3 entities (m3-work-breakdown §2.1)', () => {
     expect(usage.limitTokens).toBe(200_000);
   });
 });
+
+it.each([
+  { type: 'form', id: 'frm_1', title: 'Input', fields: [], submitLabel: 'Send' },
+  { type: 'decision', id: 'dec_1', title: 'Choice', options: [] },
+])('L08 AC 15: the $type block preserves the server deadline across the boundary', (block) => {
+  for (const expiresAt of ['2027-01-01T00:00:00.000Z', null]) {
+    expect(MessageBlockSchema.parse({ ...block, expiresAt })).toEqual({ ...block, expiresAt });
+  }
+  expect(MessageBlockSchema.parse(block)).toEqual(block);
+  expect(MessageBlockSchema.safeParse({ ...block, expiresAt: 'tomorrow' }).success).toBe(false);
+});

@@ -1,7 +1,9 @@
 import type { MessageEntity } from '@koda/contracts/entities/message';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
-import type { SimReply } from './replies';
+import type { RunView } from '@koda/contracts/entities/session';
+import { fail } from '../kernel';
+import type { Question } from './questions';
 import type { ConversationLog, MockSessions } from './sessions';
 
 type WorkBlock = Extract<MessageBlockEntity, { type: 'work' }>;
@@ -19,6 +21,7 @@ export class MessageDraft {
   private textIndex: number | undefined;
   private text = '';
   private workIndex: number | undefined;
+  private pending: { requestId: string; kind: 'ask_user' | 'request_decision' } | undefined;
 
   constructor(
     private readonly sessions: MockSessions,
@@ -30,11 +33,30 @@ export class MessageDraft {
     return this.message?.id;
   }
 
-  open(agentId: SimReply['agentId']): void {
-    this.message = this.sessions.addMessage(this.log, { kind: 'agent', agentId }, [], {
-      streaming: true,
-      status: 'streaming',
-    });
+  open(run: RunView): void {
+    const old = run.retryOfRunId
+      ? this.log.messages.findLast(
+          (row) =>
+            row.runId === run.retryOfRunId &&
+            row.message.branch !== 'rewound' &&
+            row.message.status !== 'superseded',
+        )
+      : undefined;
+    this.message = this.sessions.addMessage(
+      this.log,
+      { kind: 'agent', agentId: run.agentId },
+      [],
+      {
+        streaming: true,
+        status: 'streaming',
+        ...(old ? { versionOf: old.message.versionOf ?? old.message.id } : {}),
+      },
+      run.id,
+    );
+    if (old) {
+      old.message = { ...old.message, status: 'superseded' };
+      this.emit('message.superseded', { messageId: old.message.id, byMessageId: this.message.id });
+    }
     this.sessions.touch(this.log);
   }
 
@@ -116,7 +138,28 @@ export class MessageDraft {
     this.setBlock(this.blocks.length, block, 'message.block_closed');
   }
 
-  complete(status: 'complete' | 'stopped'): void {
+  get waitingForInput(): boolean {
+    return this.pending !== undefined;
+  }
+
+  ask(card: Question): void {
+    this.pending = {
+      requestId: card.id,
+      kind: card.type === 'form' ? 'ask_user' : 'request_decision',
+    };
+    this.emit('input.requested', this.pending);
+    this.addBlock(card);
+  }
+
+  // Keep the draft in sync with the transcript so later deltas cannot undo an answer.
+  answer(index: number, block: Question): void {
+    if (this.pending?.requestId !== block.id) fail('tool.input_not_pending', block.id);
+    this.blocks[index] = block;
+    this.emit('input.answered', this.pending);
+    this.pending = undefined;
+  }
+
+  complete(status: 'complete' | 'stopped' | 'failed'): void {
     const message = this.message;
     if (!message) return;
     this.closeText();

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { MemoryEntry } from '@/domain';
 import { Button, EmptyState, SearchInput, Switch, Tabs } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
+import { knownMemoryCount } from '../lib/counts';
 import { countByKind, filterMemory, memoryKinds, type MemoryFilter } from '../lib/memory';
 import { useDraft } from '../store/draft-context';
 import { MemoryDialog } from './MemoryDialog';
@@ -87,7 +88,7 @@ export function MemorySection() {
               items={(['all', ...memoryKinds] as const).map((kind) => ({
                 value: kind,
                 label: t(`memory.kinds.${kind}`),
-                count: counts[kind],
+                ...(knownMemoryCount(draft.memory) === null ? {} : { count: counts[kind] }),
               }))}
             />
           </div>

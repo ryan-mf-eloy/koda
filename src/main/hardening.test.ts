@@ -2,6 +2,7 @@ import type { Session, WebContents } from 'electron';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ui = vi.hoisted(() => ({
+  webRequest: { onBeforeRequest: vi.fn<Session['webRequest']['onBeforeRequest']>() },
   setPermissionRequestHandler: vi.fn<Session['setPermissionRequestHandler']>(),
   setPermissionCheckHandler: vi.fn<Session['setPermissionCheckHandler']>(),
   setDevicePermissionHandler: vi.fn<Session['setDevicePermissionHandler']>(),
@@ -39,6 +40,58 @@ function check(permission: Parameters<Check>[1], details: Parameters<Check>[3], 
 beforeEach(() => {
   vi.clearAllMocks();
   hardenSessions();
+});
+
+describe('L03 §5.8: outbound requests from the renderer session', () => {
+  function cancelled(
+    url: string,
+    resourceType: Electron.OnBeforeRequestListenerDetails['resourceType'] = 'image',
+  ) {
+    const handler = ui.webRequest.onBeforeRequest.mock.lastCall?.[0];
+    const reply = vi.fn();
+    handler?.({ url, resourceType } as Electron.OnBeforeRequestListenerDetails, reply);
+    expect(reply).toHaveBeenCalledOnce();
+    return reply.mock.calls[0]?.[0].cancel;
+  }
+
+  it('permits the packaged protocols while denying direct file, network and socket requests', () => {
+    for (const target of [
+      page,
+      'koda-img://proxy/a',
+      'koda-blob://object/a',
+      'koda-frame://one/',
+      'koda-artifact://one/',
+      'data:image/png,1',
+      'blob:app://koda/one',
+      'devtools://devtools/',
+    ]) {
+      expect(cancelled(target), target).toBe(false);
+    }
+    for (const target of [
+      'https://example.com/x.png',
+      'file:///fixture',
+      'http://localhost:5173',
+      'ws://localhost:5173/',
+      'https://localhost/',
+      'not-a-url',
+    ]) {
+      expect(cancelled(target), target).toBe(true);
+    }
+  });
+
+  it('allows only the configured dev origin and its HMR socket', () => {
+    hardenSessions('http://localhost:5173/app');
+    expect(cancelled('http://localhost:5173/script.js', 'script')).toBe(false);
+    expect(cancelled('ws://localhost:5173/', 'webSocket')).toBe(false);
+    expect(cancelled('http://localhost:51730/')).toBe(true);
+    expect(cancelled('http://localhost:5173@other.example/')).toBe(true);
+    expect(cancelled('http://127.0.0.1:5173/')).toBe(true);
+    expect(cancelled('ws://localhost:5174/', 'webSocket')).toBe(true);
+    expect(cancelled('https://localhost:5173/')).toBe(true);
+    hardenSessions('https://localhost:4173/');
+    expect(cancelled('wss://localhost:4173/', 'webSocket')).toBe(false);
+    expect(cancelled('ws://localhost:4173/', 'webSocket')).toBe(true);
+  });
 });
 
 describe('L03 AC 19: permissions installed on the renderer session', () => {

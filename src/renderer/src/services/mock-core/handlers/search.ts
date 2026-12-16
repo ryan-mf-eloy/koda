@@ -1,7 +1,7 @@
 import { fuzzyMatch, wordPrefixMatch } from '@koda/contracts/lib/fuzzy';
 import type { Agent } from '@koda/contracts/entities/agent';
 import type { Conversation } from '@koda/contracts/entities/conversation';
-import { fail, record } from '../kernel';
+import { fail, optionalKey, record, result } from '../kernel';
 import type { MockContext, MockHandlers } from './types';
 
 /** L25 §5.1 rule 6: 5 hits per group without a scope, 50 inside one. */
@@ -109,5 +109,10 @@ function query(input: Record<string, unknown>, ctx: MockContext) {
 }
 
 export const searchHandlers: MockHandlers = {
+  // Search scans the current rows on every query, so its index is already up to date.
+  'search.rebuild': (input, ctx) =>
+    ctx.kernel.once(optionalKey(input), 'search.rebuild', () =>
+      result({ ok: true }, ctx.kernel.head),
+    ),
   'search.query': (input, ctx) => query(record(input), ctx),
 };

@@ -73,3 +73,14 @@ export async function connectFakeModel(
   if (!model) throw new Error('the fake Ollama listed no enabled model');
   return { providerId: conn.value.id, modelId: model.id };
 }
+
+/** Read the model and default credential from the in-memory demo or the loopback team fixture. */
+export async function connectedLocal(client: KodaClient) {
+  const connection = (await client.providers.list({})).find(
+    (p) => p.brand === 'ollama' && p.credentials.some((c) => c.isDefault),
+  );
+  if (!connection) throw new Error('the contract test requires a local credential');
+  const [model] = await client.providers.models({ connectionId: connection.id, enabledOnly: true });
+  if (!model) throw new Error('the local provider has no enabled model');
+  return { connection, model };
+}

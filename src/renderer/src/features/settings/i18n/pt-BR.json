@@ -43,10 +43,12 @@
     "branches": "Branches",
     "commits": "Commits",
     "pullRequests": "Pull requests",
-    "telemetry": "Telemetria",
+    "telemetry": "Diagnóstico",
     "storage": "Armazenamento",
     "danger": "Zona de perigo",
-    "updates": "Atualizações"
+    "updates": "Atualizações",
+    "imageHosts": "Imagens remotas",
+    "backups": "Backups"
   },
   "rows": {
     "launchAtLogin": {
@@ -182,12 +184,8 @@
       "description": "Os agentes abrem rascunhos até você marcar como pronto."
     },
     "telemetry": {
-      "label": "Enviar dados de uso anônimos",
-      "description": "Desligado por padrão. Ajuda a corrigir falhas e lentidões."
-    },
-    "storeLocally": {
-      "label": "Guardar conversas localmente",
-      "description": "Mantém uma cópia de cada conversa neste computador."
+      "label": "Relatórios de falhas",
+      "description": "O Koda não envia dados de uso. O envio de relatórios de falhas será opcional."
     },
     "exportData": {
       "label": "Exportar todos os dados",
@@ -216,6 +214,26 @@
     "github": {
       "label": "Código-fonte",
       "description": "Relate problemas e contribua no GitHub."
+    },
+    "dataFolder": {
+      "label": "Pasta de dados",
+      "description": "Suas conversas ficam neste computador."
+    },
+    "remoteImages": {
+      "label": "Hosts permitidos",
+      "description": "Remova um host para exigir confirmação antes de carregar as imagens dele. Só os caminhos exibidos são permitidos."
+    },
+    "automaticBackups": {
+      "label": "Backups automáticos",
+      "description": "Salve um backup local por dia."
+    },
+    "backupRetention": {
+      "label": "Backups diários a manter",
+      "description": "O conteúdo apagado permanece no backup até que a cópia expire ou seja removida."
+    },
+    "backupNow": {
+      "label": "Backups locais",
+      "description": "Restaurar um backup substitui os dados atuais e reinicia o Koda."
     }
   },
   "options": {
@@ -314,7 +332,11 @@
     "deleteAll": "Apagar tudo",
     "checkUpdates": "Verificar agora",
     "open": "Abrir",
-    "view": "Ver"
+    "view": "Ver",
+    "removeHost": "Remover {{host}}",
+    "backup": "Fazer backup agora",
+    "restore": "Restaurar",
+    "deleteBackup": "Excluir backup"
   },
   "toasts": {
     "folderChanged": "Pasta do espaço de trabalho alterada para {{path}}",
@@ -322,7 +344,9 @@
     "exported": "Seus dados estão prontos",
     "deleted": "Todos os dados locais foram apagados",
     "memoryCleared": "Memória de todos os agentes limpa",
-    "reset": "Configurações restauradas para o padrão"
+    "reset": "Configurações restauradas para o padrão",
+    "backedUp": "Backup salvo",
+    "storageFailed": "A operação de armazenamento não foi concluída."
   },
   "shortcuts": {
     "search": "Buscar atalhos",
@@ -396,7 +420,7 @@
   },
   "confirm": {
     "deleteTitle": "Apagar todos os dados?",
-    "deleteDescription": "Conversas, agentes, memória e configurações neste computador serão apagados. Não dá para desfazer.",
+    "deleteDescription": "O Koda apagará conversas, agentes, configurações, segredos, backups, dados de navegação e caches. Tentará remover webhooks, permissões, dispositivos pareados, arquivos remotos e o item de início de sessão. Essa ação é irreversível.",
     "memoryTitle": "Limpar a memória de todos os agentes?",
     "memoryDescription": "Os sete agentes vão esquecer os fatos e preferências que aprenderam. As conversas são mantidas."
   },
@@ -534,5 +558,19 @@
     "root": "O Koda não pode usar a pasta principal de um disco.",
     "runs_active": "Espere os agentes terminarem o trabalho e tente de novo.",
     "login_item": "Seu computador não deixou o Koda mudar isto. Confira os itens de login nas configurações do sistema."
+  },
+  "privacyData": {
+    "comingSoon": "Em breve",
+    "unknown": "Desconhecido",
+    "empty": "Nenhum host permitido",
+    "noBackups": "Nenhum backup ainda",
+    "hostWide": "Host inteiro",
+    "defaultHost": "Caminho padrão",
+    "includingFiles": "Incluir arquivos da área de trabalho",
+    "deleteFiles": "Excluir também os arquivos de {{folder}} e as árvores de trabalho do Koda",
+    "workspace": "sua área de trabalho",
+    "typeToDelete": "Digite {{word}} para confirmar",
+    "word": "EXCLUIR",
+    "remove": "Remover"
   }
 }

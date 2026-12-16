@@ -534,6 +534,12 @@ describe(
         expect(rows[0]?.text?.endsWith('the end beyond the preview"}')).toBe(true);
         expect(rows[1]?.text).toContain('tool.unavailable');
         expect(rows[2]?.text).toContain('tool.invalid_input');
+        const summary = await client.runs.get({ id: runId });
+        expect(summary.steps.filter((s) => s.kind === 'tool').map((s) => s.errorCode)).toEqual([
+          null,
+          'tool.unavailable',
+          'tool.invalid_input',
+        ]);
       } finally {
         db.exec('drop trigger fail_later');
       }

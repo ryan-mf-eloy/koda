@@ -376,6 +376,14 @@ space up down left right [ ] , . / \ ; ' \` - = @`. `mod` = Cmd on macOS, Ctrl e
 
 ### 5.6 Privacy and data
 
+The data folder and its size come from `app.storageStats`. Privacy lists each image
+grant with its prefix, supports revoking default and user grants, and never sends a
+remote image request to build the list. Backups use the two `backup.*` settings and
+the storage job stream. A wipe requires a localized typed confirmation followed by
+the native confirmation. The optional workspace checkbox starts unchecked (R206).
+Memory clearing and crash reporting remain visible with their availability until L11
+and L29 provide their respective commands.
+
 - Koda collects no usage data. Crash reports are uploaded only when the user turns on **Send
   crash reports** (`diagnostics.crashUpload.enabled`, off by default, R65) to the endpoint in
   `diagnostics.crashUpload.endpoint`; the row shows what is sent, an example envelope
@@ -386,6 +394,9 @@ space up down left right [ ] , . / \ ; ' \` - = @`. `mod` = Cmd on macOS, Ctrl e
   `app.exportDiagnostics`), which writes a zip the user can attach to a bug report; its dialog lists
   the files and warns that crash dumps can contain fragments of conversations (crash dumps
   unchecked by default).
+- The desktop requests `destination: { pick: true }` for interactive exports (R205). The
+  selected path remains between main and the Core. Cancellation queues nothing. The UI
+  waits for a `done` snapshot from `jobs.watch` before reporting a successful export.
 - Export all data → L02 `storage.export` with a destination path grant minted by the Core from the
   save dialog (`os.pickSave`, L02 §9, L03 §5.8 path grants; `app.chooseFolder` is not used); the dialog
   warns that transcripts may contain secrets the user pasted. Clear memory for all agents → L11.

@@ -1,7 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { COMPILED_EGRESS_HOSTS, LOCAL_DISCOVERY_TARGETS } from '@koda/contracts/providers/brands';
 import { KodaError } from '../kernel';
-import { METADATA_HOSTNAMES, bareHost, classifyAddress } from './ip';
+import { METADATA_HOSTNAMES, bareHost, classifyAddress } from '@koda/contracts/security/ip';
 import type { UserEndpointHosts } from './ports';
 import { addressAllowed, type TargetTrust } from './url-policy';
 

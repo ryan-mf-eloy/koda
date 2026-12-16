@@ -213,6 +213,27 @@ describe('runCommand (L30 §4.2, §5.4)', () => {
     expect(resume?.at).toBeGreaterThanOrEqual((pause?.at ?? 0) + 300);
   });
 
+  it('an immediate command (the page is leaving) is posted in the same task, ahead of the queue', async () => {
+    const h = createHarness({
+      client: (core) => delayReplies(core.client, ['agents.pause', 'agents.resume'], 300),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    void h.layer.runCommand('agents.pause', { id: nova });
+    await vi.advanceTimersByTimeAsync(10);
+    // `agents.pause` is still on its way; a queued command would wait for it.
+    void h.layer.runCommand('agents.resume', { id: nova }, { immediate: true });
+    expect(h.callsTo('agents.resume')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+  });
+
+  it('a queued command is not posted in the same task (the contrast of the immediate one)', async () => {
+    const h = createHarness();
+    await vi.advanceTimersByTimeAsync(0);
+    void h.layer.runCommand('agents.pause', { id: nova });
+    expect(h.callsTo('agents.pause')).toHaveLength(0);
+    await vi.advanceTimersByTimeAsync(10);
+  });
+
   it('commands on different entities run concurrently', async () => {
     const h = createHarness({ client: (core) => delayReplies(core.client, ['agents.pause'], 300) });
     await vi.advanceTimersByTimeAsync(0);

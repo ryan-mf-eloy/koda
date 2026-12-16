@@ -1,13 +1,13 @@
+import { type AnswerValue } from '@koda/contracts/lib/form-answer';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { Db } from '../../db';
-import { credentialAskedIn } from './credential-check';
-import { KodaError } from '../../kernel';
+import { credentialAskedIn } from '@koda/contracts/security/credential-check';
+import { KodaError, toIso } from '../../kernel';
 import type { AgentInputsService } from './agent-inputs';
 import type { InputOutcome } from './answer-check';
 import {
   AskUserInputSchema,
   RequestDecisionInputSchema,
-  type AnswerValue,
   type AskUserInput,
   type RequestDecisionInput,
 } from './input-schemas';
@@ -46,13 +46,13 @@ async function ask(
   deps: InputToolDeps,
   ctx: ToolCtx,
   kind: 'ask_user' | 'request_decision',
-  block: (id: string) => MessageBlockEntity,
+  block: (id: string, expiresAt: string) => MessageBlockEntity,
 ): Promise<{
   outcome: InputOutcome;
   update: (b: MessageBlockEntity) => void;
   shown: MessageBlockEntity;
 }> {
-  const { id } = deps.db.write((tx) =>
+  const { id, expiresAt } = deps.db.write((tx) =>
     deps.inputs.open(tx, {
       kind,
       runId: ctx.runId,
@@ -61,7 +61,7 @@ async function ask(
       unattended: ctx.unattended,
     }),
   );
-  const shown = block(id);
+  const shown = block(id, toIso(expiresAt));
   const handle = ctx.showBlock(shown);
   const outcome = await deps.inputs.wait(id, ctx.signal);
   return { outcome, update: handle.update, shown };
@@ -78,9 +78,10 @@ export function askUserTool(deps: InputToolDeps): NativeToolSpec<AskUserInput, F
       const credential = credentialAskedIn(input);
       if (credential !== null)
         throw new KodaError('tool.use_request_secret', { detail: credential });
-      const { outcome, update, shown } = await ask(deps, ctx, 'ask_user', (id) => ({
+      const { outcome, update, shown } = await ask(deps, ctx, 'ask_user', (id, expiresAt) => ({
         type: 'form',
         id,
+        expiresAt,
         title: input.title,
         ...(input.description !== undefined ? { description: input.description } : {}),
         fields: input.fields.map(({ default_value, ...field }) => ({
@@ -107,14 +108,20 @@ export function requestDecisionTool(
       'Ask the person to choose one of 2 to 6 options and wait for the choice. This is a question, not a permission request.',
     input: RequestDecisionInputSchema,
     async execute(input, ctx) {
-      const { outcome, update, shown } = await ask(deps, ctx, 'request_decision', (id) => ({
-        type: 'decision',
-        id,
-        title: input.title,
-        ...(input.description !== undefined ? { description: input.description } : {}),
-        ...(input.details !== undefined ? { details: input.details } : {}),
-        options: input.options,
-      }));
+      const { outcome, update, shown } = await ask(
+        deps,
+        ctx,
+        'request_decision',
+        (id, expiresAt) => ({
+          type: 'decision',
+          id,
+          expiresAt,
+          title: input.title,
+          ...(input.description !== undefined ? { description: input.description } : {}),
+          ...(input.details !== undefined ? { details: input.details } : {}),
+          options: input.options,
+        }),
+      );
       if (!outcome.answered) return { output: outcome, untrusted: null };
       if (!('optionId' in outcome)) throw new KodaError('core.internal', { detail: 'decision' });
       if (shown.type === 'decision') update({ ...shown, resolvedOptionId: outcome.optionId });

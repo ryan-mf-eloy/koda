@@ -202,6 +202,8 @@
     }
   },
   "links": {
+    "showPreview": "Mostrar prévia",
+    "previewFailed": "Não foi possível carregar a prévia.",
     "title": "Links",
     "count_one": "{{count}} link",
     "count_other": "{{count}} links",
@@ -244,7 +246,7 @@
     "alwaysShort": "Sempre carregar deste site",
     "failed": "Não foi possível carregar a imagem de {{host}}.",
     "alwaysTitle": "Sempre carregar imagens de {{host}}?",
-    "alwaysBody": "Isso permite todas as imagens de {{host}}, não só esta. O Koda busca as imagens por você; o site nunca vê o seu endereço.",
+    "alwaysBody": "Isso permite todas as imagens de {{host}}. O site pode ver o endereço IP da sua conexão.",
     "alwaysConfirm": "Sempre carregar",
     "cancel": "Cancelar"
   }

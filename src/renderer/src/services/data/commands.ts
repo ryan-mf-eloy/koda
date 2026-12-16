@@ -32,6 +32,11 @@ export interface RunCommandOptions<I> {
    * the entity is still refetched, but the "Changed elsewhere" notice is not shown twice.
    */
   conflictNotice?: boolean;
+  /**
+   * The page is leaving (L06 §5.11.1): post the message now, ahead of the entity's queue and with
+   * no awaited hop before the send (a window destroyed first loses nothing the Core had taken).
+   */
+  immediate?: boolean;
 }
 
 /** The lifecycle states of §4.2, reported for tests and the dev tools. */
@@ -73,6 +78,10 @@ export class CommandRunner {
       return Promise.reject(new KodaError('core.unavailable', { detail: 'unreachable' }));
     }
     const entity = commandEntity(path, input);
+    if (options.immediate) {
+      this.host.onState?.(path, 'queued');
+      return this.execute(path, input, entity, sensitive, options);
+    }
     const queue = this.queues.get(entity) ?? { tail: Promise.resolve(), count: 0 };
     if (queue.count >= COMMAND_LIMITS.maxQueuedPerEntity) {
       return Promise.reject(new KodaError('rpc.rate_limited', { params: { retryAfterMs: 1_000 } }));

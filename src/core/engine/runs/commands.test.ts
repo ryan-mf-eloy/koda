@@ -147,6 +147,34 @@ describe('run commands (L06 §3.2, §5.5)', () => {
     );
   });
 
+  it('L10 §4.1: RunControl includes all unfinished work and aborts drivers only after archive commits', () => {
+    const paused = h.send(conversationId, 'pause').runId;
+    h.core.commands.pause(paused, 'local-desktop');
+    h.core.transitions.apply(paused, 'step_boundary', 'system');
+    const queued = h.send(conversationId, 'next').runId;
+    h.hold(agentId, 'agent-paused');
+    const held = h.send(h.extraConversation(agentId), 'later').runId;
+    const ids = [paused, queued, held];
+    const before = ['paused', 'queued', 'held'];
+    expect(ids.map(h.status)).toEqual(before);
+    const { runControl } = h.core;
+    const aborted = () => h.driverCalls.filter((c) => c.kind === 'abort').map((c) => c.runId);
+    expect(runControl.activeRuns(agentId)).toBe(3);
+    expect(() =>
+      h.db.write((tx) => {
+        runControl.cancelRuns(agentId, tx);
+        expect(runControl.activeRuns(agentId)).toBe(0);
+        expect(aborted()).toEqual([]);
+        throw new Error('archive rolled back');
+      }),
+    ).toThrow('archive rolled back');
+    expect(ids.map(h.status)).toEqual(before);
+    expect(aborted()).toEqual([]);
+    h.db.write((tx) => runControl.cancelRuns(agentId, tx));
+    expect(ids.map(h.status)).toEqual(['cancelled', 'cancelled', 'cancelled']);
+    expect(aborted().sort()).toEqual([...ids].sort());
+  });
+
   it('RunControl counts active runs and cancels them', () => {
     h.send(conversationId, 'a');
     h.send(h.extraConversation(agentId), 'b');

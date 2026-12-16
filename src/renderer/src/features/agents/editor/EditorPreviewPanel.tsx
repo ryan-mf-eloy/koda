@@ -4,6 +4,7 @@ import { Mascot, mascotPalette } from '@/design-system/mascots';
 import { useModelViews } from '@/services';
 import { useAgentContextUsage, useLiveMood } from '@/shared/agents';
 import { formatBytes, formatPercent, formatTokens } from '@/shared/lib/format';
+import { countText, knownMemoryCount } from '../lib/counts';
 import { useDraft } from '../store/draft-context';
 import { AgentEffortPill } from '../common/AgentEffortPill';
 import { AgentModelIcon } from '../common/AgentModelIcon';
@@ -54,7 +55,12 @@ export function EditorPreviewPanel() {
             ),
           },
           { label: t('model.effort'), value: <AgentEffortPill effort={draft.effort} /> },
-          { label: t('sections.memory'), value: t('memory.count', { count: draft.memory.length }) },
+          {
+            label: t('sections.memory'),
+            value: countText(knownMemoryCount(draft.memory), (count) =>
+              t('memory.count', { count }),
+            ),
+          },
           // Usage is unknown until the Core measures it (L02, M4): no made-up figure.
           ...(draft.usageKnown
             ? [

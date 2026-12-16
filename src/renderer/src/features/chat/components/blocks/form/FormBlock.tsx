@@ -39,6 +39,8 @@ export interface FormBlockProps {
   undoable?: boolean;
   /** The Core takes no answer for this request yet (an MCP elicitation): the form is shown, not sendable. */
   unavailable?: boolean;
+  /** When the request expires (`ask_user`, L08): its undo window never outlives it (L06 §5.11.1). */
+  expiresAt?: () => string | null | undefined;
   /** Tighter variant for the request pinned above the composer. */
   compact?: boolean;
 }
@@ -60,6 +62,7 @@ export function FormBlock({
   onSubmit,
   undoable,
   unavailable,
+  expiresAt,
   compact,
 }: FormBlockProps) {
   const { t } = useBlocksT();
@@ -104,7 +107,9 @@ export function FormBlock({
     }
     if (sending || unavailable || answer) return;
     if (deferred) {
-      holdAnswer(block.id, { values }, () => onSubmit(answersOf(values)));
+      holdAnswer(block.id, { values }, () => onSubmit(answersOf(values)), {
+        expiresAt: expiresAt?.() ?? block.expiresAt,
+      });
       return;
     }
     setSending(true);
@@ -185,7 +190,7 @@ export function FormBlock({
             disabled={unavailable}
             icon={secret ? <Lock strokeWidth={1.75} /> : undefined}
           >
-            {block.submitLabel}
+            {block.submitLabel.trim() || t('common:actions.send')}
           </Button>
         </div>
       </form>

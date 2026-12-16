@@ -1,3 +1,5 @@
+import type { Db } from './ports';
+import type { IdGenerator } from '../kernel';
 import { join } from 'node:path';
 import { tempDir, testKernel } from '../kernel/testing';
 import { createChangeFeed } from './change-feed';
@@ -85,4 +87,33 @@ export function seedToolRun(db: MigratedTestDb) {
       .run(runId, sessionId, conversationId, agentId, runId);
   });
   return { agentId, sessionId, runId };
+}
+
+/** A minimal agent, conversation and session row. */
+export function seedSession(db: Db, ids: IdGenerator) {
+  const agentId = ids.next('agt');
+  const conversationId = ids.next('cnv');
+  const sessionId = ids.next('ses');
+  db.write((tx) => {
+    tx.conn
+      .prepare(
+        `insert into agents (id, name, name_key, role, mascot_seed, mascot_shape, mascot_hue,
+           output_dir, sort_key, created_at, updated_at)
+         values (?, 'Ada', 'ada', 'Writer', 's', 'bean', 'fog', '/out', 1, 0, 0)`,
+      )
+      .run(agentId);
+    tx.conn
+      .prepare(
+        `insert into conversations (id, kind, title, lead_agent_id, created_at, updated_at)
+         values (?, 'dm', 'Ada', ?, 0, 0)`,
+      )
+      .run(conversationId, agentId);
+    tx.conn
+      .prepare(
+        `insert into sessions (id, conversation_id, opened_reason, seed, created_at)
+         values (?, ?, 'new', 'empty', 0)`,
+      )
+      .run(sessionId, conversationId);
+  });
+  return { agentId, conversationId, sessionId };
 }

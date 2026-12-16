@@ -8,6 +8,12 @@ import { i18n } from './index';
  */
 export function translateMessage(ref: MessageRef): string {
   const params = { ...(ref.params ?? {}) } as Record<string, unknown>;
+  // `limit.reached` names which limit in `params.limit`: the ones that say something more than
+  // "a limit" get their own sentence (`common` → `runLimit.<limit>`); the rest keep the generic one.
+  if (ref.key === 'limit.reached' && typeof params['limit'] === 'string') {
+    const key = `runLimit.${params['limit']}`;
+    if (i18n.exists(key, { ns: 'common' })) return i18n.t(key, { ns: 'common' });
+  }
   if (i18n.exists(ref.key, { ns: 'errors' })) return i18n.t(ref.key, { ...params, ns: 'errors' });
   const dot = ref.key.indexOf('.');
   if (dot > 0) {

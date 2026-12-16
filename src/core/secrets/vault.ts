@@ -1,5 +1,5 @@
 import type { Buffer } from 'node:buffer';
-import type { VaultStatus } from '@koda/contracts/entities/vault';
+import type { VaultState, VaultStatus } from '@koda/contracts/entities/vault';
 import type { Principal } from '@koda/contracts/principal';
 import type { KodaInputs } from '@koda/contracts/rpc';
 import { KodaError, toIso } from '../kernel';
@@ -28,6 +28,8 @@ export interface Vault extends VaultInfo {
   requireUnlocked(): void;
   /** As `requireUnlocked`, with the codes of a covered write (`folders.trust`, §3). */
   requireSigning(): void;
+  /** The row MAC waits for every signer of a pending rotation. */
+  signingState(): VaultState;
   /** The active key for new ciphertexts (vault unlocked). */
   activeKey(): { id: string; key: Buffer };
   /** The data key a row was sealed under, if this process holds it. */
@@ -48,7 +50,7 @@ export function createVault(deps: VaultDeps): Vault {
     if (!rowMac) throw unbound();
     return rowMac;
   };
-  const re = createReencrypt(ctx);
+  const re = createReencrypt(ctx, bound);
   const commands = createVaultCommands(ctx, re);
   const lifecycle = createVaultLifecycle(ctx, re);
 
@@ -107,9 +109,11 @@ export function createVault(deps: VaultDeps): Vault {
           throw new KodaError(deps.keyWrapper ? 'vault.locked' : 'vault.unavailable');
       }
     },
+    signingState: re.signingState,
     requireSigning() {
-      if (ctx.state === 'unlocked') return;
-      const locked = ctx.state === 'locked' || ctx.state === 'unreadable';
+      const state = re.signingState();
+      if (state === 'unlocked') return;
+      const locked = state === 'locked' || state === 'unreadable';
       throw new KodaError(
         locked || (ctx.state === 'uninitialized' && deps.keyWrapper)
           ? 'vault.locked'

@@ -1,5 +1,6 @@
 import { fail, optionalKey, result, str } from '../kernel';
 import { MOCK_SETTINGS_ENV } from '../settings-defaults';
+import { MOCK_SYSTEM_INFO } from './system';
 import type { MockHandlers } from './types';
 
 const PURPOSE_KEYS: Record<string, string> = {
@@ -17,6 +18,25 @@ const PICKS = ['Koda', 'Projects/acme', 'Developer/koda-workspace'];
  * `PICKS` after the current value.
  */
 export const appHandlers: MockHandlers = {
+  'app.about': () => ({
+    version: MOCK_SYSTEM_INFO.coreVersion,
+    commit: null,
+    buildDate: null,
+    channel: 'mock',
+    signingTrack: 'unsigned',
+    updateMode: 'off',
+    electron: null,
+    chromium: null,
+    node: MOCK_SYSTEM_INFO.node,
+    os: MOCK_SYSTEM_INFO.platform,
+    arch: 'unknown',
+    contractVersion: MOCK_SYSTEM_INFO.contractVersion,
+    schemaVersion: MOCK_SYSTEM_INFO.schemaHead,
+    dataDir: MOCK_SYSTEM_INFO.dataDir,
+    logsDir: `${MOCK_SYSTEM_INFO.dataDir}/logs`,
+    crashDir: `${MOCK_SYSTEM_INFO.dataDir}/crashes`,
+  }),
+  'app.revealPath': () => fail('core.no_host', 'app.revealPath'),
   'app.chooseFolder': (input, ctx) =>
     ctx.kernel.once(optionalKey(input), 'app.chooseFolder', () => {
       const key = PURPOSE_KEYS[str(input, 'purpose')];

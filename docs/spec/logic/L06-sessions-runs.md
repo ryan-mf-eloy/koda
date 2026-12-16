@@ -237,22 +237,26 @@ transaction that records the write); PK `(checkpoint_id, path)`.
 
 ### 3.1 Queries
 
-| Name                 | Input                                                          | Output                                                                                                    | Principal              | Errors                   |
-| -------------------- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ |
-| `conversations.list` | `{ status?, kind?, includeHidden?, cursor?, limit≤100 }`       | page of `Conversation`                                                                                    | remote-allowed         | —                        |
-| `conversations.get`  | `{ id }`                                                       | `{ conversation: Conversation, runs: RunView[] }` (`runs`: non-terminal; `[]` until runs exist, M3)       | remote-allowed         | `conversation.not_found` |
-| `messages.list`      | `{ conversationId, sessionId?, before?: ord, limit≤100 (50) }` | `{ items: Message[], nextCursor, asOf: { sessionId, seq } }`                                              | remote-allowed         | `conversation.not_found` |
-| `messages.around`    | `{ conversationId, messageId, before≤50, after≤50 }`           | same shape                                                                                                | remote-allowed         | `message.not_found`      |
-| `messages.search`    | `{ conversationId, q (1–200 chars), cursor? }`                 | page of `{ messageId, ord, author, snippet, ranges }` (FTS, L25)                                          | remote-allowed         | —                        |
-| `messages.versions`  | `{ messageId }`                                                | `Message[]` (retry variants)                                                                              | remote-allowed         | `message.not_found`      |
-| `sessions.list`      | `{ conversationId }`                                           | `SessionView[]` (reason, created, message count, `syncState`)                                             | remote-allowed         | —                        |
-| `runs.get`           | `{ id }`                                                       | `RunView` (state, hold, steps summary, unknown steps, session taint for L03's image loading)              | remote-allowed         | `run.not_found`          |
-| `runs.listActive`    | `{ agentId?, cursor? }`                                        | page of `RunView`                                                                                         | remote-allowed         | —                        |
-| `runs.liveFacts`     | `{ agentId }`                                                  | `RunLiveFacts[]` (state, open step kind, streaming flag, title of open request) — the input of L10's mood | system, remote-allowed | —                        |
+| Name                 | Input                                                          | Output                                                                                                     | Principal              | Errors                   |
+| -------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------- | ------------------------ |
+| `conversations.list` | `{ status?, kind?, includeHidden?, cursor?, limit≤100 }`       | page of `Conversation`                                                                                     | remote-allowed         | —                        |
+| `conversations.get`  | `{ id }`                                                       | `{ conversation: Conversation, runs: RunView[] }` (`runs`: non-terminal; `[]` until runs exist, M3)        | remote-allowed         | `conversation.not_found` |
+| `messages.list`      | `{ conversationId, sessionId?, before?: ord, limit≤100 (50) }` | `{ items: Message[], nextCursor, asOf: { sessionId, seq } }`                                               | remote-allowed         | `conversation.not_found` |
+| `messages.around`    | `{ conversationId, messageId, before≤50, after≤50 }`           | same shape                                                                                                 | remote-allowed         | `message.not_found`      |
+| `messages.search`    | `{ conversationId, q (1–200 chars), cursor? }`                 | page of `{ messageId, ord, author, snippet, ranges }` (FTS, L25)                                           | remote-allowed         | —                        |
+| `messages.versions`  | `{ messageId }`                                                | `Message[]` (retry variants)                                                                               | remote-allowed         | `message.not_found`      |
+| `sessions.list`      | `{ conversationId }`                                           | `SessionView[]` (reason, created, message count, `syncState`, `parentSessionId?`, `predecessorSessionId?`) | remote-allowed         | —                        |
+| `runs.get`           | `{ id }`                                                       | `RunView` (state, hold, steps summary, unknown steps, session taint for L03's image loading)               | remote-allowed         | `run.not_found`          |
+| `runs.listActive`    | `{ agentId?, cursor? }`                                        | page of `RunView`                                                                                          | remote-allowed         | —                        |
+| `runs.liveFacts`     | `{ agentId }`                                                  | `RunLiveFacts[]` (state, open step kind, streaming flag, title of open request) — the input of L10's mood  | system, remote-allowed | —                        |
 
 `messages.list` without `sessionId` returns the active session (with inherited and predecessor
 messages as today); with `sessionId` it returns that session's messages (deep link `?session=`,
 §5.18). `chat.messages(conversationId)` in today's `KodaServices` becomes `messages.list` (paged).
+
+Every `RunView` includes the latest 20 steps in execution order. A tool step's `errorCode`
+comes from its `tool_calls` row, matching `toolCalls.get` (L08 §3.1). Model steps use their
+own stored error (§2.3).
 
 Internal port `RunRegistry` (Core only): `rootsInUse(agentId) → { runId, roots: string[] }[]`, the
 working roots of the agent's non-terminal runs, which L10 checks before moving or removing an output
@@ -288,7 +292,7 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
 | `conversations.switchModel`                   | `{ id, modelId, providerConnectionId, effort? }`                                                                                                                                                                                                                       | `{ conversation, handoff: boolean }`                                                         | remote-allowed; `remote-with-approval` when the connection changes (a crossing hop, L04 §5.9; `accessFor`, R116)                                                                                                                                                                                                                                                                                                                                        | `model.unavailable`, `handoff.failed`, `guardrail.killed` (a switch that needs a handoff summary or a `window_change` compaction while the kill switch is engaged)                   |
 | `conversations.export`                        | `{ id, format: 'markdown' }`                                                                                                                                                                                                                                           | `{ path }`                                                                                   | local-only                                                                                                                                                                                                                                                                                                                                                                                                                                              | —                                                                                                                                                                                    |
 | `sessions.clear`                              | `{ conversationId }`                                                                                                                                                                                                                                                   | `{ sessionId }`                                                                              | remote-allowed                                                                                                                                                                                                                                                                                                                                                                                                                                          | `conversation.busy`                                                                                                                                                                  |
-| `sessions.rewind`                             | `{ conversationId, toMessageId, files: 'restore' \| 'keep', force? }`                                                                                                                                                                                                  | `{ sessionId, restoredPaths, composerText }`                                                 | remote-allowed; `accessFor` (L01 §3.2): `remote-with-approval` when `files = 'restore'`                                                                                                                                                                                                                                                                                                                                                                 | `conversation.busy`, `rewind.invalid_point`, `rewind.no_checkpoint`, `rewind.conflict`                                                                                               |
+| `sessions.rewind`                             | `{ conversationId, toMessageId, files: 'restore' \| 'keep', force?, expectedConflictDigest? }`                                                                                                                                                                         | `{ sessionId, restoredPaths, composerText }`                                                 | remote-allowed; `accessFor` (L01 §3.2): `remote-with-approval` when `files = 'restore'`                                                                                                                                                                                                                                                                                                                                                                 | `conversation.busy`, `rewind.invalid_point`, `rewind.no_checkpoint`, `rewind.conflict`                                                                                               |
 | `messages.react`                              | `{ messageId, emoji, on }`                                                                                                                                                                                                                                             | `Reaction[]`                                                                                 | remote-allowed                                                                                                                                                                                                                                                                                                                                                                                                                                          | `message.not_found`                                                                                                                                                                  |
 | `messages.delete`                             | `{ messageId }`                                                                                                                                                                                                                                                        | `{ ok }`                                                                                     | remote-allowed                                                                                                                                                                                                                                                                                                                                                                                                                                          | `message.not_deletable`                                                                                                                                                              |
 | `sessions.rebuildProjection`                  | `{ sessionId? }`                                                                                                                                                                                                                                                       | `{ rebuilt }`                                                                                | local-only                                                                                                                                                                                                                                                                                                                                                                                                                                              | —                                                                                                                                                                                    |
@@ -429,7 +433,7 @@ that causes it, so the projector stays pure (§5.9) and a rebuild yields the sam
 Never persisted: `delta`, `live.snapshot`, `tool.output` (L08), `heartbeat`.
 
 Persisted domain events (L00 §4.6; rows of L18 §2.6, which holds the payloads): `run.queued`,
-`run.started`, `run.held`, `run.waiting` (wait kind and `waitSeq`), `run.resumed` (wait ended:
+`run.started`, `run.held`, `run.paused`, `run.waiting` (wait kind and `waitSeq`), `run.resumed` (wait ended:
 answered, retried or continued; L17), `run.completed`, `run.failed`, `run.cancelled`,
 `run.interrupted` (with `autoResume`: whether §6.1 step 7 re-queues it; L25), `step.outcome_unknown`,
 `message.created` (agent replies only, at the final snapshot; the search consumer's final-message
@@ -440,8 +444,9 @@ persisted): `conversation.updated` `{ conversationId, kind, changed }`, emitted 
 any change to the conversation's title, model (`modelId`, `providerConnectionId`, `effort`, by
 `conversations.update` or `conversations.switchModel`), `permissionMode`, `autoCompact`, or
 archived state (`archive`, `finish`, `reopen`); `changed` lists the fields that changed among
-`title`, `model`, `mode`, `autoCompact`, `archived` (L07 recomputes context limits from it). A pause is the session event
-`run.state_changed` with `to = 'paused'`, not a domain event. Consumed: `approval.requested`,
+`title`, `model`, `mode`, `autoCompact`, `archived` (L07 recomputes context limits from it). The session stream records
+a pause as `run.state_changed` with `to = 'paused'`. The same transition produces the stored
+`run.paused` domain event for consumers such as the inbox (L25 §5.13). Consumed: `approval.requested`,
 `approval.resolved`, `approval.expired`, `budget.exceeded`, `budget.changed`,
 `guardrails.kill_engaged` (L09); `host.status_changed` (L24b); `usage_window.reset` (L04);
 `agent.updated` (`taskLimit`), `agent.paused`, `agent.resumed` (L10); `runtime.process_exited`,
@@ -645,8 +650,11 @@ the run `running` and row 33 applies.
 | `finished` / `archived` | reopen, or `sessions.send`                         | `active`                  | user, device                          |
 | any                     | delete                                             | tombstoned (`deleted_at`) | user (local-only)                     |
 
-Finish and archive need no non-terminal runs; with `force: true` they stop them first (row 24).
-`finish` on a dm returns `conversation.kind_unsupported`.
+A busy conversation rejects finish, archive and delete with `conversation.busy`. With
+`force: true`, finish and archive first stop the head and cancel the queue (row 24).
+`finish` on an ordinary dm returns `conversation.kind_unsupported`. A fork can finish even
+when it inherits the dm kind. Archiving it preserves `finishedAt`. Reopening explicitly
+or by a successful send clears both `finishedAt` and `archivedAt`.
 
 A transition this table does not list (finish from `finished` or `archived`, archive of an
 archived conversation, reopen of an active one) is a no-op that returns the conversation
@@ -678,7 +686,9 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
    (L27 criterion 12).
 3. When a message completes, its `block_snapshot` rows are deleted in the same transaction as
    `message.completed`, retaining closed blocks and any discard boundaries. This and message deletion (§5.16) are
-   the only mutations the log allows outside conversation purge.
+   the only mutations the log allows outside conversation purge. The writer releases the live
+   block and its snapshot timer only after completion commits. A rollback during cancellation
+   lets the same stream continue from its existing text and offsets.
 4. A reload during a run therefore loses at most 500 ms of text from the log, and none in practice:
    the live snapshot (§5.2) comes from memory.
 5. When a stream fails and is retried from the start (L04 §5.10), append
@@ -707,13 +717,16 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
    `data.epoch`), the Core answers `resync` (L01 §5.8) and the client refetches.
 9. Without `after` the stream starts at the head of the active session: it sends the live snapshot
    and later events only (the client reads history with `messages.list`, whose `asOf` it passes
-   on its next subscription).
+   on its next subscription). The mock and real transports send a snapshot even when idle.
+   Replaying a closed session includes its closing events and skips scrubbed message bodies.
 10. Credit (L01 §5.7): every item but `heartbeat` counts at a stream position that grows with
     each item sent (a session's `seq` restarts at a clear or rewind, so it is not the position).
     `streams.ack` carries the last `{ sessionId, seq }` the client applied; the Core maps it to the
     position of the last item that brought the stream to that session at or below that seq.
     Deltas move no cursor, so they are freed only by a later acknowledged cursor; a well-formed
     cursor the stream never reached frees nothing, any other cursor is `rpc.invalid_input`.
+    Both transports release the stream on cancellation. Later acknowledgements for that id
+    return `rpc.not_found` until it is used for a new subscription.
 
 ### 5.3 Queue
 
@@ -846,6 +859,22 @@ run can move, so an idle Core does no write every 5 s.
   title + " (fork)" (`title_source = 'derived'`). Deleting or purging the source afterwards changes
   nothing in the fork. M3 copies the whole range in the fork's creating transaction (`copy_state`
   goes straight to `done`); the batched copy arrives with the first fork large enough to need it.
+- **Previous sessions**: `sessions.list` returns the same-conversation history parent and the
+  previously active session as separate optional ids. Omit an absent relation. Follow the parent
+  to avoid duplicating inherited messages. The predecessor preserves access to intermediate
+  branches skipped by a later rewind and to sessions closed by a clear. On a switch the client
+  rereads the active page, open runs and history before resubscribing at its new cursor. It
+  keeps the draft, drops the previous session’s reply target and discards late older pages.
+  Closed sessions outside the inherited transcript appear as separate dividers, even if the
+  new session is empty. Opening a divider reads that session in pages of 50.
+- **Restore confirmation**: `rewind.conflict` includes the path count, a bounded path preview and
+  a SHA-256 digest of the checkpoint and complete, sorted conflicts with their current contents.
+  The UI confirms a restore with `force: true` and `expectedConflictDigest`. A changed set or new
+  content requires fresh confirmation. The digest grants no permission by itself. Older clients
+  can still explicitly force a restore without sending the optional digest. The chat defaults to
+  keeping files. Selecting restore explains file tool changes, trash and shell limitations.
+  Overwriting requires a second, initially unchecked choice. The dialog states the total and
+  the preview size if truncated. A failed action leaves the choice open and clears consent.
 - **Rewind** (`sessions.rewind`): `toMessageId` must be a user message of the current branch that
   lies in the active session or in an ancestor of its `inherit` chain (its parent sessions up to
   `parent_seq`, recursively); a target outside that chain (for example before a `/clear`, or only in
@@ -857,7 +886,12 @@ run can move, so an idle Core does no write every 5 s.
   session of the chain that holds affected messages). The rewound message's text returns as
   `composerText`. The new session copies `session_taint` (R56, L09 §4.3), as does every `inherit`
   session. With `files: 'restore'`, the working tree is restored per §5.13; with `keep`, files
-  stay.
+  stay. The mock and real transports both retain the folded messages with `branch: 'rewound'`
+  in `messages.list`. The transcript groups consecutive rewound messages behind a collapsed
+  disclosure, including across day boundaries. A fold touching the oldest loaded row uses
+  “N+” until the previous page establishes its start. Revealing a message opens its fold.
+  Historical requests stay out of the pending card and historical images require a click
+  even if the current session is clean (L03 §5.10).
 - **Clear** (`/clear`, "Clear conversation"): closes the active session and opens one with
   `seed = 'empty'`. The transcript shows only the active session's messages, preceded by a
   "Previous session · N messages" divider that loads the predecessor on demand. Nothing is deleted.
@@ -878,11 +912,17 @@ When an expired tool approval is retried, the policy reads the original argument
 pipeline's verified replay store (L08 §5.6). A locked or unreadable replay fails before granting
 anything. A grant can answer one matching request and cannot override a fresh denial. A parked
 approval passes its step identity back to the pipeline. Recovery never turns the display copy
-of the arguments into an executable request.
+of the arguments into an executable request. Expiry preserves the denied tool step. A Retry
+that asks again links its pending approval to that step. If it is granted, the next dispatch
+records the single execution under a fresh step id. Continue without keeps only the denial.
+The same distinction applies when the approval expired while the Core was offline.
 
 Retry on the session's last agent message starts a run with `trigger = 'retry'` and the same input;
 the old message becomes `superseded`, the new one has `version_of` set, and the message shows a
-version switcher. Retry on an earlier agent message performs a rewind with `files: 'keep'` to the
+version switcher. On both transports every retry points to the original version. Querying
+`messages.versions` with any version returns the same ordered group. Superseded messages stay
+out of the normal transcript and cannot be retried again. Retry on an earlier agent message
+performs a rewind with `files: 'keep'` to the
 user message before it, then runs that message again; the client confirms first. The rewind and
 the send commit in one transaction, so a refused send (kill switch, size check, agent) leaves the
 conversation as it was; a message whose run is not terminal (a `steered` message of a run still
@@ -1022,17 +1062,36 @@ answer wins across clients; later answers get that command's single "already ans
 **Undo (client-side, R-c).** Because the first answer is final, the renderer holds the answer of a
 `decision`, an approval or a `form` for the undo window and sends it when the window closes, or at
 once when the person navigates away, sends another message or the window unloads. The window is
-5 seconds, **clamped to the time the request has left**: for an approval it is
-`min(5 s, expiresAt − now − 2 s)`, and when under 1 s would remain (the approval expires within about
+5 seconds, **clamped to the time the request has left**. For any request with a deadline it is
+`min(5 s, expiresAt − now − 2 s)`, and when under 1 s would remain (the request expires within about
 3 s, or already has) the answer is sent at once, with no Undo. So the window never outlives the
 request, and an answer given while the request is open reaches the Core while it is still open.
 Undo (and Edit on a just-sent form) inside the window cancels the send and restores the card. An
 answer is never dropped _silently_: if the Core resolves the request meanwhile anyway (another window
 answered, the run was stopped, the kill switch fired), the held answer is not sent (the Core would
 refuse it), the real state is shown and the person is told with a notice ("this request was closed
-before your answer went out"). If a held answer is sent and the Core refuses it (the approval
-expired between send and receipt), the command's own error shows. Held answers live in memory only:
-a renderer crash or a Core restart inside the window loses the click and the request is still
+before your answer went out"). A missing item on a page of `approvals.list` does not prove the
+request closed. The page can predate a live block or cover another session. The current choice
+and its Undo remain available until the block resolves or `approvals.get` confirms closure.
+If a held answer is sent and the Core refuses it (the approval
+expired between send and receipt), the command's own error shows, and so does the same notice (a send
+that is refused or throws never vanishes silently; an answer given again while the first is on its
+way owns the entry, the first result is ignored). The window clamp applies to every answerable block
+that has an expiry: `apr_` approvals and `ask_user` / `request_decision` inputs (`frm_` / `dec_`,
+L08 §2.5; attended 24 h, unattended 30 min). The Core includes the stored deadline on each
+block so that even a keyboard answer or a click before the list arrives observes this limit.
+Older blocks may omit it. An approval detail arriving after the click may shorten the window
+and trigger an immediate send. It never restarts the timer. The inbox offers Undo only while
+that approval answer is held and restores an unread request on refusal or cancellation of
+the current choice.
+
+On Electron, main waits for the renderer to finish sending before closing, reloading
+or draining the Core (L01 §5.5). This includes commands already in flight and choices
+made while waiting. A failed send leaves the notice visible in the original window.
+A browser `beforeunload` or `pagehide` is best effort. The handler starts the sends
+synchronously. Known answers skip the entity queue (`runCommand` option `immediate`).
+An inbox item whose options are still unknown may need to read them first.
+Held answers live in memory only. A renderer crash or a Core restart inside the window loses the click and the request is still
 pending when the app returns; sent answers are forgotten once the request shows as resolved. A
 Secure Form (`sfm_`), a form with a secret field and the kill switch are never held: a secret is not
 kept in renderer state, and stopping is a safety control.
@@ -1093,6 +1152,14 @@ paths, force })`, which sets each affected path to its content in C, deleting it
    unlinked; a preimage blob whose bytes do not hash to its id fails `storage.blob_corrupt` and a
    missing one `storage.blob_missing`, and nothing more is written. A target run whose
    checkpoint row is `skipped` returns `rewind.no_checkpoint` (step 2) in the preimage case too.
+   The preimage review covers the target message id and, in full path order, each path, its
+   first and last checkpoint ids, preimage blob and mode, expected final hash and observed hash
+   (or absence). The conflict preview reports `count` and `shown` and fits up to 20 complete paths
+   in the 4,096-character parameter. A digest mismatch refuses the entire plan before the first
+   write, including when the user has since resolved every conflict. A directory in place of a
+   file is never a valid overwrite target. The workspace rechecks each file at the write or
+   trash step. A race detected then stops further writes, without rolling back earlier ones.
+   This is not a filesystem transaction or a lock against unrelated processes.
 5. **Pruning.** Checkpoints are pruned after 14 days or beyond 200 per session, oldest first, in step
    with L20's ref pruning.
 

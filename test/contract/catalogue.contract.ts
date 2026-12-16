@@ -5,7 +5,6 @@ import { LEGS, type ContractBackend } from './transport';
  * Shape cases for the catalogue procedures of package A (L04 §3, L28 §5.4): `providers.catalogue`,
  * `profile`, `resolveEffort`, `setModelOverride`, `setPriceOverride`, `refreshCatalogue`. Every call
  * goes through the validating client, so inputs and outputs are parsed with the real schemas.
- * A procedure the mock does not implement yet (`MOCK_IMPLEMENTED`) is skipped on that leg only.
  * Nothing here reaches models.dev: the mock has no network, and the real leg's test build sends
  * the catalogue fetch to the fake provider server (`KODA_TEST_PROVIDER_BASE`), whose `api.json`
  * is an empty, valid catalogue.
@@ -32,22 +31,19 @@ for (const leg of LEGS) {
       backend = undefined;
     });
 
-    it('providers.catalogue lists model views, none of them enabled (L04 AC 37)', async (ctx) => {
-      if (!ready().inScope('providers.catalogue')) return ctx.skip();
+    it('providers.catalogue lists model views, none of them enabled (L04 AC 37)', async () => {
       const views = await ready().client.providers.catalogue({ brand: 'anthropic' });
       expect(views.every((view) => !view.enabled)).toBe(true);
     });
 
-    it('providers.profile answers provider.model_not_found for an unknown model', async (ctx) => {
-      if (!ready().inScope('providers.profile')) return ctx.skip();
+    it('providers.profile answers provider.model_not_found for an unknown model', async () => {
       const outcome = await ready()
         .client.providers.profile({ modelId: UNKNOWN_MODEL })
         .then(() => 'ok', codeOf);
       expect(outcome).toBe('provider.model_not_found');
     });
 
-    it('providers.resolveEffort answers without errors for any model id', async (ctx) => {
-      if (!ready().inScope('providers.resolveEffort')) return ctx.skip();
+    it('providers.resolveEffort answers without errors for any model id', async () => {
       const answer = await ready().client.providers.resolveEffort({
         modelId: UNKNOWN_MODEL,
         effort: 'high',
@@ -55,8 +51,7 @@ for (const leg of LEGS) {
       expect(answer).toEqual({ effective: null, adjusted: false });
     });
 
-    it('providers.setModelOverride stores a valid patch and rejects an invalid one', async (ctx) => {
-      if (!ready().inScope('providers.setModelOverride')) return ctx.skip();
+    it('providers.setModelOverride stores a valid patch and rejects an invalid one', async () => {
       const { client } = ready();
       const set = await client.providers.setModelOverride({
         catalogueKey: KEY,
@@ -71,9 +66,7 @@ for (const leg of LEGS) {
       await client.providers.setModelOverride({ catalogueKey: KEY, patch: {} });
     });
 
-    it('providers.setModelOverride and setPriceOverride refuse a key the catalogue does not know', async (ctx) => {
-      if (!ready().inScope('providers.setModelOverride')) return ctx.skip();
-      if (!ready().inScope('providers.setPriceOverride')) return ctx.skip();
+    it('providers.setModelOverride and setPriceOverride refuse a key the catalogue does not know', async () => {
       const { client } = ready();
       const unknown = 'anthropic/no-such-model';
       expect(
@@ -89,8 +82,7 @@ for (const leg of LEGS) {
       ).toBe('provider.override_invalid');
     });
 
-    it('providers.setPriceOverride appends a new version; the same rule again is not one (L04 §2.5)', async (ctx) => {
-      if (!ready().inScope('providers.setPriceOverride')) return ctx.skip();
+    it('providers.setPriceOverride appends a new version; the same rule again is not one (L04 §2.5)', async () => {
       const { client } = ready();
       const rule = { base: { input: 1_000_000, output: 5_000_000 }, currency: 'USD' as const };
       const first = await client.providers.setPriceOverride({ catalogueKey: KEY, rule });
@@ -102,17 +94,25 @@ for (const leg of LEGS) {
       expect(second.value.id).not.toBe(first.value.id);
     });
 
-    it('providers.refreshCatalogue answers counts or a provider.* code', async (ctx) => {
-      if (!ready().inScope('providers.refreshCatalogue')) return ctx.skip();
+    it('providers.refreshCatalogue answers counts or a provider.* code', async () => {
       const outcome = await ready()
         .client.providers.refreshCatalogue({})
         .then((result) => (result.value.changedModels >= 0 ? 'ok' : 'bad'), codeOf);
       expect(outcome === 'ok' || outcome.startsWith('provider.')).toBe(true);
     });
 
-    it('real leg: providers.refreshCatalogue fetches through provider-net (L04 §5.1, §5.3)', async (ctx) => {
+    it('providers.refreshCatalogue preserves the snapshot when nothing changes (L04 §5.1, §5.3)', async () => {
       const { provider, client } = ready();
-      if (!provider) return ctx.skip();
+      if (leg.name === 'mock') {
+        const before = await client.providers.catalogue({ brand: 'anthropic' });
+        expect((await client.providers.refreshCatalogue({})).value).toEqual({
+          changedModels: 0,
+          newPriceVersions: 0,
+        });
+        expect(await client.providers.catalogue({ brand: 'anthropic' })).toEqual(before);
+        return;
+      }
+      if (!provider) throw new Error('missing fake provider');
       const fetches = () => provider.requests.filter((r) => r.path.startsWith('/api.json'));
       const before = fetches().length;
       // The fake server's default `api.json` is `{}`: refused, the current snapshot stays.

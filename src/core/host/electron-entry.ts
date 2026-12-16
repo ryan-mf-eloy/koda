@@ -8,8 +8,7 @@
 import {
   bridgeKeyWrapper,
   createPortServer,
-  openCore,
-  type Core,
+  openCoreWithRestore,
   type SupportedMessagePort,
 } from '../api';
 import { EXIT_CODES, asKodaError, exitCodeFor, realClock } from '../kernel';
@@ -40,24 +39,24 @@ const channel = createHostChannel({
 });
 parentPort.on('message', (event) => channel.handle(event.data, event.ports));
 
-let core: Core | undefined;
-try {
-  const { config, ports } = productionPorts(process.argv.slice(2));
-  core = openCore(config, {
-    ...ports,
-    hostBridge: channel.bridge,
-    keyWrapper: bridgeKeyWrapper(channel.bridge),
-    host: channel.host,
-    bootProgress: (progress) => channel.bootProgress(progress),
-  });
-} catch (error) {
-  const koda = asKodaError(error);
-  process.stderr.write(`core boot failed: ${koda.code} ${koda.detail ?? ''}\n`);
-  channel.fatal(koda, exitCodeFor(koda));
+async function start() {
+  try {
+    const { config, ports } = productionPorts(process.argv.slice(2));
+    const core = await openCoreWithRestore(config, {
+      ...ports,
+      hostBridge: channel.bridge,
+      keyWrapper: bridgeKeyWrapper(channel.bridge),
+      host: channel.host,
+      bootProgress: (progress) => channel.bootProgress(progress),
+    });
+    channel.ready(core, createPortServer(core), realClock.now() - started);
+    process.on('SIGTERM', () => void channel.stop('signal', SELF_DRAIN_DEADLINE_MS));
+    process.on('SIGINT', () => void channel.stop('signal', SELF_DRAIN_DEADLINE_MS));
+  } catch (error) {
+    const koda = asKodaError(error);
+    process.stderr.write(`core boot failed: ${koda.code} ${koda.detail ?? ''}\n`);
+    channel.fatal(koda, exitCodeFor(koda));
+  }
 }
 
-if (core) {
-  channel.ready(core, createPortServer(core), realClock.now() - started);
-  process.on('SIGTERM', () => void channel.stop('signal', SELF_DRAIN_DEADLINE_MS));
-  process.on('SIGINT', () => void channel.stop('signal', SELF_DRAIN_DEADLINE_MS));
-}
+void start();

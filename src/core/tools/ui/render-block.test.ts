@@ -243,6 +243,20 @@ describe('render_block (L08 §5.10, §5.11)', () => {
     await expect(media.localImage(blob, ctx)).rejects.toMatchObject({ code: 'tool.invalid_block' });
   });
 
+  it('L03 AC 14: an unapproved Open Graph image remains a placeholder without a network request', async () => {
+    const url = 'https://img.example.com/news';
+    const image = 'https://photos.example/cover';
+    pages.set(url, {
+      contentType: 'text/html',
+      body: new TextEncoder().encode('<meta property="og:image" content="' + image + '">'),
+    });
+    const { blocks } = await run({ block: { type: 'link', url } });
+    expect(requests).toEqual([{ consumer: 'block-resolve', url }]);
+    expect(MessageBlockSchema.parse(blocks[0])).toMatchObject({
+      remoteImage: { url: image, host: 'photos.example' },
+    });
+  });
+
   it('link previews resolve only for allow-listed hosts; other links keep the bare URL', async () => {
     const html =
       '<html><head><meta property="og:title" content="Hello &amp; welcome"><title>x</title></head></html>';

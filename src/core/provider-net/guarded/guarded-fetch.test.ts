@@ -102,7 +102,7 @@ function harness(
         ),
     },
     kodaPorts: { list: () => [] },
-    mediaAllowlist: { allows: options.media ?? (() => false) },
+    mediaAllowlist: { source: (url) => (options.media?.(url) ? 'user' : null) },
   });
   return { guard, clock, pinned, lookups };
 }
@@ -277,6 +277,27 @@ describe('L03 AC 16: each consumer applies its own redirect count, timeout and s
     );
     expect(partial.code).toBe('tool.unsupported_content');
     expect(partial.detail).toBe('image');
+  });
+
+  it('L03 §5.10: an image redirect chain stops before resolving the first unlisted host', async () => {
+    handler = (req, res) => {
+      const host = req.url === '/a.png' ? 'second.example' : 'cdn.example';
+      res.writeHead(302, { location: `https://${host}/b.png` });
+      res.end();
+    };
+    const w = harness({
+      media: (url) => ['public.example', 'second.example'].includes(url.hostname),
+    });
+    const blocked: string[] = [];
+    const result = await failure(
+      w.guard.fetch('image-proxy', 'https://public.example/a.png', {
+        onBlockedMediaHost: (host) => blocked.push(host),
+      }),
+    );
+    expect(result.code).toBe('net.ssrf_blocked');
+    expect(blocked).toEqual(['cdn.example']);
+    expect(w.lookups).toEqual(['public.example', 'second.example']);
+    expect(seen.map((req) => req.url)).toEqual(['/a.png', '/b.png']);
   });
 
   it('image-proxy under a media.allowOnce token needs no allow-list row on any hop (L03 §5.10)', async () => {

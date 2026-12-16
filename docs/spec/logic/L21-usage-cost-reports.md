@@ -561,6 +561,10 @@ defined in L10 §5.6.3; `usage.agentStats` returns only the ledger fields and L1
 
 ### 5.10 Reconciliation invariants
 
+The generated ledger uses the on-disk writer. Drain the pending usage notification on
+the injected clock and verify a complete WAL checkpoint after each population or replay.
+The projection and raw sums must still agree across these checkpoints.
+
 Each is a test over a generated ledger (≥ 10,000 random rows across all purposes, sources, runtimes,
 tiers, nulls, estimated rows, CLI per-turn rows, mirrored rows, two time zones, DST days):
 

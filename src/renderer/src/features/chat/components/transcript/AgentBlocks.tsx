@@ -28,6 +28,7 @@ export function AgentBlocks({ message, agent, streaming, className }: AgentBlock
   const lastIndex = message.blocks.length - 1;
   const context = {
     conversationId: conversation.id,
+    messageId: message.id,
     agentId: agent?.id,
     mascot: agent?.mascot,
     answers,

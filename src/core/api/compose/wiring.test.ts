@@ -9,7 +9,13 @@ import {
   startFakeProviderServer,
   type FakeProviderServer,
 } from '../../../../test/fake-provider-http';
-import { connectFakeOllama, createInProcessClient, fakeOsUser, openTestCore } from '../testing';
+import {
+  connectFakeOllama,
+  createInProcessClient,
+  fakeHostBridge,
+  fakeOsUser,
+  openTestCore,
+} from '../testing';
 import { accessLoaders, idOf } from './access';
 import { coreRestart } from './storage';
 
@@ -76,6 +82,69 @@ async function codeOf(call: Promise<unknown>): Promise<string> {
   }
 }
 
+it('L02 AC 42: exporting through the native picker grants only the selected file and waits for confirmation', async () => {
+  const out = tempDir('koda-picker-');
+  const chosen = join(out.path, 'chosen.zip');
+  let path: string | null = null;
+  let confirmed = false;
+  const host = fakeHostBridge({
+    'os.pickSave': () => ({ path }),
+    'os.confirm': () => ({ confirmed }),
+  });
+  const t = openTestCore({}, undefined, {
+    ports: { hostBridge: host, osUser: fakeOsUser({ homeDir: out.path }) },
+  });
+  cleanups.push(out.cleanup, t.close);
+  const client = createInProcessClient(t.core);
+  const start = () => client.storage.export({ destination: { pick: true } });
+  expect(await codeOf(start())).toBe('rpc.cancelled');
+  expect(host.calls.some((call) => call.method === 'os.confirm')).toBe(false);
+  path = chosen;
+  expect(await codeOf(start())).toBe('rpc.cancelled');
+  expect(existsSync(chosen)).toBe(false);
+  confirmed = true;
+  path = join(t.dataDir, 'conflict.zip');
+  expect(await codeOf(start())).toBe('storage.invalid_destination');
+  path = chosen;
+  const { value } = await start();
+  expect(Object.keys(value)).toEqual(['jobId']);
+  t.clock.advance(0);
+  let status = '';
+  for await (const frame of await client.jobs.watch({ jobId: value.jobId })) {
+    if (frame.type === 'snapshot') status = frame.value.status;
+  }
+  expect(status).toBe('done');
+  expect(existsSync(chosen)).toBe(true);
+  expect(host.calls.filter((call) => call.method === 'os.pickSave')).toHaveLength(4);
+});
+
+it('L03 §3: a second client sees media grants and revocations on the vault topic', async () => {
+  const { t, client } = open();
+  const other = createInProcessClient(t.core);
+  const host = 'media.example';
+  const url = 'https://' + host + '/image';
+  const cache = createImageCache({ dir: join(t.dataDir, 'cache', 'img'), clock: t.clock });
+  cache.put(url, 'image/png', new Uint8Array([137, 80, 78, 71]));
+  const added = await client.media.addHost({ host });
+  expect((await other.media.listHosts({})).items).toContainEqual({
+    host,
+    source: 'user',
+    pathPrefix: null,
+  });
+  expect(await t.core.hostCall('media.fetchImage', { url })).toMatchObject({ status: 'ok' });
+  const removed = await other.media.removeHost({ host });
+  expect((await client.media.listHosts({})).items.map((item) => item.host)).not.toContain(host);
+  expect(await t.core.hostCall('media.fetchImage', { url })).toEqual({ status: 'blocked', host });
+  const row = t.core.db.conn.prepare('select topic from change_feed where change_seq = ?').pluck();
+  expect([row.get(added.changeSeq), row.get(removed.changeSeq)]).toEqual(['vault', 'vault']);
+  await other.media.removeHost({ host });
+  const audited = t.core.db.conn
+    .prepare("select name from events where name like 'media.%' and audit = 1 order by seq")
+    .pluck()
+    .all();
+  expect(audited).toEqual(['media.host_added', 'media.host_removed']);
+});
+
 it('L03 §5.11: a cached image cannot bypass a segment boundary of the media allow-list', async () => {
   const { t } = open();
   t.core.db.conn
@@ -116,17 +185,40 @@ describe('agents.create idempotency (L01 §5.10)', () => {
     ).toBe('idempotency.conflict');
   });
 
-  it('onboarding.createTeam keeps its own run semantics: a changed selection is not a conflict', async () => {
+  it('L10 AC 21: a starter without a model has a DM but cannot run and a new selection archives it without duplicates', async () => {
     const { client } = open();
     const first = await client.onboarding.createTeam({
       starters: [starter('lead', 'Nova'), starter('builder', 'Bob')],
       idempotencyKey: RUN,
     });
+    expect(first.value.map((a) => [a.name, a.modelStatus])).toEqual([
+      ['Nova', 'missing'],
+      ['Bob', 'missing'],
+    ]);
+    const ids = first.value.map((a) => a.id);
+    const dms = async () => (await client.conversations.list({ limit: 50 })).items;
+    const initial = await dms();
+    expect(initial.map((c) => c.leadAgentId).sort()).toEqual([...ids].sort());
+    const bob = initial.find((c) => c.kind === 'dm' && c.leadAgentId === ids[1]);
+    if (!bob) throw new Error('missing builder DM');
+    await expect(
+      client.sessions.send({
+        conversationId: bob.id,
+        text: 'Hi',
+        uploadIds: [],
+        delivery: 'queue',
+      }),
+    ).rejects.toMatchObject({ code: 'agent.no_model' });
     const again = await client.onboarding.createTeam({
       starters: [starter('lead', 'Nova')],
       idempotencyKey: RUN,
     });
-    expect(again.value.map((a) => a.id)).toEqual([first.value[0]?.id]);
+    expect(again.value.map((a) => a.id)).toEqual([ids[0]]);
+    expect((await client.agents.list({})).items.map((a) => a.id)).toEqual([ids[0]]);
+    expect((await client.agents.list({ state: 'archived' })).items.map((a) => a.id)).toEqual([
+      ids[1],
+    ]);
+    expect((await dms()).map((c) => c.id).sort()).toEqual(initial.map((c) => c.id).sort());
   });
 });
 

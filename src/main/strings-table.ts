@@ -11,6 +11,8 @@ export const MAIN_STRINGS_EN = {
   'shell.quit.stop': 'Stop agents and quit',
   'shell.quit.keepRunning': 'Keep running in background',
   'shell.quit.cancel': 'Cancel',
+  'shell.quit.answersUnconfirmed': 'Koda could not confirm delivery. Pending answers may be lost.',
+  'shell.quit.leaveAnyway': 'Leave anyway',
   'shell.updating': 'Updating your data…',
   'shell.coreFailed.title': 'Koda could not start',
   'shell.coreFailed.detail': 'Koda’s engine stopped working ({code}). You can try again.',
@@ -29,7 +31,7 @@ export const MAIN_STRINGS_EN = {
   // Native confirmations the Core asks for through `os.confirm` (L02 §3, L03 §3)
   'storage.confirm.restore.title': 'Restore this backup?',
   'storage.confirm.restore.detail':
-    'Koda restarts and replaces your current data with the backup. Anything that changed since the backup was made is lost.',
+    'Koda restarts and replaces your current data with the backup. You lose changes made since the backup. You will need to grant permissions again for trusted folders, always-allow rules and security acknowledgements.',
   'storage.confirm.delete_backup.title': 'Delete this backup?',
   'storage.confirm.delete_backup.detail':
     "The backup file is removed from this computer. This can't be undone.",
@@ -69,6 +71,9 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'shell.quit.stop': 'Parar agentes e sair',
   'shell.quit.keepRunning': 'Manter em segundo plano',
   'shell.quit.cancel': 'Cancelar',
+  'shell.quit.answersUnconfirmed':
+    'O Koda não conseguiu confirmar o envio. As respostas pendentes podem ser perdidas.',
+  'shell.quit.leaveAnyway': 'Sair mesmo assim',
   'shell.updating': 'Atualizando seus dados…',
   'shell.coreFailed.title': 'O Koda não conseguiu iniciar',
   'shell.coreFailed.detail':
@@ -89,7 +94,7 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   // Native confirmations the Core asks for through `os.confirm` (L02 §3, L03 §3)
   'storage.confirm.restore.title': 'Restaurar este backup?',
   'storage.confirm.restore.detail':
-    'O Koda reinicia e substitui seus dados atuais pelo backup. O que mudou desde que o backup foi feito será perdido.',
+    'O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Será preciso conceder as permissões novamente para pastas confiáveis, regras de permissão permanente e confirmações de segurança.',
   'storage.confirm.delete_backup.title': 'Excluir este backup?',
   'storage.confirm.delete_backup.detail':
     'O arquivo de backup é removido deste computador. Não é possível desfazer.',

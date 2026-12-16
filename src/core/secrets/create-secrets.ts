@@ -124,8 +124,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     fault: deps.fault,
   });
   // L03 owns `trusted_folders`; every other owner registers its entry from compose (§5.14).
-  const coveredRows = createCoveredRows();
-  coveredRows.register(trustedFoldersEntry);
+  const coveredRows = createSecretsRegistry();
   const rowMac = createRowMac({
     db,
     feed,
@@ -134,7 +133,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     events: deps.events,
     redactor,
     registry: coveredRows,
-    keys: vault,
+    keys: { ...vault, state: vault.signingState },
     bridge: deps.bridge,
     platform: deps.platform,
     random,
@@ -238,4 +237,10 @@ export function createSecrets(deps: SecretsDeps): Secrets {
       vault.close();
     },
   };
+}
+
+export function createSecretsRegistry(): CoveredRows {
+  const covered = createCoveredRows();
+  covered.register(trustedFoldersEntry);
+  return covered;
 }

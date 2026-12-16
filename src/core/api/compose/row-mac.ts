@@ -3,11 +3,12 @@ import {
   createIntegrityFacade,
   interimStateSource,
   liveCoveredEntries,
+  type CoveredRows,
   type IntegrityFacade,
   type Secrets,
 } from '../../secrets';
 import { recoveryDir } from './agent-scope';
-import type { Kernel } from './types';
+import type { CorePorts, Kernel } from './types';
 
 /**
  * Step 2 of the M3 breakdown §2.5 (package M, L03 §5.14): every owner's `COVERED_ROWS` entry is
@@ -16,9 +17,7 @@ import type { Kernel } from './types';
  * for every unlock. Returns the `guardrails.reviewIntegrity` facade.
  */
 export function buildRowMac(k: Kernel, secrets: Secrets): IntegrityFacade {
-  for (const entry of liveCoveredEntries(k.ports.runtime.platform, (id) => recoveryDir(k, id))) {
-    secrets.coveredRows.register(entry);
-  }
+  registerCoveredRows(k.ports, secrets.coveredRows);
   void secrets.rowMac.start();
   const { integrity, reader } = secrets.rowMac;
   // Every `guardrails.*` read through the kernel's settings is verified (adv-m3 tools #2).
@@ -28,4 +27,13 @@ export function buildRowMac(k: Kernel, secrets: Secrets): IntegrityFacade {
     feed: k.feed,
     source: interimStateSource({ db: k.db, reader, integrity, settings: k.settings }),
   });
+}
+
+/** The failed-start dialog must use the same reset policy before there is a live Core. */
+export function registerCoveredRows(ports: CorePorts, registry: CoveredRows) {
+  for (const entry of liveCoveredEntries(ports.runtime.platform, (id) =>
+    recoveryDir({ ports }, id),
+  )) {
+    registry.register(entry);
+  }
 }

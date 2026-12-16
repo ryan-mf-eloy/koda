@@ -517,8 +517,11 @@ kind L09 §5.8.1 marks "Blocks the run: no" (`memory.write`, `memory.delete`, `s
 tool returned `pending_approval` and the run went on). An `apr:` row exists from
 `approval.requested` until `approval.resolved` or `approval.expired`, whatever the state of its
 run, including after the run ended; it counts in `needsYou.count`, the badge, the status bar and
-escalation like any row. Run-row reason, by priority when several apply to one run (the first
-wins):
+escalation like any row. A paused run with `resume_to = 'waiting_approval'` still waits for
+its pending blocking approval (L06 §4.1). Its inbox item stays unresolved, and a rebuild
+preserves the original request and expiration times. A pause alone creates no request.
+
+Run-row reason, by priority when several apply to one run (the first wins):
 
 | Priority | `reason`                              | Present while                                                                                                                                                               | Source events                                                   |
 | -------- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |

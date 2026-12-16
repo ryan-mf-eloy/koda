@@ -1,3 +1,4 @@
+import { waitsForApproval } from './reason';
 import type { Db } from '../../db';
 import type { ApprovalSnapshot, InboxSources, RunSnapshot } from '../producers/ports';
 
@@ -31,7 +32,8 @@ export function fakeSources(): FakeSources {
     candidateRuns: () =>
       [...runs.values()].filter(
         (r) =>
-          ['waiting_approval', 'waiting_input', 'held', 'interrupted'].includes(r.status) ||
+          waitsForApproval(r) ||
+          ['waiting_input', 'held', 'interrupted'].includes(r.status) ||
           r.hasUnknownStep,
       ),
     agentName: () => 'Ada',

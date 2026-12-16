@@ -2,8 +2,9 @@ import { MAIN_TO_CORE_CALLS } from '@koda/contracts/host-bridge';
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain, powerMonitor } from 'electron';
 import { CORE_PORT_REQUEST_CHANNEL, QUIT_REQUEST_CHANNEL } from '@koda/contracts/desktop-ipc';
+import { AnswerBarrier } from './answer-flush';
 import { CoreSupervisor } from './core-supervisor';
-import { askQuit, supervisorUi } from './dialogs';
+import { askLeaveWithoutAnswers, askQuit, supervisorUi } from './dialogs';
 import { electronHost } from './electron-host';
 import { hardenSessions } from './hardening';
 import { applyDevCsp, registerAppScheme, serveImages, serveRenderer } from './protocol';
@@ -29,7 +30,14 @@ function resolveDataDir(): string {
   return app.getPath('userData');
 }
 
-if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(devServerUrl)))) {
+let quitting = false;
+const answers = new AnswerBarrier(
+  () => askLeaveWithoutAnswers(mainStrings(app.getLocale())),
+  () => quitting,
+);
+const openWindow = () => answers.watch(createMainWindow(devServerUrl));
+
+if (!claimSingleInstance(() => void app.whenReady().then(openWindow))) {
   app.quit();
 } else {
   registerAppScheme();
@@ -44,16 +52,33 @@ if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(
     t: (key, params) => strings.t(key, params),
   };
   const buildId = process.env['KODA_BUILD_ID'];
-  // `quitting`: the drain finished (or is running) and `app.quit()` must go through.
-  let quitting = false;
   let draining: Promise<void> | undefined;
+  let osShutdown = false;
 
-  const drainAndQuit = (reason: 'quit' | 'os-shutdown', deadlineMs: number) => {
-    draining ??= supervisor.stop(reason, deadlineMs).finally(() => {
+  async function finishQuit(reason: 'quit' | 'os-shutdown', deadlineMs: number): Promise<void> {
+    const urgent = reason === 'os-shutdown';
+    const started = performance.now();
+    if (!(await answers.flushAll(urgent)) || (osShutdown && !urgent)) return;
+    // The OS gave the whole app one deadline, including this exchange.
+    const remaining = urgent
+      ? Math.max(1, deadlineMs - Math.ceil(performance.now() - started))
+      : deadlineMs;
+    try {
+      await supervisor.stop(reason, remaining);
+    } finally {
       quitting = true;
       app.quit();
+    }
+  }
+
+  const drainAndQuit = (reason: 'quit' | 'os-shutdown', deadlineMs: number) => {
+    if (draining && (reason !== 'os-shutdown' || osShutdown)) return draining;
+    osShutdown = reason === 'os-shutdown';
+    const attempt = finishQuit(reason, deadlineMs).finally(() => {
+      if (draining === attempt) draining = undefined;
     });
-    return draining;
+    draining = attempt;
+    return attempt;
   };
 
   const supervisor: CoreSupervisor = new CoreSupervisor({
@@ -73,7 +98,7 @@ if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(
 
   /** The quit gate of L01 §5.5. */
   async function gate(trigger: QuitTrigger): Promise<void> {
-    if (draining) return;
+    if (draining && trigger !== 'os-shutdown') return;
     const activity = supervisor.activity;
     const confirmClose = trigger === 'quit' ? await supervisor.system.confirmClose() : true;
     const decision = decideQuit({ trigger, activity, confirmClose, platform: process.platform });
@@ -85,7 +110,9 @@ if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(
         const answer = await askQuit(live);
         if (answer === 'stop') await drainAndQuit('quit', 15_000);
         // Keep running in background: windows close, the Core keeps working.
-        if (answer === 'keep-running') for (const w of BrowserWindow.getAllWindows()) w.destroy();
+        if (answer === 'keep-running' && (await answers.flushAll(false))) {
+          for (const w of BrowserWindow.getAllWindows()) w.destroy();
+        }
         return;
       }
       case 'stay-alive':
@@ -114,9 +141,9 @@ if (!claimSingleInstance(() => void app.whenReady().then(() => createMainWindow(
       ),
     );
     supervisor.start();
-    createMainWindow(devServerUrl);
+    openWindow();
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) createMainWindow(devServerUrl);
+      if (BrowserWindow.getAllWindows().length === 0) openWindow();
     });
     powerMonitor.on('suspend', () => supervisor.notify('suspend'));
     powerMonitor.on('resume', () => supervisor.notify('resume'));

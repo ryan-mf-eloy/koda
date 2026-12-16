@@ -25,8 +25,10 @@ export interface FileFacts {
   mime: string;
 }
 
+export type ImageRequest = ToolCtx | { previewId: string; signal: AbortSignal | undefined };
+
 export interface BlockMedia {
-  remoteImage(url: string, ctx: ToolCtx): Promise<StoredImage | null>;
+  remoteImage(url: string, ctx: ImageRequest): Promise<StoredImage | null>;
   localImage(source: string, ctx: ToolCtx): Promise<StoredImage>;
   file(source: string, ctx: ToolCtx): Promise<FileFacts>;
 }
@@ -72,9 +74,12 @@ function baseName(path: string): string {
 }
 
 export function createBlockMedia(deps: BlockMediaDeps): BlockMedia {
-  const owner = (ctx: ToolCtx) => ({ kind: 'tool_result' as const, id: ctx.stepId });
+  const owner = (ctx: ImageRequest) =>
+    'previewId' in ctx
+      ? { kind: 'link_preview' as const, id: ctx.previewId }
+      : { kind: 'tool_result' as const, id: ctx.stepId };
 
-  async function store(bytes: Uint8Array, ctx: ToolCtx): Promise<StoredImage> {
+  async function store(bytes: Uint8Array, ctx: ImageRequest): Promise<StoredImage> {
     const mime = imageMime(bytes);
     if (mime === null) throw new KodaError('tool.unsupported_content', { detail: 'not an image' });
     const { id } = await deps.blobs.put(bytes, owner(ctx), { mime });
@@ -84,9 +89,10 @@ export function createBlockMedia(deps: BlockMediaDeps): BlockMedia {
   const local = (source: string, ctx: ToolCtx) =>
     deps.resolve ? deps.resolve(source, ctx) : Promise.resolve(source);
 
-  async function remoteImage(url: string, ctx: ToolCtx): Promise<StoredImage | null> {
+  async function remoteImage(url: string, ctx: ImageRequest): Promise<StoredImage | null> {
     // L09 §5.15 effect 6: no automatic remote image in a tainted session, allow-listed or not.
-    if (ctx.taint === 'tainted' || !deps.allowlist.allows(new URL(url))) return null;
+    if (('taint' in ctx && ctx.taint === 'tainted') || deps.allowlist.source(new URL(url)) === null)
+      return null;
     try {
       const response = await deps.guarded.fetch('image-proxy', url, { signal: ctx.signal });
       if (response.status !== 200) return null;

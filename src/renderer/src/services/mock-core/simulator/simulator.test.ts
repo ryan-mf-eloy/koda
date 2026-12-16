@@ -237,6 +237,23 @@ describe('mock Core simulator: sessions.send (L30 §5.2)', () => {
 });
 
 describe('mock Core simulator: approvals and the kill switch (L09)', () => {
+  it('L08 §3.2: fixture forms validate choices and keep the first submission', async () => {
+    const { client } = core();
+    const conversationId = fixtureId('cnv', 'dm-juno');
+    const requestId = fixtureId('frm', 'dm-juno:juno-fallback');
+    const list = async () =>
+      (await client.messages.list({ conversationId })).items.flatMap((row) => row.blocks);
+    expect(await list()).toContainEqual(expect.objectContaining({ type: 'form', id: requestId }));
+    const submit = (behavior: string) =>
+      client.toolInputs.answer({ requestId, values: { behavior } });
+    await expect(submit('other')).rejects.toMatchObject({ code: 'tool.input_invalid' });
+    expect((await submit('cached')).value).toEqual({ ok: true });
+    await expect(submit('static')).rejects.toMatchObject({ code: 'tool.input_already_answered' });
+    expect(await list()).toContainEqual(
+      expect.objectContaining({ id: requestId, submitted: true }),
+    );
+  });
+
   it('the approval fixture waits for an answer, then completes on allow', async () => {
     const mock = core();
     const sent = await send(mock, 'fixture:writeNeedsApproval');
@@ -257,6 +274,46 @@ describe('mock Core simulator: approvals and the kill switch (L09)', () => {
     await vi.advanceTimersByTimeAsync(30_000);
     expect((await mock.client.runs.get({ id: sent.runId })).state).toBe('completed');
     expect((await mock.client.needsYou.count({})).count).toBe(0);
+  });
+
+  it('L09 AC 15: always-allow stores one rule and the next matching write uses it', async () => {
+    const mock = core();
+    await send(mock, 'fixture:writeNeedsApproval');
+    await vi.advanceTimersByTimeAsync(10_000);
+    const [approval] = (await mock.client.approvals.list({ state: 'pending' })).items;
+    if (!approval) throw new Error('the fixture asks for its first write');
+    const input = { approvalId: approval.id, answer: 'always-allow' } as const;
+    expect((await mock.client.approvals.answer(input)).value.ruleCreated).toBe(true);
+    await mock.client.approvals.answer(input);
+    expect((await mock.client.guardrails.rules({})).items).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    const again = await send(mock, 'fixture:writeNeedsApproval');
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect((await mock.client.runs.get({ id: again.runId })).state).toBe('completed');
+    const decisions = await mock.client.guardrails.audit({ runId: again.runId });
+    expect(decisions.items[0]).toMatchObject({ decision: 'allow', reasonCodes: ['rule_allow'] });
+    expect((await mock.client.guardrails.rules({})).items[0]?.matchCount).toBe(1);
+  });
+
+  it('L08 §3: a background fixture streams from a byte offset until the job is killed', async () => {
+    const mock = core();
+    const log = mock.sim.sessions.log(dm);
+    const toolCall = { name: 'shell', args: { command: 'echo hi', background: true } };
+    mock.sim.runs.enqueue(
+      log,
+      { agentId: fixtureId('agt', 'nova'), script: { turns: [{ stream: [{ toolCall }] }] } },
+      { inputMessageId: null },
+    );
+    await vi.advanceTimersByTimeAsync(5_000);
+    const [job] = (await mock.client.shellJobs.list({ sessionId: log.sessionId })).items;
+    if (!job) throw new Error('the shell script opens a job');
+    const stream = await mock.client.shellJobs.output({ jobId: job.id, after: 2 });
+    expect((await stream.next()).value).toEqual({ kind: 'chunk', offset: 2, text: 'echo hi\n' });
+    const end = stream.next();
+    await mock.client.shellJobs.kill({ jobId: job.id });
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await end).value).toMatchObject({ kind: 'exited', status: 'killed' });
+    expect((await stream.next()).done).toBe(true);
   });
 
   it('a shell call streams an ephemeral tool.output item (L08 §3.4)', async () => {
@@ -447,8 +504,12 @@ describe('mock Core simulator: fork and rewind (L06 §5.6)', () => {
     });
     expect(out.value.composerText).toBe('fixture:textReply');
     const after = await mock.client.messages.list({ conversationId: dmSage });
-    expect(after.items.length).toBe(before - 2);
-    expect(after.items.some((m) => m.id === user.id)).toBe(false);
+    const current = after.items.filter((row) => row.branch !== 'rewound');
+    expect(current).toHaveLength(before - 2);
+    expect(current.some((m) => m.id === user.id)).toBe(false);
+    expect(after.items.filter((row) => row.branch === 'rewound').map((row) => row.id)).toEqual(
+      items.slice(-2).map((row) => row.id),
+    );
     expect(after.asOf.sessionId).toBe(out.value.sessionId);
     const sessions = await mock.client.sessions.list({ conversationId: dmSage });
     expect(sessions).toHaveLength(2);
