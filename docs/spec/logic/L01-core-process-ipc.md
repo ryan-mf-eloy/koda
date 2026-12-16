@@ -492,6 +492,12 @@ resubscribed in **≤ 3 s** p95 (500 ms backoff + 400 ms boot + hello + refetch)
 
 ### 5.5 Quit and update gate
 
+Before closing a window with deferred replies, main can request a flush with
+`koda:answer-flush` and wait for `koda:answer-flushed` from that window's preload.
+Neither signal carries content. Answers still use the authenticated Core port and are
+subject to the same deadlines and authorization. This handshake cannot extend an OS
+shutdown deadline (R204).
+
 `Activity` = `{ runningRuns, waitingRuns (approval/input), queuedRuns, heldRuns, activeTerminals,
 activeComputerUse: boolean, keepAwake: boolean }`; `active = runningRuns + activeTerminals > 0 ||
 activeComputerUse`.
