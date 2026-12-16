@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { hostname } from 'node:os';
 import type { ContextModule } from '../../context';
-import { familyOfBrand, resolveAutoCompact } from '../../context';
+import type { AssemblerPorts } from '../../context';
+import { createCompactions, familyOfBrand, resolveAutoCompact } from '../../context';
 import type { CatalogueModule } from '../../catalogue';
 import type { EngineRuns } from '../../engine';
 import { createCallApprovals, createRunDriver, type RunnerPorts } from '../../engine';
@@ -44,6 +45,7 @@ import { noFaults } from '../../kernel/faults';
  */
 export interface RunnerArea {
   /** L03 §3: click-to-load remote images (`media.*`, `koda-img`). */
+  compactions: ReturnType<typeof createCompactions>;
   media: Media;
   previews: LinkPreviews;
   runtimes: RuntimeRegistry;
@@ -74,6 +76,7 @@ export function buildRunner(
     net: ProviderNet;
     usage: UsageLedger;
     context: ContextModule;
+    resources: NonNullable<AssemblerPorts['resources']>;
     modelPolicy: ModelPolicyModule;
     m3: M3Area;
     engineRuns: EngineRuns;
@@ -111,19 +114,36 @@ export function buildRunner(
       },
     },
   });
-  const assembler = deps.context.assembler(
-    assemblerPortsOf(k, {
-      outputDir: m3.guardrails.outputDir,
-      secrets: deps.secrets,
-      storage: deps.storage,
-      providers: deps.providers,
-      policy,
-      tools: m3.tools,
-      sent: deps.context.sentResults,
-      random: cryptoRandom,
-      machine: { os: k.ports.runtime.platform, hostAlias: hostname() },
-    }),
-  );
+  const assembly = assemblerPortsOf(k, {
+    resources: deps.resources,
+    outputDir: m3.guardrails.outputDir,
+    secrets: deps.secrets,
+    storage: deps.storage,
+    providers: deps.providers,
+    policy,
+    tools: m3.tools,
+    sent: deps.context.sentResults,
+    random: cryptoRandom,
+    machine: { os: k.ports.runtime.platform, hostAlias: hostname() },
+  });
+  const compactions = createCompactions({
+    db: k.db,
+    feed: k.feed,
+    events: k.events,
+    domainBus: k.domainBus,
+    clock: k.clock,
+    ids: k.ids,
+    engine: engineRuns,
+    blobs: deps.storage.blobs,
+    taint: policy.taint,
+    net: deps.net,
+    profiles: assembly.profiles,
+    messages: assembly.messages,
+    redactor: assembly.redactor,
+    accounting: deps.context.accounting,
+    killed: () => m3.safety.killSwitch.isEngaged(),
+  });
+  const assembler = deps.context.assembler({ ...assembly, compactions });
   const ctx = engineRuns.ctx;
   const pipelineRef: { current?: ReturnType<M3Area['tools']['pipeline']> } = {};
   const pipeline = () => {
@@ -446,13 +466,16 @@ export function buildRunner(
     cacheDir: join(k.opened.layout.root, 'cache', 'img'),
   });
   return {
+    compactions,
     media,
     previews: web.previews,
     runtimes: createRuntimeRegistry(runtime),
     driver,
     pipeline,
     waits: callApprovals.tool,
-    quit: () => driver.quit(),
+    async quit() {
+      await Promise.all([driver.quit(), compactions.close()]);
+    },
     close() {
       offTest();
       holds.close();

@@ -85,7 +85,10 @@ export function buildRecovery(
   // The scheduler starts runs through the wrapper, so a run first finishes its parked calls.
   engineRuns.attachDriver(rehydration);
   // Row 19 (adv-m3 r2 N2): the kill switch also cuts the calls the wrapper resumes.
-  m3.runner.abortAll.set(() => rehydration.abortAll('kill'));
+  m3.runner.abortAll.set(() => {
+    runner.compactions.kill();
+    rehydration.abortAll('kill');
+  });
   const boot = createBootRecovery({
     ctx: engineRuns.ctx,
     transitions: engineRuns.transitions,
@@ -121,7 +124,10 @@ export function buildRecovery(
     ? createCrash({ clock: k.clock, kill: () => process.kill(process.pid, 'SIGKILL') })
     : undefined;
   return {
-    recover: (args) => boot.recover(args),
+    recover(args) {
+      runner.compactions.start();
+      return boot.recover(args);
+    },
     facade: {
       listRuns: (states) => v1.listRuns(states),
       stopRuns: (runIds, principal) => v1.stopRuns(runIds, principal),
@@ -134,11 +140,14 @@ export function buildRecovery(
           }
         : {}),
     },
-    drain: (budgetMs) => {
+    async drain(budgetMs) {
       // L01 §5.5 (adv-m3 engine #19): nothing is dispatched once the drain starts, so no queued
       // or held run is started only to be interrupted.
       engineRuns.scheduler.stop();
-      return drainRuns({ clock: k.clock, driver: runner.driver, rehydration }, budgetMs);
+      await Promise.all([
+        runner.compactions.close(),
+        drainRuns({ clock: k.clock, driver: runner.driver, rehydration }, budgetMs),
+      ]);
     },
     close: () => rehydration.close(),
   };
