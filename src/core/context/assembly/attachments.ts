@@ -39,6 +39,7 @@ export async function withFiles(
   if (!attachments && !readToolImage) return entries;
   const out: HistoryEntry[] = [];
   let imageSlots = 20;
+  let exposed = false;
   async function adaptAssistant(e: Extract<HistoryEntry, { kind: 'assistant' }>) {
     if (!readToolImage || !imageSlots) return e;
     const toolCalls = [...e.toolCalls];
@@ -97,6 +98,10 @@ export async function withFiles(
       skipOrdinals,
       imageSlots,
     });
+    if (!exposed && parts.some((_, n) => !skipOrdinals.has(n))) {
+      attachments.expose(run.sessionId);
+      exposed = true;
+    }
     return {
       ...e,
       attachments: parts.map((part, n) => {

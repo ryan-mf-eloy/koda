@@ -1567,7 +1567,10 @@ present in the automation's own instruction text, attachments only files this ru
 
 **Exposure sources** (→ `exposed`, work#15): knowledge snippets from files and folders the user
 added from their own disk without `force_taint` and without a `tainted_files` mark, and attachments
-the user uploaded. They do not make
+the user uploaded. When an authorized attachment enters the assembled history, raise
+the reading session to at least `exposed` before the model can request any persistent
+write. This also applies to textual conversions and replays on another model. It does
+not depend on a call to `read_attachment` (R499). These inputs do not make
 sensitive classes ask, but persistent writes do (step 15).
 
 Not sources: the user's messages, files inside roots (unless marked), memory entries with

@@ -40,7 +40,7 @@ export interface ContextResources {
     modelId: string;
     signal?: AbortSignal;
   }): Promise<{ image: Uint8Array; mediaType: string; width: number; height: number } | undefined>;
-  attachments?: Pick<Attachments, 'list' | 'parts'>;
+  attachments?: Pick<Attachments, 'list' | 'parts'> & { expose(sessionId: string): void };
   projectInstructions?(run: ContextRun): EnvironmentFacts['projectInstructions'];
   instructions?(run: ContextRun): readonly { source: string; text: string; mcp: boolean }[];
   subagents?(run: ContextRun): string;

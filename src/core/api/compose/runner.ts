@@ -127,7 +127,18 @@ export function buildRunner(
   const { content, libraries } = deps;
   const { attachments } = content.uploads;
   const assembly = assemblerPortsOf(k, {
-    resources: { ...libraries, attachments, toolImage: (input) => m3.tools.toolImage(input) },
+    resources: {
+      ...libraries,
+      attachments: {
+        list: attachments.list,
+        parts: attachments.parts,
+        expose(sessionId) {
+          if (policy.taint.state(sessionId) !== 'clean') return;
+          k.db.write((tx) => policy.taint.raise(sessionId, 'exposed', 'attachment', tx));
+        },
+      },
+      toolImage: (input) => m3.tools.toolImage(input),
+    },
     outputDir: m3.guardrails.outputDir,
     secrets: deps.secrets,
     storage: deps.storage,

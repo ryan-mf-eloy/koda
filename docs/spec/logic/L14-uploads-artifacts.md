@@ -330,6 +330,11 @@ auto-opened.
 
 ### 5.4 Per-model adaptation
 
+Record exposure against the active session as soon as the assembler uses the
+authorized parts of an upload (L09 §5.15, R499). A text conversion, a media
+description and a native attachment have the same review requirement. Merely
+listing a file or viewing its local preview does not expose the session.
+
 Use the same native PDF and audio eligibility checks for composer warnings and
 Core adaptation (R443). Require a positive measured page count. The Core repeats
 the checks against the retained metadata and current model at each call.

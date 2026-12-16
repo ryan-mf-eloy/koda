@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { testProfile, fakeRun } from '../testing';
 import { testKernel } from '../../kernel/testing';
 import { withFiles, imageTokens } from './attachments';
@@ -17,8 +17,10 @@ it('L07 AC 3, L07 AC 40: reserves image slots for newer messages and never adapt
     text: 'photo',
   }));
   const calls: string[] = [];
+  const exposed: string[] = [];
   const out = await withFiles(
     {
+      expose: (id) => exposed.push(id),
       list: () => [
         { name: 'photo', width: 2048, height: 2048, mime: 'image/jpeg', sizeBytes: 128 },
       ],
@@ -37,6 +39,7 @@ it('L07 AC 3, L07 AC 40: reserves image slots for newer messages and never adapt
     new Set(['1:0']),
   );
   expect(calls).toHaveLength(21);
+  expect(exposed).toEqual([run.sessionId]);
   expect(out[2]).toMatchObject({ attachments: [{ part: { text: '[old image]' } }] });
   expect(out.at(-1)).toMatchObject({
     attachments: [{ tokens: imageTokens('anthropic', 2048, 2048) }],
@@ -74,6 +77,7 @@ it('L14 §5.4 keeps the active reader separate from steering, imported and older
   const calls = new Map<string, unknown>();
   await withFiles(
     {
+      expose: (id) => expect(id).toBe(run.sessionId),
       list: () => [{ name: 'voice.wav', mime: 'audio/wav', sizeBytes: 100 }],
       parts: async (id, _model, _signal, options) => {
         calls.set(id, options);
@@ -92,4 +96,41 @@ it('L14 §5.4 keeps the active reader separate from steering, imported and older
       runId: run.runId,
     });
   }
+});
+
+it('L09 §5.15: history that never reaches the model leaves exposure unchanged', async () => {
+  const { ids } = testKernel();
+  const run = fakeRun(ids, { agentId: 'a', sessionId: 's', conversationId: 'c' });
+  const user = {
+    kind: 'user',
+    triggeredRunId: null,
+    authorLabel: null,
+    deliveredBy: null,
+    status: 'complete',
+    branch: 'current',
+    text: '',
+  } as const;
+  const parts = vi.fn(async () => []);
+  const expose = vi.fn();
+  const resources = {
+    parts,
+    expose,
+    list: () => [{ name: 'hidden.txt', mime: 'text/plain', sizeBytes: 8 }],
+  };
+  await withFiles(
+    resources,
+    [
+      { ...user, messageId: 'deleted', status: 'deleted' },
+      { ...user, messageId: 'pruned' },
+      { ...user, messageId: 'old', branch: 'rewound' },
+      { ...user, messageId: 'covered' },
+    ],
+    run,
+    testProfile(),
+    undefined,
+    new Set(['deleted', 'pruned', 'old']),
+    new Set(['pruned:0']),
+  );
+  expect(parts).not.toHaveBeenCalled();
+  expect(expose).not.toHaveBeenCalled();
 });
