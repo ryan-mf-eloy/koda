@@ -266,6 +266,7 @@ const CONTRACT_VALUE_IMPORTS = [
   'legacy-settings',
   'shortcuts',
   'lib/fuzzy',
+  'security/deep-link',
   // M2: the zod-free brand table (default base URLs, key hints), shared with the Core.
   'providers/brands',
 ];
