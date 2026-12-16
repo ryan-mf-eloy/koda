@@ -622,7 +622,9 @@ have its registered file key.
   the active roots. Ignore obsolete unlock completions and stop callbacks at shutdown.
 - **Native moves (R469):** Reconcile a moved file and its destination together, including
   explicit destinations below the discovery depth. A matching source keeps its identity,
-  origin and versions. Replacing an existing tracked target keeps the target's history.
+  origin and versions. Replacing an existing tracked target keeps the target's identity and
+  history. Preserve any pending external version and append a separate agent version, even
+  when the bytes match. A later outside edit starts a new window (R535).
 - **Runtime errors (R470):** Close a failed watcher and reconcile within one minute.
   Continue on the ten-minute degraded schedule until a watch can be installed.
 - **Watcher:** `fs.watch` recursive on each agent's output folder (Node 24 supports recursive

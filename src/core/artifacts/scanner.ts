@@ -45,6 +45,9 @@ export function scanner(deps: ArtifactDeps, db: Catalog, registry: Registry) {
   function liveDelta(old: Row | undefined, measured: boolean, file: Stats) {
     return old && !measured ? file.size - old.size_bytes : 0;
   }
+  function coalescing(deadline: number | null | undefined, runId?: string) {
+    return !!deadline && deadline > deps.clock.now() && !runId;
+  }
   async function reconcile(
     root: Root,
     input: ArtifactWrite,
@@ -54,15 +57,17 @@ export function scanner(deps: ArtifactDeps, db: Catalog, registry: Registry) {
   ) {
     const deadline = old?.pending_version_until;
     const differs = !old || statChanged(old, file);
-    if (deadline && deadline > deps.clock.now() && !input.runId) {
+    if (coalescing(deadline, input.runId)) {
       if (differs && old) absorb(old, file, measured);
       return false;
     }
-    if (!differs && !deadline) return false;
+    // A free destination can reattach the source. A tracked destination owns the overwrite.
+    const replacement = old !== undefined && input.movedTo === input.path;
+    if (!differs && !deadline && !replacement) return false;
     const result = await registry.observe({
       root,
       input,
-      scan: true,
+      scan: !replacement,
       liveDelta: liveDelta(old, measured, file),
     });
     if (!result && old) missing(old);

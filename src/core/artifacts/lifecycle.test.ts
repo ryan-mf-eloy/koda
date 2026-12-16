@@ -310,6 +310,24 @@ it('L14 AC 12: preserves a moved file, marks an absence and reattaches from its 
   expect(await t.get(artifact.id)).toMatchObject({ state: 'present', currentVersion: 1 });
 });
 
+it('L14 §5.7: a native move over identical tracked bytes adds a distinct version', async () => {
+  const source = await t.create('source.md', 'same bytes');
+  const target = await t.create('target.md', 'same bytes');
+  await rename(source.path, target.path);
+  await t.artifacts.scan(t.agentId, {
+    runId: t.ids.next('run'),
+    conversationId: t.conversationId,
+    movedTo: target.path,
+  });
+  expect((await t.get(source.id)).state).toBe('missing');
+  const item = await t.get(target.id);
+  expect(item.versions).toMatchObject([
+    { version: 2, author: 'agent' },
+    { version: 1, author: 'agent' },
+  ]);
+  expect(item.versions[0]?.blobId).toBe(item.versions[1]?.blobId);
+});
+
 it('L14 AC 33: ignores a reused identity outside the move window', async () => {
   const first = await t.create('one.md', 'initial text');
   await unlink(first.path);
