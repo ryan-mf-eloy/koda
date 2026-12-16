@@ -10,7 +10,7 @@ import {
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
-import { createProbeRunner } from '../processes';
+import { fixtureGit } from '../../../test/fixtures/git';
 import { createLibrary, type Library } from './library';
 import { createMaterializer } from './materialize';
 import { fixture, form, local } from './testing';
@@ -50,20 +50,14 @@ afterEach(async () => {
 });
 
 it('L12 AC 10: materializes a Claude skill outside the Git index and removes it at exit', async () => {
-  const probe = createProbeRunner({});
-  const git = async (...args: string[]) => {
-    const result = await probe.run('git', ['-C', root, ...args], 3000);
-    expect(result.exitCode).toBe(0);
-    return result.stdout;
-  };
-  await git('init', '-q');
+  await fixtureGit(root, 'init', '-q');
   await save('report');
   const lease = await start();
   expect(readFileSync(spec(), 'utf8')).toContain('name: koda-report');
   const exclude = readFileSync(join(root, '.git', 'info', 'exclude'), 'utf8');
   expect(exclude).toContain('.claude/skills/koda-*');
   expect(exclude).toContain('.agents/skills/koda-*');
-  expect(await git('status', '--porcelain')).toBe('');
+  expect(await fixtureGit(root, 'status', '--porcelain')).toBe('');
   expect(existsSync(join(root, '.gitignore'))).toBe(false);
   await lease.release();
   expect(existsSync(skill)).toBe(false);
