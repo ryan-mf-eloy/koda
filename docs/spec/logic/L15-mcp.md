@@ -327,6 +327,13 @@ terminate).
 
 ### 4.3 Tool definition
 
+L16 stages tool discovery using the same peer as the identity probe.
+Only the filtered initial definitions permitted at adoption receive
+approval. Save tool reviews, changes and account in one transaction.
+The signed projection is refreshed on live discovery. Authorization
+always reads the current review and grants, including during a cache
+miss (R759).
+
 | State      | Event                                                                                              | Next                                         | Exposed to agents |
 | ---------- | -------------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------- |
 | —          | first seen in the enable preview, enabled with its `toolsHash`                                     | `approved`                                   | yes               |

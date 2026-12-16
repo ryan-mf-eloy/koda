@@ -203,3 +203,68 @@ describe('MCP definition reconciliation', () => {
     expect(() => manager.list(id)).toThrow(KodaError);
   });
 });
+
+it('L16 AC 16: approves only the first covered list and batches later changes, including on reconnect', async () => {
+  const account = t.ids.next('acc');
+  t.db.conn
+    .prepare(
+      `INSERT INTO integration_accounts(id,integration_id,external_id,name,handle,auth_method,connected_at) VALUES(?,'demo','1','Test','test','token',0)`,
+    )
+    .run(account);
+  t.db.conn
+    .prepare(
+      "UPDATE mcp_servers SET origin='integration',integration_account_id=?, enabled=1,auto_accept_tool_changes=1",
+    )
+    .run(account);
+  const policy = {
+    integrationId: 'demo',
+    transport: 'http' as const,
+    allowed: (name: string) => name !== 'unmatched',
+  };
+  const other = { ...tool, name: 'unmatched' };
+  const prepare = (tools: unknown[]) => manager.prepareAccount(tools, policy);
+  const initial = prepare([tool, other]);
+  expect(count('mcp_tools')).toBe(0);
+  const rows = t.db.write((tx) => initial.commit(tx, id, true));
+  expect(rows).toMatchObject([
+    { name: 'find', state: 'approved' },
+    { name: 'unmatched', state: 'pending' },
+  ]);
+  await manager.switchTool(id, 'find', false, 'local-desktop');
+  const next = prepare([replacement, other, { ...tool, name: 'added' }]);
+  const refreshed = t.db.write((tx) => next.commit(tx, id, false));
+  expect(refreshed).toMatchObject([
+    { name: 'added', state: 'pending' },
+    { name: 'find', state: 'approved', enabled: false },
+    { name: 'unmatched', state: 'pending' },
+  ]);
+  const last = await observe([
+    replacement,
+    other,
+    { ...tool, name: 'added' },
+    { ...tool, name: 'last' },
+  ]);
+  expect(last.tools.find((t) => t.name === 'last')?.state).toBe('pending');
+  expect(count('inbox_items')).toBe(1);
+  expect(() => t.db.write((tx) => initial.commit(tx, id, true))).toThrow(KodaError);
+});
+it('L16 AC 16: rejects a changed grant policy or mismatched server before adopting definitions', () => {
+  const eligible = vi.fn(() => true);
+  const ticket = manager.prepareAccount([tool], {
+    integrationId: 'demo',
+    transport: 'http',
+    allowed: eligible,
+  });
+  expect(() => t.db.write((tx) => ticket.commit(tx, id, true))).toThrow(KodaError);
+  t.db.conn
+    .prepare(
+      `INSERT INTO integration_accounts(id,integration_id,external_id,name,handle,auth_method,connected_at) VALUES('acc_1','demo','1','Test','test','token',0)`,
+    )
+    .run();
+  t.db.conn
+    .prepare("UPDATE mcp_servers SET origin='integration',integration_account_id='acc_1',enabled=1")
+    .run();
+  eligible.mockReturnValue(false);
+  expect(() => t.db.write((tx) => ticket.commit(tx, id, true))).toThrow(KodaError);
+  expect(count('mcp_tools')).toBe(0);
+});

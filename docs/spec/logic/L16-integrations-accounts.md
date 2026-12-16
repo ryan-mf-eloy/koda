@@ -374,6 +374,13 @@ connect and is shown on the success step (L15 §4.1 bootstrap).
 
 ## 5. Rules and limits
 
+R759. Only a new server may bootstrap tool approvals. Keep a pending
+record for uncovered and disabled tools in its drawer. Reconnect and
+duplicate account adoption reuse the existing server's review history,
+even after an empty list. Recheck scope eligibility and risk at adoption
+and publish the final tool states with the account. Apply the catalogue's
+tool prefix filter to both preview and later refreshes.
+
 ### 5.1 Connect method selection
 
 `connectMethods` returns the entry's `auth` list in order, each marked `available`:

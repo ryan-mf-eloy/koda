@@ -5,6 +5,8 @@ import type { InboxService } from '../../inbox';
 import { KodaError, type Clock } from '../../kernel';
 import { canonicalJson, toolDigest } from '../../tools';
 import {
+  accept,
+  toolView,
   entries,
   namespace,
   list,
@@ -99,7 +101,69 @@ function valid(server: ServerRow, action: ReviewAction) {
   if (action.type === 'observe' && !action.preview && !server.enabled)
     throw new KodaError('mcp.not_running');
 }
+
+export interface AccountReview {
+  integrationId: string;
+  transport: ServerRow['transport'];
+  allowed(name: string): boolean;
+}
+
 export function createReviews(deps: ReviewDeps) {
+  function apply(
+    tx: WriteTx,
+    server: ServerRow,
+    delta: ReviewDelta,
+    alternatives: IndexEntry[],
+    now: number,
+  ) {
+    const prune = tx.conn.prepare(
+      "DELETE FROM mcp_tools WHERE server_id=? AND name=? AND state='removed'",
+    );
+    for (const name of delta.purged) prune.run(server.id, name);
+    save(tx, server.id, delta.next);
+    if (server.enabled) notification(deps, tx, server, delta, alternatives, now);
+    deps.feed.append(tx, [
+      { topic: 'mcp', entityId: server.id, op: 'invalidate' },
+      { topic: 'tools', entityId: null, op: 'invalidate' },
+    ]);
+  }
+  function prepareAccount(tools: readonly unknown[], policy: AccountReview) {
+    const initialTarget = {
+      prefix: policy.integrationId,
+      transport: policy.transport,
+      policy: (name: string) => deps.policy(policy.integrationId, name),
+    };
+    const now = deps.clock.now();
+    function initial() {
+      const delta = compare([], tools, initialTarget, now, false);
+      delta.next = delta.next.map((row) => (policy.allowed(row.tool.name) ? accept(row) : row));
+      delta.pending = 0;
+      return delta;
+    }
+    const first = initial();
+    const fingerprint = (delta: ReviewDelta) => toolDigest(canonicalJson(delta.next.map(toolView)));
+    const expected = fingerprint(first);
+    return {
+      tools: first.next.map(toolView),
+      commit(tx: WriteTx, id: string, created: boolean) {
+        const { server, target, rows, alternatives } = state(deps, id);
+        if (
+          !server.enabled ||
+          server.integration_id !== policy.integrationId ||
+          server.transport !== policy.transport
+        )
+          stale();
+        valid(server, { type: 'observe', tools, preview: false });
+        if ((created && rows.length) || fingerprint(initial()) !== expected) stale();
+        const delta = created
+          ? first
+          : compare(rows, tools, target, now, !!server.auto_accept_tool_changes);
+        apply(tx, server, delta, alternatives, now);
+        return list(delta.next, server, delta.truncated).tools;
+      },
+    };
+  }
+
   const { db, signing } = deps;
   function read(id: string) {
     const server = readServer(db, id);
@@ -134,21 +198,13 @@ export function createReviews(deps: ReviewDeps) {
         tx.conn
           .prepare('UPDATE mcp_servers SET enabled=?,updated_at=? WHERE id=?')
           .run(Number(enabled), now, id);
-      const prune = tx.conn.prepare(
-        "DELETE FROM mcp_tools WHERE server_id=? AND name=? AND state='removed'",
-      );
-      for (const name of delta.purged) prune.run(id, name);
-      save(tx, id, delta.next);
-      if (server.enabled) notification(deps, tx, server, delta, alternatives, now);
-      deps.feed.append(tx, [
-        { topic: 'mcp', entityId: id, op: 'invalidate' },
-        { topic: 'tools', entityId: null, op: 'invalidate' },
-      ]);
+      apply(tx, server, delta, alternatives, now);
       return list(delta.next, { ...server, enabled: enabled ? 1 : 0 }, delta.truncated);
     });
   }
   return {
     list: read,
+    prepareAccount,
     observe: (
       id: string,
       configHash: string,

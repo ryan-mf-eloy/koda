@@ -1,10 +1,10 @@
-import type { McpLauncher, McpToolService } from '../ports';
+import type { McpPeer, McpLauncher, McpToolService } from '../ports';
 import { KodaError } from '../../kernel';
 import { createMcpDialer, type DialerDeps } from '../protocol/dialer';
 import { createSessionRoots } from '../protocol/roots';
 import { createRequests, type RequestHooks } from '../protocol/requests';
-import { createReviews, type ReviewDeps } from './review';
-import { createDiscovery } from './discovery';
+import { createReviews, type AccountReview, type ReviewDeps } from './review';
+import { createDiscovery, collectTools } from './discovery';
 import { createDispatch, type DispatchDeps } from './dispatch';
 import { createContent, type ContentDeps } from './content';
 import { readServer } from './records';
@@ -91,7 +91,24 @@ export function createMcpTools(deps: McpToolsDeps) {
     service,
     dialer,
     ...dispatch,
+
+    async prepareAccountTools(
+      peer: McpPeer,
+      signal: AbortSignal,
+      policy: AccountReview & { include(name: string): boolean },
+    ) {
+      const raw = await request.request(
+        peer.client,
+        (c, active) => collectTools(c, deps.redactor, active),
+        { signal, timeout: 15000 },
+      );
+      return reviews.prepareAccount(
+        raw.filter((tool) => policy.include(tool.name)),
+        policy,
+      );
+    },
     listDraftTools: discovery.listDraftTools,
+
     onReady: discovery.onReady,
     onInvalidate(id: string) {
       discovery.onInvalidate(id);
