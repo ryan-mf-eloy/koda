@@ -113,7 +113,7 @@ it('L14 AC 9 appends an audio block with actual duration, 64 PCM peaks and a cha
     ]),
   });
 });
-it('does not append stale speech to an edited message or send overlong text', async () => {
+it('refuses overlong text and rechecks edits and retries before committing speech', async () => {
   f.paths.speech = f.speech;
   const long = addMessage(u, m, 'x'.repeat(4001));
   await expect(voice.speak({ messageId: long }, desktop)).rejects.toMatchObject({
@@ -125,6 +125,14 @@ it('does not append stale speech to an edited message or send overlong text', as
     return pcm();
   };
   await expect(voice.speak({ messageId }, desktop)).rejects.toMatchObject({ code: 'db.conflict' });
+  const previous = addMessage(u, m);
+  f.provider.speak = async () => {
+    t.db.conn.prepare("UPDATE messages SET status='superseded' WHERE id=?").run(previous);
+    return pcm();
+  };
+  await expect(voice.speak({ messageId: previous }, desktop)).rejects.toMatchObject({
+    code: 'blob.forbidden',
+  });
   expect(
     t.db.conn
       .prepare("SELECT count(*) FROM blob_refs WHERE owner_kind='audio_block'")

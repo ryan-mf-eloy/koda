@@ -102,9 +102,12 @@ it('L14 AC 29 requires a visible owner on every URL and range, including across 
     )
     .run(id, blobId, 'a', 'text/plain');
   await service.reconcile();
+  const resolve = () => service.resolve({ id: blobId });
+  await expect(resolve()).resolves.toBeNull();
   await expect(url()).rejects.toMatchObject({ code: 'blob.forbidden' });
   await expect(take()).rejects.toMatchObject({ code: 'blob.forbidden' });
   visible = true;
+  await expect(resolve()).resolves.toMatchObject({ size: 3 });
   await expect(take()).resolves.toMatchObject({ bytes: 'YmM=', totalBytes: 3 });
   await expect(url()).resolves.toEqual({ url: 'koda-blob://' + blobId });
   await expect(service.blobs.read({ blobId, offset: 3, length: 1 }, device)).rejects.toMatchObject({
@@ -117,6 +120,8 @@ it('L14 AC 29 requires a visible owner on every URL and range, including across 
     return file;
   };
   await expect(take()).rejects.toMatchObject({ code: 'blob.forbidden' });
+  visible = true;
+  await expect(resolve()).resolves.toBeNull();
 });
 it('rechecks source receipts for cached variants and refuses a detached or cyclic derivative', async () => {
   const photo = await sharp({ create: { width: 640, height: 480, channels: 3, background: 'red' } })

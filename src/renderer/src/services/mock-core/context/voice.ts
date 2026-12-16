@@ -67,6 +67,7 @@ function transcribe(state: MockState, uploadId: string, agentId?: string) {
 }
 
 function speakText(message: MessageEntity, index?: number) {
+  if (message.status === 'superseded' || message.status === 'deleted') fail('blob.forbidden');
   const blocks = index === undefined ? message.blocks : message.blocks.slice(index, index + 1);
   const text = blocks
     .map((b) => (b.type === 'text' ? b.markdown : b.type === 'code' ? b.code : ''))
@@ -89,9 +90,8 @@ function audio(title: string, blobId: string, durationMs: number, waveform: numb
 async function speak({ state, sim }: MockContext, messageId: string, index?: number) {
   const log = sim.sessions.all().find((l) => l.messages.some((x) => x.message.id === messageId));
   if (!log || !state.conversations.has(log.conversationId)) fail('blob.forbidden');
-  const {
-    stored: { message },
-  } = sim.sessions.find(messageId);
+  const { stored } = sim.sessions.find(messageId);
+  const { message } = stored;
   const text = speakText(message, index);
   const input = state.voice.readings.get(text);
   const model = route(state, 'speech');
@@ -99,7 +99,11 @@ async function speak({ state, sim }: MockContext, messageId: string, index?: num
   const { bytes, durationMs, waveform } = input;
   const blobId = 'blb_' + (await sha256(bytes));
   if (route(state, 'speech')?.id !== model.id) fail('voice.unavailable');
-  if (!state.conversations.has(log.conversationId) || text !== speakText(message, index))
+  if (
+    !state.conversations.has(log.conversationId) ||
+    text !== speakText(stored.message, index) ||
+    stored.message !== message
+  )
     fail('db.conflict');
   const block = { ...audio(text, blobId, durationMs, waveform), transcript: text };
   state.files.store({ name: 'speech.wav', mime: 'audio/wav', bytes, blobId }, messageId);

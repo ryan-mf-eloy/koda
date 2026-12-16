@@ -154,7 +154,12 @@ recheck the principal, agent access, present state, current version and digest a
 An expired grant no longer permits reads even before maintenance releases the ref. Drop leftover
 refs at boot and remove them from exported and restored copies. The stored version stays unchanged.
 
-`local-desktop` reads referenced blobs except where private or temporary refs restrict access (§5.1). Every DTO that carries an image or file source uses that same form for every
+`local-desktop` reads referenced blobs subject to private and temporary restrictions (§5.1).
+An attachment, image or audio block requires a live message and conversation even on the
+desktop. Retained rows after deletion cannot authorize a URL, protocol lookup or byte range.
+A separate live owner can still grant access to the same bytes (R510).
+
+Every DTO that carries an image or file source uses that same form for every
 principal. The Core matches both the blob id and owner id to the live record. It follows at most
 eight entries in a derivative chain and rejects cycles. A location or range is checked again after
 file I/O, including after a cold conversion. The desktop renderer loads it through the protocol handler (L03). A paired device has no
@@ -465,6 +470,9 @@ Audio input alone cannot enable speech (R501).
   the composer release the microphone, including a request that resolves after leaving. A retry
   reuses the existing upload when its transcription target is still selected. The composer
   preserves typed text and waits for an explicit send.
+  When an agent is selected, attribute dictation to that agent, without assigning it to a
+  conversation. When the provider reports no usage, preserve an unknown cost. Reusing a
+  consumed receipt must never start another provider call (R509).
 - **No transcription path yet:** the composer's voice button stays, disabled, with the tooltip
   "Connect a model that can transcribe speech" and a link to Settings → Providers
   (`voice.capabilities.dictation = false`, `needs: 'transcription-model'`). The renderer never
@@ -477,6 +485,12 @@ durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call �
   append stale audio. Audio ownership and the conversation feed change commit alongside the new
   block. With no speech model connected, "Read aloud" stays in the menu, disabled,
   with the same connect link (`needs: 'speech-model'`).
+  Attribute speech to the message's conversation and its lead agent. Preserve the original
+  author. The system appends the audio block through the session log. Rebuilding the projection
+  reuses the committed bytes without another request or charge (R509).
+  Before contacting the speech model, reject deleted conversations and deleted or
+  superseded messages with `blob.forbidden`. Recheck at commit so a change during the
+  provider call cannot attach speech to an ineligible message (R510).
   Playback uses the local blob and the media element's position and duration. Receiving
   the speech block does not make the media ready. Keep playback disabled until the
   asynchronous read supplies a local object URL, including after a delayed read (R502). The transcript

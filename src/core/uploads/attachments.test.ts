@@ -403,8 +403,10 @@ it('ties each archived image to its message, live block and digest across a fork
   expect(() => allowed.authorize(desktop.principal, id)).toThrow(forbidden);
   t.db.write((tx) => att.import(tx, messageId, []));
   expect(owned(messageId)).toEqual([':0', ':1', ':1', ':2'].map((s) => messageId + s));
-  expect(allowed.authorize(device.principal, id).status).toBe('ok');
-  expect(() => denied.authorize(device.principal, id)).toThrow(forbidden);
+  for (const { principal } of [desktop, device]) {
+    expect(allowed.authorize(principal, id).status).toBe('ok');
+    expect(() => denied.authorize(principal, id)).toThrow(forbidden);
+  }
   expect(allowed.authorize(device.principal, second).status).toBe('ok');
   set(messageId, [gallery, { ...link, favicon: src }, blocks[2]]);
   for (const who of [desktop, device])

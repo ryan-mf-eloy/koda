@@ -57,7 +57,10 @@ export const listed = (req: { path: string }) =>
       }
     : undefined;
 
-export async function connectCloud(t: Desktop, kind: 'ocr' | 'transcription' | 'embedding') {
+export async function connectCloud(
+  t: Desktop,
+  kind: 'ocr' | 'transcription' | 'speech' | 'embedding',
+) {
   const { providers } = t.client;
   const cloud = (await providers.list({})).find((row) => row.brand === 'openai')!;
   // Use a known catalogue key so the public override can expose the specialist route.
@@ -66,6 +69,11 @@ export async function connectCloud(t: Desktop, kind: 'ocr' | 'transcription' | '
     await providers.setModelOverride({
       catalogueKey,
       patch: { kind, embedding: { dimensions: 128, recallFloor: 0.35, vectorOnlyFloor: 0.5 } },
+    });
+  } else if (kind === 'speech') {
+    await providers.setModelOverride({
+      catalogueKey,
+      patch: { kind, input: ['text'], output: ['audio'] },
     });
   } else if (kind === 'transcription') {
     await providers.setModelOverride({ catalogueKey, patch: { kind, input: ['audio'] } });

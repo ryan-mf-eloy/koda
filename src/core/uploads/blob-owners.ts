@@ -74,7 +74,8 @@ export function createOwners(
       return (
         row.visible > clock.now() && (row.scope === principal || principal === 'local-desktop')
       );
-    if (principal === 'local-desktop') return true;
+    // A retained message can outlive a deleted conversation, including on the desktop.
+    if (principal === 'local-desktop' && gate !== 'conversation') return true;
     return row.visible === 1 && gate !== 'local' && visibility[gate](principal, row.scope);
   }
   function permitted(principal: Principal, id: string, seen: Set<string>): boolean {
