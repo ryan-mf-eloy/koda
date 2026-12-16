@@ -416,7 +416,8 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
 | `reports.usage`                                 | `reports.usage`                                                    | L21       | M8                     |
 
 The chat view carries the optional digest reference, duration, page count, public flags
-and compaction link supplied by the Core (R377). Resolve the latest attachment rows
+and compaction link supplied by the Core (R377). An audio block also carries its optional
+blob id and validated local source. Resolve the latest attachment rows
 by message id after a committed creation event. Keep the event cursor when merging
 a targeted `messages.around` result.
 

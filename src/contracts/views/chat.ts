@@ -272,6 +272,8 @@ export type MessageBlock =
       title: string;
       durationSeconds: number;
       waveform: number[];
+      blobId?: ID;
+      src?: string;
       transcript?: string;
     }
   | LinkBlock

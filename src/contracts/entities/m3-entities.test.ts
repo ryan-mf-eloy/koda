@@ -1,3 +1,4 @@
+import type { MessageBlock } from '../views/chat';
 import { describe, expect, it } from 'vitest';
 import { ApprovalKindSchema, APPROVAL_KINDS } from './approval';
 import { ReasonCodeSchema } from './guardrails';
@@ -32,6 +33,22 @@ describe('M3 entities (m3-work-breakdown §2.1)', () => {
     expect(images('data:image/png;base64,AAAA')).toBe(true);
     expect(images('koda-blob://blb_01JM0CK0000000000000000004')).toBe(true);
     expect(images('https://example.com/x.png')).toBe(false);
+  });
+
+  it('retains the local speech reference on both audio block shapes', () => {
+    const blobId = 'blb_' + 'a'.repeat(64);
+    const block = {
+      type: 'audio',
+      title: 'Speech',
+      durationSeconds: 1,
+      waveform: [0],
+      blobId,
+      src: 'koda-blob://' + blobId,
+    } satisfies MessageBlock;
+    expect(MessageBlockSchema.parse(block)).toEqual(block);
+    expect(
+      MessageBlockSchema.safeParse({ ...block, src: 'https://example.org/voice' }).success,
+    ).toBe(false);
   });
 
   it('accepts a secret form field (L08 §9.3)', () => {
