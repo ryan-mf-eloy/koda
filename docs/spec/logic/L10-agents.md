@@ -571,6 +571,11 @@ run belongs to a task (overrides `replying`/`thinking`). Null when idle.
 
 #### 5.6.3 Stats (last 7 local days, including today, in the user's time zone)
 
+Until a report is available the four overview figures use the unknown value and no trend
+is drawn. Team totals require a report for every agent included in the sum. An observed zero
+remains zero. The routines shortcut stays navigable without advertising a count until routines
+have a source. Home panels distinguish an unavailable feed from an empty list.
+
 `stats` is L21's `usage.agentStats` (work#43): L21 §5.9.10 owns the token and cost fields
 (`tokensThisWeek`, `billedThisWeekUsd`, `equivalentThisWeekUsd`, `costPartial`, `tokensByDay` and
 how billed and API-equivalent cost and unpriced rows are reported, work#10, work3#2) and reads `usage_hourly`. This document defines the two

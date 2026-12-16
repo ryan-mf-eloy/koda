@@ -9,6 +9,7 @@ import { ComingSoon, EmptyState, Tooltip } from '@/design-system/primitives';
 import { useTriggerLabel } from '@/features/automations';
 import { AgentIdentityHeader } from '../common/AgentIdentityHeader';
 import { TriggerIcon } from '../common/TriggerIcon';
+import { hasAgentCollection } from '../lib/counts';
 import { groupTasks, taskGroups } from '../lib/tasks';
 import { formatFromNow } from '../lib/time';
 import { HomeTaskGroup } from './HomeTaskGroup';
@@ -78,7 +79,9 @@ export function HomeOverviewTab({
           </Link>
         }
       >
-        {routines.length === 0 ? (
+        {!hasAgentCollection(agent.routines) ? (
+          <ComingSoon />
+        ) : routines.length === 0 ? (
           <p className="px-2 text-xs text-fg-muted">{t('home.noRoutines')}</p>
         ) : (
           <ul className="flex flex-col">
