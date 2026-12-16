@@ -195,16 +195,28 @@ describe('restore from the failed-start dialog', { timeout: 30_000 }, () => {
 
   it('L02 AC 36: a pending bridge write holds the lock through its two-second deadline', async () => {
     const { layout } = await source();
+    let signalWrite!: () => void;
+    const writeStarted = new Promise<void>((resolve) => (signalWrite = resolve));
     const bridge = fakeHostBridge({
       'vault.anchorRead': () => ({ anchor: null }),
-      'vault.anchorWrite': () => new Promise(() => undefined),
+      'vault.anchorWrite': () => {
+        signalWrite();
+        return new Promise(() => undefined);
+      },
     });
     const starting = open(bridge);
-    await expect.poll(() => bridge.calls.at(-1)?.method).toBe('vault.anchorWrite');
-    await expect(open(bridge)).rejects.toMatchObject({ code: 'core.datadir_locked' });
-    const failed = expect(starting).rejects.toMatchObject({ code: 'vault.locked' });
-    kernel.clock.advance(2_000);
-    await failed;
+    // Staging can outlast a wall-clock poll. The bridge deadline starts at dispatch.
+    await Promise.race([writeStarted, starting]);
+    kernel.clock.advance(1_999);
+    try {
+      expect(bridge.calls.at(-1)?.method).toBe('vault.anchorWrite');
+      expect(kernel.clock.nextDueIn()).toBe(1);
+      await expect(open(bridge)).rejects.toMatchObject({ code: 'core.datadir_locked' });
+    } finally {
+      // Even a failed lock assertion must let the pending boot release its file handle.
+      kernel.clock.advance(1);
+      await expect(starting).rejects.toMatchObject({ code: 'vault.locked' });
+    }
     expect(existsSync(layout.next)).toBe(false);
     expect(existsSync(layout.replaceMarker)).toBe(false);
     expect((await open()).db.conn.prepare('select id from guardrail_rules').all()).toEqual([]);

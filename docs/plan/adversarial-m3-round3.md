@@ -107,6 +107,11 @@ the earlier pricing gap without consuming another review round.
   351 tests. [The verification log](../testing/verify-log.md#m3) separates fixture evidence
   from the checks that need a live provider or signed package.
 
+- A Windows integration run ended a polling assertion during the second anchor read.
+  A 1,250 ms response reproduced the failure locally. Waiting for the write handler
+  allowed the test to prove the data directory remained locked at 1,999 ms and was
+  released on timeout. The product deadline did not change. See R240.
+
 The review did not exercise an actual vendor account, an OS keychain or a signed installer.
 The automated checks use simulated providers, temporary data and simulated operating-system
 bridges where noted. The machine-dependent release work remains in the manual checklist.
