@@ -837,6 +837,12 @@ agent name. Once staged, a valid commit needs no access to the original archive.
 On restart the copied messages and untrusted knowledge must remain searchable with
 their new IDs, and the measured storage must agree with a full recount.
 
+After replaying the last conversation, recheck the staged root, the parent paths
+and each reviewed file's identity, link count, size and change stamp before
+committing. A later callback may have changed an earlier file after its descriptor
+closed. On a mismatch roll back and discard the review. Use the existing verified
+metadata without rereading the archive or retaining message bodies (R514).
+
 Check the new agent’s allocation after binding the reviewed content and before
 committing. The target folder is new and empty. Include every category already
 charged in this transaction and reject excess with `storage.quota_exceeded`.

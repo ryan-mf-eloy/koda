@@ -125,9 +125,10 @@ function bind(
   tx.afterCommit(() => t.domainBus.emit('agent.imported', { agentId: id }));
 }
 
-async function verify(s: Stage, reviews: Reviews) {
+async function verify(s: Stage, reviews: Reviews, replayed = false) {
   try {
-    await s.tree.verify(s.checks);
+    if (replayed) s.tree.recheck(s.checks);
+    else await s.tree.verify(s.checks);
     await s.refs.verify();
   } catch {
     reviews.discard(s);
@@ -153,6 +154,8 @@ export async function commit(t: TransferContext, reviews: Reviews, input: Commit
       t.accounting.assertImportQuota(result.id);
       const value = agentOf(requireAgent(ctx, result.id), ctx.views);
       reviews.finish(tx, s, result.id);
+      // Each descriptor closes before the next conversation can be replayed.
+      if (s.histories) s.tree.recheck(s.checks);
       return { ...result, value };
     });
   let result;
@@ -160,7 +163,7 @@ export async function commit(t: TransferContext, reviews: Reviews, input: Commit
     result = apply();
   } catch (error) {
     // An external change during replay must discard the stage after the transaction rolls back.
-    if (s.histories) await verify(s, reviews);
+    if (s.histories) await verify(s, reviews, true);
     throw error;
   }
   ensureOutputDir(ctx, ctx.covered?.storage(result.id).outputDir ?? result.outputDir);

@@ -103,16 +103,25 @@ function newTree(t: TransferContext, dir: string) {
       t.agents.logger.warn('Agent package cleanup could not verify its directory.');
     }
   }
-  function read(
-    file: CheckedFile,
-    consume: (read: (offset: number, length: number) => Buffer) => void,
-  ) {
-    check();
+  function checkedPath(file: CheckedFile) {
     const path = join(dir, file.name);
     exact(dirname(path));
     const before = verified.get(file.name);
     if (!before) unsafe();
     same(before, stampFile(path, file));
+    return { path, before };
+  }
+  function recheck(files: readonly CheckedFile[]) {
+    check();
+    for (const file of files) checkedPath(file);
+    check();
+  }
+  function read(
+    file: CheckedFile,
+    consume: (read: (offset: number, length: number) => Buffer) => void,
+  ) {
+    check();
+    const { path, before } = checkedPath(file);
     const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
       same(before, fstatSync(fd));
@@ -126,7 +135,7 @@ function newTree(t: TransferContext, dir: string) {
       closeSync(fd);
     }
   }
-  return { dir, check, write, verify, read, remove };
+  return { dir, check, write, verify, recheck, read, remove };
 }
 export type PackageTree = ReturnType<typeof newTree>;
 
@@ -174,6 +183,7 @@ function same(before: Stats, now: Stats) {
     now.ino !== before.ino ||
     now.dev !== before.dev ||
     now.ctimeMs !== before.ctimeMs ||
+    now.mtimeMs !== before.mtimeMs ||
     now.nlink !== 1 ||
     now.size !== before.size
   )

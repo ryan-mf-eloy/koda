@@ -73,6 +73,7 @@ export async function rollbackDuringReplay(
   importId: string,
   commit: () => Promise<unknown>,
   blobIds: string[],
+  phase: 'same' | 'next',
 ) {
   const before = snapshot(t);
   const path = join(reviewDir(t, importId), 'conversations', '0.json');
@@ -95,8 +96,12 @@ export async function rollbackDuringReplay(
     writeFileSync(path, bytes);
     return 1;
   });
+  const target =
+    phase === 'same'
+      ? 'message_attachments'
+      : "sessions when new.opened_reason='import' and exists(select 1 from sessions where opened_reason='import' and conversation_id<>new.conversation_id)";
   t.db.exec(
-    'create temp trigger change_later after insert on message_attachments begin select change_reply(); end',
+    `create temp trigger change_later after insert on ${target} begin select change_reply(); end`,
   );
   try {
     await expect(commit()).rejects.toMatchObject({ code: 'import.invalid' });
