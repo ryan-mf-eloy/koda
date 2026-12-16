@@ -83,7 +83,10 @@ operate without the optional vector extension. The [inference workers](adr/0033-
 coordinate foreground queries, backfill and local OCR. Paid document reading and
 embedding have distinct confirmation scopes. An interrupted request that may have
 reached a provider requires a new decision before retry
-([ADR 0043](adr/0043-interrupted-media.md)).
+([ADR 0043](adr/0043-interrupted-media.md)). A decision applies to the specific
+pause and reader. A settings change retains the outputs of an unchanged reader
+when its inputs have not changed. Only the local desktop may request a full
+reread ([ADR 0048](adr/0048-knowledge-consent.md)).
 
 Pending uploads belong to the initiating principal. When a message receives a file,
 its owner determines who may retrieve the bytes and their derivatives. Artifact versions

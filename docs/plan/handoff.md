@@ -2,28 +2,42 @@
 
 ## State of the working branch
 
-M4 is open. Continue from the integration branch. The [scope](m4-work-breakdown.md)
-and [brief](m4-team-brief.md) describe the 0.5.0 freeze. All seven [initial reviews](adversarial-m4-round1.md)
-have reports. The second review and its regression tests are in progress. The third review
-is reserved for blockers after the second round is integrated. No milestone beyond M3 has
-passed its exit gate.
+M4 is open. The next step is the [exit gate](m4-work-breakdown.md#52-exit-gate)
+on a clean candidate. The [scope](m4-work-breakdown.md), [brief](m4-team-brief.md)
+and [evidence index](m4-acceptance-evidence.md) describe the 0.5.0 change.
+The last milestone that passed its gate is M3. Keep the three reviews and their
+evidence together. Do not start another review round for M4.
 
-The 90 added procedures bring the test inventory to 306. Three test-only procedures are
-excluded from production. The two storage procedures left by M3 have composed handlers.
-Check both legs, success counts and the complete candidate gate in §5.2 before closing.
-L30 now classifies 23 of 32 stores, including 14 UI or device rows. M4 accounts for one
-additional mixed store. Follow the measurements in the [verification log](../testing/verify-log.md#m4).
-The E5 worker alone exceeds the memory allowance. M11 owns profiling and a further measurement.
+- [Round 1](adversarial-m4-round1.md) reported 2 blockers, 27 major and 7 minor
+  findings. [Round 2](adversarial-m4-round2.md) reported 2 blockers, 16 major
+  and 4 minor findings. [Round 3](adversarial-m4-round3.md) considered blockers
+  only. Its single finding was repeat billing by changes to the other reader.
+  R546 has a failing composed reproduction, 180 focused passes and 221
+  passes with the recovery and renderer suites on integration.
+- `ad250b5a` passed one complete local check with 5,990 tests and 17 skips.
+  The 291 decisions between R243 and R546 include numbering gaps where no change
+  consumed a reserved identifier. ADRs 0028 through 0052 record design decisions.
+- The 90 added procedures bring the test inventory to 306. Three test-only
+  procedures are excluded from production. Both M3 storage gaps have composed
+  handlers. Re-run both contract legs and count the paths with actual success,
+  typed refusal only and missing outcomes separately. The [M4 evidence index](m4-acceptance-evidence.md)
+  identifies the host and platform variants.
+- L30 classifies 23 of 32 stores, including 14 UI or device rows. The legacy
+  read limit is 50 calls. The report names 610 of 1,360 criteria, including
+  the 186 assigned to M4 and the L30 AC 27 simulated PWA case. Two are manual.
+  The remaining 748 have primary owners. M5 has 96, M6 has 105, M7 has 208,
+  M8 has 33, M9 has 46, M10 has 206 and M11 has 54. There are 99 unrecorded
+  verification references, including 71 for M5, nine for M6, four for M8 and
+  15 for M10. An owner assignment does not satisfy a criterion.
+- See the [measurements](../testing/verify-log.md#m4) and [frame isolation](../testing/frame-isolation.md).
+  The E5 worker exceeds the memory allowance. Linux had slow writes during
+  ingestion. Quoting a large paid rebuild no longer counts tokens in a write
+  transaction, but still uses synchronous CPU. M11 must profile all three.
+  M8 and M11 own the joint B14 workload. Keep remaining device and account
+  requirements in the [manual checklist](../testing/manual-checklist.md).
 
-### Latest integration evidence
+### Integration evidence
 
-- The integration branch at `dedaba7e` passed a local check with 5,919 tests and 16
-  skipped. This is a single integration result. The coverage report names 610 of 1,360
-  identifiers, including all 186 from M4 and the fake PWA transport case in L30 AC 27.
-  Two are manual and 748 are missing. Remaining counts by primary owner are 96 for M5,
-  105 for M6, 208 for M7, 33 for M8, 46 for M9, 206 for M10 and 54 for M11. Of the
-  remaining 99 verification references, 71 belong to M5, nine to M6, four to M8 and
-  15 to M10. An owner assignment does not satisfy a criterion.
 - [CI on 03c03200](https://github.com/ryan-mf-eloy/koda/actions/runs/49820923646)
   failed the manual compaction setup, the Ubuntu profile photo scenario and the Windows
   drive move while watched. R523 changes the simulated input accounting. R529 separates
@@ -35,6 +49,13 @@ The E5 worker alone exceeds the memory allowance. M11 owns profiling and a furth
   stopped on Ubuntu during the formatting check for both portable import suites.
   No sandbox report existed on that runner. The full local format check and the
   two suites passed again after whitespace normalization. Verify the sandbox in CI.
+- [CI on a8208c02](https://github.com/ryan-mf-eloy/koda/actions/runs/49836282094)
+  reached the web wizard. The test tried to select a file before clicking Add files. The updated flow clicks
+  the action and checks the selection. The focused wizard and edit scenarios passed.
+  [CI on 0af05ae6](https://github.com/ryan-mf-eloy/koda/actions/runs/49841501571)
+  passed on Windows, macOS and contract. Ubuntu stopped at a formatting check
+  corrected in `53ddbb29`. A clean Linux VM with Xvfb and confinement passed
+  the profile photo flow on `415a8544`. Keep checking the Ubuntu job independently.
 - Continue with the [M4 gate](m4-work-breakdown.md#52-exit-gate). Keep the headless
   transport, preview protocol checks and desktop isolation. Recheck every outcome on
   the candidate before recording a close.
