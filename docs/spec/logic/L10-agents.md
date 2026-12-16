@@ -711,6 +711,9 @@ within 24 h (`template.limit_reached` when 200 live templates already exist); a 
 
 **Export folder** `<slug>.koda-agent/`:
 
+The save dialog receives the slug and extension as its suggested name. The returned
+path retains the selected parent and the platform's native separator (R347).
+
 ```
 agent.json            { "kodaAgent": 1, "exportedAt", "agent": {identity, mascot, brain, instructions,
                         tools:[{integrationId, access, requiresApproval}], permissions, limits,

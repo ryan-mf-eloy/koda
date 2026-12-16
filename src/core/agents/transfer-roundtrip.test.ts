@@ -231,7 +231,7 @@ it('L10 AC 20: exports portable agent data and imports identity, brain, instruct
       LOCAL,
     )
   ).value;
-  expect(path.endsWith('/writer.koda-agent')).toBe(true);
+  expect(path).toBe(join(h.home, 'writer.koda-agent'));
   const bytes = readFileSync(join(path, 'agent.json'), 'utf8');
   expect(bytes).not.toMatch(
     /private-account|\/private\/hidden|budget|synthetic-marker|credential|prv_|agt_|outputDir/,
