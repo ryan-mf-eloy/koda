@@ -1,4 +1,5 @@
-import { mkdirSync, realpathSync, writeFileSync, type FSWatcher } from 'node:fs';
+import type * as NativeFs from 'node:fs';
+import { mkdirSync, realpathSync, renameSync, writeFileSync, type FSWatcher } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
@@ -17,7 +18,7 @@ import {
 // Keep native delivery, but allow a real open handle to report a runtime error.
 const handles = vi.hoisted(() => new Map<string, FSWatcher>());
 vi.mock('node:fs', async (original) => {
-  const fs = await original<typeof import('node:fs')>();
+  const fs = await original<typeof NativeFs>();
   return {
     ...fs,
     watch(...args: Parameters<typeof fs.watch>) {
@@ -48,8 +49,8 @@ async function live() {
   onTestFinished(() => t.close());
   const { config, ports } = t.core;
   await t.core.drain('quit', 15000);
-  const boot = async () => {
-    const core = await openCoreWithRestore(config, ports);
+  const boot = async (safeMode = false) => {
+    const core = await openCoreWithRestore({ ...config, safeMode }, ports);
     core.markReady();
     return core;
   };
@@ -74,9 +75,9 @@ async function live() {
     });
     return realpathSync.native(next);
   }
-  async function restart() {
+  async function restart(safeMode = false) {
     await core.drain('quit', 15000);
-    core = await boot();
+    core = await boot(safeMode);
     const other = createInProcessClient(core);
     await other.vault.unlock({ passphrase });
     return other;
@@ -107,4 +108,37 @@ it('L14 AC 11: creation and signed output changes switch live discovery without 
   await observe(next);
   await expect.poll(() => handles.has(t.root)).toBe(false);
   expect(t.state(join(t.root, 'notice.md'))).toBe('present');
+});
+
+it('L14 §6: an absent signed mount at restart hides only its own rows and retries automatically', async () => {
+  const t = await live();
+  const track = async (root: string, text: string) => {
+    const path = join(root, text + '.md');
+    writeFileSync(path, text);
+    return (await t.client.artifacts.track({ agentId: t.agentId, path })).value;
+  };
+  const former = await track(t.root, 'former');
+  const next = await t.change();
+  const current = await track(next, 'current');
+  const drive = join(next, '..');
+  renameSync(drive, drive + '-away');
+  // Restore the same physical tree well before the 30-day purge.
+  const client = await t.restart();
+  await expect.poll(() => t.state(current.path)).toBe('missing');
+  const page = await client.artifacts.list({ agentId: t.agentId, limit: 10 });
+  expect(page.liveUpdates).toBe(false);
+  expect(page.items.map((a) => a.id)).toEqual([former.id]);
+  renameSync(drive + '-away', drive);
+  t.clock.advance(600000);
+  await expect.poll(() => t.state(current.path)).toBe('present');
+  expect((await client.artifacts.get({ id: current.id })).versions).toHaveLength(1);
+});
+
+it('L14 §5.7: unlocking and listing in safe mode start no live watches', async () => {
+  const t = await live();
+  await expect.poll(() => handles.has(t.root)).toBe(true);
+  const client = await t.restart(true);
+  const page = await client.artifacts.list({ agentId: t.agentId, limit: 10 });
+  expect(page.liveUpdates).toBe(false);
+  await expect.poll(() => handles.has(t.root)).toBe(false);
 });

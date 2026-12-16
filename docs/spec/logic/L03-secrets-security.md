@@ -1075,6 +1075,10 @@ metadata addresses.
 
 ### 5.14 Row MAC for guardrail-critical rows
 
+Output watchers wait for the existing verification pass at unlock (R468). They discard
+superseded or closed sessions and read the effective directory again at use. A stored
+directory alone cannot grant file access.
+
 Where no sandbox confines a process Koda started (Windows with `allowUnsandboxed`, CLI runtimes whose
 shell is unmediated, `full-access`), that process can open `koda.db` and widen its own permissions
 (core#28). Rows whose only purpose is to widen access therefore carry a MAC. This is **tamper

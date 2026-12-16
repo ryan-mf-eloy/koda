@@ -67,6 +67,11 @@ async function inspectRoot(deps: ArtifactDeps, path: string) {
   });
 }
 
+// The configured spelling can identify absent rows but never authorizes opening a file.
+export function scanLocation(deps: ArtifactDeps, id: string) {
+  return deps.agents.output(id) ?? deps.agents.configuredOutput?.(id);
+}
+
 export function watchedRoot(deps: ArtifactDeps, path: string) {
   if (!isAbsolute(path)) forbidden();
   return inspectRoot(deps, path).catch((error) => {

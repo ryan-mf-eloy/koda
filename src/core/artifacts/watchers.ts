@@ -1,7 +1,7 @@
 import { watch } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { ArtifactCatalog } from './catalog';
-import { watchedRoot, skipName } from './paths';
+import { scanLocation, watchedRoot, skipName } from './paths';
 import type { ArtifactDeps, ArtifactRun, ArtifactWatch } from './ports';
 import { tree } from './tree';
 
@@ -131,15 +131,15 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
   }
   async function refresh(id: string) {
     forget(id);
-    const path = deps.agents.output(id);
+    const path = scanLocation(deps, id);
     if (stopped || !path) return;
     const root = await watchedRoot(deps, path);
-    if (stopped || active.has(id) || deps.agents.output(id) !== path || (started && !watching(id)))
+    if (stopped || active.has(id) || scanLocation(deps, id) !== path || (started && !watching(id)))
       return;
     const item: Entry = { path, debounce: new Map() };
     active.set(id, item);
     try {
-      if (root)
+      if (root && deps.agents.output(id) === path)
         item.close = (deps.watch ?? native)(
           root.path,
           (path) => void changed(id, item, path).catch(() => degraded(id, item)),
@@ -154,7 +154,7 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
   async function onList(id: string) {
     const last = recent.get(id);
     const current = active.get(id);
-    if (watching(id) && current?.path !== deps.agents.output(id)) await refresh(id);
+    if (watching(id) && current?.path !== scanLocation(deps, id)) await refresh(id);
     else if (last === undefined || last + DEGRADED < deps.clock.now()) await scan(id);
     return Boolean(active.get(id)?.close);
   }
