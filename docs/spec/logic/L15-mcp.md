@@ -339,6 +339,13 @@ terminate).
 | `rejected` | `def_hash` differs from the rejected hash                                                          | `pending`                                    | no                |
 | `removed`  | reappears with the hash it was rejected at (`rejected_hash`)                                       | `rejected`                                   | no                |
 
+Resolve an exact rejection before consulting an earlier approval. A changed definition
+cannot become approved by repeating its new hash or by disappearing. An auto-accept
+comparison honors the bundled read-only declaration only for the annotation-derived
+`write` class. Explicit raises remain in force. It starts from an approved predecessor and compares the derived classes
+before any removable override. Hash the complete ordered list of original names
+and definition hashes. Fail the comparison on ambiguity after normalization (R735).
+
 A review rejection stores the rejected definition's `def_hash` in `rejected_hash`, so a server that
 flaps between definitions is never asked twice about the same one.
 

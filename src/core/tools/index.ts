@@ -32,7 +32,9 @@ export {
   type ViewKind,
 } from './registry/spec';
 export { nativeDefinitionRow } from './registry/sync';
-export { effectiveClasses } from './registry/effective';
+export { effectiveClasses, sortClasses } from './registry/effective';
+export { normaliseToolName, estimateTokens, sha256 as toolDigest } from './registry/definition';
+export { canonicalJson } from './pipeline/calls';
 export { wrapUntrusted, envelopeId } from './envelope/envelope';
 export { stripAnsi } from './truncate/truncate';
 export { unknownSetOf, outcomeUnknownOptions } from './pipeline/unknown';
