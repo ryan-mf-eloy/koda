@@ -342,7 +342,13 @@ Domain events: `storage.migrated { from, to, ms }`, `storage.backup_created { ki
 { id, kind }` (audit), `storage.wiped { results }` (audit, written into the new
 database; at most 256 rows, truncated to fit the 16 KiB event payload limit of §2.2: failed rows
 are kept first, and when rows are left out the last row is `{ step: 'truncated', target: '<number
-of rows left out>', ok: true }`). `storage.quota_warning`, `storage.quota_exceeded`, `storage.dir_unavailable` are L10's.
+of rows left out>', ok: true }`).
+
+L10 §3.4 owns the domain events `agent.storage_status_changed` and `agent.output_dir_unavailable`
+(L18 §2.6, R27). A quota warning is an inbox projection of an upward storage status change.
+A refused write carries the corresponding error code (§3.1). The M3 agent store persists the
+limit and output directory. Enforcement on writes is due with M4 storage and ingestion, and
+delivery of the two events to the inbox is due with M7.
 
 Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdown changes).
 
@@ -363,6 +369,8 @@ Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdow
 | `storage.invalid_destination` | no        | export destination inside the data dir or not writable                                                             |
 | `storage.blob_missing`        | no        | blob file absent                                                                                                   |
 | `storage.blob_corrupt`        | no        | blob hash mismatch                                                                                                 |
+| `storage.quota_exceeded`      | no        | a write would exceed this agent's storage limit (§5.12, M4)                                                        |
+| `storage.dir_unavailable`     | no        | the output folder is unavailable for a write (L10 §6, M4)                                                          |
 | `storage.busy`                | no        | another restore, import or wipe runs, or a committed swap waits for the restart (§4.4)                             |
 | `export.invalid_archive`      | no        | archive failed a §5.10 check (first problems in `params`)                                                          |
 | `import.newer_than_app`       | no        | archive schema head unknown to this binary                                                                         |
@@ -370,8 +378,9 @@ Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdow
 | `search.vector_unavailable`   | yes       | `sqlite-vec` not loaded; callers fall back to FTS                                                                  |
 | `data.replaced`               | no        | a run was cancelled because the database was restored or imported (§4.4 sealing); reason code on `runs.error_code` |
 
-`storage.quota_exceeded` is thrown by `storage.assertQuota`; its params and inbox item are L10's
-(§5.7 there).
+At M4, `storage.assertQuota` must throw `storage.quota_exceeded` with
+`{ agentId, usedBytes, limitBytes }` (L10 §5.7). L25 §5.2 maps the corresponding status transition
+to the inbox.
 
 ## 4. State machines
 

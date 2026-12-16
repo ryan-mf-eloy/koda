@@ -514,7 +514,7 @@ origin. "Default-derived" means exactly the transport default (`network` or `exe
   (RFC 9728). The PRM `resource` must equal the server URL or be a path prefix of it on the same
   origin (`mcp.oauth_resource_mismatch` otherwise). AS metadata: RFC 8414 well-known, then OpenID
   discovery. The metadata `issuer` must equal the issuer identifier the discovery URL was built
-  from (RFC 8414 §3.3; `mcp.oauth_issuer_mismatch`). `code_challenge_methods_supported` must
+  from (RFC 8414 §3.3; otherwise `mcp.oauth_issuer_mismatch`). `code_challenge_methods_supported` must
   include `S256` (`mcp.oauth_pkce_unsupported`). `authorization_endpoint` must pass
   `isOpenableExternalUrl(url, 'server')` (L03 §5.12: `https:`, or `http:` on a loopback host such as
   the exempt user-configured loopback origin); otherwise `mcp.oauth_metadata_invalid` and nothing is opened.
