@@ -16,6 +16,7 @@ interface SkillLine {
   instructions: string;
 }
 export interface ContextResources {
+  groupContext?(runId: string): string | null;
   memory?: {
     tools(runId: string): readonly string[];
     context(input: { runId: string; query: string; signal?: AbortSignal }): Promise<{

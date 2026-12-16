@@ -135,6 +135,7 @@ export function buildRunner(
   const assembly = assemblerPortsOf(k, {
     resources: {
       ...libraries,
+      groupContext: engineRuns.external.triggerPayload,
       attachments: {
         list: attachments.list,
         parts: attachments.parts,

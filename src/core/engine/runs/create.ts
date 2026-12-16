@@ -15,6 +15,7 @@ export function createEngineRuns(deps: EngineRunsDeps & { readConversation(id: s
   const core = createEngineCore(deps);
   return {
     service: createSessionsService(core, deps.readConversation),
+    external: core.external,
     log: core.log,
     transitions: core.transitions,
     store: core.store,

@@ -177,6 +177,10 @@ summed from the L21 ledger by `automation_run_id`.
 | `bridge_chat_buffer`      | `account_id` FK CASCADE, `chat_id` TEXT, `message_id` TEXT (vendor id), `sender_id` TEXT, `sender_name` TEXT, `text` TEXT, `received_at` INTEGER: group messages a Telegram or WhatsApp bridge received, kept only as context for rule 3 of §5.14                                                                                                                                                                                                                                                                                    | PK `(account_id, chat_id, message_id)`; per chat the newest 20 messages and 8,000 chars, none older than 24 h; deleted with the account                                                                        |
 | `bridge_settings`         | `account_id` PK FK CASCADE, `transcribe_voice` INTEGER 0 (R80; set only at `local-desktop` after the statement of L14 §5.11), `transcribe_ack_at` INTEGER null, `sender_hourly_limit` INTEGER 30 (1–300), `sender_queue_limit` INTEGER 5 (1–20)                                                                                                                                                                                                                                                                                      | one row per bridge account                                                                                                                                                                                     |
 
+The M5 intake boundary creates `bridge_chat_buffer` so the engine can enforce
+per-sender isolation before the M7 transport starts delivering updates. Buffer
+rows grant no authority and never count as deliveries (R742).
+
 A `webhook_deliveries` row reserves its delivery id: it is written only for the outcomes `accepted`
 and `filtered` (§4.3). Rejected, duplicate and kill-switch answers are counted in the structured log
 (status code, size, automation id) and never reserve the id, so a sender's retry of a refused

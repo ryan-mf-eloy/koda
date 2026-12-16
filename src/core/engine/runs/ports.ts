@@ -231,6 +231,7 @@ export interface KillSwitchRead {
 
 /** G (L09 §4.3): copy a session's taint into a new one in the same transaction (R56). */
 export interface TaintSeed {
+  raise?(sessionId: string, level: 'tainted', source: string, tx: WriteTx): void;
   seed(fromSessionId: string, toSessionId: string, tx: WriteTx): void;
 }
 

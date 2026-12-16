@@ -39,6 +39,7 @@ import { integrationAccounts } from './20261223000100_integrations_accounts';
 import { mcpServers } from './20261223000200_mcp_servers';
 import { integrationConnectionDetails } from './20261223000600_integration_connection_details';
 import { uiFormBindings } from './20261223000700_ui_form_bindings';
+import { externalIntake } from './20261223000800_external_intake';
 import { mcpReviewFields } from './20261223000500_mcp_review_fields';
 import { integrationGrantKey } from './20261223000400_integration_grant_key';
 import { mcpGrants } from './20261223000300_mcp_grants';
@@ -92,6 +93,7 @@ export const MIGRATIONS: readonly Migration[] = [
   mcpReviewFields,
   integrationConnectionDetails,
   uiFormBindings,
+  externalIntake,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */
