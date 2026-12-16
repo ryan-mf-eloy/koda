@@ -113,6 +113,7 @@ function columns(s: Server) {
     id,
     name: c.name,
     origin: s.origin,
+    integration_account_id: s.accountId ?? null,
     transport: c.transport,
     scope_kind: c.scope.kind,
     scope_id: c.scope.kind === 'workspace' ? null : c.scope.id,
@@ -176,6 +177,17 @@ function writeData(
     consented_hash: confirm ? s.hash : same ? (prior?.accepted ?? null) : null,
     ...(prior ? {} : { created_at: now }),
   };
+}
+export function adoptServer(d: Store & { locks: Locks }, tx: WriteTx, row: Server, prior?: Server) {
+  if (!prior && Number(tx.conn.prepare('SELECT count(*) FROM mcp_servers').pluck().get()) >= 100)
+    invalid();
+  const data = writeData(row, prior, false, true, d.clock.now());
+  persist(tx, { ...data, enabled: 1 }, !!prior);
+  if (prior?.pins.lockId && prior.pins.lockId !== row.pins.lockId)
+    d.locks.drop(tx, prior.pins.lockId, row.id);
+  if (row.pins.lockId) d.locks.retain(tx, row.pins.lockId, row.id);
+  if (!prior) publishEvent(d, tx, 'mcp.server_added', 'local-desktop', { serverId: row.id });
+  d.feed.append(tx, [{ topic: 'mcp', entityId: row.id, op: 'upsert' }]);
 }
 export function saveServer(
   d: Store & { locks?: Locks },

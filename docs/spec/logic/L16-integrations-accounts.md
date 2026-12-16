@@ -385,8 +385,25 @@ for a user when any one of its tokens is revoked (§11 Spikes). For
 `remote-mcp` and `local-mcp` entries, `probing-identity` also performs L15's tool preview (one start
 and `tools/list`); that first list, filtered by the enabled scopes, is approved as part of the
 connect and is shown on the success step (L15 §4.1 bootstrap).
+On reconnect or duplicate adoption the success view reflects the final
+review states of the surviving account. Validate both previews before
+publication. Refresh the signed tool index after account adoption, removal
+or default selection. A check opens a disposable peer with the stored
+method, destination and account context. A different verified identity
+cannot renew the connection (R770).
 
 ## 5. Rules and limits
+
+A staged MCP peer sees only the credential for the chosen catalogue
+method. A failed or cancelled candidate cannot replace the existing peer.
+Account removal invalidates the live peer and drops the package lock.
+A duplicate identity adopts the surviving account ID (R756).
+
+An MCP OAuth draft accepts only a catalogue integration and an optional
+existing account of that integration. Resolve the method, region, scopes,
+owner and resource through the same preparation as the connect dialog.
+A draft authorizes a staged grant only. Account publication still requires
+a successful identity and tool check in the connect flow (R772).
 
 ### 5.1 Connect method selection
 
@@ -432,6 +449,15 @@ enters for a self-hosted vendor (GHES, self-managed GitLab) is user configuratio
 sense, as a user-added server origin is for L15.
 
 ### 5.2 Catalogue: auth path per integration
+
+The sign-in probe and every fresh account lease derive the same endpoint,
+method, regional choice and launch arguments from the current catalogue.
+Validate a secret URL against its origin before it enters the transport.
+Only the approved header names or connection-string environment variable
+appear in the launch review. No value or secret URL is copied into the
+server record. Supabase's read-only query parameter reflects the active
+write scope at authorization and launch. A changed resource requires a
+new authorization before dispatch (R761).
 
 Legend — **Kind**: N native connector (§5.12), R remote MCP, L local MCP, B bridge, `link` a card
 without accounts; R/N: the vendor's MCP where it serves the account, else the native connector. **Gate** `m5-verify`: the vendor
@@ -755,6 +781,13 @@ vendor revocation. Keep shared registrations until the last reference disappears
 
 ### 5.8 Identity
 
+R763. On the reviewed hosted Notion endpoint the optional
+`notion-get-self` call takes no parameters. Use the workspace ID as
+the external ID so the independent REST bot credential can match it.
+Normalize UUID punctuation and case on both paths. If a session lacks the
+tool, retain the naming flow but never infer a REST identity from a label.
+Malformed or ambiguous self responses cannot prove account identity.
+
 Fetch a forge avatar through the media allow-list after adoption. Remove query parameters and fragments and store at most 256 KiB as a raster image. A failed download leaves a usable account without a picture (R843).
 
 Both Dropbox OAuth client methods request `account_info.read` to verify the connected
@@ -767,6 +800,9 @@ grant only. `ask`: the success step asks for a name and handle (prefilled with t
 and the host). Avatars are fetched once by the Core, size ≤ 256 KiB, stored as a blob.
 
 ### 5.9 Activity log
+
+A peer's `isError` result is a failed activity even if it arrived on a valid
+transport. The result still reaches the caller for review (R755).
 
 A call records routing identifiers only. The cursor continues below the last timestamp and activity id even if newer activity arrives (R840).
 
@@ -1037,6 +1073,12 @@ on`, inside `BEGIN READ ONLY`, with `statement_timeout` (default 30 s, 1–300 s
   outbound-only and the drawer says why. `bridgeUpdates(accountId)` (§3.5) serves all three.
 
 ### 5.13 Event access per integration (R69)
+
+A Notion REST probe must show the same workspace via the current bot
+and a successful page read before recording `read_content`. A workspace
+with no visible pages proves no content scope. The forge probes preserve
+the configured HTTPS origin and only report permissions returned by the
+provider. A missing verified adapter cannot authorize a secondary token.
 
 L18 §5.7 owns event delivery: sources, webhook and poll paths, cursors, dedup keys, latency and
 taint. This document supplies, per integration, the credential the intake uses and the facts the

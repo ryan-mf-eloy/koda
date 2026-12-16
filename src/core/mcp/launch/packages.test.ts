@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { launchTestDb } from '../../../../test/fixtures/mcp-launch/testing';
 import { installPackage, containerInvocation, resolveImage } from './packages';
+import { constrainWheel } from './package-pin';
 import { sha256Hex } from '../../workspace';
 
 const signal = new AbortController().signal;
@@ -140,4 +141,18 @@ it('L15 AC 1 invalidates a cached installation when a transitive file changes', 
   const hash = await fingerprint(path);
   await writeFile(leaf, 'after');
   expect(await fingerprint(path)).not.toEqual(hash);
+});
+
+it('L15 §5.2 restricts generated hashes to the reviewed catalogue wheel', () => {
+  const pkg = { kind: 'pypi' as const, name: 'example', version: '1.0.0' };
+  const wheel = 'sha256:' + 'a'.repeat(64);
+  const source = 'sha256:' + 'b'.repeat(64);
+  const lock = Buffer.from(
+    'example==1.0.0 --hash=' + wheel + ' --hash=' + source + '\nother==1.0.0 --hash=' + source,
+  );
+  expect(constrainWheel(pkg, lock, wheel).toString()).toEqual(
+    'example==1.0.0 --hash=' + wheel + '\nother==1.0.0 --hash=' + source,
+  );
+  expect(() => constrainWheel(pkg, lock, 'sha256:' + 'c'.repeat(64))).toThrow();
+  expect(() => constrainWheel({ ...pkg, name: 'other' }, lock, wheel)).toThrow();
 });

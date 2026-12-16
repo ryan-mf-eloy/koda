@@ -190,6 +190,7 @@ export function custody(deps: McpAuthorizationDeps) {
     const [serverId, accountId] = ownerArgs(owner);
     deps.feed.append(tx, [
       { topic: serverId ? 'mcp' : 'integrations', entityId: serverId, op: 'invalidate' },
+      ...(accountId ? [{ topic: 'mcp' as const, entityId: null, op: 'invalidate' as const }] : []),
     ]);
     if (name)
       deps.events.append(tx, {

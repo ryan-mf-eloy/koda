@@ -40,6 +40,7 @@ export type OAuthMethod = Extract<
 >;
 export type DeviceMethod = Extract<IntegrationAuthMethod, { type: 'device' }>;
 export interface OAuthManager extends McpAuthorization {
+  checkChallenge(target: McpAuthTarget, sent: Headers, status: 401 | 403): boolean;
   revokeOnly(owner: AuthOwner, signal: AbortSignal): Promise<boolean>;
   detach(tx: WriteTx, accountId: string): void;
   stageDevice(

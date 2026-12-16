@@ -175,3 +175,19 @@ it('L16 AC 11 and L16 AC 37: a failed CLI credential request expires the selecte
     'integrations.cli_logged_out',
   );
 });
+
+it('L16 AC 13: a wire error marks the activity failed without expiring the account', async () => {
+  const { accounts } = fixture();
+  const accountId = await add(accounts);
+  const input = { integrationId: id, accountId };
+  const wire = { isError: true };
+  expect(
+    await accounts.withActivity(
+      { ...input, tool: 'find' },
+      async () => wire,
+      (result) => !result.isError,
+    ),
+  ).toBe(wire);
+  expect((await accounts.listActivity(input, caller)).items[0]?.result).toBe('failure');
+  expect(accounts.account(id, accountId).status).toBe('connected');
+});

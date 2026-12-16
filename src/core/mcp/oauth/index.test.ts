@@ -43,6 +43,21 @@ it('L15 AC 11 and L15 AC 12: credential isolation, ten concurrent 401s rotate on
   ]);
   expect(evidence).not.toContain('synthetic-');
 });
+it('L15 AC 12 and L15 AC 43: only a terminal challenge for the current issued generation can expire it', async () => {
+  await complete();
+  const old = await f.auth.headers(f.target);
+  const current = await f.auth.refresh(f.target, old);
+  expect(f.auth.checkChallenge(f.target, old, 401)).toBe(false);
+  expect(f.auth.checkChallenge(f.target, new Headers(current), 401)).toBe(false);
+  expect(f.auth.checkChallenge(f.target, current, 403)).toBe(true);
+  const next = await f.auth.headers(f.target);
+  expect(f.auth.checkChallenge(f.target, next, 401)).toBe(true);
+  expect(f.auth.checkChallenge(f.target, next, 401)).toBe(false);
+  await expect(f.auth.headers(f.target)).rejects.toMatchObject({ code: 'mcp.auth_required' });
+  expect(
+    f.t.db.conn.prepare("SELECT count(*) FROM events WHERE name='mcp.auth_required'").pluck().get(),
+  ).toBe(1);
+});
 it('L15 AC 42 recovers one refresh with its original resource on restart', async () => {
   await complete();
   await f.auth.close();

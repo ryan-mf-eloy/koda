@@ -2,8 +2,9 @@ import { AccountLifetime } from './lifetime';
 import { ConnectModeSchema } from '@koda/contracts/entities/integrations';
 import { activity } from './activity';
 import { connect } from './adoption';
-import { context, forgeCredential } from './credentials';
-import { connections, local } from './flow';
+import { context, forgeCredential, prepare } from './credentials';
+import { authorizationTarget } from './oauth';
+import { connections, local, unavailable } from './flow';
 import { health } from './health';
 import { removals, setDefault } from './remove';
 import { load, projections } from './views';
@@ -24,9 +25,32 @@ export function createIntegrationAccounts(d: IntegrationAccountDeps): AccountMan
     view,
     account,
     listActivity: history.list,
+    async accountDraft({ integrationId: id, accountId }, caller) {
+      local(caller);
+      const draft = await prepare(
+        d,
+        {
+          id,
+          method: 'oauth-mcp',
+          mode: accountId ? { kind: 'reconnect', accountId } : { kind: 'new' },
+        },
+        { caller, signal: caller.signal ?? new AbortController().signal },
+      );
+      if (draft.method.type !== 'oauth-mcp') throw unavailable();
+      return authorizationTarget(d, draft, draft.method);
+    },
     async get({ id }, caller) {
       const methods = await d.catalogue.methods(id, { kind: 'new' }, caller);
-      return { ...view(id), methods, grants: d.policy.grants(id) };
+      const result = { ...view(id), methods, grants: d.policy.grants(id) };
+      if (caller.principal !== 'local-desktop' || !d.owedHostGrants) return result;
+      const attached = new Set(
+        result.accounts.flatMap((a) => a.grantsOnHosts?.map((g) => g.id) ?? []),
+      );
+      const owedHostGrants = d
+        .owedHostGrants()
+        .filter((g) => g.integrationId === id && g.status === 'revoke_owed' && !attached.has(g.id))
+        .map((g) => ({ ...g, status: 'revoke_owed' as const }));
+      return { ...result, owedHostGrants };
     },
     async connectMethods({ id, mode }, caller) {
       local(caller);
@@ -38,8 +62,9 @@ export function createIntegrationAccounts(d: IntegrationAccountDeps): AccountMan
     nameAccount: flows.nameAccount,
     connectFlow: flows.connectFlow,
     cancelClient: flows.cancelClient,
-    setDefaultAccount({ id, accountId }, caller) {
+    async setDefaultAccount({ id, accountId }, caller) {
       d.db.write((tx) => setDefault(d, tx, id, accountId, caller.principal));
+      await d.reindex?.(id);
       return result(view(id));
     },
     async disconnectAccount({ id, accountId }, caller) {
@@ -73,3 +98,6 @@ export function createIntegrationAccounts(d: IntegrationAccountDeps): AccountMan
     },
   };
 }
+export { accountBinding } from './binding';
+export { notionIdentity } from './notion';
+export { createApiProbe } from './api-probe';

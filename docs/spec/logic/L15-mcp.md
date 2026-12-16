@@ -390,7 +390,12 @@ flaps between definitions is never asked twice about the same one.
 | `exchanging`        | invalid response                                                                                                                       | `failed` (terminal, error code)                                                                             |
 
 Grant status: `valid` → (`expires_at` − 5 min or a 401) → `refreshing` → `valid` | `expired`;
-`revoked` on removal. `expired` raises `mcp.auth_required` (inbox "needs you"). A grant found
+`revoked` on removal. `expired` raises `mcp.auth_required` (inbox "needs you"). The Core binds each issued request header object to the grant generation in memory.
+A terminal 401 expires that generation only while it still owns the resource.
+A valid insufficient-scope challenge leaves the existing grant usable at its
+current scope. The server row asks for authorization when a consented OAuth
+endpoint has no usable grant, even if the physical session is running (R774).
+A grant found
 `refreshing` at boot (the Core stopped mid-refresh) returns to `valid` and is refreshed on its next
 use (§6).
 
@@ -472,6 +477,16 @@ install then executes package code, so the consent summary for it is shown **bef
 install, and the flag is part of the consent hash.
 
 ### 5.2 Consent
+
+An L16 sign-in stages one catalogue connection with an ephemeral credential
+before adoption. The candidate peer closes before the transaction publishes
+a server. Commit the reviewed server, package lock and tool rows with the
+account and its credential owner. On reconnect keep the server ID, close
+the previous lease and replay the current reviewed catalogue entry. A stale
+endpoint or launch must fail before any account credential reaches it.
+Only L16 can request the binding. Keep managed credentials out of server
+configuration and require the catalogue package hash in addition to the
+resolved dependency lock (R756).
 
 Strip sensitive arguments before remote review. Cache a reviewed installation only when the lock and installation tree still match. Prevent reacquisition during revocation and stop outstanding drafts during shutdown. Apply the same private-field detection to previews, candidate scans and persistence. Match duplicates by launch identity rather than name. Store only known registry entry fields. (R596).
 
@@ -1016,28 +1031,29 @@ Runtime events: `mcp.runtime_installed` (`{ kind, version }`, bus) and `mcp.runt
 
 ## 6. Failure and recovery
 
-| Failure                                              | What the user sees                                                                                                    | Retry                                                                         |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Package install fails (network, integrity mismatch)  | row `error` "Install failed" + View log                                                                               | manual; integrity or lock mismatch never retried                              |
-| Runtime missing (no `node` ≥ 20 / `uv` ≥ 0.4)        | row `attention: runtime-missing` with "Install Node.js for Koda" (managed runtime, §5.17) or the system install link  | after consent and install, or a system install, then Start                    |
-| Managed runtime download or checksum fails           | runtime job error; inbox `mcp.runtime_failed`                                                                         | download retried from the mirror; a checksum mismatch never with the same pin |
-| Sandbox unavailable                                  | switch disabled with the reason (`no_os_sandbox`, `userns_restricted`) and the `oci` alternative                      | the user applies L29's fix, uses `oci`, or runs it unsandboxed after consent  |
-| Spawn fails / exits before initialize                | `error` + log tail                                                                                                    | backoff §4.2                                                                  |
-| Crash loop                                           | `failed`, inbox item                                                                                                  | manual                                                                        |
-| Tool call timeout                                    | tool result `mcp.tool_timeout` in the run; MCP `notifications/cancelled` sent                                         | model decides; never auto-retried for non-`read` tools                        |
-| 401 during use                                       | grant refresh; if refresh fails → `needs-auth`, the run is `waiting_input` with a sign-in request and inbox item (R5) | after reconnect                                                               |
-| Vault locked (passphrase mode)                       | the server cannot start; runs needing it are held `credentials` (L00 §5.1)                                            | on `vault.unlocked`                                                           |
-| Tool changed mid-run                                 | the changed tool disappears from the next step; a running call completes                                              | after review                                                                  |
-| Host offline (remote stdio)                          | server `stopped` with reason `host-offline`; runs needing it hold (`offline`)                                         | on `host.connected`                                                           |
-| Core crash                                           | children reaped at boot (L01); servers return to `stopped` and restart on demand                                      | automatic on first use                                                        |
-| Registry down                                        | cached list with age                                                                                                  | next search                                                                   |
-| Elicitation unanswered                               | after 10 min the server receives `cancel`                                                                             | none                                                                          |
-| Sensitive elicitation                                | the server receives `decline`; the run sees `mcp.elicitation_sensitive`                                               | none                                                                          |
-| OAuth ports busy                                     | `mcp.oauth_ports_unavailable` naming the three ports                                                                  | user frees a port and retries                                                 |
-| Core stops during a token refresh                    | nothing; at boot a grant found `refreshing` returns to `valid` and refreshes on next use (§4.4)                       | automatic                                                                     |
-| Elicitation with no live run                         | nothing; the server receives `cancel`, the call returns `mcp.elicitation_expired` (§4.5)                              | none                                                                          |
-| AS metadata names a non-https authorization endpoint | sign-in fails with `mcp.oauth_metadata_invalid`; no browser opens                                                     | none (server's configuration)                                                 |
-| AS on a private address or non-443 port              | sign-in dialog asks to confirm that origin (`mcp.oauth.private_issuer_risk`); declined → `cancelled`                  | after the user confirms                                                       |
+| Failure                                              | What the user sees                                                                                                           | Retry                                                                         |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Package install fails (network, integrity mismatch)  | row `error` "Install failed" + View log                                                                                      | manual; integrity or lock mismatch never retried                              |
+| Runtime missing (no `node` ≥ 20 / `uv` ≥ 0.4)        | row `attention: runtime-missing` with "Install Node.js for Koda" (managed runtime, §5.17) or the system install link         | after consent and install, or a system install, then Start                    |
+| Managed runtime download or checksum fails           | runtime job error; inbox `mcp.runtime_failed`                                                                                | download retried from the mirror; a checksum mismatch never with the same pin |
+| Sandbox unavailable                                  | switch disabled with the reason (`no_os_sandbox`, `userns_restricted`) and the `oci` alternative                             | the user applies L29's fix, uses `oci`, or runs it unsandboxed after consent  |
+| Spawn fails / exits before initialize                | `error` + log tail                                                                                                           | backoff §4.2                                                                  |
+| Crash loop                                           | `failed`, inbox item                                                                                                         | manual                                                                        |
+| Tool returns `isError`                               | preserve the untrusted result for the model and record non-retryable `mcp.tool_error` (R754). Do not reissue a remote write. |
+| Tool call timeout                                    | tool result `mcp.tool_timeout` in the run; MCP `notifications/cancelled` sent                                                | model decides; never auto-retried for non-`read` tools                        |
+| 401 during use                                       | grant refresh; if refresh fails → `needs-auth`, the run is `waiting_input` with a sign-in request and inbox item (R5)        | after reconnect                                                               |
+| Vault locked (passphrase mode)                       | the server cannot start; runs needing it are held `credentials` (L00 §5.1)                                                   | on `vault.unlocked`                                                           |
+| Tool changed mid-run                                 | the changed tool disappears from the next step; a running call completes                                                     | after review                                                                  |
+| Host offline (remote stdio)                          | server `stopped` with reason `host-offline`; runs needing it hold (`offline`)                                                | on `host.connected`                                                           |
+| Core crash                                           | children reaped at boot (L01); servers return to `stopped` and restart on demand                                             | automatic on first use                                                        |
+| Registry down                                        | cached list with age                                                                                                         | next search                                                                   |
+| Elicitation unanswered                               | after 10 min the server receives `cancel`                                                                                    | none                                                                          |
+| Sensitive elicitation                                | the server receives `decline`; the run sees `mcp.elicitation_sensitive`                                                      | none                                                                          |
+| OAuth ports busy                                     | `mcp.oauth_ports_unavailable` naming the three ports                                                                         | user frees a port and retries                                                 |
+| Core stops during a token refresh                    | nothing; at boot a grant found `refreshing` returns to `valid` and refreshes on next use (§4.4)                              | automatic                                                                     |
+| Elicitation with no live run                         | nothing; the server receives `cancel`, the call returns `mcp.elicitation_expired` (§4.5)                                     | none                                                                          |
+| AS metadata names a non-https authorization endpoint | sign-in fails with `mcp.oauth_metadata_invalid`; no browser opens                                                            | none (server's configuration)                                                 |
+| AS on a private address or non-443 port              | sign-in dialog asks to confirm that origin (`mcp.oauth.private_issuer_risk`); declined → `cancelled`                         | after the user confirms                                                       |
 
 An MCP tool call is an L08 tool call: its lifecycle, the outcome-unknown classes and the
 resolution options are defined once in L08 §4.1 and L06 §6.2. This module only reports whether the

@@ -11,6 +11,8 @@ import type { clients } from './clients';
 export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof clients>) {
   const { db, clock, net } = deps;
   const store = custody(deps);
+  // Vendors can reissue the same token. Header values alone cannot identify a generation.
+  const issued = new WeakMap<Headers, string>();
   const active = new Map<string, Promise<void>>();
   const stopping = new AbortController();
   const retry = new Set<string>();
@@ -100,7 +102,17 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
     signal?.throwIfAborted();
     stopping.signal.throwIfAborted();
     if (store.find(owner)?.status !== 'valid') throw required();
-    return store.headers(store.load(owner), resource);
+    const current = store.load(owner);
+    const headers = store.headers(current, resource);
+    issued.set(headers, current.id);
+    return headers;
+  }
+  function checkChallenge({ owner, resource }: McpAuthTarget, sent: Headers, code: 401 | 403) {
+    const row = store.find(owner);
+    if (row?.status !== 'valid' || issued.get(sent) !== row.id) return false;
+    const binding = store.load(owner);
+    match(binding, resource);
+    return code === 403 || status(binding, 'expired');
   }
   async function revokeTokens(b: Binding, signal: AbortSignal) {
     let ok = true;
@@ -208,6 +220,7 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
   return {
     store,
     get,
+    checkChallenge,
     remove,
     detach,
     revokeOnly,

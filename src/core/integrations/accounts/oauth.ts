@@ -7,6 +7,20 @@ import type { DeviceMethod, McpAuthTarget, OAuthMethod } from '../../mcp';
 import { KodaError, toIso, Waker } from '../../kernel';
 import type { IntegrationAccountDeps } from './ports';
 import { type Connection, unavailable } from './flow';
+import type { Draft } from './credentials';
+
+export function authorizationTarget(
+  d: IntegrationAccountDeps,
+  { entry, ctx, target }: Draft,
+  method: OAuthMethod | DeviceMethod,
+): McpAuthTarget {
+  return {
+    resource: target.resource,
+    entry,
+    owner: { accountId: ctx.accountId },
+    scopes: [...new Set([...(method.scopes ?? []), ...d.policy.requestedScopes(entry.id)])],
+  };
+}
 
 const challenge = z.object({
   device_code: z.string().min(1).max(8192),

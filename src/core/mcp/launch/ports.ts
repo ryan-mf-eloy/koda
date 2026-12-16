@@ -1,3 +1,4 @@
+import type { WriteTx } from '../../db';
 import type { McpServerDraft } from '@koda/contracts/entities/mcp';
 import type { RandomSource, IdGenerator } from '../../kernel';
 import type { EgressListener } from '../../egress-proxy';
@@ -11,7 +12,26 @@ import type { Credentials } from './fields';
 import type { masked } from './views';
 import type { Store, Locks, Pins } from './records';
 
+export interface AccountBinding {
+  draft: McpServerDraft;
+  headers: Headers;
+  env: Record<string, string>;
+  integrity?: string | undefined;
+  secretUrl?: string | undefined;
+}
 export interface LaunchManager extends McpLauncher {
+  stageAccount<T>(
+    accountId: string,
+    binding: AccountBinding,
+    probe: (peer: McpPeer, signal: AbortSignal) => Promise<T>,
+    signal: AbortSignal,
+  ): Promise<{
+    value: T;
+    commit(tx: WriteTx, accountId: string): { serverId: string; created: boolean };
+    close(): Promise<void>;
+  }>;
+  stopAccount(accountId: string): Promise<void>;
+  removeAccount(tx: WriteTx, accountId: string): void;
   oauthServer(
     serverId: string,
   ): Promise<{ resource: string; allowedOrigins: readonly string[]; configHash: string }>;
@@ -29,6 +49,7 @@ export interface HostLaunch {
   ): Promise<SpawnedProcess>;
 }
 export interface McpLauncherDeps extends CommandDeps, Store, Credentials {
+  accountBinding?(id: string, signal: AbortSignal): Promise<AccountBinding>;
   ids: IdGenerator;
   random: RandomSource;
   logs: string;

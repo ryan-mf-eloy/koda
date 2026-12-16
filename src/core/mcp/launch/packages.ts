@@ -11,12 +11,14 @@ import {
   failed,
   packageBin,
   pinPackage,
+  constrainWheel,
   verifyLock,
 } from './package-pin';
 import { executable, invalid } from './review';
 import type { RuntimeManager } from './runtime';
 
 interface PackageDeps extends CommandDeps {
+  catalogueIntegrity?: string | undefined;
   transport: ConnectionTransport;
   runtime: Pick<RuntimeManager, 'acquire'>;
 }
@@ -69,6 +71,7 @@ async function wheelInstall(
   run: Runner,
   previous?: Replay,
   scripts = false,
+  expected?: string,
 ) {
   const file = join(path, 'requirements.txt');
   const binary = scripts && previous ? [] : ['--only-binary', ':all:'];
@@ -86,7 +89,11 @@ async function wheelInstall(
       '--no-config',
     ]);
   }
-  const bytes = await readFile(file);
+  let bytes = await readFile(file);
+  if (expected) {
+    bytes = constrainWheel(pkg, bytes, expected);
+    await writeFile(file, bytes);
+  }
   verifyLock(pkg, bytes, '');
   await run(['venv', '.venv', '--no-config']);
   await run([
@@ -113,6 +120,8 @@ export async function installPackage(
   let path: string | undefined;
   try {
     const { launch, integrity } = await pinPackage(pkg, d.transport, signal, previous);
+    if (launch.kind === 'npm' && d.catalogueIntegrity && d.catalogueIntegrity !== integrity)
+      failed();
     if (previous) verifyLock(launch, previous.lock, integrity);
     const root = join(d.root, 'pkgs', launch.kind, launch.name + '@' + launch.version);
     await mkdir(root, { recursive: true, mode: 0o700 });
@@ -135,7 +144,7 @@ export async function installPackage(
             previous,
             scripts,
           )
-        : await wheelInstall(path, launch, run, previous, scripts);
+        : await wheelInstall(path, launch, run, previous, scripts, d.catalogueIntegrity);
     verifyLock(launch, lock, integrity);
     const lockHash = sha256Hex(lock);
     if (previous && previous.lockHash !== lockHash) failed();

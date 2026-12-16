@@ -456,6 +456,7 @@
     "sandbox_unavailable": "Isolation is unavailable for this server.",
     "spawn_failed": "The MCP process failed to start.",
     "tool_changed": "The tool changed. Review it before using it again.",
+    "tool_error": "The remote tool reported an error. Check the result before retrying.",
     "tool_timeout": "The tool took too long to respond. Check the result before retrying.",
     "transport_unsupported": "This MCP transport is unsupported.",
     "unpinned": "Choose an exact package version or image digest."

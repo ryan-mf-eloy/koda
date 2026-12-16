@@ -1,5 +1,6 @@
 import type {
   IntegrationAccountView,
+  IntegrationHostGrant,
   IntegrationGrantView,
   IntegrationView,
 } from '@koda/contracts/entities/integrations';
@@ -8,7 +9,7 @@ import type { Principal } from '@koda/contracts/principal';
 import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import type { ChangeFeed, Db, EventPublisher, WriteTx } from '../../db';
 import type { Clock, IdGenerator } from '../../kernel';
-import type { OAuthManager, AuthOwner } from '../../mcp';
+import type { OAuthManager, AuthOwner, McpAuthTarget } from '../../mcp';
 import type { OAuthTransport } from '../../provider-net';
 import type { Secrets } from '../../secrets';
 import type { Media } from '../../media';
@@ -33,10 +34,11 @@ export interface AccountContext {
 export interface Preview {
   identity?: IntegrationIdentity | undefined;
   tools: McpToolView[];
-  commit(tx: WriteTx, accountId: string): void;
+  commit(tx: WriteTx, accountId: string): void | McpToolView[];
   close(): Promise<void>;
 }
 export interface IntegrationAccountDeps extends EventPublisher {
+  reindex?(id: string): Promise<void>;
   db: Db;
   feed: ChangeFeed;
   clock: Clock;
@@ -82,18 +84,34 @@ export interface IntegrationAccountDeps extends EventPublisher {
   cliToken(binary: 'gh' | 'glab', host: string, signal?: AbortSignal): Promise<string>;
   mcp: {
     stage(ctx: AccountContext, resource: string, caller: ConnectionCaller): Promise<Preview>;
-    test(accountId: string, signal: AbortSignal): Promise<void>;
+    test(
+      context: AccountContext,
+      resource: string,
+      signal: AbortSignal,
+    ): Promise<IntegrationIdentity | void>;
     stop(accountId: string): Promise<void>;
   };
+  owedHostGrants?(): readonly (IntegrationHostGrant & {
+    accountLabel: string;
+    integrationId: string;
+  })[];
   revokeHost(grantId: string, signal: AbortSignal): Promise<boolean>;
   onAccountRemoving(tx: WriteTx, accountId: string): void;
   notify(tx: WriteTx, input: { integrationId: string; accountId: string; reason: string }): void;
 }
 export interface AccountManager extends IntegrationAccountService {
+  accountDraft(
+    input: { integrationId: string; accountId?: string | undefined },
+    caller: ConnectionCaller,
+  ): Promise<McpAuthTarget>;
   view(id: string): IntegrationView;
   account(id: string, accountId: string): IntegrationAccountView;
   nativeContext(accountId: string, signal?: AbortSignal): Promise<AccountContext>;
-  withActivity<T>(input: ActivityInput, run: () => Promise<T>): Promise<T>;
+  withActivity<T>(
+    input: ActivityInput,
+    run: () => Promise<T>,
+    succeeded?: (value: T) => boolean,
+  ): Promise<T>;
   getForgeCredential(input: {
     accountId: string;
     protocol: string;

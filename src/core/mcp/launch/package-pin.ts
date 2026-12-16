@@ -87,6 +87,25 @@ const npmLock = z.object({
     }),
   ),
 });
+export function constrainWheel(pkg: Package, bytes: Buffer, expected: string) {
+  if (!/^sha256:[0-9a-f]{64}$/.test(expected) || !pkg.version) failed();
+  verifyLock(pkg, bytes, '');
+  const selector = pkg.name + '==' + pkg.version;
+  let count = 0;
+  const lines = bytes
+    .toString('utf8')
+    .replace(/\\\r?\n/g, ' ')
+    .split(/\r?\n/)
+    .map((line) => {
+      const fields = line.trim().split(/\s+/);
+      if (fields[0] !== selector) return line;
+      if (!fields.includes('--hash=' + expected)) failed();
+      count++;
+      return selector + ' --hash=' + expected;
+    });
+  if (count !== 1) failed();
+  return Buffer.from(lines.join('\n'));
+}
 export function verifyLock(pkg: Package, bytes: Buffer, integrity: string) {
   if (bytes.length > 16 * 1024 * 1024) failed();
   const text = bytes.toString('utf8');

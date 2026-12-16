@@ -94,8 +94,20 @@ it('L16 AC 38: an eleventh account fails without disturbing the ten connected ac
   expect(accounts.view(id).accounts).toHaveLength(10);
 });
 it('L16 AC 3: an MCP preview and a supplied name publish together at the selected regional resource', async () => {
-  const { accounts, stage } = fixture();
-  const commit = vi.fn();
+  const { accounts, stage, deps } = fixture();
+  const tool = {
+    name: 'events',
+    exposedName: 'datadog__events',
+    description: 'Events',
+    state: 'changed' as const,
+    enabled: false,
+    risk: [],
+  };
+  const commit = vi.fn(() => [tool]);
+  const reindex = vi.fn(async () => {
+    expect(accounts.view('datadog').accounts).toHaveLength(1);
+  });
+  Object.assign(deps, { reindex });
   stage.mockResolvedValueOnce({ tools: [], commit, close: async () => {} });
   const id = 'datadog';
   const {
@@ -112,8 +124,18 @@ it('L16 AC 3: an MCP preview and a supplied name publish together at the selecte
   expect((await readFlow(accounts, flowId, 'needs-name'))?.state).toBe('needs-name');
   expect(commit).not.toHaveBeenCalled();
   await accounts.nameAccount({ flowId, name: 'Ops', handle: 'team' }, caller);
-  expect(await readFlow(accounts, flowId)).toMatchObject({ state: 'completed', tools: [] });
+  expect(await readFlow(accounts, flowId)).toMatchObject({ state: 'completed', tools: [tool] });
   expect(commit).toHaveBeenCalledOnce();
+  expect(reindex).toHaveBeenCalledExactlyOnceWith(id);
+  const accountId = accounts.view(id).accounts[0]!.id;
+  const check = vi.fn(async () => {});
+  deps.mcp.test = check;
+  await accounts.checkAccount({ id, accountId }, caller);
+  expect(check).toHaveBeenCalledWith(
+    expect.objectContaining({ accountId, region: 'us1' }),
+    expect.stringContaining('https://'),
+    expect.any(AbortSignal),
+  );
   expect(accounts.view(id).accounts[0]?.region).toBe('us1');
 });
 it('L16 AC 23: a forged cross-account field ref cannot select another account credential', async () => {

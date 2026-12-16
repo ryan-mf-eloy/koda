@@ -23,6 +23,15 @@ it('L16 AC 13: calls record pending and outcome without arguments, retain 500 pe
     const list = () => history.list(input);
     await history.withActivity(input, async () => expect(list().items[0]?.result).toBe('pending'));
     expect(list().items[0]?.result).toBe('success');
+    const result = { isError: true, content: 'fixture-only' };
+    expect(
+      await history.withActivity(
+        input,
+        async () => result,
+        (reply) => !reply.isError,
+      ),
+    ).toBe(result);
+    expect(list().items[0]?.result).toBe('failure');
     await expect(
       history.withActivity(input, async () => Promise.reject('fixture-only')),
     ).rejects.toBe('fixture-only');

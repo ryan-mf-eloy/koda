@@ -54,6 +54,7 @@ export const M5_ERROR_CATALOGUE = {
   'mcp.sandbox_unavailable': { retryable: false },
   'mcp.spawn_failed': { retryable: true },
   'mcp.tool_changed': { retryable: false },
+  'mcp.tool_error': { retryable: false },
   'mcp.tool_timeout': { retryable: false },
   'mcp.transport_unsupported': { retryable: false },
   'mcp.unpinned': { retryable: false },

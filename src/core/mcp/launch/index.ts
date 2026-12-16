@@ -6,6 +6,7 @@ import {
 } from '@koda/contracts/entities/mcp';
 import { KodaError } from '../../kernel';
 import { createKeyedMutex } from '../../storage';
+import { accountSessions } from './accounts';
 import { managedRuntimePin } from '../runtime-pins';
 import { type LaunchManager, type McpLauncherDeps } from './ports';
 import { createRuntimeManager } from './runtime';
@@ -25,7 +26,7 @@ import {
 import { prepare, patchDraft, type Preview } from './prepare';
 import { summary } from './views';
 import { invalid } from './review';
-export type { LaunchManager, McpLauncherDeps, HostLaunch } from './ports';
+export type { AccountBinding, LaunchManager, McpLauncherDeps, HostLaunch } from './ports';
 
 export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
   const { db, feed } = deps;
@@ -80,7 +81,7 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
     return result(id);
   }
   function oauth(id: string) {
-    const s = row(id);
+    const s = managed(id);
     if (s.hash !== s.accepted) throw new KodaError('mcp.consent_required');
     if (s.config.authKind !== 'oauth' || !s.config.url) invalid();
     return s;
@@ -89,6 +90,7 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
     await life.stop(id);
   }
   const launcher: LaunchManager = {
+    ...accountSessions(d, life.stop, signal),
     listServers({ scope, cursor, limit = 100 }) {
       const ids = db.conn
         .prepare('SELECT id FROM mcp_servers WHERE id>? ORDER BY id')

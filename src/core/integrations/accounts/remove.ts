@@ -140,6 +140,7 @@ export function removals(d: Deps, lifetime: AccountLifetime, cancel: (id: string
         if (actor !== caller.principal) throw new KodaError('rpc.forbidden');
         erase(d, tx, row, actor, revoked);
       });
+      await d.reindex?.(id);
     } finally {
       lifetime.endRemoval(accountId);
     }

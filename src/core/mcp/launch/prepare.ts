@@ -16,6 +16,7 @@ import { masked } from './views';
 import { failed, type Package } from './package-pin';
 
 export interface Deps extends McpLauncherDeps {
+  catalogueIntegrity?: string | undefined;
   runtime: RuntimeManager;
   installations: ReturnType<typeof createInstallations>;
 }

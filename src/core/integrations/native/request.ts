@@ -8,7 +8,7 @@ const attempts = 4;
 const jsonLimit = 4 * 1024 * 1024;
 export const fileLimit = 25 * 1024 * 1024;
 
-async function read(response: Response, limit: number) {
+export async function read(response: Response, limit: number) {
   const reader = response.body?.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;

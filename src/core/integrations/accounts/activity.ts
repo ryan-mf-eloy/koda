@@ -133,13 +133,17 @@ export function activity({
       nextCursor: rows.length > limit && last ? last.at + ':' + last.id : null,
     };
   }
-  async function withActivity<T>(input: ActivityInput, run: () => Promise<T>) {
+  async function withActivity<T>(
+    input: ActivityInput,
+    run: () => Promise<T>,
+    succeeded?: (value: T) => boolean,
+  ) {
     const action = actions.get(input.integrationId + '.' + input.tool) ?? 'tool_call';
     const id = db.write((tx) => record(tx, input, action, 'pending', input.tool));
     let result: Outcome = 'failure';
     try {
       const value = await run();
-      result = 'success';
+      result = succeeded && !succeeded(value) ? 'failure' : 'success';
       return value;
     } finally {
       db.write((tx) => {
