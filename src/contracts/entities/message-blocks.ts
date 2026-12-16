@@ -267,6 +267,7 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
   z.object({
     type: t('decision'),
     id: Id,
+    expiresAt: IsoTime.nullable().optional(),
     title: Short,
     description: Short.optional(),
     details: z
@@ -289,6 +290,7 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
   z.object({
     type: t('form'),
     id: Id,
+    expiresAt: IsoTime.nullable().optional(),
     title: Short,
     description: Short.optional(),
     fields: z.array(FormField).max(20),

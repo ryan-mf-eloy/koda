@@ -288,6 +288,7 @@ export type MessageBlock =
       /** The agent asks before doing something consequential. */
       type: 'decision';
       id: ID;
+      expiresAt?: string | null;
       title: string;
       description?: string;
       /** What exactly will happen, shown in a quiet inset. */
@@ -305,6 +306,7 @@ export type MessageBlock =
   | {
       type: 'form';
       id: ID;
+      expiresAt?: string | null;
       title: string;
       description?: string;
       fields: FormField[];
