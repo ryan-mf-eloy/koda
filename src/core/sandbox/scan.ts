@@ -1,4 +1,4 @@
-import { constants, type Dirent } from 'node:fs';
+import { constants, type BigIntStats, type Dirent } from 'node:fs';
 import { lstat, open, opendir, readlink, realpath, type FileHandle } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { realpathDeep } from '../workspace';
@@ -9,6 +9,7 @@ import { KodaError } from '../kernel';
 export async function walkRoots(
   roots: readonly string[],
   visit: (path: string, entry: Dirent) => void | Promise<void>,
+  platform: NodeJS.Platform = process.platform,
 ) {
   const stack = [...roots];
   const visited = new Set<string>();
@@ -17,7 +18,7 @@ export async function walkRoots(
     if (!dir || visited.has(dir)) continue;
     visited.add(dir);
     try {
-      await withVerified(dir, true, async (_fh, ref) => {
+      await verifiedDirectory(dir, platform, async (ref) => {
         for await (const entry of await opendir(ref)) {
           const path = join(dir, entry.name);
           if (entry.isDirectory()) stack.push(path);
@@ -32,6 +33,54 @@ export async function walkRoots(
       if (!missing(error)) throw error;
     }
   }
+}
+
+async function verifiedDirectory(
+  dir: string,
+  platform: NodeJS.Platform,
+  visit: (ref: string) => Promise<void>,
+) {
+  if (platform !== 'win32') return withVerified(dir, true, (_fh, ref) => visit(ref));
+  // Windows has no O_DIRECTORY or O_NOFOLLOW. Reject reparse points and compare the directory
+  // before and after traversal. Consumers still re-verify each handle before reading any bytes.
+  const before = await lstat(dir);
+  if (!before.isDirectory() || (await realpath(dir)) !== dir)
+    throw new KodaError('guardrail.scope_race');
+  await visit(dir);
+  const now = await lstat(dir);
+  if (now.dev !== before.dev || now.ino !== before.ino || (await realpath(dir)) !== dir) {
+    throw new KodaError('guardrail.scope_race');
+  }
+}
+
+export function fileStamp(stat: BigIntStats) {
+  return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':');
+}
+
+/** Without confinement only the run's declared writable paths have observable provenance. */
+export async function observeWrites(
+  paths: readonly string[],
+  platform: NodeJS.Platform = process.platform,
+) {
+  const roots = await scanRoots(paths);
+  const collect = async () => {
+    const files = new Map<string, string>();
+    await walkRoots(
+      roots,
+      async (path, entry) => {
+        if (!entry.isFile()) return;
+        const stat = await lstat(path, { bigint: true });
+        if (stat.isFile()) files.set(path, fileStamp(stat));
+      },
+      platform,
+    );
+    return files;
+  };
+  const before = await collect();
+  return async () => {
+    const after = await collect();
+    return [...after.keys()].filter((path) => before.get(path) !== after.get(path));
+  };
 }
 
 export function missing(error: unknown) {

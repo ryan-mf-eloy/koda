@@ -5,7 +5,7 @@ import { lstat, realpath } from 'node:fs/promises';
 import { fingerprintOf } from '../workspace';
 import { gitInventory } from './git-inventory';
 import { INSTRUCTION_PATHS } from './profile';
-import { under, withVerified } from './scan';
+import { fileStamp, under, withVerified } from './scan';
 
 const rules = [...INSTRUCTION_PATHS, 'SKILL.md', 'skills'].map(
   (name) => '/' + name.toLowerCase() + '/',
@@ -38,10 +38,6 @@ export interface Instruction {
   key: string;
   identity: string;
   fingerprint: string;
-}
-
-function stamp(stat: BigIntStats) {
-  return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join(':');
 }
 
 async function instruction(
@@ -79,7 +75,7 @@ export async function inventory(
     if (entry.isDirectory()) return;
     const key = pathKey(path, platform);
     if (stat?.isFile() && !(cache && under(path, [cache]))) {
-      stamps.set(key, stamp(stat));
+      stamps.set(key, fileStamp(stat));
       names.set(key, path);
     }
     if (isInstruction(path, roots)) {

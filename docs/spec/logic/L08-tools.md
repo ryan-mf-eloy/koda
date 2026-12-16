@@ -783,6 +783,12 @@ ANSI escapes are stripped from what the model sees. The foreground result or bac
 exit waits for the sandbox's filesystem checks (§5.10 of L09), including on nonzero exit and
 termination. A failed check cannot publish a successful exit.
 
+A shell running without confinement taints the session before file provenance is applied.
+The observer compares regular files in the declared write roots and run temp directory on
+all platforms. It skips links and includes nonzero exits. Unconfined commands can also write
+outside these roots, where Koda has no inventory. Helper processes without a shell step do
+not trigger the observer.
+
 **Web** (group `web`)
 
 | Tool         | Input                                                    | Output                                                      | Classes              | Notes                                                                                                                                                                                                                                  |

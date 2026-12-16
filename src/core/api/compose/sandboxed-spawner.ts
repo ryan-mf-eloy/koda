@@ -1,7 +1,7 @@
 import type { EgressProxy } from '../../egress-proxy';
 import type { GuardrailsPolicy } from '../../guardrails';
 import { KodaError, type Logger } from '../../kernel';
-import { cacheEnv, type SandboxProfile } from '../../sandbox';
+import { cacheEnv, observeWrites, type CommandFileDeps, type SandboxProfile } from '../../sandbox';
 import type { StreamingProcess, StreamingSpawner } from '../../workspace';
 import type { Late } from './late';
 import type { Kernel } from './types';
@@ -43,7 +43,7 @@ export interface SandboxedSpawner extends StreamingSpawner {
   spawn(request: Parameters<StreamingSpawner['spawn']>[0]): Promise<SandboxedProcess>;
 }
 
-export interface SandboxedSpawnDeps {
+export interface SandboxedSpawnDeps extends Pick<CommandFileDeps, 'changedFiles'> {
   egress: Pick<EgressProxy, 'open'>;
   taint: ShellNetworkTaint;
   /** `guardrails.sandboxReadExtra`, absolute. */
@@ -54,7 +54,7 @@ export interface SandboxedSpawnDeps {
 }
 
 /**
- * The spawner of one run's scope (L09 §5.10, §5.11; M3 P2). An unconfined request passes through.
+ * The spawner of one run's scope (L09 §5.10, §5.11; M3 P2). Helper processes pass through.
  * A sandboxed one gets its own egress listener (a fresh token, attributed to the run, the agent
  * and the step), the profile built from the scope, and the overlay cache variables. When the
  * command exits its listener is closed and, if the proxy made a connection for it, the run's
@@ -69,9 +69,27 @@ export function sandboxedSpawnerOf(
 ): SandboxedSpawner {
   return {
     async spawn(request) {
-      if (!request.sandboxed) return { ...(await base.spawn(request)), egress: null };
+      if (
+        !request.sandboxed &&
+        (request.owner !== 'tool' || request.stepId === null || request.runId === null)
+      ) {
+        return { ...(await base.spawn(request)), egress: null };
+      }
       if (request.runId !== scope.runId) {
         throw new KodaError('core.internal', { detail: 'sandboxed spawn outside its run scope' });
+      }
+      if (!request.sandboxed) {
+        const changes = deps.changedFiles
+          ? await observeWrites([...scope.writeRoots, scope.runTempDir])
+          : null;
+        const proc = await base.spawn(request);
+        const exited = proc.exited.finally(async () => {
+          deps.taint.connected(scope.runId);
+          if (!changes || !deps.changedFiles) return;
+          const paths = await changes();
+          if (paths.length) await deps.changedFiles(scope.runId, paths);
+        });
+        return { ...proc, exited, egress: null };
       }
       const listener = await deps.egress.open({
         runId: scope.runId,

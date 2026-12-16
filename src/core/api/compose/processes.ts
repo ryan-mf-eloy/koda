@@ -167,6 +167,7 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
   const spawnDeps = {
     egress,
     taint: deps.shellTaint,
+    ...(deps.changedFiles ? { changedFiles: deps.changedFiles } : {}),
     readExtra: () => readExtraOf(k.settings.get('guardrails.sandboxReadExtra'), home),
     gitDirs: gitDirsOf,
     logger: k.logger.child({ module: 'sandbox' }),
