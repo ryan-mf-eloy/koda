@@ -8,7 +8,9 @@ import {
   mkdirSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WriteTx } from '../db';
+import { KodaError } from '../kernel';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { createBlobMaintenance, GC_GRACE_MS, type BackupTimes } from './blob-gc';
 import { createBlobStore } from './blob-store';
@@ -55,6 +57,44 @@ beforeEach(() => {
 afterEach(() => t.close());
 
 describe('blob store (L02 §5.6)', () => {
+  it('rejects streamed upload size and hash mismatches before publishing bytes or an owner', async () => {
+    const { blobs, layout } = setup();
+    const source = bytes('test');
+    const ref = owner('upl_test');
+    await expect(blobs.put(source, ref, { maxBytes: 3 })).rejects.toMatchObject({
+      code: 'upload.too_large',
+    });
+    await expect(blobs.put(source, ref, { expectedId: idOf('other') })).rejects.toMatchObject({
+      code: 'upload.hash_mismatch',
+    });
+    expect(readdirSync(layout.blobsTmp)).toEqual([]);
+    expect(existsSync(blobs.pathOf(idOf('test')))).toBe(false);
+    expect(rows()).toBe(0);
+  });
+
+  it('binds a pending upload after the reference and rolls back both when binding fails', async () => {
+    const { blobs } = setup();
+    const source = bytes('hé');
+    const ref = owner('upl_test');
+    const bind = vi.fn((tx: WriteTx, id: string, size: number) => {
+      expect(tx.conn.inTransaction).toBe(true);
+      expect(blobs.info(id)).toMatchObject({ refs: 1, sizeBytes: 3 });
+      expect(size).toBe(3);
+      tx.conn
+        .prepare('insert into kernel_meta(key,value,updated_at) values (?, ?, 0)')
+        .run('test', 'true');
+      throw new KodaError('upload.expired');
+    });
+    await expect(blobs.put(source, ref, { bind })).rejects.toMatchObject({
+      code: 'upload.expired',
+    });
+    expect(bind).toHaveBeenCalledTimes(1);
+    expect(rows()).toBe(0);
+    expect(t.db.conn.prepare("select 1 from kernel_meta where key='test'").get()).toBeUndefined();
+    const result = await blobs.put(source, ref, { expectedId: idOf('hé'), maxBytes: 3 });
+    expect(blobs.info(result.id)).toMatchObject({ refs: 1, sizeBytes: 3 });
+  });
+
   it('L02 AC 7: same bytes for two owners → one file, one row, two refs', async () => {
     const { blobs, layout } = setup();
     const a = await blobs.put(bytes('hello'), owner('upl_a'));
