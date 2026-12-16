@@ -309,6 +309,10 @@ function compose(
     settings,
     modelCheck: modelPolicy.modelCheck,
     killSwitch: m3.safety.killSwitch,
+    onCancelled(runId, tx) {
+      m3.safety.approvals.cancel({ runId }, 'run_stopped', tx);
+      m3.toolInputs.inputs.cancelForRun(runId, tx);
+    },
     taint: m3.guardrails.policy.taint,
     messageFits: messageFitsOf(k, context, providersLate),
     messageIndex: {

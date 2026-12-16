@@ -36,6 +36,8 @@ export interface EngineRunsDeps {
   limits: ConnectionLimits;
   settings: RunSettings;
   holds?: HoldProbe;
+  /** L09 §4.1 requires cancellation of pending requests to commit with the run. */
+  onCancelled?: (runId: string, tx: WriteTx) => void;
   bus: EngineEvents;
   models?: ModelCheck;
   /** Current boot id (`runs.boot_id`, L01 §2). */
