@@ -12,6 +12,7 @@ import type { User } from '@koda/contracts/entities/profile';
 import type { MemoryEntry, MemoryRevision } from '@koda/contracts/entities/memory';
 import { emptyEmbeddings } from './context/embeddings';
 import { MockKnowledge } from './context/library';
+import { MockSkills } from './context/skill-library';
 import { MockFiles } from './context/files';
 import { fail, type MockKernel } from './kernel';
 import { modelStatusOf } from './providers-ops';
@@ -32,6 +33,7 @@ export class MockState {
   readonly conversations = new Map<string, Conversation>();
   readonly tools: MockTools;
   readonly files: MockFiles;
+  readonly skills: MockSkills;
   readonly knowledge = new MockKnowledge();
   readonly embeddings = emptyEmbeddings();
   readonly memories = new Map<string, MemoryEntry>();
@@ -90,6 +92,7 @@ export class MockState {
   ) {
     this.tools = new MockTools(kernel);
     this.files = new MockFiles(kernel);
+    this.skills = new MockSkills(kernel);
     this.agents = seed.agents;
     this.templates = seed.templates.map((template) => ({ ...template, deletedAt: null }));
     for (const conversation of seed.conversations)

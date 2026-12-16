@@ -245,6 +245,10 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   A single invalid receipt aborts a batch, except for duplicate content, which is reported as
   skipped. URLs and account ids can only resolve to simulator data. No network request,
   OCR or paid transcription is performed. An unreadable source stays visible as a failed item.
+- **Skills.** The shipped Markdown files seed the read-only library. Versions own their
+  file bytes, including files removed by a later update. A virtual archive resolves only
+  in its originating browser Core. The import review is bound to one window for one
+  hour. Reimport requires another trust decision. The browser never executes scripts.
 - **Vault.** The browser starts unlocked unless onboarding selects another state. A submitted
   secret leaves metadata and at most a masked hint. A provider reveal reconstructs a fixture
   from its hint. The mock keeps only a transient verifier for comparing passphrases on re-key.

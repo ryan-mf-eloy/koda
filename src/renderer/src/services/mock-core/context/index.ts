@@ -6,6 +6,8 @@ import type { MockHandler, MockHandlers } from '../handlers/types';
 import { memoryHandlers } from './memory';
 import { embeddingHandlers } from './embeddings';
 import { knowledgeHandlers } from './knowledge';
+import { skillHandlers } from './skills';
+import { skillImportHandlers } from './skill-import';
 import { uploadHandlers } from './uploads';
 import type { ContextHandlers } from './types';
 
@@ -13,6 +15,8 @@ const handlers = {
   ...memoryHandlers,
   ...embeddingHandlers,
   ...knowledgeHandlers,
+  ...skillHandlers,
+  ...skillImportHandlers,
   ...uploadHandlers,
 } satisfies ContextHandlers;
 type Served = keyof typeof handlers;
