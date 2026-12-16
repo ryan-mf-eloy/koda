@@ -556,6 +556,14 @@ raised with a row `approvals.outcomeUnknown.runAgainRefused` = the code, so the 
 an answer that cannot come and the user can still answer "it happened" or "skip". A resumed call
 whose args cannot be read waits for its answer; allowed, it fails with the code and does not run.
 
+A grant answers a specific call. Before executing it, the pipeline checks the run, session, agent
+and tool against the recorded step, validates its verified arguments again, resolves the current
+scope and evaluates policy with those facts (L09 §5.3). This includes a live approval, an approval
+reattached after restart, a Retry and `run_again`. A fresh denial takes precedence. A denied
+`run_again` keeps the original outcome unknown and raises the refusal card described above.
+The transient facts include the validated shell command, working directory and environment names.
+Only redacted text reaches storage, card rows and previews.
+
 ### 5.7 The `Workspace` port (R24)
 
 File, shell and git tools, and the L20 code services, never touch `fs` or `child_process` directly.

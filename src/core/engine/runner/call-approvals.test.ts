@@ -44,6 +44,7 @@ describe('call approvals: Retry grants (adv-m3 engine #1)', () => {
       approvals: {} as Approvals,
       decide: () => ({ decision: 'ask', reasonCodes: [] }) as never,
       unknown: () => ({
+        replayArgs: () => ({ kind: 'ok', args: {} }),
         resolveUnknown: () => undefined,
         runAgain: () => Promise.resolve(undefined),
       }),
@@ -74,6 +75,7 @@ describe('call approvals: Retry grants (adv-m3 engine #1)', () => {
       approvals: {} as Approvals,
       decide: () => ({ decision: 'ask', reasonCodes: [] }) as never,
       unknown: () => ({
+        replayArgs: () => ({ kind: 'ok', args: {} }),
         resolveUnknown: () => undefined,
         runAgain: (_call, signal) => {
           seen = signal;
@@ -115,6 +117,7 @@ describe('call approvals: Retry grants (adv-m3 engine #1)', () => {
         return { decision: 'ask', reasonCodes: [] } as never;
       },
       unknown: () => ({
+        replayArgs: () => ({ kind: 'ok', args: {} }),
         resolveUnknown: () => undefined,
         runAgain: () => Promise.resolve(undefined),
       }),
@@ -141,11 +144,15 @@ describe('call approvals: replay uses the exact args (adv-m3 round 2 tools N7)',
 
   function withReplay(replay: () => ReturnType<NonNullable<UnknownResolverOf['replayArgs']>>) {
     const ran: unknown[] = [];
+    const seen: unknown[] = [];
     const calls = createCallApprovals({
       ctx: h.ctx,
       transitions: h.core.transitions,
       approvals: {} as Approvals,
-      decide: () => ({ decision: 'ask', reasonCodes: [] }) as never,
+      decide: (input) => {
+        seen.push(input.args);
+        return { decision: 'deny', reasonCodes: ['not_exposed'] } as never;
+      },
       unknown: () => ({
         resolveUnknown: () => undefined,
         runAgain: (call) => {
@@ -155,8 +162,37 @@ describe('call approvals: replay uses the exact args (adv-m3 round 2 tools N7)',
         replayArgs: replay,
       }),
     });
-    return { calls, ran };
+    return { calls, ran, seen };
   }
+
+  it('N1: after restart, retry and run_again both use the verified input', async () => {
+    const { conversationId } = h.addAgent('Ada');
+    const { runId } = h.send(conversationId, 'write it');
+    const stepId = waitingCall(runId);
+    const { calls, seen, ran } = withReplay(() => ({ kind: 'ok', args: EXACT }));
+    calls.calls.decideAgain(stepId);
+    h.db.write((tx) => calls.calls.resolveUnknown(stepId, 'run_again', tx));
+    await calls.settled(runId);
+    expect(seen).toEqual([EXACT]);
+    expect(ran).toEqual([expect.objectContaining({ args: EXACT })]);
+  });
+
+  it('N1: a one-use Retry grant cannot override a new denial', () => {
+    const { conversationId } = h.addAgent('Ada');
+    const { runId } = h.send(conversationId, 'write it');
+    const stepId = waitingCall(runId);
+    const { calls } = withReplay(() => ({ kind: 'ok', args: EXACT }));
+    h.db.write((tx) => calls.calls.settle(stepId, { kind: 'allow' }, tx));
+    const [request] = calls.takeGrants(runId);
+    if (!request) throw new Error('missing grant');
+    const decision = calls.decide({
+      ...request,
+      args: EXACT,
+      argsDigest: '0'.repeat(64),
+      classes: ['write'],
+    });
+    expect(decision.decision).toBe('deny');
+  });
 
   it('a Retry grant runs the exact args, not the stored copy', () => {
     const { conversationId } = h.addAgent('Ada');
@@ -171,7 +207,11 @@ describe('call approvals: replay uses the exact args (adv-m3 round 2 tools N7)',
     const { conversationId } = h.addAgent('Ada');
     const { runId } = h.send(conversationId, 'write it');
     const stepId = waitingCall(runId);
-    const { calls, ran } = withReplay(() => ({ kind: 'unavailable', code: 'vault.locked' }));
+    const { calls, ran, seen } = withReplay(() => ({ kind: 'unavailable', code: 'vault.locked' }));
+    expect(() => calls.calls.decideAgain(stepId)).toThrow(
+      expect.objectContaining({ code: 'vault.locked' }),
+    );
+    expect(seen).toEqual([]);
     expect(() => h.db.write((tx) => calls.calls.settle(stepId, { kind: 'allow' }, tx))).toThrow(
       expect.objectContaining({ code: 'vault.locked' }),
     );

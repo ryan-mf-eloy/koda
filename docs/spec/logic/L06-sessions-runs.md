@@ -837,6 +837,12 @@ run can move, so an idle Core does no write every 5 s.
 
 ### 5.7 Retry
 
+When an expired tool approval is retried, the policy reads the original arguments through the
+pipeline's verified replay store (L08 §5.6). A locked or unreadable replay fails before granting
+anything. A grant can answer one matching request and cannot override a fresh denial. A parked
+approval passes its step identity back to the pipeline. Recovery never turns the display copy
+of the arguments into an executable request.
+
 Retry on the session's last agent message starts a run with `trigger = 'retry'` and the same input;
 the old message becomes `superseded`, the new one has `version_of` set, and the message shows a
 version switcher. Retry on an earlier agent message performs a rewind with `files: 'keep'` to the

@@ -76,6 +76,7 @@ beforeAll(async () => {
   const settings = createSettingsRepository({ db: t.db, feed: t.feed, clock: t.clock });
   const denylist = builtInDenylist(home, platform === 'darwin' ? 'darwin' : 'linux', dataDir);
   policy = createGuardrailsPolicy({
+    redactor: createRedactor(),
     db: t.db,
     feed: t.feed,
     events,

@@ -4,7 +4,7 @@ import type { SecretRedactor } from '../../secrets';
 import type { ToolCallRequest } from '../ports';
 import type { Registry } from '../registry/registry';
 import type { AnyToolSpec, ToolCtx, ViewKind } from '../registry/spec';
-import type { DecisionFacts } from '../../guardrails';
+import type { DecisionFacts, DecisionInput } from '../../guardrails';
 import { canonicalJson } from './calls';
 import { decisionFactsFor } from './decision-facts';
 import { unknownSetOf } from './unknown';
@@ -30,6 +30,20 @@ export interface PreparedCall {
   target: string | null;
   viewKind: ViewKind;
   timeoutMs: number;
+}
+
+export function decisionInput(call: ToolCallRequest, prepared: PreparedCall): DecisionInput {
+  return {
+    runId: call.runId,
+    stepId: call.stepId,
+    agentId: call.agentId,
+    sessionId: call.sessionId,
+    toolName: prepared.spec.name,
+    classes: prepared.classes,
+    argsDigest: prepared.argsDigest,
+    args: prepared.canonicalArgs,
+    facts: prepared.facts,
+  };
 }
 
 export interface RejectedCall {

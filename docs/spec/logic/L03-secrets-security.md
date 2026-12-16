@@ -629,6 +629,10 @@ A static test (storage-secrets #18) collects every environment variable name tha
 
 ### 5.6 Redaction
 
+- Policy evaluates the validated command, paths and URLs in memory. Before limiting a display
+  field's length, the Core redacts the whole value. This applies to tool targets and approval
+  details on the first decision and each Retry. If a target or proposed rule contains protected
+  text, a card or explanation cannot offer to save the rule (L09 §5.8).
 - Log lines, `events.payload`, `KodaError.detail`, crash files and diagnostics pass through the
   redactor before writing. Tool outputs pass through it before they are persisted or sent to a
   model (L08 §5.3 step 7); derived labels shown in the UI (L22 port labels) too. Output that is

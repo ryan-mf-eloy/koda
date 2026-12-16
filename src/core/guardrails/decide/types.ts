@@ -151,6 +151,6 @@ export interface Evaluation {
   proposedRule: RuleFields | null;
   /** The classes after read-only classification and the additions of §5.7.4 and §5.15. */
   classes: ToolClass[];
-  /** Redacted card targets (paths, URLs, the command), for the approval details. */
+  /** Exact targets for policy evaluation. The card builder redacts each before clipping. */
   targets: string[];
 }

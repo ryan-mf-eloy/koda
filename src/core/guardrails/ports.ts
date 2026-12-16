@@ -32,7 +32,7 @@ export interface DecisionInput {
   toolName: string;
   classes: readonly ToolClass[];
   argsDigest: string;
-  /** Canonical, redacted args the matchers read (command argv, paths, host, recipients). */
+  /** Transient input for matching. A Retry can carry verified plaintext. Never persist these fields. */
   args: Readonly<Record<string, unknown>>;
   /**
    * G (additive): what the pipeline already knows about the call beyond its args — resolved

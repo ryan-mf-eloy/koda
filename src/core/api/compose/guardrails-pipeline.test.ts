@@ -408,6 +408,24 @@ describe(
   'decide judges the line that runs, not its redacted copy (adv-m3 round 2 N1)',
   { timeout: 90_000 },
   () => {
+    it('L03 §5.6: redacts the full command before shortening the target and card', async () => {
+      await allowUnsandboxed();
+      const marker = 'fixture-redaction-boundary';
+      const command = `node --version '-----BEGIN PRIVATE KEY-----${marker}${'x'.repeat(2_100)}-----END PRIVATE KEY-----'`;
+      const out = await decideCall('ask', 'shell', () => ({ command }));
+      expect(out.decision).toBe('ask');
+      const { client } = await core();
+      const pending = (await client.approvals.list({ state: 'pending' })).items.find(
+        (row) => row.runId === out.runId,
+      );
+      if (!pending?.stepId) throw new Error('expected approval for this shell step');
+      const call = await client.toolCalls.get({ stepId: pending.stepId });
+      expect(JSON.stringify(pending).includes(marker)).toBe(false);
+      expect(JSON.stringify(call).includes(marker)).toBe(false);
+      expect(pending.alwaysOffered).toBe(false);
+      expect(pending.proposedRule).toBeNull();
+    });
+
     it('a PEM-wrapped second command is seen', async () => {
       await allowUnsandboxed();
       const out = await decideCall('full-access', 'shell', () => ({
