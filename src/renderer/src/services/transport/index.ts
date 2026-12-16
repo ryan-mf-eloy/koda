@@ -37,10 +37,20 @@ export async function createTransport(
 ): Promise<Transport> {
   const kind = selectTransport(target, params);
   if (kind === 'ipc') {
-    return createIpcTransport({
+    const transport = createIpcTransport({
       target: window,
       requestPort: () => window.koda?.requestPort(),
     });
+    // The main-process smoke-test port has a different client id. These tests
+    // must use the actual window's grants and frame registrations.
+    if (__KODA_TEST_HOOKS__) {
+      (globalThis as { kodaFrameTest?: unknown }).kodaFrameTest = {
+        frameUrl: transport.client.artifacts.frameUrl,
+        register: transport.client.frames.register,
+        fromPaths: transport.client.uploads.fromPaths,
+      };
+    }
+    return transport;
   }
   if (kind === 'ws') return createWsTransport(browserWsOptions());
   if (__KODA_TARGET__ === 'web') {

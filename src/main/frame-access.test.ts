@@ -1,10 +1,11 @@
+import { EventEmitter } from 'node:events';
 import { runInNewContext } from 'node:vm';
 import type { WebContents, WebFrameMain } from 'electron';
 import { describe, expect, it, vi } from 'vitest';
 import { FakeMainClock } from './fake-core.test-support';
 import { createFrameAccess } from './frame-access';
 
-function fixture() {
+function fixture(platform: NodeJS.Platform = 'darwin') {
   const clock = new FakeMainClock();
   const client = 'desktop1';
   const connectDomains = [
@@ -12,6 +13,10 @@ function fixture() {
     'https://127.0.0.1',
     'https://localhost',
     'https://wrong.test:444',
+    'https://*.wild.test',
+    'https://one.test;*.wild.test',
+    'https://[::1]',
+    'https://a.test,evil.test',
   ];
   const page = 'app://koda/index.html';
   const url = 'koda-frame://' + 'a'.repeat(32) + '/';
@@ -30,9 +35,15 @@ function fixture() {
     top.frames.push(handle);
     return { child, handle };
   }
-  const contents = { id: 33, mainFrame: top, isDestroyed: () => false } as unknown as WebContents;
+  const events = new EventEmitter();
+  const contents = Object.assign(events, {
+    id: 33,
+    mainFrame: top,
+    isDestroyed: () => false,
+  }) as unknown as WebContents;
   const main = top as unknown as WebFrameMain;
   const scripts: string[] = [];
+  const configs: Electron.ProxyConfig[] = [];
   const api = {
     clock,
     clientForWindow: (id: number) => (id === 33 ? client : undefined),
@@ -53,8 +64,10 @@ function fixture() {
         };
       return null;
     }),
-    setProxy: async (pac: string) => {
-      scripts.push(pac);
+    platform,
+    setProxy: async (config: Electron.ProxyConfig) => {
+      configs.push(config);
+      scripts.push(config.pacScript ?? '');
     },
   };
   const access = createFrameAccess(api);
@@ -78,10 +91,83 @@ function fixture() {
     const script = Buffer.from(encoded, 'base64').toString();
     return runInNewContext(script + '; FindProxyForURL("https://"+host,host)', { host }) as string;
   }
-  return { api, access, entry, frame, clock, url, page, navigation, request, proxy, top };
+  return {
+    events,
+    configs,
+    api,
+    access,
+    entry,
+    frame,
+    clock,
+    url,
+    page,
+    navigation,
+    request,
+    proxy,
+    top,
+  };
 }
 
 describe('L03 AC 55: frame authorization', () => {
+  it('waits for the matching artifact document before publishing parser requests', async () => {
+    const t = fixture();
+    const page = t.frame(3);
+    expect(t.navigation(page.handle, t.entry)).toBe(true);
+    expect(await t.request(page.handle, t.entry)).toBe(true);
+    await (await t.access.serve(new Request(t.entry))).arrayBuffer();
+    const sheet = t.entry.replace('index.html', 'style.css');
+    const pending = t.request(page.handle, sheet, 'stylesheet');
+    t.events.emit('did-frame-navigate', {}, t.url);
+    expect((await t.access.serve(new Request(sheet))).status).toBe(404);
+    page.child.url = t.entry;
+    t.events.emit('did-frame-navigate', {}, t.entry);
+    expect(await pending).toBe(true);
+    expect((await t.access.serve(new Request(sheet))).status).toBe(200);
+    expect(t.events.listenerCount('did-frame-navigate')).toBe(0);
+  });
+  it('rejects pending styles when the document disappears before commit', async () => {
+    const t = fixture();
+    const page = t.frame(3);
+    expect(t.navigation(page.handle, t.entry)).toBe(true);
+    expect(await t.request(page.handle, t.entry)).toBe(true);
+    await (await t.access.serve(new Request(t.entry))).arrayBuffer();
+    const sheet = t.entry.replace('index.html', 'style.css');
+    const pending = t.request(page.handle, sheet, 'stylesheet');
+    t.access.forget(33);
+    page.child.url = t.entry;
+    t.events.emit('did-frame-navigate', {}, t.entry);
+    expect(await pending).toBe(false);
+    expect((await t.access.serve(new Request(sheet))).status).toBe(404);
+    expect(t.events.listenerCount('did-frame-navigate')).toBe(0);
+  });
+  it('L03 AC 55: Linux opens exact HTTPS ports only until release without an implicit loopback bypass', async () => {
+    const t = fixture('linux');
+    const deny = {
+      mode: 'fixed_servers',
+      proxyRules: '127.0.0.1:9',
+      proxyBypassRules: '<-loopback>',
+    };
+    await t.access.start();
+    expect(t.configs.at(-1)).toEqual(deny);
+    const widget = t.frame(2);
+    expect(t.navigation(widget.handle, t.url)).toBe(true);
+    expect(await t.request(widget.handle, t.url)).toBe(true);
+    expect(t.configs.at(-1)).toEqual({
+      ...deny,
+      proxyBypassRules: '<-loopback>;https://api.vendor.test:443',
+    });
+    t.access.forget(33);
+    await vi.waitFor(() => expect(t.configs.at(-1)).toEqual(deny));
+  });
+
+  it('limits the Linux development server to its own origin and HMR socket', async () => {
+    const t = fixture('linux');
+    const access = createFrameAccess(t.api, 'http://localhost:5173/app');
+    await access.start();
+    expect(t.configs.at(-1)?.proxyBypassRules).toBe(
+      '<-loopback>;http://localhost:5173;ws://localhost:5173',
+    );
+  });
   it('L03 AC 55: permits one initial target and isolates PAC and HTTPS grants by frame', async () => {
     const t = fixture();
     await t.access.start();

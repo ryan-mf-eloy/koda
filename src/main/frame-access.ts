@@ -13,7 +13,8 @@ import { frameProxy, connectHosts, canConnect } from './frame-proxy';
 interface FrameApi {
   clientForWindow(windowId: number): string | undefined;
   clock: MainClock;
-  setProxy(pac: string): Promise<void>;
+  platform: NodeJS.Platform;
+  setProxy(config: Electron.ProxyConfig): Promise<void>;
   callCore(
     method: 'artifacts.resolveFrame' | 'frames.resolve',
     params: unknown,
@@ -32,6 +33,8 @@ interface Lease {
   cancel(): void;
   expires: number;
   touchAt: number;
+  committing?: Promise<void>;
+  finishCommit?: () => void;
 }
 interface Ticket {
   lease: Lease;
@@ -46,7 +49,7 @@ type Action = MainCallParams<'frames.resolve'>['action'];
 
 export function createFrameAccess(api: FrameApi, devServerUrl?: string) {
   const origin = devServerUrl ? new URL(devServerUrl).origin : 'app://koda';
-  const proxy = frameProxy(api.setProxy, devServerUrl);
+  const proxy = frameProxy(api.setProxy, api.platform, devServerUrl);
   const leases = new Map<number, Lease>();
   const tickets = new Map<string, Set<Ticket>>();
 
@@ -95,6 +98,7 @@ export function createFrameAccess(api: FrameApi, devServerUrl?: string) {
   function release(item: Lease) {
     if (leases.get(item.key) !== item) return;
     leases.delete(item.key);
+    item.finishCommit?.();
     item.cancel();
     for (const [url, queue] of tickets)
       for (const t of queue) if (t.lease === item) removeTicket(url, t);
@@ -117,7 +121,24 @@ export function createFrameAccess(api: FrameApi, devServerUrl?: string) {
   function sameDocument(item: Lease, frame: WebFrameMain) {
     return frame.frameTreeNodeId === item.key && frame.url.split('#', 1)[0] === item.url;
   }
+  // Chromium can request parser assets before WebFrameMain reports the committed URL.
+  // A navigation event only wakes waiters. Authorization still requires the original frame.
+  function waitForCommit(item: Lease) {
+    return (item.committing ??= new Promise<void>((resolve) => {
+      const check = (_event: Electron.Event, url: string) => {
+        if (url === item.url) finish();
+      };
+      const finish = () => {
+        item.window.off('did-frame-navigate', check);
+        delete item.finishCommit;
+        resolve();
+      };
+      item.finishCommit = finish;
+      item.window.on('did-frame-navigate', check);
+    }));
+  }
   async function watch(item: Lease) {
+    item.finishCommit?.();
     if (!valid(item) || !item.window.mainFrame.frames.some((child) => sameDocument(item, child)))
       return release(item);
     if (item.target.kind === 'frame' && item.touchAt <= api.clock.now() && !(await refresh(item)))
@@ -226,8 +247,18 @@ export function createFrameAccess(api: FrameApi, devServerUrl?: string) {
       frame.parent !== item.window.mainFrame
     )
       return false;
-    if (details.resourceType !== 'subFrame')
+    if (details.resourceType !== 'subFrame') {
+      if (
+        item.phase === 'active' &&
+        item.target.kind === 'artifact' &&
+        (!frame.url || frame.url === 'about:blank') &&
+        details.url.startsWith('koda-artifact:')
+      ) {
+        await waitForCommit(item);
+        if (!valid(item) || frame.detached || frame.parent !== item.window.mainFrame) return false;
+      }
       return sameDocument(item, frame) && resource(item, details);
+    }
     const ok = await mount(item, details).catch(() => false);
     if (!ok && item.phase !== 'active') release(item);
     return ok;
