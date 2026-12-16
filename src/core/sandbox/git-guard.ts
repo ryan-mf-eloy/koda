@@ -1,78 +1,31 @@
-import { lstatSync, rmSync, watch, type FSWatcher } from 'node:fs';
+import { watch, type FSWatcher } from 'node:fs';
 import { join } from 'node:path';
+import { isolateMetadata } from './git-reconcile';
 import { GIT_REDIRECTS } from './profile';
 
-/**
- * Linux: the library can deny the creation of an absent path only by mounting a placeholder git
- * cannot read, so `<gitdir>/commondir` and a linked worktree's `gitdir`, absent when a confined
- * command starts, are watched instead while it runs (adv-m3 guardrails #6). One that appears is
- * removed at once (inotify), and again when the command ends; existing ones are read-only in the
- * profile. A command can therefore never leave git pointed at a config and hooks it wrote, which
- * the next unsandboxed `git status` (the user's, the IDE's) would run.
- */
-
-export interface GitGuard {
-  /** Stops watching, removes what still appeared, and returns every path removed. */
-  stop(): string[];
-}
-
-const kindOf = (path: string): boolean => {
-  try {
-    lstatSync(path);
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-/** The gitdirs to watch: each one and its linked worktrees' gitdirs (`worktrees/<name>`). */
-function watchedDirs(gitDirs: readonly string[], listDir: (p: string) => readonly string[]) {
-  return gitDirs.flatMap((dir) => [
-    dir,
-    ...listDir(join(dir, 'worktrees')).map((name) => join(dir, 'worktrees', name)),
-  ]);
-}
-
-export function guardGitRedirects(
-  gitDirs: readonly string[],
-  listDir: (path: string) => readonly string[],
-  onRemoved: (path: string) => void,
-): GitGuard {
-  const absent = new Set<string>();
-  for (const dir of watchedDirs(gitDirs, listDir)) {
-    for (const name of GIT_REDIRECTS) {
-      const path = join(dir, name);
-      if (!kindOf(path)) absent.add(path);
-    }
-  }
-  const removed: string[] = [];
-  const sweep = (path: string) => {
-    if (!absent.has(path) || !kindOf(path)) return;
-    try {
-      rmSync(path, { recursive: true, force: true });
-      removed.push(path);
-      onRemoved(path);
-    } catch {
-      // Removed again at stop.
-    }
-  };
+/** Linux cannot bind an absent redirect without breaking Git. Quarantine it on appearance,
+ * then reconcile the complete tree at exit even when an inotify event was lost. */
+export function guardGitRedirects(dirs: readonly string[], existing: ReadonlySet<string>) {
   const watchers: FSWatcher[] = [];
-  for (const dir of new Set([...absent].map((p) => join(p, '..')))) {
+  const pending = new Set<Promise<void>>();
+  for (const dir of dirs) {
     try {
       const watcher = watch(dir, { persistent: false }, (_event, name) => {
-        if (typeof name === 'string') sweep(join(dir, name));
+        if (!name || !GIT_REDIRECTS.some((file) => file === name)) return;
+        const path = join(dir, name);
+        if (existing.has(path)) return;
+        const task = isolateMetadata(path).catch(() => undefined);
+        pending.add(task);
+        void task.finally(() => pending.delete(task));
       });
-      watcher.on('error', () => undefined);
+      watcher.on('error', () => watcher.close());
       watchers.push(watcher);
     } catch {
-      // A gitdir that vanished: nothing left there to redirect.
+      // The final reconciliation covers a missing watcher or exhausted inotify quota.
     }
   }
-  return {
-    stop() {
-      for (const watcher of watchers) watcher.close();
-      for (const path of absent) sweep(path);
-      return removed;
-    },
+  return async () => {
+    for (const watcher of watchers) watcher.close();
+    await Promise.all(pending);
   };
 }

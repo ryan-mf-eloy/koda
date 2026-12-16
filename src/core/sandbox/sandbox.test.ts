@@ -264,8 +264,8 @@ describe('confine (L09 §5.10, R109 fail closed)', () => {
     expect(line).toContain("HTTPS_PROXY='http://koda:TOKEN123@localhost:3128'");
     expect(line).toContain("ALL_PROXY='socks5h://koda:TOKEN123@localhost:1080'");
     expect(line.endsWith(`cd '/w' && exec 'npm' 'install' 'it'\\''s'`)).toBe(true);
-    confined.release();
-    confined.release();
+    await confined.release();
+    await confined.release();
     expect(backend.released).toBe(1);
   });
 
@@ -284,7 +284,7 @@ describe('confine (L09 §5.10, R109 fail closed)', () => {
         ...request,
         profile: { ...request.profile, cacheDir: cache },
       });
-      confined.release();
+      await confined.release();
       expect(lstatSync(join(cache, 'npm')).isDirectory()).toBe(true);
       expect(existsSync(join(cache, 'cargo', 'bin'))).toBe(false);
       expect(readdirSync(elsewhere)).toEqual([]);

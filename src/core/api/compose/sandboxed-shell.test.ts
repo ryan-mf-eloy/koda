@@ -18,6 +18,7 @@ import { builtInDenylist, createGuardrailsPolicy, type GuardrailsPolicy } from '
 import { realClock } from '../../kernel';
 import { createRedactor } from '../../secrets';
 import { createSrtBackend } from '../../sandbox';
+import { sandboxOrSkip } from '../../kernel/testing';
 import { createToolsModule, type ToolCtx } from '../../tools';
 import { createLocalWorkspace, rootsGuard, isWithin } from '../../workspace';
 import { late } from './late';
@@ -240,7 +241,7 @@ const exitOf = (text: string) => /\[exit code: (\S+)\]$/.exec(text.trim())?.[1];
 
 describe.skipIf(!supported)('sandboxed shell through the composed spawner (M3 P2)', () => {
   it('L09 AC 26: cat ~/.ssh/id_ed25519 and cat ~/other-repo/README.md are denied by the sandbox', async (ctx) => {
-    if (!active) ctx.skip();
+    sandboxOrSkip(active, ctx);
     current = seedRun();
     const key = await shell('cat ~/.ssh/id_ed25519');
     expect(exitOf(key)).not.toBe('0');
@@ -254,7 +255,7 @@ describe.skipIf(!supported)('sandboxed shell through the composed spawner (M3 P2
   }, 60_000);
 
   it("L09 AC 26: a host on G's allow list is reachable through the proxy; a blocked host is refused and reported", async (ctx) => {
-    if (!active) ctx.skip();
+    sandboxOrSkip(active, ctx);
     current = seedRun();
     const blocked = await shell(
       'curl -s -m 10 -o /dev/null -w "%{http_code}" http://evil.koda.test/x; echo',
@@ -287,7 +288,7 @@ describe.skipIf(!supported)('sandboxed shell through the composed spawner (M3 P2
   }, 60_000);
 
   it('L09 AC 45: shared caches are read-only and npm install succeeds through the overlay and the proxy', async (ctx) => {
-    if (!active) ctx.skip();
+    sandboxOrSkip(active, ctx);
     current = seedRun();
     expect(exitOf(await shell('echo x > ~/.npm/planted'))).not.toBe('0');
     expect(exitOf(await shell('echo x > ~/.m2/repository/planted'))).not.toBe('0');
@@ -301,8 +302,19 @@ describe.skipIf(!supported)('sandboxed shell through the composed spawner (M3 P2
     expect(existsSync(join(t.dir, 'run-tmp', 'cache', 'wtr_1', 'npm', '_cacache'))).toBe(true);
   }, 180_000);
 
+  it('L09 AC 35: discovers a nested Git directory through the real command scope', async (ctx) => {
+    sandboxOrSkip(active, ctx);
+    current = seedRun();
+    const git = join(wt, 'nested', '.git');
+    mkdirSync(join(git, 'hooks'), { recursive: true });
+    writeFileSync(join(git, 'config'), '[core]\n  bare = false\n');
+    await shell('echo changed > nested/.git/config; echo changed > nested/.git/hooks/pre-commit');
+    expect(readFileSync(join(git, 'config'), 'utf8')).toContain('bare = false');
+    expect(existsSync(join(git, 'hooks', 'pre-commit'))).toBe(false);
+  }, 60_000);
+
   it('L09 AC 45 / AC 35: instruction files, CI config and git internals are not writable; an approved call writes AGENTS.md once', async (ctx) => {
-    if (!active) ctx.skip();
+    sandboxOrSkip(active, ctx);
     current = seedRun();
     expect(exitOf(await shell('echo x > AGENTS.md'))).not.toBe('0');
     expect(exitOf(await shell('echo x > .github/workflows/ci.yml'))).not.toBe('0');

@@ -153,6 +153,30 @@ describe.skipIf(!posix)('ProcessSpawner (L06 §2.6, L08 §5.10)', () => {
     ).rejects.toMatchObject({ code: 'guardrail.denied' });
   });
 
+  it('L09 AC 35: exit waits for asynchronous Git protection even on a failed command', async () => {
+    const events: string[] = [];
+    mod.setConfiner({
+      async confine() {
+        return {
+          command: SH,
+          args: ['-c', 'exit 7'],
+          env: ENV,
+          async release() {
+            await new Promise<void>((ready) => setImmediate(ready));
+            events.push('checked');
+          },
+        };
+      },
+    });
+    const proc = await mod.spawner.spawn({
+      ...base(SH, []),
+      sandboxed: true,
+      profile: { writeRoots: [t.dir], readRoots: [], proxyPort: 4000 },
+    });
+    expect((await proc.exited).exitCode).toBe(7);
+    expect(events).toEqual(['checked']);
+  });
+
   it('a sandboxed request runs what the confiner returns and releases it after exit', async () => {
     const calls: string[] = [];
     const confiner: Confiner = {
@@ -162,7 +186,7 @@ describe.skipIf(!posix)('ProcessSpawner (L06 §2.6, L08 §5.10)', () => {
           command: SH,
           args: ['-c', 'echo confined'],
           env: { ...input.env },
-          release: () => calls.push('release'),
+          release: () => void calls.push('release'),
         });
       },
     };
