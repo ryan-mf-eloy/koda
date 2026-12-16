@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
@@ -9,6 +9,25 @@ import { openCore } from './compose';
 import { fakeOsUser, openTestCore } from './testing';
 
 describe('openCore', () => {
+  it.each(['close', 'crash'] as const)(
+    'L28 AC 9: catches a planted parent marker before %s cleanup',
+    (mode) => {
+      const dir = tempDir();
+      try {
+        const t = openTestCore({}, dir.path);
+        const key = Object.keys(process.env).find((name) =>
+          name.startsWith('KODA_FIXTURE_PARENT_'),
+        );
+        const marker = key ? process.env[key] : undefined;
+        if (marker) writeFileSync(join(dir.path, 'fixture'), marker);
+        expect(() => t[mode]()).toThrow('L28 I2: synthetic marker in file');
+        expect(key && Object.hasOwn(process.env, key)).toBe(false);
+      } finally {
+        dir.cleanup();
+      }
+    },
+  );
+
   it('refuses a second Core on the same data dir and writes nothing (L01 §10.2)', () => {
     const first = openTestCore();
     const boots = first.core.settings.all();

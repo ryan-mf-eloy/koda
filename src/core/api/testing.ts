@@ -1,4 +1,5 @@
 import { setImmediate as tick } from 'node:timers/promises';
+import { inProcessScenario } from '../../../test/canaries';
 import { tableForm } from '../../../test/fixtures/agent-validation-table';
 import { createInProcessClient } from './client';
 import { Buffer } from 'node:buffer';
@@ -55,18 +56,42 @@ export function openTestCore(
     network: { testProviderBase: CLOSED_PROVIDER_BASE },
     ...options.ports,
   };
-  const core: Core = openCore(config, ports, options);
+  const scenario = inProcessScenario(config.dataDir, kernel.sink.records);
+  let core: Core;
+  try {
+    core = openCore(config, ports, options);
+  } catch (error) {
+    scenario.release();
+    dir?.cleanup();
+    throw error;
+  }
+  const close = core.close;
+  core.close = () => {
+    try {
+      close();
+    } finally {
+      scenario.finish();
+    }
+  };
   return {
     ...kernel,
+    passphrase: scenario.passphrase,
     core,
     dataDir: config.dataDir,
     close() {
-      core.close();
-      dir?.cleanup();
+      try {
+        core.close();
+      } finally {
+        dir?.cleanup();
+      }
     },
     /** Dies like a killed process: no clean-shutdown mark, lock released, temp dir kept. */
     crash() {
-      abandonCore(core);
+      try {
+        abandonCore(core);
+      } finally {
+        scenario.finish();
+      }
     },
   };
 }
@@ -182,7 +207,7 @@ export async function openChatTest(
     home.cleanup();
   });
   const client = createInProcessClient(t.core);
-  await client.vault.setup({ method: 'passphrase', passphrase: 'routing integration fixture' });
+  await client.vault.setup({ method: 'passphrase', passphrase: t.passphrase });
   const primary = await connectFakeOllama(client, url);
   await client.test.fakeModel.load({ connectionId: primary.providerId, script: { turns } });
   const form = tableForm(primary.providerId, { modelId: primary.modelId });
