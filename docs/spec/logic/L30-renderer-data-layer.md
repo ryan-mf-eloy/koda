@@ -270,6 +270,10 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   blobs. Renames and restores check current file identity and refuse conflicting writes.
   Opening or revealing validates a virtual file. Frame references are inert in a browser.
   HTML bytes remain available through the content blob for the isolated viewer.
+- **Search results.** The browser folds matches from visible messages into the
+  conversation row and opens the matching message. Prefix matches in indexed Markdown
+  and code or in a message produce a 120-character excerpt with UTF-16 offsets relative
+  to that excerpt. Trashed artifacts leave search immediately and reappear on undo.
 - **Portable agent data.** Each grant selects a snapshot in the current simulator. An
   inspected workspace belongs to the caller for thirty minutes. Agent reviews last one hour.
   Commit validates the complete selection before copying notes, skills and eligible files.

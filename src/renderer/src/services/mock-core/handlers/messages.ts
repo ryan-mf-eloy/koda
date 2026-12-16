@@ -57,7 +57,7 @@ function around(input: Record<string, unknown>, ctx: MockContext): MessagesPage 
   };
 }
 
-function textOf(row: StoredMessage): string {
+export function textOf(row: StoredMessage): string {
   return row.message.blocks
     .map((block) => (block.type === 'text' ? block.markdown : ''))
     .join('\n');
