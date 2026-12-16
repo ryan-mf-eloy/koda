@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { TooltipProvider } from '@/design-system/primitives';
 import { initI18n } from '@/shared/i18n';
 import { UNDO_WINDOW_MS, flushHeldAnswers, resetAnswers } from '@/shared/lib/deferred-answers';
@@ -129,6 +130,30 @@ describe('FormBlock answer held for the undo window (L06 §5.11.1)', () => {
     vi.useRealTimers();
     resetAnswers();
   });
+
+  it.each([
+    ['', 'Send'],
+    ['  ', 'Send'],
+    ['Choose a project', 'Choose a project'],
+  ])(
+    'names the submit button for label %j and accepts a keyboard submit',
+    async (submitLabel, name) => {
+      vi.useRealTimers();
+      const onSubmit = vi.fn().mockResolvedValue(true);
+      renderPlain(onSubmit, { block: { ...plain, submitLabel } });
+      fireEvent.change(screen.getByLabelText('Headline'), { target: { value: 'News' } });
+      const button = screen.getByRole('button', { name });
+      expect(button).toBeVisible();
+      expect(button).toHaveAttribute('type', 'submit');
+      button.focus();
+      const user = userEvent.setup();
+      await user.keyboard('{Enter}');
+      await act(async () => {
+        await flushHeldAnswers();
+      });
+      expect(onSubmit).toHaveBeenCalledExactlyOnceWith({ headline: 'News' });
+    },
+  );
 
   it('shows the answer with Edit at once and sends it when the window closes', async () => {
     const onSubmit = vi.fn().mockResolvedValue(true);
