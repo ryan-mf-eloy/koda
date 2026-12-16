@@ -186,10 +186,15 @@ reference count is a query (`SELECT count(*) FROM blob_refs WHERE blob_id = ?`).
 PK `(blob_id, owner_kind, owner_id)`; index `(owner_kind, owner_id)`. Owners insert and delete refs
 in the same transaction as the owning row; the `blobs.reconcile` job (L14, §5.6) repairs drift.
 Registered `owner_kind` values: `upload`, `attachment`, `derivative`, `artifact_version`,
-`knowledge_item`, `template_skill`, `audio_block` (L14); `skill_file` (L12); `tool_result` (L08);
+`knowledge_item`, `template_skill`, `audio_block` (L14); `skill_file` (L12); `tool_result` (L08); `link_preview` (L03);
 `file_preimage`, `session_event` (L06); `compaction_summary`, `turn_context` (L07); `avatar` (L16,
 L26); `terminal_scrollback` (L20); `automation_payload` (L18); `export` (§5.10). A document adding
 a value adds it here in the same change.
+
+A requested link preview owns its local image blobs for 24 hours after the latest use.
+The owner id is a digest of the page URL and optional message id. Garbage collection expires
+only those cache references, then applies the usual zero-reference grace period. Tool-generated
+previews keep the normal tool-result ownership.
 
 **`secrets`** (behaviour in L03 §5.1–5.4)
 
@@ -1120,7 +1125,8 @@ here (L03 §5.14 item 1). The members declared at M1 (`src/contracts/rpc`): the 
 `agents.delete`, `agents.deleteTemplate`, `agents.discardDraft`; `conversations.archive`,
 `conversations.delete`; `settings.set`, `settings.reset`, `settings.setShortcut`;
 `storage.deleteBackup`, `storage.clearCache`, `storage.wipe`; `streams.cancel`, `streams.ack`.
-The members declared at M3 (R113): `runs.stop`, `runs.pause`, `shellJobs.kill`,
+The members declared at M3 (R113, R203) include revocation of image access
+(`media.removeHost`), `runs.stop`, `runs.pause`, `shellJobs.kill`,
 `guardrails.engageKillSwitch`, the frozen `system.v1.stopRuns`, and the in-memory client-state
 commands `status.setFocus`, `status.setVisibility`.
 Later milestones add theirs with their procedures. A deny answer to an approval is exempt by its

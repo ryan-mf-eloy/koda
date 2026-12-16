@@ -801,9 +801,9 @@ the expected origin for the build: `app://koda` when packaged, the dev-server or
   allow-listed. `og:image` and favicon are fetched by the Core and stored as blobs; the preview's
   `image`/`favicon` are `koda-blob://` URLs. The `links.preview` command uses chat scope and
   fetches one page on request through the `link-preview` consumer. It grants no ongoing access.
-  Images on a different, unapproved host remain placeholders. The optional message id binds
-  saved images to the message. A preview without a durable owner may use cached local blobs
-  subject to normal unreferenced-blob collection.
+  An image outside the allow-list remains a placeholder even when its page is requested.
+  The optional message id scopes the image cache entry. A requested preview keeps a 24-hour
+  blob reference (L02 §2.3). A tool preview stays attached to its tool result.
 - **Links**: markdown rendering does not enable raw HTML. Clicking an `http(s)` link opens the system
   browser through main; `koda://` links follow the deep-link allow-list (§5.8); when the visible text
   is a URL whose host differs from the target host, the UI shows the real URL first (key

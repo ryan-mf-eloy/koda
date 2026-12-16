@@ -114,6 +114,7 @@ export const BLOB_OWNER_KINDS = [
   'audio_block',
   'skill_file',
   'tool_result',
+  'link_preview',
   'file_preimage',
   'session_event',
   'compaction_summary',

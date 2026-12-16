@@ -67,9 +67,31 @@ export function createBlobMaintenance(deps: {
     return zeroRefSince > oldest && zeroRefSince > clock.now() - BACKUP_PROTECTION_CAP_MS;
   }
 
+  function expirePreviews(now: number): void {
+    const cutoff = now - DAY;
+    const stale = c.prepare(
+      "select 1 from blob_refs where owner_kind = 'link_preview' and created_at <= ? limit 1",
+    );
+    if (!stale.get(cutoff)) return;
+    db.write(({ conn }) => {
+      const released = conn
+        .prepare(
+          "delete from blob_refs where owner_kind = 'link_preview' and created_at <= ? returning blob_id",
+        )
+        .pluck()
+        .all(cutoff) as string[];
+      // The last-reference trigger uses SQLite time. GC measures the grace period on the kernel clock.
+      const stamp = conn.prepare(
+        'update blobs set zero_ref_since = ? where id = ? and zero_ref_since is not null',
+      );
+      for (const id of released) stamp.run(now, id);
+    });
+  }
+
   return {
     async gc() {
       const now = clock.now();
+      expirePreviews(now);
       const candidates = c
         .prepare(
           'select id, zero_ref_since as z from blobs where zero_ref_since is not null and zero_ref_since <= ?',

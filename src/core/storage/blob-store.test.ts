@@ -71,6 +71,26 @@ describe('blob store (L02 §5.6)', () => {
     expect(blobs.info(a.id)?.zeroRefSince).toBe(t.clock.now());
   });
 
+  it('L02 AC 8: preview cache refresh and expiry preserve other blob owners and the GC grace period', async () => {
+    const { blobs, maint } = setup();
+    const cache = { kind: 'link_preview' as const, id: 'page' };
+    const { id } = await blobs.put(bytes('image'), cache);
+    const shared = await blobs.put(bytes('shared'), cache);
+    await blobs.put(bytes('shared'), owner('upl_1'));
+    t.clock.advance(GC_GRACE_MS - 1);
+    await blobs.put(bytes('image'), cache);
+    t.clock.advance(1);
+    expect(await maint.gc()).toBe(0);
+    expect(blobs.info(shared.id)?.refs).toBe(1);
+    expect(blobs.info(id)?.refs).toBe(1);
+    t.clock.advance(GC_GRACE_MS - 1);
+    expect(await maint.gc()).toBe(0);
+    expect(blobs.info(id)).toMatchObject({ refs: 0, zeroRefSince: t.clock.now() });
+    t.clock.advance(GC_GRACE_MS);
+    expect(await maint.gc()).toBe(1);
+    expect(blobs.resolve(shared.id)).toBeDefined();
+  });
+
   it('L02 AC 8: zero refs for 24 h → GC removes file and row; a new ref cancels it', async () => {
     const { blobs, maint } = setup();
     const kept = await blobs.put(bytes('kept'), owner('upl_1'));
