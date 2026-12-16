@@ -24,6 +24,7 @@ import { argsSealerOf, cryptoRandom, registerUiTools, toolScopesOf } from './run
 import { shellLineClasses } from './runner-classes';
 import { egressCollector } from './runner-egress';
 import { webTools } from './runner-web';
+import { nativeRoutingOf, resumeOnTest } from './runner-routing';
 import { wireRunHolds } from './runner-holds';
 import { trackFileChanges } from './taint-writes';
 import { userUrlsOf } from './runner-urls';
@@ -75,11 +76,22 @@ export function buildRunner(
   const { m3, engineRuns } = deps;
   const policy = m3.guardrails.policy;
   const directory = () => deps.providers.get().directory;
+  const providers = deps.providers.get();
+  const routing = nativeRoutingOf(k, providers, deps.modelPolicy);
+  const offTest = resumeOnTest(k, providers, engineRuns);
   const stepStream = createStepStream({
     languageModel: (target) => deps.net.languageModel(target),
-    targets: { target: (modelId) => deps.providers.get().targets.target(modelId) },
+    targets: routing,
     effort: effortMapperOf(deps.catalogue),
-    usage: { record: (event) => deps.usage.record(event) },
+    usage: {
+      record(event) {
+        const result = deps.usage.record(event);
+        if (event.errorCode === 'provider.auth_failed' && event.credentialId) {
+          providers.recordAuthFailure(event.credentialId);
+        }
+        return result;
+      },
+    },
     clock: k.clock,
     redactor: deps.secrets.redactor,
     logger: k.logger,
@@ -157,9 +169,9 @@ export function buildRunner(
   const egressAsks = egressCollector();
   // L06 §4.2 hold conditions, row 29 and row 27's reset (adv-m3 engine #5).
   const holds = wireRunHolds(k, {
+    credentialReady: routing.credentialReady,
     m3,
     engineRuns,
-    secrets: deps.secrets,
     storage: deps.storage,
     providers: deps.providers,
   });
@@ -417,6 +429,7 @@ export function buildRunner(
     recordSent: (stepId, outcome) => results.set(stepId, outcome),
     quit: () => driver.quit(),
     close() {
+      offTest();
       holds.close();
       driver.close();
       web.guarded.close();

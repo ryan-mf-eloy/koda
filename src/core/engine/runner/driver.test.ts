@@ -483,17 +483,17 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
   });
 
   it('a non-retryable provider failure fails the run with its code (row 26)', async () => {
-    const s = setup([{ error: new KodaError('provider.auth_failed') }]);
+    const s = setup([{ error: new KodaError('provider.context_overflow') }]);
     const sent = s.h.send(s.conversationId, 'hello');
     await s.driver.start(sent.runId);
     expect(s.h.run(sent.runId)).toMatchObject({
       status: 'failed',
-      error_code: 'provider.auth_failed',
+      error_code: 'provider.context_overflow',
     });
     expect(s.messages(sent.runId)[0]?.status).toBe('failed');
     expect(
       s.h.db.conn.prepare("select status, error_code from steps where kind = 'model'").get(),
-    ).toEqual({ status: 'failed', error_code: 'provider.auth_failed' });
+    ).toEqual({ status: 'failed', error_code: 'provider.context_overflow' });
   });
 
   it('a transient failure before any text is retried with a new attempt key (L04 §5.10)', async () => {

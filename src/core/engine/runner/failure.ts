@@ -21,6 +21,7 @@ const USAGE_LIMIT_CODES: ReadonlySet<string> = new Set([
 
 const CONDITIONS: Readonly<Record<string, HoldReason>> = {
   'vault.locked': 'credentials',
+  'provider.auth_failed': 'credentials',
   'provider.unreachable': 'offline',
   'provider.local_unreachable': 'offline',
   'storage.disk_full': 'storage',

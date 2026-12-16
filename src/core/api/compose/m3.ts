@@ -255,7 +255,15 @@ export function messageFitsOf(
     if (!agent.modelId) throw new KodaError('agent.no_model', { params: { id: agent.id } });
     const directory = providers.get().directory;
     const model = directory.model(agent.modelId);
-    if (!model || !model.available || !directory.isConnected(model.connectionId))
+    const connection = model && directory.connection(model.connectionId);
+    // L04 AC 40: the scheduler holds the chat until a default is selected. A pin can still run.
+    const choosingDefault =
+      connection?.defaultCredentialId === null && directory.credentials(connection.id).length > 0;
+    if (
+      !model?.available ||
+      !connection?.enabled ||
+      (connection.status !== 'connected' && !choosingDefault)
+    )
       throw new KodaError('agent.no_model', { params: { id: agent.id } });
     const brand = directory.connection(model.connectionId)?.brand;
     context.accounting.assertMessageFits(

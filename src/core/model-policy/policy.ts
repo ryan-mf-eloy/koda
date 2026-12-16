@@ -12,7 +12,7 @@ import type {
   PolicyModelCatalog,
   PolicyModelCheck,
 } from './ports';
-import { isCrossingHop, isReachable } from './reach';
+import { isCrossingHop, isReachable, pinnedCredential } from './reach';
 import { resolveRole, type ResolveDeps } from './resolve';
 import { createService } from './service';
 import { createDefaultsStore } from './store';
@@ -37,6 +37,7 @@ export interface ModelPolicyDeps {
 }
 
 export interface ModelPolicyModule {
+  pin(agentId: string, modelId: string): string | null;
   service: ModelPolicyService;
   policy: ModelPolicy;
   hooks: DefaultsHooks;
@@ -76,6 +77,7 @@ export function createModelPolicy(deps: ModelPolicyDeps): ModelPolicyModule {
     isCrossingHop: (from, to) => isCrossingHop(dir, from, to),
   };
   return {
+    pin: (agentId, modelId) => pinnedCredential(agents.get(agentId), modelId),
     service: createService({ db, feed, store, dir, agents }),
     policy,
     hooks: createHooks({ ...resolveDeps(null), store }),

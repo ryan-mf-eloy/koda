@@ -1,7 +1,6 @@
 import type { HoldReason } from '@koda/contracts/entities/session';
 import type { EngineRuns } from '../../engine';
 import type { Providers } from '../../providers';
-import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import type { M3Area } from './m3';
 import type { Late } from './late';
@@ -11,16 +10,15 @@ import type { Kernel } from './types';
  * The hold conditions of L06 §4.2 that other modules own, wired onto S (adv-m3 engine #5):
  *
  * - the `HoldProbe` the scheduler reads at dispatch and on every pass: L02's disk state
- *   `critical` → `storage`; a vault that is not unlocked while the run's connection's default
- *   credential is a vault secret → `credentials` (clears on unlock; a local server's credential
- *   has no secret and needs no vault); a run held `offline` stays so for 60 s after it was held,
+ *   `critical` → `storage`; a missing, rejected or locked credential without an authorised
+ *   replacement → `credentials` (a local server's credential has no secret and needs no vault); a run held `offline` stays so for 60 s after it was held,
  *   then the next pass lets it try again (§4.2 "a probe succeeds (every 60 s)": the retry is the
  *   probe);
  * - row 29: after every committed `budget.changed` (a limit raised, a budget disabled, the period
  *   rollover), each `held(budget)` run whose agent-day and workspace-month budgets no longer hold
  *   it returns to `queued` in place;
  * - row 27's `hold_until` when the provider sent no reset hint: L04 `limitResetAt` of the run's
- *   connection's default credential.
+ *   last chat credential, or its connection's default before the first call.
  */
 
 /** §4.2: how long an `offline` hold waits before the run tries again. */
@@ -36,12 +34,17 @@ export function wireRunHolds(
   deps: {
     m3: M3Area;
     engineRuns: EngineRuns;
-    secrets: Secrets;
     storage: Pick<Storage, 'diskGuard'>;
     providers: Late<Providers>;
+    credentialReady(runId: string): boolean;
   },
 ): RunHolds {
   const held = k.db.conn.prepare('select status, hold_reason, held_since from runs where id = ?');
+  const charged = k.db.conn
+    .prepare(
+      "select credential_id from usage_events where run_id = ? and purpose = 'chat' order by rowid desc limit 1",
+    )
+    .pluck();
   const connectionOf = k.db.conn
     .prepare('select provider_connection_id from runs where id = ?')
     .pluck();
@@ -50,19 +53,10 @@ export function wireRunHolds(
     return deps.providers.get().directory.connection(connectionId)?.defaultCredentialId ?? null;
   };
 
-  /** The connection's default credential is a vault secret (a `local` one has none). */
-  const needsSecret = (connectionId: string): boolean => {
-    const credential = credentialOf(connectionId);
-    if (credential === null) return false;
-    return (deps.providers.get().directory.credential(credential)?.secret ?? null) !== null;
-  };
-
   deps.engineRuns.attachHolds({
     blocking(run): HoldReason | null {
       if (deps.storage.diskGuard.state() === 'critical') return 'storage';
-      if (deps.secrets.vault.state() !== 'unlocked' && needsSecret(run.providerConnectionId)) {
-        return 'credentials';
-      }
+      if (!deps.credentialReady(run.id)) return 'credentials';
       const row = held.get(run.id) as
         { status: string; hold_reason: string | null; held_since: number | null } | undefined;
       if (
@@ -109,7 +103,9 @@ export function wireRunHolds(
     usageReset: {
       resetAt(runId) {
         const connectionId = connectionOf.get(runId) as string | undefined;
-        const credential = connectionId === undefined ? null : credentialOf(connectionId);
+        const billed = charged.get(runId) as string | null | undefined;
+        const credential =
+          billed ?? (connectionId === undefined ? null : credentialOf(connectionId));
         if (credential === null || !deps.providers.isSet()) return null;
         return deps.providers.get().selection.limitResetAt(credential);
       },

@@ -478,7 +478,10 @@ appears only when the runtime's feature flag is on (L05 §5.10).
   Removing the default while others remain promotes none: the connection is `error` (§4.2) with the
   action "Choose a default credential" until `providers.setDefaultCredential`; no run silently
   moves to another credential: a run of an agent without a pin is held `credentials` (L06 §4.2, "a
-  credential the run needs is missing") and released when a default is chosen.
+  credential the run needs is missing") and released when a default is chosen. The send check
+  accepts this case for an available model on an enabled connection. A run pinned to a remaining
+  usable credential can proceed. The scheduler and native chat use the same selection, including
+  live vault health, and the ledger records the credential used for each call.
 - Removing a credential that agents pin (`agents.credential_id`) fails `provider.in_use` listing
   them; with `force: true` the pins are cleared in the same transaction (those agents then follow
   the rule above) and the result lists them in `unpinnedAgents`. A pin never dangles.
@@ -824,6 +827,12 @@ passing and a model switch, the hold is released by `runs.resume` from the user 
 "Retry") and by a `providers.test` that moves the run's credential to `ok` (L06 §4.1 row 30a, §4.2
 `usage-limit` row), so a null `hold_until` never leaves the run held for good; auth failure → `held` with reason `credentials`; any other trigger → the run
 fails with the original code (L06).
+
+For native chat the failing call identifies the affected credential. An authentication failure
+sets its status to `error` and records the catalogued code without changing its last test time.
+The scheduler checks this state before the next dispatch. A successful explicit test releases
+only usage holds whose latest chat attempt used that credential. A background probe or a test of
+another credential cannot release them. The kill switch still governs row 30a.
 
 **Returning:** the next run starts on the primary again, except when the primary failed with a
 usage limit or `retry-after` whose reset time is known: the primary is skipped until that time
