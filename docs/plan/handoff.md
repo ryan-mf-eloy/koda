@@ -17,6 +17,16 @@
 - Round-1 and round-2 reports: `docs/plan/adversarial-m3-code-*.md`, `adversarial-m3-round2-*.md`.
   Round-1 fixer reports (with decisions in R-row form): `docs/plan/m3-fix-reports/`.
 
+## Verification log
+
+- The four CI jobs passed for `947db410`. The optional provider smoke did not run.
+- Series 1 of 4 (`tools`) through `d3dcea6b` passed `pnpm typecheck` and `pnpm check` on macOS
+  with 4,116 passes and 10 skips. Formatting passed on all 131 changed files. See
+  [the tools report](m3-fix-reports/round2-tools.md) and R130–R169. This includes N7–N9, N13–N15
+  and N18. Next apply `guardrails`. A newly exercised real approval has no audit row yet (L09 AC 33).
+- The title scan at the baseline found tests for 381 of 1,360 numbered acceptance criteria.
+  The eight extra numbered steps under L05 are manual instructions.
+
 ## The four patch series
 
 `docs/plan/handoff-m3-round2/<name>/*.patch`, made with `git format-patch`. Apply each on a fresh
@@ -44,8 +54,7 @@ Apply order: `tools` first, then `guardrails` (its decision-facts work reads the
 
 ## Other open work for M3
 
-1. Record every fixer decision as R-rows in `docs/spec/logic/RECONCILIATION.md` (R130 onward): they are
-   listed in `docs/plan/m3-fix-reports/*.md` and will be in each round-2 fixer's report.
+1. Continue the decision register with the remaining round-2 reports after R169.
 2. Revalidate §14 and the exit gate with current evidence, including web e2e
    against a real Core, macOS/Windows real-machine checks, real-provider chat (needs keys via the
    secure form), L06 AC 32 CPU and B14 measured-not-met (owner M11), `web_search` and S14 (M4).
