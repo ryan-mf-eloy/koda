@@ -675,7 +675,9 @@ Where it applies:
   request and its progress stream at once and leaves the job `cancelled` with no sync; the Core
   stopping (`core.stopping`) aborts a running pull too (its lease is recovered at the next boot).
   An abort reaches the response body, not only the wait for headers. The user's "Cancel" on the
-  progress row calls `providers.cancelPull { jobId }` (§3).
+  progress row calls `providers.cancelPull { jobId }` (§3). A subscriber sees the final `cancelled`
+  snapshot followed by a completed stream, and cancelling the same finished job again returns
+  `rpc.not_found` on both transports.
 - Local models: price rule none, `tier = local`, ledger `source = local`, cost 0 (L21).
 
 ### 5.8 `ModelDefaults`
@@ -1286,7 +1288,9 @@ ISODate` and `stale: boolean`.
     agent's `credential_id` is null and `unpinnedAgents` lists it. Removing the default credential
     of a connection that keeps another credential leaves `default_credential_id` null, the
     connection `error` with "Choose a default credential", and a new run of an unpinned agent held
-    `credentials` until `setDefaultCredential`.
+    `credentials` until `setDefaultCredential`. Selecting the removed credential returns
+    `provider.not_found` without promoting any other credential. Selecting a tested, connected
+    replacement updates the default returned by `providers.list` on both transports.
 41. Device changes (§7): from a `device:` principal, `providers.setDefault({ role: 'chat' })` to a
     model of another connection, and `agents.update` moving an agent from a `cli` credential to an
     `api-key` credential, each wait for a `remote_call` approval and write nothing when it is denied;
