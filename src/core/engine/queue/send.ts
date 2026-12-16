@@ -47,6 +47,7 @@ interface ConversationLite {
   status: string;
   lead_agent_id: string | null;
   queue_state: string;
+  external_thread_key: string | null;
   deleted_at: number | null;
 }
 
@@ -186,13 +187,14 @@ export function sendIn(
 ): SendResult {
   const conv = tx.conn
     .prepare(
-      `select id, kind, origin, status, lead_agent_id, queue_state, deleted_at
+      `select id, kind, origin, status, lead_agent_id, queue_state, deleted_at, external_thread_key
          from conversations where id = ?`,
     )
     .get(input.conversationId) as ConversationLite | undefined;
   if (!conv || conv.deleted_at !== null) {
     throw new KodaError('conversation.not_found', { params: { id: input.conversationId } });
   }
+  if (conv.external_thread_key !== null) throw new KodaError('run.external_session_required');
   if (conv.origin === 'import') throw new KodaError('conversation.read_only');
   // A rewind is rolling the tree back (adv-m3 engine #9): nothing may start a run meanwhile.
   if (ctx.maintenance.has(conv.id)) throw new KodaError('conversation.busy');

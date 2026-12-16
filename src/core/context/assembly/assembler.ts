@@ -38,7 +38,7 @@ import { checkFits } from './checks';
 import { decodeFrozen, encodeFrozen, FROZEN_VERSION, type FrozenDoc } from './frozen';
 
 import { systemSections, toolSections } from './sections';
-import { buildPreamble, buildTurnContext } from './turn-context';
+import { buildPreamble, buildTurnContext, neutraliseDelimiter } from './turn-context';
 
 /**
  * The assembler (L07 §5.1): builds or reads the run's frozen document (sections 1–11 and 13),
@@ -179,7 +179,20 @@ export function createAssembler(
     if (!profile) throw new KodaError('model.unavailable', { detail: run.modelId });
     const agent = deps.agents.forAgent(run.agentId);
     const frozen = await frozenFor(run, signal);
-    const { doc } = frozen;
+    // Only this run may see the chat window. Frozen documents replay into later turns.
+    const group = deps.resources?.groupContext?.(runId);
+    const doc = group
+      ? {
+          ...frozen.doc,
+          turn:
+            frozen.doc.turn +
+            '\n' +
+            deps.envelope.wrap(
+              'group:' + runId,
+              neutraliseDelimiter(deps.redactor.redact(group).text),
+            ),
+        }
+      : frozen.doc;
 
     const prefixHash = sha256Hex(JSON.stringify({ tools: doc.tools, system: doc.system }));
     const family = familyOfBrand(run.providerBrand);

@@ -1,3 +1,4 @@
+export type { ExternalDelivery, ExternalAuthority } from './sessions/delivery-input';
 import type * as z from 'zod';
 import type {
   Conversation,

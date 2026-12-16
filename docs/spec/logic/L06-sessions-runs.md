@@ -820,6 +820,25 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
    the CLI session's `cwd` and only root (L05 `runtime_sessions.cwd`, L07 §5.11), and the run is
    accepted only under L09 §5.6.1's runtime rule.
 
+   The internal delivery port (R990, ADR 0085) validates the envelope and consults the
+   pairing or automation registry inside the writer, including on replay. The registry
+   supplies the bound agent, current owner status and permission to accept the delivery.
+   The production adapter also checks the effective agent audience. An account must be
+   connected and linked to that agent. Missing or expired eligibility starts no work.
+   Bridge conversations are hidden DMs, webhook conversations are hidden sessions with
+   origin `automation`. A supplied conversation id must already match the resolved key.
+   A different agent, owner status or instruction source cannot inherit an existing
+   thread. The original receipt wins on a duplicate. Public sends, steering by new
+   message and retries cannot inject desktop instructions into a delivery thread.
+
+   Delivery never resolves slash commands or attachments from the incoming text. Bridge
+   runs use the channel trigger and system principal, webhook runs the automation trigger
+   and webhook principal. Both are unattended. External instructions start tainted with
+   a mode no wider than ask. Group messages taint even a paired owner's run. The current
+   chat window is included as untrusted input for this run alone before token checks.
+   Neither the transcript nor the frozen context of an earlier run replays the window.
+   On restart the optional in-memory copy is omitted.
+
 ### 5.4 Concurrency limits
 
 A run may enter `running` only when all four have a slot. Only `running` holds a slot;

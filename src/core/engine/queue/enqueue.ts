@@ -36,6 +36,7 @@ export interface EnqueueInput {
   inputMessageId?: string;
   inputOrigin?: 'send' | 'rewind';
   unattended?: boolean;
+  delivery?: { key: string; source: 'owner' | 'external' };
   retryOfRunId?: string;
   parentRunId?: string;
   rootRunId?: string;
@@ -46,6 +47,7 @@ interface ConversationModel {
   provider_connection_id: string | null;
   effort: string | null;
   permission_mode: string | null;
+  external_thread_key: string | null;
 }
 
 function commandFor(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput) {
@@ -65,6 +67,7 @@ function runMode(
   conv: ConversationModel | undefined,
 ): PermissionMode {
   const stored = (conv?.permission_mode ?? input.agent.permissionMode) as PermissionMode;
+  if (input.delivery?.source === 'external') return stored === 'plan' ? 'plan' : 'ask';
   return plan ? 'plan' : capForPrincipal(MODES.includes(stored) ? stored : 'ask', input.principal);
 }
 
@@ -98,15 +101,17 @@ export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id
   }
   const conv = tx.conn
     .prepare(
-      'select model_id, provider_connection_id, effort, permission_mode from conversations where id = ?',
+      'select model_id, provider_connection_id, effort, permission_mode,external_thread_key from conversations where id = ?',
     )
     .get(input.conversationId) as ConversationModel | undefined;
+  if ((conv?.external_thread_key ?? null) !== (input.delivery?.key ?? null))
+    throw new KodaError('run.external_session_required');
   const modelId = conv?.model_id ?? input.agent.modelId;
   const connectionId = conv?.provider_connection_id ?? input.agent.providerConnectionId;
   if (!modelId || !connectionId) {
     throw new KodaError('agent.no_model', { params: { agentId: input.agent.id } });
   }
-  const command = commandFor(ctx, tx, input);
+  const command = input.delivery ? { plan: false, payload: {} } : commandFor(ctx, tx, input);
   const mode = runMode(command.plan, input, conv);
   const ord = tx.conn
     .prepare('select coalesce(max(queue_ord), -1) + 1 from runs where session_id = ?')
@@ -117,10 +122,10 @@ export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id
   tx.conn
     .prepare(
       `insert into runs (id, session_id, conversation_id, agent_id, status, trigger,
-         initiating_principal, unattended, input_message_id, queue_ord, runtime, model_id,
+         initiating_principal,instruction_source, unattended, input_message_id, queue_ord, runtime, model_id,
          provider_connection_id, effort, permission_mode, retry_of_run_id, parent_run_id,
          root_run_id, queued_at, updated_at)
-       values (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, 'native', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       values (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, 'native', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
@@ -129,6 +134,7 @@ export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id
       input.agent.id,
       input.trigger,
       input.principal,
+      input.delivery?.source ?? 'owner',
       input.unattended ? 1 : 0,
       input.inputMessageId ?? null,
       ord,

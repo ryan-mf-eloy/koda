@@ -1,3 +1,4 @@
+import { createExternalDelivery } from '../sessions/external';
 import type { Principal } from '@koda/contracts/principal';
 import type { SendInput } from '@koda/contracts/rpc/sessions';
 import { createSessionLog } from '../log/log';
@@ -41,6 +42,11 @@ export function createEngineCore(deps: EngineRunsDeps) {
       else late.scheduler?.poke();
     },
   });
+  const external = createExternalDelivery(ctx);
+  ctx.onFinished = (runId) => {
+    external.finish(runId);
+    deps.onFinished?.(runId);
+  };
   const transitions: RunTransitions = createRunTransitions(ctx);
   const sched = createScheduler(ctx, transitions);
   late.scheduler = sched;
@@ -88,10 +94,21 @@ export function createEngineCore(deps: EngineRunsDeps) {
 
   return {
     ctx,
+    external,
     hub,
     log,
     transitions,
-    scheduler: sched,
+    scheduler: {
+      ...sched,
+      start() {
+        external.start();
+        sched.start();
+      },
+      stop() {
+        sched.stop();
+        external.stop();
+      },
+    },
     writer,
     registry,
     commands,
