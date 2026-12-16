@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { AutoCompactSetting, ComposerSettings } from '@/domain';
+import type { ComposerSettings } from '@/domain';
 import {
   applySessionItem,
   legacyEntityId,
@@ -27,8 +27,7 @@ export type {
  * The chat screens' state (L30 §5.9 row 13, L06 §9). The messages, the phase, the queue and the
  * head run are the Core's: the transcript is read with `messages.list` and followed with
  * `sessions.events`, and `chat-commands.ts` sends every change as a command. Only what belongs to
- * the screen stays here: the draft, the message being replied to, the composer's choices and
- * the context meter's local adjustments (the meter is the Core's from M4, L07).
+ * the screen stays here: the draft, the message being replied to, the composer's choices.
  */
 interface ChatState {
   chats: Record<string, ConversationChat>;
@@ -46,11 +45,6 @@ interface ChatState {
   setDraft: (conversationId: string, draft: string) => void;
   setReplyTo: (conversationId: string, messageId: string | undefined) => void;
   setComposer: (conversationId: string, patch: Partial<ComposerSettings>) => void;
-  setAutoCompact: (conversationId: string, value: AutoCompactSetting) => void;
-  /** Summarises the thread: message tokens drop to `messageTokens` (web build only until M4). */
-  compactContext: (conversationId: string, messageTokens: number) => void;
-  /** `/clear`: the context meter starts again from the messages that follow. */
-  restartContext: (conversationId: string) => void;
 }
 
 function sameSession(previous: ConversationChat | undefined, seed: ChatSeed) {
@@ -89,11 +83,6 @@ export const useChatStore = create<ChatState>()((set, get) => {
           draft: previous?.draft ?? '',
           replyToId: current?.replyToId,
           composer: seed.composer,
-          context: {
-            ...(seed.autoCompact !== undefined ? { autoCompactAt: seed.autoCompact } : {}),
-            ...current?.context,
-            baseCount: derived.messages.length,
-          },
           joined: previous?.joined ?? [],
           queuePaused: seed.queuePaused || derived.queuePaused,
         };
@@ -131,8 +120,6 @@ export const useChatStore = create<ChatState>()((set, get) => {
           ...derived,
           nextCursor,
           loadingOlder: false,
-          // Older messages are part of the snapshot the meter started from.
-          context: { ...chat.context, baseCount: chat.context.baseCount + items.length },
         };
       }),
 
@@ -153,17 +140,6 @@ export const useChatStore = create<ChatState>()((set, get) => {
     setReplyTo: (id, replyToId) => patchChat(id, () => ({ replyToId })),
     setComposer: (id, patch) =>
       patchChat(id, (chat) => ({ composer: { ...chat.composer, ...patch } })),
-    setAutoCompact: (id, autoCompactAt) =>
-      patchChat(id, (chat) => ({ context: { ...chat.context, autoCompactAt } })),
-    compactContext: (id, messageTokens) =>
-      patchChat(id, (chat) => ({
-        context: { ...chat.context, messageTokens, baseCount: chat.messages.length },
-      })),
-    restartContext: (id) =>
-      patchChat(id, (chat) => ({
-        replyToId: undefined,
-        context: { ...chat.context, messageTokens: 0, baseCount: chat.messages.length },
-      })),
   };
 });
 

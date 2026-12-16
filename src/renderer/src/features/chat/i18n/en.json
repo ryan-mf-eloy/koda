@@ -122,7 +122,17 @@
     "cancelReply": "Cancel reply",
     "contextTooltip": "{{percent}} of context used · {{used}} of {{total}} tokens — click for details",
     "queuedNoSteer": "This model cannot be steered mid-reply, so your message was queued.",
-    "voiceSoon": "Dictation · coming soon"
+    "voiceSoon": "Dictation · coming soon",
+    "unknownModel": "Choose an available model from the list.",
+    "switching": "Switching model…",
+    "summarising": "Summarising before switching…",
+    "focusTooLong": "Use up to {{max}} characters for the summary focus.",
+    "emptyFork": "Complete a message before starting a branch.",
+    "missingArgument": "Type what you want the agent to remember.",
+    "commandUnavailable": "This command is unavailable in this conversation.",
+    "commandOnly": "Run this command on its own.",
+    "planOnce": "Plan the next message only",
+    "cancelPlan": "Cancel plan mode"
   },
   "pending": {
     "decision": "{{name}} needs a decision",
@@ -288,10 +298,29 @@
     "compactNow": "Compact now",
     "clear": "Clear conversation",
     "compacted": "Conversation compacted",
-    "compactedDetail": "Freed {{tokens}} tokens. A summary now stands in for older messages.",
+    "compactedDetail": "Freed {{tokens}} tokens.",
     "clearTitle": "Clear this conversation?",
-    "clearDescription": "Every message in this thread is removed from the transcript and from the agent's context. Memory and knowledge stay.",
-    "cleared": "Conversation cleared"
+    "clearDescription": "A new session starts with empty history. Earlier messages, memory and knowledge stay available.",
+    "cleared": "Conversation cleared",
+    "retry": "Retry context usage",
+    "unavailable": "Context usage unavailable",
+    "managed": "Managed by {{runtime}}",
+    "dropped_one": "{{count}} pinned memory left out",
+    "dropped_other": "{{count}} pinned memories left out",
+    "compacting": "Summarising earlier messages…",
+    "sources": {
+      "estimate": "Estimated usage",
+      "provider": "Reported by the provider",
+      "runtime": "Reported by the runtime",
+      "unknown": "Context usage unavailable"
+    },
+    "viewSummary": "View summary",
+    "summaryTitle": "Conversation summary",
+    "summaryRange": "Events {{from}}–{{to}}",
+    "noSummary": "This summary is unavailable.",
+    "truncated": "Older messages were omitted from the context.",
+    "pruned": "Older tool results were shortened.",
+    "failed": "Could not summarise earlier messages."
   },
   "agent": {
     "openChat": "Open chat with {{name}}",

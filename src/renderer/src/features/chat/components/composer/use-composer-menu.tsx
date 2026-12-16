@@ -114,7 +114,13 @@ export function useComposerMenu(text: string, caret: number) {
     event: KeyboardEvent<HTMLTextAreaElement>,
     apply: (next: { text: string; caret: number }) => void,
   ): boolean => {
-    if (!open || entries.length === 0) return false;
+    if (!open || entries.length === 0 || event.nativeEvent.isComposing) return false;
+    if (
+      event.key === 'Enter' &&
+      trigger?.kind === 'command' &&
+      trigger.query === entries[index]?.value
+    )
+      return false;
     const key = `${triggerKey}:${trigger?.query}`;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();

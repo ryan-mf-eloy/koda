@@ -1,6 +1,5 @@
-import type { AutoCompactSetting, ComposerSettings, Message, MessageAttachment } from '@/domain';
+import type { ComposerSettings, Message, MessageAttachment } from '@/domain';
 import type { Transcript } from '@/services';
-import type { ContextAdjustments } from '../lib/context-usage';
 
 export type Attachment = MessageAttachment;
 
@@ -62,8 +61,6 @@ export interface ConversationChat {
   draft: string;
   replyToId?: string;
   composer: ComposerSettings;
-  /** Live changes to the loaded context snapshot (new messages, compactions, setting). */
-  context: ContextAdjustments;
   /** Agents brought in by an @mention after the conversation loaded. */
   joined: string[];
   /** Attachments of sent messages, kept on the web build only (the mock Core takes no uploads). */
@@ -76,5 +73,4 @@ export interface ChatSeed {
   composer: ComposerSettings;
   nextCursor: number | null;
   queuePaused: boolean;
-  autoCompact?: AutoCompactSetting;
 }

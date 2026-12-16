@@ -22,6 +22,7 @@ it('L07 AC 20: offers compact for native runtimes and remember for both', async 
   expect(await list()).toEqual(['clear', 'remember', 'model', 'fork', 'plan', 'export', 'help']);
   expect(await core.client.context.usage({ conversationId })).toMatchObject({
     source: 'unknown',
+    managedBy: 'claude-cli',
     usedTokens: null,
     categories: [],
     canCompact: false,

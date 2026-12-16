@@ -31,6 +31,8 @@ export interface ContextUsagePanelProps {
   /** Each callback adds its control; without any, the panel is read-only. */
   onAutoCompactChange?: (value: AutoCompactSetting) => void;
   onCompact?: () => void;
+  canCompact?: boolean;
+  pendingCompaction?: boolean;
   onClear?: () => void;
   className?: string;
 }
@@ -45,6 +47,8 @@ export function ContextUsagePanel({
   variant = 'full',
   onAutoCompactChange,
   onCompact,
+  canCompact,
+  pendingCompaction,
   onClear,
   className,
 }: ContextUsagePanelProps) {
@@ -86,14 +90,15 @@ export function ContextUsagePanel({
 
   const off = summary.compactAt === null;
   const due = summary.compactAt !== null && summary.used >= summary.compactAt;
-  const notice = due
-    ? t('context.notice.due')
-    : summary.state === 'normal'
-      ? null
-      : t(`context.notice.${summary.state}${off ? 'Off' : ''}`, {
-          tokens: tokens((summary.compactAt ?? summary.limit) - summary.used),
-        });
-  const messages = summary.rows.find((row) => row.id === 'messages')?.tokens ?? 0;
+  const notice =
+    (pendingCompaction ?? due)
+      ? t('context.notice.due')
+      : summary.state === 'normal'
+        ? null
+        : t(`context.notice.${summary.state}${off ? 'Off' : ''}`, {
+            tokens: tokens((summary.compactAt ?? summary.limit) - summary.used),
+          });
+  const hasBreakdown = summary.rows.length > 0 || summary.used === 0;
 
   return (
     <div className={cn('flex flex-col gap-4', className)}>
@@ -110,13 +115,15 @@ export function ContextUsagePanel({
             {t('context.ofLimit', { used: tokens(summary.used), limit: tokens(summary.limit) })}
           </span>
         </div>
-        <ContextBar
-          segments={summary.segments}
-          label={label}
-          describe={describe}
-          activeId={activeId}
-          onActiveChange={setActiveId}
-        />
+        {hasBreakdown ? (
+          <ContextBar
+            segments={summary.segments}
+            label={label}
+            describe={describe}
+            activeId={activeId}
+            onActiveChange={setActiveId}
+          />
+        ) : null}
         {notice ? (
           <p
             className={cn(
@@ -129,13 +136,15 @@ export function ContextUsagePanel({
           </p>
         ) : null}
       </div>
-      <ContextLegend
-        summary={summary}
-        deferred={variant === 'full' ? usage.deferred : undefined}
-        maxRows={variant === 'summary' ? 4 : undefined}
-        activeId={activeId}
-        onActiveChange={setActiveId}
-      />
+      {hasBreakdown ? (
+        <ContextLegend
+          summary={summary}
+          deferred={variant === 'full' ? usage.deferred : undefined}
+          maxRows={variant === 'summary' ? 4 : undefined}
+          activeId={activeId}
+          onActiveChange={setActiveId}
+        />
+      ) : null}
       {onAutoCompactChange || onCompact || onClear ? (
         <div className="border-t border-line pt-3">
           <ContextControls
@@ -143,7 +152,7 @@ export function ContextUsagePanel({
             onAutoCompactChange={onAutoCompactChange}
             onCompact={onCompact}
             onClear={onClear}
-            canCompact={messages > 10_000}
+            canCompact={canCompact}
           />
         </div>
       ) : null}

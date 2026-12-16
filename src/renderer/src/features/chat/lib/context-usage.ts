@@ -11,11 +11,6 @@ export const CONTEXT_WARN_AT = 0.8;
 export const CONTEXT_CRITICAL_AT = 0.95;
 /** Smallest share of the bar a non-empty segment gets, so tiny categories stay visible. */
 export const MIN_SEGMENT_SHARE = 0.008;
-/** Rough size of one new exchange, used to grow the mock usage as the user chats. */
-export const TOKENS_PER_MESSAGE = 1_800;
-/** What a compaction keeps of the messages, as a share of their tokens. */
-export const COMPACT_KEEPS = 0.08;
-
 /** The auto-compact choices offered in the panel. */
 export const autoCompactChoices: AutoCompactSetting[] = ['auto', 0.5, 0.75, 0.9, 'off'];
 
@@ -121,12 +116,14 @@ export interface ContextSummary {
   segments: ContextSegment[];
 }
 
-export function summarizeContext(usage: ContextUsage): ContextSummary {
+export function summarizeContext(
+  usage: ContextUsage & { usedTokens?: number | null },
+): ContextSummary {
   const limit = Math.max(1, usage.limitTokens);
   const categories = usage.categories
     .filter((category) => category.tokens > 0)
     .toSorted((a, b) => b.tokens - a.tokens);
-  const used = categories.reduce((sum, category) => sum + category.tokens, 0);
+  const used = usage.usedTokens ?? usedTokens(usage);
   const compactAt = compactThreshold(usage);
   const buffer = compactAt === null ? 0 : Math.max(0, limit - Math.max(used, compactAt));
   const free = Math.max(0, limit - used - buffer);
@@ -161,51 +158,6 @@ export function summarizeContext(usage: ContextUsage): ContextSummary {
       { id: 'free' as const, tokens: free, width: widths[categories.length]! },
       { id: 'buffer' as const, tokens: buffer, width: widths[categories.length + 1]! },
     ].filter((segment) => segment.width > 0),
-  };
-}
-
-/** Live adjustments the chat keeps on top of the loaded snapshot. */
-export interface ContextAdjustments {
-  autoCompactAt?: AutoCompactSetting;
-  /** Message tokens right after the last compaction or clear; unset means untouched. */
-  messageTokens?: number;
-  /** Message count when the snapshot (or the last compaction) was taken. */
-  baseCount: number;
-}
-
-/**
- * A starting point when a conversation has no snapshot yet: the system prompt and the default
- * reserve, so every conversation can still show (and grow) its breakdown.
- */
-export function baselineContext(limitTokens = 200_000): ContextUsage {
-  return {
-    limitTokens,
-    autoCompactAt: 'auto',
-    bufferTokens: Math.round(limitTokens * 0.045),
-    categories: [{ id: 'system', tokens: 7_600 }],
-  };
-}
-
-/** Applies live chat state to a snapshot: new messages, compactions, the chosen setting and window. */
-export function liveContext(
-  usage: ContextUsage,
-  adjust: ContextAdjustments,
-  messageCount: number,
-  limitTokens = usage.limitTokens,
-): ContextUsage {
-  const added = Math.max(0, messageCount - adjust.baseCount) * TOKENS_PER_MESSAGE;
-  const has = usage.categories.some((category) => category.id === 'messages');
-  const categories = usage.categories.map((category) =>
-    category.id === 'messages'
-      ? { ...category, tokens: (adjust.messageTokens ?? category.tokens) + added }
-      : category,
-  );
-  if (!has && added > 0) categories.unshift({ id: 'messages', tokens: added });
-  return {
-    ...usage,
-    limitTokens,
-    autoCompactAt: adjust.autoCompactAt ?? usage.autoCompactAt,
-    categories,
   };
 }
 

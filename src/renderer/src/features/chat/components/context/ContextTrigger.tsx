@@ -1,10 +1,11 @@
 import type { ButtonHTMLAttributes, Ref } from 'react';
+import { CircleHelp } from 'lucide-react';
 import { RingProgress, Tooltip } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 
 export interface ContextTriggerProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  ratio: number;
-  percent: number;
+  ratio?: number;
+  percent?: number;
   /** Hover hint; hidden while the breakdown is open. */
   tooltip: string;
   open: boolean;
@@ -37,8 +38,14 @@ export function ContextTrigger({
           className,
         )}
       >
-        <RingProgress value={ratio} size={16} strokeWidth={2.25} />
-        {percent}%
+        {ratio === undefined || percent === undefined ? (
+          <CircleHelp aria-hidden className="size-4" />
+        ) : (
+          <>
+            <RingProgress value={ratio} size={16} strokeWidth={2.25} />
+            {percent}%
+          </>
+        )}
       </button>
     </Tooltip>
   );

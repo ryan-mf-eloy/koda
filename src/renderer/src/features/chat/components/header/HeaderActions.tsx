@@ -9,8 +9,9 @@ import {
   MenuSeparator,
   toast,
 } from '@/design-system/primitives';
-import { coreEntityId, ON_MOCK_CORE } from '@/services';
-import { clearConversation, exportConversation, setPinned as pinConversation } from '../model';
+import { useExportConversation } from '../use-export-conversation';
+import { coreEntityId } from '@/services';
+import { clearConversation, setPinned as pinConversation } from '../model';
 import { useChat } from '../chat-context';
 import { ConversationSearch } from './ConversationSearch';
 import { MembersPopover } from './MembersPopover';
@@ -19,6 +20,7 @@ import { MembersPopover } from './MembersPopover';
 export function HeaderActions() {
   const { t } = useTranslation('chat');
   const { conversation } = useChat();
+  const exportChat = useExportConversation();
   const [pinned, setPinnedLocal] = useState(conversation.pinned ?? false);
   const [confirmClear, setConfirmClear] = useState(false);
   const name = conversation.kind === 'channel' ? `#${conversation.title}` : conversation.title;
@@ -60,19 +62,7 @@ export function HeaderActions() {
         >
           {t('header.copyLink')}
         </MenuItem>
-        <MenuItem
-          icon={<Download strokeWidth={1.75} />}
-          onSelect={() => {
-            // The mock Core serves no export: the web demo keeps its confirmation.
-            if (ON_MOCK_CORE) {
-              toast({ title: t('header.exported', { name }), tone: 'success' });
-              return;
-            }
-            void exportConversation(conversation.id).then((path) => {
-              if (path) toast({ title: t('header.exportedTo', { path }), tone: 'success' });
-            });
-          }}
-        >
+        <MenuItem icon={<Download strokeWidth={1.75} />} onSelect={() => void exportChat()}>
           {t('header.export')}
         </MenuItem>
         <MenuSeparator />

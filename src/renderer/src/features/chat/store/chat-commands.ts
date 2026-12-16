@@ -1,8 +1,11 @@
-import type { AutoCompactSetting, ComposerSettings } from '@/domain';
+import type { AutoCompactSetting, ComposerSettings, Model } from '@/domain';
 import {
   KODA_TARGET,
   coreEntityId,
   coreModelId,
+  coreProviderId,
+  legacyModelId,
+  prefetch,
   errorCode,
   errorParams,
   runCommand,
@@ -113,7 +116,7 @@ export async function clearConversation(id: string): Promise<boolean> {
   const cleared = await attempt(() =>
     runCommand('sessions.clear', { conversationId: conversation(id) }),
   );
-  if (cleared) useChatStore.getState().restartContext(id);
+  if (cleared) useChatStore.getState().setReplyTo(id, undefined);
   return cleared !== undefined;
 }
 
@@ -165,23 +168,60 @@ export type RestoreConflict = Extract<
   { conflict: unknown }
 >['conflict'];
 
+// A runtime handoff or a smaller context window can fail. Keep the original choice until commit.
+export async function switchChatModel(
+  id: string,
+  model: Pick<Model, 'id' | 'providerId'>,
+  effort: ComposerSettings['effort'],
+) {
+  const result = await attempt(() =>
+    runCommand('conversations.switchModel', {
+      id: conversation(id),
+      modelId: coreModelId(model.id) as `prv_${string}:${string}`,
+      providerConnectionId: coreProviderId(model.providerId) as `prv_${string}`,
+      effort,
+    }),
+  );
+  const updated = result?.conversation;
+  if (!updated?.modelId || !useChatStore.getState().chats[id]) return false;
+  useChatStore
+    .getState()
+    .setComposer(id, { modelId: legacyModelId(updated.modelId), effort: updated.effort ?? effort });
+  // Acknowledgement may precede (or replace) our own window's change-feed delivery.
+  const input = { conversationId: conversation(id) };
+  await Promise.all([prefetch('context.usage', input), prefetch('chat.slashCommands', input)]);
+  return true;
+}
+
 /**
- * The composer's model, effort and permission mode live on the conversation (L06 §2.1): the
+ * The composer's effort and permission mode live on the conversation (L06 §2.1): the
  * screen shows the choice at once and the Core keeps it; a refusal puts the old choice back.
  */
-export async function updateComposer(id: string, patch: Partial<ComposerSettings>): Promise<void> {
+export async function updateComposer(
+  id: string,
+  patch: Partial<Omit<ComposerSettings, 'modelId'>>,
+): Promise<void> {
   const store = useChatStore.getState();
   const before = store.chats[id]?.composer;
   store.setComposer(id, patch);
   const saved = await attempt(() =>
     runCommand('conversations.update', {
       id: conversation(id),
-      ...(patch.modelId ? { modelId: coreModelId(patch.modelId) } : {}),
       ...(patch.effort ? { effort: patch.effort } : {}),
       ...(patch.permissionMode ? { permissionMode: patch.permissionMode } : {}),
     }),
   );
-  if (!saved && before) useChatStore.getState().setComposer(id, before);
+  if (!saved && before) {
+    const current = useChatStore.getState();
+    const composer = current.chats[id]?.composer;
+    if (composer)
+      current.setComposer(id, {
+        ...(patch.effort === composer.effort ? { effort: before.effort } : {}),
+        ...(patch.permissionMode === composer.permissionMode
+          ? { permissionMode: before.permissionMode }
+          : {}),
+      });
+  }
 }
 
 /** Pins or unpins the conversation (`conversations.update`, L06 §3.2); `false` when refused. */
@@ -200,13 +240,31 @@ export async function exportConversation(id: string): Promise<string | undefined
   return exported?.path;
 }
 
-/** When older messages are summarised (L07): shown at once, kept on the conversation. */
-export async function updateAutoCompact(id: string, value: AutoCompactSetting): Promise<void> {
-  const store = useChatStore.getState();
-  const before = store.chats[id]?.context.autoCompactAt;
-  store.setAutoCompact(id, value);
-  const saved = await attempt(() =>
-    runCommand('conversations.update', { id: conversation(id), autoCompact: value }),
+export const compactConversation = (id: string, focus?: string) =>
+  attempt(() =>
+    runCommand('context.compact', {
+      conversationId: conversation(id),
+      ...(focus ? { focus } : {}),
+    }),
   );
-  if (!saved && before !== undefined) useChatStore.getState().setAutoCompact(id, before);
-}
+
+/** Use the shared cache patch so every panel sees the same write and rollback. */
+export const updateAutoCompact = (id: string, autoCompact: AutoCompactSetting) =>
+  attempt(() =>
+    runCommand(
+      'conversations.update',
+      { id: conversation(id), autoCompact },
+      {
+        optimistic: () => [
+          {
+            path: 'context.usage',
+            input: { conversationId: conversation(id) },
+            update: (previous) =>
+              previous && typeof previous === 'object'
+                ? { ...previous, autoCompactAt: autoCompact }
+                : previous,
+          },
+        ],
+      },
+    ),
+  );

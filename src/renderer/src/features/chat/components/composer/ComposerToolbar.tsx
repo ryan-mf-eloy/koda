@@ -18,6 +18,8 @@ export interface ComposerToolbarProps {
   onAddLink: () => void;
   sendMode: 'send' | 'queue' | 'stop';
   canSend: boolean;
+  switching: boolean;
+  onModelChange: (modelId: string) => void;
   onSend: () => void;
   sendKbd: string[];
 }
@@ -41,7 +43,8 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       <ModelPicker
         modelId={settings.modelId}
         effort={settings.effort}
-        onModelChange={(modelId) => void updateComposer(id, { modelId })}
+        onModelChange={props.onModelChange}
+        disabled={props.switching}
         onEffortChange={(effort) => void updateComposer(id, { effort })}
       />
       <ContextUsageButton />

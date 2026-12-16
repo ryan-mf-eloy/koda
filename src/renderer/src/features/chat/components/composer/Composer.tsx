@@ -36,6 +36,7 @@ import { MentionMirror } from './MentionMirror';
 import { RecordingBar } from './RecordingBar';
 import { ReplyingTo } from './ReplyingTo';
 import { useAtomicMentions } from './use-atomic-mentions';
+import { useChatCommands } from './use-chat-commands';
 import { useComposerMenu } from './use-composer-menu';
 
 export const composerInputId = (conversationId: string) => `composer-${conversationId}`;
@@ -60,6 +61,7 @@ export function Composer({ onFocusPending }: ComposerProps) {
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const menu = useComposerMenu(draft, caret);
+  const commands = useChatCommands();
   const store = useChatStore.getState;
 
   const setText = (text: string, nextCaret?: number) => {
@@ -75,7 +77,7 @@ export function Composer({ onFocusPending }: ComposerProps) {
       return current.filter((_, i) => i !== index);
     });
   const mentions = useAtomicMentions(input, draft, agents, setText);
-  const canSend = draft.trim() !== '' || attachments.length > 0;
+  const canSend = !commands.pending && (draft.trim() !== '' || attachments.length > 0);
   const segments = splitMentions(draft, agents);
   const hasMentions = segments.some((segment) => segment.kind === 'mention');
 
@@ -88,24 +90,30 @@ export function Composer({ onFocusPending }: ComposerProps) {
 
   /** Enter queues behind a running reply; ⌘↵ steers it (L06 §5.3 rule 3). */
   const submit = (delivery: Delivery = 'queue') => {
-    if (!canSend) return;
+    if (!canSend || commands.intercept(draft, attachments.length > 0)) return;
     const memberIds = new Set(members.map((agent) => agent.id));
     const bringIn = mentionedAgents(draft, agents)
       .filter((agent) => !memberIds.has(agent.id))
       .map((agent) => agent.id);
-    const sent = { text: draft, attachments, replyToId, bringIn };
+    const sent = {
+      text: commands.plan ? '/plan ' + draft : draft,
+      attachments,
+      replyToId,
+      bringIn,
+    };
     // The box empties at once; a refusal (the Core says why in a toast) brings the text back.
     setText('', 0);
     setAttachments([]);
     store().setReplyTo(id, undefined);
     void sendMessage(id, sent, delivery).then((result) => {
       if (result) {
+        if (commands.plan) commands.close();
         if (result.disposition === 'queued_no_steer')
           toast({ title: t('composer.queuedNoSteer'), duration: 3000 });
         return;
       }
       if (store().chats[id]?.draft === '') {
-        setText(sent.text, sent.text.length);
+        setText(draft, draft.length);
         setAttachments(sent.attachments);
         store().setReplyTo(id, sent.replyToId);
       }
@@ -131,7 +139,8 @@ export function Composer({ onFocusPending }: ComposerProps) {
     } else if (event.key === 'ArrowUp' && draft === '' && onFocusPending?.()) {
       event.preventDefault();
     } else if (event.key === 'Escape') {
-      if (replyToId) store().setReplyTo(id, undefined);
+      if (commands.plan) commands.close();
+      else if (replyToId) store().setReplyTo(id, undefined);
       else if (busy) void stopRun(id);
     }
   };
@@ -200,6 +209,7 @@ export function Composer({ onFocusPending }: ComposerProps) {
           />
         ) : null}
       </Presence>
+      {commands.controls}
       <ReplyingTo />
       {attachments.length ? (
         <ComposerAttachments attachments={attachments} onRemove={remove} />
@@ -245,6 +255,8 @@ export function Composer({ onFocusPending }: ComposerProps) {
         )}
       </div>
       <ComposerToolbar
+        switching={commands.pending}
+        onModelChange={(modelId) => void commands.switchTo(modelId)}
         recording={recording}
         onToggleRecording={toggleRecording}
         onAttach={attach}

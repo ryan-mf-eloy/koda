@@ -1,21 +1,28 @@
 import { useTranslation } from 'react-i18next';
 import { EffortPill, EffortSlider, ModelSelect } from '@/design-system/primitives';
 import type { ReasoningEffort } from '@/domain';
-import { resolveModelEffort, useModelEfforts } from '@/features/providers';
+import { useModelEfforts } from '@/features/providers';
 import { useEffortEnds, useEffortLabels, useModelSelectLabels } from '@/shared/models';
 import { useChat } from '../chat-context';
 
 export interface ModelPickerProps {
   modelId: string;
+  disabled?: boolean;
   effort: ReasoningEffort;
   onModelChange: (modelId: string) => void;
   onEffortChange: (effort: ReasoningEffort) => void;
 }
 
 /** The composer's model: the rich `ModelSelect` with the effort pill in the button and the slider under the list. */
-export function ModelPicker({ modelId, effort, onModelChange, onEffortChange }: ModelPickerProps) {
+export function ModelPicker({
+  modelId,
+  disabled,
+  effort,
+  onModelChange,
+  onEffortChange,
+}: ModelPickerProps) {
   const { t } = useTranslation('chat');
-  const { providers } = useChat();
+  const { providers, conversation } = useChat();
   const labels = useModelSelectLabels();
   const efforts = useEffortLabels();
   const ends = useEffortEnds();
@@ -24,20 +31,17 @@ export function ModelPicker({ modelId, effort, onModelChange, onEffortChange }: 
 
   return (
     <ModelSelect
+      id={'chat-model-' + conversation.id}
       variant="ghost"
       size="md"
       side="top"
       align="end"
       providers={providers}
+      disabled={disabled}
       value={modelId}
       onValueChange={(next) => {
         if (!next) return;
         onModelChange(next);
-        // L04 §5.6: the composer's level follows the new model's ladder (toast when adjusted).
-        const name = providers.flatMap((p) => p.models).find((m) => m.id === next)?.name;
-        void resolveModelEffort(next, effort, name).then((resolved) => {
-          if (resolved !== effort) onEffortChange(resolved);
-        });
       }}
       labels={labels}
       aria-label={t('composer.model')}

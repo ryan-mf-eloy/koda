@@ -1,7 +1,6 @@
 import { createContext, use } from 'react';
 import type {
   Agent,
-  ContextUsage,
   Conversation,
   Provider,
   Repo,
@@ -25,8 +24,6 @@ export interface ChatContextValue {
   repo?: Repo;
   worktree?: Worktree;
   sourceControl?: SourceControlState;
-  /** Context-window snapshot of the lead agent, as loaded. Use `useConversationContext` for live values. */
-  contextUsage?: ContextUsage;
   /** Paths offered by the @ menu in sessions. */
   files: string[];
   /** Where an agent's avatar or name leads (its direct chat); undefined in its own chat. */

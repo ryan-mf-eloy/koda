@@ -19,6 +19,7 @@ import { RightPanelProvider } from '@/shared/layout';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
 import { resetChatStore } from '../store/chat-store';
+import { selectNativeChat } from '../store/chat-fixtures';
 import { ChatPage } from './ChatPage';
 
 /**
@@ -48,8 +49,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function open(client?: HarnessOptions['client']) {
+async function open(client?: HarnessOptions['client'], native = false) {
   harness = createHarness({ target: 'desktop', params: 'live=off', ...(client ? { client } : {}) });
+  if (native) await selectNativeChat(harness, id);
   setDataLayerForTests(harness.layer);
   render(
     <TooltipProvider>
@@ -74,8 +76,18 @@ describe('the chat on the desktop build (AGENTS.md rule 12)', () => {
     expect(screen.queryByText('Conversation not found')).toBeNull();
   });
 
-  it('shows no context meter until the Core serves one (M4)', async () => {
-    await open();
+  it('L07 §9: shows the Core meter on desktop', async () => {
+    await open(undefined, true);
+    expect(await screen.findByRole('button', { name: /of context used/ })).toBeVisible();
+    expect(harness.callsTo('context.usage')[0]?.input).toEqual({ conversationId: id });
+  });
+
+  it('shows no invented context meter on an older Core', async () => {
+    await open((core) =>
+      wrapClient(core.client, (path, call) =>
+        path === 'context.usage' ? () => Promise.reject(new KodaError('rpc.not_found')) : call,
+      ),
+    );
     await screen.findByRole('textbox', { name: /Message/ });
     expect(screen.queryByRole('button', { name: /of context used/ })).toBeNull();
   });
