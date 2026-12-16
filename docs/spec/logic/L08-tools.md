@@ -135,6 +135,12 @@ vault and bound to the step. Deleted when the call concludes (`done`, `failed`, 
 locked when the call was recorded) the exact args are kept in Core memory only and are lost on
 restart.
 
+A frame action (L15 §5.13, R1800) can await approval after its producing run completes.
+Keep its step-bound arguments and dynamic binding only for the live approval wait, including
+across unrelated sweeps. Discard them on consumption, rejection, cancellation, abandonment
+or restart. A late answer cannot reopen a cancelled step. An interrupted gesture cannot
+be resumed as a model call.
+
 ### 2.3 `shell_jobs` — background processes
 
 | Column         | Type    | Null | Default   | Notes                                                   |

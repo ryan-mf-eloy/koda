@@ -739,6 +739,7 @@ separately in the M3 exit gate.
 | R1381 | Frame authorization            | Apply tainted-input policy as the agent. The user approval blocks only the frame action, including after the original run completed.                                           | L09 §5.6.5         |
 | R1382 | Elicitation waits              | Bind an input event to one pending request. Resume on the last response and recover an abandoned wait after restart.                                                           | L15 §5.11          |
 | R1383 | Frame invocation               | Keep each action on a separate step of the producing agent. Check the session, live frame, server and account again on execution.                                              | L15 §5.13          |
+| R1800 | Frame approval replay          | Preserve an active gesture’s binding across completed-run sweeps. Discard it when the approval wait ends or Core restarts.                                                     | L08 §2.2           |
 | R776  | Native integration definitions | Compile only delivered native operations with stored accounts. Retain their declaration risk and exclude account selectors and credentials from the shared signed definitions. | L16 §5.2, L08 §5.3 |
 
 ## How to apply

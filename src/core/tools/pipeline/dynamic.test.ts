@@ -10,6 +10,7 @@ let h: ToolHarness;
 let live: DynamicToolDefinition | undefined;
 let target: DynamicToolTarget;
 let ask: boolean;
+let sealing: ReturnType<typeof fakeSealer>;
 const name = 'gmail__send';
 const execute = vi.fn<DynamicToolSource['execute']>();
 const source: DynamicToolSource = {
@@ -45,8 +46,9 @@ beforeEach(() => {
     },
   };
   target = { accountId: t.ids.next('acc'), serverId: null, configHash: 'v1' };
+  sealing = fakeSealer();
   h = toolHarness(t, {
-    sealer: fakeSealer().sealer,
+    sealer: sealing.sealer,
     dynamic: source,
     decide: () => (ask ? { decision: 'ask', reasonCodes: ['rule_ask'] } : {}),
   });
@@ -257,4 +259,71 @@ it('L15 AC 17: a frame action cannot route to a different managed account or a n
   expect(execute).not.toHaveBeenCalled();
   const native = h.call('tool_search', { query: 'gmail' });
   expect((await h.pipeline.run({ ...native, app: frame.app }, signal())).status).not.toBe('done');
+});
+
+it.each([true, false])(
+  'L15 AC 17 / L08 AC 18: only a live frame keeps its binding on a completed run, locked=%s',
+  async (locked) => {
+    ask = true;
+    sealing.state.locked = locked;
+    t.db.conn.prepare("update runs set status='completed' where id=?").run(h.runId);
+    const frame = { ...h.call(name, input), app: { check: vi.fn(), target } };
+    const first = h.pipeline.run(frame, signal());
+    await expect.poll(() => h.approvals.raised).toHaveLength(1);
+    const other = h.call(name, input);
+    const second = h.pipeline.run(other, signal());
+    await expect.poll(() => h.approvals.raised).toHaveLength(2);
+    h.approvals.answer(h.approvals.raised[0]?.approvalId ?? '', 'allow-once');
+    h.approvals.answer(h.approvals.raised[1]?.approvalId ?? '', 'deny');
+    expect((await second).status).toBe('denied');
+    expect((await first).status).toBe('done');
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(h.pipeline.replayArgs(frame.stepId)).not.toHaveProperty('binding');
+    h.pipeline.recoverInterrupted();
+    expect(h.pipeline.replayArgs(other.stepId)).not.toHaveProperty('binding');
+  },
+);
+
+it.each(['deny', 'expired', 'quit', 'restart'] as const)(
+  'L15 AC 17 / L08 AC 22: %s releases a gesture on a running run',
+  async (end) => {
+    ask = true;
+    const frame = { ...h.call(name, input), app: { check: vi.fn(), target } };
+    const ac = new AbortController();
+    const action = h.pipeline.run(frame, ac.signal);
+    await expect.poll(() => h.approvals.raised).toHaveLength(1);
+    expect(h.pipeline.replayArgs(frame.stepId)).toHaveProperty('binding');
+    if (end === 'restart') {
+      h.pipeline.recoverInterrupted();
+      h.approvals.answer(h.approvals.raised[0]?.approvalId ?? '', 'allow-once');
+    } else if (end === 'quit') ac.abort('quit');
+    else h.approvals.answer(h.approvals.raised[0]?.approvalId ?? '', end);
+    expect((await action).status).not.toBe('done');
+    expect(execute).not.toHaveBeenCalled();
+    expect(h.pipeline.replayArgs(frame.stepId)).not.toHaveProperty('binding');
+  },
+);
+
+it('L15 AC 17: a late allow cannot revive a cancelled frame step', async () => {
+  ask = true;
+  const frame = { ...h.call(name, input), app: { check: vi.fn(), target } };
+  const action = h.pipeline.run(frame, signal());
+  await expect.poll(() => h.approvals.raised).toHaveLength(1);
+  t.db.conn.prepare("update tool_calls set status='cancelled' where step_id=?").run(frame.stepId);
+  h.approvals.answer(h.approvals.raised[0]?.approvalId ?? '', 'allow-once');
+  expect((await action).status).toBe('cancelled');
+  expect(execute).not.toHaveBeenCalled();
+  expect(h.row(frame.stepId)?.status).toBe('cancelled');
+  expect(h.pipeline.replayArgs(frame.stepId)).not.toHaveProperty('binding');
+});
+
+it('L15 AC 17: an abandoned approval leaves no volatile frame binding', async () => {
+  ask = true;
+  sealing.state.locked = true;
+  const frame = { ...h.call(name, input), app: { check: vi.fn(), target } };
+  vi.spyOn(h.approvals.approvals, 'wait').mockRejectedValueOnce(new KodaError('db.conflict'));
+  await expect(h.pipeline.run(frame, signal())).rejects.toMatchObject({ code: 'db.conflict' });
+  expect(h.pipeline.replayArgs(frame.stepId)).not.toHaveProperty('binding');
+  await expect(h.pipeline.run(frame, signal())).rejects.toMatchObject({ code: 'mcp.app_disabled' });
+  expect(execute).not.toHaveBeenCalled();
 });

@@ -97,6 +97,7 @@ export interface Pipeline extends ToolPipeline {
 
 export function createToolPipeline(deps: PipelineDeps): Pipeline {
   const replay = createReplayStore(deps);
+  const liveApps = new Set<string>();
   const cd: ConcludeDeps = { ...deps, replayable: (stepId) => replay.available(stepId) };
   // Executors that outlived their abort (adv-m3 tools #10): `run_again` waits for them.
   const inFlight = createInFlight();
@@ -218,12 +219,41 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     return { status: 'failed', modelResult: text, errorCode: 'tool.timeout' };
   }
 
+  // A late answer must never re-open a cancelled or replaced step.
+  const waitingFrame = deps.db.conn.prepare(`select 1 from tool_calls
+    where step_id=? and approval_id=? and view_kind='mcp-app' and status='awaiting_approval'`);
+
+  async function frameApproval(
+    call: ToolCallRequest,
+    approvalId: string,
+    signal: AbortSignal,
+    admitted?: () => void,
+  ) {
+    let exact: ReplayArgs;
+    liveApps.add(call.stepId);
+    try {
+      const answer = await deps.approvals.wait(approvalId, signal);
+      if (!waitingFrame.get(call.stepId, approvalId)) {
+        admitted?.();
+        return { status: 'cancelled' as const, modelResult: '', errorCode: 'mcp.app_disabled' };
+      }
+      if (answer !== 'allow-once' && answer !== 'always-allow')
+        return denyAnswered(call, answer, signal, admitted);
+      exact = replay.read(call.stepId);
+    } finally {
+      liveApps.delete(call.stepId);
+      replay.discard(call.stepId);
+    }
+    return runApproved(call, signal, admitted, exact);
+  }
+
   async function afterApproval(
     call: ToolCallRequest,
     approvalId: string,
     signal: AbortSignal,
     admitted?: () => void,
   ) {
+    if (call.app) return frameApproval(call, approvalId, signal, admitted);
     const answer: ApprovalAnswer | 'expired' | 'cancelled' = await deps.approvals.wait(
       approvalId,
       signal,
@@ -232,7 +262,6 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       // L06 rows 10, 23 (adv-m3 engine #7, r2 N1): an answer that left the run paused or held
       // runs nothing now. The call waits in `start` until the run is `running` again; a quit
       // meanwhile leaves it `awaiting_approval` with its answered approval for the next start.
-      if (call.app) return runApproved(call, signal, admitted);
       if (deps.runGate) {
         const gate = await deps.runGate.untilRunning(call.runId, signal);
         if (gate === 'aborted' && (signal.reason === 'quit' || signal.reason === 'drain')) {
@@ -257,7 +286,11 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     reasons?: readonly ReasonCode[],
   ): ToolCallOutcome {
     admitted?.();
-    if (answer === 'cancelled' && (signal.reason === 'quit' || signal.reason === 'drain')) {
+    if (
+      !call.app &&
+      answer === 'cancelled' &&
+      (signal.reason === 'quit' || signal.reason === 'drain')
+    ) {
       // Quit or drain: the approval and the row survive the restart (L08 AC 22).
       return { status: 'awaiting_approval' as const, modelResult: '', errorCode: null };
     }
@@ -274,6 +307,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     admitted?: () => void,
   ): Promise<ToolCallOutcome> {
     if (row.status === 'awaiting_approval' && row.approval_id) {
+      if (call.app || row.view_kind === 'mcp-app') throw new KodaError('mcp.app_disabled');
       assertReplayIdentity(row, call);
       return afterApproval(call, row.approval_id, signal, admitted);
     }
@@ -297,6 +331,18 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     };
   }
 
+  function checkLimit(call: ToolCallRequest, prepared: PreparedCall) {
+    // A gesture is a separate action. The producing model loop can already have ended.
+    if (call.app) {
+      call.app.check();
+      return undefined;
+    }
+    return deps.limits?.beforeToolCall(call.runId, {
+      toolName: prepared.spec.name,
+      argsDigest: prepared.argsDigest,
+    }).kind;
+  }
+
   async function runOne(
     call: ToolCallRequest,
     signal: AbortSignal,
@@ -316,14 +362,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       return { status: 'failed', modelResult: text, errorCode };
     };
     if (prepared.kind === 'rejected') return fail(prepared.errorCode, prepared.modelText);
-    // A gesture is a separate action. The producing model loop can already have ended.
-    if (call.app) call.app.check();
-    const limit = call.app
-      ? undefined
-      : deps.limits?.beforeToolCall(call.runId, {
-          toolName: prepared.spec.name,
-          argsDigest: prepared.argsDigest,
-        }).kind;
+    const limit = checkLimit(call, prepared);
     if (limit === 'repeated_call' || limit === 'loop_detected') {
       const errorCode = limit === 'repeated_call' ? 'guardrail.repeated_call' : 'limit.reached';
       const text =
@@ -341,8 +380,11 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       const id = recordDecision(deps, tx, call, dispatch, decision, now);
       deps.guardrails.recordDecision(tx, input, decision, id);
       // A call that may be replayed keeps its exact args sealed (L08 §5.6 "Replay", N7).
-      if (decision.decision !== 'deny' && (id !== null || prepared.unknownSet !== null)) {
-        replay.sweep(tx);
+      if (
+        id !== null ||
+        (!call.app && decision.decision !== 'deny' && prepared.unknownSet !== null)
+      ) {
+        replay.sweep(tx, liveApps);
         replay.keep(
           tx,
           call.stepId,

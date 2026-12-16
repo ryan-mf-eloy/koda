@@ -13,7 +13,8 @@ import { canonicalJson } from './calls';
  * args keeps them sealed under the vault in `tool_call_sealed_args`, bound to its step id; without
  * a vault that can seal they are kept in memory only (lost on restart). A replay reads them back
  * and checks them against `args_digest`; it never runs the redacted copy. The sealed row is
- * deleted when the call concludes (`done`, `failed`, `cancelled`, `skipped`) or its run ends.
+ * deleted when the call concludes or its run ends. A frame gesture has its own lifetime:
+ * only the live approval wait can keep the binding, even when the producing run is complete.
  */
 
 const PURPOSE_ROW = z.object({ args_json: z.string(), args_digest: z.string() });
@@ -25,6 +26,12 @@ const MAX_MEMORY = 256;
 const CONCLUDED = "('done', 'failed', 'cancelled', 'skipped')";
 const ENDED_RUNS = "('completed', 'failed', 'cancelled')";
 
+// Both storage paths use the same rule. On boot there are no live gestures.
+const KEEP = `case when c.view_kind = 'mcp-app' then
+    c.status = 'awaiting_approval' and c.approval_id is not null
+    and r.status in ('running', 'completed') and c.step_id in (select value from json_each(?))
+  else c.status not in ${CONCLUDED} and r.status not in ${ENDED_RUNS} end`;
+
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
 
 export interface ReplayStore {
@@ -35,7 +42,8 @@ export interface ReplayStore {
   /** True when a replay source exists (exact `args_json`, a sealed row, or memory). */
   available(stepId: string): boolean;
   /** Drops what concluded calls and ended runs keep (also run at boot). */
-  sweep(tx: WriteTx): void;
+  sweep(tx: WriteTx, liveApps?: Iterable<string>): void;
+  discard(stepId: string): void;
 }
 
 function exactFrom(json: string, digest: string): Record<string, unknown> | null {
@@ -99,7 +107,7 @@ export function createReplayStore(deps: {
       if (exact === argsJson) return;
       const sealed = deps.sealer?.seal(stepId, exact) ?? null;
       if (sealed === null) {
-        remember(stepId, exact);
+        tx.afterCommit(() => remember(stepId, exact));
         return;
       }
       tx.conn
@@ -133,29 +141,27 @@ export function createReplayStore(deps: {
       if (exactFrom(row.data.args_json, row.data.args_digest)) return true;
       return memory.has(stepId) || sealedOf(stepId) !== null;
     },
-    sweep(tx) {
+    discard(stepId) {
+      memory.delete(stepId);
+      deps.db.write((tx) => {
+        tx.conn.prepare('delete from tool_call_sealed_args where step_id = ?').run(stepId);
+      });
+    },
+    sweep(tx, liveApps = []) {
+      const steps = JSON.stringify([...liveApps]);
       tx.conn
         .prepare(
-          `delete from tool_call_sealed_args where step_id in (
-             select c.step_id from tool_calls c left join runs r on r.id = c.run_id
-              where c.status in ${CONCLUDED} or r.id is null or r.status in ${ENDED_RUNS})`,
+          `delete from tool_call_sealed_args where not exists (
+            select 1 from tool_calls c join runs r on r.id = c.run_id
+             where c.step_id = tool_call_sealed_args.step_id and ${KEEP})`,
         )
-        .run();
+        .run(steps);
       if (memory.size === 0) return;
-      const status = tx.conn.prepare(
-        `select c.status as call, r.status as run from tool_calls c
-           left join runs r on r.id = c.run_id where c.step_id = ?`,
+      const keep = tx.conn.prepare(
+        `select 1 from tool_calls c join runs r on r.id = c.run_id where c.step_id = ? and ${KEEP}`,
       );
-      for (const stepId of [...memory.keys()]) {
-        const s = status.get(stepId) as { call: string; run: string | null } | undefined;
-        if (
-          !s ||
-          ['done', 'failed', 'cancelled', 'skipped'].includes(s.call) ||
-          s.run === null ||
-          ['completed', 'failed', 'cancelled'].includes(s.run)
-        ) {
-          memory.delete(stepId);
-        }
+      for (const stepId of memory.keys()) {
+        if (!keep.get(stepId, steps)) memory.delete(stepId);
       }
     },
   };

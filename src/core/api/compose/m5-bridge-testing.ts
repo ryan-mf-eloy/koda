@@ -128,10 +128,10 @@ export async function openFrameChat(url: string, managed = false, delayMs = 0) {
     const runId = await sendMessage();
     return () => db.prepare('select status from runs where id=?').pluck().get(runId);
   };
-  const invoke = async (digit = 'a') =>
+  const invoke = async (digit = 'a', index = 0) =>
     frames.appToolCall(
       {
-        frameToken: execute.mock.calls[0]?.[2].stepId + ':' + blobId,
+        frameToken: execute.mock.calls[index]?.[2].stepId + ':' + blobId,
         gestureToken: k.clock.now() + ':' + digit.repeat(32),
         tool: 'write',
         args: {},
