@@ -117,7 +117,13 @@ export class MockTools {
     return this.outputs.get(id) ?? '';
   }
 
-  shell(stepId: StepView['id'], command: string, background: boolean) {
+  shell(stepId: StepView['id'], command: string, background: boolean, timeout: unknown) {
+    const limit = background ? 24 * 3_600_000 : 600_000;
+    if (
+      timeout !== undefined &&
+      (typeof timeout !== 'number' || !Number.isInteger(timeout) || timeout < 1 || timeout > limit)
+    )
+      return undefined;
     const call = this.call(stepId);
     const output = `$ ${command}\n`;
     if (!background) {
@@ -126,6 +132,7 @@ export class MockTools {
       return output;
     }
     const id = this.kernel.newId('shj');
+    const lifetime = timeout ?? JOB_LIFETIME_MS;
     const started = this.kernel.now();
     const view: ShellJobView = {
       id,
@@ -137,10 +144,10 @@ export class MockTools {
       exitCode: null,
       startedAt: new Date(started).toISOString(),
       endedAt: null,
-      expiresAt: new Date(started + JOB_LIFETIME_MS).toISOString(),
+      expiresAt: new Date(started + lifetime).toISOString(),
       outputBytes: encoder.encode(output).byteLength,
     };
-    const expiryTimer = this.kernel.timers.setTimeout(() => this.kill(id), JOB_LIFETIME_MS);
+    const expiryTimer = this.kernel.timers.setTimeout(() => this.kill(id), lifetime);
     this.jobs.set(id, { view, output, finished: new Set(), expiryTimer });
     this.outputs.set(stepId, `Started background job ${id}.`);
     this.kernel.change('tools', id);

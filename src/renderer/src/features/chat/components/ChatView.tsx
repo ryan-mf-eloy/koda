@@ -16,10 +16,10 @@ import { useChatStore } from '../store/chat-store';
 import { ChatContext, type ChatContextValue } from './chat-context';
 import { ChatSession } from './ChatSession';
 import { ComposerDock } from './composer/ComposerDock';
-import { EmptyConversation } from './EmptyConversation';
 import { ChatHeader } from './header/ChatHeader';
 import { ChatRightPanel } from './panel/ChatRightPanel';
 import { Mention } from './transcript/Mention';
+import { LinkedHistory } from './transcript/LinkedHistory';
 import { Transcript } from './transcript/Transcript';
 
 const commonFiles = [
@@ -115,14 +115,16 @@ export function ChatView({
       <MentionsContext value={mentions}>
         <div className="flex h-full min-h-0 flex-col bg-canvas">
           <ChatSession conversationId={conversation.id} />
-          <ChatHeader />
-          <div className="relative flex min-h-0 flex-1 flex-col">
-            <ConversationTaint conversationId={conversation.id}>
-              {empty ? <EmptyConversation /> : <Transcript />}
-            </ConversationTaint>
-          </div>
-          <ComposerDock />
-          <ChatRightPanel />
+          <LinkedHistory>
+            <ChatHeader />
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              <ConversationTaint conversationId={conversation.id}>
+                <Transcript empty={empty} />
+              </ConversationTaint>
+            </div>
+            <ComposerDock />
+            <ChatRightPanel />
+          </LinkedHistory>
         </div>
       </MentionsContext>
     </ChatContext>

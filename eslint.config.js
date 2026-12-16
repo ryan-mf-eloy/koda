@@ -268,9 +268,9 @@ const CONTRACT_VALUE_IMPORTS = [
   'lib/fuzzy',
   'lib/form-answer',
   'security/credential-check',
-  'security/deep-link',
   'security/ip',
   'security/media-host',
+  'security/deep-link',
   // M2: the zod-free brand table (default base URLs, key hints), shared with the Core.
   'providers/brands',
 ];

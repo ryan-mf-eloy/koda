@@ -650,8 +650,11 @@ the run `running` and row 33 applies.
 | `finished` / `archived` | reopen, or `sessions.send`                         | `active`                  | user, device                          |
 | any                     | delete                                             | tombstoned (`deleted_at`) | user (local-only)                     |
 
-Finish and archive need no non-terminal runs; with `force: true` they stop them first (row 24).
-`finish` on a dm returns `conversation.kind_unsupported`.
+A busy conversation rejects finish, archive and delete with `conversation.busy`. With
+`force: true`, finish and archive first stop the head and cancel the queue (row 24).
+`finish` on an ordinary dm returns `conversation.kind_unsupported`. A fork can finish even
+when it inherits the dm kind. Archiving it preserves `finishedAt`. Reopening explicitly
+or by a successful send clears both `finishedAt` and `archivedAt`.
 
 A transition this table does not list (finish from `finished` or `archived`, archive of an
 archived conversation, reopen of an active one) is a no-op that returns the conversation
@@ -859,12 +862,19 @@ run can move, so an idle Core does no write every 5 s.
 - **Previous sessions**: `sessions.list` returns the same-conversation history parent and the
   previously active session as separate optional ids. Omit an absent relation. Follow the parent
   to avoid duplicating inherited messages. The predecessor preserves access to intermediate
-  branches skipped by a later rewind and to sessions closed by a clear.
+  branches skipped by a later rewind and to sessions closed by a clear. On a switch the client
+  rereads the active page, open runs and history before resubscribing at its new cursor. It
+  keeps the draft, drops the previous session’s reply target and discards late older pages.
+  Closed sessions outside the inherited transcript appear as separate dividers, even if the
+  new session is empty. Opening a divider reads that session in pages of 50.
 - **Restore confirmation**: `rewind.conflict` includes the path count, a bounded path preview and
   a SHA-256 digest of the checkpoint and complete, sorted conflicts with their current contents.
   The UI confirms a restore with `force: true` and `expectedConflictDigest`. A changed set or new
   content requires fresh confirmation. The digest grants no permission by itself. Older clients
-  can still explicitly force a restore without sending the optional digest.
+  can still explicitly force a restore without sending the optional digest. The chat defaults to
+  keeping files. Selecting restore explains file tool changes, trash and shell limitations.
+  Overwriting requires a second, initially unchecked choice. The dialog states the total and
+  the preview size if truncated. A failed action leaves the choice open and clears consent.
 - **Rewind** (`sessions.rewind`): `toMessageId` must be a user message of the current branch that
   lies in the active session or in an ancestor of its `inherit` chain (its parent sessions up to
   `parent_seq`, recursively); a target outside that chain (for example before a `/clear`, or only in
@@ -877,7 +887,11 @@ run can move, so an idle Core does no write every 5 s.
   `composerText`. The new session copies `session_taint` (R56, L09 §4.3), as does every `inherit`
   session. With `files: 'restore'`, the working tree is restored per §5.13; with `keep`, files
   stay. The mock and real transports both retain the folded messages with `branch: 'rewound'`
-  in `messages.list`, so the client can show the count and expand them.
+  in `messages.list`. The transcript groups consecutive rewound messages behind a collapsed
+  disclosure, including across day boundaries. A fold touching the oldest loaded row uses
+  “N+” until the previous page establishes its start. Revealing a message opens its fold.
+  Historical requests stay out of the pending card and historical images require a click
+  even if the current session is clean (L03 §5.10).
 - **Clear** (`/clear`, "Clear conversation"): closes the active session and opens one with
   `seed = 'empty'`. The transcript shows only the active session's messages, preceded by a
   "Previous session · N messages" divider that loads the predecessor on demand. Nothing is deleted.
@@ -898,7 +912,10 @@ When an expired tool approval is retried, the policy reads the original argument
 pipeline's verified replay store (L08 §5.6). A locked or unreadable replay fails before granting
 anything. A grant can answer one matching request and cannot override a fresh denial. A parked
 approval passes its step identity back to the pipeline. Recovery never turns the display copy
-of the arguments into an executable request.
+of the arguments into an executable request. Expiry preserves the denied tool step. A Retry
+that asks again links its pending approval to that step. If it is granted, the next dispatch
+records the single execution under a fresh step id. Continue without keeps only the denial.
+The same distinction applies when the approval expired while the Core was offline.
 
 Retry on the session's last agent message starts a run with `trigger = 'retry'` and the same input;
 the old message becomes `superseded`, the new one has `version_of` set, and the message shows a
@@ -1135,6 +1152,14 @@ paths, force })`, which sets each affected path to its content in C, deleting it
    unlinked; a preimage blob whose bytes do not hash to its id fails `storage.blob_corrupt` and a
    missing one `storage.blob_missing`, and nothing more is written. A target run whose
    checkpoint row is `skipped` returns `rewind.no_checkpoint` (step 2) in the preimage case too.
+   The preimage review covers the target message id and, in full path order, each path, its
+   first and last checkpoint ids, preimage blob and mode, expected final hash and observed hash
+   (or absence). The conflict preview reports `count` and `shown` and fits up to 20 complete paths
+   in the 4,096-character parameter. A digest mismatch refuses the entire plan before the first
+   write, including when the user has since resolved every conflict. A directory in place of a
+   file is never a valid overwrite target. The workspace rechecks each file at the write or
+   trash step. A race detected then stops further writes, without rolling back earlier ones.
+   This is not a filesystem transaction or a lock against unrelated processes.
 5. **Pruning.** Checkpoints are pruned after 14 days or beyond 200 per session, oldest first, in step
    with L20's ref pruning.
 
@@ -1241,6 +1266,14 @@ L06 owns these routes (R21); the renderer resolves them through the queries name
 | `koda://chat/<cnv>`               | the conversation's active session                                                                     | `messages.list`               |
 | `koda://chat/<cnv>?session=<ses>` | that session read-only (an earlier session, an automation run's hidden conversation, a worker's view) | `messages.list { sessionId }` |
 | `koda://chat/<cnv>?message=<msg>` | the conversation scrolled to that message, highlighted                                                | `messages.around`             |
+
+The desktop link and the in-app search use the same message selector (R213). If the hit is
+on the loaded page, the renderer opens any rewound group containing it and highlights it in
+place. A hit outside that page opens the centred excerpt returned by `messages.around`. A
+session link pages only that session. Both history views are read-only, keep image origin
+unknown and offer a return to the live conversation. Reading them leaves the active session,
+its event cursor and the draft intact. A session link to a pending decision or form cannot
+answer it.
 
 An unknown or purged id opens the conversation (or Home) with a "not found" notice.
 

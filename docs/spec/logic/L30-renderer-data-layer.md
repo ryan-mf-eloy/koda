@@ -240,7 +240,9 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
 - **Transcripts.** Switching to an available model writes a notice and changes the next run.
   Session projections live with their log, so a rebuild refreshes subscribers for the selected
   sessions. Markdown exports stay in the in-memory workspace and omit tool output, superseded
-  messages and rewound branches.
+  messages and rewound branches. The simulator follows the conversation transitions in L06
+  §4.3, including finishing a fork, stopping pending input and queued runs on force-archive,
+  and reopening a finished or archived conversation on send.
 - **Test hooks.** The test build serves `test.fakeModel.load`, `test.fakeModel.calls` and
   `test.crash`. Each loaded script belongs to one provider connection. The simulator consumes
   matching turns as they start, records result names without user prompts, counts rejected calls
@@ -255,7 +257,7 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   that catalogue only in test builds. Overrides affect the workspace and its scripted decisions.
   Tool calls expose the displayed target, lifecycle, and paged fixture output. A simulated
   background shell job streams the echoed command until cancellation. No process is launched.
-  It survives run completion and expires after eight hours (L08 §4.2, §5.6). Archiving a
+  It survives run completion and follows the requested lifetime or the eight-hour default (L08 §4.2, §5.6). Archiving a
   conversation stops its jobs across all sessions. The kill switch stops all jobs.
   Scripted `ask_user` and `request_decision` calls open answerable chat cards and wait in
   `waiting_input` (L08 AC 15). The simulator uses the Core's form safety and answer checks.
@@ -277,9 +279,14 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
   `services.agents.activityScript` are deleted from the app (M3, L06 §5.14, L10 §5.6).
   M3 choices of the mock (package R-a): the text `fixture:<name>` plays that run fixture of
   `test/fixtures/runs` (copied into `simulator/scripts.ts`; a unit test keeps the two equal), other
-  text plays the canned replies. `write_file` and `fixture_send` ask (reason `mode_ask`); the mock's
-  approvals never expire, so `approvals.retry` and `continueWithout` answer `approval.not_expired`,
-  and `always-allow` saves an offered path rule when the vault is unlocked. A refused rule write
+  text plays the canned replies. `write_file` and `fixture_send` ask (reason `mode_ask`).
+  A pending tool approval expires after the configured attended interval. The denied step and
+  its expired approval stay in history. The run waits in `held(approval-expired)`, or resumes
+  to that hold if paused. Retry checks the current policy, reuses a pending question and runs a
+  newly authorized call at most once on a fresh step (L06 §5.7). Continue without resumes with
+  the denial. Neither action is available under the kill switch. Stopping a run, answering
+  or disposing the simulated Core cancels its timers.
+  `always-allow` saves an offered path rule when the vault is unlocked. A refused rule write
   leaves the request pending so the user can still allow the call once. The rule list,
   per-agent budgets, limits, egress hosts and sandbox acknowledgements live in memory. Scripted
   decisions feed the guardrail audit. A `literal_path` preview identifies the exact file or
@@ -652,10 +659,10 @@ ESLint (`eslint.config.js`):
    `@typescript-eslint/no-restricted-imports`: every `@koda/contracts` path is type-only
    (`allowTypeImports: true`) except the Zod-free value-import list `@koda/contracts/meta`,
    `errors`, `topics`, `version`, `desktop-ipc`, `legacy-settings`, `shortcuts`, `providers/brands`, `lib/fuzzy`,
-   `lib/form-answer`, `security/credential-check`, `security/ip` and `security/media-host`.
-   The pure `security/deep-link` module also belongs to the list (R213). The OS handler and
-   renderer accept the three L06 §5.18 chat targets with an exact conversation id and at most
-   one typed session or message selector. Unknown routes never dispatch commands. There is a
+   `lib/form-answer`, `security/credential-check`, `security/ip`, `security/media-host` and
+   `security/deep-link` (R213). The OS handler and renderer accept the three L06 §5.18
+   chat targets with an exact conversation id and at most one typed session or message
+   selector. Unknown routes never dispatch commands. There is a
    plain ban on `zod`,
    `@orpc/server` and `@koda/contracts/host-bridge`; `@orpc/*` is type-only except the
    `@orpc/client` runtime under `services/transport/**`.

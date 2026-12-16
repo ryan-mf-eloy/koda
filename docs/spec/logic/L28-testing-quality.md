@@ -114,6 +114,10 @@ Coverage (V8, lines/branches): `src/core` ≥ 80/70; `core/guardrails`, `core/se
 `core/remote`, `core/hosts` host-key and quoting code ≥ 95/90; `src/contracts` schemas 100 %
 exercised by the contract suite.
 
+In the shell harness, advance the virtual timeout only after the consumer has read the first
+output chunk. Advance the termination grace period after observing the actual first signal.
+A wall-clock poll of a child list races workspace setup on a loaded runner.
+
 ### 5.2 The deterministic fake language model
 
 `FakeLanguageModel` implements the AI SDK 7 language-model provider interface of the pinned `ai`
@@ -326,6 +330,11 @@ runs in the `check` job on the `ubuntu-latest` leg only, after `pnpm build`: fir
 - In the interrupted-stream scenario, verify the recovered transcript before resuming. It
   retains the user's message, the stopped partial reply and the effort adjustment notice
   from the fake Ollama model (L04 §5.4, L06 §3.4).
+- Exercise rewind in a disposable home. Change a generated file both before and after the
+  overwrite prompt, verify each change survives until the user confirms the latest preview,
+  then clear the session and reopen its messages after reloading the window (L06 §5.6).
+  Check that both session and message links open the earlier history and that a search hit
+  from the cleared session remains reachable from the current conversation (L06 §5.18).
 
 ### 5.7 Invariants (run after every integration and e2e scenario)
 

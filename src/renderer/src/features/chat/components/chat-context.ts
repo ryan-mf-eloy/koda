@@ -12,6 +12,7 @@ import type {
 
 export interface ChatContextValue {
   conversation: Conversation;
+  readOnly?: boolean;
   /** Every agent in the workspace. */
   agents: Agent[];
   /** Agents taking part in this conversation. */

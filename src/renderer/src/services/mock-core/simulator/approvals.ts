@@ -22,6 +22,7 @@ export interface ApprovalRequest {
  */
 export class MockApprovals {
   private readonly rows = new Map<string, Approval>();
+  private readonly deadlines = new Map<string, { timer: unknown; expire: () => void }>();
 
   constructor(
     private readonly kernel: MockKernel,
@@ -48,9 +49,37 @@ export class MockApprovals {
     return this.list().find((row) => row.runId === runId && row.state === 'pending');
   }
 
-  create(request: ApprovalRequest): Approval {
+  private disarm(id: string) {
+    const deadline = this.deadlines.get(id);
+    if (!deadline) return;
+    this.kernel.timers.clearTimeout(deadline.timer);
+    this.deadlines.delete(id);
+  }
+
+  dispose() {
+    for (const id of this.deadlines.keys()) this.disarm(id);
+  }
+
+  /** Each held run replaces its pending approval with a single expiry notice (L25 §5.13). */
+  visible(runs: readonly RunView[]): Approval[] {
+    const held = new Set(
+      runs
+        .filter((run) => run.state === 'held' && run.holdReason === 'approval-expired')
+        .map((run) => run.id),
+    );
+    const pending: Approval[] = [];
+    const latest = new Map<string, Approval>();
+    for (const row of this.rows.values()) {
+      if (row.state === 'pending') pending.push(row);
+      if (row.state === 'expired' && row.runId && held.has(row.runId)) latest.set(row.runId, row);
+    }
+    return [...pending, ...latest.values()];
+  }
+
+  create(request: ApprovalRequest, onExpiry: (expired: Approval) => void): Approval {
     const { run } = request;
     const { classes } = request;
+    const lifetime = this.policy.limits.attendedMinutes * 60_000;
     const always = request.decision.alwaysOffered && !classes.includes('spend');
     const approval: Approval = {
       id: this.kernel.newId('apr'),
@@ -80,9 +109,7 @@ export class MockApprovals {
       proposedRule: request.decision.proposedRule ?? null,
       unattended: false,
       requestedAt: this.kernel.iso(),
-      expiresAt: new Date(
-        this.kernel.now() + this.policy.limits.attendedMinutes * 60_000,
-      ).toISOString(),
+      expiresAt: new Date(this.kernel.now() + lifetime).toISOString(),
       answeredAt: null,
       answeredBy: null,
       answer: null,
@@ -90,6 +117,18 @@ export class MockApprovals {
       ruleId: null,
     };
     this.rows.set(approval.id, approval);
+    const expire = () => {
+      if (this.get(approval.id).state !== 'pending') return;
+      this.disarm(approval.id);
+      const expired: Approval = { ...approval, state: 'expired', resolutionReason: 'expired' };
+      this.rows.set(approval.id, expired);
+      onExpiry(expired);
+      this.changed();
+    };
+    this.deadlines.set(approval.id, {
+      timer: this.kernel.timers.setTimeout(expire, lifetime),
+      expire,
+    });
     this.changed();
     return approval;
   }
@@ -104,6 +143,16 @@ export class MockApprovals {
     save: (proposal: NonNullable<Approval['proposedRule']>) => Approval['ruleId'],
   ): { approval: Approval; changed: boolean } {
     const row = this.get(id);
+    // A late timer must not allow a click received after the deadline.
+    if (
+      row.state === 'pending' &&
+      row.expiresAt &&
+      Date.parse(row.expiresAt) <= this.kernel.now()
+    ) {
+      this.deadlines.get(row.id)?.expire();
+      fail('approval.expired', id);
+    }
+    if (row.state === 'expired') fail('approval.expired', id);
     if (row.state === 'answered' && row.answer === answer) return { approval: row, changed: false };
     if (row.state !== 'pending') fail('approval.already_resolved', id);
     if (!row.options.includes(answer)) fail('approval.invalid_answer', answer);
@@ -116,6 +165,7 @@ export class MockApprovals {
       answeredBy: 'local-desktop' as Approval['answeredBy'],
       resolutionReason: 'answered',
     };
+    this.disarm(id);
     this.rows.set(id, next);
     this.changed();
     return { approval: next, changed: true };
@@ -126,6 +176,7 @@ export class MockApprovals {
     let changed = false;
     for (const row of this.rows.values()) {
       if (row.runId !== runId || row.state !== 'pending') continue;
+      this.disarm(row.id);
       this.rows.set(row.id, { ...row, state: 'cancelled', resolutionReason: 'run_stopped' });
       changed = true;
     }

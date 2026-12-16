@@ -91,7 +91,7 @@ export function createBlockMedia(deps: BlockMediaDeps): BlockMedia {
 
   async function remoteImage(url: string, ctx: ImageRequest): Promise<StoredImage | null> {
     // L09 §5.15 effect 6: no automatic remote image in a tainted session, allow-listed or not.
-    if (('taint' in ctx && ctx.taint === 'tainted') || !deps.allowlist.allows(new URL(url)))
+    if (('taint' in ctx && ctx.taint === 'tainted') || deps.allowlist.source(new URL(url)) === null)
       return null;
     try {
       const response = await deps.guarded.fetch('image-proxy', url, { signal: ctx.signal });

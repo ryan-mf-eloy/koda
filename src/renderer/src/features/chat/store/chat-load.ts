@@ -3,6 +3,7 @@ import {
   coreEntityId,
   emptyTranscript,
   legacyModelId,
+  prefetch,
   readQuery,
   type RunView,
   type Transcript,
@@ -36,13 +37,27 @@ function openRuns(runs: readonly RunView[]): Transcript['runs'] {
  * settings and open runs. The transcript then follows `sessions.events` from the page's read point
  * (`asOf`), so nothing is missed or shown twice. Rejects with the Core's error.
  */
-export async function loadTranscript(screenId: string, fallback: ComposerSettings): Promise<void> {
+export async function loadTranscript(
+  screenId: string,
+  fallback: ComposerSettings,
+  fresh = false,
+): Promise<void> {
   const coreId = coreEntityId('cnv', screenId) as ConversationId;
+  const start = useChatStore.getState().chats[screenId]?.asOf;
   dropQueuedChat(screenId);
+  if (fresh) {
+    // session.switched can arrive before the matching change-feed invalidation.
+    await Promise.all([
+      prefetch('messages.list', { conversationId: coreId, limit: PAGE_SIZE }),
+      prefetch('conversations.get', { id: coreId }),
+      prefetch('sessions.list', { conversationId: coreId }),
+    ]);
+  }
   const [page, detail] = await Promise.all([
     readQuery('messages.list', { conversationId: coreId, limit: PAGE_SIZE }),
     readQuery('conversations.get', { id: coreId }),
   ]);
+  if (start !== useChatStore.getState().chats[screenId]?.asOf) return;
   const row = detail.conversation;
   const transcript: Transcript = {
     ...emptyTranscript(coreId, page),
@@ -63,6 +78,23 @@ export async function loadTranscript(screenId: string, fallback: ComposerSetting
   });
 }
 
+const refreshes = new Map<string, { sessionId?: string; promise: Promise<void> }>();
+
+/** Local commands and the same switch on the stream share one authoritative page read. */
+export function refreshTranscript(screenId: string, sessionId?: string): Promise<void> {
+  const chat = useChatStore.getState().chats[screenId];
+  if (!chat || (sessionId && sessionId === chat.asOf?.sessionId)) return Promise.resolve();
+  const waiting = refreshes.get(screenId);
+  if (waiting && waiting.sessionId === sessionId) return waiting.promise;
+  const promise = loadTranscript(screenId, chat.composer, true)
+    .catch(() => useChatStore.getState().setLoad(screenId, 'error'))
+    .finally(() => {
+      if (refreshes.get(screenId)?.promise === promise) refreshes.delete(screenId);
+    });
+  refreshes.set(screenId, { sessionId, promise });
+  return promise;
+}
+
 /** Older messages when the top of the transcript is reached (`before` = the page's `nextCursor`). */
 export async function loadOlder(screenId: string): Promise<void> {
   const store = useChatStore.getState();
@@ -75,23 +107,9 @@ export async function loadOlder(screenId: string): Promise<void> {
       before: chat.nextCursor,
       limit: PAGE_SIZE,
     });
+    if (chat.asOf !== useChatStore.getState().chats[screenId]?.asOf) return;
     useChatStore.getState().prependOlder(screenId, page.items, page.nextCursor);
   } catch {
     useChatStore.getState().setLoadingOlder(screenId, false);
   }
-}
-
-/**
- * Loads older pages until the message is in the transcript (a search hit above the first page,
- * L06 §3.1). Resolves false when the conversation has no such message in what it can read.
- */
-export async function loadUntil(screenId: string, messageId: string): Promise<boolean> {
-  for (let page = 0; page < 40; page += 1) {
-    const chat = useChatStore.getState().chats[screenId];
-    if (!chat) return false;
-    if (chat.messages.some((message) => message.id === messageId)) return true;
-    if (chat.nextCursor === null) return false;
-    await loadOlder(screenId);
-  }
-  return false;
 }

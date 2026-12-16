@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { KodaClient } from '@koda/contracts/rpc';
+import { toKodaError } from '@koda/contracts/errors';
 import type { FakeScriptInput } from '../../../../test/fake-model';
 import {
   defaultRoutes,
@@ -891,6 +892,48 @@ describe(
       await explained(h, runId, expect.poll(() => livePid(h, runId), POLL).toBeUndefined());
     });
 
+    it('L08 §4.2, §5.6: the requested background lifetime outlasts the run and terminates the process', async (ctx) => {
+      const timeout = 30_000;
+      const command = process.platform === 'win32' ? 'Start-Sleep -Seconds 120' : 'sleep 120';
+      const h = await open({
+        turns: [
+          turn([call('shell', { command, background: true, timeout_ms: timeout })]),
+          turn([{ text: 'Started.' }], { toolResultFor: 'shell' }),
+        ],
+      });
+      const local = (await h.client.guardrails.state({})).sandbox.find(
+        (target) => target.target === 'local',
+      );
+      sandboxOrSkip(local?.status === 'active', ctx, 'background job needs a working sandbox');
+      const runId = await h.send('start a background job');
+      await expect.poll(() => h.status(runId), POLL).toMatch(/^(waiting_approval|completed)$/);
+      if (h.status(runId) === 'waiting_approval') await answerFirst(h, runId, 'allow-once');
+      await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('completed'));
+      const { sessionId } = await h.client.runs.get({ id: runId });
+      const [job] = (await h.client.shellJobs.list({ sessionId })).items;
+      if (!job) throw new Error('expected the completed run to leave a job');
+      const live = () =>
+        h.core.db.conn
+          .prepare('select pid from shell_jobs where id = ? and ended_at is null')
+          .pluck()
+          .get(job.id) as number | undefined;
+      try {
+        const pid = live();
+        if (!pid) throw new Error('expected the background job to have a pid');
+        h.clock.advance(timeout - 1);
+        expect(alive(pid)).toBe(true);
+        h.clock.advance(1);
+        h.clock.advance(3_000);
+        await expect.poll(live, POLL).toBeUndefined();
+        expect(alive(pid)).toBe(false);
+        expect((await h.client.shellJobs.list({ sessionId })).items).toMatchObject([
+          { id: job.id, status: 'killed' },
+        ]);
+      } finally {
+        await h.client.shellJobs.kill({ jobId: job.id });
+      }
+    });
+
     it('L09 AC 32 (shell half): engaging the kill switch kills a running shell', async (ctx) => {
       const h = await open(sleepScript, 'ask');
       const runId = await h.send('sleep');
@@ -1035,6 +1078,152 @@ describe(
         .pluck()
         .get() as number;
       expect(owners).toBeGreaterThan(0);
+    });
+
+    it('L06 AC 28 and 46: search after clear opens the original message with both neighbours', async () => {
+      const { h } = await twoRuns();
+      const conversationId = h.dm.id;
+      const { items, asOf } = await h.client.messages.list({ conversationId, limit: 50 });
+      const target = items.findLast((row) => row.author.kind === 'user');
+      if (!target) throw new Error('missing second input');
+      await h.client.sessions.clear({ conversationId });
+      const hits = await h.client.messages.search({ conversationId, q: 'run two' });
+      expect(hits.items.map((row) => row.messageId)).toContain(target.id);
+      const around = await h.client.messages.around({
+        conversationId,
+        messageId: target.id,
+        before: 1,
+        after: 1,
+      });
+      const index = items.indexOf(target);
+      expect(around.items.map((row) => row.id)).toEqual(
+        items.slice(index - 1, index + 2).map((row) => row.id),
+      );
+      expect(around.items).toHaveLength(3);
+      const previous = await h.client.messages.list({
+        conversationId,
+        sessionId: asOf.sessionId,
+        limit: 50,
+      });
+      expect(previous.items).toEqual(items);
+      expect((await h.client.messages.list({ conversationId, limit: 50 })).items).toEqual([]);
+    });
+
+    it('L06 AC 24 and 71: a second rewind keeps the skipped predecessor and its parent distinct', async () => {
+      const { h, target } = await twoRuns();
+      const conversationId = h.dm.id;
+      const page = await h.client.messages.list({ conversationId, limit: 50 });
+      const second = page.items.findLast((row) => row.author.kind === 'user');
+      if (!second) throw new Error('missing second input');
+      const firstRewind = await h.client.sessions.rewind({
+        conversationId,
+        toMessageId: second.id,
+        files: 'keep',
+      });
+      const next = await h.client.sessions.rewind({
+        conversationId,
+        toMessageId: target,
+        files: 'keep',
+      });
+      const { value: cleared } = await h.client.sessions.clear({ conversationId });
+      const sessions = await h.client.sessions.list({ conversationId });
+      expect(sessions).toHaveLength(4);
+      expect(sessions[0]).not.toHaveProperty('predecessorSessionId');
+      expect(sessions[1]).toMatchObject({
+        parentSessionId: page.asOf.sessionId,
+        predecessorSessionId: page.asOf.sessionId,
+      });
+      expect(sessions[2]).toMatchObject({
+        id: next.value.sessionId,
+        parentSessionId: page.asOf.sessionId,
+        predecessorSessionId: firstRewind.value.sessionId,
+      });
+      expect(sessions[3]).toMatchObject({
+        id: cleared.sessionId,
+        predecessorSessionId: next.value.sessionId,
+      });
+      expect(sessions[3]).not.toHaveProperty('parentSessionId');
+      const old = await h.client.messages.list({
+        conversationId,
+        sessionId: page.asOf.sessionId,
+        limit: 50,
+      });
+      expect(old.items.map((row) => row.id)).toEqual(page.items.map((row) => row.id));
+      expect((await h.client.messages.list({ conversationId, limit: 50 })).items).toEqual([]);
+    });
+
+    async function conflictReview(run: Promise<unknown>) {
+      const error = await run.then(() => undefined, toKodaError);
+      expect(error?.code).toBe('rewind.conflict');
+      const { digest, count, paths, shown } = error?.messageRef.params ?? {};
+      if (typeof digest !== 'string' || typeof paths !== 'string')
+        throw new Error('Missing checkpoint review');
+      expect(digest).toMatch(/^[a-f0-9]{64}$/);
+      return { digest, count, paths, shown };
+    }
+
+    it('L06 AC 22: changing even an unlisted conflict requires another confirmation', async () => {
+      const names = Array.from(
+        { length: 21 },
+        (_, index) => `notes-${String(index).padStart(2, '0')}.txt`,
+      );
+      const writes = names.map((name) => write(name, 'file tool'));
+      const h = await open(
+        {
+          turns: [
+            turn(writes.slice(0, 7)),
+            turn(writes.slice(7, 14), { toolResultFor: 'write_file' }),
+            turn(writes.slice(14), { toolResultFor: 'write_file' }),
+            turn([{ text: 'All done.' }], { toolResultFor: 'write_file' }),
+          ],
+        },
+        'auto-edit',
+      );
+      const { value } = await h.client.sessions.send({
+        conversationId: h.dm.id,
+        text: 'write the notes',
+        uploadIds: [],
+        delivery: 'queue',
+      });
+      await expect.poll(() => h.status(value.runId), POLL).toBe('completed');
+      const paths = names.map((name) => join(h.outputDir, name));
+      for (const path of paths) {
+        expect(readFileSync(path, 'utf8')).toBe('file tool');
+        writeFileSync(path, 'local change');
+      }
+      const input = {
+        conversationId: h.dm.id,
+        toMessageId: value.messageId,
+        files: 'restore' as const,
+      };
+      const review = await conflictReview(h.client.sessions.rewind(input));
+      expect(review.count).toBe(21);
+      expect(review.shown).toBe(20);
+      expect(review.paths.split('\n')).toEqual(paths.slice(0, 20));
+      const last = join(h.outputDir, 'notes-20.txt');
+      writeFileSync(last, 'changed during confirmation');
+      const current = await conflictReview(
+        h.client.sessions.rewind({
+          ...input,
+          force: true,
+          expectedConflictDigest: review.digest,
+        }),
+      );
+      expect(current.digest).not.toBe(review.digest);
+      expect(current.paths).toBe(review.paths);
+      expect(paths.every(existsSync)).toBe(true);
+      expect(readFileSync(last, 'utf8')).toBe('changed during confirmation');
+      await h.client.sessions.rewind({
+        ...input,
+        force: true,
+        expectedConflictDigest: current.digest,
+      });
+      expect(paths.some(existsSync)).toBe(false);
+      const page = await h.client.messages.list({ conversationId: h.dm.id, limit: 50 });
+      expect(page.items.find((row) => row.id === value.messageId)?.branch).toBe('rewound');
+      expect(
+        page.items.some((row) => row.author.kind === 'agent' && row.branch === 'rewound'),
+      ).toBe(true);
     });
 
     it('L06 AC 22 (preimage): a user edit after the last run is a conflict; `force` restores', async () => {

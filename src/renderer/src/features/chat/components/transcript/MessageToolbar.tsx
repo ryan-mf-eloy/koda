@@ -20,6 +20,7 @@ import {
   toast,
 } from '@/design-system/primitives';
 import type { Message } from '@/domain';
+import { coreEntityId } from '@/services';
 import { cn } from '@/shared/lib/cn';
 import {
   deleteMessage,
@@ -27,10 +28,10 @@ import {
   messageText,
   reactTo,
   retryMessage,
-  rewindTo,
   useChatStore,
 } from '../model';
 import { useChat } from '../chat-context';
+import { RewindDialog } from './RewindDialog';
 import { ReactionPicker } from './ReactionPicker';
 
 export interface MessageToolbarProps {
@@ -40,7 +41,7 @@ export interface MessageToolbarProps {
 /** Floating actions at a message's top right: Reply, React, Copy, Retry (agents), more. */
 export function MessageToolbar({ message }: MessageToolbarProps) {
   const { t } = useTranslation('chat');
-  const { conversation } = useChat();
+  const { conversation, readOnly } = useChat();
   const [pinnedOpen, setPinnedOpen] = useState(0);
   const navigate = useNavigate();
   const busy = useChatStore((state) => state.chats[conversation.id]?.busy ?? false);
@@ -58,6 +59,25 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
     void navigator.clipboard?.writeText(messageText(message));
     toast({ title: t('toolbar.copied'), tone: 'success', duration: 1800 });
   };
+
+  const copyLink = () => {
+    void navigator.clipboard?.writeText(
+      `koda://chat/${coreEntityId('cnv', id)}?message=${message.id}`,
+    );
+    toast({ title: t('toolbar.linkCopied'), duration: 1800 });
+  };
+
+  if (readOnly)
+    return (
+      <div className="absolute -top-4 right-2 z-10 flex items-center rounded-lg bg-overlay p-0.5 opacity-0 shadow-md group-focus-within/message:opacity-100 group-hover/message:opacity-100">
+        <IconButton label={t('common:actions.copy')} size="xs" onClick={copy}>
+          <Copy strokeWidth={1.75} />
+        </IconButton>
+        <IconButton label={t('toolbar.copyLink')} size="xs" onClick={copyLink}>
+          <Link2 strokeWidth={1.75} />
+        </IconButton>
+      </div>
+    );
 
   return (
     <div
@@ -104,13 +124,7 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
           </IconButton>
         }
       >
-        <MenuItem
-          icon={<Link2 strokeWidth={1.75} />}
-          onSelect={() => {
-            void navigator.clipboard?.writeText(`koda://chat/${id}/${message.id}`);
-            toast({ title: t('toolbar.linkCopied'), duration: 1800 });
-          }}
-        >
+        <MenuItem icon={<Link2 strokeWidth={1.75} />} onSelect={copyLink}>
           {t('toolbar.copyLink')}
         </MenuItem>
         {/* Fork and rewind are the Core's (L06 §5.6); the web demo's mock Core serves both. */}
@@ -135,20 +149,18 @@ export function MessageToolbar({ message }: MessageToolbarProps) {
         </MenuItem>
       </Menu>
       <ConfirmDialog
-        open={confirm !== null}
+        open={confirm === 'retry'}
         onOpenChange={(open) => !open && setConfirm(null)}
-        title={t(confirm === 'rewind' ? 'toolbar.rewindTitle' : 'toolbar.retryTitle')}
-        description={t(
-          confirm === 'rewind' ? 'toolbar.rewindDescription' : 'toolbar.retryDescription',
-        )}
-        confirmLabel={t(confirm === 'rewind' ? 'toolbar.rewind' : 'common:actions.retry')}
+        title={t('toolbar.retryTitle')}
+        description={t('toolbar.retryDescription')}
+        confirmLabel={t('common:actions.retry')}
         cancelLabel={t('common:actions.cancel')}
         tone="neutral"
-        onConfirm={() => {
-          if (confirm === 'rewind') void rewindTo(id, message.id, 'keep');
-          else void retryMessage(message.id);
-        }}
+        onConfirm={() => void retryMessage(message.id)}
       />
+      {confirm === 'rewind' ? (
+        <RewindDialog conversationId={id} messageId={message.id} close={() => setConfirm(null)} />
+      ) : null}
     </div>
   );
 }

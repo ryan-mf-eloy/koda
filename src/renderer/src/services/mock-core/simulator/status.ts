@@ -104,13 +104,12 @@ export class MockStatus {
     // The web demo's idle workers count too, as the agents of the old simulator did.
     const running = [...real, ...ambient.running()];
     const today = usage.today();
+    const visible = approvals.visible(active).length;
     const { todayTokens, todayCostUsd, ...facts } = this.base;
     return {
       runningAgents: new Set(running.map((row) => row.agentId)).size,
       running,
-      needsYou:
-        approvals.list().filter((row) => row.state === 'pending').length +
-        ambient.needsYou().length,
+      needsYou: visible + ambient.needsYou().length,
       todayTokens: todayTokens + today.tokens,
       // A seeded workspace carries the fixture day's money; an empty one reads usage.today.
       todayCostUsd:
@@ -137,8 +136,7 @@ export class MockStatus {
       cpuPercent: null,
       syncDetail: { lastSuccessAt: null, failing: 0, jobs: [] },
       usage: [],
-      // One unread decision item per pending approval, as `inbox.latest` serves them.
-      notificationsUnread: approvals.list().filter((row) => row.state === 'pending').length,
+      notificationsUnread: visible,
       guardrails: {
         killSwitch: runs.killSwitch ? 'engaged' : 'off',
         sandbox: null,

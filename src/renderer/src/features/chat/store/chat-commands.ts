@@ -1,7 +1,14 @@
 import type { AutoCompactSetting, ComposerSettings } from '@/domain';
-import { KODA_TARGET, coreEntityId, coreModelId, errorCode, runCommand } from '@/services';
+import {
+  KODA_TARGET,
+  coreEntityId,
+  coreModelId,
+  errorCode,
+  errorParams,
+  runCommand,
+} from '@/services';
 import { flushHeldAnswers } from '@/shared/lib/deferred-answers';
-import { loadTranscript } from './chat-load';
+import { refreshTranscript } from './chat-load';
 import { useChatStore } from './chat-store';
 import type { Delivery, OutgoingMessage } from './chat-types';
 
@@ -123,22 +130,40 @@ export async function forkFrom(messageId: string): Promise<string | undefined> {
  * transcript is read again from the new session, and the rewound message's text goes back to the
  * composer (ahead of anything already typed there).
  */
-export async function rewindTo(id: string, messageId: string, files: 'restore' | 'keep') {
-  const done = await attempt(() =>
-    runCommand('sessions.rewind', {
-      conversationId: conversation(id),
-      toMessageId: messageId as MessageId,
-      files,
-    }),
-  );
-  if (!done) return undefined;
-  const composer = useChatStore.getState().chats[id]?.composer;
-  if (composer) await loadTranscript(id, composer).catch(() => undefined);
+export async function rewindTo(
+  id: string,
+  messageId: string,
+  files: 'restore' | 'keep',
+  reviewedDigest?: string,
+) {
+  const done = await runCommand('sessions.rewind', {
+    conversationId: conversation(id),
+    toMessageId: messageId as MessageId,
+    files,
+    ...(files === 'restore' && reviewedDigest
+      ? { force: true, expectedConflictDigest: reviewedDigest }
+      : {}),
+  }).catch((error: unknown) => {
+    if (errorCode(error) === undefined) throw error;
+    if (errorCode(error) !== 'rewind.conflict') return undefined;
+    const { paths, count, shown, digest } = errorParams(error) ?? {};
+    if (typeof paths !== 'string' || typeof count !== 'number' || typeof shown !== 'number')
+      return undefined;
+    const valid = typeof digest === 'string' && /^[0-9a-f]{64}$/.test(digest);
+    return { conflict: { paths, count, shown, digest: valid ? digest : undefined } };
+  });
+  if (!done || 'conflict' in done) return done;
+  await refreshTranscript(id, done.sessionId);
   const typed = useChatStore.getState().chats[id]?.draft ?? '';
   const text = [done.composerText, typed].filter((part) => part !== '').join('\n');
   useChatStore.getState().setDraft(id, text);
   return done;
 }
+
+export type RestoreConflict = Extract<
+  Awaited<ReturnType<typeof rewindTo>>,
+  { conflict: unknown }
+>['conflict'];
 
 /**
  * The composer's model, effort and permission mode live on the conversation (L06 §2.1): the

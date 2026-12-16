@@ -290,6 +290,11 @@ export interface MessageIndex {
 export interface RewindFiles {
   /** sha256 of the path's current content, null when absent. */
   currentSha256(path: string): Promise<string | null>;
-  /** Writes the preimage blob back (deletes the path when `blobId` is null). */
-  restore(path: string, blobId: string | null, mode: number | null): Promise<void>;
+  /** Restores only the reviewed bytes (or reviewed absence). A null preimage moves the file to trash. */
+  restore(
+    path: string,
+    blobId: string | null,
+    mode: number | null,
+    reviewedSha256: string | null,
+  ): Promise<void>;
 }

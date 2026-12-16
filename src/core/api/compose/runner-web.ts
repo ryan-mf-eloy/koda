@@ -30,6 +30,7 @@ import {
   type Workspace,
 } from '../../workspace';
 import { DEFAULT_LISTEN, KodaError } from '../../kernel';
+import type { TaintStore } from '../../guardrails';
 import type { Kernel } from './types';
 
 /**
@@ -47,6 +48,7 @@ import type { Kernel } from './types';
 export function webTools(
   k: Kernel,
   deps: {
+    taint: Pick<TaintStore, 'state'>;
     secrets: Pick<Secrets, 'agentForms'>;
     storage: Pick<Storage, 'blobs'>;
     events: SessionEventSink;
@@ -131,7 +133,16 @@ export function webTools(
     resolve: async (source, ctx) => (await scopeOf(ctx.stepId).resolvePath(source, 'read')).real,
     blobOfSession: (blobId, sessionId) => blobOfSession.get(blobId, sessionId) !== undefined,
   });
-  const previews = createLinkPreviews({ guarded, allowlist, media });
+  const messageSession = k.db.conn.prepare('select session_id from messages where id = ?').pluck();
+  const previews = createLinkPreviews({
+    guarded,
+    allowlist,
+    media,
+    canLoadImages(messageId) {
+      const session = messageSession.get(messageId);
+      return typeof session === 'string' && deps.taint.state(session) !== 'tainted';
+    },
+  });
   const agentExists = k.db.conn.prepare('select 1 from agents where id = ?').pluck();
   return {
     guarded,

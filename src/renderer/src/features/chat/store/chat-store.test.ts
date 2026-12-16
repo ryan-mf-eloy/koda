@@ -121,6 +121,10 @@ describe('L30 AC 19: sending (L06 §3.2, §9)', () => {
     );
     const sent = await sendMessage(SCREEN, { text: 'fixture:textReply' });
     expect(sent?.disposition).toBe('started');
+    // The fake model clock and the browser's animation frame advance independently.
+    await run(200);
+    flushChat(SCREEN);
+    expect(chat().phase).toBe('thinking');
     await run(30_000);
     flushChat(SCREEN);
     unsubscribe();
@@ -164,6 +168,7 @@ describe('the queue and the run controls (L06 §5.3, §5.5, §9)', () => {
   it('a message sent while a reply runs waits in the queue, outside the transcript', async () => {
     await sendMessage(SCREEN, { text: 'fixture:longReply' });
     await run(200);
+    flushChat(SCREEN);
     const count = chat().messages.length;
     const queued = await sendMessage(SCREEN, { text: 'one more thing' });
     expect(queued?.disposition).toBe('queued');

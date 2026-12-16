@@ -2,7 +2,7 @@ import * as z from 'zod';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import { KodaError } from '../../kernel';
 import type { SecretRedactor } from '../../secrets';
-import type { JobManager } from '../jobs/jobs';
+import { JOB_LIFETIME_MS, MAX_JOB_LIFETIME_MS, type JobManager } from '../jobs/jobs';
 import type { ToolGuardrails } from '../ports';
 import { GROUP_TIMEOUTS, defineTool, type ToolCtx } from '../registry/spec';
 import { MAX_STORED_BYTES, stripAnsi } from '../truncate/truncate';
@@ -32,7 +32,7 @@ const ShellInput = z
   .object({
     command: z.string().min(1).max(65_536),
     cwd: z.string().min(1).max(4096).optional(),
-    timeout_ms: z.number().int().min(1).max(GROUP_TIMEOUTS.shell.maxMs).optional(),
+    timeout_ms: z.number().int().min(1).max(MAX_JOB_LIFETIME_MS).optional(),
     background: z.boolean().default(false),
     tty: z.boolean().default(false),
     stdin: z.string().max(1_048_576).optional(),
@@ -40,7 +40,14 @@ const ShellInput = z
       .record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), z.string().max(4096))
       .optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (value) =>
+      value.background ||
+      value.timeout_ms === undefined ||
+      value.timeout_ms <= GROUP_TIMEOUTS.shell.maxMs,
+    { path: ['timeout_ms'] },
+  );
 type Input = z.infer<typeof ShellInput>;
 
 export interface ShellOutput {
@@ -138,6 +145,7 @@ async function background(deps: ShellDeps, input: Input, ctx: ToolCtx) {
     sandboxed,
     pty: input.tty,
     untrusted: !sandboxed,
+    lifetimeMs: input.timeout_ms ?? JOB_LIFETIME_MS,
   });
   const result: ShellOutput = {
     exit_code: null,
@@ -158,13 +166,13 @@ export function shellTool(deps: ShellDeps) {
     group: 'shell',
     origin: 'native',
     description:
-      'Run a shell command (bash -c) in the working directory. Output is stdout and stderr merged; stdin is empty unless given. Set background: true for long-running processes (dev servers, watchers) and read them with job_output.',
+      'Run a shell command (bash -c) in the working directory. Output is stdout and stderr merged; stdin is empty unless given. Set background: true for long-running processes (dev servers, watchers) and read them with job_output. timeout_ms limits foreground execution (120 s by default, 600 s maximum) or background lifetime (8 h by default, 24 h maximum).',
     input: ShellInput,
     classes: (input) => Promise.resolve(deps.guardrails.shellClasses(input.command)),
     listedClasses: ['read', 'execute', 'network', 'write'] as readonly ToolClass[],
     taints: false,
     timeout: GROUP_TIMEOUTS.shell,
-    requestedTimeoutMs: (input) => input.timeout_ms,
+    requestedTimeoutMs: (input) => (input.background ? undefined : input.timeout_ms),
     maxResultTokens: 8_000,
     concurrency: 'serial',
     deferred: false,

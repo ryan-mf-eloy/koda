@@ -548,6 +548,13 @@ the original group, including those in other sessions. It checks each captured P
 start ticks again before signalling it. An exited parent alone does not end the
 three-second grace while one of those children still owns the pipes (R207).
 
+`shell.timeout_ms` sets the foreground timeout or, for `background: true`, the lifetime
+of the job from its recorded start. The launch keeps the normal shell call timeout.
+Durations must be positive whole milliseconds within the matching limit. A job reaching
+its lifetime is `killed` (§4.2) and records `reason: 'timeout'` in `shell_job.exited`.
+An explicit stop records `reason: 'killed'`. If the job loses its output reader to a
+write failure, the Core stops the child before retiring the job.
+
 On timeout: SIGTERM to the process group (Windows: terminate the Job Object), then SIGKILL to every
 member still alive after 3 s (L06 AC 9's grace), also when the leader has already exited;
 the call ends per §4.1 once its executor has observed the abort — the pipeline waits up to 5 s
@@ -639,7 +646,7 @@ interface Workspace {
   forward(remotePort: number, remoteHost?: string): Promise<{ localPort: number; close(): void }>; // host targets; local returns the same port
 }
 interface WatchHandle extends Disposable {
-  readonly mode: 'native' | 'polling'; // per watcher: a native watch can fall back (ENOSPC, EMFILE)
+  readonly mode: 'native' | 'polling'; // falls back on native resource errors, including asynchronous ones
   readonly pollIntervalMs: number | null; // the current interval when polling (L24b §5.5: setting `hosts.watchPollSeconds`, slower for large roots), shown by the view
 }
 interface ExecOpts {
@@ -727,6 +734,12 @@ Rules every implementation follows:
   so `hosts.forget` removes it, L24b), kept setting `tools.trashRetentionDays` (7, range 1–30) for
   undo. The Core that owns the workspace (the desktop for local and agentless targets, the remote
   Core on its host) deletes trash entries older than the retention at boot and once a day.
+
+A directory change can race native watcher startup. Recheck the root modification time once
+at startup. If the root changed before a notification arrived, issue a single pathless change
+so subscribers refresh the directory. Stop both the startup check and polling on disposal.
+Native events are hints. A pathless event provides no authority to open a file, and content
+checks on writes and restores are independent of the watcher.
 
 ### 5.8 Deferred loading and `tool_search` (R6)
 

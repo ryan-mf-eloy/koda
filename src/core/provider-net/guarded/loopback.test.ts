@@ -53,7 +53,7 @@ function guard(
         Promise.resolve([...Object.values(held).flat().map(asListener), ...(options.others ?? [])]),
     },
     kodaPorts: { list: () => Promise.resolve(options.koda ?? []) },
-    mediaAllowlist: { allows: () => false },
+    mediaAllowlist: { source: () => null },
   });
 }
 

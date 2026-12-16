@@ -9,7 +9,7 @@ import {
   MenuSeparator,
   toast,
 } from '@/design-system/primitives';
-import { ON_MOCK_CORE } from '@/services';
+import { coreEntityId, ON_MOCK_CORE } from '@/services';
 import { clearConversation, exportConversation, setPinned as pinConversation } from '../model';
 import { useChat } from '../chat-context';
 import { ConversationSearch } from './ConversationSearch';
@@ -52,7 +52,9 @@ export function HeaderActions() {
         <MenuItem
           icon={<Link2 strokeWidth={1.75} />}
           onSelect={() => {
-            void navigator.clipboard?.writeText(`koda://chat/${conversation.id}`);
+            void navigator.clipboard?.writeText(
+              `koda://chat/${coreEntityId('cnv', conversation.id)}`,
+            );
             toast({ title: t('toolbar.linkCopied'), duration: 1800 });
           }}
         >
