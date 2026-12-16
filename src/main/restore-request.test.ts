@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { RESTORE_REQUEST_FILE, RestoreRequestSchema } from '@koda/contracts/restore-request';
+import { mainStrings } from './strings';
 import { writeRestoreRequest } from './restore-request';
 
 const dirs: string[] = [];
@@ -11,6 +12,12 @@ afterEach(() => {
 });
 
 describe('writeRestoreRequest (L01 §4.1, §6)', () => {
+  it('L02 AC 34: the native dialog warns that permissions will have to be granted again', () => {
+    const detail = 'storage.confirm.restore.detail';
+    expect(mainStrings('en').t(detail)).toMatch(/grant .*permissions again/i);
+    expect(mainStrings('pt-BR').t(detail)).toMatch(/conceder .*permissões novamente/i);
+  });
+
   it('leaves a request the Core accepts, with no temp file behind', () => {
     const dir = mkdtempSync(join(tmpdir(), 'koda-restore-'));
     dirs.push(dir);

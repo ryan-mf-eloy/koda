@@ -186,7 +186,7 @@ export function createRowMac(deps: RowMacDeps) {
       return replacementSeal({
         registry,
         now: () => clock.now(),
-        current: db.conn,
+        readCurrent: (fn) => fn(db.conn),
         // Bind both bridge calls to the id written to the new database.
         store: external
           ? bridgeAnchor({ bridge: deps.bridge, clock, instanceId: () => instanceId })

@@ -242,7 +242,7 @@
     "confirm": {
       "restore": {
         "title": "Restaurar este backup?",
-        "detail": "O Koda reinicia e substitui seus dados atuais pelo backup. O que mudou desde que o backup foi feito será perdido."
+        "detail": "O Koda reinicia e substitui seus dados atuais pelo backup. Você perderá as alterações feitas desde o backup. Será preciso conceder as permissões novamente para pastas confiáveis, regras de permissão permanente e confirmações de segurança."
       },
       "delete_backup": {
         "title": "Excluir este backup?",
