@@ -17,9 +17,8 @@ import { connectFakeModel } from './seed';
 import { REAL_CORE_LEG } from './transport';
 
 /**
- * Headless scenarios S1, S3 and S14 of L28 §5.5 against a real `koda-core` test build over dev
- * attach, with the fake provider server as the model (S2 and S2a are in `m3-recovery`; S14 is
- * re-filed, see below). Run steps
+ * Headless scenarios S1 and S3 of L28 §5.5 against a real `koda-core` test build over dev
+ * attach. See `m3-recovery` for S2 and S2a, and `m3-budget` for S14. Run steps
  * (requests that declare tools) take the scripted replies in order; other model calls get the
  * server's default answer.
  */
@@ -235,9 +234,5 @@ describe.skipIf(!REAL_CORE_LEG)(
       );
       expect(plain).toBe(stored);
     });
-
-    // S14 (budget hold on a real Core) needs a priced cloud connection: local models carry no price
-    // (L21), and an API-key connection over the fake server needs the Secure Form key flow. The hold
-    // is covered on the driver (L06 AC 36); the headless scenario is re-filed to M4 (m3-closing-owed).
   },
 );
