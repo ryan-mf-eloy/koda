@@ -279,6 +279,19 @@ user-authored or workspace entry it always asks. In unattended runs it always as
 `forget_memory` is class `delete` and L09 §5.14 makes `delete` ask in every unattended run; L09's
 rule wins over this table (work#33).
 
+**Approval identity and replay (R273).** An approval identifies one action and the version of
+the text displayed to the person. Editing a pending agent proposal creates a replacement card and
+supersedes its predecessor in the edit transaction. A stale answer cannot pin or delete a changed
+entry, restore a deleted entry or activate an edited proposal. A pin approved at capacity commits
+the save and returns the warning `memory.pin_limit` on the answer, decision and memory block.
+
+The home Core keeps a receipt for the run and call id in the write transaction. A repeated
+delivery returns the recorded result without another change, approval, card or quota charge.
+Reusing a call id with different input fails with `idempotency.conflict`. While disconnected the
+host retains the call and its recorded provenance until home acknowledges the result. The M4
+implementation uses directory metadata for the local queue and receipts. The host transport
+owns link authentication, mirror association and delivery at reconnect.
+
 ### 5.3 Writes by the user
 
 `memory.create/update/delete` from the Memory section or the "Add memory" dialog: `source = 'user'`,
@@ -321,7 +334,8 @@ one an auto-allow rule let through) enters pinned context, recall and `memory_se
 wrapped as untrusted content, and taints the session it enters (L09 §5.15 lists it as a source);
 the Memory page shows it with "Mark reviewed", which sets `reviewed_at` (core4#13).
 
-Each retrieval bumps `use_count` and `last_used_at` in a batched write at run end.
+Every admitted retrieval counts, including a repeat within one run. The run-end transaction
+increments `use_count` by the number of uses per entry and updates `last_used_at` once.
 
 ### 5.6 Hybrid retrieval
 
@@ -362,7 +376,8 @@ agent that has ≥ 50 active unpinned agent-authored entries changed since its l
 4. Apply: the newest entry becomes the survivor (revision saved), the others are deleted with
    revisions kept 30 days so `restoreRevision` on the survivor can bring text back.
 5. Entries with `use_count = 0`, older than 180 days, are listed to the user as "stale" in the
-   Memory section; they are not deleted automatically.
+   Memory section. The `memory.list` and `memory.get` responses expose this as `stale: true`.
+   A maintenance pass never deletes an active entry solely because of age.
 
 Consolidation is skipped when L04's `resolveRole('fast', { forModelId })` returns `null` (no model callable
 one-shot, e.g. a user with only CLI subscriptions; L04 §5.8, work#26), the agent's memory is
@@ -455,6 +470,11 @@ runs can search memory while this computer is off:
   agent, so the host drops the forgotten entries at its next link; the editor says the host may hold
   them until then.
 
+The snapshot crosses the link as validated records. The reader rebuilds read-only FTS and
+optional vector indexes locally. It uses the pinned local model revision when available and
+otherwise searches the text. A forget signals immediate revision invalidation to the automation
+owner inside the deletion transaction. Ordinary edits signal a debounced refresh.
+
 ### 5.11 Imported entries (work4#18, core4#13)
 
 Memory brought by an agent import (L10 §5.9, folder, zip or archive) is untrusted input:
@@ -517,6 +537,12 @@ Memory brought by an agent import (L10 §5.9, folder, zip or archive) is untrust
 | `remember`                 | 30 ms + embedding (async)              | insert synchronous, vector written by the worker after commit                                             |
 | Backfill                   | ≥ 200 texts/s local on a 4-core laptop | batches of 64, yields between batches                                                                     |
 | KNN on 2 500 vectors × 384 | < 5 ms                                 | `vec0` partitioned by `agent_key`                                                                         |
+
+Run `pnpm exec vitest run --project node src/core/memory/workload.test.ts --reporter verbose`
+for the SQLite workload. Its annotation reports the first sample and the warm p95 separately.
+The fixture measures text-only writes near the agent limit and reads with 2,000 agent notes,
+500 workspace notes and 384-dimensional synthetic vectors. The fused time excludes inference
+and worker transport. Validate the warm model target separately with the pinned assets.
 
 ## 9. UI mapping
 

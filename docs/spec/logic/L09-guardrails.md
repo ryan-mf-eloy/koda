@@ -1011,6 +1011,12 @@ approval slot, changes a run's state or accepts Retry or Continue without.
    remaining rows with the corresponding run transitions (L06 row 13b, ADR 0011). A lost marker
    never grants a permission.
 
+**Memory proposals (R273).** Resolve the memory action inside the decision transaction,
+including expiry and cancellation. A pending text edit replaces the approval and supersedes the
+previous one. Only the approval that still identifies the reviewed text may apply its action.
+When the pin list fills during review, `allow-once` saves the note unpinned and the decision
+and answer carry the warning `memory.pin_limit` (L11 §5.2).
+
 #### 5.8.3 Who may answer
 
 - `answerable_by = 'any'`: `local-desktop`, or a device with scope `approve` (L24). Devices may
