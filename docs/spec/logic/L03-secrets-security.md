@@ -610,7 +610,9 @@ L08 §3), and only into headers, env or fields of the bound target, never into o
 
 ### 5.5 Child process environment
 
-This is the only environment list (core#16); L05, L08, L15, L20 and L24b reference it. Every spawn
+The main process and Core share the base and platform names in
+`src/contracts/security/child-env.ts`. This is the only environment list (core#16).
+L05, L08, L15, L20 and L24b reference it. Every spawn
 (L01 §5.11) gets an environment **built from nothing**:
 
 | Group                | Variables passed when present in the Core's env                                                                                                                                                                   |
