@@ -31,7 +31,8 @@ export function CreatePreview({ form, reaction }: CreatePreviewProps) {
   const model = models.data?.find((item) => item.id === form.modelId);
   const library = librarySkills(useSkillLibrary().skills);
   const skills =
-    form.skills.length + library.filter((skill) => !form.disabledSkills.includes(skill.id)).length;
+    form.skills.length +
+    library.filter((skill) => !form.disabledSkills.includes(skill.name)).length;
 
   const name = form.name.trim() || t('create.preview.unnamed');
   const greeting = t(form.name.trim() ? 'create.preview.hello' : 'create.preview.helloUnnamed', {

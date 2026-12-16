@@ -1,4 +1,10 @@
 {
+  "library": {
+    "failed": "Não foi possível salvar a alteração.",
+    "unavailable": "Não foi possível carregar este recurso.",
+    "conflict": "Outra janela salvou alterações. Recarregue para descartar o rascunho e ver a versão mais recente.",
+    "reload": "Recarregar"
+  },
   "title": "Agentes",
   "actions": {
     "new": "Novo agente",

@@ -1,5 +1,6 @@
 import { FileText, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { stagedFile } from './skill-commands';
 import type { SkillFile } from '@/domain';
 import { FileDrop, IconButton } from '@/design-system/primitives';
 import { formatBytes } from '@/shared/lib/format';
@@ -14,12 +15,7 @@ export function SkillFilesField({ value, onChange }: SkillFilesFieldProps) {
   const { t } = useTranslation('agents');
   const add = (files: File[]) => {
     const names = new Set(value.map((file) => file.name));
-    onChange([
-      ...value,
-      ...files
-        .filter((file) => !names.has(file.name))
-        .map((file) => ({ name: file.name, sizeBytes: file.size })),
-    ]);
+    onChange([...value, ...files.filter((file) => !names.has(file.name)).map(stagedFile)]);
   };
 
   return (

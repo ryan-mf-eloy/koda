@@ -2,7 +2,10 @@ import { CopyPlus, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Skill } from '@/domain';
-import type { AgentView } from '@/services';
+import { Retry } from '../common/Retry';
+import { saveSkill } from './skill-commands';
+import { skillView, useSkillLibrary } from './use-skill-library';
+import { useQuery, errorCode, type AgentView } from '@/services';
 import {
   Button,
   ConfirmDialog,
@@ -12,13 +15,13 @@ import {
   toast,
 } from '@/design-system/primitives';
 import type { SkillPlacement } from '../lib/skills';
-import { newSkillId, useSkillsStore, type SkillEditorTarget } from '../store/skills-store';
+import { useSkillsStore, type SkillEditorTarget } from '../store/skills-store';
 import { DeleteSkillDialog } from './DeleteSkillDialog';
 import { SkillFormFields } from './SkillFormFields';
 import { SkillMenu } from './SkillMenu';
 import { SkillReadView } from './SkillReadView';
 import { SkillTile } from './SkillTile';
-import { useSkillActions, type DisableForAgent } from './use-skill-actions';
+import { useSkillActions } from './use-skill-actions';
 import { useSkillForm } from './use-skill-form';
 import { useSkillMeta } from './use-skill-meta';
 
@@ -26,29 +29,63 @@ export interface SkillEditorPanelProps {
   target: SkillEditorTarget;
   open: boolean;
   agents: AgentView[];
-  disableFor?: DisableForAgent;
 }
 
 const globalPlacement: SkillPlacement = { scope: 'global' };
 
 /** Right drawer that creates, edits or (for built-in skills) shows one skill. */
-export function SkillEditorPanel({ target, open, agents, disableFor }: SkillEditorPanelProps) {
+export function SkillEditorPanel(props: SkillEditorPanelProps) {
+  const library = useSkillLibrary();
+  const id = props.target.kind === 'edit' ? props.target.id : '';
+  const current = useQuery('skills.get', { id }, { enabled: !!id });
   const { t } = useTranslation('agents');
-  const skills = useSkillsStore((state) => state.skills);
-  const save = useSkillsStore((state) => state.save);
-  const closeEditor = useSkillsStore((state) => state.closeEditor);
-  const [initialSkill] = useState<Skill | undefined>(() =>
-    target.kind === 'edit' ? skills.find((item) => item.id === target.id) : undefined,
+  const close = useSkillsStore((s) => s.closeEditor);
+  if (id && !current.data)
+    return (
+      <Drawer
+        title={t('skills.title')}
+        open={props.open}
+        closeLabel={t('common:actions.close')}
+        onOpenChange={(open) => {
+          if (!open) close();
+        }}
+      >
+        {current.status === 'loading' ? t('skills.loading') : <Retry retry={current.refetch} />}
+      </Drawer>
+    );
+  return (
+    <SkillEdit
+      {...props}
+      skills={library.skills}
+      latest={current.data ? skillView(current.data) : undefined}
+      reload={current.refetch}
+    />
   );
-  const skill = initialSkill
-    ? (skills.find((item) => item.id === initialSkill.id) ?? initialSkill)
-    : undefined;
+}
+
+function SkillEdit({
+  target,
+  open,
+  agents,
+  skills,
+  latest,
+  reload,
+}: SkillEditorPanelProps & {
+  skills: Skill[];
+  latest: Skill | undefined;
+  reload: () => Promise<void>;
+}) {
+  const { t } = useTranslation('agents');
+  const closeEditor = useSkillsStore((s) => s.closeEditor);
+  const [skill] = useState(latest);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   const state = useSkillForm(
     skill,
     target.kind === 'new' ? target.placement : globalPlacement,
     skills,
   );
-  const actions = useSkillActions(agents, disableFor);
+  const actions = useSkillActions(agents);
   const meta = useSkillMeta(agents);
   const [discarding, setDiscarding] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -57,23 +94,23 @@ export function SkillEditorPanel({ target, open, agents, disableFor }: SkillEdit
 
   const requestClose = () => (editable && state.dirty ? setDiscarding(true) : closeEditor());
 
-  const onSave = () => {
+  const onSave = async () => {
     state.submit();
-    if (!state.valid) return;
-    const now = new Date().toISOString();
-    const { form } = state;
-    const next: Skill = skill
-      ? { ...skill, ...form, updatedAt: now }
-      : { id: newSkillId(), ...form, source: 'custom', updatedAt: now };
-    if (next.scope === 'global') delete next.agentId;
-    save(next);
-    closeEditor();
-    toast({
-      tone: 'success',
-      title: t(skill ? 'skills.toast.saved' : 'skills.toast.created', { title: next.title }),
-    });
+    if (!state.valid || saving) return;
+    setSaving(true);
+    try {
+      const next = await saveSkill(state.form, skill);
+      closeEditor();
+      toast({
+        tone: 'success',
+        title: t(skill ? 'skills.toast.saved' : 'skills.toast.created', { title: next.title }),
+      });
+    } catch (e) {
+      setError(errorCode(e) === 'db.conflict' ? 'library.conflict' : 'library.failed');
+    } finally {
+      setSaving(false);
+    }
   };
-
   const title = skill?.title || state.form.title || t('skills.editor.newTitle');
   const subtitle = skill ? meta(skill) : t('skills.editor.newHint');
 
@@ -111,11 +148,10 @@ export function SkillEditorPanel({ target, open, agents, disableFor }: SkillEdit
                   onDuplicate={() => actions.duplicate(skill)}
                   onCopyToAgent={(agentId) => actions.copyToAgent(skill, agentId)}
                   onMove={(agentId) => {
-                    const moved = actions.move(
+                    actions.move(
                       skill,
                       agentId ? { scope: 'agent', agentId } : { scope: 'global' },
                     );
-                    if (moved) useSkillsStore.getState().openSkill(skill.id);
                   }}
                   onDelete={() => setDeleting(true)}
                 />
@@ -137,7 +173,7 @@ export function SkillEditorPanel({ target, open, agents, disableFor }: SkillEdit
                 <Button
                   variant="primary"
                   onClick={onSave}
-                  disabled={skill !== undefined && !state.dirty}
+                  disabled={saving || (skill !== undefined && !state.dirty)}
                 >
                   {skill ? t('common:actions.save') : t('skills.editor.create')}
                 </Button>
@@ -146,6 +182,21 @@ export function SkillEditorPanel({ target, open, agents, disableFor }: SkillEdit
           </>
         }
       >
+        {(error || skill?.version !== latest?.version) && (
+          <div role="alert" className="mb-4 text-sm text-danger">
+            {t(error || 'library.conflict')}
+            {skill && (
+              <Button
+                size="sm"
+                onClick={() =>
+                  void reload().then(() => useSkillsStore.getState().openSkill(skill.id))
+                }
+              >
+                {t('library.reload')}
+              </Button>
+            )}
+          </div>
+        )}
         {builtIn && skill ? (
           <SkillReadView skill={skill} />
         ) : (
@@ -174,7 +225,6 @@ export function SkillEditorPanel({ target, open, agents, disableFor }: SkillEdit
         onConfirm={() => {
           if (skill) actions.destroy(skill);
           setDeleting(false);
-          closeEditor();
         }}
       />
     </>

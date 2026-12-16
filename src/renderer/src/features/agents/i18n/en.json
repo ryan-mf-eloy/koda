@@ -1,4 +1,10 @@
 {
+  "library": {
+    "failed": "This change could not be saved.",
+    "unavailable": "Could not load this resource.",
+    "conflict": "Another window saved changes. Reload to discard this draft and see the latest version.",
+    "reload": "Reload"
+  },
   "title": "Agents",
   "actions": {
     "new": "New agent",

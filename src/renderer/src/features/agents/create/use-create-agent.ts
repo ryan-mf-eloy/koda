@@ -8,14 +8,12 @@ import {
   legacyEntityId,
   readQuery,
   runCommand,
-  setAgentExtras,
   toAgentView,
   toCoreForm,
   type AgentView,
   type CoreAgentDraft,
 } from '@/services';
-import { formToAgent, type CreationForm, type CreationStep } from '../lib/creation';
-import { useSkillsStore } from '../store/skills-store';
+import { type CreationForm, type CreationStep } from '../lib/creation';
 
 /** The success moment stays short: the editor opens right after. */
 const CELEBRATE_MS = 1200;
@@ -95,7 +93,6 @@ export function useCreateAgent(
 ) {
   const { t } = useTranslation('agents');
   const navigate = useNavigate();
-  const addSkills = useSkillsStore((state) => state.add);
   const [created, setCreated] = useState<AgentView | null>(null);
   const [busy, setBusy] = useState(false);
   const timer = useRef<number | undefined>(undefined);
@@ -127,10 +124,6 @@ export function useCreateAgent(
     setBusy(false);
     if (!row) return;
     const id = legacyEntityId(row.id);
-    // Skills and knowledge belong to later milestones (L12, L13): kept by the web demo only.
-    const local = formToAgent(current, id, row.createdAt);
-    addSkills(local.skills);
-    setAgentExtras(row.id, { skills: local.skills, knowledge: local.knowledge });
     const agent = toAgentView(row, agentExtras(row.id));
     setCreated(agent);
     toast({

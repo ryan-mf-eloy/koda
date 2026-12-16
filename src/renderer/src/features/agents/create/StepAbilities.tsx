@@ -83,10 +83,10 @@ export function StepAbilities({ form, onChange }: StepAbilitiesProps) {
               <AgentSkillRow
                 key={skill.id}
                 skill={skill}
-                enabled={!form.disabledSkills.includes(skill.id)}
+                enabled={!form.disabledSkills.includes(skill.name)}
                 switchLabel={skill.title}
                 onEnabledChange={(on) =>
-                  onChange({ disabledSkills: toggleSkill(form.disabledSkills, skill.id, on) })
+                  onChange({ disabledSkills: toggleSkill(form.disabledSkills, skill.name, on) })
                 }
               />
             ))}
