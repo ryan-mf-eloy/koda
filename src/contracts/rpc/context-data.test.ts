@@ -21,7 +21,7 @@ describe('L01 context data boundary', () => {
     const rows = Object.values(contextDataMeta).map(resolveMeta);
     expect(rows.filter((m) => m.kind === 'query')).toHaveLength(28);
     expect(rows.filter((m) => m.access === 'local-only')).toHaveLength(28);
-    expect(rows.filter((m) => m.accessFor !== null)).toHaveLength(3);
+    expect(rows.filter((m) => m.accessFor !== null)).toHaveLength(4);
     const tag = contextDataMeta['knowledge.addRepo'].accessFor;
     expect(tag({ source: { grant: '0'.repeat(22) } }, undefined, 'local-desktop')).toBe(
       'local-only',
@@ -74,6 +74,28 @@ describe('L01 context data boundary', () => {
     const input = { blobId, name: 'report', mime: 'text/plain', sizeBytes: 23, flags: {} };
     expect(UploadRefSchema.safeParse(input).success).toBe(false);
     expect(UploadRefSchema.safeParse({ ...input, uploadId }).success).toBe(true);
+  });
+  it('keeps provider OCR and transcription local-only even at first ingestion', () => {
+    const uploads = [
+      { uploadId, blobId, name: 'sheet.png', mime: 'image/png', sizeBytes: 200, flags: {} },
+    ];
+    const schema = knowledgeContract.addFiles['~orpc'].inputSchema;
+    const base = { agentId, uploads };
+    expect(schema?.parse(base)).toEqual(base);
+    const access = resolveMeta(contextDataMeta['knowledge.addFiles']).accessFor;
+    for (const opts of [
+      { readImages: 'model' },
+      { ocrModelId: 'test/model' },
+      { transcribeMedia: true },
+    ]) {
+      const input = { ...base, ...opts };
+      expect(schema?.parse(input)).toEqual(input);
+      expect(access?.(input, undefined, 'local-desktop')).toBe('local-only');
+    }
+    expect(access?.({ ...base, readImages: 'local' }, undefined, 'local-desktop')).toBe(
+      'remote-allowed',
+    );
+    expect(schema?.safeParse({ ...base, readImages: 'unknown' }).success).toBe(false);
   });
   it('uses bounded pages, strict grants and versioned skill ids', () => {
     expect(memoryContract.list['~orpc'].inputSchema?.parse({})).toMatchObject({
