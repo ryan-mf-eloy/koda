@@ -126,7 +126,18 @@ it.each(['caller', 'device'] as const)(
     ).rejects.toMatchObject({ code: 'mcp.app_gesture_required' });
     expect(t.invoke).toHaveBeenCalledTimes(1);
     expect(t.invoke).toHaveBeenCalledWith(
-      { ...t.run, serverId: t.input.policy.serverId, tool: 'echo', args: {}, tainted: true },
+      {
+        ...t.run,
+        serverId: t.input.policy.serverId,
+        configHash: t.input.policy.configHash,
+        frameBlobId: t.blobId,
+        toolCallId: t.input.toolCallId,
+        signal: expect.any(AbortSignal),
+        authorize: expect.any(Function),
+        tool: 'echo',
+        args: {},
+        tainted: true,
+      },
       t[viewer],
     );
   },

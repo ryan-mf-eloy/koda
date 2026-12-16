@@ -136,6 +136,7 @@ export function recordDecision(
     approvalId = deps.approvals.raise(
       {
         kind,
+        ...(call.app ? { mcpApp: true as const } : {}),
         runId: call.runId,
         stepId: call.stepId,
         details: card.details,

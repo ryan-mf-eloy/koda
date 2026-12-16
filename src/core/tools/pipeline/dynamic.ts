@@ -65,6 +65,7 @@ function executable(
       if (!current) throw new KodaError('tool.unavailable');
       const target = source.target(current, call);
       if (binding !== fingerprint(current, target)) throw new KodaError('mcp.tool_changed');
+      call.app?.check();
       const result = await source.execute(current, target, call, ctx.signal);
       return {
         output: result.text,
@@ -97,6 +98,8 @@ export function prepareDynamic(
   let target: DynamicToolTarget | null = null;
   try {
     target = source.target(def, call);
+    if (call.app && canonicalJson(target) !== canonicalJson(call.app.target))
+      return reject('tool.unavailable');
   } catch (err) {
     const code = asKodaError(err).code;
     // Preserve a routing denial for the guardrail audit. It never gets an executable binding.

@@ -132,7 +132,10 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
   ) {
     // A paused, held or waiting run starts no call: it waits here, holding the step's later calls
     // (they launch only once this one is admitted), until the run is `running` again.
-    const gate = gated && deps.runGate ? await deps.runGate.untilRunning(call.runId, signal) : null;
+    const gate =
+      gated && !call.app && deps.runGate
+        ? await deps.runGate.untilRunning(call.runId, signal)
+        : null;
     if (deps.killSwitch.isEngaged() || signal.aborted || gate === 'ended') {
       admitted();
       const reason = deps.killSwitch.isEngaged() ? 'killed' : 'stop';
@@ -229,6 +232,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       // L06 rows 10, 23 (adv-m3 engine #7, r2 N1): an answer that left the run paused or held
       // runs nothing now. The call waits in `start` until the run is `running` again; a quit
       // meanwhile leaves it `awaiting_approval` with its answered approval for the next start.
+      if (call.app) return runApproved(call, signal, admitted);
       if (deps.runGate) {
         const gate = await deps.runGate.untilRunning(call.runId, signal);
         if (gate === 'aborted' && (signal.reason === 'quit' || signal.reason === 'drain')) {
@@ -312,10 +316,14 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       return { status: 'failed', modelResult: text, errorCode };
     };
     if (prepared.kind === 'rejected') return fail(prepared.errorCode, prepared.modelText);
-    const limit = deps.limits?.beforeToolCall(call.runId, {
-      toolName: prepared.spec.name,
-      argsDigest: prepared.argsDigest,
-    }).kind;
+    // A gesture is a separate action. The producing model loop can already have ended.
+    if (call.app) call.app.check();
+    const limit = call.app
+      ? undefined
+      : deps.limits?.beforeToolCall(call.runId, {
+          toolName: prepared.spec.name,
+          argsDigest: prepared.argsDigest,
+        }).kind;
     if (limit === 'repeated_call' || limit === 'loop_detected') {
       const errorCode = limit === 'repeated_call' ? 'guardrail.repeated_call' : 'limit.reached';
       const text =

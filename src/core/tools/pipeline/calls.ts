@@ -91,7 +91,12 @@ export function event(
 
 export function insertCall(log: ToolSessionLog, tx: WriteTx, c: NewCall) {
   const r = c.request;
-  log.openToolStep(tx, { runId: r.runId, sessionId: r.sessionId, stepId: r.stepId });
+  log.openToolStep(tx, {
+    ...(r.app ? { mcpApp: true as const } : {}),
+    runId: r.runId,
+    sessionId: r.sessionId,
+    stepId: r.stepId,
+  });
   tx.conn
     .prepare(
       `insert into tool_calls (step_id, run_id, session_id, agent_id, tool_name, provider_call_id,
@@ -110,7 +115,7 @@ export function insertCall(log: ToolSessionLog, tx: WriteTx, c: NewCall) {
       JSON.stringify(c.classes),
       c.unknownClass ? 1 : 0,
       c.target,
-      c.viewKind,
+      r.app ? 'mcp-app' : c.viewKind,
       c.now,
       c.accountId ?? null,
     );

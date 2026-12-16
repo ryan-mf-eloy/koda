@@ -246,3 +246,15 @@ it('L08 AC 22 refuses a resumed approval whose binding was lost even with plain 
   expect((await resumed).errorCode).toBe('mcp.tool_changed');
   expect(execute).not.toHaveBeenCalled();
 });
+
+it('L15 AC 17: a frame action cannot route to a different managed account or a native tool', async () => {
+  const call = h.call(name, input);
+  const frame = {
+    ...call,
+    app: { check: vi.fn(), target: { ...target, accountId: t.ids.next('acc') } },
+  };
+  expect((await h.pipeline.run(frame, signal())).status).not.toBe('done');
+  expect(execute).not.toHaveBeenCalled();
+  const native = h.call('tool_search', { query: 'gmail' });
+  expect((await h.pipeline.run({ ...native, app: frame.app }, signal())).status).not.toBe('done');
+});

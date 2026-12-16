@@ -387,11 +387,15 @@ export function buildRunner(
     ports,
     logger: k.logger.child({ module: 'runner' }),
   });
+  const frameStep = k.db.conn.prepare(
+    "select 1 from tool_calls where step_id=? and view_kind='mcp-app'",
+  );
   pipelineRef.current = m3.tools.pipeline({
     log: {
       ...driver.toolLog,
       recordedResult: deps.context.sentResults.get,
       recordResult(tx, stepId, text) {
+        if (frameStep.get(stepId)) return;
         try {
           deps.context.sentResults.record(stepId, text, tx);
         } catch (error) {

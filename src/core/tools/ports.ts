@@ -27,6 +27,8 @@ import type { Workspace } from '../workspace';
 
 /** One model-requested call, after the provider's id is attached (L08 §5.3 step 1). */
 export interface ToolCallRequest {
+  /** Core-only authorization. Never accepted from a model or renderer. */
+  app?: { target: DynamicToolTarget; check(): void };
   runId: string;
   stepId: string;
   sessionId: string;

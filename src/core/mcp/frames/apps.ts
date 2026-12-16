@@ -25,6 +25,8 @@ const response = z.object({ contents: z.tuple([document]) });
 const gestureLifetime = 5000;
 interface App {
   origin: Origin;
+  toolCallId: string;
+  lifetime: AbortController;
   configHash: string;
   connectDomains: string[];
   blobId: string;
@@ -53,7 +55,7 @@ export function createApps(deps: McpFrameDeps) {
   function authorize(origin: Origin, hash: string, caller: ConnectionCaller) {
     if (closed || !deps.enabled() || caller.signal?.aborted)
       throw new KodaError('mcp.app_disabled');
-    deps.check(origin.serverId, hash, origin.sessionId, caller);
+    deps.check(origin.serverId, hash, origin.sessionId, caller, origin.runId);
     const raw = origins.get(origin.serverId, hash);
     if (typeof raw !== 'string') throw new KodaError('mcp.app_disabled');
     return raw;
@@ -62,6 +64,7 @@ export function createApps(deps: McpFrameDeps) {
     const app = apps.get(token);
     if (!app || (expected && expected !== app)) throw new KodaError('mcp.app_disabled');
     authorize(app.origin, app.configHash, caller);
+    deps.checkFrame?.({ ...app.origin, toolCallId: app.toolCallId, frameBlobId: app.blobId });
     return app;
   }
   async function enrich(input: AppInput): Promise<MessageBlockEntity[]> {
@@ -109,7 +112,15 @@ export function createApps(deps: McpFrameDeps) {
         frameBlobId: blobId,
         connectDomains,
       });
-      apps.set(toolCallId + ':' + blobId, { origin, configHash, connectDomains, blobId });
+      apps.get(toolCallId + ':' + blobId)?.lifetime.abort();
+      apps.set(toolCallId + ':' + blobId, {
+        origin,
+        toolCallId,
+        lifetime: controller,
+        configHash,
+        connectDomains,
+        blobId,
+      });
       return [block];
     } catch {
       // The originating tool's text must survive a malformed or unavailable optional UI.
@@ -144,17 +155,39 @@ export function createApps(deps: McpFrameDeps) {
     const app = current(frameToken, caller);
     consume(gestures, deps.clock.now(), gestureToken);
     if (!tool.get(app.origin.serverId, name)) throw new KodaError('mcp.app_tool_foreign');
-    const value = await deps.invoke({ ...app.origin, tool: name, args, tainted: true }, caller);
+    const authorize = () => {
+      current(frameToken, caller, app);
+      if (!tool.get(app.origin.serverId, name)) throw new KodaError('mcp.app_tool_foreign');
+    };
+    const value = await deps.invoke(
+      {
+        ...app.origin,
+        authorize,
+        tool: name,
+        args,
+        tainted: true,
+        toolCallId: app.toolCallId,
+        frameBlobId: app.blobId,
+        configHash: app.configHash,
+        signal: app.lifetime.signal,
+      },
+      caller,
+    );
     current(frameToken, caller, app);
     return { value, changeSeq: deps.feed.head() };
   };
   function invalidate(serverId: string) {
     for (const controller of loading.get(serverId) ?? []) controller.abort();
-    for (const [key, app] of apps) if (app.origin.serverId === serverId) apps.delete(key);
+    for (const [key, app] of apps)
+      if (app.origin.serverId === serverId) {
+        apps.delete(key);
+        app.lifetime.abort();
+      }
   }
   function close() {
     closed = true;
     for (const id of loading.keys()) invalidate(id);
+    for (const app of apps.values()) app.lifetime.abort();
     apps.clear();
     gestures.clear();
   }

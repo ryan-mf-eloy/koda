@@ -40,6 +40,7 @@ export interface PreparedCall {
 
 export function decisionInput(call: ToolCallRequest, prepared: PreparedCall): DecisionInput {
   return {
+    ...(call.app ? { mcpApp: true as const } : {}),
     runId: call.runId,
     stepId: call.stepId,
     agentId: call.agentId,
@@ -148,7 +149,7 @@ export async function prepareCall(
     const live = deps.registry.dynamic(call.toolName, visibility);
     if (live) return prepareDynamic(deps, call, live, cols, secretRefPaths(call.args));
   }
-  if (!spec || !deps.registry.enabled(call.toolName) || !spec.available(visibility))
+  if (call.app || !spec || !deps.registry.enabled(call.toolName) || !spec.available(visibility))
     return unavailable(deps.registry, call, visibility, !!spec, cols);
   const parsed = spec.input.safeParse(call.args);
   if (!parsed.success) {

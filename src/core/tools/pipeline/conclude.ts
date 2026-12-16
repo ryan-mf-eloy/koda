@@ -2,7 +2,7 @@ import type { Approvals, KillSwitch } from '../../guardrails';
 import type { ToolCallOutcome, ToolScope } from '../ports';
 import type { ToolCtx, ToolResult, UntrustedMark } from '../registry/spec';
 import { stripAnsi } from '../truncate/truncate';
-import { event, setStatus } from './calls';
+import { event, setStatus, readCall } from './calls';
 import type { ExecOutcome } from './execute';
 import { finishCall, type FinishDeps } from './finish';
 import type { PreparedCall } from './prepare';
@@ -35,7 +35,8 @@ export function markUnknown(
   executor: 'koda' | 'runtime',
   refused?: string,
 ) {
-  const replayable = deps.replayable?.(call.stepId) ?? true;
+  const app = readCall(deps.db, call.stepId)?.view_kind === 'mcp-app';
+  const replayable = !app && (deps.replayable?.(call.stepId) ?? true);
   const options = outcomeUnknownOptions(executor).filter((o) => o !== 'run_again' || replayable);
   const details =
     refused === undefined
@@ -45,6 +46,7 @@ export function markUnknown(
     const { approvalId } = deps.approvals.raise(
       {
         kind: 'outcome_unknown',
+        ...(app ? { mcpApp: true as const } : {}),
         runId: call.runId,
         stepId: call.stepId,
         details,

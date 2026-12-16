@@ -820,6 +820,13 @@ agent message in the live session. Ignore UI from failed or displaced calls.
 Only the result text belongs in model history. Identify a disabled-app notice by
 the producing step on its block event so identical authored words survive.
 
+R1383. A frame gesture creates an independent tool step without a model message.
+Validate the persisted step and block on every access. The session must be active
+and its current lead must match the producing agent. Calls require a running or
+completed native run. Recheck these facts and the live target, including its
+account, after approval. Disconnect, revocation, kill or shutdown aborts the
+action. An outstanding approval cannot be reused after a restart.
+
 R952. Bind the live app to its producing step and blob digest. Keep the trusted server,
 agent, session, run, configuration hash and approved origin intersection in Core memory.
 The registration and tool RPC identify that exact pair. They cannot select a server or
