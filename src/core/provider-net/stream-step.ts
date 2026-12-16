@@ -270,7 +270,7 @@ export function createStepStream(deps: StepStreamDeps) {
       const failure = sdkFailure(error, deps.redactor, deps.clock.now(), input.signal);
       const mapped = failure.error;
       const status: Extract<UsageStatus, 'error' | 'aborted'> =
-        mapped.code === 'rpc.cancelled' ? 'aborted' : 'error';
+        mapped.code === 'rpc.cancelled' || firstAt !== undefined ? 'aborted' : 'error';
       const usageEventId = recordFailure(status, mapped.code);
       yield { type: 'failed', usageEventId, retryAfterMs: failure.retryAfterMs ?? null };
       throw mapped;

@@ -369,6 +369,12 @@ rows keep the zone they were written in (tasks-usage #12). Reports never need ra
 
 ### 5.8 Estimates
 
+When transport fails after generated content starts (text, reasoning or tool input), the stream
+was interrupted. Record `aborted` with the original error code. A provider's explicit `error`
+finish remains `error`, even after content. For each attempt use its own reported counts when
+available. A retry starts a new row, reusing the input count and counting only its own output.
+L04 §5.10 links every row to its step through `usage.recorded`.
+
 | Situation                                                                                               | Behaviour                                                                                                                                                                                                                            |
 | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Stream aborted by user, kill or error, provider returned usage                                          | use it; `status = aborted`, `estimated = 0`                                                                                                                                                                                          |

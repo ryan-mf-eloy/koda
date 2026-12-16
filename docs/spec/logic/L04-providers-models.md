@@ -887,7 +887,10 @@ reset without clearing the hint for other runs. For a run held before sending an
   that timed out or was aborted before it was written is never written later.
 - Mid-stream failure: the model call is retried from the start (tools run only after a call
   completes, L06, so there is no side effect to repeat); the partial output is discarded from the
-  live view with a notice, and the aborted call is written to the ledger with `estimated = 1` (L21).
+  live view with a notice. If the stream breaks after the first generated token, record the call
+  as `aborted` with the original error code. Keep any reported usage. Otherwise estimate just
+  that attempt and set `estimated = 1` and `estimate_reason = aborted` (L21 §5.8). An explicit
+  `error` finish is a terminal provider response with status `error`.
   Before resending, check the budget again and apply any lower output cap. Publish
   `message.blocks_discarded` and a `run.notice.model_retry` message in the same transaction as
   the failed attempt's usage link. Keep the original input estimate and count streamed text and
