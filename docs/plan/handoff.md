@@ -15,8 +15,12 @@ evidence together. Do not start another review round for M4.
   R546 has a failing composed reproduction, 180 focused passes and 221
   passes with the recovery and renderer suites on integration.
 - `ad250b5a` passed one complete local check with 5,990 tests and 17 skips.
-  The 291 decisions between R243 and R546 include numbering gaps where no change
+  The 293 decisions between R243 and R548 include numbering gaps where no change
   consumed a reserved identifier. ADRs 0028 through 0052 record design decisions.
+- The next integration, `d31aad68`, passed 5,992 tests with 17 skips.
+  R547 checks both artifact host actions and R548 replaces an old folder
+  after a selection change. See [the permitted paths](m4-acceptance-evidence.md#permitted-paths-outside-the-headless-matrix)
+  for the 25 paths whose headless contract lacked successful output on at least one side.
 - The 90 added procedures bring the test inventory to 306. Three test-only
   procedures are excluded from production. Both M3 storage gaps have composed
   handlers. Re-run both contract legs and count the paths with actual success,

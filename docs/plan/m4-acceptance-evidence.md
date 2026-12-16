@@ -32,6 +32,47 @@ host indexes a folder and round-trips a skill archive. A different client cannot
 redeem the grant or commit the review. `knowledge/pipeline` and `skills/archives`
 exercise their services directly. Explicitly distinguish these from native OS checks.
 
+## Permitted paths outside the headless matrix
+
+The combined matrix on `b32c3579` returned validated data on both sides for
+67 of the 92 M4 procedures, including the two earlier storage procedures.
+The remaining 25 have at least one typed-only result. The following table
+identifies complementary permitted calls and their boundaries. These tests
+do not count toward the number of headless success results. Paths beginning
+with `m4-` are in `src/core/api/compose`. Other paths are relative to
+`src/core`. All filenames omit `.test.ts`.
+
+| Procedures                                                                           | Permitted case                                                                                                                                                                | Substituted effect                                                                  |
+| ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `agents.export`, `agents.importStage`, `agents.importCommit`, `agents.importDiscard` | `m4-transfer` writes an archive, stages and commits a new copy, discards a review and rejects reuse.                                                                          | Save and open dialogs                                                               |
+| `storage.importAgents`, `app.pickGrants`, `uploads.fromPaths`                        | `m4-archive` stages a backup for its owner. `m4-uploads` supplies local files and rejects reuse from the same and other windows.                                              | File chooser                                                                        |
+| `artifacts.open`, `artifacts.reveal`                                                 | `m4-block-media` resolves one tracked PNG twice and verifies both host calls. `artifacts/lifecycle` checks executable and page policy.                                        | OS viewer and file manager                                                          |
+| `knowledge.addFolder`, `knowledge.addRepo`                                           | `m4-library` indexes a directory and the committed version of a local Git document.                                                                                           | Directory chooser                                                                   |
+| `knowledge.addLink`                                                                  | `knowledge/pipeline` exercises the service with fetched text.                                                                                                                 | HTTP response                                                                       |
+| `knowledge.sourceBrowse`, `knowledge.connect`, `knowledge.updateSelection`           | `m4-connector-selection` changes a Drive folder, restarts and processes an empty delta. `knowledge/sources` covers revocation, reconnection and MCP refresh.                  | Account enumeration and provider responses. M5 owns authorization and vendor calls. |
+| `knowledge.resume`, `knowledge.retry`                                                | `m4-folder-resume` and `m4-recovery-knowledge` reuse a decision once and recover a failed job.                                                                                | Provider responses                                                                  |
+| `memory.reviewImported`, `memory.resumeEmbedding`                                    | `m4-transfer` submits an explicit rejection and checks that the imported note leaves the review queue. `memory/embeddings` resumes the embedding service with a priced model. | Provider and model                                                                  |
+| `skills.export`, `skills.importStage`, `skills.importCommit`                         | `m4-library` exports a real skill archive and validates its one-use review.                                                                                                   | File chooser                                                                        |
+| `skills.resolveExternalEdit`                                                         | `skills/materialize` accepts an external file revision through the service.                                                                                                   | Local fixture directory                                                             |
+| `voice.speak`, `voice.transcribe`                                                    | `m4-voice` records usage and validates the resulting audio and transcript.                                                                                                    | Loopback provider                                                                   |
+
+### Supplementary router checks
+
+**R547, `0fe211bb`**. Before the desktop fixture supplied the two OS
+handlers, the permitted call stopped at `core.no_host`. Both calls now reach
+the expected OS boundary with the exact same file. The focused group passed
+71 tests. The fixture records OS requests without launching another application.
+
+**R548, `d6903a8e`**. The first reproduction read the previous document while
+sync was still active. Waiting until completion showed a separate error. After
+changing the selected folder, the listing contained both the old and new documents.
+The adapter had treated an empty list of deletions on a fresh enumeration as
+a continuation. Its unit test also failed. The corrected route kept one new
+document, retained it over restart and made no additional content fetch during
+the empty delta. The focused group passed 68 tests using a simulated Drive
+account connected at the knowledge factory. The production account source
+and the live provider protocol belong to M5.
+
 ## Upgrade and recovery (§2.3)
 
 The ten M4 migrations run from `20261222000000` to `20261222000900`.
