@@ -889,7 +889,10 @@ blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 
 - The private `frames.resolve` request uses `mount` to retrieve the document. A `touch`
   revalidates the live client and its access without returning the document a second time.
   An `unmount` starts the expiry period. A lost client stops renewing, so a crashed window
-  cannot retain live access indefinitely (R325).
+  cannot retain live access indefinitely (R325). Only an authorized server resource
+  can supply connect domains. A `frames.register` request for an artifact version instead
+  uses the bounded, self-contained page with the artifact policy and no bridge. A device
+  cannot call either registration route. See ADR 0039.
 - **One frame CSP.** The policy text above is exported once, as `frameCsp(connectDomains:
 string[]): string` in `src/contracts/security/frame-csp.ts` (pure, no imports; an empty list
   yields `connect-src 'none'`, otherwise the listed `https:` origins). The `koda-frame:` handler

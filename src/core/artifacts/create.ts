@@ -71,13 +71,13 @@ export function createArtifacts(deps: ArtifactDeps): ArtifactsModule {
         const document = await deps.frames.inline(snapshot(deps, row, copy, db.view(row), check));
         return { ...preview, ...document };
       }),
-    async frameUrl({ id, version }, { principal }) {
+    async frameUrl({ id, version }, { principal, clientId }) {
       onDesktop(principal);
       return locked(id, principal, 'read', async (row, check) => {
         const copy = await latest(row, check, version);
         const source = snapshot(deps, row, copy, db.view(row), check);
         if (!deps.frames) throw new KodaError('artifact.preview_failed');
-        return { url: await deps.frames.url(source) };
+        return { url: await deps.frames.url(source, clientId) };
       });
     },
     async open({ id }, { principal }) {
@@ -142,6 +142,19 @@ export function createArtifacts(deps: ArtifactDeps): ArtifactsModule {
   };
   return {
     service,
+    frames: {
+      async register(input, caller) {
+        onDesktop(caller.principal);
+        const register = deps.frames?.register;
+        if (!register) throw new KodaError('rpc.forbidden');
+        if (input.kind === 'mcp-app') return register(input, caller);
+        const { id, version } = input.artifactVersionId;
+        return locked(id, caller.principal, 'read', async (row, check) => {
+          const copy = await latest(row, check, version);
+          return register(input, caller, snapshot(deps, row, copy, db.view(row), check));
+        });
+      },
+    },
     search: db.search,
     register: app.register,
     create: app.create,
@@ -154,6 +167,7 @@ export function createArtifacts(deps: ArtifactDeps): ArtifactsModule {
     async stop() {
       await watches.stop();
       await app.worker.close();
+      await deps.frames?.stop?.();
     },
     resolveFrame: (input) => deps.frames?.resolve(input) ?? Promise.resolve(null),
     trashAgent(agentId) {

@@ -1,4 +1,14 @@
+import type { MessagePort } from 'node:worker_threads';
 import type { ArtifactType, ArtifactContent } from '@koda/contracts/entities/artifacts';
+
+export interface InlineTask {
+  type: 'page-inline';
+  bytes: Uint8Array;
+  limit: number;
+  port: MessagePort;
+}
+export const MAX_INLINE_DOCUMENT = 10_000_000;
+export const MAX_INLINE_FILE = 5_000_000;
 
 export interface PreviewTask {
   type: ArtifactType;

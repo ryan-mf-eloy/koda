@@ -90,7 +90,11 @@ export async function rootFor(deps: ArtifactDeps, id: string, previous?: Row): P
   if (old && root.key !== previous?.registered_root_key) forbidden();
   return root;
 }
-export async function directories(deps: ArtifactDeps, root: string, parts: readonly string[]) {
+export async function directories(
+  deps: Pick<ArtifactDeps, 'files'>,
+  root: string,
+  parts: readonly string[],
+) {
   let current = root;
   for (const part of parts) {
     if (!safeName(part)) forbidden();

@@ -370,6 +370,7 @@ separately in the M3 exit gate.
 | R306 | Artifact eviction markers        | Remember only a path digest and a file fingerprint per agent for unchanged files evicted at the tracking cap. A later scan can identify genuinely new files even if their timestamps predate the eviction.                                                                | L02 §5.4, L14 §5.6                               |
 | R316 | Drop identity and frame clients  | Bind each dropped path to a private stat snapshot. Retain the snapshot through single-use redemption. Bind frame reads to the window client and distinguish entry navigation from an asset request. A frame identifies its CSP class explicitly.                          | L03 §5.8                                         |
 | R325 | Private frame lifetime           | Separate the first authorized navigation from renewal and release. Only a mount needs content. Verify the attached client and current access on renewals. Expire abandoned frames when a window stops renewing.                                                           | L03 §5.8                                         |
+| R278 | Window-bound frame capabilities  | Copy approved siblings to a bounded memory pool or an anonymous file before issuing a token. Keep frame mount and connect permissions scoped to the active window. Inline only static, eligible references on devices through the bounded worker.                         | L03 §5.8–10, L14 §5.9, ADR 0039                  |
 
 ## How to apply
 

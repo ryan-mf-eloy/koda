@@ -11,6 +11,7 @@ import {
   realpath,
   stat,
   readFile,
+  readdir,
   link,
   symlink,
   rename,
@@ -27,6 +28,8 @@ import { createSearch } from '../search';
 import { isWithin } from '../workspace';
 import type { ArtifactDeps, ArtifactFiles, ArtifactRootProof } from './ports';
 import { createArtifacts } from './create';
+import { createArtifactFrames } from './frames';
+import { FRAME_BOOTSTRAP } from '@koda/contracts/security/frame-csp';
 
 const local = { principal: 'local-desktop', clientId: 'desktop' } as const;
 const device = { principal: 'device:reader', clientId: 'reader' } as const;
@@ -1067,6 +1070,212 @@ it('L14 §5.9: exposes only eligible siblings to the frame and rechecks bytes th
   expect(await t.service.content({ id: page.id, purpose: 'viewer' }, device)).toMatchObject({
     omitted: ['external'],
   });
+});
+
+function wireFrames() {
+  const pages = new Map<string, Uint8Array>();
+  const tokens = seededRandom(17);
+  const check = vi.fn();
+  const runtime = createArtifactFrames({
+    ...t.deps,
+    random: (size) => Buffer.from(Array.from({ length: size }, () => Math.floor(tokens() * 256))),
+    inlinePage: async ({ make, check }) => {
+      const { data, omitted } = await make();
+      check();
+      const blobId = 'blb_' + createHash('sha256').update(data).digest('hex');
+      pages.set(blobId, data);
+      return { blobId, omitted };
+    },
+    mcpResource: async (uri) =>
+      uri === 'ui://widget'
+        ? {
+            html: '<p>Widget</p>',
+            connectDomains: ['https://allowed.test'],
+            check,
+          }
+        : null,
+  });
+  t.deps.frames = runtime;
+  return { runtime, pages, check };
+}
+
+it('L14 AC 15, L14 AC 35: freezes an authorized page at mint and expires the token and spill together', async () => {
+  wireFrames();
+  const page = await t.create('index.html', '<p>Page 1</p>');
+  const css = join(t.root, 'style.css');
+  await writeFile(css, 'body{color:red}');
+  const media = join(t.root, 'demo.mp4');
+  await writeFile(media, Buffer.alloc(900_000, 31));
+  await writeFile(join(t.root, '.env'), 'inaccessible');
+  await mkdir(join(t.root, 'external', 'cnv'), { recursive: true });
+  await writeFile(join(t.root, 'external', 'cnv', 'x.txt'), 'inaccessible');
+  await expect(t.service.frameUrl({ id: page.id }, device)).rejects.toMatchObject({
+    code: 'rpc.forbidden',
+  });
+  const { url } = await t.service.frameUrl({ id: page.id }, local);
+  expect(url).toMatch(/^koda-artifact:\/\/[0-9a-f]{32}\/index\.html$/);
+  const token = new URL(url).host;
+  const read = (path: string, offset = 0, clientId: string = local.clientId, entry = false) =>
+    t.artifacts.resolveFrame({ token, path, clientId, entry, offset });
+  await writeFile(css, 'changed');
+  await writeFile(media, Buffer.alloc(100, 64));
+  await writeFile(join(t.root, 'late.png'), 'late');
+  const original = await read('style.css');
+  expect(Buffer.from(original?.data ?? '', 'base64').toString()).toEqual('body{color:red}');
+  const entry = await read('index.html', 0, local.clientId, true);
+  expect(Buffer.from(entry?.data ?? '', 'base64').toString()).toBe('<p>Page 1</p>');
+  expect(entry?.mime).toBe('text/html');
+  expect(await readdir(join(t.dir, 'cache', 'artifact-frames'))).toEqual([]);
+  const chunk = await read('demo.mp4', 230_567);
+  expect(chunk?.size).toBe(900_000);
+  expect(Buffer.from(chunk?.data ?? '', 'base64').equals(Buffer.alloc(262_144, 31))).toBe(true);
+  for (const path of [
+    '../style.css',
+    'style.css/..',
+    '.env',
+    'external/cnv/x.txt',
+    'late.png',
+    'folder/../style.css',
+    '%2e%2e/style.css',
+    '/style.css',
+    'style.css\\',
+  ]) {
+    expect(await read(path)).toBeNull();
+  }
+  expect(await read('style.css', 0, local.clientId, true)).toBeNull();
+  expect(await read('style.css', 0, 'foreign')).toBeNull();
+  expect(await read('style.css', -1)).toBeNull();
+  expect(await read('style.css', 16)).toBeNull();
+  expect(await t.artifacts.resolveFrame({ token, path: 'index.html' })).toBeNull();
+  t.clock.advance(600_000);
+  expect(await read('style.css')).toBeNull();
+  expect(await read('demo.mp4')).toBeNull();
+});
+
+it('L14 AC 35: revokes a snapshot if a live owner disappears', async () => {
+  wireFrames();
+  const page = await t.create('index.html', '<p>Page</p>');
+  const { url } = await t.service.frameUrl({ id: page.id }, local);
+  const query = { token: new URL(url).host, path: 'index.html', clientId: local.clientId };
+  expect(await t.artifacts.resolveFrame(query)).not.toBeNull();
+  await t.service.delete({ ids: [page.id] }, local);
+  expect(await t.artifacts.resolveFrame(query)).toBeNull();
+});
+
+it('L03 AC 55: resolves only an authorized MCP resource in its issuing client with a fresh policy', async () => {
+  const { runtime, check } = wireFrames();
+  const request = { kind: 'mcp-app', mcpResource: 'ui://widget' } as const;
+  await expect(t.artifacts.frames.register(request, device)).rejects.toMatchObject({
+    code: 'rpc.forbidden',
+  });
+  await expect(
+    t.artifacts.frames.register({ ...request, mcpResource: 'ui://never' }, local),
+  ).rejects.toMatchObject({ code: 'rpc.forbidden' });
+  const {
+    value: { url },
+  } = await t.artifacts.frames.register(request, local);
+  const id = new URL(url).host;
+  expect(await runtime.resolveMcp({ id })).toBeNull();
+  expect(await runtime.resolveMcp({ id, clientId: 'other' })).toBeNull();
+  const result = await runtime.resolveMcp({ id, clientId: local.clientId });
+  expect(result).toMatchObject({ connectDomains: ['https://allowed.test'], kind: 'mcp-app' });
+  expect(Buffer.from(result?.data ?? '', 'base64').toString()).toBe('<p>Widget</p>');
+  expect(await runtime.resolveMcp({ id, clientId: local.clientId })).toBeNull();
+  const touch = { id, clientId: local.clientId, action: 'touch' } as const;
+  t.clock.advance(580_000);
+  expect(await runtime.resolveMcp(touch)).toMatchObject({ data: '' });
+  t.clock.advance(580_000);
+  expect(await runtime.resolveMcp(touch)).toMatchObject({ data: '' });
+  check.mockImplementation(() => {
+    throw new KodaError('rpc.forbidden');
+  });
+  expect(await runtime.resolveMcp(touch)).toBeNull();
+});
+
+it('L03 AC 55: leases end after unmount or a missed heartbeat, even on a lost window', async () => {
+  const { runtime } = wireFrames();
+  for (const unmount of [true, false]) {
+    const {
+      value: { url },
+    } = await t.artifacts.frames.register({ kind: 'mcp-app', mcpResource: 'ui://widget' }, local);
+    const request = { id: new URL(url).host, clientId: local.clientId };
+    expect(await runtime.resolveMcp(request)).not.toBeNull();
+    if (unmount) {
+      t.clock.advance(500_000);
+      expect(await runtime.resolveMcp({ ...request, action: 'unmount' })).toMatchObject({
+        data: '',
+      });
+      expect(await runtime.resolveMcp({ ...request, action: 'touch' })).toBeNull();
+    }
+    t.clock.advance(600_000);
+    expect(await runtime.resolveMcp(request)).toBeNull();
+    expect(await runtime.resolveMcp({ ...request, action: 'touch' })).toBeNull();
+  }
+});
+
+it('L14 AC 26: bounds expansion and reports stylesheet cycles and dynamic loads without executing scripts', async () => {
+  const { pages } = wireFrames();
+  const page = await t.create(
+    'dyn.html',
+    '<link rel="stylesheet" href="base.css"><img src="a.png"><img src="b.png"><script>fetch("runtime.json"); image.src=compute()</script>',
+  );
+  await writeFile(join(t.root, 'base.css'), '@import "base.css";');
+  for (const name of ['a.png', 'b.png'])
+    await writeFile(join(t.root, name), Buffer.alloc(4_000_000));
+  const view = await t.service.content({ id: page.id, purpose: 'viewer' }, device);
+  if (view?.type !== 'page' || !view.blobId) throw new Error('Expected page');
+  const document = pages.get(view.blobId);
+  expect(document?.byteLength).toBeLessThanOrEqual(10_000_000);
+  expect(document?.byteLength).toBeGreaterThan(4_000_000);
+  expect(view.omitted).toEqual(
+    expect.arrayContaining(['base.css', 'b.png', 'runtime.json', '[dynamic]']),
+  );
+});
+
+it('L14 AC 26, L14 AC 35: inlines local CSS, JS and media without reading oversized or forbidden siblings', async () => {
+  const { pages, runtime } = wireFrames();
+  const page = await t.create(
+    'index.html',
+    '<!doctype html><html><head><link rel="stylesheet" href="style.css"></head><body><img src="logo.png"><script src="app.js"></script></body></html>',
+  );
+  await writeFile(join(t.root, 'style.css'), '@import "theme.css"; body{background:url(logo.png)}');
+  await writeFile(join(t.root, 'theme.css'), 'p{color:navy}');
+  await writeFile(join(t.root, 'app.js'), 'globalThis.ran=1');
+  await writeFile(join(t.root, 'logo.png'), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  const view = await t.service.content({ id: page.id, purpose: 'viewer' }, device);
+  if (view?.type !== 'page' || !view.blobId) throw new Error('Expected page');
+  expect(view.omitted).toEqual([]);
+  const html = Buffer.from(pages.get(view.blobId) ?? []).toString();
+  expect(html.startsWith('<script>' + FRAME_BOOTSTRAP + '</script>')).toBe(true);
+  expect(html).toContain('globalThis.ran=1');
+  expect(html).toContain('data:image/png;base64,iVBORw0KGgo=');
+  expect(html).toContain('p{color:navy}');
+  expect(html).not.toContain('@import');
+  const registered = await t.artifacts.frames.register(
+    { kind: 'artifact', artifactVersionId: { id: page.id, version: 1 } },
+    local,
+  );
+  const frame = await runtime.resolveMcp({
+    id: new URL(registered.value.url).host,
+    clientId: local.clientId,
+  });
+  expect(frame).toMatchObject({ kind: 'artifact', connectDomains: [] });
+  const second = await t.create(
+    'second.html',
+    '<p>Text</p><video src="huge.mp4"></video><img src="../secret.txt"><img src=".env"><img src="external/cnv/x.txt">',
+  );
+  await writeFile(join(t.root, 'huge.mp4'), Buffer.alloc(6_000_000));
+  await writeFile(join(t.root, '.env'), 'never');
+  await mkdir(join(t.root, 'external', 'cnv'), { recursive: true });
+  await writeFile(join(t.root, 'external', 'cnv', 'x.txt'), 'never');
+  const spy = vi.spyOn(t.deps.files, 'openFile');
+  const omitted = await t.service.content({ id: second.id, purpose: 'viewer' }, device);
+  expect(omitted).toMatchObject({
+    omitted: expect.arrayContaining(['huge.mp4', '../secret.txt', '.env', 'external/cnv/x.txt']),
+  });
+  expect(spy.mock.calls.some(([, path]) => /huge\.mp4|secret\.txt|\.env|x\.txt/.test(path))).toBe(
+    false,
+  );
 });
 
 function deleting() {

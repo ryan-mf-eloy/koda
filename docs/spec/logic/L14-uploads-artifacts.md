@@ -491,7 +491,13 @@ files, listed when the token is minted; `version` selects the entry file only, t
 read as they are on disk at mint time and served from that list only. For an entry file directly
 in the output folder the snapshot excludes `external/` (L09 §5.6.1), so a page cannot load what
 external senders' conversations hold. The protocol handler (registered by main, L03) serves only
-files of that list (no `..`, realpath checked). Main asks the Core for base64 chunks of at most
+files of that list (no `..`, realpath checked). At mint, copy through verified file handles.
+The Core shares 32 MiB across snapshots for files up to 512 KiB. Larger files and overflow
+share one private descriptor per snapshot. Create it exclusively in
+`cache/artifact-frames/`, unlink before writing, reserve the disk bytes and release them at
+expiry or shutdown. A failure to unlink fails the mint before writing. Service requires the
+issuing window client and a still-readable artifact. Only the selected entry may be the
+initial document (R278, ADR 0039). Main asks the Core for base64 chunks of at most
 256 KiB at a nonnegative byte offset, starting at zero. Each reply includes the MIME type and total
 byte size. An unknown or expired token returns null. Only `blobs.resolve` can return a private blob
 path to main. Its public URL uses `?d=` for display derivatives and readers also accept the
@@ -526,7 +532,14 @@ or CSS `url()` as `data:` URIs. Limits: 10 MB for the whole document, 5 MB per i
 a file over a limit, a reference outside the snapshot, and any URL the page builds at run time
 (scripts' `fetch`, dynamic `src`) are not inlined: they are listed in `omitted` and the viewer
 shows "Some files of this page open only on your computer". Inlining runs once per version and
-the result is cached as a derivative (`page-inline`, §2).
+the result is cached as a derivative (`page-inline`, §2). Key that derivative by artifact
+and version in addition to the source blob. Identical HTML in two folders can have
+different siblings. The Core sends only the entry and a private request channel to the
+preview worker. The worker asks for relative paths, never for the output folder.
+Refuse parent components, unsupported media, cyclic imports and oversized assets.
+Keep the script text without running it. Record literal dynamic references where
+detectable and report computed loads as `[dynamic]`. This static pass cannot enumerate
+all URLs a program could construct. The sandbox blocks runtime network access.
 
 ### 5.10 Open, reveal, rename, delete
 
