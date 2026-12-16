@@ -266,6 +266,7 @@ renames or drops a table updates this index in the same change (static test, §1
 | memories, memory_revisions, memories_fts, embedding_spaces, vec_memory_&lt;ems&gt;, vec_chunks_&lt;ems&gt;                                                                                                                                                         | L11 (R9: embedding spaces)                                | memory; embedding spaces and their vector tables                                                         | `seq` INTEGER PK, `id` `mem_` / … / `id` `ems_` / `rowid` = `memories.seq` / `rowid` = chunk id                        |
 | skills, skill_versions, agent_disabled_skills, skill_materializations, skill_writes, skill_external_edits, skills_fts                                                                                                                                              | L12                                                       | skills                                                                                                   | `id` `skl_` / `skill_id`+`version` / …                                                                                 |
 | knowledge_items, knowledge_docs, knowledge_chunks, knowledge_chunks_fts, embedding_cache                                                                                                                                                                           | L13                                                       | knowledge sources, documents, chunks                                                                     | `id` `kno_`, `source_brand`, `source_account_id` / … / chunk `id` INTEGER PK                                           |
+| artifact_untracked                                                                                                                                                                                                                                                 | L14                                                       | fingerprints of files evicted from tracking                                                              | `agent_id` + `path_hash`                                                                                               |
 | blob_derivatives, uploads_pending, message_attachments, artifacts, artifact_versions                                                                                                                                                                               | L14                                                       | derivatives, uploads, attachments, artifacts                                                             | `source_blob_id`+`kind`+`params` / `id` `upl_` / `message_id`+`ord` / `id` `art_` / …                                  |
 | mcp_servers, mcp_tools, mcp_oauth_clients, mcp_oauth_grants, mcp_registry_cache, mcp_elicitations                                                                                                                                                                  | L15                                                       | MCP servers, tools, OAuth, registry, elicitations                                                        | `id` `mcp_` / `server_id`+`name` / `id` `oac_` / `id` `ogr_` / … / `id` `eli_`                                         |
 | integration_accounts, integration_account_agents, integration_grants, integration_scope_policy, integration_activity, integration_host_grants                                                                                                                      | L16                                                       | accounts and agent access                                                                                | `id` `acc_` / … / `id` `iac_`                                                                                          |
@@ -738,13 +739,19 @@ The row-MAC columns that M1 does create (`trusted_folders.mac`, `agents.perm_mac
 `'unsigned'` until M3. `notification_log` and `needs_you` (L25 §2.3, §2.4) and the session, run and
 message tables of L06 arrive with their milestones' features (M7, M3), not under this rule.
 
-The eight M4 migrations start at `20261222000000_storage_agents` and end at
-`20261222000700_artifact_origins`. They add 23 ordinary STRICT tables plus three FTS5
+The nine M4 migrations start at `20261222000000_storage_agents` and end at
+`20261222000800_artifact_untracked`. They add 24 ordinary STRICT tables plus three FTS5
 indexes. Earlier checksums are unchanged. Existing and new agents receive a storage row with
 null `recounted_at` until measured. Never display its unmeasured zero counters. A composite
 foreign key binds each chunk to the document, knowledge item and agent that owns it. Pruned
 references must point to a compaction of the same session. Estimates on paused embedding and
 knowledge jobs persist their token count and nullable micro-cost. See [ADR 0028](../../adr/0028-context-indexes.md).
+
+Keep `artifact_untracked` separate from the artifact row and version refs that eviction
+deletes. Each entry stores the agent id, SHA-256 of the canonical path and a SHA-256 fingerprint
+of file identity, size and modification time. Both digests are lower-case hex. Removing the
+agent cascades to its markers. They never confer file access (R306,
+[ADR 0037](../../adr/0037-artifact-eviction.md)).
 
 ### 5.5 Full-text and vector tables
 

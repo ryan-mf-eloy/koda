@@ -366,6 +366,7 @@ separately in the M3 exit gate.
 | R292 | Artifact origins                 | Authenticate former-root registrations against file and folder identity. Keep mirror locators separate from local blob ids. Persist pending version times and search text, and expose watcher health on list pages.                                                       | L02 §2, L14 §5.6–7, ADR 0032                     |
 | R294 | Artifact version pruning         | Record a connection-local deletion candidate only when pruning a final version reference. Cancel it on every new reference and recheck under the hash lock before unlinking.                                                                                              | L02 §5.6, L14 §5.6                               |
 | R275 | Artifact edits and reads         | Finalize a scan window with the latest bytes under one version number. Verify directory and file identities on former outputs. For headless restore, retain oversized files in private trash.                                                                             | L02 §5.6–7, L14 §5.6–10, L25 §5.1                |
+| R306 | Artifact eviction markers        | Remember only a path digest and a file fingerprint per agent for unchanged files evicted at the tracking cap. A later scan can identify genuinely new files even if their timestamps predate the eviction.                                                                | L02 §5.4, L14 §5.6                               |
 
 ## How to apply
 

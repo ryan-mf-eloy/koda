@@ -35,7 +35,7 @@ describe('M3 to M4 context data', () => {
   it('backs up, upgrades existing agents and sessions exactly once and marks unknown usage for recount', () => {
     const { agentId, sessionId } = seedSession(t.db, t.ids);
     const result = upgrade();
-    expect(additions).toHaveLength(8);
+    expect(additions).toHaveLength(9);
     expect(result.applied).toEqual(additions.map((m) => m.id));
     expect(result.backupPath).toBeTruthy();
     expect(upgrade()).toMatchObject({ applied: [], backupPath: null });
@@ -52,6 +52,7 @@ describe('M3 to M4 context data', () => {
       'message_attachments',
       'artifacts',
       'artifact_versions',
+      'artifact_untracked',
       'embedding_spaces',
       'memories',
       'memory_revisions',
@@ -75,9 +76,28 @@ describe('M3 to M4 context data', () => {
         table,
       ).toBe(1);
   });
-  it('preserves pre-existing versions without granting access to a former root or host', () => {
+  it('creates an empty per-agent eviction set on existing installations without recording a path', () => {
     const { agentId } = seedSession(t.db, t.ids);
     upgrade([...older, ...additions.slice(0, -1)]);
+    t.clock.advance(1000);
+    expect(upgrade().applied).toEqual(['20261222000800_artifact_untracked']);
+    expect(scalar('select count(*) from artifact_untracked')).toBe(0);
+    const insert = t.db.conn.prepare(
+      'insert into artifact_untracked(agent_id,path_hash,fingerprint) values(?,?,?)',
+    );
+    const digest = 'a'.repeat(64);
+    t.db.write(() => {
+      expect(() => insert.run(agentId, '/home/test', digest)).toThrow();
+      expect(() => insert.run(agentId, digest, 'X'.repeat(64))).toThrow();
+      expect(() => insert.run('orphan', digest, digest)).toThrow();
+      insert.run(agentId, digest, digest);
+      expect(() => insert.run(agentId, digest, 'b'.repeat(64))).toThrow();
+    });
+    expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
+  });
+  it('preserves pre-existing versions without granting access to a former root or host', () => {
+    const { agentId } = seedSession(t.db, t.ids);
+    upgrade([...older, ...additions.filter((m) => m.id < '20261222000700')]);
     t.db.write((tx) => {
       tx.conn
         .prepare(
@@ -91,7 +111,9 @@ describe('M3 to M4 context data', () => {
         VALUES ('art_1',1,0,hex(zeroblob(32)),'user',0)`);
     });
     t.clock.advance(1000);
-    expect(upgrade().applied).toEqual(['20261222000700_artifact_origins']);
+    expect(upgrade().applied).toEqual(
+      additions.filter((m) => m.id >= '20261222000700').map((m) => m.id),
+    );
     expect(
       t.db.conn
         .prepare(
