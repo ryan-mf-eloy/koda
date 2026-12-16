@@ -457,6 +457,16 @@ install, and the flag is part of the consent hash.
 
 ### 5.2 Consent
 
+An L16 sign-in stages one catalogue connection with an ephemeral credential
+before adoption. The candidate peer closes before the transaction publishes
+a server. Commit the reviewed server, package lock and tool rows with the
+account and its credential owner. On reconnect keep the server ID, close
+the previous lease and replay the current reviewed catalogue entry. A stale
+endpoint or launch must fail before any account credential reaches it.
+Only L16 can request the binding. Keep managed credentials out of server
+configuration and require the catalogue package hash in addition to the
+resolved dependency lock (R756).
+
 Strip sensitive arguments before remote review. Cache a reviewed installation only when the lock and installation tree still match. Prevent reacquisition during revocation and stop outstanding drafts during shutdown. Apply the same private-field detection to previews, candidate scans and persistence. Match duplicates by launch identity rather than name. Store only known registry entry fields. (R596).
 
 Compute consent from the normalized private record on each use, replacing secret values with their positions and keeping the reviewed origin. Mark absent imports explicitly. Secure Forms are claimed in the server transaction. Changes invalidate all live previews. Keep immutable scopes and authentication kinds in consent. (R593).

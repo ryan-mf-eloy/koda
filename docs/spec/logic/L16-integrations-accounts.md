@@ -386,6 +386,11 @@ connect and is shown on the success step (L15 §4.1 bootstrap).
 
 ## 5. Rules and limits
 
+A staged MCP peer sees only the credential for the chosen catalogue
+method. A failed or cancelled candidate cannot replace the existing peer.
+Account removal invalidates the live peer and drops the package lock.
+A duplicate identity adopts the surviving account ID (R756).
+
 ### 5.1 Connect method selection
 
 `connectMethods` returns the entry's `auth` list in order, each marked `available`:

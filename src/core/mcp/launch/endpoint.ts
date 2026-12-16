@@ -3,6 +3,7 @@ import { rm } from 'node:fs/promises';
 import { KodaError } from '../../kernel';
 import type { SpawnedProcess } from '../../processes';
 import type { McpEndpoint, McpServerPolicy } from '../ports';
+import { boundValues } from './binding';
 import { masked } from './views';
 import type { Server } from './records';
 import { childEnv, type Kind } from './commands';
@@ -36,7 +37,7 @@ async function http(
   const url = values.url ?? invalid();
   const parsed = endpointUrl(url);
   const headers = values.headers;
-  const oauth = row.config.authKind === 'oauth';
+  const oauth = row.config.authKind === 'oauth' && (!row.accountId || row.enabled);
   if (parsed.username || parsed.password) {
     if (oauth || headers.has('Authorization')) invalid();
     const basic = decodeURIComponent(parsed.username) + ':' + decodeURIComponent(parsed.password);
@@ -185,7 +186,9 @@ export async function openEndpoint(
     }
   }
   try {
-    const values = privateValues(d, row);
+    const values = row.accountId
+      ? await boundValues(d, row, row.accountId, signal)
+      : privateValues(d, row);
     let endpoint: McpEndpoint;
     if (row.config.transport === 'http') endpoint = await http(d, row, values, signal);
     else {
