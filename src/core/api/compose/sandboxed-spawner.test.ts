@@ -1,5 +1,8 @@
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PassThrough, Readable } from 'node:stream';
+import { finished } from 'node:stream/promises';
+import { setImmediate as tick } from 'node:timers/promises';
 import { describe, expect, it } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
 import type { EgressListener } from '../../egress-proxy';
@@ -277,6 +280,32 @@ describe('guardrails.sandboxReadExtra (L09 §5.10)', () => {
 });
 
 describe('streamingSpawnerOf kill (L06 AC 9, L08 AC 11)', () => {
+  it('L08 AC 11: a pipe closed before output consumption cannot strand a stopped executor', async () => {
+    const stderr = new PassThrough();
+    stderr.resume();
+    stderr.end();
+    await finished(stderr);
+    const spawner: ProcessSpawner = {
+      spawn: () =>
+        Promise.resolve({
+          processId: 'prc_stopped',
+          pid: 7,
+          kill: () => undefined,
+          stop: () => Promise.resolve({ escalated: false }),
+          exited: Promise.resolve({ exitCode: null, signal: 'SIGTERM' }),
+          stdin: null,
+          stdout: Readable.from(['last output']),
+          stderr,
+        }),
+    };
+    const proc = await streamingSpawnerOf(spawner, 'linux').spawn(request({ sandboxed: false }));
+    const output = proc.output[Symbol.asyncIterator]();
+    expect((await output.next()).value).toEqual(new TextEncoder().encode('last output'));
+    expect(await Promise.race([output.next(), tick('still waiting')])).toMatchObject({
+      done: true,
+    });
+  });
+
   it('SIGTERM is a group stop with the 3 s grace; SIGKILL is sent at once', async () => {
     const calls: string[] = [];
     const spawner: ProcessSpawner = {

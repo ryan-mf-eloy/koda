@@ -105,7 +105,7 @@ afterAll(() => {
 /** Runs `command` as the pipeline would and fires its timeout after `timeoutMs`. */
 async function timedOut(command: string, timeoutMs: number) {
   const controller = new AbortController();
-  const cancel = realClock.setTimer(timeoutMs, () => controller.abort());
+  const cancel = realClock.setTimer(timeoutMs, () => controller.abort('timeout'));
   try {
     return await spec.execute(spec.input.parse({ command }), ctxOf(controller.signal));
   } finally {
@@ -140,6 +140,12 @@ function isGone(pid: number): boolean {
 }
 
 describe.skipIf(!posix)('shell timeout with the real spawner (L08 AC 11)', () => {
+  it('L08 AC 11: a shell that exits zero on TERM still reports its timeout', async () => {
+    const result = await timedOut("trap 'exit 0' TERM; sleep 30 & wait", 400);
+    expect(result.exitCode).toBeNull();
+    expect(result.output).toMatchObject({ timed_out: true, exit_code: null });
+  });
+
   it('L08 AC 11: a foreground command exceeding its timeout is killed with its whole group, grandchild included', async () => {
     const started = realClock.now();
     const result = await timedOut('sleep 30 & echo $! > gc.pid; wait', 400);
