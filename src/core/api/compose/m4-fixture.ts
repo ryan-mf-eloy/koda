@@ -109,7 +109,7 @@ async function desktop(server: LoopbackServer, seed?: number) {
   const model = await connectFakeOllama(current.client, server.url);
 
   async function restart(crash = false) {
-    current.clock.advance(BOOT_STABLE_AFTER_MS + 1_000);
+    if (!crash) current.clock.advance(BOOT_STABLE_AFTER_MS + 1_000);
     const next = current.clock.now() + 1_000;
     if (crash) current.crash();
     else {
