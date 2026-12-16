@@ -386,8 +386,10 @@ before embedding an item the job estimates its embedding tokens from the chunk `
 produced (cache hits excluded) and the cost from L04's price rule. Above 1 000 000 tokens the item
 goes `paused` (reason `confirm`) and `knowledge.budget_paused` raises an inbox notice with the
 estimate. A quoted operation can also include `purpose` (OCR, transcription or embedding),
-`modelId` and `estimateId` (64 lowercase hexadecimal characters). The client echoes that
-identifier in `knowledge.resume` with `confirmEstimate: true` to approve the displayed work.
+`modelId` and `estimateId` (64 lowercase hexadecimal characters). When known, the quote
+reports `pages` for OCR (one page for a standalone image) or `durationMs` for transcription.
+These are optional nonnegative integers, independent of the embedding token count (R491).
+The client echoes the estimate identifier in `knowledge.resume` with `confirmEstimate: true` to approve the displayed work.
 A stale or omitted identifier for a bound estimate returns `knowledge.not_paused`.
 A budget retry or an interrupted-delivery decision grants no subsequent estimate (R488). Each embedding batch on a
 provider space first checks the workspace-month budget (L09 §5.13); a batch that would exceed it
@@ -747,7 +749,9 @@ establish that bound across all ingestion workloads.
 
 ## 9. UI mapping
 
-The wizard stages files and links. Connect a source after creating its agent, once the account is available. The editor shows real ingestion and skipped-file status, supports retry and resolves citations by item and chunk with explicit recovery for missing sources (R362).
+The wizard stages files and links. Each uploaded file may carry the same reading options as
+`knowledge.addFiles`. Omitted options keep reading off. The wizard validates the choices at
+creation and claims the upload in the same transaction (L10 §5.2, R490). Connect a source after creating its agent, once the account is available. The editor shows real ingestion and skipped-file status, supports retry and resolves citations by item and chunk with explicit recovery for missing sources (R362).
 
 The chat composer offers indexed items of its lead agent in the attachment menu. Selecting
 one inserts an editable `[<knowledge id>]` reference. It sends nothing on selection. The title

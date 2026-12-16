@@ -74,8 +74,8 @@ export function additions(d: KnowledgeDeps) {
     for (const item of items) {
       if (item.kind === 'file' && item.uploadId) {
         const file = d.claims.inspect(caller.principal, item.uploadId);
-        const src = upload(file, { mode: 'off', transcribe: false, model: null });
         ready.push((tx, agentId) => {
+          const src = upload(file, reading(d, agentId, item, caller));
           const row = bind(d, tx, agentId, src);
           d.claims.claim(tx, caller.principal, file.uploadId, {
             kind: 'knowledge_item',

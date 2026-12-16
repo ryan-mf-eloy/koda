@@ -56,6 +56,11 @@ export const KnowledgeItemSchema = z.strictObject({
   needs: z.literal('connect').optional(),
   error: KeyTextSchema.optional(),
 });
+export const KnowledgeMediaOptions = {
+  readImages: ReadImagesSchema.optional(),
+  ocrModelId: KnowledgeItemSchema.shape.ocrModelId,
+  transcribeMedia: z.boolean().optional(),
+};
 export const KnowledgeDocumentSchema = z.strictObject({
   title: z.string().max(4096),
   externalId: ExternalIdSchema,

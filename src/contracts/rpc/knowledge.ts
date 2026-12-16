@@ -11,7 +11,7 @@ import {
   KnowledgeSourceSchema,
   KnowledgeBrandSchema as brand,
   KnowledgeSelectionSchema as selection,
-  ReadImagesSchema,
+  KnowledgeMediaOptions as mediaOptions,
   ExternalIdSchema as externalId,
 } from '../entities/knowledge';
 import { Sha256Schema, UploadIdSchema, UploadRefSchema } from '../entities/uploads';
@@ -22,11 +22,6 @@ const accountId = idSchema('acc');
 const docs = page(KnowledgeDocumentSchema, 200);
 const url = z.string().min(1).max(8192);
 const saved = commandResult(item);
-const mediaOptions = {
-  readImages: ReadImagesSchema.optional(),
-  ocrModelId: item.shape.ocrModelId,
-  transcribeMedia: z.boolean().optional(),
-};
 const repo = z.union([
   z.strictObject({ grant }),
   z.strictObject({ url, accountId: accountId.optional() }),

@@ -1,3 +1,4 @@
+import type { KnowledgeItem as KnowledgeRecord } from '../entities/knowledge';
 import type { ID, ISODate } from './common';
 
 /** Visual + behavioural state of an agent's mascot. */
@@ -94,6 +95,9 @@ export interface KnowledgeSource {
 }
 
 export interface KnowledgeItem {
+  readImages?: KnowledgeRecord['readImages'];
+  ocrModelId?: string;
+  transcribeMedia?: boolean;
   uploadId?: string;
   grant?: string;
   id: ID;

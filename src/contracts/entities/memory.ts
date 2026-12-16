@@ -41,6 +41,8 @@ export const PausedEstimateSchema = z.strictObject({
   purpose: z.enum(['ocr', 'transcription', 'embedding']).optional(),
   modelId: z.string().min(1).max(256).optional(),
   estimateId: Sha256Schema.optional(),
+  pages: z.int().nonnegative().optional(),
+  durationMs: z.int().nonnegative().optional(),
   reason: z.enum(['confirm', 'budget']),
   tokens: z.int().nonnegative(),
   costMicro: z.int().nonnegative().nullable(),

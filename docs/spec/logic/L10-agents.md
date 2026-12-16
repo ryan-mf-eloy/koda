@@ -408,6 +408,13 @@ Workspace limits: 200 non-archived agents, 1 000 agents including archived.
 
 ### 5.2 Create
 
+A file in `form.knowledge` may carry the same `readImages`, `ocrModelId` and
+`transcribeMedia` options as `knowledge.addFiles` (R490). Creation with a model reader,
+a named OCR model or transcription is local-only, including for a device with management
+scope. Other creations retain the remote approval policy. The Core validates the reader
+against the newly inserted agent inside the transaction. A failure rolls back both the
+agent and its file claims.
+
 One transaction: insert the agent, instruction version 1 (`author: user` or `template`), tool
 grants, own skills (L12 `skills.createMany` port, scope `agent`), `disabledSkills`, knowledge items
 from the form (L13 queues their ingestion after commit), the storage usage row, the output

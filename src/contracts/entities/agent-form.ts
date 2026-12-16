@@ -1,3 +1,4 @@
+import { KnowledgeMediaOptions } from './knowledge';
 import { UploadIdSchema } from './uploads';
 import { PathGrantSchema } from '../schemas/path-grant';
 import * as z from 'zod';
@@ -55,6 +56,7 @@ export const FormSkillSchema = z.strictObject({
 
 /** A knowledge item added in the form (L13 ingests it after commit; M4). */
 export const FormKnowledgeItemSchema = z.strictObject({
+  ...KnowledgeMediaOptions,
   kind: z.enum(['file', 'link', 'folder', 'repo']),
   name: z.string().min(1).max(255),
   location: z.string().max(4_096),
