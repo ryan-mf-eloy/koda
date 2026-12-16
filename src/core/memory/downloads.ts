@@ -1,5 +1,5 @@
 import { KodaError } from '../kernel';
-import { installAssets } from './assets';
+import { cached, installAssets } from './assets';
 import { MODEL_BYTES, type AssetSet } from './models';
 import type { EmbeddingDeps } from './runtime-ports';
 import { consent, notify } from './spaces';
@@ -81,6 +81,11 @@ export function downloads(d: EmbeddingDeps, wake: () => void) {
     }
     return {
       run,
+      async restore() {
+        if (!allowed(kind)) return;
+        progress.ready = await cached(d.cacheDir, kind);
+        progress.received = progress.ready ? progress.bytes : 0;
+      },
       stop() {
         cancel?.();
         controller?.abort();

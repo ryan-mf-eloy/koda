@@ -404,7 +404,11 @@ text-only mode.
 Model files are installed as a set under a revision-specific cache directory. The downloader
 uses only manifest URLs through the guarded transport and enforces exact lengths and SHA-256
 before publication. An incomplete set cannot replace another revision. Runtime loading is
-offline and verifies the cache again (R271).
+offline and verifies the cache again (R271). Startup checks the cache without fetching any
+files, even after a previous acceptance. If the current assets are missing, Settings can
+start a new transfer. A replacement local extractor cannot search a previous revision.
+Edits during a vector extension outage invalidate the affected row ids before hybrid search
+resumes.
 
 **Cost guard for provider spaces (work#34).** Before building a provider space, the Core estimates
 the tokens to embed (stored `tokens` of every chunk, L13, plus the estimator over active memory

@@ -10,6 +10,7 @@ import {
   describe,
   drop,
   findSpace,
+  localProfile,
   notify,
   removeRows,
   retire,
@@ -32,7 +33,11 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
   const enabled = d.vectorEnabled !== false && vectorAvailable(db.conn);
   const stop = new AbortController();
   const assets = downloads(d, () => queue.wake());
-  const usable = (s: Space) => s.kind === 'provider' || assets.ready('e5');
+  const usable = (s: Space) =>
+    s.kind === 'provider' ||
+    (s.modelRevision === localProfile.revision &&
+      s.dimensions === localProfile.dimensions &&
+      assets.ready('e5'));
   const queue = backfill(d, usable);
   let off: (() => void) | undefined;
   function active() {
@@ -58,12 +63,12 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
       assets: assets.snapshot(),
     };
   }
-  function changed(tx: WriteTx) {
+  function changed(tx: WriteTx, acquire = false) {
     tx.afterCommit(() => {
       queue.switch();
-      if (spaces(db.conn).some((s) => s.state !== 'retired' && s.kind === 'local'))
-        void assets.e5.run();
-      else void assets.e5.stop();
+      if (acquire) void assets.e5.run();
+      else if (!spaces(db.conn).some((s) => s.state !== 'retired' && s.kind === 'local'))
+        void assets.e5.stop();
     });
     return notify(d, tx);
   }
@@ -111,8 +116,6 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
     } else if (assets.allowed('e5')) {
       db.write((tx) => build(d, tx, { kind: 'local' }, 'automatic'));
     }
-    if (spaces(db.conn).some((s) => s.kind === 'local' && s.state !== 'retired'))
-      void assets.e5.run();
   }
   function select(choice: Parameters<typeof build>[2], confirmed: boolean) {
     if (!enabled) throw new KodaError('embedding.unavailable');
@@ -120,7 +123,7 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
     return db.write((tx) => {
       const s = build(d, tx, choice, confirmed ? 'confirmed' : 'ask');
       meta.set(tx, 'embedding.disabled', false);
-      return { value: describe(s, download()), changeSeq: changed(tx) };
+      return { value: describe(s, download()), changeSeq: changed(tx, choice.kind === 'local') };
     });
   }
   const remove: Embeddings['remove'] = (tx, corpus, seqs) => {
@@ -198,8 +201,9 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
     },
     remove,
     async start() {
-      if (assets.allowed('ocr')) void assets.ocr.run();
-      if (!enabled || off) return;
+      if (off || stop.signal.aborted) return;
+      await Promise.all([assets.ocr.restore(), enabled ? assets.e5.restore() : undefined]);
+      if (!enabled || stop.signal.aborted) return;
       restore();
       off = d.domainBus.on('provider.disconnected', (e) =>
         db.whenIdle(() => disconnect(e.providerId)),

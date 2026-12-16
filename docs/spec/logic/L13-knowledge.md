@@ -74,7 +74,8 @@ INTEGER, `chunk_hash` TEXT (sha256 of `heading_path + '\n' + text`). Index (`doc
 **`vec_chunks_<ems>`** — `vec0` per embedding space (L11 §2), `rowid` = chunk id, partition key
 `agent_id`.
 
-**`embedding_cache`** — `space_id`, `text_hash` (= `chunk_hash`), `vector` BLOB, `last_used_at`;
+**`embedding_cache`** — `space_id`, `text_hash` (SHA-256 over the JSON array of revision,
+dimensions, chunk hash, heading path and exact text, R271), `vector` BLOB, `last_used_at`;
 PK (`space_id`, `text_hash`). Reused when a chunk with the same hash appears again (re-index,
 duplicate agent, same file on two agents). Rows unused for 30 days are pruned weekly.
 
