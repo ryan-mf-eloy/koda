@@ -1395,8 +1395,8 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     `guardrail_state` (`row_versions = {}`) and `guardrail_narrowings` is empty; with the fake
     `vault.anchorWrite` failing, the replacement is aborted and the old database boots.
 37. Version pruning (agents-data #6): with the fake clock, releasing the last `artifact_version` ref
-    of a blob through version pruning deletes its file in the same job run; a blob whose last ref
-    was any other kind waits 24 h.
+    of a blob through version pruning deletes its file in the same job run. A blob whose last ref
+    was any other kind waits 24 h. Reacquiring a reference cancels the pending immediate deletion.
 38. Devices after restore (storage-secrets #10): pair a device, take a backup, revoke the device,
     restore the backup: the restored database has the device `revoked`, its push subscriptions
     gone and `remote_pairings` empty, the confirm stated "1 device", and a handshake with that

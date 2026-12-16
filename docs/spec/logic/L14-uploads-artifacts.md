@@ -401,6 +401,11 @@ runId, hostId?)`, L09 §3.2) in the same pass, as Koda's file tools do for nativ
    copy is skipped, with `blob_id` NULL, when `storage.assertQuota` (L02 §5.12) refuses its bytes;
    the version row still records size and hash.
 
+Readers and writers use the same portable basename checks. A normal path must be relative to
+the effective run output and each opened file must be a regular single-link leaf. Recheck its
+identity, the physical path and instruction review before accepting the read. The former folder
+exception also requires a matching registration proof and the original directory identity.
+
 ### 5.7 Reconciliation outside Koda
 
 - **Watcher:** `fs.watch` recursive on each agent's output folder (Node 24 supports recursive

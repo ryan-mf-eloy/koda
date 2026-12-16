@@ -1,19 +1,170 @@
-import type { Artifact } from '@koda/contracts/entities/artifacts';
+import type { Stats } from 'node:fs';
+import type { FileHandle } from 'node:fs/promises';
+import type { Readable } from 'node:stream';
+import type { Artifact, ArtifactType } from '@koda/contracts/entities/artifacts';
 import type { MainCallParams, MainCallResult } from '@koda/contracts/host-bridge';
+import type { Principal } from '@koda/contracts/principal';
 import type { ContextService } from '@koda/contracts/rpc/context-service';
+import type { ChangeFeed, Db, EventPublisher, WriteTx } from '../db';
+import type { Clock, IdGenerator, Logger } from '../kernel';
+import type { SearchSource } from '../search';
+import type { AgentAccounting, Blobs, KeyedMutex } from '../storage';
 
-export interface ArtifactWrite {
+type Access = 'read' | 'write';
+export interface ArtifactFile {
+  real: string;
+  ref: string;
+  stat: Stats;
+  fh: FileHandle;
+}
+export interface ArtifactFiles {
+  openFile(root: string, path: string, access: Access): Promise<ArtifactFile>;
+  withDirectory<T>(
+    root: string,
+    path: string,
+    access: Access,
+    fn: (v: Omit<ArtifactFile, 'fh'>, recheck: () => Promise<void>) => Promise<T>,
+  ): Promise<T>;
+  review(path: string, stat: Stats): 'allow' | 'deny' | { fingerprint: string };
+}
+export interface ArtifactRootProof {
+  artifactId: string;
   agentId: string;
+  root: string;
+  rootKey: string;
   path: string;
+  hash: string;
+}
+export interface ArtifactBridge {
+  reveal(path: string): Promise<void>;
+  open(path: string): Promise<void>;
+  confirmPage(path: string): Promise<boolean>;
+  openUrl(url: string): Promise<void>;
+  trash(path: string): Promise<void>;
+  save(
+    title: string,
+    source: { blobId?: string; path?: string; hash: string; size: number },
+  ): Promise<string>;
+}
+export interface ArtifactRun {
   runId?: string;
   conversationId?: string;
+  conversationLabel?: string;
+  external?: boolean;
+  task?: { id: string; label: string };
+}
+export interface ArtifactWrite extends ArtifactRun {
+  agentId: string;
+  path: string;
   author: 'agent' | 'external' | 'user';
+  summary?: string;
+}
+export interface ArtifactCreate extends ArtifactRun {
+  agentId: string;
+  path: string;
+  content?: Uint8Array | string;
+  fromPath?: string;
+  summary?: string;
+  type?: ArtifactType;
+  title?: string;
+}
+export interface ArtifactScan {
+  added: number;
+  changed: number;
+  missing: number;
+}
+export interface MirrorArtifact {
+  id: string;
+  title: string;
+  mime: string;
+  blobId: string;
+  sizeBytes: number;
+  version: number;
+}
+export interface ArtifactMirror {
+  hostId: string;
+  mirrorSessionId: string;
+  agentId: string;
+  conversationId: string;
+  label: string;
+  files: readonly MirrorArtifact[];
+}
+export interface ArtifactSnapshot {
+  artifact: Artifact;
+  version: number;
+  blobId: string;
+  files(): AsyncIterable<{ name: string; size: number; read: (limit: number) => Promise<Buffer> }>;
+}
+export interface ArtifactFrames {
+  url(input: ArtifactSnapshot): Promise<string>;
+  inline(input: ArtifactSnapshot): Promise<{ blobId: string; omitted: string[] }>;
+  resolve(
+    input: MainCallParams<'artifacts.resolveFrame'>,
+  ): Promise<MainCallResult<'artifacts.resolveFrame'>>;
+}
+export interface ArtifactWatch {
+  (root: string, changed: (path: string | null) => void, error: () => void): () => void;
+}
+export interface ArtifactDeps extends EventPublisher {
+  db: Db;
+  feed: ChangeFeed;
+  clock: Clock;
+  ids: IdGenerator;
+  logger: Logger;
+  dataDir: string;
+  blobs: Blobs;
+  accounting: Pick<
+    AgentAccounting,
+    'reserve' | 'reserveWorkspace' | 'applyDelta' | 'ensureMeasured' | 'invalidate' | 'recount'
+  >;
+  mutex: KeyedMutex;
+  agents: {
+    output(agentId: string): string | undefined;
+    ids(): Iterable<string>;
+    name(agentId: string): string;
+    assertAccess(agentId: string, principal: Principal, access: Access): void;
+  };
+  authority: {
+    issue(proof: ArtifactRootProof): string | null;
+    accepts(proof: ArtifactRootProof, tag: string): boolean;
+  };
+  files: ArtifactFiles;
+  media: {
+    probe(
+      header: Uint8Array,
+      name: string,
+      signal?: AbortSignal,
+    ): Promise<{ mime: string; flags: { executable?: boolean | undefined } }>;
+  };
+  bridge: ArtifactBridge | null;
+  readBlob(id: string, limit: number): Promise<Buffer>;
+  imageUrl(id: string): string;
+  taint: {
+    tainted(runId: string): boolean;
+    markFile(path: string, hash: string, runId: string): void;
+  };
+  frames?: ArtifactFrames;
+  hosts?: {
+    read(hostId: string, sessionId: string, blobId: string): Promise<Readable>;
+    detach(hostId: string, sessionId: string): void;
+  };
+  watch?: ArtifactWatch;
+  workerPath?: string | URL;
 }
 
 export interface ArtifactsModule {
   service: ContextService<'artifacts'>;
+  search: SearchSource;
   register(input: ArtifactWrite): Promise<Artifact | null>;
-  scan(agentId: string): Promise<{ added: number; changed: number; missing: number }>;
+  create(input: ArtifactCreate): Promise<Artifact>;
+  scan(agentId: string, run?: ArtifactRun): Promise<ArtifactScan>;
+  forRun(agentId: string, run: ArtifactRun): Artifact[];
+  mirror(input: ArtifactMirror): void;
+  refresh(agentId: string): Promise<void>;
+  start(): Promise<void>;
+  stop(): Promise<void>;
+  retain(): Promise<void>;
+  releaseAgent(tx: WriteTx, agentId: string): void;
   resolveFrame(
     input: MainCallParams<'artifacts.resolveFrame'>,
   ): Promise<MainCallResult<'artifacts.resolveFrame'>>;
