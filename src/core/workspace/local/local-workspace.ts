@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { visible, type FileReview } from './review';
 import type { SandboxStatus } from '@koda/contracts/entities/guardrails';
 import { KodaError, type Clock } from '../../kernel';
 import type { ScopeGuard, SearchMatch, SearchOpts, StreamingSpawner, Workspace } from '../ports';
@@ -23,6 +25,7 @@ import { watchLocal } from './watch';
  */
 
 export interface LocalWorkspaceDeps {
+  review?: FileReview;
   guard: ScopeGuard;
   clock: Clock;
   /** Fresh hex suffix for temp files and trash entries (injected randomness). */
@@ -49,6 +52,7 @@ export function createLocalWorkspace(deps: LocalWorkspaceDeps): Workspace {
   const platform = deps.platform ?? process.platform;
   const env: TrashEnv = {
     guard: deps.guard,
+    ...(deps.review ? { review: deps.review } : {}),
     platform,
     procRoot: deps.procRoot ?? '/proc',
     token: deps.token,
@@ -66,9 +70,25 @@ export function createLocalWorkspace(deps: LocalWorkspaceDeps): Workspace {
     const root = await openVerified(env, opts.root, 'read');
     try {
       if (spawner && deps.rgPath) {
-        yield* rgSearch(spawner, deps.rgPath, deps.helperEnv ?? {}, { ...opts, root: root.real });
+        yield* rgSearch(
+          spawner,
+          deps.rgPath,
+          deps.helperEnv ?? {},
+          { ...opts, root: root.real },
+          env.review ? (name) => visible(env, join(root.real, name)) : undefined,
+        );
       } else {
-        yield* fallbackSearch(root.ref, opts);
+        yield* fallbackSearch(
+          root.ref,
+          opts,
+          env.review
+            ? {
+                visible: (name) => visible(env, join(root.real, name)),
+                read: async (name) =>
+                  Buffer.from((await readFileVerified(env, join(root.real, name))).bytes),
+              }
+            : undefined,
+        );
       }
     } finally {
       await root.fh.close();
