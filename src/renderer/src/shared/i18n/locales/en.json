@@ -540,5 +540,20 @@
   "runLimit": {
     "max_output_tokens": "The reply was cut off: it reached the model's output limit.",
     "loop_detected": "This run stopped because it kept repeating the same step."
+  },
+  "mcp": {
+    "app_available_off": "An interactive app is available. Turn on MCP Apps to use it.",
+    "consent": {
+      "runs_shell": "This server runs a shell. Its commands may load code that changes after approval."
+    },
+    "oauth": {
+      "private_issuer_risk": "This server wants to sign you in through a private address or a nonstandard port. Continue only if you trust the site."
+    }
+  },
+  "integrations": {
+    "account_exists": "This account was already connected. Its authorization has been updated.",
+    "unverified_notice": "This connection method has not been verified. Check the provider’s instructions before continuing.",
+    "postgres_tls_risk": "This setting can expose database credentials and queries. Use it only on a trusted network.",
+    "host_token_risk": "The host will receive a separate authorization or a copy of this account’s credential. Review host access before continuing."
   }
 }

@@ -368,6 +368,11 @@ answers the server with `cancel` and the tool call returns `mcp.elicitation_expi
 
 ### 5.1 stdio launch: no shell, pinned code
 
+The managed process registry owns one process per attempt. Run the official MCP client
+over bounded supervised pipes without the SDK launcher or its inherited environment.
+All HTTP requests, including protocol probes, go through the guarded adapter. See
+[ADR 0056](../../adr/0056-mcp-ownership.md) and [S3](../../research/spikes/S3-mcp.md).
+
 1. `spawn(file, argv, { shell: false })`. The draft's command line is split by the UI into command
    and args; the Core never joins them into a string.
 2. **Shell launches** (basename in `sh bash zsh fish dash ksh csh tcsh cmd cmd.exe powershell
