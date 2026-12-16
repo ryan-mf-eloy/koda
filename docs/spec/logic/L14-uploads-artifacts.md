@@ -464,6 +464,8 @@ durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call â
   grants of at most 25 MB the composer reads the pending audio as its original principal, checks
   its size against the receipt, and supplies measured peaks by upload id in `sessions.send`.
   Removing the file abandons that read. A failed preview never implies transcription consent.
+  Sending waits for the grant and the local measurement attempt to settle, including
+  when the picker is slow or decoding fails (R477).
   The Core verifies ownership and audio type. Its worker can measure PCM WAV directly.
   Explicit receipt metadata takes precedence (R409). The transcript
   is filled lazily when transcription is available. The first successful transcription updates
@@ -659,7 +661,10 @@ share one private descriptor per snapshot. Create it exclusively in
 `cache/artifact-frames/`, unlink before writing, reserve the disk bytes and release them at
 expiry or shutdown. A failure to unlink fails the mint before writing. Service requires the
 issuing window client and a still-readable artifact. Only the selected entry may be the
-initial document (R278, ADR 0039). Main asks the Core for base64 chunks of at most
+initial document (R278, ADR 0039). A versioned URL stays mounted across changes
+to other gallery items. Selecting a new page or version changes the query key. Refresh
+requests another snapshot. Before remounting, discard any URL requested at least ten
+minutes ago, even if the view was closed just now (R473, R474). Main asks the Core for base64 chunks of at most
 256 KiB at a nonnegative byte offset, starting at zero. Each reply includes the MIME type and total
 byte size. An unknown or expired token returns null. Only `blobs.resolve` can return a private blob
 path to main. Its public URL uses `?d=` for display derivatives and readers also accept the

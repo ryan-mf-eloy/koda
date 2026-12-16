@@ -1,3 +1,4 @@
+import { FRAME_SNAPSHOT_LIFETIME_MS } from '@koda/contracts/security/frame-csp';
 import { toKodaError } from '@koda/contracts/errors';
 import { topicsOf, type ProcedurePath } from '../procedures';
 import type { Timers } from '../transport/types';
@@ -52,7 +53,15 @@ export class QueryCache {
   }
 
   peek(key: string): CacheEntry | undefined {
-    return this.entries.get(key);
+    const entry = this.entries.get(key);
+    // A mounted document keeps its state. An expired grant must never reach a new iframe.
+    if (
+      entry?.expiresAt !== undefined &&
+      !entry.subscribers &&
+      this.host.timers.now() >= entry.expiresAt
+    )
+      return undefined;
+    return entry;
   }
 
   all(): CacheEntry[] {
@@ -61,8 +70,10 @@ export class QueryCache {
 
   entry(path: ProcedurePath, input: unknown): CacheEntry {
     const key = queryKey(path, input);
-    const found = this.entries.get(key);
+    const found = this.peek(key);
     if (found) return found;
+    const expired = this.entries.get(key);
+    if (expired) this.remove(expired);
     const entry: CacheEntry = {
       key,
       path,
@@ -171,6 +182,7 @@ export class QueryCache {
     if (entry.retryTimer !== undefined) this.host.timers.clearTimeout(entry.retryTimer);
     entry.retryTimer = undefined;
     this.notify(entry);
+    const requestedAt = this.host.timers.now();
     const pageCount = entry.pages.length;
     const load =
       pageCount > 1 && pageCount <= CACHE_LIMITS.maxPagesRefetched
@@ -181,6 +193,8 @@ export class QueryCache {
         if (seq !== entry.requestSeq) return;
         entry.inflight = false;
         entry.attempt = 0;
+        if (entry.path === 'artifacts.frameUrl')
+          entry.expiresAt = requestedAt + FRAME_SNAPSHOT_LIFETIME_MS;
         if (Array.isArray(value) && value.every(isPage) && pageCount > 1) {
           this.writePages(entry, value as Page[]);
         } else {

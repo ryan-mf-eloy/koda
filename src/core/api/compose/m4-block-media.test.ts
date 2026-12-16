@@ -46,7 +46,7 @@ async function setup() {
 it('L08 §5.11: current artifact yields verified file metadata and a marked image owned by its message', async () => {
   const { t, art, render, path } = await setup();
   const file = await render({ type: 'file', source: art.id });
-  expect(file.call).toMatchObject({ status: 'done' });
+  expect(file.call).toMatchObject({ status: 'done', error_code: null });
   expect(file.blocks).toContainEqual(
     expect.objectContaining({
       type: 'file',
@@ -145,4 +145,27 @@ it('L08 §5.11: approval of an image cannot substitute a later artifact version'
   expect(t.db.prepare('select error_code from tool_calls where run_id=?').pluck().get(runId)).toBe(
     'tool.invalid_block',
   );
+});
+
+it('L14 §5.9: versioned frames survive unrelated writes and can be minted again after expiration', async () => {
+  const t = await desktop();
+  const { agent } = await t.chat();
+  const dir = agent.storage.outputDir;
+  mkdirSync(dir, { recursive: true });
+  const track = async (name: string) => {
+    const path = join(dir, name);
+    writeFileSync(path, '<p>' + name + '</p>');
+    return (await t.client.artifacts.track({ agentId: agent.id, path })).value;
+  };
+  const page = await track('one.html');
+  const mint = () => t.client.artifacts.frameUrl({ id: page.id, version: page.currentVersion });
+  const { url } = await mint();
+  const read = { mime: 'text/html', data: Buffer.from('<p>one.html</p>').toString('base64') };
+  await track('two.html');
+  expect(await t.frame(url)).toMatchObject(read);
+  t.clock.advance(11 * 60_000);
+  expect(await t.frame(url)).toBeNull();
+  const next = await mint();
+  expect(next.url).not.toBe(url);
+  expect(await t.frame(next.url)).toMatchObject(read);
 });

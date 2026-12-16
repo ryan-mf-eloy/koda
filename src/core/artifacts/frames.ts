@@ -1,6 +1,9 @@
 import { basename } from 'node:path';
 import * as z from 'zod';
-import { FRAME_BOOTSTRAP } from '@koda/contracts/security/frame-csp';
+import {
+  FRAME_BOOTSTRAP,
+  FRAME_SNAPSHOT_LIFETIME_MS as lifetime,
+} from '@koda/contracts/security/frame-csp';
 import type { MainCallParams, MainCallResult } from '@koda/contracts/host-bridge';
 import type { ContextCaller } from '@koda/contracts/rpc/context-service';
 import { KodaError } from '../kernel';
@@ -9,7 +12,6 @@ import { frameStorage, type FrameStorage } from './frame-store';
 import { inliner } from './frame-inline';
 import type { ArtifactFrames, ArtifactSnapshot, FrameDeps, FrameRegistration } from './ports';
 
-const lifetime = 10 * 60_000;
 const MCP_LIMIT = 2 * 1024 * 1024;
 const checkedResource = z.object({
   html: z.string().max(MCP_LIMIT),

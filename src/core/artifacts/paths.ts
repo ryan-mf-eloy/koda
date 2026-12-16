@@ -22,6 +22,11 @@ export function forbidden(): never {
 export const isMissing = (err: unknown) =>
   err instanceof Error && 'code' in err && (err.code === 'ENOENT' || err.code === 'fs.not_found');
 
+export function sameOutput(current: string | undefined, policyRoot: string, separator = sep) {
+  // Resolved Windows policy roots use forward slashes. Backslashes in POSIX names are literal.
+  return current === policyRoot || current?.replaceAll(separator, '/') === policyRoot;
+}
+
 export function relativePath(root: string, path: string) {
   const name = relative(root, path);
   if (!name || isAbsolute(name) || !isWithin(path, root) || name.split(sep).includes('..'))

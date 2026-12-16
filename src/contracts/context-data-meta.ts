@@ -135,7 +135,13 @@ export const contextDataMeta = {
   'artifacts.list': { ...read, topics: collection('artifacts') },
   'artifacts.get': { ...read, topics: () => ['artifacts'] },
   'artifacts.content': { ...read, ...privateCall, topics: () => ['artifacts'] },
-  'artifacts.frameUrl': { ...localQuery, ...privateCall, topics: () => ['artifacts'] },
+  'artifacts.frameUrl': {
+    ...localQuery,
+    ...privateCall,
+    topics: defineTopics<{ version?: number }>(({ version }) =>
+      version === undefined ? ['artifacts'] : [],
+    ),
+  },
   'artifacts.open': { ...local, timeoutMs: USER_WAIT_TIMEOUT_MS },
   'artifacts.reveal': local,
   'artifacts.download': { ...manage, timeoutMs: USER_WAIT_TIMEOUT_MS, scope: 'read' },

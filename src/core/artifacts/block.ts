@@ -1,7 +1,7 @@
 import type { Db } from '../db';
 import { isWithin } from '../workspace';
 import type { ArtifactDeps } from './ports';
-import { forbidden, runRoot } from './paths';
+import { forbidden, runRoot, sameOutput } from './paths';
 import type { localFiles } from './commands';
 import type { ArtifactCatalog } from './catalog';
 
@@ -72,7 +72,7 @@ export function blockReader(
           current.hash !== target.hash ||
           current.path !== target.path ||
           current.size !== target.size ||
-          deps.agents.output(agentId) !== owner.outputDir
+          !sameOutput(deps.agents.output(agentId), owner.outputDir)
         )
           forbidden();
         const row = app.accessible(target.id, `agent:${agentId}`);

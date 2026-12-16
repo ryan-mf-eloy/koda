@@ -1143,6 +1143,11 @@ L24b §5.34 and L15.
 
 ### 5.11 `render_block`
 
+For file and image sources the native output directory must still match the resolved
+run root when the file is read and when the block is committed. Policy roots use forward
+slashes on Windows. Compare the two real paths with that convention, preserving exact
+case and all characters within each component. A backslash is literal on POSIX (R489).
+
 `RenderableBlock` is the union of these `MessageBlock` shapes (`domain/chat.ts`), with the Core
 filling the fields marked _Core_:
 
