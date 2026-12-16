@@ -599,8 +599,8 @@ credential, an unreachable provider) keeps its run held for a minimum dwell (`of
 last completed model step, up to 30 min; only then does the run try again, so a condition that
 persists never loops (adv-m3 r2 N4). An `offline` run past its dwell is not dispatched to find
 out: the provider is probed (its model list: no model call, no ledger row, nothing written to the
-run) and the hold clears only once the provider answers; a failed probe waits the next, longer
-dwell. A drive that ends before its first model step writes no agent message: the run's message
+run) and the hold clears only once the provider answers. A failed or rejected probe waits
+the next, longer dwell. The runner discards replies received after it closes. A drive that ends before its first model step writes no agent message: the run's message
 opens with its first model step (or a card of the run's own, a `limit` approval), so a retry
 that holds again adds no empty message. Mid-run (row 31) a failure `vault.locked` holds `credentials`, `provider.unreachable` and
 `provider.local_unreachable` hold `offline`, `storage.disk_full` holds `storage`. Row 27 stores as

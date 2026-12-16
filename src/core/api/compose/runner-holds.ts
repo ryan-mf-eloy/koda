@@ -132,23 +132,18 @@ export function wireRunHolds(
     if (entry.probe === 'answered') return null;
     if (entry.probe === 'probing') return 'offline';
     entry.probe = 'probing';
-    void deps.reachable(runId).then(
-      (ok) => {
-        if (backoff.get(runId) !== entry) return;
-        if (ok) {
-          entry.probe = 'answered';
-          deps.engineRuns.scheduler.poke();
-          return;
-        }
-        entry.attempt += 1;
-        entry.nextAt = k.clock.now() + holdDwell('offline', entry.attempt);
-        entry.probe = 'idle';
-      },
-      () => {
-        entry.probe = 'idle';
-        entry.nextAt = k.clock.now() + holdDwell('offline', entry.attempt);
-      },
-    );
+    const settled = (ok: boolean) => {
+      if (backoff.get(runId) !== entry) return;
+      if (ok) {
+        entry.probe = 'answered';
+        deps.engineRuns.scheduler.poke();
+        return;
+      }
+      entry.attempt += 1;
+      entry.nextAt = k.clock.now() + holdDwell('offline', entry.attempt);
+      entry.probe = 'idle';
+    };
+    void deps.reachable(runId).then(settled, () => settled(false));
     return 'offline';
   };
 
@@ -224,6 +219,7 @@ export function wireRunHolds(
       },
     },
     close() {
+      backoff.clear();
       offBudget();
       deps.engineRuns.attachHolds(undefined);
     },

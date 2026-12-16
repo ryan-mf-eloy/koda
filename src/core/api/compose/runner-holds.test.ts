@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EngineRuns, HoldProbe } from '../../engine';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import type { Providers } from '../../providers';
@@ -24,7 +24,7 @@ afterEach(() => {
   t = undefined;
 });
 
-function setup() {
+function setup(reachable = () => Promise.resolve(true)) {
   const db = migratedTestDb();
   t = db;
   db.db.conn.pragma('foreign_keys = OFF');
@@ -38,6 +38,7 @@ function setup() {
     )
     .run(RUN, RUN, db.clock.now());
   const budget = { over: false, listeners: [] as (() => void)[] };
+  const poke = vi.fn();
   const cleared: string[] = [];
   let probe: HoldProbe | undefined;
   holds = wireRunHolds(db, {
@@ -58,19 +59,19 @@ function setup() {
         probe = next;
       },
       transitions: { apply: (runId: string, event: string) => cleared.push(`${runId}:${event}`) },
-      scheduler: { poke: () => undefined },
+      scheduler: { poke },
     } as unknown as EngineRuns,
     secrets: { vault: { state: () => 'unlocked' } } as unknown as Secrets,
     storage: { diskGuard: { state: () => 'ok' } },
     providers: late<Providers>('providers'),
-    reachable: () => Promise.resolve(true),
+    reachable,
   });
   const blocking = () =>
     probe?.blocking({ id: RUN, agentId: 'agt_1', providerConnectionId: 'prv_1' });
   const changed = () => {
     for (const listener of budget.listeners) listener();
   };
-  return { clock: db.clock, budget, blocking, changed, cleared };
+  return { db: db.db, clock: db.clock, budget, blocking, changed, cleared, poke };
 }
 
 describe('held(budget) re-evaluation (L06 row 29, adv-m3 r2 N5)', () => {
@@ -98,5 +99,41 @@ describe('held(budget) re-evaluation (L06 row 29, adv-m3 r2 N5)', () => {
     s.budget.over = false;
     s.changed();
     expect(s.cleared).toEqual([`${RUN}:budget_clear`]);
+  });
+});
+
+describe('offline probes (L06 §4.2, adv-m3 r2 N4)', () => {
+  it('a rejected probe doubles the dwell and never dispatches before a successful reply', async () => {
+    const reach = vi
+      .fn<() => Promise<boolean>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValue(true);
+    const s = setup(reach);
+    s.db.conn.prepare("update runs set hold_reason = 'offline' where id = ?").run(RUN);
+    s.clock.advance(60_000);
+    expect(s.blocking()).toBe('offline');
+    expect(s.blocking()).toBe('offline');
+    expect(reach).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    s.clock.advance(119_999);
+    expect(s.blocking()).toBe('offline');
+    expect(reach).toHaveBeenCalledTimes(1);
+    expect(s.poke).not.toHaveBeenCalled();
+    s.clock.advance(1);
+    expect(s.blocking()).toBe('offline');
+    await Promise.resolve();
+    expect(s.poke).toHaveBeenCalledOnce();
+    expect(s.blocking()).toBeNull();
+  });
+
+  it('ignores a late response after the runner has closed', async () => {
+    const s = setup();
+    s.db.conn.prepare("update runs set hold_reason = 'offline' where id = ?").run(RUN);
+    s.clock.advance(60_000);
+    expect(s.blocking()).toBe('offline');
+    holds?.close();
+    holds = undefined;
+    await Promise.resolve();
+    expect(s.poke).not.toHaveBeenCalled();
   });
 });
