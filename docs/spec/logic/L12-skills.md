@@ -390,6 +390,21 @@ pick says `trustScripts: true`. The box is enabled only after every file of that
 as above, because trust materialises every file, not only scripts (§4.2). L10 §5.9's
 `trustScripts` and the editor's "Trust" dialog (`skills.trustScripts`, §9) follow the same rule.
 
+**Review lifetime (R274).** A local grant is redeemed once. Check the quarantine of the
+source and directory members when staging and committing. A stored secret match in text
+requires a sanitized copy. Recompute the manifest and digest from the sanitized bytes, show
+the actual resulting source with `secretDetected`, and leave those files untrusted even when
+the request includes `trustScripts`. Skip a contaminated binary or an item whose structure
+cannot survive sanitization. Keep the remaining valid items available. The UI only receives
+a text blob ID for larger text files. The private plan and binary files have no review URL.
+
+Only the requesting client can commit a review, once, for one hour. Pin the sanitized
+manifest and its files under temporary `skill_file` owners beginning with `review:`.
+A restart can discard temporary disk staging. The client can still retry a rolled-back
+selection until expiry. Validate the stored manifest and file digests again before saving.
+Release the review references atomically with the selected skills and clear abandoned reviews
+on expiry. Remove private staging and review references when sealing exports or restores.
+
 ### 5.8 Library limits
 
 | Limit                        | Value                                                                          |

@@ -24,13 +24,13 @@ export function refs(
   files: readonly StoredFile[],
   owner: BlobOwner,
 ) {
-  for (const [i, file] of files.entries()) {
+  for (const file of files) {
     if (op === 'addRef') {
       const info = ctx.blobs.info(file.blobId);
       if (info?.status !== 'ok' || info.sizeBytes !== file.sizeBytes)
         throw new KodaError('skill.file_not_found');
     }
-    ctx.blobs[op](tx, file.blobId, { kind: owner.kind, id: owner.id + ':' + i });
+    ctx.blobs[op](tx, file.blobId, { kind: owner.kind, id: owner.id + ':' + file.path });
   }
 }
 
