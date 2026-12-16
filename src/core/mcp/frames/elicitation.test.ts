@@ -188,3 +188,17 @@ it('L15 AC 40: stale run context cancels without keeping a session reference', a
   ]);
   expect(t.wait).not.toHaveBeenCalled();
 });
+
+it('L15 AC 16: a superseded wait expires before its release notification', async () => {
+  const t = fixture();
+  const pending = t.ask(form);
+  const wait = t.wait.mock.calls[0]?.[0];
+  if (!wait) throw new Error('Wait not published');
+  let rows: unknown;
+  wait.signal.addEventListener('abort', () => {
+    rows = t.rows();
+  });
+  wait.cancel();
+  expect(await pending).toEqual({ action: 'cancel' });
+  expect(rows).toMatchObject([{ state: 'expired' }]);
+});

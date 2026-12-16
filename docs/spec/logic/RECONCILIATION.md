@@ -736,6 +736,7 @@ separately in the M3 exit gate.
 | #     | Topic               | Decision                                                                                                                             | Spec       |
 | ----- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
 | R1381 | Frame authorization | Apply tainted-input policy as the agent. The user approval blocks only the frame action, including after the original run completed. | L09 §5.6.5 |
+| R1382 | Elicitation waits   | Bind an input event to one pending request. Resume on the last response and recover an abandoned wait after restart.                 | L15 §5.11  |
 
 ## How to apply
 

@@ -758,6 +758,12 @@ cache is shown with its age.
 
 ### 5.11 Elicitation
 
+R1382. Write the input event and its validated form or decision with the transition
+to waiting for input, releasing the native slot and suspending the running timer.
+Resume after the last matching response or timeout, respecting pause, stop and
+slot availability. Only the server identifier goes on the domain bus. A steer,
+shutdown or restart cannot transfer an old answer to another call.
+
 R951. Bind the pending response to a live server, run and session. Keep the server message,
 raw schema, URL and answers out of the audit row. Only the validated field descriptors or URL
 origin enter the wait block. Reject unknown answer keys, invalid types, option values and
