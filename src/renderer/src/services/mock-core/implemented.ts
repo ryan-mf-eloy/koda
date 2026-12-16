@@ -153,6 +153,7 @@ export const MOCK_IMPLEMENTED = {
   'approvals.answer': '0.4',
   'approvals.retry': '0.4',
   'approvals.continueWithout': '0.4',
+  'media.blockedRedirect': '0.4',
   'media.allowOnce': '0.4',
   'media.addHost': '0.4',
   'media.removeHost': '0.4',

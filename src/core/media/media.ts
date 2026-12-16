@@ -2,6 +2,7 @@ import type { MediaHost } from '@koda/contracts/rpc/media';
 import { normaliseHost, withinPrefix } from '@koda/contracts/security/media-host';
 import type { WriteTx } from '../db';
 import { KodaError, isKodaError } from '../kernel';
+import { createBlockedRedirects } from './blocked-redirects';
 import { createImageCache } from './image-cache';
 import type { FetchedImage, MediaDeps } from './ports';
 import { createAllowOnceTokens, remoteUrl } from './tokens';
@@ -22,6 +23,7 @@ type Change = (tx: WriteTx, host: string, changed: boolean) => number;
 
 export function createMedia(deps: MediaDeps) {
   const tokens = createAllowOnceTokens(deps);
+  const redirects = createBlockedRedirects(deps.clock);
   const cache = createImageCache({ dir: deps.cacheDir, clock: deps.clock });
   const rowOf = deps.db.conn.prepare(
     'select source, path_prefix from media_allowlist where host = ?',
@@ -46,6 +48,7 @@ export function createMedia(deps: MediaDeps) {
     } catch {
       return { status: 'failed', code: 'net.blocked_scheme' };
     }
+    const remember = redirects.begin(input.url);
     const grant = tokens.check(input.token, input.url);
     const row = matched(url);
     if (!row && grant === null) return { status: 'blocked', host: url.hostname };
@@ -55,10 +58,18 @@ export function createMedia(deps: MediaDeps) {
     if (cached) return { status: 'ok', ...cached };
     if (!row && grant === 'cached') return { status: 'blocked', host: url.hostname };
     if (grant === 'fresh' && input.token !== undefined) tokens.use(input.token);
+    return fetchRemote(target, grant === 'fresh', remember);
+  }
+
+  async function fetchRemote(
+    target: URL,
+    allowedOnce: boolean,
+    remember: (host: string) => void,
+  ): Promise<FetchedImage> {
     let blockedHost: string | undefined;
     try {
       const response = await deps.guarded.fetch('image-proxy', target.href, {
-        allowedOnce: grant === 'fresh',
+        allowedOnce,
         onBlockedMediaHost: (host) => {
           blockedHost = host;
         },
@@ -71,6 +82,7 @@ export function createMedia(deps: MediaDeps) {
     } catch (error) {
       if (isKodaError(error)) {
         if (error.code === 'net.ssrf_blocked' && blockedHost) {
+          remember(blockedHost);
           return { status: 'blocked', host: blockedHost };
         }
         return { status: 'failed', code: error.code };
@@ -106,6 +118,7 @@ export function createMedia(deps: MediaDeps) {
       remoteUrl(input.url);
       return { token: tokens.issue(input.url) };
     },
+    blockedRedirect: ({ url }: { url: string }) => ({ host: redirects.lookup(url) }),
     listHosts: () => ({ items: grants.all() as MediaHost[] }),
     addHost: (input: { host: string }, feed: Change) => changeHost(input.host, 'add', feed),
     removeHost: (input: { host: string }, feed: Change) => changeHost(input.host, 'remove', feed),

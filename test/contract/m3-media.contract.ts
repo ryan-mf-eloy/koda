@@ -47,6 +47,14 @@ for (const leg of LEGS) {
       );
     });
 
+    it('media.blockedRedirect never invents a redirect or grants a host on lookup', async () => {
+      const api = client().media;
+      const url = 'https://img.example/unseen.png';
+      const before = await api.listHosts({});
+      expect(await api.blockedRedirect({ url })).toEqual({ host: null });
+      expect(await api.listHosts({})).toEqual(before);
+    });
+
     it('media.listHosts distinguishes prefixes from host grants and media.removeHost revokes both', async () => {
       const api = client().media;
       const host = 'secure.gravatar.com';

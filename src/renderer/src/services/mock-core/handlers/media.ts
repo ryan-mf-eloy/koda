@@ -25,6 +25,7 @@ function host(raw: string): string {
 }
 
 export const mediaHandlers: MockHandlers = {
+  'media.blockedRedirect': () => ({ host: null }),
   'media.allowOnce': (input, ctx) => {
     remote(str(input, 'url'));
     issued += 1;

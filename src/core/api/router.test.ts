@@ -112,6 +112,8 @@ describe('system procedures', () => {
     t = openTestCore({}, undefined, { guards: { scopes: { scopesOf: () => ['read'] } } });
     const device = createInProcessClient(t.core, 'device:dev_01JF0000000000000000000000');
     expect((await failure(device.system.info({}))).code).toBe('rpc.forbidden');
+    const input = { url: 'https://img.example/a.png' };
+    expect((await failure(device.media.blockedRedirect(input))).code).toBe('rpc.forbidden');
     await expect(device.system.ping({})).resolves.toMatchObject({ ok: true });
     const webhook = createInProcessClient(t.core, 'webhook:aut_01JF0000000000000000000000');
     expect((await failure(webhook.system.ping({}))).code).toBe('rpc.forbidden');

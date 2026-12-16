@@ -21,6 +21,7 @@ export function mediaFacade(
       return k.feed.append(tx, [{ topic: 'vault', entityId: 'media.allowlist', op: 'invalidate' }]);
     };
   return {
+    blockedRedirect: (input) => media.blockedRedirect(input),
     allowOnce: (input) => ({ value: media.allowOnce(input), changeSeq: k.feed.head() }),
     listHosts: () => media.listHosts(),
     addHost: (input, principal) => media.addHost(input, publish(principal, 'media.host_added')),
