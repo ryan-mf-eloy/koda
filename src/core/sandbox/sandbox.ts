@@ -5,6 +5,9 @@ import type { SandboxStatus } from '@koda/contracts/entities/guardrails';
 import { KodaError, type Logger } from '../kernel';
 import type { Confiner, ProbeRunner } from '../processes';
 import type { Sandbox, SandboxBackend, SandboxProfile, SandboxReason } from './ports';
+import { gitInventory } from './git-inventory';
+import { protectNewMetadata } from './git-reconcile';
+import { scanRoots } from './scan';
 import { guardGitRedirects } from './git-guard';
 import { libraryDirs } from './srt-adapter';
 import { guardNestedInstructions, nestedInstructionPaths } from './instruction-guard';
@@ -105,19 +108,37 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
       if (profile.proxyPort === null) {
         throw new KodaError('core.internal', { detail: 'sandboxed command without a proxy' });
       }
-      const config = buildFsConfig(profile, {
-        ...deps.context(),
-        listDir: deps.listDir,
-        kind: lstatKind,
-        denyAbsent: deps.platform === 'darwin',
-        nestedInstructions: nestedInstructionPaths,
-        libraryPaths: [
-          ...libraryDirs(),
-          ...(deps.platform === 'linux'
-            ? [join(tmpdir(), 'claude-http-*.sock'), join(tmpdir(), 'claude-socks-*.sock')]
-            : []),
-        ],
+      const roots = await scanRoots([
+        ...profile.writeRoots,
+        ...(profile.runTempDir ? [profile.runTempDir] : []),
+        ...(profile.cacheDir ? [profile.cacheDir] : []),
+      ]).catch(() => {
+        throw refuse();
       });
+      const before = await gitInventory(roots, 'before').catch(() => {
+        throw refuse();
+      });
+      const existing = new Set(before.existing);
+      const config = buildFsConfig(
+        {
+          ...profile,
+          gitDirs: [...new Set([...before.dirs, ...(profile.gitDirs ?? [])])],
+        },
+        {
+          ...deps.context(),
+          listDir: () => [],
+          kind: lstatKind,
+          denyAbsent: deps.platform === 'darwin',
+          nestedInstructions: nestedInstructionPaths,
+          libraryPaths: [
+            ...libraryDirs(),
+            ...(deps.platform === 'linux'
+              ? [join(tmpdir(), 'claude-http-*.sock'), join(tmpdir(), 'claude-socks-*.sock')]
+              : []),
+          ],
+        },
+      );
+      config.denyWrite.push(...before.pointers, ...before.aliases);
       let wrapped: string;
       try {
         // Inside the try: a cache a confined command tampered with refuses the command.
@@ -138,12 +159,7 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
         });
         throw refuse();
       }
-      const guard =
-        deps.platform === 'linux'
-          ? guardGitRedirects(profile.gitDirs ?? [], deps.listDir, (path) =>
-              deps.logger.warn('sandbox.git_redirect_removed', { path }),
-            )
-          : null;
+      const stop = deps.platform === 'linux' ? guardGitRedirects(before.dirs, existing) : null;
       const instructions =
         deps.platform === 'linux' && !profile.allowInstructionWrites
           ? guardNestedInstructions(profile.writeRoots, (path) =>
@@ -155,12 +171,18 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
         command: '/bin/sh',
         args: ['-c', wrapped],
         env: { ...env },
-        release() {
+        async release() {
           if (released) return;
           released = true;
-          guard?.stop();
-          instructions?.stop();
           deps.backend.release();
+          await stop?.();
+          instructions?.stop();
+          try {
+            const count = await protectNewMetadata(existing, await gitInventory(roots, 'after'));
+            if (count) deps.logger.warn('sandbox.git_metadata_quarantined', { count });
+          } catch {
+            throw refuse();
+          }
         },
       };
     },

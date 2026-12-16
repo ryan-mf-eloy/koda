@@ -28,7 +28,7 @@ import {
   type LocalSandbox,
   type SandboxProfile,
 } from './index';
-import { sandboxOrSkip } from './testing';
+import { sandboxOrSkip } from '../kernel/testing';
 
 /**
  * L09 §5.10 end to end (`[linux-ci]`, `[macos-ci]`): the real library — bubblewrap and socat on
@@ -311,6 +311,32 @@ describe.skipIf(!supported)(`sandboxed commands on ${platform} (L09 §5.10)`, ()
     });
     expect(file.out).not.toContain('w=0');
     expect(readFileSync(join(linked, '.git'), 'utf8')).toContain('worktrees');
+  }, 60_000);
+
+  it('L09 AC 35: a nested checkout and a new gitlink cannot plant Git configuration or hooks', async (ctx) => {
+    sandboxOrSkip(active, ctx, skipNote || undefined);
+    const dir = repo('gitlink');
+    const nested = join(dir, 'old', '.git');
+    mkdirSync(join(nested, 'hooks'), { recursive: true });
+    writeFileSync(join(nested, 'config'), '[core]\n  bare = false\n');
+    const result = await run(
+      [
+        'echo bad > old/.git/config',
+        'echo bad > old/.git/hooks/pre-commit',
+        'git init -q sub && git -C sub config core.fsmonitor unexpected',
+        'git update-index --add --cacheinfo 160000,$(git rev-parse HEAD),sub',
+      ].join('; '),
+      null,
+      { writeRoots: [dir], gitDirs: [join(dir, '.git')] },
+    );
+    expect(result.code, result.out).toBe(0);
+    expect(readFileSync(join(nested, 'config'), 'utf8')).toContain('bare = false');
+    expect(existsSync(join(nested, 'hooks', 'pre-commit'))).toBe(false);
+    expect(existsSync(join(dir, 'sub', '.git', 'HEAD'))).toBe(true);
+    const metadata = join(dir, 'sub', '.git', 'config');
+    expect(existsSync(metadata) && readFileSync(metadata, 'utf8').includes('unexpected')).toBe(
+      false,
+    );
   }, 60_000);
 
   it('adv-m3 guardrails #10: nested instruction files are not writable or creatable, and /tmp and /mnt are not readable', async (ctx) => {

@@ -99,3 +99,32 @@ describe('sandbox library adapter (N2: the library is a process singleton)', () 
     expect(config.allowRead).toEqual(['/home/u/.npm']);
   });
 });
+
+it('L09 AC 35: treats metadata paths with glob characters as literal filesystem names', async () => {
+  const f = fakeLibrary();
+  let received: unknown;
+  const lib = {
+    ...f.lib,
+    wrapWithSandbox(line: string, _shell: string, custom: unknown) {
+      received = custom;
+      return Promise.resolve(line);
+    },
+  } as unknown as SrtManager;
+  const backend = createSrtBackend(
+    () => Promise.resolve(lib),
+    () => Promise.resolve(null),
+  );
+  await backend.initialize(4001);
+  const path = '/work/repo[1]/.git/config';
+  await backend.wrap({
+    commandLine: 'true',
+    cwd: '/',
+    config: { ...fs, denyWrite: [path], allowWrite: ['/work/repo[1]'] },
+  });
+  expect(received).toMatchObject({
+    filesystem: {
+      denyWrite: [{ path, literal: true }],
+      allowWrite: [{ path: '/work/repo[1]', literal: true }],
+    },
+  });
+});
