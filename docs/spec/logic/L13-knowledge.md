@@ -269,6 +269,12 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      objects and pack data with their indexes. Reject external Git directories, hardlinked source
      files and substituted metadata paths. Ignore hooks, includes, alternate object stores, filters
      and uncommitted content (ADR 0035).
+     For remote sync, check the effective URL with transports disabled before each transfer.
+     A fresh private bare directory receives the shallow clone or fetch. For a non-default initial
+     ref, fetch that exact ref after cloning. Clear generated promisor configuration before
+     inspecting the tree. Reuse cached objects only for offline comparison and publish the new
+     shallow snapshot after the consumer finishes. Cancelling or abandoning iteration releases the
+     staging space and leaves the previously published cache intact.
    - `connector` (via MCP): call the fetch tool for each picked page and each descendant it
      reports; Notion returns Markdown, Confluence returns storage-format HTML (converted below).
      Tool calls are rate-limited to 3 per second per account.
