@@ -197,7 +197,7 @@ describe('chat end to end (composed Core, fake provider)', () => {
 });
 
 describe('r2 #4: a secure form is a waiting input (L03 §5.4, L06 row 8)', () => {
-  for (const end of ['cancel', 'expire', 'steer', 'stop'] as const) {
+  for (const end of ['cancel', 'expire', 'steer', 'held steer', 'stop'] as const) {
     it(`request_secret: ${end} leaves no pending form or stranded run`, async () => {
       const { client, dm, core, clock, model } = await open();
       const args = { name: 'Service', host: 'example.test', purpose: 'Connect' };
@@ -206,6 +206,9 @@ describe('r2 #4: a secure form is a waiting input (L03 §5.4, L06 row 8)', () =>
         script: {
           turns: [
             { stream: [{ toolCall: { name: 'request_secret', args } }] },
+            ...(end === 'held steer'
+              ? [{ stream: [{ toolCall: { name: 'fixture_slow', args: {} } }] }]
+              : []),
             { stream: [{ text: 'Closed.' }] },
           ],
         },
@@ -220,13 +223,13 @@ describe('r2 #4: a secure form is a waiting input (L03 §5.4, L06 row 8)', () =>
       const { runId } = (await send('queue')).value;
       const run = () =>
         core.db.conn.prepare('select status from runs where id = ?').pluck().get(runId);
-      const form = () =>
+      const pendingForm = () =>
         core.db.conn
           .prepare("select id, state from secure_forms where origin = 'agent' and run_id = ?")
           .get(runId) as { id: string; state: string } | undefined;
-      await expect.poll(form, { timeout: 5_000 }).toMatchObject({ state: 'pending' });
+      await expect.poll(pendingForm, { timeout: 5_000 }).toMatchObject({ state: 'pending' });
       expect(run()).toBe('waiting_input');
-      const requestId = SecureFormIdSchema.parse(form()?.id);
+      const requestId = SecureFormIdSchema.parse(pendingForm()?.id);
       if (end === 'cancel') {
         await client.runs.pause({ runId });
         await client.runs.resume({ runId });
@@ -236,12 +239,52 @@ describe('r2 #4: a secure form is a waiting input (L03 §5.4, L06 row 8)', () =>
         clock.advance(SECURE_FORM_TTL_MS);
       } else if (end === 'steer') {
         expect((await send('steer')).value.runId).toBe(runId);
+      } else if (end === 'held steer') {
+        // The waiting form freed the sole slot. A different run holds it when the steer arrives.
+        await client.settings.set({ key: 'runs.globalLimit', value: 1 });
+        const other = (await client.agents.create({ form: { ...form(model), name: 'Other' } }))
+          .value;
+        const conversationId = (
+          await client.conversations.create({ kind: 'dm', agentIds: [other.id] })
+        ).value.id;
+        const busy = (
+          await client.sessions.send({
+            conversationId,
+            text: 'sleep',
+            uploadIds: [],
+            delivery: 'queue',
+          })
+        ).value.runId;
+        const slow = () =>
+          core.db.conn
+            .prepare(
+              "select status from tool_calls where run_id = ? and tool_name = 'fixture_slow'",
+            )
+            .pluck()
+            .get(busy);
+        await expect.poll(slow).toBe('running');
+        expect((await send('steer')).value.runId).toBe(runId);
+        expect(run()).toBe('held');
+        await expect.poll(() => pendingForm()?.state).toBe('cancelled');
+        await client.runs.stop({ runId: busy });
+        clock.advance(5_000);
       } else {
         await client.runs.pause({ runId });
         await client.runs.stop({ runId });
       }
-      await expect.poll(() => form()?.state).toBe(end === 'expire' ? 'expired' : 'cancelled');
+      await expect
+        .poll(() => pendingForm()?.state)
+        .toBe(end === 'expire' ? 'expired' : 'cancelled');
       await expect.poll(run, { timeout: 5_000 }).toBe(end === 'stop' ? 'cancelled' : 'completed');
+      if (end === 'steer' || end === 'held steer') {
+        const statuses = core.db.conn
+          .prepare(
+            "select json_extract(payload,'$.status') from session_events where run_id = ? and type = 'message.completed' order by seq",
+          )
+          .pluck()
+          .all(runId);
+        expect(statuses).toEqual(['steered', 'complete']);
+      }
     });
   }
 });
