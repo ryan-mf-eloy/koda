@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -132,7 +132,7 @@ describe.skipIf(!REAL_CORE_LEG)(
     });
 
     it('S1: DM → write_file asks → allow once → reply; the ledger rows are purpose chat', async () => {
-      const { client, conversationId } = await boot('ask');
+      const { client, conversationId, agentId } = await boot('ask');
       replies.push(
         toolCall('write_file', { path: 's1.md', content: '# S1\n' }),
         textReply(['Done: ', 's1.md ', 'is written.']),
@@ -140,17 +140,26 @@ describe.skipIf(!REAL_CORE_LEG)(
       const runId = await send(client, conversationId, 'write s1.md');
       await expect.poll(() => stateOf(client, runId), POLL).toBe('waiting_approval');
       const [approval] = (await client.approvals.list({ kind: 'tool' })).items;
-      if (!approval) throw new Error('no approval');
-      expect(approval).toMatchObject({ kind: 'tool', runId, toolName: 'write_file' });
+      if (!approval?.stepId) throw new Error('no approval for the write step');
+      expect(approval).toMatchObject({ kind: 'tool', runId, agentId, toolName: 'write_file' });
+      const { outputDir } = (await client.agents.get({ id: agentId })).storage;
+      const file = join(realpathSync(outputDir), 's1.md');
+      expect(existsSync(file)).toBe(false);
       await client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
       await expect.poll(() => stateOf(client, runId), POLL).toBe('completed');
       const messages = (await client.messages.list({ conversationId })).items;
       const reply = messages.filter((m) => m.author.kind === 'agent').at(-1);
       expect(JSON.stringify(reply)).toContain('Done: s1.md is written.');
-      const outputDir = readDb(
-        (db) => db.prepare('select output_dir from agents limit 1').pluck().get() as string,
-      );
-      expect(readFileSync(join(outputDir, 's1.md'), 'utf8')).toBe('# S1\n');
+      // A scripted reply alone cannot prove the approved write succeeded.
+      const call = await client.toolCalls.get({ stepId: approval.stepId });
+      expect(call).toMatchObject({
+        runId,
+        approvalId: approval.id,
+        toolName: 'write_file',
+        status: 'done',
+        errorCode: null,
+      });
+      expect(readFileSync(file, 'utf8')).toBe('# S1\n');
       const purposes = readDb(
         (db) =>
           db
