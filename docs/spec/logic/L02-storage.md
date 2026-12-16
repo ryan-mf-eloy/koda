@@ -834,7 +834,7 @@ the Delete action of each row of the Backups list). Settings → Privacy & data 
   M1 (P3): the backup runs on the Core thread (no read workers yet, §5.3); a recurring job checks
   every hour and writes the daily backup when the last one is older than 24 h, because the Core
   has no local time-zone source to find 03:00. Every recurring maintenance job (feed prune,
-  retention, blob GC and reconcile, daily backup) enqueues its next run when it succeeds and also
+  retention, blob GC and reconcile, daily backup and agent recount) enqueues its next run when it succeeds and also
   when it ends `failed` or `dead`; a retryable failure backs off on the same row.
 - A backup is the database only. Files are never in a backup or an export (§5.10): in particular
   `crash/outbox/` (R65) and the managed runtimes under `<MCP root>/runtime/` (R66, re-downloadable
@@ -1163,7 +1163,11 @@ with `guardrail.storage_full`. A quota refusal after preflight is a recoverable 
 Workspace quota: L26 setting `storage.workspaceLimitBytes` (default unlimited, range 1 GiB –
 10 TiB) caps the "workspace" category of §5.1 plus agent workspace files, measured by
 `storage.stats`; past it, uploads fail `upload.quota` and artifact writes fail
-`storage.workspace_full` (L14 §5).
+`storage.workspace_full` (L14 §5). Count output folders outside `<workspace>/agents` using the
+same effective agent folders as the recount. Include overlapping trees once. Workspace reservations
+share one pool across uploads and artifacts. Staging files under `blobs/.tmp` carry their pending
+reservation and join workspace usage only when they reach `blobs/sha256`. Cache owned by an
+agent is charged to the agent under §5.1 and remains visible in `cacheBytes` (R270).
 
 ## 6. Failure and recovery
 

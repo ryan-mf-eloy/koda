@@ -637,7 +637,13 @@ attachments (L14 §5.11 "counted on the bound agent's quota"); the full recount 
 transaction that changes the underlying data (L02 §5.12). A full recount (`storage.recount`, L02)
 runs in a worker daily, at boot when the last recount is older than 24 h, and on `agents.storage { recount:
 true }` (the Storage section passes it when `recounted_at` is older than 10 min). Recount corrects
-drift and writes `recounted_at`.
+drift and writes `recounted_at`. The worker reads a batch of agents. Before publishing an
+agent’s result on the single writer, compare the effective folder and its usage revision again.
+A concurrent reservation, folder change or committed delta requires a fresh measurement.
+An outstanding reservation or repeated changes leave the previous measurement intact and return
+`db.busy`. Keep the measured folder identity in memory. Confirm the folder on first use
+after restart and when changed by a permission overlay. Hide old-path totals until the new
+measurement is ready. The `agent-storage` projection rebuild uses this same path (R270).
 
 The read-only worker walks regular files without following links. The walk includes both
 tracked and untracked files, so it never adds a tracked file's cached size a second time.
@@ -665,7 +671,8 @@ the owner. An unmeasured row exposes null usage and status until its first recou
 
 **Clear cache** is L02's `storage.clearCache { agentId }`; for an agent it deletes everything in
 the agent's cache dir except files held open by an active run (L06 `RunRegistry.pathsHeldOpen`), sets
-`cache_cleared_at`, recounts, and returns `freedBytes`; the UI then refetches `agents.storage`.
+`cache_cleared_at`, deducts the actual bytes removed and enqueues a reconciliation.
+It returns `freedBytes`. The UI then refetches `agents.storage`.
 
 ### 5.8 Templates
 

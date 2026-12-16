@@ -21,6 +21,7 @@ export interface QuotaDeps extends EventPublisher {
   clock: Clock;
   workspaceLimit(): number | null;
   workspaceBytes(): number;
+  currentFolder?(agentId: string): string;
   changed?(agentId: string, usage: Usage): void;
 }
 
@@ -84,6 +85,11 @@ export function createAgentQuota(deps: QuotaDeps) {
   const { db, feed, clock } = deps;
   const held = new Map<string, number>();
   const revisions = new Map<string, number>();
+  const measuredFolders = new Map<string, string>();
+  function folderChanged(id: string) {
+    const path = measuredFolders.get(id);
+    return path !== undefined && path !== deps.currentFolder?.(id);
+  }
   const revision = (id: string) => revisions.get(id) ?? 0;
   const touch = (id: string) => revisions.set(id, revision(id) + 1);
 
@@ -140,7 +146,7 @@ export function createAgentQuota(deps: QuotaDeps) {
   function assertQuota(agentId: string, n: number) {
     const current = read(agentId);
     if (bytes(n) === 0) return;
-    if (current.recountedAt === null) throw new KodaError('db.busy');
+    if (current.recountedAt === null || folderChanged(agentId)) throw new KodaError('db.busy');
     const { limitBytes } = current;
     const usedBytes = total(current);
     if (limitBytes !== null && n > limitBytes - usedBytes - (held.get(agentId) ?? 0))
@@ -171,13 +177,16 @@ export function createAgentQuota(deps: QuotaDeps) {
     ...quota,
     read,
     revision,
+    measuredHere: (id: string) => measuredFolders.has(id) && !folderChanged(id),
     pending: (id: string) => held.has(id),
     summary(id: string) {
       const current = read(id);
-      if (current.recountedAt === null) return { usedBytes: null, status: null };
+      if (current.recountedAt === null || folderChanged(id))
+        return { usedBytes: null, status: null };
       return { usedBytes: total(current), status: statusOf(current) };
     },
-    measured(tx: WriteTx, id: string, usage: Breakdown) {
+    measured(tx: WriteTx, id: string, usage: Breakdown, folder?: string) {
+      if (folder !== undefined) tx.afterCommit(() => measuredFolders.set(id, folder));
       save(tx, id, { ...read(id), ...usage, recountedAt: clock.now() });
     },
     onLimitChanged(tx: WriteTx, id: string) {
