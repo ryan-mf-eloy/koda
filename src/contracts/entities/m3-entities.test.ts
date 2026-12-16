@@ -66,6 +66,19 @@ describe('M3 entities (m3-work-breakdown §2.1)', () => {
     expect(HOLD_REASONS).toContain('home');
   });
 
+  it('L04 §5.10: a retry discards only the unfinished suffix of a message', () => {
+    const schema = SESSION_EVENT_PAYLOADS['message.blocks_discarded'];
+    expect(SESSION_EVENT_TYPES).toContain('message.blocks_discarded');
+    const payload = { messageId: MSG, fromIndex: 1, reason: 'retry' };
+    expect(schema.parse(payload)).toEqual(payload);
+    for (const fromIndex of [-1, 0.2, '0', null]) {
+      expect(schema.safeParse({ ...payload, fromIndex }).success).toBe(false);
+    }
+    expect(schema.safeParse({ ...payload, fromIndex: 0 }).success).toBe(true);
+    expect(schema.safeParse({ ...payload, reason: 'unknown' }).success).toBe(false);
+    expect(schema.safeParse({ ...payload, messageId: SES }).success).toBe(false);
+  });
+
   it('gives every session event type a payload schema and streams the eight item kinds', () => {
     expect(SESSION_EVENT_TYPES.length).toBe(Object.keys(SESSION_EVENT_PAYLOADS).length);
     const kinds = SessionStreamItemSchema.options.map((o) => o.shape.kind.value);
