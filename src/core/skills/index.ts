@@ -1,3 +1,4 @@
+import { child, exact } from './disk';
 import { createArchives } from './archives';
 import { purgeStaging } from './attachments';
 import { seedBuiltins } from './builtins';
@@ -51,3 +52,4 @@ export function createSkills(deps: SkillsDeps): SkillsModule {
 
 export { renderSkill } from './format';
 export { sanitize as sanitizeImportFile } from './review';
+export const skillDirectories = { child, exact };
