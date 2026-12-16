@@ -40,7 +40,10 @@ Native rows are upserted at boot from code; MCP rows are written by L15 (one per
 an enabled server, from `mcp_tools`) and integration rows by L16. The upsert never touches the
 covered columns `classes_override` and `enabled`; a new row is inserted at their defaults (NULL, 1)
 and, while the vault is locked, is `unsigned` until the next unlock signs it (L03 §5.14 item 1).
-Every write of a covered column goes through L03's covered-write protocol (`vault.prepareCovered`
+A native definition deleted outside the Core is unavailable immediately. When this process has
+verified a disabled switch or added class restrictions, recovery rebuilds the definition from the
+registered code with those restrictions before the next boot can apply fresh defaults. A dropped
+external tool remains absent. Every write of a covered column goes through L03's covered-write protocol (`vault.prepareCovered`
 awaited before the `db.write`, `vault.rowMac(…, tx, ticket)` inside it; L03 §3.1, §5.14).
 A row that a sync removes (an MCP server drops a tool, an integration is removed) while a signed
 delete is not possible (vault not `unlocked`, or the anchor call does not answer) takes L03

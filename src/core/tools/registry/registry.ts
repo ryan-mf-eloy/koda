@@ -69,8 +69,17 @@ const DEFER_DEFAULT = 15_000;
 
 export function createRegistry(deps: RegistryDeps): Registry {
   const specs = new Map<string, AnyToolSpec>();
+  const lookup = (name: string) => {
+    const found = readRow(deps.db, name);
+    if (!found) deps.covered.checkMissing?.();
+    return found;
+  };
+  const definitions = () => {
+    deps.covered.checkMissing?.();
+    return readRows(deps.db);
+  };
   const row = (name: string) => {
-    const r = readRow(deps.db, name);
+    const r = lookup(name);
     if (!r) throw new KodaError('tool.not_found', { params: { name } });
     return r;
   };
@@ -101,9 +110,7 @@ export function createRegistry(deps: RegistryDeps): Registry {
     specs: () => [...specs.values()],
     sync: () => syncDefinitions(deps, [...specs.values()]),
     list: () =>
-      readRows(deps.db).map((r) =>
-        toView(r, specs.get(r.name), deps.covered, ALWAYS_LOADED_GROUPS),
-      ),
+      definitions().map((r) => toView(r, specs.get(r.name), deps.covered, ALWAYS_LOADED_GROUPS)),
     view: (name) => toView(row(name), specs.get(name), deps.covered, ALWAYS_LOADED_GROUPS),
     detail(name) {
       const r = row(name);
@@ -120,11 +127,11 @@ export function createRegistry(deps: RegistryDeps): Registry {
       return effectiveClasses({ origin: r.origin, declared: [...base], override });
     },
     enabled: (name) => {
-      const r = readRow(deps.db, name);
+      const r = lookup(name);
       return r !== undefined && coveredValues(r, deps.covered).enabled;
     },
     exposed(ctx) {
-      const rows = readRows(deps.db);
+      const rows = definitions();
       const visible = new Set(ctx.visible);
       const isExposed = (r: (typeof rows)[number]) => {
         const spec = specs.get(r.name);

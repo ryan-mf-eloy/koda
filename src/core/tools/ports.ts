@@ -150,6 +150,8 @@ export interface ToolApprovals extends Approvals {
 
 /** M: the covered-write protocol for `tool_definitions` (L03 §5.14). */
 export interface ToolCoveredWrites {
+  /** Signal the absence of a definition whose signed version still exists. */
+  checkMissing?(): void;
   vaultUnlocked(): boolean;
   prepare(change: {
     table: 'tool_definitions';

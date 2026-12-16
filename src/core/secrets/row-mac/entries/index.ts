@@ -34,7 +34,8 @@ export function m3CoveredEntries(
     budgetsEntry,
     unsandboxedTargetsEntry(platform),
     agentsEntry(defaultDir),
-    toolDefinitionsEntry,
+    // Compose binds recovery to this Core's native registry.
+    { ...toolDefinitionsEntry },
     guardrailSettingsEntry,
     modelDefaultsEntry,
     providerCredentialsEntry,
