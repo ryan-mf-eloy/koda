@@ -422,6 +422,10 @@ powershell.exe pwsh pwsh.exe` with `-c`/`/c`/`-Command` after it) are marked "ru
    referenced by delayed expansion (`"!KODA_ARG_1!"`), so no argument is parsed as cmd syntax (the
    rule of L24b §5.30); the batch file is hashed into `file_hashes_json`. `mcp.shim_refused` is
    retired.
+   Wrap the delayed references in one outer quote pair for `/s`. Only the
+   exact generated argument vector for this MCP launcher uses the Node
+   verbatim option. Every ordinary command retains its normal escaping
+   and all launches still use `shell: false` (R753).
 4. **Interpreter.** Koda never runs server code with Electron's own binary: the packaged build turns
    the `RunAsNode` fuse off (L29), so `ELECTRON_RUN_AS_NODE` does not exist. npm servers run on a
    `node` ≥ 20 with npm ≥ 9: the user's own when one is on `PATH` and new enough, else the managed
@@ -496,6 +500,11 @@ root; reads allowed to its package dir and the toolchain paths, denied for the L
 `sandbox_hosts_json` (default empty; registries are not needed at run time because packages are
 pre-installed). Roots (§5.9) are advisory to the server and are not a control; only the sandbox
 limits what a server can read.
+
+Test host isolation against a real read-only bind and the underlying host filesystem.
+Bubblewrap may accept a write to a hidden path in its private, temporary mount.
+That path must leave no host file and a pinned script must remain read-only.
+Seatbelt must also reject the out-of-scope creation itself (R748).
 
 The switch follows L09 §5.10's process sandbox for the OS. Where L09 has no mechanism it is
 disabled with `mcp.sandbox_unavailable` and a reason param — `no_os_sandbox` on Windows (L09

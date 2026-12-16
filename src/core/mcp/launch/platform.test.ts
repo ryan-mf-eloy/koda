@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { it, expect } from 'vitest';
 import { createMcpLauncher } from './index';
@@ -67,10 +67,18 @@ it.skipIf(process.platform === 'win32')(
       await h.cleanup();
     });
     const forbidden = join(h.home, 'other.txt');
-    await writeFile(
-      h.script,
-      "const fs=require('node:fs');fs.writeFileSync('permitted.txt','ok');try{fs.writeFileSync(process.argv[2],'bad')}catch{process.stdout.write('denied')}process.stdin.resume()",
-    );
+    const source = `
+      const fs = require('node:fs');
+      function write(path) {
+        try { fs.appendFileSync(path, 'attempt'); return true; }
+        catch { return false; }
+      }
+      fs.writeFileSync('permitted.txt', 'ok');
+      const result = { created:write(process.argv[2]), modified:write(__filename) };
+      process.stdout.write(JSON.stringify(result));
+      process.stdin.resume();
+    `;
+    await writeFile(h.script, source);
     const { value: s } = await m.createServer(
       { ...h.draft, sandbox: true, args: [h.script, forbidden] },
       desktop,
@@ -83,9 +91,13 @@ it.skipIf(process.platform === 'win32')(
       peer.child.stdout?.once('data', (b) => resolve(String(b)));
       void peer.child.exited.then(() => resolve('exit'));
     });
-    expect(result).toBe('denied');
+    expect(result).not.toBe('exit');
+    // A new path can live only in bubblewrap's private tmpfs. The script is a real mount.
+    expect(result).toMatch(/^\{"created":(?:true|false),"modified":false\}$/);
+    if (process.platform === 'darwin') expect(result).toContain('"created":false');
+    expect(await readFile(h.script, 'utf8')).toBe(source);
     expect(existsSync(forbidden)).toBe(false);
-    expect(existsSync(join(h.root, 'data', s.id, 'permitted.txt'))).toBe(true);
+    expect(await readFile(join(h.root, 'data', s.id, 'permitted.txt'), 'utf8')).toBe('ok');
     lease.release();
   },
 );
@@ -94,7 +106,7 @@ it.skipIf(process.platform !== 'win32')(
   async ({ onTestFinished }) => {
     const h = await harness();
     onTestFinished(h.cleanup);
-    const cmd = join(h.home, 'fixture.cmd');
+    const cmd = join(h.home, 'fixture & spaces.cmd');
     await writeFile(cmd, '@echo off\r\nset KODA_ARG_1\r\n');
     const arg = 'a & echo bad > injected.txt %PATH%';
     const { value: s } = await h.m.createServer(
@@ -107,7 +119,8 @@ it.skipIf(process.platform !== 'win32')(
     if (peer?.transport !== 'stdio') throw new Error('missing peer');
     let output = '';
     peer.child.stdout?.on('data', (chunk) => (output += String(chunk)));
-    await peer.child.exited;
+    const status = await peer.child.exited;
+    expect(status.exitCode).toBe(0);
     expect(output).toContain('KODA_ARG_1=' + arg);
     expect(existsSync(join(h.root, 'data', s.id, 'injected.txt'))).toBe(false);
     lease.release();
