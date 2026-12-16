@@ -75,7 +75,7 @@ export const RuleMatcherSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('path'),
     glob: z.string().min(1).max(4_096),
-    access: z.enum(['read', 'write']),
+    access: z.enum(['read', 'write', 'delete']),
   }),
   z.object({ kind: z.literal('host'), host: z.string().min(1).max(253) }),
   z.object({

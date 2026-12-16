@@ -24,8 +24,6 @@ const hostOf = (url: string): string | null => {
   }
 };
 
-const pathAccess = (access: 'read' | 'write' | 'delete') => (access === 'read' ? 'read' : 'write');
-
 /** Does `rule` match the call at all (ask semantics: any part of it)? */
 function matchesAny(rule: CompiledRule, call: CallFacts, a: Analysis, ctx: PolicyContext): boolean {
   const m = rule.matcher;
@@ -39,7 +37,15 @@ function matchesAny(rule: CompiledRule, call: CallFacts, a: Analysis, ctx: Polic
       return expandedCommands(line).some((c) => commandMatches(m, c, line.target, rule.effect));
     }
     case 'path':
-      return a.paths.some((p) => pathMatches(m, p.path, pathAccess(p.access), ctx.matchEnv));
+      // Ask-on-write rules predate separate delete access and must keep their protection.
+      return a.paths.some((p) =>
+        pathMatches(
+          m,
+          p.path,
+          p.access === 'delete' && m.access === 'write' ? 'write' : p.access,
+          ctx.matchEnv,
+        ),
+      );
     case 'host':
       return call.urls.some((url) => {
         const host = hostOf(url);
@@ -140,11 +146,8 @@ export function matchingAllowRule(
     first ??= rule;
   }
   for (const p of a.paths) {
-    // A `write` path rule never allows a delete: no matcher expresses one (contract request).
-    const access = p.access;
-    if (access === 'delete') return null;
     const rule = rules.find(
-      (r) => r.matcher.kind === 'path' && pathMatches(r.matcher, p.path, access, ctx.matchEnv),
+      (r) => r.matcher.kind === 'path' && pathMatches(r.matcher, p.path, p.access, ctx.matchEnv),
     );
     if (!rule) return null;
     first ??= rule;

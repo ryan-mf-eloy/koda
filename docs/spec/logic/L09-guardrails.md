@@ -684,7 +684,7 @@ the mode or rules.
 | Kind        | JSON                                                       | Applies to                                                           |
 | ----------- | ---------------------------------------------------------- | -------------------------------------------------------------------- |
 | `command`   | `{ kind, program, args: string[], rest: 'any' \| 'none' }` | `shell` (each simple command)                                        |
-| `path`      | `{ kind, glob, access: 'read' \| 'write' }`                | file tools, read-only shell path args                                |
+| `path`      | `{ kind, glob, access: 'read' \| 'write' \| 'delete' }`    | file tools, read-only shell path args                                |
 | `host`      | `{ kind, host }` (exact, or `*.example.com`)               | `web_fetch`, `browser_open`, block resolution, sandbox egress        |
 | `recipient` | `{ kind, integrationId, accountId, target }`               | `send` tools of that integration                                     |
 | `tool`      | `{ kind }` + `tool_name`                                   | one tool, any arguments; refused for `shell` and dynamic-class tools |
@@ -699,8 +699,11 @@ covering `/`, `~`, or a drive root, and `command` rules with `rest: 'any'` for a
 "Always allow" proposes the narrowest rule: `command` → program + first positional argument with
 `rest: 'any'` (`npm test …`; wrappers, and a command with no positional argument such as `python3
 --version`, get the full argv with `rest: 'none'`); file write → `path` glob of the target's
-directory (`dir/**`); a delete → no rule (no matcher has a delete access: a `write` path rule never
-allows a delete); sensitive-file read (step 18) → `path` glob of that file
+directory (`dir/**`), with `access: 'write'`; a delete → the same directory scope with
+`access: 'delete'`. A grant applies only to its exact access. A pre-existing request to ask
+on writes also asks on deletes, and an explicit delete request asks only on deletes. If different
+directories or different modifying operations are involved, one proposal cannot cover them.
+Bulk deletion still asks under step 20. A sensitive-file read (step 18) → `path` glob of that file
 with `access: 'read'`; send → `recipient`; sandbox egress → `host` scoped to the agent (the only
 store of an "Always allow" on an `egress` approval: a `guardrail_rules` row with the normal
 lifecycle — `pending_confirmation` from a device, §5.8.3; applied as `allow-once` with `ruleCreated:
@@ -2270,8 +2273,6 @@ always asks, flag `global`, step 16), L06 (fork of imported history starts taint
   line of §5.8.2 item 5, "Rule not saved: the vault is locked"); `agents.audience_anyone_folder`
   (L10 §11, named by §5.6.1); the PowerShell alias table is compiled in
   (`core/guardrails/argv/pwsh-aliases.ts`), not a contract.
-- M3 adversarial review (guardrails #19): a `path` matcher `access: 'delete'`, so "Always allow"
-  can propose a rule for a delete; until it exists no rule allows a delete and none is proposed.
 - Round 8: reason codes `external_read`, `too_many_approvals`; `guardrails.enforcement` output
   `external { ackRequired, unenforced }`; internal port `Taint.markFile`; `egress_hosts.source`
   values `default` | `user`; string `agents.external_runtime_scope_risk`; L10 agent column

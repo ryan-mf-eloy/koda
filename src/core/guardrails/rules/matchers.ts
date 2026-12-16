@@ -149,7 +149,7 @@ export function opaqueLineMentions(
 export function pathMatches(
   m: Extract<RuleMatcher, { kind: 'path' }>,
   abs: string,
-  access: 'read' | 'write',
+  access: Extract<RuleMatcher, { kind: 'path' }>['access'],
   env: MatchEnv,
 ): boolean {
   if (m.access !== access) return false;

@@ -329,6 +329,25 @@ describe(
       expect(out.approval?.reasonCodes).toContain('bulk_delete');
     });
 
+    it('N11: the composed delete_path approval offers only a directory-scoped deletion rule', async () => {
+      const out = await decideCall(
+        'ask',
+        'delete_path',
+        () => ({ path: 'docs/old.md', recursive: false }),
+        ({ outputDir }) => {
+          mkdirSync(join(outputDir, 'docs'));
+          writeFileSync(join(outputDir, 'docs', 'old.md'), 'obsolete');
+        },
+      );
+      expect(out.decision).toBe('ask');
+      expect(out.approval?.alwaysOffered).toBe(true);
+      expect(out.approval?.proposedRule?.matcher).toEqual({
+        kind: 'path',
+        access: 'delete',
+        glob: expect.stringMatching(/\/docs\/\*\*$/),
+      });
+    });
+
     it('§5.7.1: "Always allow" on a file write proposes dir/**, never a tool rule', async () => {
       const out = await decideCall('ask', 'write_file', () => ({
         path: 'docs/a.md',
