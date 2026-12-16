@@ -49,24 +49,29 @@ describe('contract coverage accounting (L28 §5.4)', () => {
   });
 });
 
-it('L28 §5.4 gives no credit for a missing M4 procedure even when it returns a typed error', () => {
-  const path = 'memory.create';
-  const rows = coverageRows(
-    [path],
-    [
-      {
-        state: 'passed',
-        file: 'suite',
-        calls: [
-          { leg: 'real', path, result: 'error', code: 'rpc.not_found' },
-          { leg: 'mock', path, result: 'error', code: 'memory.duplicate' },
-        ],
-      },
-    ],
-  );
-  expect(rows.filter(({ mock }) => answered(mock))).toHaveLength(1);
-  expect(rows.filter(({ real }) => answered(real))).toHaveLength(0);
-});
+it.each([
+  ['memory.create', 'memory.duplicate'],
+  ['storage.restore', 'core.no_host'],
+] as const)(
+  'L28 §5.4 gives no credit for a missing %s procedure even when it returns a typed error',
+  (path, refusal) => {
+    const rows = coverageRows(
+      [path],
+      [
+        {
+          state: 'passed',
+          file: 'suite',
+          calls: [
+            { leg: 'real', path, result: 'error', code: 'rpc.not_found' },
+            { leg: 'mock', path, result: 'error', code: refusal },
+          ],
+        },
+      ],
+    );
+    expect(rows.filter(({ mock }) => answered(mock))).toHaveLength(1);
+    expect(rows.filter(({ real }) => answered(real))).toHaveLength(0);
+  },
+);
 
 it('L28 §5.4 reports the complete context and storage surface on both legs', () => {
   expect(m4).toEqual(

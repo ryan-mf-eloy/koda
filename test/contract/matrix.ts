@@ -155,10 +155,7 @@ export function answered(data: Cell): boolean {
   return (
     data.validated > 0 ||
     data.errors.some(
-      (code) =>
-        code !== 'core.internal' &&
-        code !== 'core.unavailable' &&
-        !(data.m4 && code === 'rpc.not_found'),
+      (code) => code !== 'core.internal' && code !== 'core.unavailable' && code !== 'rpc.not_found',
     )
   );
 }
