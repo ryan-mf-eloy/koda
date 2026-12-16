@@ -781,7 +781,8 @@ model already tried in this run is skipped. The fallback model's effort is round
 switch appends a `model.fallback { from, to, reason }` session event that renders as a quiet chat
 notice (L06).
 
-Native chat evaluates the policy after the last attempt of each failed call. A rotation keeps
+Native chat evaluates the policy after the last attempt of each failed call
+([ADR 0013](../../adr/0013-native-fallback-routing.md)). A rotation keeps
 the model and excludes rejected credentials for this dispatch on that model. Model hops use the
 persisted `model.fallback` events to enforce the two-hop bound across pauses and recovery. A hop
 changes the active run's model and connection, then checks the destination's available slots and
