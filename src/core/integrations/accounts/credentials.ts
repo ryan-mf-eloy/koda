@@ -99,7 +99,7 @@ export async function prepare(d: Deps, start: Start, flow: Connection) {
   if (input.clientId && !['device', 'byo-oauth'].includes(method.type)) throw invalid();
   if (byo && input.secretFormId && !input.clientId) throw invalid();
   configureDevice(entry, method, input);
-  const target = destination(entry, method, input);
+  const target = destination(entry, method, input, d.policy);
   const accountId = mode.kind === 'reconnect' ? mode.accountId : d.ids.next('acc');
   const fields: Record<string, string> = byo ? {} : resolve(d, refs, target.origin);
   validateSecretUrl(fields.url, target.origin);
@@ -156,10 +156,15 @@ export function stored(d: Deps, row: Account) {
   }
   if ((refs.token ?? Object.values(refs)[0] ?? null) !== row.secret_ref)
     throw new KodaError('secret.not_found');
-  const target = destination(entry, method, {
-    region: row.region ?? undefined,
-    baseUrl: forge(entry.id) ? (row.base_url ?? undefined) : undefined,
-  });
+  const target = destination(
+    entry,
+    method,
+    {
+      region: row.region ?? undefined,
+      baseUrl: forge(entry.id) ? (row.base_url ?? undefined) : undefined,
+    },
+    d.policy,
+  );
   return { target, refs, methodIndex: found.method_index, entry, method };
 }
 export async function context(

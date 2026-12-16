@@ -427,6 +427,15 @@ sense, as a user-added server origin is for L15.
 
 ### 5.2 Catalogue: auth path per integration
 
+The sign-in probe and every fresh account lease derive the same endpoint,
+method, regional choice and launch arguments from the current catalogue.
+Validate a secret URL against its origin before it enters the transport.
+Only the approved header names or connection-string environment variable
+appear in the launch review. No value or secret URL is copied into the
+server record. Supabase's read-only query parameter reflects the active
+write scope at authorization and launch. A changed resource requires a
+new authorization before dispatch (R761).
+
 Legend — **Kind**: N native connector (§5.12), R remote MCP, L local MCP, B bridge, `link` a card
 without accounts; R/N: the vendor's MCP where it serves the account, else the native connector. **Gate** `m5-verify`: the vendor
 behaviour below is not yet verified. Verification has three parts:

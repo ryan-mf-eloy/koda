@@ -3,6 +3,7 @@ import type {
   IntegrationAuthMethod,
 } from '@koda/contracts/integration-catalogue';
 import type { ConnectionOptions } from '@koda/contracts/entities/integrations';
+import type { IntegrationAccountDeps } from './ports';
 import { invalid, unavailable } from './flow';
 
 export const forge = (id: string) => id === 'github' || id === 'gitlab';
@@ -47,14 +48,21 @@ export function destination(
   entry: IntegrationEntry,
   method: IntegrationAuthMethod,
   input: ConnectionOptions,
+  policy: Pick<IntegrationAccountDeps['policy'], 'scopeEnabled'>,
 ) {
   if (input.baseUrl && !forge(entry.id)) throw invalid();
   const region = entry.regions?.find((r) => r.id === input.region);
   if (input.region && !region) throw invalid();
   const configuredOrigin = input.baseUrl ? originOf(input.baseUrl) : undefined;
   if (configuredOrigin && !['cli', 'token', 'device'].includes(method.type)) throw unavailable();
+  const destination = endpointFor(resourceFor(entry, method, region, configuredOrigin));
+  if (entry.id === 'supabase' && isMcp(entry, method)) {
+    const target = new URL(destination.resource);
+    target.searchParams.set('read_only', String(!policy.scopeEnabled(entry.id, 'write')));
+    destination.resource = target.href;
+  }
   return {
-    ...endpointFor(resourceFor(entry, method, region, configuredOrigin)),
+    ...destination,
     base: configuredOrigin ?? region?.apiBase ?? null,
     configuredOrigin,
   };

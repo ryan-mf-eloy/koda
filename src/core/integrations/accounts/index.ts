@@ -82,3 +82,4 @@ export function createIntegrationAccounts(d: IntegrationAccountDeps): AccountMan
     },
   };
 }
+export { accountBinding } from './binding';
