@@ -2,10 +2,11 @@
 
 ## State of the working branch
 
-- M0–M2 closed (3/12). M3 is in the final blocker review at `0a0d3f35`. Keep the gate in
-  [the work breakdown](m3-work-breakdown.md#52-exit-gate) open until the results are in.
-  If a blocker survives, write the options and recommendation to `decisions-pending.md`
-  and continue only independent work. Do not start another review round.
+- M0–M2 closed (3/12). M3 had its final blocker review at `0a0d3f35`. Keep the gate in
+  [the work breakdown](m3-work-breakdown.md#52-exit-gate) open until integration passes.
+  The four first-round reports are `adversarial-m3-code-*.md`. The two second-round reports
+  are `adversarial-m3-round2-*.md`. The [last review](adversarial-m3-round3.md) found one
+  blocker. Its fix at `f45151b7` passed 162 Linux tests. No further review rounds remain.
 - The patch directories are historical inputs. All four series are applied in order.
   See [the fix reports](m3-fix-reports/). Never apply them again. The original baseline
   `0146a070` passed 4,039 tests with 10 skips and one local time zone failure.
@@ -42,7 +43,9 @@
   failures reproduced and passed locally after repair. See
   [the renderer report](m3-fix-reports/round2-renderer.md), ADRs 0015–0022 and R202–R230.
   The macOS check at `8dcf5641` passed 4,750 tests and skipped 13.
-- Next run the integrated gate and record it with the review findings. Reconcile the
+- `356131dc` and `5a13b11e` each passed the full check on macOS with 4,754 passes and
+  13 skips. R231 covers ignore-file review and R232 covers the shared cost calculator.
+- Next run the integrated gate after the cloud cost cases and record the results. Reconcile the
   milestone table and §14 with that evidence before starting M4. L06 ACs 64 and 70
   have composed tests. M4 owns S14 and native search. M10 owns the SSH variant of
   L08 AC 13. M11 owns L03 AC 39, actual protocol registration, CPU and B14, worker
