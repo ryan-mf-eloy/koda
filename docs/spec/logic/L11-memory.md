@@ -621,6 +621,19 @@ and warm p95 separately. Check every query reaches the hybrid worker. Include th
 loaded process RSS and its change from before startup, and distinguish worker
 ranking time from the full recall path. Use timing as evidence, never as a CI gate.
 
+For the offline RSS control (R506), use the same build and verified cache. Run
+`node --experimental-strip-types test/smoke/worker-rss.ts` in three fresh Node 24
+processes. The probe runs the built worker without Vitest, the Core services or a
+database. Measure process RSS before launch, at the first protocol rejection (ready
+without E5), after the first real query, after eight more queries, after 640 and 2,500
+short passages, and after termination. Use 39 batches of 64 and one of four with
+production slices of eight for this input width. Compare paired deltas with the L27
+250 MB allowance. Worker V8 counters describe allocations, not thread RSS. The
+first query includes asset verification, model loading and one inference.
+On the R493 build, median RSS growth from ready to first query alone reached
+662.34 MB on macOS and 476.10 MB on Linux with four CPUs (three runs each),
+above the proxy budget on both platforms.
+
 ## 9. UI mapping
 
 The editor shows workspace, active and pending items separately. The reset count includes pending entries and excludes shared entries. Restoring a revision refreshes the list and closes the editor (R361).
