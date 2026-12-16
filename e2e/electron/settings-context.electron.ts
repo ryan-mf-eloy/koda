@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import { expect, type Page } from '@playwright/test';
 import sharp from 'sharp';
+import Database from 'better-sqlite3';
 import { test } from './desktop';
 import { mainWindow, rpc } from './launch';
 
@@ -9,6 +10,22 @@ async function navigate(page: Page, section: string) {
     window.location.hash = '#/settings/' + section;
   }, section);
 }
+function photoCounts(dir: string) {
+  const db = new Database(join(dir, 'koda.db'), { readonly: true, fileMustExist: true });
+  try {
+    return db
+      .prepare(
+        `select
+      (select count(*) from uploads_pending) pending,
+      (select count(*) from blob_refs where owner_kind='avatar') avatars,
+      (select count(*) from blob_derivatives where kind='display-image') previews`,
+      )
+      .get();
+  } finally {
+    db.close();
+  }
+}
+
 test.describe('Local settings in disposable workspaces', () => {
   test.describe.configure({ mode: 'serial' });
   test('L26 AC 26: saves and removes a profile photo through the native grant picker', async ({
@@ -22,12 +39,15 @@ test.describe('Local settings in disposable workspaces', () => {
     const page = await mainWindow(app);
     await expect(page).toHaveURL(/#\/welcome/, { timeout: 15000 });
     // Simulate just the OS chooser. Main still creates the single-use grant for the renderer.
-    await app.evaluate(({ dialog }, path) => {
+    const picked = await app.evaluateHandle(({ dialog }, path) => {
+      let selected = false;
       const original = dialog.showOpenDialog;
       dialog.showOpenDialog = async () => {
+        selected = true;
         dialog.showOpenDialog = original;
         return { canceled: false, filePaths: [path] };
       };
+      return () => selected;
     }, file);
     await navigate(page, 'profile');
     const field = page.locator('#local-name');
@@ -37,15 +57,49 @@ test.describe('Local settings in disposable workspaces', () => {
       .poll(async () => (await rpc<{ name: string }>(app, 'profile.get')).name)
       .toBe('Profile test');
     const photo = page.locator('[data-setting="profilePhoto"]');
-    await photo.getByRole('button').first().click();
-    await expect(photo.locator('img')).toHaveAttribute('src', /^koda-blob:\/\//, {
-      timeout: 15000,
+    const preview = photo.locator('img');
+    const statuses: number[] = [];
+    let failed = false;
+    page.on('response', (response) => {
+      if (response.url().startsWith('koda-blob:')) statuses.push(response.status());
     });
-    await page.reload();
-    await expect(page).toHaveURL(/#\/welcome/, { timeout: 15000 });
-    await navigate(page, 'profile');
-    await expect(field).toHaveValue('Profile test');
-    await expect(photo.locator('img')).toBeVisible();
+    page.on('requestfailed', (request) => {
+      if (request.url().startsWith('koda-blob:')) failed = true;
+    });
+    const verify = async () => {
+      await expect(preview).toHaveAttribute('src', /^koda-blob:\/\//, {
+        timeout: 15000,
+      });
+      await expect(preview).toBeVisible();
+      await expect(preview).toHaveJSProperty('naturalWidth', 512);
+      await expect(preview).toHaveJSProperty('naturalHeight', 512);
+    };
+    const saved = async () => !!(await rpc<{ avatarUrl?: string }>(app, 'profile.get')).avatarUrl;
+    try {
+      await photo.getByRole('button').first().click();
+      await verify();
+      expect(await picked.evaluate((read) => read())).toBe(true);
+      expect(await saved()).toBe(true);
+      await page.reload();
+      await expect(page).toHaveURL(/#\/welcome/, { timeout: 15000 });
+      await navigate(page, 'profile');
+      await expect(field).toHaveValue('Profile test');
+      await verify();
+    } catch (cause) {
+      const stages = {
+        picked: await picked.evaluate((read) => read()),
+        saved: await saved(),
+        refs: photoCounts(desktop.dataDir),
+        statuses,
+        failed,
+        alerts: await photo.getByRole('alert').count(),
+        buttons: await photo.getByRole('button').count(),
+        busy: await photo.getByRole('status').count(),
+      };
+      throw new Error('Profile photo stages ' + JSON.stringify(stages), { cause });
+    } finally {
+      await picked.dispose();
+    }
     await photo.getByRole('button').last().click();
     await expect(photo.locator('img')).toHaveCount(0);
     expect((await rpc<{ avatarUrl?: string }>(app, 'profile.get')).avatarUrl).toBeUndefined();

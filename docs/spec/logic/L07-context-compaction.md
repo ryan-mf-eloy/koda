@@ -388,6 +388,10 @@ dispatch. Kill aborts active jobs and settles scheduled jobs. Normal drain waits
 
 Size manual, scheduled and pre-switch jobs with the same visible attachment parts, tool images and calibrated history as assembly. Between calls reuse the last frozen prefix and turn. Check the destination projection as well as the last reported usage before skipping a smaller window (R448).
 
+The manual contract case grows reported input with each turn. Its three turns exceed the
+retained tail even at the lower calibration bound, while fitting below automatic compaction
+in the test window. Verify there is no earlier job before requesting the summary (R523).
+
 Evaluate the effective L09 §5.13 budget for each summary request, including every map,
 reduction and retry. Attribute active requests to their agent, run and root. A period limit
 holds the run. A run limit uses its normal extension approval. Without a running owner the
