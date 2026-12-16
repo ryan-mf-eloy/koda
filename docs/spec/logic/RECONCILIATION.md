@@ -680,6 +680,7 @@ separately in the M3 exit gate.
 | R746 | MCP reverse requests                 | Route replies through the current operation on the exact peer. Reject ambiguous legacy prompts and out-of-run questions even if the peer then reports success. Scope challenges suspend only the triggering call and never resend it.                                              | L15 §§4.5, 5.8, 5.14              |
 | R750 | Tool execution leases                | Bind each MCP call to its reviewed definition and server. Repeat authorization after waiting, preserve per-account activity and refuse app-only or mutating internal reads before acquiring a process.                                                                             | L15 §§5.7, 5.9, 5.14              |
 | R752 | MCP content and attachments          | Stage resources through L14 under the requesting principal. An optional upload receipt carries a chosen resource to the composer without submitting a message. Bound list and content responses, revalidate the caller and refuse echoed secrets.                                  | L15 §§3, 5.13.1, L14 §2           |
+| R757 | Live MCP service ownership           | Use the same connection manager for previews, prompts, questions and calls. Bind tool availability and server invalidation to the live client. Distinguish catalogued account peers from editable user servers.                                                                    | L15 §§4.1, 5.2, L16 §4            |
 
 ## How to apply
 

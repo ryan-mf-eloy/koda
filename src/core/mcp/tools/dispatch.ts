@@ -35,7 +35,11 @@ export interface DispatchDeps {
   launcher(): Pick<McpLauncher, 'acquire'>;
   current(policy: McpServerPolicy, client: Client): boolean;
   roots: ReturnType<typeof createSessionRoots>;
-  withActivity<T>(route: Routing, call: () => Promise<T>): Promise<T>;
+  withActivity<T>(
+    route: Routing,
+    call: () => Promise<T>,
+    succeeded?: (value: T) => boolean,
+  ): Promise<T>;
   checkAccount(id: string, tool: string, hash: string, purpose: string): void;
 }
 export interface Call {
@@ -140,6 +144,7 @@ export function createDispatch(d: DispatchDeps) {
             runId: input.actor?.runId,
           },
           invoke,
+          (result) => result.isError !== true,
         );
       } finally {
         lease.release();

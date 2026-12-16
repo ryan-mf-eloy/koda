@@ -454,6 +454,13 @@ install, and the flag is part of the consent hash.
 
 ### 5.2 Consent
 
+The same live client owns the preview, activation, tool revisions,
+server-initiated questions and active session roots. Reject previews of
+already enabled servers to preserve their working leases. The activation
+response omits the edit configuration. L16 controls activation of its
+account-managed peers. Reapply the shared-service filter at every refresh.
+A stopped peer invalidates associated frame and question state (R757).
+
 Consent shows: launch kind, package and exact version with the number of locked dependencies (or
 absolute binary path + hash and the hashed argv files), args (a secret arg as `•••`), cwd, env
 **keys**, sandbox state, host, and for HTTP the URL (a secret URL as its origin + `•••`), header

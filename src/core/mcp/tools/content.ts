@@ -10,7 +10,7 @@ import type { DispatchDeps } from './dispatch';
 import { collectPages } from './discovery';
 
 type Browser = Pick<McpToolService, 'listResources' | 'listPrompts' | 'getPrompt' | 'readResource'>;
-type ContentDeps = Pick<DispatchDeps, 'current' | 'request' | 'redactor' | 'launcher'> & {
+export type ContentDeps = Pick<DispatchDeps, 'current' | 'request' | 'redactor' | 'launcher'> & {
   ids: IdGenerator;
   feed: Pick<ChangeFeed, 'head'>;
   uploads: Pick<UploadsModule, 'uploads'>;
