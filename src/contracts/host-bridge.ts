@@ -89,6 +89,7 @@ const LoginItemResult = z.object({ ok: z.boolean(), method: z.string().max(64) }
 
 /** main → Core calls. */
 export const MAIN_TO_CORE_CALLS = {
+  'activity.read': { params: NoParams, result: ActivitySchema, timeoutMs: 2_000 },
   /** Liveness, every `PING_INTERVAL_MS`; the reply is the `pong`. */
   ping: {
     params: NoParams,
@@ -362,6 +363,7 @@ function callSchema<M extends string, P extends z.ZodType>(method: M, params: P)
 
 const MainToCoreCallSchema = z.discriminatedUnion('method', [
   callSchema('ping', MAIN_TO_CORE_CALLS.ping.params),
+  callSchema('activity.read', MAIN_TO_CORE_CALLS['activity.read'].params),
   callSchema('media.fetchImage', MAIN_TO_CORE_CALLS['media.fetchImage'].params),
 ]);
 

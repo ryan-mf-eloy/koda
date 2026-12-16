@@ -8,7 +8,7 @@ import { askLeaveWithoutAnswers, askQuit, supervisorUi } from './dialogs';
 import { electronHost } from './electron-host';
 import { hardenSessions } from './hardening';
 import { applyDevCsp, registerAppScheme, serveImages, serveRenderer } from './protocol';
-import { decideQuit, holdOsShutdown, type QuitTrigger } from './quit-gate';
+import { holdOsShutdown, requestQuitDecision, type QuitTrigger } from './quit-gate';
 import { claimSingleInstance, registerChatProtocol } from './single-instance';
 import { mainStrings, type MainStrings } from './strings';
 import { exposeTestRpc } from './test-rpc';
@@ -106,9 +106,10 @@ if (!startDesktop) {
   /** The quit gate of L01 §5.5. */
   async function gate(trigger: QuitTrigger): Promise<void> {
     if (draining && trigger !== 'os-shutdown') return;
-    const activity = supervisor.activity;
-    const confirmClose = trigger === 'quit' ? await supervisor.system.confirmClose() : true;
-    const decision = decideQuit({ trigger, activity, confirmClose, platform: process.platform });
+    const decision = await requestQuitDecision(trigger, process.platform, supervisor, () =>
+      supervisor.system.confirmClose(),
+    );
+    if (trigger === 'last-window-closed' && BrowserWindow.getAllWindows().length > 0) return;
     switch (decision.kind) {
       case 'drain':
         await drainAndQuit(decision.reason, decision.deadlineMs);

@@ -101,6 +101,23 @@ describe('host channel', () => {
     });
   });
 
+  it('L01 AC 7: quit samples both transitions before the 250 ms activity broadcast', () => {
+    const { core, channel, server, sent } = setup();
+    let running = 0;
+    const activity = () => ({ ...core.activity(), runningRuns: running });
+    channel.ready({ ...core, activity }, server, 1);
+    for (const [id, count] of [
+      [101, 1],
+      [102, 0],
+    ] as const) {
+      running = count;
+      core.bus.emit('feed.appended', { head: id });
+      channel.handle({ type: 'call', id, method: 'activity.read', params: {} }, []);
+      expect(sent.at(-1)).toEqual({ type: 'reply', id, ok: true, result: activity() });
+    }
+    expect(sent.filter((m) => m.type === 'activity')).toHaveLength(1);
+  });
+
   it('L03 §5.8: answers media.fetchImage from the Core media module (a host off the list is blocked)', async () => {
     const { core, channel, server, sent } = setup();
     channel.ready(core, server, 1);

@@ -30,6 +30,7 @@ import {
   type EventLoopMonitor,
   type SupportedMessagePort,
 } from '../api';
+import { answerControlCall } from './control-calls';
 import { EXIT_CODES, KodaError, asKodaError, toIso, type CancelTimer, type Clock } from '../kernel';
 
 /** L01 §7: main crashed → drain with a 5 s deadline. */
@@ -173,30 +174,9 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
       case 'reply':
         bridge.handleReply(message);
         return;
-      case 'call': {
-        if (message.method === 'media.fetchImage') {
-          // L03 §5.8 `koda-img`: main asks for a remote image; the Core's media module answers.
-          const id = message.id;
-          if (!opened) {
-            send({ type: 'reply', id, ok: false, error: new KodaError('core.starting').toJSON() });
-            return;
-          }
-          opened.hostCall(message.method, message.params).then(
-            (result) => send({ type: 'reply', id, ok: true, result }),
-            (error: unknown) =>
-              send({ type: 'reply', id, ok: false, error: asKodaError(error).toJSON() }),
-          );
-          return;
-        }
-        const lag = deps.eventLoop?.lagMs() ?? 0;
-        send({
-          type: 'reply',
-          id: message.id,
-          ok: true,
-          result: { state: opened?.lifecycle.state ?? 'booting', eventLoopLagMs: Math.max(0, lag) },
-        });
+      case 'call':
+        void answerControlCall(message, opened, deps.eventLoop, send);
         return;
-      }
       case 'prepareShutdown':
         opened?.ports.logger.info('shutdown requested', { reason: message.reason });
         void stop(message.reason, message.deadlineMs);
