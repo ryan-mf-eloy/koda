@@ -74,10 +74,15 @@ is that entity, in the consumer's transaction, so a deleted transcript stops mat
 **M1 (before the L18 event consumer exists).** The indexer follows the change feed instead: each
 `SearchSource` also names the feed topic its entities are written under and lists its live ids
 (`entityIds()`). The indexer keeps its feed position in `kernel_meta` (`search.cursor`) with the
-set of registered kinds (`search.kinds`); for each feed row whose topic belongs to a source it
-calls `document()` and upserts or removes the row. A missing cursor, a changed set of kinds or a
-feed position older than the pruned feed rebuilds the index from `entityIds()`. Queries run on
-the writer connection until read workers exist. Sources register before the indexer starts.
+sorted list of registered kinds (`search.kinds`). Each feed row whose topic belongs to a source
+calls `document()` and upserts or removes the row. A missing cursor, a changed kind or projection
+version, or a feed position older than the pruned feed triggers a rebuild from `entityIds()`.
+Queries run on the writer connection until read workers exist. Sources register before startup.
+
+A source that changes how it produces indexed text without a change to its entities marks the
+new projection version in that list. For example, `agent,artifact` becomes `agent,artifact@2`
+when the artifact body stops repeating the automatic summary (L14 §3.3). This upgrades the
+derived index once from all registered sources. Subsequent starts reuse it and follow the feed.
 
 **Mirrored sessions** (remote-Core hosts, L24b §5.16) are indexed exactly like local ones: their
 conversations and messages enter `search_docs` through the same events and the same L06

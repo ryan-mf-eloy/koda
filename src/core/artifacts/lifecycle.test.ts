@@ -24,7 +24,7 @@ import { createEventStore, createKernelMeta } from '../db';
 import { migratedTestDb, MIGRATIONS, seedSession } from '../db/testing';
 import { createDomainBus, KodaError, realClock, seededRandom } from '../kernel';
 import { createStorage, createKeyedMutex, writeZip } from '../storage';
-import { createSearch } from '../search';
+import { createSearch, type SearchSource } from '../search';
 import { isWithin } from '../workspace';
 import type { ArtifactDeps, ArtifactFiles, ArtifactRootProof } from './ports';
 import { createArtifacts } from './create';
@@ -142,13 +142,17 @@ async function fixture(override: Partial<ArtifactDeps> = {}) {
     ...override,
   };
   const artifacts = createArtifacts(deps);
-  const search = createSearch({
-    ...t,
-    meta,
-    onFeedAppended: (fn) => t.bus.on('feed.appended', fn),
-  });
-  search.register(artifacts.search);
-  search.start();
+  function openSearch(...sources: SearchSource[]) {
+    const search = createSearch({
+      ...t,
+      meta,
+      onFeedAppended: (fn) => t.bus.on('feed.appended', fn),
+    });
+    for (const source of sources) search.register(source);
+    search.start();
+    return search;
+  }
+  const search = openSearch(artifacts.search);
   const { service } = artifacts;
   const get = (id: string) => service.get({ id: id as `art_${string}` }, local);
   const list = () => service.list({ agentId, limit: 100 }, local);
@@ -164,6 +168,7 @@ async function fixture(override: Partial<ArtifactDeps> = {}) {
     sessionId,
     storage,
     artifacts,
+    openSearch,
     search,
     deps,
     service,
@@ -661,6 +666,77 @@ it('L14 AC 30: restores a 60 MB file without a version copy and never overwrites
   await t.service.restore(input, local);
   expect((await stat(path)).size).toBe(60_000_000);
 }, 15000);
+
+it('L25 §2.1 indexes an artifact body once and retains its distinct summary', async () => {
+  const paragraph = 'The lighthouse is a useful landmark.';
+  const file = await t.create('notes.md', paragraph);
+  const hit = (q: string) => t.search.query({ q }, 'local-desktop').groups[0]?.items[0];
+  expect(hit('lighthouse')).toMatchObject({
+    entityId: file.id,
+    snippet: paragraph,
+    snippetRanges: [[4, 14]],
+  });
+  const longer = paragraph.repeat(9);
+  const long = await t.create('long.md', longer);
+  expect(t.artifacts.search.document(long.id)?.body).toBe(longer);
+  const other = await t.artifacts.create({
+    agentId: t.agentId,
+    conversationId: t.conversationId,
+    path: 'draft.md',
+    content: 'The waves are high.',
+    summary: 'Weather bulletin',
+  });
+  expect(hit('bulletin')?.entityId).toBe(other.id);
+  expect(hit('waves')?.entityId).toBe(other.id);
+});
+
+it('L25 §2.1 upgrades a persisted artifact index only once and preserves other sources', async () => {
+  t.search.stop();
+  const paragraph = 'The lighthouse is a useful landmark.';
+  await t.create('notes.md', paragraph);
+  const source = t.artifacts.search;
+  const old: SearchSource = {
+    kind: source.kind,
+    topic: source.topic,
+    entityIds: source.entityIds,
+    document(id) {
+      const doc = source.document(id);
+      return doc && { ...doc, body: paragraph + '\n' + paragraph };
+    },
+  };
+  const agent: SearchSource = {
+    kind: 'agent',
+    topic: 'agents',
+    entityIds: () => [t.agentId],
+    document: () => ({
+      title: 'Franklin',
+      body: '',
+      keywords: '',
+      parentId: null,
+      hidden: false,
+      updatedAt: t.clock.now(),
+    }),
+  };
+  const current = { ...source, document: vi.fn(source.document) };
+  let search = t.openSearch(agent, old);
+  const hit = (q: string) => search.query({ q }, 'local-desktop').groups[0]?.items[0];
+  try {
+    expect(hit('lighthouse')?.snippetRanges).toHaveLength(2);
+    search.stop();
+    search = t.openSearch(agent, current);
+    expect(hit('lighthouse')?.snippet).toBe(paragraph);
+    expect(hit('franklin')?.entityId).toBe(t.agentId);
+    expect(current.document).toHaveBeenCalledOnce();
+    search.stop();
+    current.document.mockClear();
+    search = t.openSearch(agent, current);
+    expect(hit('lighthouse')?.snippetRanges).toEqual([[4, 14]]);
+    expect(hit('franklin')?.entityId).toBe(t.agentId);
+    expect(current.document).not.toHaveBeenCalled();
+  } finally {
+    search.stop();
+  }
+});
 
 it('L14 AC 23: indexes document text, evicts stale preview cache and removes hits on delete', async () => {
   const file = await t.create('notes.md', 'Before');
