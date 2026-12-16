@@ -358,6 +358,8 @@ function compose(
   // scheduler now starts runs through the wrapper that finishes calls a dead Core left waiting. ---
   const recovery = buildRecovery(k, { engineRuns: engineRuns.runs, m3, runner });
   if (!overrides.recovery) recovery.recover(k.facts);
+  // Due approvals need the live call resolver and transitions. External waits close first.
+  if (!k.config.safeMode) m3.safety.approvals.start();
   // --- end step 11 ---
   bootStorage(k, storage);
   // Background work once every port is wired (L01 §5.3): no catalogue refresh timer and no

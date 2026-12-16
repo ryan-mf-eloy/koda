@@ -1227,7 +1227,9 @@ conversations that agent leads, so an `agents` feed row (a rename) re-reads them
 5. **Model steps** in `running` → `failed` (`run.interrupted`); partial text stays (message
    `stopped`): the open block's last `message.block_snapshot` becomes its `block_closed`, the
    snapshots are deleted and `message.completed { status: 'stopped' }` is appended (§5.1).
-6. **Native waits are rehydrated.** A native run still `waiting_approval` or `waiting_input` keeps
+6. **Native waits are rehydrated.** Before the first scheduler pass, expire overdue native
+   approvals with the call resolver, projection and run transitions attached. External waits have
+   already been cancelled by step 3. A native run still `waiting_approval` or `waiting_input` keeps
    its state. Its calls in `awaiting_approval` stay; when the approval is answered after the restart
    the engine rebuilds the run from the log and `tool_calls`: an allowed call re-enters L08 §5.3 step
    5 (commit `running`, then execute once), a denied or expired one returns its denial, and the run
