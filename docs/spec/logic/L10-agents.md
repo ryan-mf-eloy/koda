@@ -709,6 +709,10 @@ within 24 h (`template.limit_reached` when 200 live templates already exist); a 
 
 ### 5.9 Export and import
 
+Register agent import before the job runner starts (R387). Expire previous-boot
+reviews and sweep current reviews hourly. Both export and replacement databases
+shed temporary upload and review ownership before they can become active.
+
 **Export folder** `<slug>.koda-agent/`:
 
 The save dialog receives the slug and extension as its suggested name. The returned

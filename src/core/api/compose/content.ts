@@ -39,7 +39,7 @@ import type { Kernel } from './types';
 
 interface Deps {
   storage: Storage;
-  agents: Agents;
+  agents: Late<Agents>;
   secrets: Secrets;
   settings: SettingsService;
   signing: CoveredSigning;
@@ -52,10 +52,10 @@ function artifactAgents(
   { agents, signing, m3 }: Deps,
   visibility: ReturnType<typeof contentVisibility>,
 ): ArtifactDeps['agents'] {
-  const { directory } = agents;
+  const directory = () => agents.get().directory;
   return {
-    ids: () => directory.activeIds(),
-    name: (id) => directory.get(id)?.name ?? '',
+    ids: () => directory().activeIds(),
+    name: (id) => directory().get(id)?.name ?? '',
     output(id) {
       if (!signing.effective('agents', id)?.output_dir) return;
       const path = m3.guardrails.outputDir(id);
@@ -67,7 +67,7 @@ function artifactAgents(
     },
     assertAccess(id, principal, access) {
       if (!visibility.agent(principal, id)) throw new KodaError('artifact.not_found');
-      if (access === 'write' && directory.get(id)?.state === 'archived')
+      if (access === 'write' && directory().get(id)?.state === 'archived')
         throw new KodaError('agent.archived', { params: { id } });
     },
   };

@@ -71,6 +71,7 @@ import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
 import { bootStorage, buildStorage } from './compose/storage';
 import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
+import { buildAgentTransfer } from './compose/agent-transfer';
 import { buildLibraries } from './compose/libraries';
 import { buildContent } from './compose/content';
 import { mediaPolicy } from './compose/media-policy';
@@ -312,7 +313,49 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     activity: runActivity,
   });
 
+  const models = mediaPolicy({
+    db: k.db,
+    clock: k.clock,
+    directory: providers.directory,
+    activeModel: (id) => agentRefs.get(id)?.modelId,
+    policy: modelPolicy.policy,
+    cost: callCostOf(catalogue, providersLate, () => k.clock.now()),
+    rules: priceRulesOf(catalogue, providersLate),
+    budgets: m3.safety.budgets,
+    kill: m3.safety.killSwitch,
+    net: providerNet,
+    estimateTokens: o200kCount,
+  });
+  const content = buildContent(k, {
+    storage,
+    secrets,
+    settings,
+    agents: agentsLate,
+    m3,
+    models,
+    runs: engineRunsLate,
+    signing,
+  });
+  contentLate.set(content);
+  const libraries = buildLibraries(k, {
+    storage,
+    content,
+    m3,
+    policy: modelPolicy.policy,
+    net: providerNet,
+    models,
+    secrets,
+    guarded: () => runner.guarded,
+    runs: engineRunsLate,
+  });
+  librariesLate.set(libraries);
   const agents = buildAgents(k, {
+    owners: {
+      skills: libraries.skills.agents,
+      memory: libraries.memory,
+      accounting: storage.accounting,
+      artifacts: content.artifacts,
+    },
     secrets,
     settings,
     engine: engineLate,
@@ -338,42 +381,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     },
   });
   agentsLate.set(agents);
-  const models = mediaPolicy({
-    db: k.db,
-    clock: k.clock,
-    directory: providers.directory,
-    activeModel: (id) => agentRefs.get(id)?.modelId,
-    policy: modelPolicy.policy,
-    cost: callCostOf(catalogue, providersLate, () => k.clock.now()),
-    rules: priceRulesOf(catalogue, providersLate),
-    budgets: m3.safety.budgets,
-    kill: m3.safety.killSwitch,
-    net: providerNet,
-    estimateTokens: o200kCount,
-  });
-  const content = buildContent(k, {
-    storage,
-    secrets,
-    settings,
-    agents,
-    m3,
-    models,
-    runs: engineRunsLate,
-    signing,
-  });
-  contentLate.set(content);
-  const libraries = buildLibraries(k, {
-    storage,
-    content,
-    m3,
-    policy: modelPolicy.policy,
-    net: providerNet,
-    models,
-    secrets,
-    guarded: () => runner.guarded,
-    runs: engineRunsLate,
-  });
-  librariesLate.set(libraries);
+
   const engine = buildConversations(k, { agents, storage, modelCheck: modelPolicy.modelCheck });
   engineLate.set(engine);
   // M3 step 8 (S): sessions, runs, log, scheduler, session streams.
@@ -446,9 +454,18 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   // scheduler now starts runs through the wrapper that finishes calls a dead Core left waiting. ---
   const recovery = buildRecovery(k, { engineRuns: engineRuns.runs, m3, runner });
   bootStorage(k, storage);
+  const transfer = buildAgentTransfer(k, {
+    agents,
+    libraries,
+    storage,
+    runs: engineRuns.runs,
+    taint: m3.guardrails.policy.taint,
+    directory: providers.directory,
+  });
   function start() {
     if (!overrides.recovery) recovery.recover(k.facts);
     if (!k.config.safeMode) {
+      transfer.start();
       libraries.start();
       engineRuns.runs.scheduler.start();
       m3.safety.approvals.start();
@@ -465,12 +482,13 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const api = buildApi(k, {
     facades: {
       secrets: f?.secrets ?? secrets.api,
-      storage: f?.storage ?? storage.service,
+      storage: f?.storage ?? transfer.storage,
       agents: f?.agents ?? agents.service,
       settings: f?.settings ?? { ...settings, clearAvatar: content.uploads.clearAvatar },
       contextServices: {
         ...content.services,
         ...libraries.services,
+        agents: transfer.agents,
         context: runner.compactions.service,
         ...f?.contextServices,
       },
@@ -545,6 +563,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
+      await transfer.close();
       await libraries.close();
       await content.close();
     },
@@ -558,6 +577,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       // L06 row 32: in-flight calls are cut and `running` runs become `interrupted`.
       if (mode === 'close') void runner.quit();
       runner.close();
+      void transfer.close();
       void libraries.close();
       void content.close();
       catalogue.stop();
@@ -575,6 +595,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await libraries.recover();
     },
     async abort() {
+      await transfer.close();
       await libraries.close();
       await content.close();
       abandon();

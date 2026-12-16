@@ -1,7 +1,11 @@
+import { clearAgentReviews } from '../../agents';
+import { clearSkillReviews } from '../../skills';
+import { sanitizeUploads } from '../../uploads';
 import { KodaError } from '../../kernel';
 import { providersImportSanitizer } from '../../providers';
 import { createCoveredSanitizer, createSecretsRegistry, prepareBootSeal } from '../../secrets';
 import {
+  temporaryContentSanitizer,
   sealLocalRestore,
   sealReplacement,
   stageRestoreRequest,
@@ -9,6 +13,12 @@ import {
 } from '../../storage';
 import { registerCoveredRows } from './row-mac';
 import type { CorePorts } from './types';
+
+export const transientContent = temporaryContentSanitizer({
+  clearAgentReviews,
+  clearSkillReviews,
+  sanitizeUploads,
+});
 
 /** Runs only on the supervisor's restore request, while the directory lock excludes old writers. */
 export function bootRestore(layout: StorageLayout, ports: CorePorts, known: ReadonlySet<string>) {
@@ -26,7 +36,7 @@ export function bootRestore(layout: StorageLayout, ports: CorePorts, known: Read
   const options = {
     source: 'restore' as const,
     instanceId,
-    sanitizers: [providersImportSanitizer],
+    sanitizers: [transientContent, providersImportSanitizer],
   };
   function local() {
     if (ports.runtime.platform === 'darwin' && hostBridge) {

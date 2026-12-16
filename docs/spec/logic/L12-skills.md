@@ -184,6 +184,11 @@ bus only; availability). Agent delete reaches this module as a port call of L10 
 
 ## 4. State machines
 
+One library backs skill RPCs, templates, agent creation and prompt discovery (R386).
+Recover staged files and seed packaged skills before hosting clients. Agent edits,
+approval resolution and the corresponding library writes share the deciding transaction.
+A missing integration grant or connection keeps the skill unavailable.
+
 ### 4.1 Skill
 
 | From \ Event | create/import (user) | agent `create_skill` untainted, own scope | agent write needing approval | approve  | reject / expire | update                                  | delete    | restore (≤ 24 h) | 24 h after delete          |

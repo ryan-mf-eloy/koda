@@ -92,7 +92,7 @@ describe('system procedures', () => {
     ]) {
       expect(hello.capabilities).toContain(`${path}@0.2`);
     }
-    expect(hello.capabilities).not.toContain('storage.importAgents@0.2');
+    expect(hello.capabilities).toContain('storage.importAgents@0.2');
   });
 
   it('rejects invalid input with rpc.invalid_input, naming the path but not the value (L01 §10.12)', async () => {

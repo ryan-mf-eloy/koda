@@ -1,4 +1,8 @@
 import { join } from 'node:path';
+import { resourceDirs } from '../../catalogue';
+import * as archives from '../../storage';
+import { createSkills, type SkillsDeps } from '../../skills';
+import { resolveZone } from '../../usage';
 import { o200kCount } from '../../context';
 import type { EngineRuns } from '../../engine';
 import { KodaError } from '../../kernel';
@@ -105,21 +109,58 @@ export function buildLibraries(k: Kernel, d: Deps) {
     permit: models.permit,
     appendBlock: memoryWriter(d.runs),
   });
+  const files = {
+    paths: d.secrets.paths,
+    ...(k.ports.hostBridge ? { bridge: k.ports.hostBridge } : {}),
+    verifySource: d.content.files.verifySource,
+    redact: (text: string) => d.secrets.redactor.redact(text).text,
+  };
+  const required: SkillsDeps['required'] = () => ({ granted: false, connected: false });
+  const skills = createSkills({
+    ...files,
+    db,
+    clock,
+    feed,
+    ids,
+    events,
+    domainBus,
+    logger,
+    required,
+    archives,
+    dataDir: d.content.resources.dataDir,
+    blobs: storage.blobs,
+    claims: d.content.uploads.claims,
+    approvals: m3.safety.approvals,
+    timezone() {
+      const value = settings.get('timezone');
+      return resolveZone(typeof value === 'string' ? value : 'auto', clock.zone());
+    },
+    resourcesDirs: k.ports.resourcesDir ? [k.ports.resourcesDir] : resourceDirs(import.meta.url),
+  });
   let stopping: Promise<void> | undefined;
   return {
     memory,
     embeddings,
-    services: { memory: memory.service },
-    resources: { memory },
-    resolveApproval: memory.resolveApproval,
+    skills,
+    files,
+    services: { memory: memory.service, skills: skills.service },
+    resources: { memory, skills },
+    resolveApproval(...args: Parameters<typeof memory.resolveApproval>) {
+      skills.resolveApproval(...args);
+      return memory.resolveApproval(...args);
+    },
     async recover() {
-      if (!k.config.safeMode) await embeddings.start();
+      if (k.config.safeMode) return;
+      await skills.boot();
+      await embeddings.start();
     },
     start() {
       memory.start();
     },
     close() {
-      return (stopping ??= memory.close().finally(() => embeddings.close()));
+      return (stopping ??= Promise.all([memory.close(), skills.close()])
+        .then(() => undefined)
+        .finally(() => embeddings.close()));
     },
   };
 }
