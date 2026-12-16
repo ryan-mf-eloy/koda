@@ -6,7 +6,7 @@ import { createOpenRouter } from '@openrouter/ai-sdk-provider';
 import * as z from 'zod';
 import type { UsageCounts } from '@koda/contracts/entities/usage';
 import { KodaError } from '../kernel';
-import { metered, runOneShot, type OneShotDeps } from './one-shot';
+import { metered, oneShotTarget, runOneShot, type OneShotDeps } from './one-shot';
 import type { ModelMedia, ModelTarget } from './ports';
 import { modelTransport, PLACEHOLDER_KEY, type TransportDeps } from './sdk';
 
@@ -21,20 +21,28 @@ function options(deps: TransportDeps, target: ModelTarget) {
   return { baseURL: endpoint.base + suffix, apiKey: PLACEHOLDER_KEY, fetch };
 }
 
-function audioProvider(deps: TransportDeps, target: ModelTarget) {
-  const config = options(deps, target);
-  switch (target.connection.brand) {
+type Brand = ModelTarget['connection']['brand'];
+function audioAdapter(brand: Brand) {
+  switch (brand) {
     case 'google':
-      return createGoogleGenerativeAI(config);
+      return createGoogleGenerativeAI;
     case 'mistral':
-      return createMistral(config);
+      return createMistral;
     case 'openai':
     case 'custom':
     case 'ollama':
-      return createOpenAI(config);
+      return createOpenAI;
     default:
-      return unsupported();
+      return undefined;
   }
+}
+export function supportsModelMedia(brand: Brand, kind: 'speech' | 'transcription' | 'embedding') {
+  return !!audioAdapter(brand) || (kind === 'embedding' && brand === 'openrouter');
+}
+function audioProvider(deps: TransportDeps, target: ModelTarget) {
+  const adapter = audioAdapter(target.connection.brand);
+  if (!adapter) return unsupported();
+  return adapter(options(deps, target));
 }
 
 function embeddingModel(deps: TransportDeps, target: ModelTarget) {
@@ -90,7 +98,7 @@ function languageHint(language?: string) {
 export function createModelMedia(deps: OneShotDeps, transport: TransportDeps): ModelMedia {
   return {
     async transcribe(input) {
-      const target = await deps.targets.target(input.modelId);
+      const target = await oneShotTarget(deps, input);
       const language = languageHint(input.language);
       const purpose = 'transcription';
       if (target.profile.kind === 'chat' && target.profile.input.includes('audio')) {
@@ -128,7 +136,7 @@ export function createModelMedia(deps: OneShotDeps, transport: TransportDeps): M
       return value;
     },
     async speak(input) {
-      const target = await deps.targets.target(input.modelId);
+      const target = await oneShotTarget(deps, input);
       if (target.profile.kind !== 'speech') return unsupported();
       const model = audioProvider(transport, target).speech(target.slug);
       const { value } = await metered(
@@ -150,7 +158,7 @@ export function createModelMedia(deps: OneShotDeps, transport: TransportDeps): M
     },
     async embed(input) {
       if (!input.texts.length) return [];
-      const target = await deps.targets.target(input.modelId);
+      const target = await oneShotTarget(deps, input);
       const { embedding, kind } = target.profile;
       if (kind !== 'embedding' || !embedding) return unsupported();
       const model = embeddingModel(transport, target);

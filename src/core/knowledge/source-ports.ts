@@ -82,7 +82,7 @@ export interface KnowledgeSources {
   vision(modelId: string): boolean;
   recognise(input: Media & { modelId: string; image: Uint8Array }): Promise<string>;
   voicePaths(agentId: string): VoicePaths;
-  transcribeSegment(input: Media & { audio: Uint8Array }): Promise<string>;
+  transcribeSegment(input: Media & { modelId: string; audio: Uint8Array }): Promise<string>;
   demux(input: { bytes: Uint8Array; mime: string; signal: AbortSignal }): AsyncIterable<Clip>;
   permit(input: Paid): Promise<boolean>;
   estimateCost(input: Paid): number | null;

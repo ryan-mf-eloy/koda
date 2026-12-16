@@ -103,6 +103,10 @@ it('L13 AC 3: off rejects an image, enabled reading indexes it and audio transcr
     'indexed',
   );
   expect(h.d.transcribeSegment).toHaveBeenCalledTimes(2);
+  expect(h.d.transcribeSegment).toHaveBeenNthCalledWith(
+    2,
+    expect.objectContaining({ modelId: 'fixture' }),
+  );
 });
 it('L13 AC 2: a paid OCR budget pause reuses the first page after resume', async () => {
   const t = migratedTestDb(),

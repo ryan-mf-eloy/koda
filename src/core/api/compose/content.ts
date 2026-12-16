@@ -1,0 +1,216 @@
+import { randomBytes } from 'node:crypto';
+import { realpathSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import type { Agents } from '../../agents';
+import {
+  createArtifacts,
+  createArtifactFrames,
+  type ArtifactDeps,
+  type FrameDeps,
+} from '../../artifacts';
+import { truncateToTokens } from '../../context';
+import type { EngineRuns } from '../../engine';
+import { KodaError } from '../../kernel';
+import type { Secrets } from '../../secrets';
+import type { SettingsService } from '../../settings';
+import { createKeyedMutex, readValidatedZip, type Storage } from '../../storage';
+import { envelopeId, wrapUntrusted } from '../../tools';
+import {
+  createMediaWorker,
+  createUploads,
+  officeMime,
+  officeType,
+  readBlob,
+  blobUrl,
+  type UploadResources,
+} from '../../uploads';
+import { artifactAuthority } from './artifact-authority';
+import { artifactBridge } from './artifact-bridge';
+import { audioWriter, contentVisibility } from './content-access';
+import { contentFiles } from './content-files';
+import type { CoveredSigning } from './covered';
+import { fileHost } from './file-host';
+import { machineDenylist } from './guardrails';
+import type { Late } from './late';
+import type { M3Area } from './m3';
+import type { mediaPolicy } from './media-policy';
+import { cryptoRandom } from './runner-tools';
+import type { Kernel } from './types';
+
+interface Deps {
+  storage: Storage;
+  agents: Agents;
+  secrets: Secrets;
+  settings: SettingsService;
+  signing: CoveredSigning;
+  m3: M3Area;
+  models: ReturnType<typeof mediaPolicy>;
+  runs: Late<EngineRuns>;
+}
+
+function artifactAgents(
+  { agents, signing, m3 }: Deps,
+  visibility: ReturnType<typeof contentVisibility>,
+): ArtifactDeps['agents'] {
+  const { directory } = agents;
+  return {
+    ids: () => directory.activeIds(),
+    name: (id) => directory.get(id)?.name ?? '',
+    output(id) {
+      if (!signing.effective('agents', id)?.output_dir) return;
+      const path = m3.guardrails.outputDir(id);
+      try {
+        return realpathSync.native(path);
+      } catch {
+        return;
+      }
+    },
+    assertAccess(id, principal, access) {
+      if (!visibility.agent(principal, id)) throw new KodaError('artifact.not_found');
+      if (access === 'write' && directory.get(id)?.state === 'archived')
+        throw new KodaError('agent.archived', { params: { id } });
+    },
+  };
+}
+
+function artifactTaint({ db }: Kernel, { guardrails }: M3Area): ArtifactDeps['taint'] {
+  const taint = guardrails.policy.taint;
+  const query = db.conn.prepare('SELECT session_id FROM runs WHERE id=?').pluck();
+  const session = (id: string) => {
+    const value = query.get(id);
+    if (typeof value !== 'string') throw new KodaError('run.not_found', { params: { id } });
+    return value;
+  };
+  return {
+    tainted: (id) => taint.state(session(id)) === 'tainted',
+    markFile(path, sha256, runId) {
+      const sessionId = session(runId);
+      db.write((tx) => taint.fileWritten({ path, sha256, hostId: null, runId, sessionId }, tx));
+    },
+  };
+}
+
+function testFrames(k: Kernel, root: string): Pick<FrameDeps, 'mcpResource'> {
+  if (!__KODA_TEST_HOOKS__ || k.config.flavour !== 'desktop') return {};
+  const folder = dirname(root);
+  if (!/^koda-e-[a-zA-Z0-9]{6}$/.test(basename(folder)) || basename(root) !== 'data') return {};
+  if (k.ports.osUser.homeDir !== join(folder, 'home')) return {};
+  return {
+    async mcpResource(uri) {
+      if (uri !== 'ui://koda-frames-test') return null;
+      return {
+        html: '<p id="ready">Widget</p>',
+        connectDomains: ['https://api.vendor.test'],
+        check() {},
+      };
+    },
+  };
+}
+
+export function buildContent(k: Kernel, deps: Deps) {
+  const { db, clock, feed, ids, events, domainBus, logger } = k;
+  const { storage, secrets, settings, runs, m3, models } = deps;
+  const { accounting, blobs } = storage;
+  const dataDir = realpathSync.native(k.opened.layout.root);
+  const files = contentFiles({
+    dataDir,
+    platform: process.platform,
+    denylist: machineDenylist(k),
+    review: m3.procs.files.review,
+  });
+  const media = createMediaWorker({ clock });
+  const resources: UploadResources = {
+    db,
+    feed,
+    ids,
+    clock,
+    dataDir,
+    media,
+    blobs,
+    paths: secrets.paths,
+    quota: accounting,
+    mutex: createKeyedMutex(),
+    readZip: readValidatedZip,
+    ...files.upload,
+  };
+  const visibility = contentVisibility(db);
+  const untrusted = (text: string, source: string) =>
+    wrapUntrusted(text, { id: envelopeId(cryptoRandom), source, origin: null });
+  const uploads = createUploads({
+    ...resources,
+    visibility,
+    provider: models.voice,
+    truncate: truncateToTokens,
+    untrusted,
+    ...audioWriter(() => runs.get().writer),
+    settings: {
+      profile: () => settings.profile(),
+      changed: () => k.bus.emit('profile.changed', {}),
+    },
+  });
+  const reader = (id: string, limit: number) => readBlob(resources, id, limit);
+  const shared = { dataDir, files: files.artifacts, readBlob: reader, accounting, clock, feed };
+  const frames = createArtifactFrames({
+    ...shared,
+    random: randomBytes,
+    inlinePage: uploads.inlinePage,
+    ...(__KODA_TEST_HOOKS__ ? testFrames(k, dataDir) : {}),
+  });
+  const agents = artifactAgents(deps, visibility);
+  const artifacts = createArtifacts({
+    ...shared,
+    db,
+    ids,
+    events,
+    domainBus,
+    logger,
+    blobs,
+    mutex: createKeyedMutex(),
+    frames,
+    agents,
+    authority: artifactAuthority(secrets.bound),
+    media: { probe: media.probe, officeMime, officeType },
+    bridge: artifactBridge({
+      host: k.ports.hostBridge,
+      files,
+      token: () => ids.ulid(),
+      pathOf: (id) => blobs.pathOf(id),
+      openUrl: (url) => secrets.openExternal(url, 'link'),
+    }),
+    download: uploads.download,
+    imageUrl: (id) => blobUrl(id, 'display-image'),
+    taint: artifactTaint(k, m3),
+  });
+  const host = fileHost({
+    paths: secrets.paths,
+    allowed: files.allowed,
+    resolveBlob: uploads.resolve,
+    resolveFrame: artifacts.resolveFrame,
+    resolveMcp: frames.resolveMcp,
+  });
+  const services = {
+    uploads: uploads.uploads,
+    blobs: uploads.blobs,
+    voice: uploads.voice,
+    profile: uploads.profile,
+    artifacts: artifacts.service,
+    frames: artifacts.frames,
+  };
+  return {
+    uploads,
+    artifacts,
+    services,
+    host,
+    files,
+    agents,
+    resources,
+    untrusted,
+    close() {
+      host.clear();
+      void Promise.allSettled([artifacts.stop(), uploads.close()]).then((results) => {
+        if (results.some((result) => result.status === 'rejected'))
+          logger.warn('content worker shutdown failed', {});
+      });
+    },
+  };
+}

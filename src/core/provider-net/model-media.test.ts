@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { startFakeProviderServer, type FakeProviderServer } from '../../../test/fake-provider-http';
 import type { ModelTarget } from './ports';
 import { KEYED, PROFILE, connection, testNet } from './testing';
@@ -38,9 +38,35 @@ function fixture(kind: ModelTarget['profile']['kind']) {
         : {}),
     },
   };
-  const { net, recorded } = testNet(server.url, { targets: { target: () => target } });
-  return { modelId, media: net.media, recorded };
+  const resolve = vi.fn(() => target);
+  const pin = vi.fn(() => KEYED.id);
+  const { net, recorded } = testNet(server.url, { targets: { target: resolve }, pin });
+  return { modelId, media: net.media, recorded, resolve, pin, oneShot: net.oneShot };
 }
+
+it('resolves a background request against its agent pin before any network access', async () => {
+  const { modelId, media, pin, resolve, oneShot } = fixture('transcription');
+  const agentId = 'agt_01JZ0000000000000000000004';
+  const attribution = { agentId } as const;
+  resolve.mockImplementation(() => {
+    throw new Error('unavailable');
+  });
+  const request = { modelId, attribution };
+  await expect(
+    media.transcribe({ ...request, audio: new Uint8Array(1), mime: 'audio/wav' }),
+  ).rejects.toThrow('unavailable');
+  await expect(media.speak({ ...request, text: 'hello' })).rejects.toThrow('unavailable');
+  await expect(
+    oneShot({ ...request, purpose: 'ocr', prompt: 'read', maxOutputTokens: 10 }),
+  ).rejects.toThrow('unavailable');
+  expect(pin.mock.calls).toEqual(Array(3).fill([agentId, modelId]));
+  expect(resolve.mock.calls).toEqual(Array(3).fill([modelId, KEYED.id]));
+  await expect(media.embed({ modelId, texts: ['text'], mode: 'query' })).rejects.toThrow(
+    'unavailable',
+  );
+  expect(pin).toHaveBeenCalledTimes(3);
+  expect(resolve).toHaveBeenLastCalledWith(modelId, undefined);
+});
 
 it('L14 AC 8: transcribes only audio bytes over the metered multipart transport', async () => {
   const { modelId, media, recorded } = fixture('transcription');

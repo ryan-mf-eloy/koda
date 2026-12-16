@@ -106,6 +106,7 @@ export function createArtifacts(deps: ArtifactDeps): ArtifactsModule {
         check();
         const source = {
           ...(blobId ? { blobId } : { path: row.path }),
+          check,
           hash: copy.content_hash,
           size: copy.size_bytes,
         };

@@ -424,7 +424,9 @@ mode. Files go to the data dir's `cache/models/` (L02 §5.1) with progress shown
 The user may instead pick a provider embedding model (`setEmbeddingModel`) from a connected
 provider whose profile lists embedding models (L04); those calls are recorded with
 `purpose = 'embedding'` and the Settings choice names the provider. `kind: 'none'` selects
-text-only mode.
+text-only mode. A provider revision identifies the API slug, first-use UTC date, dimensions and
+prefixes. Reuse the stored date across restarts. A change to the vector width or either input
+prefix invalidates a pending request against the old space.
 
 Model files are installed as a set under a revision-specific cache directory. The downloader
 uses only manifest URLs through the guarded transport and enforces exact lengths and SHA-256

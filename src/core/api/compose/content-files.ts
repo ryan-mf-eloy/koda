@@ -13,6 +13,7 @@ import {
   rootsGuard,
   scopeRace,
   withDir,
+  writeAtomic,
   type FsEnv,
 } from '../../workspace';
 
@@ -146,5 +147,27 @@ export function contentFiles({ dataDir, platform, denylist, review }: FileOption
       });
     },
   };
-  return { upload, artifacts, allowed, verifySource };
+  function save(
+    path: string,
+    data: AsyncIterable<Uint8Array>,
+    token: () => string,
+    beforeCommit: () => void,
+  ) {
+    const directory = dirname(path);
+    const parent = environment(directory, directory, false);
+    const leaf = environment(directory, path, false);
+    return writeAtomic(
+      {
+        ...leaf,
+        token,
+        guard(real, access) {
+          return (real === directory ? parent : leaf).guard(real, access);
+        },
+      },
+      path,
+      data,
+      { mode: 0o600, beforeCommit },
+    );
+  }
+  return { upload, artifacts, allowed, verifySource, save };
 }

@@ -258,6 +258,13 @@ L02 §4.1. This module only adds and removes refs as in §2.
 
 ### 5.1 Blob store
 
+The composed Core owns one upload intake and one artifact registry per profile. They share
+storage accounting, the path review policy and the file store. Register and revoke desktop
+window identities at the connection boundary. A disconnected window cannot issue new grants
+or resolve a frame. Shutdown clears the registry of windows and stops the profile's watches
+and media workers. The headless Core uses the same file and voice routes without OS dialogs
+(R354).
+
 Use the same verified handles as the local workspace for attachments and artifacts. An
 external read must pass the current machine denylist and instruction quarantine. Open a
 regular single-link file without following symlinks or waiting for a pipe. A directory handle
@@ -370,6 +377,17 @@ reconciliation worker returns candidate corrections to the writer for revalidati
 
 ### 5.5 Voice
 
+The Core uses the session writer for synthesized audio and for a recording's transcript (R351).
+Match the message, attachment ordinal, blob and audio block before emitting a block update.
+Without a recording block the transcript stays a derivative. A failed update rolls back both.
+Blob reads recheck the live owner after RPC scope checks. An agent can use only its own
+scope, including its conversations and applicable skills. A deleted conversation confers no read.
+
+Prefer the active agent's connected native chat model when it accepts audio input. Otherwise
+select the first connected, enabled and available specialist with an installed adapter in
+directory order. Apply the same filters to speech. Recheck selection at dispatch, including
+the kill switch and applicable period budgets, and cancel in-flight calls on engagement.
+
 - **Dictation** (composer mic): available when `voice.capabilities.dictation` is true, i.e. a
   connected provider offers a transcription model (L04 profile kind `transcription`: e.g.
   OpenAI `gpt-4o-transcribe`, Groq Whisper, Mistral Voxtral) or the active agent's model accepts
@@ -424,6 +442,9 @@ tracked when **all** of these hold:
 **Registration and liveness (R292).** Store the canonical root, its physical identity,
 and a Core-authenticated binding to the artifact, agent, root, path and hash. A former
 output root requires that proof and a fresh path, identity, denylist and digest check.
+The bound value (L03 §5.1) covers the UTF-8 JSON array of artifact id, agent id, root,
+root identity, file identity or null, path and content hash, in that order. Private trash uses
+the same binding over its own path and retention digest. A missing key cannot authorise access.
 Existing rows gain no former-root access on upgrade. Save the bounded search text and
 pending version deadline across scans. A list page may report `liveUpdates` to distinguish
 an active watcher from fallback scans. Mirror rows record their host and mirror session,
@@ -667,6 +688,10 @@ all URLs a program could construct. The sandbox blocks runtime network access.
 - A download with no saved version bytes can use the verified current file only. The desktop
   receives a save dialog with `artifact.save.title`. A remote download uses a temporary reference bound to the actor,
   artifact, version and content hash. It grants no historical restore capability.
+  After the native dialog, recheck the caller's access. Copy the selected blob or the verified
+  current file into a private temporary file beside the destination. Recheck the source, its
+  length and SHA-256, the destination and its parent, and the grant before atomic replacement.
+  On cancellation return `export.cancelled`. On a mismatch discard only the temporary file (R349).
 - `rename`: new basename validated (1–255 bytes UTF-8, no path separators, no control chars, no
   trailing dot or space, not a Windows reserved name), renamed in place; `artifact.name_taken` if the
   target exists.

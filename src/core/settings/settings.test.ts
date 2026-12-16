@@ -249,6 +249,20 @@ describe('profile (§2.3, §5.3)', () => {
     });
   });
 
+  it('returns the local avatar on reads and unrelated edits and refuses a stored remote URL', async () => {
+    const { service, db } = setup();
+    await service.profile();
+    const id = 'blb_' + 'f'.repeat(64);
+    const write = db.conn.prepare("UPDATE profile SET avatar_blob=? WHERE id='usr_local'");
+    write.run(id);
+    expect((await service.profile()).avatarUrl).toBe('koda-blob://' + id);
+    expect((await service.updateProfile({ name: 'Alice' })).value.avatarUrl).toBe(
+      'koda-blob://' + id,
+    );
+    write.run('https://example.invalid/image');
+    expect((await service.profile()).avatarUrl).toBeUndefined();
+  });
+
   it('profile.update checks name and email, emits profile.changed and keeps the row', async () => {
     const { service, events } = setup();
     expect((await failure(service.updateProfile({ name: '  ' }))).code).toBe(

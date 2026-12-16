@@ -15,6 +15,7 @@ export interface CoreParts {
   hello(principal: Principal): Hello;
   activity(): Activity;
   /** Main → Core messages owned by a module (kill switch shortcut and tray, L09 §5.16). */
+  clientChanged?: Core['recordClient'];
   hostMessage(message: MainToCoreMessage): boolean;
   /** Main → Core calls a module answers (`media.fetchImage`). */
   hostCall(method: ServiceCall, params: unknown): Promise<unknown>;
@@ -87,6 +88,7 @@ export function buildCoreObject(k: Kernel, parts: CoreParts): { core: Core; aban
     },
     recordClient(change, client) {
       if (closed) return;
+      parts.clientChanged?.(change, client);
       try {
         db.write((tx) =>
           events.append(tx, {
