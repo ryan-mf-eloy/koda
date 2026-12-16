@@ -1,13 +1,13 @@
+import { type AnswerValue } from '@koda/contracts/lib/form-answer';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { Db } from '../../db';
-import { credentialAskedIn } from './credential-check';
+import { credentialAskedIn } from '@koda/contracts/security/credential-check';
 import { KodaError, toIso } from '../../kernel';
 import type { AgentInputsService } from './agent-inputs';
 import type { InputOutcome } from './answer-check';
 import {
   AskUserInputSchema,
   RequestDecisionInputSchema,
-  type AnswerValue,
   type AskUserInput,
   type RequestDecisionInput,
 } from './input-schemas';

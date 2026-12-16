@@ -504,6 +504,33 @@ describe('adv-m3 engine #4: waiting_input (L06 rows 8, 9, 12b; §5.4)', { timeou
       .pluck()
       .get(runId) as string | undefined;
 
+  it('L08 AC 15: inherited property names cannot satisfy a required form field', async () => {
+    const h = await open(
+      {
+        turns: [
+          turn([
+            call('ask_user', {
+              title: 'Which builder?',
+              fields: [{ id: 'constructor', kind: 'text', label: 'Builder', required: true }],
+            }),
+          ]),
+          turn([{ text: 'Received.' }], { toolResultFor: 'ask_user' }),
+        ],
+      },
+      'ask',
+    );
+    const runId = await h.send('pick a builder');
+    await expect.poll(() => h.status(runId), POLL).toBe('waiting_input');
+    const requestId = pendingInput(h, runId);
+    if (!requestId) throw new Error('no agent input');
+    await expect(h.client.toolInputs.answer({ requestId, values: {} })).rejects.toMatchObject({
+      code: 'tool.input_invalid',
+    });
+    expect(pendingInput(h, runId)).toBe(requestId);
+    await h.client.toolInputs.answer({ requestId, values: { constructor: 'builder' } });
+    await expect.poll(() => h.status(runId), POLL).toBe('completed');
+  });
+
   it('row 8 → 9: ask_user waits in waiting_input without a slot; the answer resumes the run', async () => {
     const h = await open(askScript('Blue it is.'), 'ask');
     h.core.db.conn.prepare('update agents set task_limit = 1 where id = ?').run(h.agent.id);
