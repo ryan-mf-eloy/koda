@@ -119,13 +119,13 @@ export function toolScopesOf(
         clock: k.clock,
         token: () => `${randomBytes(4).toString('hex')}${(n += 1).toString(16)}`,
         trashDir: join(k.config.dataDir, 'trash'),
-        review: deps.m3.procs.files.review,
         sandbox:
           admission.kind === 'sandboxed'
             ? 'active'
             : admission.kind === 'unsandboxed'
               ? 'unsandboxed'
               : 'unavailable',
+        review: deps.m3.procs.files.review,
         spawner,
       });
       const cp = deps.checkpoints;

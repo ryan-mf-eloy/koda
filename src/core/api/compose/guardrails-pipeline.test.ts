@@ -516,13 +516,13 @@ const COPY_COMMAND =
     ? 'Copy-Item -LiteralPath original.md -Destination copied.md'
     : 'cp original.md copied.md';
 
-async function approvedCopy(revoke = false) {
+async function approvedCopy(options: { revoke?: boolean; background?: boolean } = {}) {
   await allowUnsandboxed();
   const { t, client } = await core();
   const out = await decideCall(
     'ask',
     'shell',
-    () => ({ command: COPY_COMMAND }),
+    () => ({ command: COPY_COMMAND, background: options.background ?? false }),
     (h) => {
       taint(h);
       writeFileSync(join(h.outputDir, 'original.md'), COPY_TEXT);
@@ -531,7 +531,7 @@ async function approvedCopy(revoke = false) {
   const pending = await client.approvals.list({ state: 'pending' });
   const approval = pending.items.find((item) => item.runId === out.runId);
   if (!approval) throw new Error('expected a shell approval');
-  if (revoke) await client.guardrails.setAllowUnsandboxed({ value: false });
+  if (options.revoke) await client.guardrails.setAllowUnsandboxed({ value: false });
   const target = (await client.guardrails.state({})).sandbox.find((row) => row.target === 'local');
   await client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
   const db = t.core.db.conn;
@@ -557,8 +557,29 @@ describe('L09 §5.10: shell execution uses the verified target', { timeout: 90_0
     });
   });
 
+  it.each([false, true])(
+    'L09 AC 23: a shell copy carries its taint at exit (background=%s)',
+    async (background) => {
+      const { out, db, call } = await approvedCopy({ background });
+      expect(call).toMatchObject({ status: 'done', error_code: null });
+      if (background) {
+        const job = db.prepare(
+          'select j.status,j.exit_code from shell_jobs j join tool_calls c on c.step_id=j.step_id where c.run_id=?',
+        );
+        await expect
+          .poll(() => job.get(out.runId), POLL)
+          .toMatchObject({ status: 'exited', exit_code: 0 });
+      }
+      const path = realpathSync(join(out.outputDir, 'copied.md'));
+      const row = db
+        .prepare('select path,sha256 from tainted_files where run_id = ? and path = ?')
+        .get(out.runId, path);
+      expect(row).toEqual({ path, sha256: createHash('sha256').update(COPY_TEXT).digest('hex') });
+    },
+  );
+
   it('L09 AC 28: revocation while waiting permits only a confined copy', async () => {
-    const { call, target } = await approvedCopy(true);
+    const { call, target } = await approvedCopy({ revoke: true });
     expect(target?.allowUnsandboxed).toBe(false);
     if (target?.status === 'active') expect(call).toMatchObject({ status: 'done', exit_code: 0 });
     else expect(call).toMatchObject({ error_code: 'guardrail.denied', exit_code: null });
