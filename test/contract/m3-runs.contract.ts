@@ -112,7 +112,7 @@ for (const leg of LEGS) {
       expect((await client().messages.delete({ messageId })).value.ok).toBe(true);
     });
 
-    it('M3 exit gate: a scripted write that needs approval waits; allow-once runs it and the run completes', async () => {
+    it('L09 AC 33 and M3 exit gate: a scripted write that needs approval waits; allow-once runs it and the run completes', async () => {
       const model = ready().model;
       if (!model) throw new Error('team backend requires a model');
       const loaded = await client().test.fakeModel.load({
@@ -180,6 +180,15 @@ for (const leg of LEGS) {
       const calls = await client().test.fakeModel.calls({ connectionId: model.providerId });
       expect(calls.calls).toHaveLength(2);
       expect(JSON.stringify(calls.calls[1])).toContain('write_file');
+      const audit = await client().guardrails.audit({ runId });
+      expect(audit.items.filter((row) => row.stepId === stepId)).toEqual([
+        expect.objectContaining({
+          runId,
+          toolName: 'write_file',
+          decision: 'ask',
+          approvalId: approval.id,
+        }),
+      ]);
     });
 
     it('advertises the hooks in test builds, rejects malformed scripts and absent processes', async () => {
