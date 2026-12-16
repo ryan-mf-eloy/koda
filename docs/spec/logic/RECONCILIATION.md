@@ -676,6 +676,7 @@ separately in the M3 exit gate.
 | R736 | MCP approval atomicity               | Commit changes to the tool inventory, covered search index, event log and review inbox together. Store manual raises separately from inferred risk.                                                                                                                                | L15 §2.2, §3.2, §5.6 and L08 §2.1 |
 | R739 | Discovery lifetime                   | Keep a single preview lease for ten minutes and bind it to the requesting client. A peer change, notification, disconnect or stop cancels it. Refresh live listings from the wire with bounded pagination and refuse sensitive descriptors.                                        | L15 §4.1, §5.6                    |
 | R744 | MCP session roots                    | Pin each local root to a call lease on the exact stdio client. Reference counts preserve concurrent sessions sharing a directory. HTTP, drafts, idle servers and system calls add no paths.                                                                                        | L15 §5.9                          |
+| R745 | Independent token budgets            | Reuse the kernel token calculation with independent instances. RPC returns a retry interval immediately. Internal reads wait at one token per second after an initial 60 per account or standalone server.                                                                         | L01 §5.10, L15 §5.9               |
 
 ## How to apply
 

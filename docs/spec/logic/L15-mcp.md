@@ -693,7 +693,10 @@ insufficient-scope challenge signals the active call and never resends it (R734)
 integrationAccountId, tool, args, purpose })` runs outside any run with principal `system`. It is
   allowed only for tools in state `approved`, enabled, whose derived classes (§5.7) are a subset of
   `{ read, network }` (otherwise `mcp.internal_call_refused`). Rate limit: 60 calls per minute per
-  server or account (token bucket; excess waits, never drops). A call through an integration
+  server or account (token bucket; excess waits, never drops).
+  Use a burst of 60, then one new token each second. Direct and indirect access to
+  one integration share the account bucket. Waits use the injected clock, stop on
+  cancellation, and do not hold a server or a concurrency slot (R745). A call through an integration
   account writes an L16 activity row with `agent_id` null. Results are untrusted content and are returned to the caller as such; the
   caller (L13) owns their taint marking.
 

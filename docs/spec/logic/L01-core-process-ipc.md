@@ -782,6 +782,8 @@ Two principals of the "others" column are allowed narrowly, whatever the procedu
   commands accept keys. A sensitive stream uses its own subscription id and flow selector and
   a repeated subscription runs the handler again without storing frames or the selector.
 - Rate limits per client: 200 calls/s burst 400 for `local-desktop`; remote limits in L24.
+  The API uses its own bucket per principal and client. Return the retry interval
+  immediately. System RPC bypass does not exempt Core work from L15 §5.9 (R745).
   Exceeded → `rpc.rate_limited` (retryable, `retryAfterMs` in params).
 - Errors: handlers throw `KodaError` (L00 §4.4); anything else becomes `core.internal` with the
   stack in the log only.

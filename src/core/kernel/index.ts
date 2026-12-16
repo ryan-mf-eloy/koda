@@ -1,4 +1,5 @@
 /** Kernel: time, ids, logging, events, errors, paths and config. Every module may import it. */
+export { createTokenBucket, type TokenRate } from './token-bucket';
 export {
   FakeClock,
   nextDayBoundary,
