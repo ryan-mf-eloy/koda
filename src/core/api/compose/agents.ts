@@ -25,7 +25,9 @@ import type { Kernel } from './types';
 export function buildAgents(
   k: Kernel,
   deps: {
-    owners: Required<Pick<AgentsDeps, 'skills' | 'memory' | 'accounting' | 'artifacts'>>;
+    owners: Required<
+      Pick<AgentsDeps, 'skills' | 'memory' | 'accounting' | 'artifacts' | 'knowledge'>
+    >;
     secrets: Secrets;
     settings: SettingsService;
     engine: Late<ConversationsModule>;

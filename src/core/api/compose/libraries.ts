@@ -17,6 +17,7 @@ import { modelDownloader, type GuardedFetch, type ProviderNet } from '../../prov
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import type { buildContent } from './content';
+import { buildKnowledge } from './knowledge';
 import type { Late } from './late';
 import type { M3Area } from './m3';
 import type { mediaPolicy } from './media-policy';
@@ -137,14 +138,21 @@ export function buildLibraries(k: Kernel, d: Deps) {
     },
     resourcesDirs: k.ports.resourcesDir ? [k.ports.resourcesDir] : resourceDirs(import.meta.url),
   });
+  const { knowledge, pathsHeldOpen } = buildKnowledge(k, d, embeddings);
   let stopping: Promise<void> | undefined;
   return {
     memory,
     embeddings,
     skills,
     files,
-    services: { memory: memory.service, skills: skills.service },
-    resources: { memory, skills },
+    knowledge,
+    pathsHeldOpen,
+    services: { memory: memory.service, skills: skills.service, knowledge: knowledge.service },
+    resources: { memory, skills, knowledge },
+    finishRun(id: string) {
+      memory.finishRun(id);
+      knowledge.finishRun(id);
+    },
     resolveApproval(...args: Parameters<typeof memory.resolveApproval>) {
       skills.resolveApproval(...args);
       return memory.resolveApproval(...args);
@@ -155,10 +163,11 @@ export function buildLibraries(k: Kernel, d: Deps) {
       await embeddings.start();
     },
     start() {
+      knowledge.start();
       memory.start();
     },
     close() {
-      return (stopping ??= Promise.all([memory.close(), skills.close()])
+      return (stopping ??= Promise.all([memory.close(), skills.close(), knowledge.close()])
         .then(() => undefined)
         .finally(() => embeddings.close()));
     },

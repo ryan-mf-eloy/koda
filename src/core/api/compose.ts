@@ -234,7 +234,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const engineRunsLate = late<EngineRuns>('engine-runs');
   const agentLiveLate = late<AgentLive>('agent-live');
   const contentLate = late<ReturnType<typeof buildContent>>('content');
+  const librariesLate = late<ReturnType<typeof buildLibraries>>('libraries');
   const storage = buildStorage(k, {
+    libraryPaths: (id) => librariesLate.get().pathsHeldOpen(id),
     content: contentLate,
     secrets,
     search: searchLate,
@@ -300,7 +302,6 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   // M3 step 10 (L), the part A and the tray read first: `Spend` over the ledger, the run counts.
   const spend = createSpend({ db: k.db });
   const runActivity = createRunActivity({ db: k.db });
-  const librariesLate = late<ReturnType<typeof buildLibraries>>('libraries');
   const m3 = buildM3(k, {
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
     secrets,
@@ -353,6 +354,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     owners: {
       skills: libraries.skills.agents,
       memory: libraries.memory,
+      knowledge: libraries.knowledge,
       accounting: storage.accounting,
       artifacts: content.artifacts,
     },
@@ -392,7 +394,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     settings,
     modelCheck: modelPolicy.modelCheck,
     killSwitch: m3.safety.killSwitch,
-    onFinished: libraries.memory.finishRun,
+    onFinished: libraries.finishRun,
     onCancelled(runId, tx) {
       m3.safety.approvals.cancel({ runId }, 'run_stopped', tx);
       m3.toolInputs.inputs.cancelForRun(runId, tx);

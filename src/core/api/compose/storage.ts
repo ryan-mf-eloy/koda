@@ -68,6 +68,7 @@ export function buildStorage(
     providers: Late<Providers>;
     signing: CoveredSigning;
     runs: Late<EngineRuns>;
+    libraryPaths(id: string): readonly string[];
     content: Late<ReturnType<typeof buildContent>>;
   },
 ): Storage {
@@ -103,7 +104,10 @@ export function buildStorage(
       const scope = agentStorage(k, id, deps.signing.effective('agents', id));
       return { ...scope, outputDir: homePath(scope.outputDir) };
     },
-    pathsHeldOpen: (id) => deps.runs.get().registry.pathsHeldOpen(id),
+    pathsHeldOpen: (id) => [
+      ...deps.runs.get().registry.pathsHeldOpen(id),
+      ...deps.libraryPaths(id),
+    ],
     vectorBytes: (id) => (k.db.vector ? vectorBytes(k.db.conn, id) : { memory: 0, knowledge: 0 }),
     appVersion: opened.appVersion,
     migrations: ports.migrations ?? MIGRATIONS,

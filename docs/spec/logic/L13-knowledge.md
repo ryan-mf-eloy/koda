@@ -169,6 +169,13 @@ toAgent)`), not as events.
 
 ## 4. State machines
 
+Register all knowledge job handlers before storage recovers leases (R396). Start
+periodic synchronization only on a normal boot. The same owner supplies RPC, prompt
+retrieval, agent edits and import. The cache sweeper respects live repository leases.
+Use the guarded link client for conditional GETs. Validate every DNS answer before a
+repository transfer and pass a single checked address to Git. Without a credential
+for the selected account, refuse the transfer before DNS or process creation.
+
 ### 4.1 Item status
 
 | From \ Event | job leased                    | stage done | all docs indexed | fatal error / attempts exhausted                             | cost guard or budget (system, §5.2) | `retry` / `resume`  | `syncNow` / daily timer | `remove`   |

@@ -3,6 +3,7 @@
  * the provider funnel. Re-exported by `provider-net/index.ts`.
  */
 export { CONSUMERS, type ConsumerPolicy, type GuardedConsumer } from './consumers';
+export { pinRepository } from './address';
 export type { KodaPorts, Listener, MediaAllowlist, SessionPorts } from './address';
 export {
   contentClass,
