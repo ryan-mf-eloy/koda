@@ -364,6 +364,7 @@ separately in the M3 exit gate.
 | R287 | Proposal resolution              | Resolve memory and skill proposals in the approval transaction. Keep pin-limit warnings on the stored decision and return them on idempotent replay. Preserve card status and use a retryable error for a missing home link.                                              | L06 §5.11, L09 §5.8, L11 §5.2                    |
 | R288 | Skill history                    | Preserve template provenance and write receipts separately from retained versions. Scope materializations by physical runtime directory and retain review candidates without deleting external changes.                                                                   | L02 §2, L10 §2, L12 §2, ADR 0031                 |
 | R292 | Artifact origins                 | Authenticate former-root registrations against file and folder identity. Keep mirror locators separate from local blob ids. Persist pending version times and search text, and expose watcher health on list pages.                                                       | L02 §2, L14 §5.6–7, ADR 0032                     |
+| R294 | Artifact version pruning         | Record a connection-local deletion candidate only when pruning a final version reference. Cancel it on every new reference and recheck under the hash lock before unlinking.                                                                                              | L02 §5.6, L14 §5.6                               |
 
 ## How to apply
 

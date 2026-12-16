@@ -795,6 +795,9 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
   an `artifact_version` ref released by L14's version pruning (the 20-version or 500 MB cap, L14
   §5.6) is deleted by the same job run under the mutex, without the 24 h grace and without the
   backup protection (a version restored from an older backup then shows "file damaged").
+  The pruning transaction records the last-reference release on its writer connection.
+  Reacquiring the blob cancels that exception, even if an ordinary reference is added and
+  removed at the same clock value. Rollback or a restart cannot grant an early deletion.
 - Reconcile: `blobs.reconcile` (weekly, L14) deletes files with no row only when the file is older
   than 1 h (so a write between `rename` and its transaction is never touched) **and** older than
   the oldest kept `pre-restore`, `pre-import` or `rolled-back` backup, up to the same 8 days the GC
