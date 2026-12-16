@@ -317,6 +317,8 @@ notes follow §5.11, including when added to a later context.
   `voice.transcribe` returns text that is inserted into the draft (as the composer does today).
   Dictation produces text, not an `audio` block. The audio blob is released after transcription.
   Cost goes to the ledger with `purpose = 'transcription'`. Recording stops at 10 min.
+  A successful dictation consumes the recording receipt. A failed attempt keeps its existing
+  expiry for retry. The server rechecks duration, media type and size from the committed receipt.
 - **No transcription path yet:** the composer's voice button stays, disabled, with the tooltip
   "Connect a model that can transcribe speech" and a link to Settings → Providers
   (`voice.capabilities.dictation = false`, `needs: 'transcription-model'`). The renderer never
@@ -325,7 +327,9 @@ notes follow §5.11, including when added to a later context.
   audio block) calls a provider speech model (L04 kind `speech`), requesting WAV/PCM so the Core can
   compute the waveform (64 peaks) and duration; the result is an `audio` block `{ title,
 durationSeconds, waveform, transcript: <spoken text>, blobId }`. Text per call ≤ 4 000 chars.
-  `purpose = 'speech'`. With no speech model connected, "Read aloud" stays in the menu, disabled,
+  `purpose = 'speech'`. If the message changes before speech completes, the Core refuses to
+  append stale audio. Audio ownership and the conversation feed change commit alongside the new
+  block. With no speech model connected, "Read aloud" stays in the menu, disabled,
   with the same connect link (`needs: 'speech-model'`).
 - **Uploaded audio files** in messages render as `audio` blocks with the waveform computed in the
   renderer from decoded audio (Web Audio) and sent with the upload as `meta.waveform`; the transcript
