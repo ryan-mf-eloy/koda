@@ -4,14 +4,12 @@ import type { RunView, StepView } from '@koda/contracts/entities/session';
 import type { KeyText } from '@koda/contracts/text';
 import { MessageDraft } from './draft';
 import type { MockAgentLive } from './live';
-import { SETTLE_MS, compile, toolActivity, toolTarget, type PlaybackAction } from './playback';
-import { question, type Question } from './questions';
+import { SETTLE_MS, compile, type PlaybackAction } from './playback';
+import { ToolPlayback, type Advance } from './player-tools';
+import type { Question } from './questions';
 import type { SimReply } from './replies';
 import type { MockRuns, RunSimDeps } from './runs';
-import { explain, recordDecision } from '../decisions';
 import type { ConversationLog } from './sessions';
-
-type ToolAction = Extract<PlaybackAction, { kind: 'tool' }>;
 
 /**
  * Plays one run's script (L30 §5.2): `run.state_changed` to running, the agent's message, block
@@ -27,16 +25,14 @@ export class RunPlayer {
   private readonly draft: MessageDraft;
   private stepOrd = 0;
   private modelStep: StepView | undefined;
-  private toolStep: StepView | undefined;
-  private waiting: Approval | undefined;
-  private decision: Approval['answer'] = null;
+  private tool: ToolPlayback | undefined;
   private readonly title: string;
 
   constructor(
     private readonly deps: RunSimDeps,
     private readonly runs: MockRuns,
     private readonly log: ConversationLog,
-    readonly runId: string,
+    readonly runId: RunView['id'],
     private readonly reply: SimReply,
   ) {
     this.actions =
@@ -64,11 +60,8 @@ export class RunPlayer {
     if (this.draft.waitingForInput) return;
     const run = this.deps.sessions.run(this.runId).run;
     if (run.state === 'waiting_input') this.runs.transition(this.log, run, 'running');
-    if (this.waiting) {
-      if (this.decision) this.applyDecision();
-      return;
-    }
-    this.schedule();
+    if (this.tool?.waiting) this.advance(this.tool.resume());
+    else this.schedule();
   }
 
   inputAnswered(index: number, block: Question): void {
@@ -78,10 +71,7 @@ export class RunPlayer {
 
   /** An answer to this run's pending approval (`approvals.answer`). */
   answered(approval: Approval): void {
-    if (!this.waiting || this.waiting.id !== approval.id) return;
-    this.decision = approval.answer;
-    const run = this.deps.sessions.run(this.runId).run;
-    if (run.state === 'waiting_approval' && !this.halted) this.applyDecision();
+    if (this.tool?.answer(approval) && !this.halted) this.proceed();
   }
 
   /** `runs.stop`: the message ends `stopped`, the run `cancelled`, the agent rests. */
@@ -89,8 +79,8 @@ export class RunPlayer {
     this.halt();
     const at = this.deps.kernel.iso();
     this.draft.complete('stopped');
-    this.closeStep(this.toolStep, 'cancelled');
-    this.closeStep(this.modelStep, 'cancelled');
+    this.tool?.cancel();
+    this.closeModel('cancelled');
     const run = this.deps.sessions.run(this.runId).run;
     this.runs.transition(this.log, run, 'cancelled', {
       holdReason: null,
@@ -100,32 +90,36 @@ export class RunPlayer {
     this.live('idle', null, 0);
   }
 
+  private advance(next: Advance): void {
+    if (next === 'wait') return;
+    this.cursor += next === 'skip-finish' ? 2 : 1;
+    this.schedule();
+  }
+
   private schedule(): void {
-    if (this.halted) return;
+    if (this.halted || this.draft.waitingForInput) return;
     const action = this.actions[this.cursor];
     if (!action) return;
     this.timer = this.deps.kernel.timers.setTimeout(() => {
       this.timer = undefined;
       if (this.halted) return;
-      if (this.play(action) === 'wait') return;
-      this.cursor += 1;
-      this.schedule();
+      this.advance(this.play(action));
     }, action.ms);
   }
 
-  private play(action: PlaybackAction): 'next' | 'wait' {
+  private play(action: PlaybackAction): Advance {
     switch (action.kind) {
       case 'script':
         this.actions.push(...action.play());
         return 'next';
       case 'credentials':
-        if (action.rejected) this.closeStep(this.modelStep, 'failed', 'provider.auth_failed');
+        if (action.rejected) this.closeModel('failed', 'provider.auth_failed');
         this.cursor += 1;
         this.live('idle', null, 0);
         this.runs.credentials.hold(this.runId, action.credentialId, action.rejected);
         return 'wait';
       case 'failure':
-        this.closeStep(this.modelStep, 'failed');
+        this.closeModel('failed');
         this.draft.complete('failed');
         this.runs.transition(this.log, this.deps.sessions.run(this.runId).run, 'failed', {
           endedAt: this.deps.kernel.iso(),
@@ -141,16 +135,31 @@ export class RunPlayer {
         this.draft.open(this.deps.sessions.run(this.runId).run);
         return 'next';
       case 'turn':
-        this.closeStep(this.modelStep, 'done');
+        this.closeModel('done');
         this.modelStep = this.openStep('model', null);
         this.event('step.started', { stepId: this.modelStep.id, kind: 'model' });
         this.deps.usage.record(this.deps.sessions.run(this.runId).run.modelId, action.usage);
         this.deps.kernel.change('usage', null);
         return 'next';
       case 'tool':
-        return this.requestTool(action);
+        this.draft.addCall(action.row);
+        this.tool = new ToolPlayback(
+          {
+            deps: this.deps,
+            runs: this.runs,
+            log: this.log,
+            runId: this.runId,
+            draft: this.draft,
+            event: (type, payload) => this.event(type, payload),
+            live: (mood, activity) => this.live(mood, activity),
+          },
+          action,
+          this.openStep('tool', action.name),
+        );
+        return this.tool.request();
       case 'tool-done':
-        this.finishTool();
+        this.tool?.finish();
+        this.tool = undefined;
         return 'next';
       case 'text-open':
         this.draft.openText();
@@ -174,152 +183,9 @@ export class RunPlayer {
     }
   }
 
-  private requestTool(action: ToolAction): 'next' | 'wait' {
-    this.draft.addCall(action.row);
-    this.toolStep = this.openStep('tool', action.name);
-    const ids = { stepId: this.toolStep.id, runId: this.runId };
-    const { state, sessions } = this.deps;
-    const run = sessions.run(this.runId).run;
-    const decision = explain(state, { ...action, agentId: run.agentId }, this.runs.killSwitch);
-    this.event('tool.requested', {
-      ...ids,
-      toolName: action.name,
-      classes: state.tools.classes(action.name),
-    });
-    if (decision.decision !== 'ask') {
-      recordDecision(state, run, this.toolStep, action, decision, null);
-      this.event('tool.decided', {
-        ...ids,
-        decision: decision.decision,
-        reasonCodes: decision.reasons,
-      });
-      if (decision.decision === 'deny') {
-        this.closeStep(this.toolStep, 'denied');
-        this.draft.setRow('failed');
-        this.cursor++;
-        return 'next';
-      }
-      return this.startTool(action);
-    }
-    const approval = this.deps.approvals.create({
-      run,
-      decision,
-      classes: state.tools.classes(action.name),
-      messageId: this.draft.id ?? null,
-      stepId: this.toolStep.id,
-      toolName: action.name,
-      target: toolTarget(action.args) ?? null,
-    });
-    recordDecision(state, run, this.toolStep, action, decision, approval.id);
-    this.waiting = approval;
-    this.decision = null;
-    this.event('tool.decided', {
-      ...ids,
-      decision: 'ask',
-      reasonCodes: approval.reasonCodes,
-      approvalId: approval.id,
-    });
-    this.event('approval.requested', { approvalId: approval.id, runId: this.runId });
-    this.putStep({ ...this.toolStep, status: 'awaiting_approval' });
-    this.runs.transition(this.log, run, 'waiting_approval');
-    this.live('waiting', {
-      key: 'agent.activity.waiting',
-      params: { title: approval.target ?? action.name },
-    });
-    return 'wait';
-  }
-
-  private applyDecision(): void {
-    const approval = this.waiting;
-    const action = this.actions[this.cursor];
-    if (!approval || action?.kind !== 'tool') return;
-    this.waiting = undefined;
-    this.event('approval.resolved', { approvalId: approval.id });
-    const run = this.deps.sessions.run(this.runId).run;
-    this.runs.transition(this.log, run, 'running');
-    if (this.decision === 'deny') {
-      if (this.toolStep) {
-        this.event('tool.denied', {
-          stepId: this.toolStep.id,
-          runId: this.runId,
-          reasonCodes: ['mode_ask'],
-        });
-        this.closeStep(this.toolStep, 'denied');
-      }
-      this.draft.setRow('failed');
-      this.cursor += 2; // the call and its `tool-done`
-    } else {
-      if (this.startTool(action) === 'wait') return;
-      this.cursor += 1;
-    }
-    this.decision = null;
-    this.schedule();
-  }
-
-  private startTool(action: ToolAction): 'next' | 'wait' {
-    if (!this.toolStep) return 'next';
-    this.putStep({ ...this.toolStep, status: 'running' });
-    const activity = toolActivity(action.name, action.args);
-    this.event('tool.started', {
-      stepId: this.toolStep.id,
-      runId: this.runId,
-      idempotencyKey: this.toolStep.id,
-      activityKey: activity.key,
-    });
-    this.live('working', activity);
-    const card = question(this.deps.kernel, action.name, action.args);
-    if (card) {
-      this.cursor += 1;
-      if ('errorCode' in card) {
-        this.closeStep(this.toolStep, 'failed', card.errorCode);
-        this.event('tool.failed', {
-          stepId: this.toolStep.id,
-          runId: this.runId,
-          errorCode: card.errorCode,
-        });
-        this.draft.setRow('failed');
-        return 'next';
-      }
-      this.draft.ask(card);
-      this.runs.transition(this.log, this.deps.sessions.run(this.runId).run, 'waiting_input');
-      this.live('waiting', { key: 'agent.activity.waiting', params: { title: card.title } });
-      return 'wait';
-    }
-    // L08 §3.4: a shell call's live output, ephemeral like a delta (the mock echoes the command).
-    const command = action.args['command'];
-    if (action.name === 'shell' && typeof command === 'string') {
-      this.deps.sessions.publish(this.log, {
-        kind: 'tool.output',
-        sessionId: this.log.sessionId,
-        runId: this.runId as RunView['id'],
-        stepId: this.toolStep.id as `stp_${string}`,
-        offset: 0,
-        text: this.deps.state.tools.shell(
-          this.toolStep.id,
-          command,
-          action.args.background === true,
-        ),
-      });
-    }
-    return 'next';
-  }
-
-  private finishTool(): void {
-    if (!this.toolStep) return;
-    this.closeStep(this.toolStep, 'done');
-    this.event('tool.finished', {
-      stepId: this.toolStep.id,
-      runId: this.runId,
-      resultBytes: this.deps.state.tools.call(this.toolStep.id).resultBytes ?? 0,
-      truncated: false,
-    });
-    this.toolStep = undefined;
-    this.draft.setRow('done');
-  }
-
   private finish(): void {
     this.draft.markWorkDone();
-    this.closeStep(this.modelStep, 'done');
+    this.closeModel('done');
     this.draft.complete('complete');
     const run = this.deps.sessions.run(this.runId).run;
     this.runs.transition(this.log, run, 'completed', { endedAt: this.deps.kernel.iso() });
@@ -356,34 +222,20 @@ export class RunPlayer {
       createdAt: this.deps.kernel.iso(),
       endedAt: null,
     };
-    this.putStep(step);
+    this.runs.putStep(this.log, this.runId, step);
     return step;
   }
 
-  private closeStep(
-    step: StepView | undefined,
-    status: StepView['status'],
-    errorCode: string | null = null,
-  ): void {
+  private closeModel(status: StepView['status'], errorCode: string | null = null): void {
+    const step = this.modelStep;
     if (!step || step.endedAt !== null) return;
-    const closed = { ...step, status, errorCode, endedAt: this.deps.kernel.iso() };
-    if (step === this.modelStep) {
-      this.modelStep = closed;
-      this.event('step.finished', { stepId: step.id, status });
-    }
-    if (step === this.toolStep) this.toolStep = closed;
-    this.putStep(closed);
-  }
-
-  private putStep(step: StepView): void {
-    if (step.id === this.toolStep?.id) this.toolStep = step;
-    if (step.kind === 'tool') this.deps.state.tools.update(step);
-    this.runs.putStep(this.log, this.runId, step);
+    this.modelStep = { ...step, status, errorCode, endedAt: this.deps.kernel.iso() };
+    this.event('step.finished', { stepId: step.id, status });
+    this.runs.putStep(this.log, this.runId, this.modelStep);
   }
 
   private event(type: Parameters<RunSimDeps['sessions']['append']>[1], payload: object): void {
-    const runId = this.runId as RunView['id'];
-    this.deps.sessions.append(this.log, type, payload as Record<string, unknown>, runId);
+    this.deps.sessions.append(this.log, type, payload as Record<string, unknown>, this.runId);
   }
 
   private live(mood: MockAgentLive['mood'], activity: KeyText | null, workingCount = 1): void {
