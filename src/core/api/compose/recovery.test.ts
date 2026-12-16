@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
@@ -243,7 +244,7 @@ function startedCall(
         run.session_id,
         run.agent_id,
         executor,
-        '0'.repeat(64),
+        createHash('sha256').update('{}').digest('hex'),
         JSON.stringify(classes),
         unknownClass ? 1 : 0,
       );
@@ -601,6 +602,21 @@ describe('kill and reboot (composed Core, L06 §6.1)', { timeout: 30_000 }, () =
       .toBeGreaterThan(0);
     const fourth = await reboot(third.t, { stable: true });
     expect(status(fourth.t, runId)).toBe('interrupted');
+  });
+
+  it('L08 AC 21 / N7: a mismatched digest after a crash never offers a modified replay', async () => {
+    const { first, conversationId } = await setup();
+    replies.push(stalled('Sending'));
+    const runId = await send(first.client, conversationId);
+    await midStream(first.t, runId);
+    const stepId = startedCall(first.t, runId, ['send'], true);
+    first.t.core.db.conn
+      .prepare('update tool_calls set args_digest=? where step_id=?')
+      .run('0'.repeat(64), stepId);
+    const second = await reboot(first.t);
+    const [approval] = (await second.client.approvals.list({ kind: 'outcome_unknown' })).items;
+    expect(approval?.options).toEqual(['happened', 'skip']);
+    expect(status(second.t, runId)).toBe('interrupted');
   });
 
   it('L06 AC 41: an unknown call executed by a runtime offers happened and skip only; run_again is refused', async () => {

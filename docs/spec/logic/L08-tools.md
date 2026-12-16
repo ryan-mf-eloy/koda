@@ -545,7 +545,8 @@ against `args_digest`, and ignores any args the caller hands it — never the re
 `args_json`. When they cannot be read the replay is refused with a catalogued code: `vault.locked`
 (the vault is locked; unlocking makes it possible again) or `vault.unreadable` (the sealed args are
 gone, or were never kept). Answering `run_again`, or Retry of an expired call, is then refused with
-that code and the card stays as it was; `run_again` is offered only while the exact args are kept;
+that code and the card stays as it was. After recovery, a stored JSON value whose digest
+differs is insufficient to offer `run_again` without a sealed copy of the exact arguments,
 and a `run_again` that fails after it was accepted (args unreadable, the first execution still
 running) is never only a log line: the call stays `unknown` and a new `outcome_unknown` approval is
 raised with a row `approvals.outcomeUnknown.runAgainRefused` = the code, so the run never waits on
