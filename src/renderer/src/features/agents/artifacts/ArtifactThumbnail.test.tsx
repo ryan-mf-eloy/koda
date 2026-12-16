@@ -1,7 +1,10 @@
 import { render, waitFor } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Artifact, ArtifactType } from '@/domain';
-import { loadAgentViews, services } from '@/services';
+import { sampleAgents, sampleContent } from '@/services/views/agent-test-fixtures';
+import { setDataLayerForTests } from '@/services/data/runtime';
+import { createHarness } from '@/services/data/test-harness';
+import { seedCache } from '@/services';
 import { initI18n } from '@/shared/i18n';
 import { ArtifactThumbnail } from './ArtifactThumbnail';
 
@@ -10,11 +13,24 @@ initI18n({}, 'en');
 let all: Artifact[] = [];
 const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
 
-beforeAll(async () => {
+const src = 'koda-blob://blb_' + 'a'.repeat(64);
+beforeAll(() => {
+  setDataLayerForTests(createHarness({ target: 'desktop' }).layer);
   rect.mockReturnValue({ width: 240, height: 180 } as DOMRect);
-  all = (await loadAgentViews()).flatMap((agent) => agent.artifacts);
+  all = sampleAgents.flatMap((agent) => agent.artifacts);
+  for (const item of all) {
+    const content = sampleContent(item);
+    seedCache(
+      'artifacts.content',
+      { id: item.id, purpose: 'thumbnail' },
+      content?.type === 'image' ? { ...content, src } : (content ?? null),
+    );
+  }
 });
-afterAll(() => rect.mockRestore());
+afterAll(() => {
+  rect.mockRestore();
+  setDataLayerForTests(undefined);
+});
 
 const first = (type: ArtifactType, transparent = false) =>
   all.find((item) => item.type === type && Boolean(item.transparent) === transparent)!;
@@ -29,7 +45,7 @@ const expected: [ArtifactType, (container: HTMLElement) => void][] = [
   ['code', (c) => expect(c).toHaveTextContent('import')],
   ['markdown', (c) => expect(c.querySelector('h1')).not.toBeNull()],
   ['page', (c) => expect(c).toHaveTextContent('Welcome to Acme')],
-  ['image', (c) => expect(c.querySelector('svg')).not.toBeNull()],
+  ['image', (c) => expect(c.querySelector('img')).toHaveAttribute('src', src)],
 ];
 
 describe('ArtifactThumbnail', () => {
@@ -45,15 +61,15 @@ describe('ArtifactThumbnail', () => {
 
   it('shows the cut-out image on a checkerboard', async () => {
     const { container } = render(<ArtifactThumbnail artifact={first('image', true)} />);
-    await waitFor(() => expect(container.querySelector('ellipse')).not.toBeNull());
+    await waitFor(() =>
+      expect(container.querySelector('img')?.parentElement?.className).toContain('conic-gradient'),
+    );
   });
 
   it('falls back to the type glyph when there is no preview', async () => {
-    const spy = vi.spyOn(services.agents, 'artifactContent').mockResolvedValue(undefined);
     const artifact = { ...first('document'), id: 'missing', updatedAt: '2026-01-01T00:00:00Z' };
     const { container } = render(<ArtifactThumbnail artifact={artifact} size="row" />);
     await waitFor(() => expect(container.querySelector('svg')).not.toBeNull());
     expect(container).not.toHaveTextContent('Launch plan');
-    spy.mockRestore();
   });
 });

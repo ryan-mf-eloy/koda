@@ -67,7 +67,7 @@ export function StepReview({
   const skills = [
     ...form.skills.map((skill) => ({ key: skill.name, title: skill.title })),
     ...library
-      .filter((skill) => !form.disabledSkills.includes(skill.id))
+      .filter((skill) => !form.disabledSkills.includes(skill.name))
       .map((skill) => ({ key: skill.id, title: skill.title })),
   ];
   const problems = Object.values(errors);

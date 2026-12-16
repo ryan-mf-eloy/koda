@@ -1,12 +1,13 @@
+import { SkillImport } from './SkillImport';
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useSearchParams } from 'react-router';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { conceptIcons } from '@/design-system/icons';
 import { Mascot, MascotLoader } from '@/design-system/mascots';
 import { Reveal } from '@/design-system/motion';
 import {
   Button,
-  ComingSoon,
   EmptyState,
   Page,
   PageBody,
@@ -22,6 +23,7 @@ import { SkillFilterPills } from './SkillFilterPills';
 import { SkillSectionView } from './SkillSectionView';
 import { SkillsSidePanel } from './SkillsSidePanel';
 import { useSkillLibrary } from './use-skill-library';
+import { Retry } from '../common/Retry';
 import { useSkillMeta } from './use-skill-meta';
 
 const SkillIcon = conceptIcons.skill;
@@ -32,11 +34,16 @@ const curious = { seed: 'skills-none', shape: 'drop', hue: 'iris', accessory: 'g
 export function SkillsLibraryPage() {
   const { t } = useTranslation('agents');
   usePageTab({ title: t('skills.title'), icon: <SkillIcon strokeWidth={1.75} /> });
-  const { ready, unavailable, skills } = useSkillLibrary();
+  const { ready, unavailable, skills, refetch } = useSkillLibrary();
   const agentList = useAgentList();
   const agents = agentList.data ?? [];
   const openNew = useSkillsStore((state) => state.openNew);
   const openSkill = useSkillsStore((state) => state.openSkill);
+  const [params] = useSearchParams();
+  const selected = params.get('skill');
+  useEffect(() => {
+    if (selected) openSkill(selected);
+  }, [selected, openSkill]);
   const meta = useSkillMeta(agents);
   const [filter, setFilter] = useState<LibraryFilter>('all');
   const [query, setQuery] = useState('');
@@ -63,6 +70,7 @@ export function SkillsLibraryPage() {
               <h2 className="text-2xl font-semibold">{t('skills.hero.title')}</h2>
               <p className="text-sm text-fg-secondary">{t('skills.hero.description')}</p>
             </div>
+            <SkillImport agents={agents} />
             <Button
               variant="primary"
               icon={<Plus strokeWidth={1.75} />}
@@ -124,7 +132,7 @@ export function SkillsLibraryPage() {
           )}
         </PageBody>
       ) : unavailable ? (
-        <ComingSoon fill />
+        <Retry retry={refetch} />
       ) : (
         <div className="flex flex-1 items-center justify-center">
           <MascotLoader variant="page" label={t('skills.loading')} />

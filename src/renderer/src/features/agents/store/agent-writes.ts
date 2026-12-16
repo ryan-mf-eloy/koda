@@ -49,8 +49,7 @@ function inTurn(
 
 /**
  * Saves an edit of an agent (L30 §5.9 rows 4, 7, 8): the keys the Core owns go to
- * `agents.update` with the `rev` the edit started from; memory, knowledge, skills, routines,
- * artifacts and usage go to the extras (a later milestone's, so kept by the web demo only).
+ * `agents.update` with the `rev` the edit started from; only routines remain in the web extras.
  * Resolves the Core's new agent, or undefined when nothing the Core owns changed. Rejects with
  * the command's `KodaError` (`db.conflict` when someone else saved first); `conflictNotice: false`
  * when the caller shows the conflict itself (the editor's save bar), so only one notice shows.
@@ -69,10 +68,7 @@ export async function saveAgentEdit(
       !same(storageSettings(base.storage), storageSettings(next.storage)),
   );
   const { patch, extras } = agentPatch(next, keys);
-  if (changed.includes('storage')) {
-    const { usedBytes, breakdown, lastCleanedAt } = next.storage;
-    extras.usage = { usedBytes, breakdown, ...(lastCleanedAt ? { lastCleanedAt } : {}) };
-  }
+
   if (Object.keys(extras).length > 0) setAgentExtras(next.coreId, extras);
   if (Object.keys(patch).length === 0) return undefined;
   return inTurn(next.coreId, rev, (current) =>

@@ -1,22 +1,17 @@
 import type { Artifact } from '@/domain';
-import { services } from '@/services';
-import { trimForThumbnail, type ThumbnailContent } from './thumbnail';
-
-const cache = new Map<string, Promise<ThumbnailContent | undefined>>();
-
-/**
- * The trimmed preview content of an artifact, loaded once per version and shared by every
- * thumbnail that shows it (grid, list and the agent panel).
- */
-export function loadThumbnailContent(artifact: Artifact): Promise<ThumbnailContent | undefined> {
-  const key = `${artifact.id}@${artifact.updatedAt}`;
-  let entry = cache.get(key);
-  if (!entry) {
-    entry = services.agents
-      .artifactContent(artifact)
-      .then((content) => (content ? trimForThumbnail(content) : undefined));
-    entry.catch(() => cache.delete(key));
-    cache.set(key, entry);
-  }
-  return entry;
+import { useQuery } from '@/services';
+import { trimForThumbnail } from './thumbnail';
+export function useThumbnailContent(artifact: Artifact) {
+  const result = useQuery(
+    'artifacts.content',
+    { id: artifact.id, purpose: 'thumbnail', version: artifact.currentVersion },
+    { enabled: !artifact.state || artifact.state === 'present' },
+  );
+  const content = result.data;
+  return {
+    ...result,
+    data: content
+      ? { ...trimForThumbnail(content), src: content.type === 'image' ? content.src : undefined }
+      : undefined,
+  };
 }

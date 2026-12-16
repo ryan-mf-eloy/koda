@@ -127,6 +127,7 @@ export interface PagedQueryResult<I> {
   items: I[];
   hasMore: boolean;
   fetchNext: () => Promise<void>;
+  refetch: () => Promise<void>;
   refetching: boolean;
   error: KodaError | undefined;
 }
@@ -142,12 +143,14 @@ export function usePagedQuery<P extends QueryPath>(
     () => (snapshot.pages as Page<ItemOf<P>>[]).flatMap((page) => page.items),
     [snapshot.pages],
   );
+  const refetch = useCallback(() => layer.cache.refetch(key), [layer, key]);
   const fetchNext = useCallback(() => layer.cache.fetchNext(key), [layer, key]);
   return {
     status: snapshot.status,
     items,
     hasMore: Boolean(snapshot.pages.at(-1)?.nextCursor),
     fetchNext,
+    refetch,
     refetching: snapshot.refetching,
     error: snapshot.error,
   };

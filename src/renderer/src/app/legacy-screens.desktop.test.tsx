@@ -37,7 +37,6 @@ const SCREENS: [string, string][] = [
   ['integrations', '/integrations'],
   ['reports', '/reports'],
   ['inbox', '/inbox'],
-  ['skills library', '/agents/skills'],
   ['the tools of an agent', `/agents/${fixtureId('agt', 'nova')}?section=tools`],
   ['a project', '/code/acme-web'],
   ['changes', '/code/acme-web/changes/wt-1'],
@@ -76,6 +75,15 @@ async function open(path: string) {
 }
 
 describe('legacy screens on the desktop build', () => {
+  it('serves the skills library from a Core query on desktop', async () => {
+    await open('/agents/skills');
+    expect(await screen.findByRole('button', { name: 'New skill' })).toBeEnabled();
+    expect(harness.callsTo('skills.list')).toHaveLength(1);
+    expect(screen.queryByText('Coming soon')).toBeNull();
+    expect(screen.queryByRole('status')).toBeNull();
+    for (const text of FIXTURE_TEXT) expect(screen.queryByText(text)).toBeNull();
+  });
+
   it.each(SCREENS)('%s shows "Coming soon" and no loader or fixture', async (_name, path) => {
     await open(path);
     await waitFor(() => expect(screen.getAllByText('Coming soon').length).toBeGreaterThan(0));

@@ -241,6 +241,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     runs: engineRunsLate,
   });
   const settings = buildSettings(k, agentsLate, engineLate, {
+    signing,
     covered: settingsCovered(signing, k.settings),
     activeRuns: activeRunsOf(k),
   });

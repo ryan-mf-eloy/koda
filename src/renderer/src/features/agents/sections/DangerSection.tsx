@@ -2,9 +2,9 @@ import { Archive, Eraser, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { Button, ConfirmDialog, toast } from '@/design-system/primitives';
-import { runCommand } from '@/services';
-import { knownMemoryCount } from '../lib/counts';
+import { Dialog, Input, Field, Button, ConfirmDialog, toast } from '@/design-system/primitives';
+import { runCommand, useQuery } from '@/services';
+
 import { useDraft } from '../store/draft-context';
 import { DeleteAgentDialog } from './DeleteAgentDialog';
 import { SectionFrame } from './SectionFrame';
@@ -33,8 +33,10 @@ export function DangerSection() {
   const { t } = useTranslation('agents');
   const navigate = useNavigate();
   const draft = useDraft((state) => state.draft);
-  const set = useDraft((state) => state.set);
-  const memoryCount = knownMemoryCount(draft.memory);
+  const [typed, setTyped] = useState('');
+  const original = useDraft((s) => s.original);
+  const counts = useQuery('memory.counts', { agentId: draft.coreId });
+  const memoryCount = counts.data ? counts.data.all + counts.data.pending : null;
   const [dialog, setDialog] = useState<'reset' | 'archive' | 'delete' | null>(null);
 
   return (
@@ -51,8 +53,11 @@ export function DangerSection() {
             <Button
               variant="outline"
               icon={<Eraser strokeWidth={1.75} />}
-              disabled={draft.memory.length === 0}
-              onClick={() => setDialog('reset')}
+              disabled={!memoryCount}
+              onClick={() => {
+                setTyped('');
+                setDialog('reset');
+              }}
             >
               {t('danger.resetAction')}
             </Button>
@@ -85,7 +90,7 @@ export function DangerSection() {
           }
         />
       </div>
-      <ConfirmDialog
+      <Dialog
         open={dialog === 'reset'}
         onOpenChange={(open) => !open && setDialog(null)}
         title={t('danger.resetConfirm', { name: draft.name })}
@@ -94,13 +99,29 @@ export function DangerSection() {
             ? t('danger.resetConfirmHintUnknown')
             : t('danger.resetConfirmHint', { count: memoryCount })
         }
-        confirmLabel={t('danger.resetAction')}
-        cancelLabel={t('common:actions.cancel')}
-        onConfirm={() => {
-          set('memory', []);
-          toast({ title: t('danger.resetDone'), description: t('danger.saveToApply') });
-        }}
-      />
+        closeLabel={t('common:actions.close')}
+        footer={
+          <Button
+            variant="danger"
+            disabled={typed !== original.name}
+            onClick={() => {
+              void runCommand('memory.clear', { agentId: draft.coreId, confirmName: typed })
+                .then(() => {
+                  setDialog(null);
+                  setTyped('');
+                  toast({ title: t('danger.resetDone') });
+                })
+                .catch(() => undefined);
+            }}
+          >
+            {t('danger.resetAction')}
+          </Button>
+        }
+      >
+        <Field label={t('recall.confirm', { name: original.name })}>
+          <Input value={typed} onChange={(event) => setTyped(event.target.value)} />
+        </Field>
+      </Dialog>
       <ConfirmDialog
         open={dialog === 'archive'}
         onOpenChange={(open) => !open && setDialog(null)}

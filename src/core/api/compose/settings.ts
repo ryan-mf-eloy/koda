@@ -1,3 +1,6 @@
+import { isAbsolute } from 'node:path';
+import { KodaError } from '../../kernel';
+import type { CoveredSigning } from './covered';
 import type { Agents } from '../../agents';
 import type { ConversationsModule } from '../../engine';
 import {
@@ -23,7 +26,9 @@ export function buildSettings(
   k: Kernel,
   agents: Late<Agents>,
   engine: Late<ConversationsModule>,
-  m3: { covered: SettingsCoveredWrites; activeRuns: ActiveRuns } | undefined = undefined,
+  m3:
+    | { covered: SettingsCoveredWrites; activeRuns: ActiveRuns; signing: CoveredSigning }
+    | undefined = undefined,
 ): SettingsService {
   const { ports, opened } = k;
   const platform = ports.runtime.platform;
@@ -46,6 +51,12 @@ export function buildSettings(
       schemaHead: opened.schemaHead,
     }),
     agents: {
+      outputFolder(id) {
+        if (!agents.get().directory.get(id)) throw new KodaError('agent.not_found');
+        const dir = m3?.signing.effective('agents', id)?.output_dir;
+        if (typeof dir !== 'string' || !isAbsolute(dir)) throw new KodaError('storage.invalid_dir');
+        return dir;
+      },
       workspaceLead: () => Promise.resolve(agents.get().directory.lead()),
       firstAgent: () => Promise.resolve(agents.get().directory.firstCreated()),
       outputFolders: () => Promise.resolve(agents.get().directory.outputFolders()),

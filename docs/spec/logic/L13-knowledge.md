@@ -591,6 +591,8 @@ pipeline costs separately from the pinned local model and the four-core release 
 
 ## 9. UI mapping
 
+The wizard stages files and links. Connect a source after creating its agent, once the account is available. The editor shows real ingestion and skipped-file status, supports retry and resolves citations by item and chunk with explicit recovery for missing sources (R362).
+
 | Screen / type                       | Fed by                                               | UI change required                                                                                                                                                                                                                                                            |
 | ----------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `KnowledgeBlock` add file / link    | `knowledge.addFiles`, `addLink` (uploads via L14)    | `lib/knowledge.ts` mock helpers (`fileItem`, `linkItem`, `sourceItem`, `advanceIndexing`, `isFresh`) replaced by Core items and change-feed progress                                                                                                                          |

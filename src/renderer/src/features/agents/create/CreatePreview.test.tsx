@@ -4,7 +4,7 @@ import { initI18n } from '@/shared/i18n';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
 import { emptyForm, type CreationForm } from '../lib/creation';
-import { fileItem, linkItem, sourceItem } from '../lib/knowledge';
+import { fileItem, linkItem } from '../lib/knowledge';
 import { CreatePreview } from './CreatePreview';
 
 initI18n({ agents: { en, 'pt-BR': ptBR } }, 'en');
@@ -67,7 +67,12 @@ describe('CreatePreview', () => {
           knowledge: [
             linkItem('https://acme.dev', now),
             fileItem({ name: 'a.pdf', size: 1 }, now),
-            sourceItem('notion', [{ name: 'Specs', items: 4 }], now),
+            {
+              ...linkItem('https://www.notion.so', now),
+              name: 'Specs',
+              kind: 'folder',
+              source: { brand: 'notion', sync: 'daily', itemCount: 4 },
+            },
           ],
         })}
       />,

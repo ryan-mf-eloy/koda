@@ -65,7 +65,7 @@ export interface MemoryEntry {
   title: string;
   content: string;
   kind: 'fact' | 'preference' | 'project' | 'feedback';
-  source: 'user' | 'agent';
+  source: 'user' | 'agent' | 'import';
   updatedAt: ISODate;
   pinned?: boolean;
 }
@@ -75,7 +75,15 @@ export interface MemoryEntry {
  * understood by `BrandIcon` (`@/design-system/brands`).
  */
 export type KnowledgeSourceBrand =
-  'google-drive' | 'dropbox' | 'notion' | 'confluence' | 'github' | 'onedrive' | 'sharepoint';
+  | 'google-drive'
+  | 'dropbox'
+  | 'notion'
+  | 'confluence'
+  | 'github'
+  | 'gitlab'
+  | 'bitbucket'
+  | 'onedrive'
+  | 'sharepoint';
 
 /** A connected tool behind a knowledge item: which tool, how much it pulls in, how often it syncs. */
 export interface KnowledgeSource {
@@ -86,6 +94,8 @@ export interface KnowledgeSource {
 }
 
 export interface KnowledgeItem {
+  uploadId?: string;
+  grant?: string;
   id: ID;
   kind: 'file' | 'link' | 'folder' | 'repo';
   name: string;
@@ -102,6 +112,9 @@ export interface KnowledgeItem {
 
 /** Reference material or a script that ships with a skill. */
 export interface SkillFile {
+  uploadId?: string;
+  script?: boolean;
+  executable?: boolean;
   name: string;
   sizeBytes: number;
 }
@@ -110,13 +123,17 @@ export interface SkillFile {
 export type SkillScope = 'global' | 'agent';
 
 /** `built-in` skills ship with Koda and are read-only; `custom` ones are written by the team. */
-export type SkillSource = 'built-in' | 'custom';
+export type SkillSource = 'built-in' | 'custom' | 'imported';
 
 /**
  * A reusable capability an agent loads when its description matches the work at hand:
  * a trigger description, markdown instructions and optional files and tools.
  */
 export interface Skill {
+  version?: number;
+  scriptsTrusted?: boolean;
+  available?: boolean;
+  missingTools?: string[];
   id: ID;
   /** Slug, unique among the skills one agent can see (e.g. `release-notes`). */
   name: string;
@@ -176,6 +193,8 @@ export interface ArtifactOrigin {
 }
 
 export interface Artifact {
+  currentVersion?: number;
+  state?: 'present' | 'missing' | 'deleted';
   id: ID;
   /** File name shown to the user. */
   title: string;
@@ -279,6 +298,13 @@ export interface AgentActivity {
 }
 
 export interface Agent {
+  counts?: {
+    memory: number;
+    knowledge: number;
+    skills: number;
+    routines: number;
+    artifacts: number;
+  };
   id: ID;
   name: string;
   /** Short role tag shown next to the name, e.g. "Team lead". */

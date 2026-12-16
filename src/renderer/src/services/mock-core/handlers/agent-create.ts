@@ -1,4 +1,5 @@
-import type { Agent, AgentDraft } from '@koda/contracts/entities/agent';
+import { stageCollections } from '../context/new-agent';
+import type { Agent, AgentDraft, CreationForm } from '@koda/contracts/entities/agent';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import { newAgent } from '../seed';
 import { insertTemplate, templateValuesFromForm } from './agent-templates';
@@ -80,7 +81,9 @@ function create(input: Record<string, unknown>, ctx: MockContext) {
         : { ...base.permissions, ...(permissions as Partial<Agent['permissions']>) },
     storage: { ...base.storage, outputDir: outputDir(ctx, name) },
   };
+  const commitCollections = stageCollections(ctx, agent, form as unknown as CreationForm);
   ctx.state.putAgent(agent);
+  commitCollections();
   ctx.state.versions.set(id, [
     {
       version: 1,

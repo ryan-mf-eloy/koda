@@ -561,6 +561,8 @@ and worker transport. Validate the warm model target separately with the pinned 
 
 ## 9. UI mapping
 
+The editor shows workspace, active and pending items separately. The reset count includes pending entries and excludes shared entries. Restoring a revision refreshes the list and closes the editor (R361).
+
 | Screen / type                            | Fed by                                                                                  | UI change required                                                                                                                                                                                        |
 | ---------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Memory section list, search, kind filter | `memory.list`, `memory.counts`                                                          | paged list instead of `agent.memory`; `filterMemory` stays for the visible page; a "Shared" badge and group for `scope: 'workspace'`; "Pending approval" group with Approve/Reject (answers the approval) |

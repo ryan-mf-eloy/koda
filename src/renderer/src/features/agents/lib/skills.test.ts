@@ -39,7 +39,7 @@ const skills: Skill[] = [
   make('a2', 'launch-checklist', { scope: 'agent', agentId: 'nova' }),
 ];
 
-const rune = { id: 'rune', disabledSkills: ['g2'] };
+const rune = { id: 'rune', disabledSkills: ['bug-triage'] };
 const nova = { id: 'nova', disabledSkills: [] };
 
 describe('slugify', () => {

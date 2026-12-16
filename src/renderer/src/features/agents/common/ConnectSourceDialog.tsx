@@ -1,95 +1,102 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BrandIcon, brandLabel } from '@/design-system/brands';
-import { Button, Checkbox, Dialog } from '@/design-system/primitives';
-import {
-  sourcePicks,
-  sourceUnit,
-  type KnowledgeSourceBrand,
-  type SourcePickId,
-} from '../lib/knowledge';
+import { brandLabel } from '@/design-system/brands';
+import { Button, Checkbox, Dialog, Skeleton } from '@/design-system/primitives';
+import { useQuery, runCommand } from '@/services';
+import type { KnowledgeSourceBrand } from '../lib/knowledge';
+import { Retry } from './Retry';
 
-export interface ConnectSourceDialogProps {
-  /** The source being connected; null keeps the dialog closed. */
-  brand: KnowledgeSourceBrand | null;
-  onOpenChange: (open: boolean) => void;
-  onConnect: (brand: KnowledgeSourceBrand, picks: { name: string; items: number }[]) => void;
-}
-
-/** Mock connection: pick which folders, pages or repositories the agent may read. */
-export function ConnectSourceDialog({ brand, onOpenChange, onConnect }: ConnectSourceDialogProps) {
+type Props = { brand: KnowledgeSourceBrand; agentId?: string; itemId?: string; close: () => void };
+export function ConnectSourceDialog(props: Props) {
   const { t } = useTranslation('agents');
-  const [picked, setPicked] = useState<Set<SourcePickId>>(() => new Set(['specs']));
-  // The brand outlives `open` so the dialog keeps its text while it animates out.
-  const [shown, setShown] = useState<KnowledgeSourceBrand | null>(brand);
-  if (brand && brand !== shown) {
-    setShown(brand);
-    setPicked(new Set(['specs']));
-  }
-  if (!shown) return null;
-  const name = brandLabel(shown);
-  const unit = sourceUnit[shown];
-
-  const submit = () => {
-    onConnect(
-      shown,
-      sourcePicks
-        .filter((pick) => picked.has(pick.id))
-        .map((pick) => ({ name: t(`knowledge.connect.picks.${pick.id}`), items: pick.items })),
-    );
-    onOpenChange(false);
-  };
-
+  const sources = useQuery('knowledge.sources', {});
+  const source = sources.data?.find((row) => row.brand === props.brand);
   return (
     <Dialog
-      open={brand !== null}
-      onOpenChange={onOpenChange}
-      size="sm"
-      title={
-        <span className="flex items-center gap-2">
-          <BrandIcon brand={shown} size={20} color label={null} />
-          {t('knowledge.connect.dialogTitle', { name })}
-        </span>
-      }
-      description={t(`knowledge.connect.choose.${unit}`)}
+      open
+      title={brandLabel(props.brand)}
       closeLabel={t('common:actions.close')}
-      footer={
-        <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
-            {t('common:actions.cancel')}
-          </Button>
-          <Button variant="primary" disabled={picked.size === 0} onClick={submit}>
-            {t('knowledge.connect.submit')}
-          </Button>
-        </>
-      }
+      onOpenChange={(open) => {
+        if (!open) props.close();
+      }}
     >
-      <fieldset className="flex flex-col gap-1">
-        <legend className="sr-only">{t(`knowledge.connect.unit.${unit}`)}</legend>
-        {sourcePicks.map((pick) => (
-          <div
-            key={pick.id}
-            className="flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-hover"
-          >
-            <Checkbox
-              checked={picked.has(pick.id)}
-              onCheckedChange={(value) =>
-                setPicked((current) => {
-                  const next = new Set(current);
-                  if (value === true) next.add(pick.id);
-                  else next.delete(pick.id);
-                  return next;
-                })
-              }
-              label={t(`knowledge.connect.picks.${pick.id}`)}
-            />
-            <span className="text-xs text-fg-muted tabular">
-              {t('knowledge.connect.items', { count: pick.items })}
-            </span>
-          </div>
-        ))}
-      </fieldset>
-      <p className="mt-3 text-xs text-fg-muted">{t('knowledge.connect.syncHint')}</p>
+      {!props.agentId ? (
+        <p>{t('indexing.later')}</p>
+      ) : sources.status === 'loading' ? (
+        <Skeleton lines={3} />
+      ) : !sources.data ? (
+        <Retry retry={sources.refetch} />
+      ) : !source?.connected || !source.accountIds.length ? (
+        <p>
+          {t('indexing.soon')} {source?.needs}
+        </p>
+      ) : (
+        source.accountIds.map((accountId) => (
+          <Browse key={accountId} {...props} agentId={props.agentId!} accountId={accountId} />
+        ))
+      )}
     </Dialog>
+  );
+}
+function Browse({
+  brand,
+  agentId,
+  itemId,
+  accountId,
+  close,
+}: Props & { agentId: string; accountId: string }) {
+  const { t } = useTranslation('agents');
+  const [trail, setTrail] = useState<string[]>([]);
+  const [selection, set] = useState<{ externalId: string; name: string }[]>([]);
+  const [busy, pending] = useState(false);
+  const page = useQuery('knowledge.sourceBrowse', { brand, accountId, parentId: trail.at(-1) });
+  if (!page.data)
+    return page.status === 'loading' ? <Skeleton lines={3} /> : <Retry retry={page.refetch} />;
+  async function connect() {
+    pending(true);
+    try {
+      if (itemId) await runCommand('knowledge.updateSelection', { id: itemId, selection });
+      else await runCommand('knowledge.connect', { brand, agentId, accountId, selection });
+      close();
+    } catch {
+      pending(false);
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <p>
+        {accountId} · {t('knowledge.connect.syncHint')}
+      </p>
+      {trail.length > 0 && (
+        <Button size="sm" onClick={() => setTrail(trail.slice(0, -1))}>
+          {t('common:actions.back')}
+        </Button>
+      )}
+      {!page.data.entries.length && <p>{t('indexing.empty')}</p>}
+      {page.data.entries.map(({ externalId, name, kind, itemCount }) => (
+        <div key={externalId} className="flex items-center gap-2">
+          <Checkbox
+            label={name}
+            checked={selection.some((s) => s.externalId === externalId)}
+            onCheckedChange={(on) =>
+              set((prev) =>
+                on === true
+                  ? [...prev, { externalId, name }]
+                  : prev.filter((s) => s.externalId !== externalId),
+              )
+            }
+          />
+          {itemCount !== undefined && <span>{itemCount}</span>}
+          {kind !== 'file' && (
+            <Button size="sm" onClick={() => setTrail([...trail, externalId])}>
+              {t('indexing.show')}
+            </Button>
+          )}
+        </div>
+      ))}
+      <Button disabled={!selection.length || busy} onClick={connect}>
+        {t('knowledge.connect.submit')}
+      </Button>
+    </div>
   );
 }

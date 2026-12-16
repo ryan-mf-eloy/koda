@@ -77,7 +77,9 @@ export function HomeSettingsTab({ agent }: HomeSettingsTabProps) {
         <div className="flex min-w-0 flex-col">
           <span className="text-sm">{t('memory.enabled')}</span>
           <span className="text-xs text-fg-muted">
-            {countText(knownMemoryCount(agent.memory), (count) => t('memory.count', { count }))}
+            {countText(agent.counts?.memory ?? knownMemoryCount(agent.memory), (count) =>
+              t('memory.count', { count }),
+            )}
           </span>
         </div>
         <Switch

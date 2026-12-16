@@ -1,6 +1,6 @@
 import { parseBridgeResult } from '@koda/contracts/host-bridge';
 import { principalKind, type Principal } from '@koda/contracts/principal';
-import type { KodaOutputs } from '@koda/contracts/rpc';
+import type { KodaInputs, KodaOutputs } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
 import { KodaError } from '../kernel';
 import type { CommandResult } from '../db';
@@ -45,9 +45,13 @@ async function folderOf(
 /** Main opens the OS file manager on the folder (`os.showItemInFolder`). */
 export async function revealPath(
   ctx: SettingsContext,
-  input: { which: 'data' | 'logs' | 'crashes' | 'workspace' },
+  input: KodaInputs['app']['revealPath'],
 ): Promise<CommandResult<{ ok: true }>> {
-  const path = await folderOf(ctx, input.which);
+  const path =
+    input.which === 'agentOutput'
+      ? ctx.agents.outputFolder?.(input.agentId)
+      : await folderOf(ctx, input.which);
+  if (!path) throw new KodaError('storage.invalid_dir');
   const answer = await ctx.host.call('os.showItemInFolder', { path });
   if (!parseBridgeResult('core-to-main', 'os.showItemInFolder', answer).success) {
     throw new KodaError('core.internal', { detail: 'os.showItemInFolder answer' });

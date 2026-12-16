@@ -5,12 +5,13 @@ import { Link } from 'react-router';
 import { conceptIcons } from '@/design-system/icons';
 import { Mascot } from '@/design-system/mascots';
 import { Button, EmptyState, SearchInput, Skeleton } from '@/design-system/primitives';
-import { librarySkills, ownSkills, toggleSkill } from '../lib/skills';
-import { applyAgentEdit } from '../store/agent-writes';
+import { librarySkills, ownSkills } from '../lib/skills';
+import { runCommand, useQuery } from '@/services';
+import { Retry } from '../common/Retry';
 import { useDraft } from '../store/draft-context';
 import { useSkillsStore } from '../store/skills-store';
 import { useAgentList } from '../store/use-agents';
-import { useApplyNow } from '../store/use-apply-now';
+
 import { SkillEditorDrawer } from '../skills/SkillEditorDrawer';
 import { useSkillLibrary } from '../skills/use-skill-library';
 import { AgentSkillRow } from './AgentSkillRow';
@@ -25,15 +26,15 @@ const LibraryIcon = conceptIcons.skill;
 export function SkillsSection() {
   const { t } = useTranslation('agents');
   const draft = useDraft((state) => state.draft);
-  const set = useDraft((state) => state.set);
-  const apply = useApplyNow();
-  const { ready, skills } = useSkillLibrary();
+  const agentId = draft.coreId;
+  const effective = useQuery('skills.effective', { agentId });
+  const active = new Set(effective.data?.map((row) => row.skill.id));
+  const { ready, skills, unavailable, refetch } = useSkillLibrary();
   const openNew = useSkillsStore((state) => state.openNew);
   const openSkill = useSkillsStore((state) => state.openSkill);
   const list = useAgentList();
   const [query, setQuery] = useState('');
 
-  // The open draft stands in for the saved agent, so counts follow unsaved switches.
   const agents = (list.data ?? []).map((agent) => (agent.id === draft.id ? draft : agent));
   const own = ownSkills(skills, draft.id);
   const library = librarySkills(skills);
@@ -41,7 +42,7 @@ export function SkillsSection() {
   const match = (text: string) => text.toLowerCase().includes(q);
   const visible = <T extends { title: string; description: string; name: string }>(items: T[]) =>
     q ? items.filter((s) => match(s.title) || match(s.description) || match(s.name)) : items;
-  const enabledCount = library.filter((skill) => !draft.disabledSkills.includes(skill.id)).length;
+  const enabledCount = library.filter((skill) => active.has(skill.id)).length;
 
   const newSkill = () => openNew({ scope: 'agent', agentId: draft.id });
 
@@ -64,7 +65,14 @@ export function SkillsSection() {
         </>
       }
     >
-      {!ready ? (
+      {unavailable || effective.error || effective.status === 'unavailable' ? (
+        <Retry
+          retry={() => {
+            void refetch();
+            void effective.refetch();
+          }}
+        />
+      ) : !ready || !effective.data ? (
         <Skeleton lines={6} />
       ) : (
         <>
@@ -121,10 +129,14 @@ export function SkillsSection() {
                   key={skill.id}
                   skill={skill}
                   onOpen={() => openSkill(skill.id)}
-                  enabled={!draft.disabledSkills.includes(skill.id)}
+                  enabled={active.has(skill.id)}
                   switchLabel={t('skills.toggleLabel', { title: skill.title, name: draft.name })}
                   onEnabledChange={(on) =>
-                    set('disabledSkills', toggleSkill(draft.disabledSkills, skill.id, on))
+                    void runCommand('skills.setEnabled', {
+                      agentId,
+                      skillId: skill.id,
+                      enabled: on,
+                    }).catch(() => undefined)
                   }
                 />
               ))}
@@ -132,25 +144,7 @@ export function SkillsSection() {
           </section>
         </>
       )}
-      <SkillEditorDrawer
-        agents={agents}
-        disableFor={(agentId, skillId) => {
-          if (agentId === draft.id) {
-            apply((agent) => ({
-              ...agent,
-              disabledSkills: toggleSkill(agent.disabledSkills, skillId, false),
-            }));
-            return;
-          }
-          const other = agents.find((agent) => agent.id === agentId);
-          if (other) {
-            void applyAgentEdit(other, {
-              ...other,
-              disabledSkills: toggleSkill(other.disabledSkills, skillId, false),
-            }).catch(() => undefined);
-          }
-        }}
-      />
+      <SkillEditorDrawer agents={agents} />
     </SectionFrame>
   );
 }

@@ -82,6 +82,32 @@ async function codeOf(call: Promise<unknown>): Promise<string> {
   }
 }
 
+it('L26 §3: reveal the current agent output by id only on the local desktop', async () => {
+  const home = tempDir('koda-agent-home-');
+  const host = fakeHostBridge({
+    'os.showItemInFolder': () => ({ ok: true }),
+    'vault.anchorRead': () => ({ unsupported: true }),
+  });
+  const t = openTestCore({}, undefined, {
+    ports: { hostBridge: host, osUser: fakeOsUser({ homeDir: home.path }) },
+  });
+  cleanups.push(home.cleanup, t.close);
+  const client = createInProcessClient(t.core);
+  await client.vault.setup({ method: 'passphrase', passphrase: t.passphrase });
+  const model = await connectFakeOllama(client, server.url);
+  const agent = (await client.agents.create({ form: form('Mira', model) })).value;
+  const input = { which: 'agentOutput', agentId: agent.id } as const;
+  const device = createInProcessClient(t.core, 'device:dev_01JF0000000000000000000000');
+  expect(await codeOf(device.app.revealPath(input))).toBe('rpc.forbidden');
+  expect(
+    await codeOf(client.app.revealPath({ ...input, agentId: 'agt_01JF0000000000000000000000' })),
+  ).toBe('agent.not_found');
+  await client.app.revealPath(input);
+  expect(host.calls.filter((c) => c.method === 'os.showItemInFolder').map((c) => c.params)).toEqual(
+    [{ path: agent.storage.outputDir }],
+  );
+});
+
 it('L02 AC 42: exporting through the native picker grants only the selected file and waits for confirmation', async () => {
   const out = tempDir('koda-picker-');
   const chosen = join(out.path, 'chosen.zip');

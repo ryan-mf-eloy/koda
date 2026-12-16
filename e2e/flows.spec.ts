@@ -452,7 +452,9 @@ test.describe('closing round', () => {
     await expect(field).not.toHaveValue(/@Ech/);
   });
 
-  test('connects a knowledge source while creating an agent', async ({ page }) => {
+  test('stages files and links while creating an agent and explains deferred connections', async ({
+    page,
+  }) => {
     await page.goto('/#/agents/new');
     const next = main(page).getByRole('button', { name: 'Next', exact: true });
     await next.click();
@@ -465,11 +467,33 @@ test.describe('closing round', () => {
     await main(page)
       .getByRole('button', { name: /^Notion/ })
       .click();
-    const dialog = page.getByRole('dialog', { name: 'Connect Notion' });
-    await dialog.getByRole('checkbox').first().check();
-    await dialog.getByRole('button', { name: 'Connect', exact: true }).click();
+    // Account selection needs a saved agent and an integration connection (L16).
+    const dialog = page.getByRole('dialog', { name: 'Notion' });
+    await expect(dialog).toContainText('Connect this source after creating the agent.');
+    await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
-    await expect(main(page).getByRole('list', { name: 'Knowledge' })).toContainText('Notion');
+    const link = main(page).getByRole('textbox', { name: 'Link to a page or doc' });
+    await link.fill('https://example.test/reference');
+    await main(page).getByRole('button', { name: 'Add link', exact: true }).click();
+    await main(page)
+      .locator('input[type=file]')
+      .last()
+      .setInputFiles({
+        name: 'notes.md',
+        mimeType: 'text/markdown',
+        buffer: Buffer.from('Review guide'),
+      });
+    const list = main(page).getByRole('list', { name: 'Knowledge', exact: true });
+    await expect(list).toContainText('notes.md');
+    await expect(list).toContainText('example.test/reference');
+    await next.click();
+    await main(page).getByRole('button', { name: 'Create agent', exact: true }).click();
+    await expect(page).toHaveURL(/agents\/[^/?]+\?section=overview/);
+    await page.evaluate(() => {
+      window.location.hash = window.location.hash.replace('section=overview', 'section=knowledge');
+    });
+    await expect(list).toContainText('notes.md');
+    await expect(list).toContainText('example.test/reference');
   });
 
   test('picks a model and the maximum effort in the composer', async ({ page }) => {

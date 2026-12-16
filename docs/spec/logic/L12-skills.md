@@ -483,6 +483,8 @@ the library original to that agent's `disabledSkills` in the same transaction.
 
 ## 9. UI mapping
 
+The drawer keeps unsaved fields and their original version when another window edits a skill. Reload discards the draft explicitly. New files upload on save. Both the drawer and import review display source as text before permitting trust (R360).
+
 | Screen / store                                                       | Fed by                                                                      | UI change required                                                                                                                                                                                                                                                                      |
 | -------------------------------------------------------------------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `skills-store`                                                       | `skills.list`, create/update/delete/move/copy with optimistic update        | `newSkillId` removed; ids from the Core                                                                                                                                                                                                                                                 |

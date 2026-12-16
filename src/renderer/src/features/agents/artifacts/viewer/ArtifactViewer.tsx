@@ -1,4 +1,7 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useQuery } from '@/services';
+import { Retry } from '../../common/Retry';
+import { ArtifactHistory } from './ArtifactHistory';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Artifact, MascotSpec } from '@/domain';
@@ -42,8 +45,9 @@ export function ArtifactViewer({
 }: ArtifactViewerProps) {
   const { t, i18n } = useTranslation('agents');
   const format = useFormatLabel();
-  const artifact = artifacts.find((item) => item.id === openId) ?? null;
-  const index = artifact ? artifacts.indexOf(artifact) : -1;
+  const current = useQuery('artifacts.get', { id: openId ?? '' }, { enabled: !!openId });
+  const artifact = current.data;
+  const index = artifacts.findIndex((item) => item.id === openId);
   const step = (direction: 1 | -1) => {
     if (!artifact) return;
     const next = neighbour(artifacts, artifact.id, direction);
@@ -79,9 +83,9 @@ export function ArtifactViewer({
 
   return (
     <Dialog
-      open={artifact !== null}
+      open={openId !== null}
       onOpenChange={(open) => !open && onOpenIdChange(null)}
-      title={artifact?.title ?? ''}
+      title={artifact?.title ?? t('files.page')}
       description={meta}
       closeLabel={t('common:actions.close')}
       size="xl"
@@ -110,22 +114,36 @@ export function ArtifactViewer({
                 <ChevronRight strokeWidth={1.75} />
               </IconButton>
               <span className="px-1.5 text-xs text-fg-muted tabular">
-                {t('viewer.position', { n: index + 1, total: artifacts.length })}
+                {index >= 0 && t('viewer.position', { n: index + 1, total: artifacts.length })}
               </span>
             </div>
             <span className="flex-1" />
+            <ArtifactHistory key={artifact.id} artifact={artifact} />
             <ViewerActions artifact={artifact} {...actions} onLeave={() => onOpenIdChange(null)} />
           </div>
           <div className="flex min-h-0 flex-1 flex-col rounded-b-xl">
-            <ArtifactPreviewBody
-              key={artifact.id}
-              artifact={artifact}
-              mascot={mascot}
-              onDownload={actions.onDownload}
-            />
+            {artifact.state !== 'present' ? (
+              <p role="alert" className="p-5">
+                {t('files.missing')}
+              </p>
+            ) : (
+              <ArtifactPreviewBody
+                key={artifact.id}
+                artifact={artifact}
+                mascot={mascot}
+                onDownload={actions.onDownload}
+              />
+            )}
           </div>
         </>
-      ) : null}
+      ) : current.status === 'loading' ? (
+        <p className="p-5">{t('viewer.loading', { name: '' })}</p>
+      ) : (
+        <div className="p-5">
+          <p>{t('files.missing')}</p>
+          <Retry retry={current.refetch} />
+        </div>
+      )}
     </Dialog>
   );
 }

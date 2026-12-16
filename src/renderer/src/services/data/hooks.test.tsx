@@ -7,6 +7,7 @@ import {
   DataLayerProvider,
   useCommand,
   useQuery,
+  usePagedQuery,
   useReconnectingBanner,
 } from './hooks';
 import { useBlobUrl } from '../use-blob-url';
@@ -60,6 +61,22 @@ describe('hooks (L30 §3)', () => {
     h.layer.dispose();
     h.core.dispose();
   });
+  it('retries the paged entry without a second subscription', async () => {
+    const h = createHarness();
+    const hook = renderHook(() => usePagedQuery('skills.list', { limit: 10 }), {
+      wrapper: wrapperFor(h),
+    });
+    await flush();
+    expect(h.callsTo('skills.list')).toHaveLength(1);
+    await act(() => hook.result.current.refetch());
+    await flush();
+    expect(h.callsTo('skills.list')).toHaveLength(2);
+    expect(hook.result.current.status).toBe('ready');
+    hook.unmount();
+    h.layer.dispose();
+    h.core.dispose();
+  });
+
   it('L30 AC 6: two components with useQuery(agents.get) produce one request', async () => {
     const h = createHarness();
     await flush();
