@@ -49,7 +49,7 @@ export async function keepInBackground(app: ElectronApplication, page: Page, run
 }
 
 /** Close the last window via the OS path, leaving the quit gate and deferred answers installed. */
-async function closeWindow(app: ElectronApplication, page: Page) {
+export async function closeWindow(app: ElectronApplication, page: Page) {
   const closed = page.waitForEvent('close');
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
   await closed;
