@@ -918,7 +918,7 @@ blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors 
   under L15 §5.13. Main blocks every frame navigation after the first load and denies
   media permissions to `koda-frame:`. Frame ids are registered by
   `frames.register` and expire 10 min after the iframe unmounts. The parent accepts `postMessage` only from that iframe's
-  `contentWindow` and validates each message with the MCP Apps bridge schema (L15).
+  `contentWindow` and validates each message with the MCP Apps bridge schema (L15). The listener is active at frame commit, before paint, and is replaced or removed in the same commit as the bridge.
 - The private `frames.resolve` request uses `mount` to retrieve the document. A `touch`
   revalidates the live client and its access without returning the document a second time.
   An `unmount` starts the expiry period. A lost client stops renewing, so a crashed window

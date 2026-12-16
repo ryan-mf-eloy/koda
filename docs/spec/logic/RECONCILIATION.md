@@ -659,6 +659,7 @@ separately in the M3 exit gate.
 | R576 | Remote authority      | Treat absent account membership and absent grant state as insufficient proof of a reduction. Recheck reductions in the write transaction. Restrict enablement to the desktop and protect form handles and flow traffic against replay. | L03 §3, L15 §3, L16 §3       |
 | R577 | Connection events     | Publish counts for tool-list changes. Validate every integration actor including host grants and record account failures durably. Keep private content out of payloads.                                                                | L15 §3.4, L16 §3.4, L18 §2.6 |
 | R578 | Public client         | Validate the exact document against the configured HTTPS endpoint and all three loopback redirects. The endpoint and deployable document must both stay absent until the project domain is chosen.                                     | L15 §5.8, L16 §5.3           |
+| R581 | First frame message   | Attach the receiver during layout so the first initialization cannot precede the listener. Replace it synchronously on bridge changes and detach on unmount. Retain opaque sender and message checks.                                  | L03 §5.10, L15 §5.13         |
 
 ## How to apply
 

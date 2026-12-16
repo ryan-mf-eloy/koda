@@ -1,3 +1,5 @@
+import { useLayoutEffect } from 'react';
+import { OpaqueFrame } from './OpaqueFrame';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { ARTIFACT_CSP, FRAME_BOOTSTRAP, frameCsp } from '@koda/contracts/security/frame-csp';
@@ -39,6 +41,37 @@ it('L03 AC 35, L03 AC 15: the shared device policy precedes the first bootstrap,
   expect(parsed.querySelector('p')?.textContent?.length).toBe(135_000);
   expect(read).toHaveBeenCalledTimes(2);
   expect(read.mock.calls[1]?.[0]).toMatchObject({ offset: 262_144 });
+});
+
+it('L03 AC 35 accepts initialization as soon as the frame commits and replaces the bridge atomically', () => {
+  const receive = vi.fn();
+  const next = vi.fn();
+  function Host({ token, onMessage }: { token: string; onMessage: typeof receive }) {
+    useLayoutEffect(() => {
+      const frame = screen.getByTitle<HTMLIFrameElement>(title);
+      const source = frame.contentWindow;
+      const data = {
+        jsonrpc: '2.0',
+        method: 'ui/initialize',
+        params: {},
+        frameToken: token,
+        id: 1,
+      };
+      window.dispatchEvent(new MessageEvent('message', { source, origin: 'null', data }));
+    }, [token]);
+    return (
+      <OpaqueFrame
+        title={title}
+        document="<p>frame</p>"
+        bridge={{ enabled: true, token, connectDomains: [], receive: onMessage }}
+      />
+    );
+  }
+  const { rerender } = render(<Host token="first" onMessage={receive} />);
+  expect(receive).toHaveBeenCalledOnce();
+  rerender(<Host token="second" onMessage={next} />);
+  expect(receive).toHaveBeenCalledOnce();
+  expect(next).toHaveBeenCalledOnce();
 });
 
 it('L03 AC 35: matches MCP headers exactly and validates the opaque sender before dispatch', async () => {
