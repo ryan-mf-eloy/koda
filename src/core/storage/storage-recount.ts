@@ -65,7 +65,7 @@ function ownership(db: Database.Database, agentId: string) {
   const sum = (sql: string) => db.prepare(sql).pluck().get(agentId) as number | null;
   const copies = sum(`select sum(b.size_bytes) from artifacts a
     join artifact_versions v on v.artifact_id=a.id join blobs b on b.id=v.blob_id
-    where a.agent_id=?`);
+    where a.agent_id=? and a.host_id is null`);
   const inbound = sum(`select sum(b.size_bytes) from conversations c
     join messages m on m.conversation_id=c.id join message_attachments ma on ma.message_id=m.id
     join blobs b on b.id=ma.blob_id

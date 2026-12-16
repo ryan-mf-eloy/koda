@@ -157,6 +157,9 @@ export interface Blobs {
   putFile(source: Readable, expectedId: string): Promise<void>;
   addRef(tx: WriteTx, blobId: string, owner: BlobOwner): void;
   removeRef(tx: WriteTx, blobId: string, owner: BlobOwner): void;
+  /** For L14's retention limits only. Await dropPrunedVersion after committing the owner. */
+  pruneVersion(tx: WriteTx, blobId: string, ownerId: string): void;
+  dropPrunedVersion(blobId: string): Promise<void>;
   info(id: string): BlobInfo | undefined;
   /** HostBridge `blobs.resolve` (§3, §5.6): only an `ok`, referenced blob with its file. */
   resolve(id: string): { path: string; mime: string; size: number } | undefined;

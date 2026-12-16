@@ -29,7 +29,7 @@ export const artifactsContract = {
         limit: z.int().min(1).max(200).default(100),
       }),
     )
-    .output(page(artifact, 200)),
+    .output(page(artifact, 200).extend({ liveUpdates: z.boolean().optional() })),
   get: oc
     .input(z.strictObject({ id }))
     .output(artifact.extend({ versions: z.array(ArtifactVersionSchema).max(20) })),

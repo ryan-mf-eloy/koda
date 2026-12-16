@@ -738,8 +738,11 @@ The row-MAC columns that M1 does create (`trusted_folders.mac`, `agents.perm_mac
 `'unsigned'` until M3. `notification_log` and `needs_you` (L25 §2.3, §2.4) and the session, run and
 message tables of L06 arrive with their milestones' features (M7, M3), not under this rule.
 
-The seven M4 migrations start at `20261222000000_storage_agents` and end at
-`20261222000600_skill_history`. They add 23 ordinary STRICT tables plus three FTS5
+Storage recount includes local artifact versions only. A blob cached for a mirrored version
+belongs to the host for per-agent accounting. Local disk usage still includes the file (R295).
+
+The eight M4 migrations start at `20261222000000_storage_agents` and end at
+`20261222000700_artifact_origins`. They add 23 ordinary STRICT tables plus three FTS5
 indexes. Earlier checksums are unchanged. Existing and new agents receive a storage row with
 null `recounted_at` until measured. Never display its unmeasured zero counters. A composite
 foreign key binds each chunk to the document, knowledge item and agent that owns it. Pruned
@@ -795,6 +798,9 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
   an `artifact_version` ref released by L14's version pruning (the 20-version or 500 MB cap, L14
   §5.6) is deleted by the same job run under the mutex, without the 24 h grace and without the
   backup protection (a version restored from an older backup then shows "file damaged").
+  The pruning transaction records the last-reference release on its writer connection.
+  Reacquiring the blob cancels that exception, even if an ordinary reference is added and
+  removed at the same clock value. Rollback or a restart cannot grant an early deletion.
 - Reconcile: `blobs.reconcile` (weekly, L14) deletes files with no row only when the file is older
   than 1 h (so a write between `rename` and its transaction is never touched) **and** older than
   the oldest kept `pre-restore`, `pre-import` or `rolled-back` backup, up to the same 8 days the GC
