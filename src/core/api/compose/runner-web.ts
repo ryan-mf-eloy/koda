@@ -56,8 +56,7 @@ export function sessionBlobs(db: Kernel['db']) {
  * listener of the machine so a port shared with another process is refused. `kodaPorts` lists the
  * dev-attach port and every socket the Core and main hold themselves (adv-m3 tools #4).
  *
- * `web_search` is provider-native only (R109, Q9) and the native runtime does not declare a
- * provider's search tool yet, so it is registered but never exposed (never a call-time failure).
+ * The provider alone executes `web_search`. Its registry entry supplies availability and policy facts.
  */
 export function webTools(
   k: Kernel,

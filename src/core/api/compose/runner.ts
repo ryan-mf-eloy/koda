@@ -92,6 +92,7 @@ export function buildRunner(
   const stepStream = createStepStream({
     languageModel: (target) => deps.net.languageModel(target),
     targets: routing,
+    search: () => pipeline().search,
     effort: effortMapperOf(deps.catalogue),
     usage: { record: (event) => deps.usage.record(event) },
     clock: k.clock,
@@ -433,9 +434,10 @@ export function buildRunner(
     tools: m3.tools,
     policy,
     workspaces,
-    // R109: provider-native search only, and the native runtime declares no provider search tool
-    // yet, so `web_search` is never exposed (it never fails at call time either).
-    webSearch: () => false,
+    webSearch(runId) {
+      const modelId = modelOfRun.get(runId);
+      return typeof modelId === 'string' && directory().model(modelId)?.profile.webSearch === true;
+    },
     extra: (adapt) => web.specs(adapt),
     engineRuns: runs,
     ui: {

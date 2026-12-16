@@ -909,6 +909,11 @@ after an unclosed element. Text and title extraction are linear scans. Turndown 
 the scanner, plain text and Markdown stages measured ≤0.4 s, ≤0.12 s and ≤1.2 s respectively
 on 10 MiB hostile inputs. These figures exclude worker time.
 
+The runner resolves the current model of the exact run for the registry (R382). It withholds
+search without a run id, including during a session-only lookup. A fallback can change the model
+within a session. The stream therefore checks its own resolved target as well as the registry and
+the policy of the active step before declaring the server tool.
+
 The provider runs `web_search` inside the model call and controls its own network access.
 Before consuming the following text, the Core pairs each server action with its result by
 provider call id and validates the actual query, public URLs and returned fields. Missing,

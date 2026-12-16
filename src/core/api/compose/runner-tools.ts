@@ -166,8 +166,8 @@ function adapt<I, O>(
     ui: UiCallContext;
     /** The run's workspace, kept for U's media lookups during the call (`render_block`). */
     workspaces?: Map<string, ToolScope>;
-    /** The session's model has provider-native search (L04 profile `webSearch`). */
-    webSearch?: (sessionId: string) => boolean;
+    /** The run's current model has provider-native search (L04 profile `webSearch`). */
+    webSearch?: (runId: string) => boolean;
   },
 ): AnyToolSpec {
   const runRow = k.db.conn.prepare(
@@ -194,7 +194,13 @@ function adapt<I, O>(
     available: (ctx) =>
       spec.available({
         taint: ctx.tainted ? 'tainted' : deps.policy.taint.state(ctx.sessionId),
-        model: { webSearch: deps.webSearch?.(ctx.sessionId) ?? false, vision: false },
+        model: {
+          webSearch:
+            spec.providerExecuted && ctx.runId !== undefined
+              ? (deps.webSearch?.(ctx.runId) ?? false)
+              : false,
+          vision: false,
+        },
         local: true,
       }),
     async execute(input, ctx: ToolCtx) {
@@ -272,7 +278,7 @@ export function registerUiTools(
     engineRuns: Late<EngineRuns>;
     ui: UiCallContext;
     workspaces?: Map<string, ToolScope>;
-    webSearch?: (sessionId: string) => boolean;
+    webSearch?: (runId: string) => boolean;
     /** U's web and secret tools (`runner-web.ts`), adapted and registered with the UI tools. */
     extra?: (adapt: <I, O>(spec: NativeToolSpec<I, O>) => AnyToolSpec) => AnyToolSpec[];
   },
