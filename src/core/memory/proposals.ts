@@ -19,7 +19,8 @@ const Subject = z.strictObject({
   recorded: Recorded.optional(),
   askReasons: WriteCall.shape.askReasons,
 });
-type Action = z.output<typeof Subject>['action'];
+type Subject = z.output<typeof Subject>;
+type Action = Subject['action'];
 function stamp(r: Row) {
   return digest([
     r.seq,
@@ -119,7 +120,7 @@ function subjectOf(a: Approval) {
     return;
   }
 }
-export function resolveApproval(d: MemoryDeps, tx: WriteTx, id: string) {
+function decision(d: MemoryDeps, tx: WriteTx, id: string) {
   const a = tx.conn
     .prepare(
       `SELECT state,kind,answer,run_id,agent_id,subject_ref,message_id FROM approvals
@@ -133,42 +134,63 @@ export function resolveApproval(d: MemoryDeps, tx: WriteTx, id: string) {
   if (d.meta.get(key) !== undefined) return;
   d.meta.set(tx, key, true);
   const row = lookup(tx.conn, subject.id);
-  if (!row || (row.agent_id && row.agent_id !== a.agent_id)) return;
-  const saving = subject.action === 'save';
-  if (
-    saving
-      ? row.status !== 'pending' || row.approval_id !== id || row.run_id !== a.run_id
-      : row.status !== 'active' || subject.stamp !== stamp(row)
-  )
-    return;
-  let allowed = a.state === 'answered' && a.answer === 'allow-once' && subject.stamp === stamp(row);
-  if (allowed) {
-    const facts = runFacts(d, a.run_id, subject.recorded);
-    allowed = facts.agentId === a.agent_id && !!facts.owner.memory_enabled;
-    if (allowed) charge(d, tx, facts, true);
-  }
-  if (subject.action === 'delete') {
-    if (allowed) erase(d, tx, [row], 'system', 'agent');
-    return;
-  }
+  if (row && !boundTo(row, a, subject, id)) return;
+  return { a, subject, row };
+}
+
+function boundTo(row: Row, a: Approval, subject: Subject, id: string) {
+  if (row.agent_id && row.agent_id !== a.agent_id) return false;
+  // A replacement owns the card once the saving proposal has a new approval id.
+  if (subject.action !== 'save') return true;
+  return row.status === 'pending' && row.approval_id === id && row.run_id === a.run_id;
+}
+
+function mayApply(d: MemoryDeps, tx: WriteTx, a: Approval, subject: Subject) {
+  if (a.state !== 'answered' || a.answer !== 'allow-once') return false;
+  const facts = runFacts(d, a.run_id, subject.recorded);
+  if (facts.agentId !== a.agent_id || !facts.owner.memory_enabled) return false;
+  charge(d, tx, facts, true);
+  return true;
+}
+
+function saveOrPin(d: MemoryDeps, tx: WriteTx, row: Row, subject: Subject, allowed: boolean) {
   if (allowed) validate(d, row, !row.agent_id);
   const warning =
     allowed && subject.pin && counts(tx.conn, row.agent_id).pinned >= 20
       ? ('memory.pin_limit' as const)
       : undefined;
-  if (saving) settle(d, tx, row, allowed, subject.pin && !warning, 'system');
+  if (subject.action === 'save') settle(d, tx, row, allowed, subject.pin && !warning, 'system');
   else if (allowed && !warning) {
     tx.conn
       .prepare('UPDATE memories SET pinned=1,updated_at=? WHERE id=?')
       .run(d.clock.now(), row.id);
     updated(d, tx, row, 'system', false);
   }
+  return warning;
+}
+
+export function resolveApproval(d: MemoryDeps, tx: WriteTx, id: string) {
+  const result = decision(d, tx, id);
+  if (!result) return;
+  const { a, subject, row } = result;
+  const card = { messageId: a.message_id, memoryId: subject.id, approvalId: id };
+  function reject() {
+    if (a.kind === 'memory.write') d.appendBlock(tx, { ...card, status: 'rejected' });
+  }
+  if (!row) return reject();
+  const fresh = subject.stamp === stamp(row);
+  if (subject.action !== 'save' && (row.status !== 'active' || !fresh)) return reject();
+  const allowed = fresh && mayApply(d, tx, a, subject);
+  if (subject.action === 'delete') {
+    if (allowed) erase(d, tx, [row], 'system', 'agent');
+    return;
+  }
+  const warning = saveOrPin(d, tx, row, subject, allowed);
+  if (!allowed) return reject();
   d.appendBlock(tx, {
-    messageId: a.message_id,
-    memoryId: row.id,
+    ...card,
     text: row.title,
-    status: allowed ? 'saved' : 'rejected',
-    approvalId: id,
+    status: 'saved',
     ...(warning ? { warning } : {}),
   });
   return warning;

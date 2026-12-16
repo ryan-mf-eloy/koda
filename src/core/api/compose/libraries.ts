@@ -42,19 +42,23 @@ function memoryWriter(runs: Late<EngineRuns>): MemoryDeps['appendBlock'] {
     const writer = runs.get().writer;
     const prior = replacesApprovalId ?? (entry.status === 'pending' ? undefined : entry.approvalId);
     if (!prior) {
-      writer.appendIn(tx, messageId, block);
+      if (block.status !== 'rejected') writer.appendIn(tx, messageId, block);
       return;
     }
     // A decision may arrive after an edit or a restart. Only the referenced proposal owns the card.
-    const index = tx.conn
-      .prepare(
-        `SELECT b.key FROM messages m, json_each(m.blocks) b
-      WHERE m.id=? AND b.value->>'type'='memory' AND b.value->>'memoryId'=?
+    const priorCard = tx.conn
+      .prepare<[string, string, string], { idx: number; text: string }>(
+        `SELECT b.key idx,b.value->>'text' text FROM messages m
+      JOIN conversations c ON c.id=m.conversation_id, json_each(m.blocks) b
+      WHERE m.id=? AND m.status NOT IN ('deleted','superseded') AND c.deleted_at IS NULL
+      AND b.value->>'type'='memory' AND b.value->>'memoryId'=?
       AND b.value->>'approvalId'=? AND b.value->>'status'='pending'`,
       )
-      .pluck()
       .get(messageId, entry.memoryId, prior);
-    if (typeof index === 'number') writer.updateIn(tx, messageId, index, block, 'memory.approval');
+    if (!priorCard) return;
+    // An obsolete or removed entry cannot supply the text that the person saw.
+    const next = block.status === 'rejected' ? { ...block, text: priorCard.text } : block;
+    writer.updateIn(tx, messageId, priorCard.idx, next, 'memory.approval');
   };
 }
 

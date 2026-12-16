@@ -173,3 +173,30 @@ it('L11 §5.3: editing a tainted proposal preserves its origin and blocks automa
     title: 'my own note',
   });
 });
+
+it('L11 §4.1: a failed card settlement rolls back the deletion and decision together', async () => {
+  const h = setup();
+  const { memory_id: id } = await h.remember({ pin: true });
+  const approvalId = h.last().id;
+  h.appendBlock.mockImplementationOnce(() => {
+    throw new Error('card write failed');
+  });
+  const remove = () => h.library.delete({ ids: [id] }, caller);
+  expect(remove).toThrow('card write failed');
+  expect(h.last()).toMatchObject({ id: approvalId, state: 'pending' });
+  expect(await h.get(id)).toMatchObject({ status: 'pending' });
+  await remove();
+  expect(h.last()).toMatchObject({
+    id: approvalId,
+    state: 'cancelled',
+    resolutionReason: 'superseded',
+  });
+  expect(h.appendBlock).toHaveBeenLastCalledWith(
+    expect.anything(),
+    expect.objectContaining({
+      memoryId: id,
+      approvalId,
+      status: 'rejected',
+    }),
+  );
+});

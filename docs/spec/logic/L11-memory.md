@@ -203,6 +203,13 @@ transaction. Mark the original as superseded and show the updated text in a fres
 An answer to the old card cannot approve the edited content. The memory block optionally
 records its `approvalId` to identify the exact proposal across revisions and retries.
 
+If the target has disappeared or a pin request refers to an older version, close only the
+matching pending card as rejected in the decision transaction (R458). Keep the title on
+that card. The decision records the person's actual answer, even when the stale action no
+longer applies. Removing a pending proposal supersedes its decision and rejects its card
+in the removal transaction. A replaced card belongs to its new approval. A deleted message
+or conversation has no writable card and never blocks removal.
+
 `rejected` rows are purged after 7 days; they exist so the same proposal is not asked again
 (the step-2 lookup of §5.2 finds them and the tool returns `duplicate`). They are outside
 `ux_mem_hash`, so a person may still save the same text themselves. Pending entries are never
@@ -438,8 +445,9 @@ other: untainted ones are §5.7 candidates and tainted ones stay excluded.
 
 `memory.delete` hard-deletes rows, FTS rows, vectors and revisions in one transaction.
 `memory.clear` (Danger zone "Reset memory") does the same for every agent-scope entry of the agent,
-pending included; workspace entries are untouched. Transcripts are event logs and are not
-rewritten: past `memory` blocks resolve their `memoryId` and render as "forgotten". Agent delete
+including pending entries. Workspace entries are untouched. Closing a pending proposal appends
+the terminal `message.block_updated` event (§4.1, R458). Existing saved cards stay in the
+transcript and resolve their `memoryId` to render as "forgotten". Agent deletion
 cascades through `memory.clear` without the name check (L10 §5.4).
 The Privacy checklist asks for every selected name, including archived agents. List all agents
 because counts omit rejected entries and cannot prove that an agent has nothing to clear (R371).
