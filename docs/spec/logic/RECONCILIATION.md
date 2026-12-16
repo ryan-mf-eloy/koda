@@ -351,6 +351,7 @@ separately in the M3 exit gate.
 | R265 | Desktop file and frame bridge | Bind drop grants to the client. Carry audio peaks in upload metadata. Stream artifact snapshots by offset without sending Core paths to the renderer. Build both frame policies and the early bootstrap from one dependency-free module.                                  | L01 §3.6, L03 §5.10, L14 §5.9                    |
 | R266 | Context event delivery        | Validate before transaction commit. Store agent-authored skill changes and route other authors through the bus only after commit. Use bounded identifiers, counters and error codes in context, knowledge and file events.                                                | L18 §2.6, L12 §3.5                               |
 | R267 | Transactional context ports   | Stage file work and space reservations outside SQLite. Bind references, counters and durable events to the same owner transaction. Invoke separately typed service ports with parsed inputs and the authenticated caller.                                                 | L00 §3, ADR 0030                                 |
+| R268 | Worker entry points           | Allow explicit TypeScript extensions in no-emit checks to exercise source workers with Node. Build named JavaScript entries for the desktop and headless runtime. Verify both paths.                                                                                      | L00 §3, ADR 0029                                 |
 
 ## How to apply
 

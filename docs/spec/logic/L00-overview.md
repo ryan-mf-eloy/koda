@@ -71,6 +71,11 @@ schemas and the outputs before serialization. The caller includes the authentica
 and client id. The transport checks access, the owner checks resource visibility and the
 composition root supplies the concrete modules. See ADR 0030 for ownership and transaction order.
 
+Worker entry points are compiled as separate JavaScript files beside the Core bundle.
+When tests load the source entry directly in Node, its local imports include the TypeScript
+extension. Keep those modules compatible with type stripping and the same dependency boundaries
+as the production entry. The TypeScript projects check types without emitting files.
+
 ## 4. Conventions
 
 ### 4.1 Identifiers and time
