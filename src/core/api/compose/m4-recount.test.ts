@@ -1,5 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { setImmediate as tick } from 'node:timers/promises';
 import { expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { desktopFixture, type Desktop } from './m4-fixture';
@@ -46,5 +48,55 @@ it(
       outputDir: a.storage.outputDir,
     });
     expect(current.usedBytes).toBe(Object.values(current.breakdown).reduce((sum, n) => sum + n, 0));
+  },
+);
+
+it(
+  'L10 §8 allows reads while an output walk crosses the 500-entry worker batch',
+  { timeout: 45_000 },
+  async ({ annotate }) => {
+    const t = await desktop();
+    const { agent } = await t.chat();
+    const root = agent.storage.outputDir;
+    expect(root.startsWith(t.home + sep)).toBe(true);
+    // Excluded from artifact indexing, still billable as untracked output.
+    const folder = join(root, 'node_modules');
+    mkdirSync(folder, { recursive: true });
+    const files = 501;
+    for (let index = 0; index < files; index++)
+      writeFileSync(join(folder, String(index)), Buffer.alloc(64));
+    const status = t.db.prepare('SELECT status FROM jobs WHERE id=?').pluck();
+    const samples: number[] = [];
+    let overlappingReads = 0;
+    for (let run = 0; run <= 20; run++) {
+      const start = performance.now();
+      const {
+        value: { jobId },
+      } = await t.client.storage.recount({ agentId: agent.id });
+      const finished = t.waitForJob(jobId);
+      await tick();
+      const running = status.get(jobId) === 'leased';
+      expect(t.db.inTransaction).toBe(false);
+      const other = await t.other.agents.get({ id: agent.id });
+      if (running && status.get(jobId) === 'leased') overlappingReads++;
+      await finished;
+      samples.push(performance.now() - start);
+      expect(other.name).toBe(agent.name);
+      expect(
+        t.db
+          .prepare('SELECT artifacts_bytes FROM agent_storage_usage WHERE agent_id=?')
+          .pluck()
+          .get(agent.id),
+      ).toBe(files * 64);
+    }
+    expect(overlappingReads).toBeGreaterThan(0);
+    await annotate(
+      JSON.stringify({
+        files,
+        overlappingReads,
+        firstMs: samples[0],
+        subsequentMs: samples.slice(1),
+      }),
+    );
   },
 );
