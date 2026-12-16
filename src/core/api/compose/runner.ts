@@ -222,6 +222,7 @@ export function buildRunner(
         m3.safety.approvals.raise(
           {
             kind: input.kind,
+            subjectRef: input.limit,
             runId: input.runId,
             stepId: null,
             details: input.details,

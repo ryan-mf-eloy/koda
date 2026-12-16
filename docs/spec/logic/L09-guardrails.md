@@ -1353,6 +1353,11 @@ are refused (`guardrail.unsandboxed_ack_required`).
 | Consecutive failed tool calls                           | `consecutiveFailures` = 10 (3–50)                                                                                            | `limit` approval                                      |
 
 Wall time counts only time in `running`; time in `waiting_*`, `held` and `paused` does not count.
+For a `limit` approval, the private `subject_ref` holds `steps`, `wall_time` or
+`consecutive_failures`. Retry copies this cause. A fresh drive applies an unused `continue`
+to that counter only, granting another step or time allowance or resetting the failure streak.
+A model step started after the request consumes the grant. Older rows without a cause retain
+the original steps fallback. An unrecognized cause grants nothing (adv-m3 r2 N8).
 A run whose counters were never begun (a resume that skipped the seeding) takes no step and no
 call. The adapter propagates a missing counter failure to the driver before admission,
 including parallel read groups (adv-m3 guardrails #16).

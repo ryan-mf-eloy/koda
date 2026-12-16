@@ -41,9 +41,10 @@ export interface RunnerTools {
 }
 
 /** A's loop limits (L09 §5.12), per run, in memory. */
+export type RunLimit = 'steps' | 'wall_time' | 'consecutive_failures';
 export type LimitVerdict =
   | { kind: 'ok' }
-  | { kind: 'approval'; limit: 'steps' | 'wall_time' | 'consecutive_failures' }
+  | { kind: 'approval'; limit: RunLimit }
   | { kind: 'repeated_call' }
   | { kind: 'loop_detected' };
 
@@ -68,7 +69,7 @@ export interface RunnerLimits {
   /** Before a tool call (the pipeline asks): the identical-call rule (L09 AC 29). */
   beforeToolCall?(runId: string, call: { toolName: string; argsDigest: string }): LimitVerdict;
   afterToolCall(runId: string, ok: boolean): LimitVerdict;
-  continued(runId: string, limit: 'steps' | 'wall_time' | 'consecutive_failures'): void;
+  continued(runId: string, limit: RunLimit): void;
   end(runId: string): void;
 }
 
@@ -106,6 +107,7 @@ export interface RunnerApprovals {
   raise(
     input: {
       kind: 'limit' | 'budget';
+      limit: RunLimit | null;
       runId: string;
       details: ApprovalDetails;
       messageId: string | null;

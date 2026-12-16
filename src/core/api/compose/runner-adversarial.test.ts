@@ -389,6 +389,61 @@ describe(
       expect(asked).toBe(1);
     });
 
+    for (const cause of ['wall_time', 'consecutive_failures'] as const) {
+      it(`r2 N8: a fresh drive applies continue to ${cause} only`, async () => {
+        const turns =
+          cause === 'wall_time'
+            ? [turn([call('fixture_slow', { note: 'wait' })])]
+            : [
+                turn(Array.from({ length: 10 }, (_, i) => call('fixture_fail', { n: i }))),
+                turn([call('fixture_fail', { n: 11 })]),
+              ];
+        const h = await open(
+          { turns: [...turns, turn([{ text: 'Finished after the grant.' }])] },
+          'full-access',
+        );
+        h.core.db.conn
+          .prepare('update agents set max_run_minutes = 1 where id = ?')
+          .run(h.agent.id);
+        const runId = await h.send('try a tool');
+        if (cause === 'wall_time') {
+          await expect.poll(() => startedOrder(h, runId), POLL).toEqual(['fixture_slow']);
+          h.clock.advance(60_001);
+        }
+        const id = () =>
+          h.core.db.conn
+            .prepare(
+              "select id from approvals where kind = 'limit' and run_id = ? and state = 'pending'",
+            )
+            .pluck()
+            .get(runId) as string | undefined;
+        await expect.poll(id, POLL).toBeDefined();
+        const approvalId = id();
+        if (!approvalId) throw new Error('no limit approval');
+        await h.client.runs.pause({ runId });
+        await settle();
+        await h.client.approvals.answer({ approvalId, answer: 'continue' });
+        expect(h.status(runId)).toBe('paused');
+        const grant = vi.spyOn((await core()).loop, 'continued');
+        try {
+          await h.client.runs.resume({ runId });
+          await expect
+            .poll(() => {
+              tick(h, runId);
+              return grant.mock.calls.length;
+            }, POLL)
+            .toBe(1);
+          expect(grant).toHaveBeenCalledWith(runId, cause);
+          await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+          expect(agentText(h, runId)).toContain('Finished after the grant.');
+          expect(id()).toBeUndefined();
+        } finally {
+          grant.mockRestore();
+          if (h.status(runId) !== 'completed') await h.client.runs.stop({ runId });
+        }
+      });
+    }
+
     it('#6: a steer during a limit approval is a deny: no `continue` grant, the limit asks again', async () => {
       const { h, runId, limit } = await atLimit();
       const callsBefore = (await h.calls()).length;
