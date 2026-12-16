@@ -3,17 +3,17 @@ import type { ComposerSettings } from '@/domain';
 import {
   applySessionItem,
   legacyEntityId,
+  readQuery,
   type MessageEntity,
   type SessionStreamItem,
 } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { deriveChat } from './chat-derive';
 import { createChatBatcher } from './chat-stream';
-import type { Attachment, ChatSeed, ConversationChat } from './chat-types';
+import type { ChatSeed, ConversationChat } from './chat-types';
 import { forgetRunAgents, runAgents, trackRunAgents } from './run-agents';
 
 export type {
-  Attachment,
   ChatLoad,
   ChatPhase,
   ChatRun,
@@ -41,7 +41,6 @@ interface ChatState {
   setLoadingOlder: (conversationId: string, loading: boolean) => void;
   /** Re-derives the views (a run's agent became known). */
   redrive: (conversationId: string) => void;
-  rememberAttachments: (conversationId: string, messageId: string, files: Attachment[]) => void;
   setDraft: (conversationId: string, draft: string) => void;
   setReplyTo: (conversationId: string, messageId: string | undefined) => void;
   setComposer: (conversationId: string, patch: Partial<ComposerSettings>) => void;
@@ -52,7 +51,7 @@ function sameSession(previous: ConversationChat | undefined, seed: ChatSeed) {
 }
 
 const derive = (chat: ConversationChat, transcript = chat.transcript) =>
-  deriveChat(transcript, runAgents, chat.attachments, translateMessage);
+  deriveChat(transcript, runAgents, translateMessage);
 
 export const useChatStore = create<ChatState>()((set, get) => {
   const patchChat = (id: string, patch: (chat: ConversationChat) => Partial<ConversationChat>) =>
@@ -62,6 +61,38 @@ export const useChatStore = create<ChatState>()((set, get) => {
       return { chats: { ...state.chats, [id]: { ...chat, ...patch(chat) } } };
     });
 
+  // The event log never carries upload handles. A receipt belongs to the committed message.
+  async function loadFiles(id: string, sessionId: string, messageId: MessageEntity['id']) {
+    const initial = get().chats[id];
+    if (!initial || initial.transcript.cursor?.sessionId !== sessionId) return;
+    const conversationId = initial.coreId as MessageEntity['conversationId'];
+    const page = await readQuery('messages.around', {
+      conversationId,
+      messageId,
+      before: 0,
+      after: 0,
+    }).catch(() => undefined);
+    const row = page?.items.find((m) => m.id === messageId && m.conversationId === conversationId);
+    if (!row?.attachments?.length || row.status === 'deleted' || row.author.kind !== 'user') return;
+    patchChat(id, (chat) => {
+      if (chat.coreId !== conversationId || chat.transcript.cursor?.sessionId !== sessionId)
+        return {};
+      const target = chat.transcript.messages.find((m) => m.id === messageId);
+      if (
+        !target ||
+        target.status === 'deleted' ||
+        target.status === 'superseded' ||
+        target.author.kind !== 'user'
+      )
+        return {};
+      const messages = chat.transcript.messages.map((m) =>
+        m === target ? { ...m, attachments: row.attachments } : m,
+      );
+      const transcript = { ...chat.transcript, messages };
+      return { transcript, ...derive(chat, transcript) };
+    });
+  }
+
   return {
     chats: {},
 
@@ -69,11 +100,9 @@ export const useChatStore = create<ChatState>()((set, get) => {
       set((state) => {
         const previous = state.chats[id];
         const current = sameSession(previous, seed);
-        const attachments = previous?.attachments ?? {};
-        const derived = deriveChat(seed.transcript, runAgents, attachments, translateMessage);
+        const derived = deriveChat(seed.transcript, runAgents, translateMessage);
         const chat: ConversationChat = {
           ...derived,
-          attachments,
           transcript: seed.transcript,
           load: 'ready',
           coreId: seed.coreId,
@@ -96,14 +125,22 @@ export const useChatStore = create<ChatState>()((set, get) => {
       if (!chat) return;
       let transcript = chat.transcript;
       let joined = chat.joined;
+      const created = new Map<MessageEntity['id'], string>();
       for (const item of items) {
+        const previous = transcript;
         transcript = applySessionItem(transcript, item);
+        if (item.kind === 'event' && item.type === 'message.created' && transcript !== previous) {
+          const messageId = item.payload.messageId;
+          const row = transcript.messages.findLast((m) => m.id === messageId);
+          if (row?.author.kind === 'user') created.set(row.id, item.sessionId);
+        }
         if (item.kind === 'event' && item.type === 'member.joined') {
           const agent = legacyEntityId(String(item.payload.agentId));
           if (!joined.includes(agent)) joined = [...joined, agent];
         }
       }
       patchChat(id, (current) => ({ transcript, joined, ...derive(current, transcript) }));
+      for (const [messageId, session] of created) void loadFiles(id, session, messageId);
       trackRunAgents(transcript.runs, () => get().redrive(id));
     },
 
@@ -126,15 +163,6 @@ export const useChatStore = create<ChatState>()((set, get) => {
     setLoadingOlder: (id, loadingOlder) => patchChat(id, () => ({ loadingOlder })),
 
     redrive: (id) => patchChat(id, (chat) => derive(chat)),
-
-    rememberAttachments: (id, messageId, files) =>
-      patchChat(id, (chat) => {
-        const attachments = { ...chat.attachments, [messageId]: files };
-        return {
-          attachments,
-          ...deriveChat(chat.transcript, runAgents, attachments, translateMessage),
-        };
-      }),
 
     setDraft: (id, draft) => patchChat(id, () => ({ draft })),
     setReplyTo: (id, replyToId) => patchChat(id, () => ({ replyToId })),

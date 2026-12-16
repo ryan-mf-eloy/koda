@@ -1,6 +1,5 @@
 import type { AutoCompactSetting, ComposerSettings, Model } from '@/domain';
 import {
-  KODA_TARGET,
   coreEntityId,
   coreModelId,
   coreProviderId,
@@ -43,14 +42,6 @@ export interface Sent {
   disposition: 'started' | 'queued' | 'steered' | 'queued_no_steer';
 }
 
-/** The text a message carries to the Core: attachments are not accepted before L14 (M4, Q8). */
-function textToSend(outgoing: OutgoingMessage): string {
-  const text = outgoing.text.trim();
-  // The web build keeps attachments on the screen only; a message of files alone sends their names.
-  if (text || KODA_TARGET !== 'web') return text;
-  return (outgoing.attachments ?? []).map((file) => file.name).join(', ');
-}
-
 /** `sessions.send`: Enter queues behind a running reply, ⌘↵ steers it (L06 §5.3 rule 3). */
 export function sendMessage(
   id: string,
@@ -63,14 +54,13 @@ export function sendMessage(
     const bringIn = (outgoing.bringIn ?? []).map((agent) => coreEntityId('agt', agent));
     const sent = await runCommand('sessions.send', {
       conversationId: conversation(id),
-      text: textToSend(outgoing),
-      uploadIds: [],
+      text: outgoing.text.trim(),
+      uploadIds: outgoing.uploadIds ?? [],
+      ...(outgoing.transcriptions?.length ? { transcriptions: outgoing.transcriptions } : {}),
       delivery,
       ...(outgoing.replyToId ? { replyToId: outgoing.replyToId as MessageId } : {}),
       ...(bringIn.length > 0 ? { bringIn: bringIn as `agt_${string}`[] } : {}),
     });
-    if (KODA_TARGET === 'web' && outgoing.attachments?.length)
-      useChatStore.getState().rememberAttachments(id, sent.messageId, outgoing.attachments);
     return sent;
   });
 }

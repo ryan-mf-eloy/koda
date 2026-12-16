@@ -124,3 +124,9 @@ export function createHarness(options: HarnessOptions = {}): Harness {
   if (!options.closed) transport.open(harness.client, 1);
   return harness;
 }
+
+export { installCrypto } from '../mock-core/context/test-files';
+/** A selection for the next native file dialog, consumed by the normal grant path. */
+export function offerFile(harness: Harness, file: { name: string; bytes: Uint8Array }) {
+  harness.core.state.files.offer(file);
+}

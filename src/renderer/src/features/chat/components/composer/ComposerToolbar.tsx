@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { IconButton } from '@/design-system/primitives';
 import { ON_MOCK_CORE } from '@/services';
 import { cn } from '@/shared/lib/cn';
-import { stopRun, updateComposer, useChatStore, type Attachment } from '../model';
+import { stopRun, updateComposer, useChatStore } from '../model';
 import { useChat } from '../chat-context';
 import { ContextUsageButton } from '../context/ContextUsageButton';
 import { AddMenu } from './AddMenu';
@@ -14,7 +14,9 @@ import { SendButton } from './SendButton';
 export interface ComposerToolbarProps {
   recording: boolean;
   onToggleRecording: () => void;
-  onAttach: (attachments: Attachment[]) => void;
+  onAttach: (files: readonly File[]) => void;
+  onPick: () => void;
+  onReference: (item: string) => void;
   onAddLink: () => void;
   sendMode: 'send' | 'queue' | 'stop';
   canSend: boolean;
@@ -34,7 +36,13 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
 
   return (
     <div className="@container flex min-w-0 items-center gap-1 px-1.5 pb-1.5">
-      <AddMenu onAttach={props.onAttach} onAddLink={props.onAddLink} />
+      <AddMenu
+        disabled={props.switching}
+        onReference={props.onReference}
+        onPick={props.onPick}
+        onAttach={props.onAttach}
+        onAddLink={props.onAddLink}
+      />
       <PermissionMenu
         value={settings.permissionMode}
         onChange={(permissionMode) => void updateComposer(id, { permissionMode })}

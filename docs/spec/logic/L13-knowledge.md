@@ -580,6 +580,11 @@ pipeline costs separately from the pinned local model and the four-core release 
 
 ## 9. UI mapping
 
+The chat composer offers indexed items of its lead agent in the attachment menu. Selecting
+one inserts an editable `[<knowledge id>]` reference. It sends nothing on selection. The title
+is an untrusted display label, so neither the title nor a document excerpt becomes part of
+the user's instructions (R385).
+
 | Screen / type                       | Fed by                                               | UI change required                                                                                                                                                                                                                                                            |
 | ----------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `KnowledgeBlock` add file / link    | `knowledge.addFiles`, `addLink` (uploads via L14)    | `lib/knowledge.ts` mock helpers (`fileItem`, `linkItem`, `sourceItem`, `advanceIndexing`, `isFresh`) replaced by Core items and change-feed progress                                                                                                                          |

@@ -316,6 +316,14 @@ At context assembly (L07 asks, this module answers), each attachment becomes one
 | Text, code, CSV, JSON     | any                                       | inline text ≤ 100 000 chars, then truncated with a `read_attachment` note                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Video, archives, binaries | any                                       | placeholder with name, type and size                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
+The composer binds each pending file to its upload receipt. A native drop requests grants
+synchronously inside the trusted gesture. Refusal never falls back to a path or to reading
+bytes. Clipboard and browser transfers resume only on explicit retry. Removing a chip
+releases an unclaimed receipt. A failed send keeps the draft and files for retry. On success
+each window reads attachment metadata from the committed row, including attachment-only
+messages. Discard stale reads after a session switch or a deletion. The stored message
+carries no upload handle (R365).
+
 The composer's transcription chip sends a `sessions.send.transcriptions` choice for that upload
 only. Each entry refers to an attached upload once and includes the qualified connection and
 model id. Save the choice on the message attachment, never the shared blob. A later model

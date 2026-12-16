@@ -1,19 +1,16 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { TooltipProvider, useToasts } from '@/design-system/primitives';
-import { DataLayerProvider } from '@/services';
+import { useToasts } from '@/design-system/primitives';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { createHarness, fixtureId, wrapClient, type Harness } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
 import { resetAnswers } from '@/shared/lib/deferred-answers';
-import { RightPanelProvider } from '@/shared/layout';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
 import { resetChatStore, useChatStore } from '../store/chat-store';
 import { selectNativeChat } from '../store/chat-fixtures';
-import { ChatPage } from './ChatPage';
+import { renderChatPage } from './chat-page-fixture';
 
 initI18n({ chat: { en, 'pt-BR': ptBR } }, 'en');
 
@@ -35,20 +32,7 @@ afterEach(() => {
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 async function show(path: string) {
-  render(
-    <TooltipProvider>
-      <DataLayerProvider layer={harness.layer}>
-        <RightPanelProvider>
-          <MemoryRouter initialEntries={[path]}>
-            <Routes>
-              <Route path="/chat/:conversationId" element={<ChatPage />} />
-              <Route path="/home" element={<p>Workspace home</p>} />
-            </Routes>
-          </MemoryRouter>
-        </RightPanelProvider>
-      </DataLayerProvider>
-    </TooltipProvider>,
-  );
+  renderChatPage(harness.layer, path);
   await advance(100);
 }
 
@@ -586,17 +570,7 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
   }, 20_000);
 
   it('a conversation the Core does not know is "not found"', async () => {
-    render(
-      <TooltipProvider>
-        <DataLayerProvider layer={harness.layer}>
-          <MemoryRouter initialEntries={['/chat/nope']}>
-            <Routes>
-              <Route path="/chat/:conversationId" element={<ChatPage />} />
-            </Routes>
-          </MemoryRouter>
-        </DataLayerProvider>
-      </TooltipProvider>,
-    );
+    renderChatPage(harness.layer, '/chat/nope');
     await advance(200);
     expect(await screen.findByText('Conversation not found')).toBeInTheDocument();
   });
@@ -751,23 +725,7 @@ describe('L07 §9: action routing from the chat', () => {
     expect(await screen.findByRole('button', { name: /of context used/ })).toBeVisible();
   });
   it('prefills an empty draft from agent navigation without sending anything', async () => {
-    render(
-      <TooltipProvider>
-        <DataLayerProvider layer={harness.layer}>
-          <RightPanelProvider>
-            <MemoryRouter
-              initialEntries={[
-                { pathname: '/chat/dm-nova', state: { kodaPrefill: 'Create a release note' } },
-              ]}
-            >
-              <Routes>
-                <Route path="/chat/:conversationId" element={<ChatPage />} />
-              </Routes>
-            </MemoryRouter>
-          </RightPanelProvider>
-        </DataLayerProvider>
-      </TooltipProvider>,
-    );
+    renderChatPage(harness.layer, '/chat/dm-nova', { kodaPrefill: 'Create a release note' });
     await advance(300);
     expect(await screen.findByRole('textbox', { name: /Message Nova/ })).toHaveValue(
       'Create a release note',

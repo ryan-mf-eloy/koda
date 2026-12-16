@@ -1,12 +1,10 @@
-import type { ComposerSettings, Message, MessageAttachment } from '@/domain';
-import type { Transcript } from '@/services';
+import type { ComposerSettings, Message } from '@/domain';
+import type { InputOf, Transcript } from '@/services';
 
-export type Attachment = MessageAttachment;
-
-/** What the person typed, as `sessions.send` takes it (uploads are L14's, M4). */
 export interface OutgoingMessage {
   text: string;
-  attachments?: Attachment[];
+  uploadIds?: InputOf<'sessions.send'>['uploadIds'];
+  transcriptions?: InputOf<'sessions.send'>['transcriptions'];
   replyToId?: string;
   /** Agents mentioned from outside the conversation: each joins with a quiet system line. */
   bringIn?: string[];
@@ -63,8 +61,6 @@ export interface ConversationChat {
   composer: ComposerSettings;
   /** Agents brought in by an @mention after the conversation loaded. */
   joined: string[];
-  /** Attachments of sent messages, kept on the web build only (the mock Core takes no uploads). */
-  attachments: Record<string, Attachment[]>;
 }
 
 export interface ChatSeed {

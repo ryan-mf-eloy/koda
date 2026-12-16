@@ -93,7 +93,7 @@
     "uploadFile": "Enviar arquivo",
     "addImage": "Adicionar imagem",
     "addLink": "Adicionar link",
-    "fromKnowledge": "Da base de conhecimento",
+    "fromKnowledge": "Inserir referência ao conhecimento",
     "noKnowledge": "Nenhum conhecimento ainda",
     "removeAttachment": "Remover {{name}}",
     "dropFiles": "Solte os arquivos para anexar",
@@ -360,5 +360,21 @@
       "home": "Em espera: a casa do agente não está acessível",
       "other": "Em espera"
     }
+  },
+  "uploads": {
+    "retry": "Tentar enviar {{name}} de novo",
+    "picking": "Preparando arquivos…",
+    "grant": "Não foi possível anexar os arquivos. Selecione-os novamente.",
+    "count": "Anexe até 10 arquivos por mensagem.",
+    "fileSize": "Escolha um arquivo de até 100 MB.",
+    "batchSize": "Anexe até 200 MB por mensagem.",
+    "mismatch": "O tipo do arquivo não corresponde à extensão.",
+    "executable": "Este arquivo é executável.",
+    "image": "Este modelo recebe só o nome e as dimensões da imagem.",
+    "pdf": "O modelo vai receber o texto extraído do PDF.",
+    "audio": "Este modelo não consegue ouvir a gravação. Sem transcrição, ele recebe só os dados do arquivo.",
+    "unknown": "Não foi possível confirmar o que o modelo consegue ler.",
+    "transcribe": "Transcrever com {{provider}}",
+    "previewFailed": "Não foi possível abrir este arquivo."
   }
 }

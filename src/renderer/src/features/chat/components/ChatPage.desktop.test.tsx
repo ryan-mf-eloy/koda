@@ -1,33 +1,26 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KodaError } from '@koda/contracts/errors';
-import { TooltipProvider } from '@/design-system/primitives';
-import { DataLayerProvider } from '@/services';
 import type * as TargetModule from '@/services/target';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import {
   createHarness,
+  offerFile,
+  installCrypto,
   fixtureId,
   wrapClient,
   type Harness,
   type HarnessOptions,
 } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
-import { RightPanelProvider } from '@/shared/layout';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
 import { resetChatStore } from '../store/chat-store';
 import { selectNativeChat } from '../store/chat-fixtures';
-import { ChatPage } from './ChatPage';
+import { renderChatPage } from './chat-page-fixture';
 
-/**
- * The chat on a real Core (the desktop build): nothing the Core does not serve is made up. The
- * legacy fixtures are gone (`isLegacyUnavailable`), the context meter waits for M4, attach and
- * dictation say "Coming soon", and a Core without `messages.list` shows "Coming soon", not "lost".
- */
-
+/** Desktop coverage uses only commands supplied by the Core. */
 vi.mock('@/services/target', async (original) => ({
   ...(await original<typeof TargetModule>()),
   KODA_TARGET: 'desktop',
@@ -36,6 +29,7 @@ vi.mock('@/services/demo', () => ({ ON_MOCK_CORE: false }));
 
 initI18n({ chat: { en, 'pt-BR': ptBR } }, 'en');
 
+installCrypto();
 let harness: Harness;
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const id = fixtureId('cnv', 'dm-nova');
@@ -45,6 +39,7 @@ beforeEach(() => {
   resetChatStore();
 });
 afterEach(() => {
+  delete window.koda;
   setDataLayerForTests(undefined);
   vi.useRealTimers();
 });
@@ -53,19 +48,7 @@ async function open(client?: HarnessOptions['client'], native = false) {
   harness = createHarness({ target: 'desktop', params: 'live=off', ...(client ? { client } : {}) });
   if (native) await selectNativeChat(harness, id);
   setDataLayerForTests(harness.layer);
-  render(
-    <TooltipProvider>
-      <DataLayerProvider layer={harness.layer}>
-        <RightPanelProvider>
-          <MemoryRouter initialEntries={[`/chat/${id}`]}>
-            <Routes>
-              <Route path="/chat/:conversationId" element={<ChatPage />} />
-            </Routes>
-          </MemoryRouter>
-        </RightPanelProvider>
-      </DataLayerProvider>
-    </TooltipProvider>,
-  );
+  renderChatPage(harness.layer, '/chat/' + id);
   await advance(300);
 }
 
@@ -92,7 +75,7 @@ describe('the chat on the desktop build (AGENTS.md rule 12)', () => {
     expect(screen.queryByRole('button', { name: /of context used/ })).toBeNull();
   });
 
-  it('attach and dictation say "Coming soon"', async () => {
+  it('L14 §9: attaches through one-shot native grants without reading a renderer path', async () => {
     await open();
     await screen.findByRole('textbox', { name: /Message/ });
     expect(screen.getByRole('button', { name: /Dictation/ })).toBeDisabled();
@@ -101,8 +84,46 @@ describe('the chat on the desktop build (AGENTS.md rule 12)', () => {
       ctrlKey: false,
     });
     const upload = await screen.findByRole('menuitem', { name: /Upload file/ });
-    expect(upload).toHaveAttribute('aria-disabled', 'true');
-    expect(upload).toHaveTextContent('Coming soon');
+    expect(upload).not.toHaveAttribute('aria-disabled', 'true');
+    offerFile(harness, { name: 'desktop.txt', bytes: new TextEncoder().encode('from picker') });
+    fireEvent.click(upload);
+    await advance(500);
+    expect(await screen.findByRole('button', { name: 'Remove desktop.txt' })).toBeVisible();
+    expect(harness.callsTo('app.pickGrants').at(-1)?.input).toMatchObject({
+      kind: 'file',
+      multiple: true,
+    });
+    expect(harness.callsTo('uploads.fromPaths').at(-1)?.input).toMatchObject({
+      grants: [expect.stringMatching(/^[A-Za-z0-9_-]{22}$/)],
+    });
+    expect(harness.callsTo('uploads.begin')).toHaveLength(0);
+  });
+  it('L14 §9: requests drop grants synchronously, releases a cancelled file and never falls back to bytes', async () => {
+    await open();
+    const box = await screen.findByRole('textbox', { name: /Message/ });
+    const file = new File(['native'], 'dropped.txt');
+    offerFile(harness, { name: file.name, bytes: new TextEncoder().encode('native') });
+    const {
+      value: { grants },
+    } = await harness.client.app.pickGrants({ kind: 'file' });
+    const drop = vi
+      .fn()
+      .mockResolvedValueOnce(grants)
+      .mockRejectedValueOnce(new Error('untrusted'));
+    vi.stubGlobal('koda', { grantDroppedFiles: drop });
+    const event = { dataTransfer: { files: [file], types: ['Files'] } };
+    fireEvent.drop(box, event);
+    expect(drop).toHaveBeenCalledWith([file]);
+    await advance(500);
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove dropped.txt' }));
+    await advance(300);
+    expect(harness.callsTo('uploads.cancel')).toHaveLength(1);
+    fireEvent.drop(box, event);
+    await advance(500);
+    expect(drop).toHaveBeenCalledTimes(2);
+    expect(harness.callsTo('uploads.fromPaths')).toHaveLength(1);
+    expect(harness.callsTo('uploads.begin')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Remove dropped.txt' })).toBeNull();
   });
 
   it('a Core that serves no messages.list shows "Coming soon"', async () => {

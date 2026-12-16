@@ -45,6 +45,7 @@ export {
   resolveBlobUrl,
   dropBlobUrls,
   pickGrants,
+  grantDroppedFiles,
   uploadGrants,
   type ObjectUrl,
   type BlobReference,

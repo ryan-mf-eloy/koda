@@ -214,7 +214,7 @@ function applyEvent(state: Transcript, item: Extract<SessionStreamItem, { kind: 
       };
     }
     case 'message.deleted':
-      return patchMessage(state, messageId, ({ reactions: _r, ...m }) => ({
+      return patchMessage(state, messageId, ({ reactions: _r, attachments: _a, ...m }) => ({
         ...m,
         blocks: [],
         status: 'deleted',

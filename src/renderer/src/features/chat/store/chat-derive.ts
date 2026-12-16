@@ -10,7 +10,7 @@ import {
   type Transcript,
 } from '@/services';
 import type { Translate } from '@/services/views/agents';
-import type { Attachment, ConversationChat, QueuedMessage } from './chat-types';
+import type { ConversationChat, QueuedMessage } from './chat-types';
 
 type Derived = Pick<
   ConversationChat,
@@ -64,13 +64,11 @@ const isShown = (entity: MessageEntity) =>
 /**
  * What the screens read, from the stored transcript (L06 §9): the messages as views (the queued
  * ones leave the transcript for the queue list), the phase from the head run, the queue from the
- * queued runs. `agents` maps a run to the agent that answers it (a Core id), `attachments` keeps
- * what the web build attached locally.
+ * queued runs. `agents` maps a run to the agent that answers it (a Core id).
  */
 export function deriveChat(
   transcript: Transcript,
   agents: ReadonlyMap<string, string>,
-  attachments: Record<string, Attachment[]>,
   translate: Translate,
 ): Derived {
   const hidden = hiddenInputs(transcript);
@@ -79,9 +77,7 @@ export function deriveChat(
   const hasLive = Object.keys(live).length > 0;
   const messages = shown.map((entity) => {
     const base = viewOf(entity, translate);
-    const view = hasLive ? withLiveOutput(base, live) : base;
-    const local = attachments[entity.id];
-    return local && !view.attachments ? { ...view, attachments: local } : view;
+    return hasLive ? withLiveOutput(base, live) : base;
   });
   const streaming = [...shown].reverse().find(isStreaming);
   const head = headRun(transcript);
@@ -89,7 +85,7 @@ export function deriveChat(
     const input = transcript.runs[id]?.inputMessageId;
     const entity = input ? transcript.messages.find((row) => row.id === input) : undefined;
     if (!entity) return [];
-    return [{ id, text: textOf(entity), attachmentCount: attachments[entity.id]?.length ?? 0 }];
+    return [{ id, text: textOf(entity), attachmentCount: entity.attachments?.length ?? 0 }];
   });
   const phase = chatPhase(transcript);
   const author = streaming?.author;

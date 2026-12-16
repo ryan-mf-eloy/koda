@@ -93,7 +93,7 @@
     "uploadFile": "Upload file",
     "addImage": "Add image",
     "addLink": "Add link",
-    "fromKnowledge": "From knowledge",
+    "fromKnowledge": "Insert knowledge reference",
     "noKnowledge": "No knowledge yet",
     "removeAttachment": "Remove {{name}}",
     "dropFiles": "Drop files to attach",
@@ -360,5 +360,21 @@
       "home": "On hold: the agent's home is not reachable",
       "other": "On hold"
     }
+  },
+  "uploads": {
+    "retry": "Retry {{name}}",
+    "picking": "Preparing files…",
+    "grant": "Could not attach these files. Choose them again.",
+    "count": "Attach up to 10 files per message.",
+    "fileSize": "Choose a file of up to 100 MB.",
+    "batchSize": "Attach up to 200 MB per message.",
+    "mismatch": "The file type differs from its extension.",
+    "executable": "This file is executable.",
+    "image": "This model gets an image description with the file name and dimensions.",
+    "pdf": "The model will receive extracted text instead of the PDF.",
+    "audio": "This model cannot hear the recording. Without a transcript it gets only the file details.",
+    "unknown": "Could not confirm which parts this model can read.",
+    "transcribe": "Transcribe with {{provider}}",
+    "previewFailed": "Could not open this file."
   }
 }
