@@ -1,6 +1,7 @@
 /** The searchable map of every setting row: which section and group it lives in. */
 
 export type SettingsSectionId =
+  | 'profile'
   | 'general'
   | 'appearance'
   | 'language'
@@ -8,11 +9,13 @@ export type SettingsSectionId =
   | 'shortcuts'
   | 'providers'
   | 'integrations'
+  | 'memory'
   | 'git'
   | 'privacy'
   | 'about';
 
 export const settingsSections: SettingsSectionId[] = [
+  'profile',
   'general',
   'appearance',
   'language',
@@ -20,6 +23,7 @@ export const settingsSections: SettingsSectionId[] = [
   'shortcuts',
   'providers',
   'integrations',
+  'memory',
   'git',
   'privacy',
   'about',
@@ -41,6 +45,8 @@ const rows = (section: SettingsSectionId, group: string, ids: string[]): Setting
   ids.map((id) => ({ id, section, group }));
 
 export const settingsIndex: SettingEntry[] = [
+  ...rows('profile', 'localProfile', ['displayName', 'localEmail', 'profilePhoto']),
+  ...rows('general', 'earlier', ['previousSettings']),
   ...rows('general', 'startup', ['launchAtLogin', 'landingPage']),
   ...rows('general', 'conversations', ['sendWith', 'confirmClose', 'permissionMode']),
   ...rows('general', 'workspace', ['workspaceFolder']),
@@ -54,14 +60,16 @@ export const settingsIndex: SettingEntry[] = [
   ...rows('notifications', 'delivery', ['sounds', 'doNotDisturb', 'badge']),
   ...rows('providers', 'providers', ['providersList']),
   ...rows('integrations', 'integrations', ['integrationsList']),
+  ...rows('memory', 'memorySearch', ['searchMode', 'localSearch', 'providerSearch']),
+  ...rows('memory', 'reading', ['ocr', 'consolidate']),
   ...rows('git', 'profiles', ['gitProfiles']),
   ...rows('git', 'branches', ['branchPrefix', 'autoFetch', 'worktreePath']),
   ...rows('git', 'commits', ['coAuthor']),
   ...rows('git', 'pullRequests', ['draftPrs']),
   ...rows('privacy', 'telemetry', ['telemetry']),
-  ...rows('privacy', 'storage', ['dataFolder', 'exportData']),
+  ...rows('privacy', 'storage', ['dataFolder', 'exportData', 'recountStorage', 'clearCache']),
   ...rows('privacy', 'imageHosts', ['remoteImages']),
-  ...rows('privacy', 'backups', ['automaticBackups', 'backupRetention', 'backupNow']),
+  ...rows('privacy', 'backups', ['automaticBackups', 'backupRetention', 'backupNow', 'addAgents']),
   ...rows('privacy', 'danger', ['clearMemory', 'deleteAll']),
   ...rows('about', 'updates', ['checkUpdates', 'changelog', 'licenses', 'github']),
 ];

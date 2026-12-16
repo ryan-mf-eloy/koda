@@ -9,6 +9,7 @@ import { SettingRow } from '../components/SettingRow';
 import { SettingSwitch } from '../components/SettingSwitch';
 import { useSettingsStore, type SettingsValues } from '../lib/settings-store';
 import { useSave } from '../lib/use-save';
+import { LegacyReview } from './LegacyReview';
 
 const LANDING: SettingsValues['landingPage'][] = ['last', 'inbox', 'chat', 'tasks', 'agents'];
 const MODES: PermissionMode[] = ['ask', 'auto-edit', 'plan', 'full-access'];
@@ -32,6 +33,7 @@ export function GeneralSection() {
 
   return (
     <>
+      <LegacyReview />
       <SettingGroup id="startup">
         <SettingRow id="launchAtLogin">
           <SettingSwitch

@@ -7,6 +7,8 @@ import ptBR from './i18n/pt-BR.json';
 import { settingsSections } from './lib/settings-index';
 import { routes } from './routes';
 
+export { AgentImportReviewProvider } from './sections/AgentImportReviewProvider';
+export { OnboardingLocalSearch } from './sections/LocalDownloads';
 export { connectSettingsProjection } from './lib/connect';
 
 const sectionCommands: Command[] = settingsSections.map((section) => ({

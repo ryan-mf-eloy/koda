@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { SegmentedControl } from '@/design-system/primitives';
 import type { Locale, ThemePreference } from '@/domain';
+import { OnboardingLocalSearch } from '@/features/settings';
 import { runCommand } from '@/services';
 import { usePreferences } from '@/shared/preferences';
 import { StepHeading } from './StepHeading';
@@ -52,6 +53,7 @@ export function StyleStep() {
           ]}
         />
       </section>
+      <OnboardingLocalSearch />
     </div>
   );
 }

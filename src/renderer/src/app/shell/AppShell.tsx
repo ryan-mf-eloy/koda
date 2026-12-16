@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ArtifactViewerHost } from '@/features/agents';
+import { AgentImportReviewProvider } from '@/features/settings';
+import { AgentImportReview, ArtifactViewerHost } from '@/features/agents';
 import { QuickSearch } from '@/features/search';
 import { StatusBar } from '@/features/statusbar';
 import { RightPanelProvider } from '@/shared/layout';
@@ -42,7 +43,9 @@ function ShellFrame() {
           aria-label={t('shell.page')}
           className="relative min-w-0 flex-1 overflow-hidden rounded-xl border border-line bg-canvas"
         >
-          <Outlet />
+          <AgentImportReviewProvider Review={AgentImportReview}>
+            <Outlet />
+          </AgentImportReviewProvider>
         </main>
         <RightPanel overlay={overlay} />
       </div>

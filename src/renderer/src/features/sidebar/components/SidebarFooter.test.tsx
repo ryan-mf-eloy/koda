@@ -38,6 +38,18 @@ describe('user menu reads profile.get (L26 §5.3, §11)', () => {
     if (profile.email) expect(screen.getByText(profile.email)).toBeInTheDocument();
   });
 
+  it('L26 AC 26: shows the current local avatar and drops it on device lock', async () => {
+    const core = createMockCore();
+    const ref = 'koda-blob://blb_' + 'a'.repeat(64);
+    core.state.profile = { ...core.state.profile, avatarUrl: ref };
+    harness = createHarness({ target: 'desktop', core });
+    const { container } = renderFooter();
+    await flush();
+    expect(container.querySelector('img')?.getAttribute('src')).toContain(ref);
+    act(() => harness.layer.connection.setState('locked'));
+    expect(container.querySelector('img')).toBeNull();
+  });
+
   it('leaves the email line out when the profile has none', async () => {
     const core = createMockCore({ params: new URLSearchParams('live=off') });
     await core.client.profile.update({ email: null });

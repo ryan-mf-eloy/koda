@@ -82,6 +82,19 @@ it('keeps the embedding decision separate from OCR consent, with no network or i
     mode: 'hybrid',
     assets: { ocr: { ready: false }, e5: { ready: true } },
   });
+  const pending = {
+    ...local.value,
+    state: 'building' as const,
+    progress: 0,
+    paused: { reason: 'confirm' as const, tokens: 30000, costMicro: null },
+  };
+  core.state.embeddings.building = pending;
+  await expect(
+    m.resumeEmbedding({ confirmEstimate: true, expectedSpaceId: fixtureId('ems', 'other') }),
+  ).rejects.toMatchObject({ code: 'embedding.nothing_paused' });
+  expect(core.state.embeddings.building).toEqual(pending);
+  await m.resumeEmbedding({ confirmEstimate: true, expectedSpaceId: pending.id });
+  expect(core.state.embeddings.building).toBeNull();
   await core.client.knowledge.acceptOcrDownload({});
   await m.setEmbeddingModel({ kind: 'none' });
   expect(await m.embeddingStatus({})).toMatchObject({

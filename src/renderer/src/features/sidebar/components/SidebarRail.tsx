@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AgentAvatar, AgentStack } from '@/design-system/mascots';
 import { Avatar } from '@/design-system/primitives';
 import { useLayout } from '@/shared/layout';
-import { useQuery } from '@/services';
+import { useSidebarProfile } from '../hooks/use-sidebar-profile';
 import { useDestinations } from '../hooks/use-destinations';
 import { useRailConversations } from '../hooks/use-rail-conversations';
 import { useSidebarContext } from '../hooks/sidebar-context';
@@ -23,7 +23,7 @@ export function SidebarRail() {
   const toggleSidebar = useLayout((state) => state.toggleSidebar);
   const destinations = useDestinations();
   const conversations = useRailConversations();
-  const user = useQuery('profile.get', {});
+  const { user, photo } = useSidebarProfile();
   const shown = conversations.slice(0, MAX_AVATARS);
   const rest = conversations.length - shown.length;
 
@@ -82,10 +82,11 @@ export function SidebarRail() {
         ) : null}
       </div>
       <UserMenu
+        email={user?.email ?? null}
         side="right"
         trigger={
-          <RailButton label={user.data?.name ?? t('footer.account')}>
-            <Avatar name={user.data?.name ?? ' '} size="md" hue={300} />
+          <RailButton label={user?.name ?? t('footer.account')}>
+            <Avatar key={photo} src={photo} name={user?.name ?? ' '} size="md" hue={300} />
           </RailButton>
         }
       />

@@ -24,6 +24,7 @@ function setSetting(ctx: MockContext, key: string, value: unknown): number {
   if (!def) fail('settings.unknown_key', key);
   if (!sameType(value, def.default)) fail('settings.invalid_value', key);
   ctx.state.settings.set(key, structuredClone(value));
+  ctx.state.legacyReview.delete(key);
   return ctx.kernel.change('settings', key);
 }
 
@@ -74,6 +75,7 @@ export const settingsHandlers: MockHandlers = {
       let seq = ctx.kernel.head;
       for (const key of keys) {
         ctx.state.settings.delete(key);
+        ctx.state.legacyReview.delete(key);
         seq = ctx.kernel.change('settings', key);
       }
       return result({ reset: keys }, seq);

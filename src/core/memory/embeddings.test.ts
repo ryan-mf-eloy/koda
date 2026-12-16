@@ -120,7 +120,19 @@ it('L11 AC 22: guards a 1.5M-token rebuild and resumes after a budget pause', as
   await h.e.idle();
   expect((await h.status()).paused).toEqual({ reason: 'budget', tokens: 1500000, costMicro: null });
   expect(h.embed).not.toHaveBeenCalled();
-  await h.e.service.resumeEmbedding({ confirmEstimate: true }, caller);
+  const build = (await h.status()).building;
+  if (!build) throw new Error('Expected a paused build');
+  expect(() =>
+    h.e.service.resumeEmbedding(
+      { confirmEstimate: true, expectedSpaceId: 'ems_01JF0000000000000000000000' },
+      caller,
+    ),
+  ).toThrow(expect.objectContaining({ code: 'embedding.nothing_paused' }));
+  expect((await h.status()).building?.paused).toEqual(build.paused);
+  await h.e.service.resumeEmbedding(
+    { confirmEstimate: true, expectedSpaceId: build.id as `ems_${string}` },
+    caller,
+  );
   await h.e.idle();
   expect((await h.status()).mode).toBe('hybrid');
   h.profile.mockReturnValue({ ...h.profile(), revision: '2' });

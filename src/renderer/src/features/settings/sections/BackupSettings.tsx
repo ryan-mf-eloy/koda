@@ -6,6 +6,7 @@ import { formatBytes } from '@/shared/lib/format';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { SettingSwitch } from '../components/SettingSwitch';
+import { ImportAgents } from './ImportAgents';
 import { useSave } from '../lib/use-save';
 import { useSettingsStore } from '../lib/settings-store';
 
@@ -122,6 +123,7 @@ export function BackupSettings({ onChange }: { onChange: () => Promise<void> }) 
           {t('actions.backup')}
         </Button>
       </SettingRow>
+      <ImportAgents />
     </SettingGroup>
   );
 }

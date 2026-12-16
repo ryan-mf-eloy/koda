@@ -1,4 +1,6 @@
 import {
+  UserRound,
+  Brain,
   Bell,
   Blocks,
   Cpu,
@@ -14,6 +16,7 @@ import {
 import type { SettingsSectionId } from '../lib/settings-index';
 
 export const sectionIcons: Record<SettingsSectionId, LucideIcon> = {
+  profile: UserRound,
   general: Settings2,
   appearance: Palette,
   language: Languages,
@@ -21,6 +24,7 @@ export const sectionIcons: Record<SettingsSectionId, LucideIcon> = {
   shortcuts: Keyboard,
   providers: Cpu,
   integrations: Blocks,
+  memory: Brain,
   git: GitBranch,
   privacy: ShieldCheck,
   about: Info,

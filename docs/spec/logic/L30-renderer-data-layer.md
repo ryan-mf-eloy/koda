@@ -662,6 +662,9 @@ alreadyImported: boolean }`; command, local-only (L26 §3 owns the procedure; th
   from an earlier version" with each such value and **Apply** (an ordinary `settings.set`, with its
   usual validation) or **Dismiss**. `telemetry` is not imported (R65's crash upload is a separate,
   explicit opt-in) and is skipped with reason `unknown`; `storeLocally` has no target (`unknown`).
+  General settings shows the previous values per field. Refresh the pending list before
+  acting. Apply, reset and dismiss remove only the resolved keys. A refused change stays
+  visible until the user dismisses it or explicitly writes another value (R370).
 
 | Legacy field (`koda.preferences`)                                                                                                      | Target key (L26)                      |
 | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |

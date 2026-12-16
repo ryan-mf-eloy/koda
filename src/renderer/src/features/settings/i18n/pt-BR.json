@@ -1,7 +1,130 @@
 {
+  "archive": {
+    "title": "Escolha os agentes para revisar",
+    "reviewInfo": "Nada será adicionado antes da revisão de cada agente. As revisões ficam disponíveis apenas nesta janela por uma hora.",
+    "stage": "Preparar revisões",
+    "summary": "{{date}} · Koda {{version}} · {{size}}",
+    "warning": "Este arquivo tem um aviso de compatibilidade. Confira o conteúdo antes de importar.",
+    "migrate": "O Koda atualizará este arquivo antigo em uma cópia temporária.",
+    "empty": "Este arquivo não contém agentes.",
+    "choose": "Agentes para adicionar",
+    "sessions_one": "{{count}} sessão",
+    "sessions_other": "{{count}} sessões",
+    "also": "Incluir também",
+    "memory": "Memórias",
+    "knowledgeFiles": "Arquivos de conhecimento",
+    "conversations": "Conversas",
+    "scope": "As conversas serão copiadas como histórico somente leitura. Revise scripts e memórias antes de confiar neles. Seu espaço será preservado.",
+    "invalid": "Não foi possível abrir este arquivo. Escolha uma exportação de espaço do Koda.",
+    "expired": "A seleção expirou. Escolha o arquivo novamente.",
+    "failed": "Não foi possível preparar as revisões. Confira o arquivo e tente novamente.",
+    "reviews": "Não foi possível carregar as revisões pendentes. Tente novamente.",
+    "notDiscarded": "Esta revisão ainda está pendente. Abra novamente para tentar de novo.",
+    "unavailable": "A importação de agentes está indisponível nesta janela.",
+    "picking": "Verificando arquivo…",
+    "staging": "Preparando revisões privadas…",
+    "loading": "Carregando revisão…",
+    "pending": "Revisar agentes pendentes",
+    "add": "Adicionar agentes"
+  },
+  "privacy": {
+    "export_warning": "Esta exportação não é criptografada. Conversas, memórias e resultados de ferramentas podem incluir informações privadas ou segredos que você colou."
+  },
+  "clear": {
+    "all": "Todos os agentes",
+    "warning": "As memórias de cada agente selecionado serão apagadas para sempre, inclusive as fixadas e pendentes. As conversas e memórias do espaço ficam. A remoção ocorre separadamente para cada agente.",
+    "confirmName": "Digite {{name}} para confirmar",
+    "archived": "Arquivado",
+    "close": "Fechar",
+    "cancel": "Cancelar",
+    "submit": "Limpar memórias selecionadas",
+    "empty": "Este espaço não tem agentes.",
+    "result_one": "{{succeeded}} concluídos · {{failed}} falharam · {{count}} memória apagada",
+    "result_other": "{{succeeded}} concluídos · {{failed}} falharam · {{count}} memórias apagadas",
+    "onlyFailed": "Não foi possível limpar a memória destes agentes. Tente de novo só com eles ou feche e confira os nomes.",
+    "retry": "Repetir para os agentes com falha"
+  },
+  "maintenance": {
+    "recount": "Recalcular armazenamento",
+    "recounted": "Armazenamento recalculado",
+    "failed": "Não foi possível recalcular o armazenamento. Tente de novo.",
+    "clear": "Limpar cache",
+    "ask": "Limpar o cache de todos os agentes?",
+    "what": "O Koda remove cópias e prévias em cache. Arquivos em uso são mantidos. A próxima abertura de uma prévia pode demorar mais.",
+    "confirm": "Limpar caches dos agentes",
+    "cacheFailed": "Não foi possível limpar o cache. Tente de novo.",
+    "total": "Cache total neste dispositivo · {{size}}",
+    "freed": "Espaço liberado · {{size}}"
+  },
+  "memory": {
+    "e5": {
+      "download": "Baixar pesquisa local",
+      "retry": "Tentar baixar a pesquisa local de novo"
+    },
+    "ocr": {
+      "download": "Baixar reconhecimento de texto",
+      "retry": "Tentar baixar o reconhecimento de texto de novo"
+    },
+    "ready": "Pronto para uso offline",
+    "progress": "Baixando {{received}} de {{total}}",
+    "integrity": "A verificação de integridade falhou. O arquivo foi rejeitado.",
+    "failed": "O download falhou. Verifique sua conexão e tente novamente.",
+    "disclosure": "Baixar {{size}} de {{host}} para este computador? O Koda verifica os arquivos antes de usá-los offline.",
+    "download": "Baixar",
+    "cancel": "Cancelar",
+    "optional": "Opcional. Continue buscando por texto ou baixe a pesquisa local agora. Você também pode fazer isso depois nas configurações.",
+    "text": "Pesquisando apenas por texto",
+    "active": "Pesquisa híbrida com {{model}}",
+    "building": "Indexando com {{model}} · {{percent}}%",
+    "budget": "A indexação está pausada. Confira o orçamento do espaço antes de retomar.",
+    "paused": "A indexação está pausada até você confirmar a estimativa.",
+    "none": "Usar apenas texto",
+    "notNow": "Agora não",
+    "local": "Usar pesquisa local",
+    "unknown": "Custo desconhecido",
+    "estimate": "{{tokens}} tokens · {{cost}}",
+    "providerTitle": "Usar um provedor para a pesquisa?",
+    "providerConsent": "O Koda enviará memórias, trechos do conhecimento e pesquisas a {{provider}} usando {{model}}. O provedor poderá cobrar pela indexação e pelas pesquisas.",
+    "confirmTitle": "Confirmar custo da indexação",
+    "useProvider": "Usar provedor",
+    "confirm": "Confirmar e iniciar",
+    "connect": "Conecte um provedor com um modelo de embeddings ativo para usá-lo nas pesquisas.",
+    "resume": "Retomar {{provider}} · {{model}}",
+    "changed": "O provedor ou a indexação mudou. Confira os ajustes atuais antes de tentar novamente.",
+    "rejected": "Essa alteração falhou. Confira as configurações e tente novamente."
+  },
+  "legacy": {
+    "apply": "Aplicar",
+    "applyKey": "Aplicar {{label}}",
+    "dismiss": "Ignorar",
+    "dismissKey": "Ignorar {{label}}",
+    "failed": "Não foi possível atualizar este ajuste. Tente novamente.",
+    "unknown": "Ajuste incompatível"
+  },
+  "query": {
+    "loading": "Carregando…",
+    "error": "Não foi possível carregar este ajuste.",
+    "unavailable": "Este ajuste está indisponível.",
+    "retry": "Tentar de novo"
+  },
+  "profile": {
+    "save": "Salvar perfil",
+    "saveFailed": "Confira seu nome e e-mail e salve novamente.",
+    "choose": "Escolher foto",
+    "upload": "Enviar foto",
+    "clear": "Remover foto",
+    "cancel": "Cancelar",
+    "working": "Atualizando foto…",
+    "uploading": "Enviando foto · {{percent}}%",
+    "invalid": "Não foi possível usar esta foto. Escolha uma imagem PNG, JPEG ou WebP e tente novamente.",
+    "clearFailed": "Não foi possível remover esta foto. Tente de novo.",
+    "previewFailed": "A prévia da foto está indisponível."
+  },
   "title": "Configurações",
   "saved": "Salvo",
   "sections": {
+    "memory": "Memória e conhecimento",
+    "profile": "Perfil",
     "general": "Geral",
     "appearance": "Aparência",
     "language": "Idioma e região",
@@ -14,6 +137,8 @@
     "about": "Sobre"
   },
   "sectionDescriptions": {
+    "memory": "Escolha como o Koda pesquisa seus dados e lê texto em imagens.",
+    "profile": "Sua identidade local neste computador.",
     "general": "Como o Koda abre e como as conversas se comportam.",
     "appearance": "Tema, densidade e animações. As mudanças valem na hora.",
     "language": "Idioma, datas, horários e fuso horário.",
@@ -26,6 +151,10 @@
     "about": "Versão, atualizações e quem faz o Koda."
   },
   "groups": {
+    "memorySearch": "Pesquisa",
+    "reading": "Leitura e organização",
+    "earlier": "Configurações de uma versão anterior",
+    "localProfile": "Dados pessoais",
     "startup": "Inicialização",
     "conversations": "Conversas",
     "workspace": "Espaço de trabalho",
@@ -51,6 +180,54 @@
     "backups": "Backups"
   },
   "rows": {
+    "addAgents": {
+      "label": "Importar de outro espaço",
+      "description": "Escolha uma exportação do Koda e revise um agente por vez."
+    },
+    "recountStorage": {
+      "label": "Armazenamento dos agentes",
+      "description": "Recalcule o espaço usado por cada agente."
+    },
+    "clearCache": {
+      "label": "Caches dos agentes",
+      "description": "Remova cópias e prévias em cache. Os outros dados em cache ficam neste dispositivo."
+    },
+    "searchMode": {
+      "label": "Modo de pesquisa",
+      "description": "A pesquisa por texto usa termos exatos. A pesquisa híbrida também encontra significados relacionados."
+    },
+    "localSearch": {
+      "label": "Modelo de pesquisa local",
+      "description": "Encontre significados relacionados em inglês e português sem enviar conteúdo a um provedor."
+    },
+    "providerSearch": {
+      "label": "Pesquisa por provedor",
+      "description": "Use o modelo de embeddings de um provedor conectado no lugar do modelo local."
+    },
+    "ocr": {
+      "label": "Reconhecimento de texto",
+      "description": "Leia textos em inglês e português em imagens e páginas digitalizadas offline."
+    },
+    "consolidate": {
+      "label": "Consolidar memórias",
+      "description": "Combine memórias parecidas dos agentes periodicamente. Memórias fixadas continuam separadas."
+    },
+    "previousSettings": {
+      "label": "Revisar configurações anteriores",
+      "description": "Esses ajustes podem ampliar o acesso dos agentes ou mudar onde eles gravam arquivos. Aplique apenas os valores que você reconhece."
+    },
+    "displayName": {
+      "label": "Nome de exibição",
+      "description": "Usado quando o Koda mostra seu nome."
+    },
+    "localEmail": {
+      "label": "E-mail",
+      "description": "Opcional. Também disponível para o seu perfil de autoria no Git."
+    },
+    "profilePhoto": {
+      "label": "Foto de perfil",
+      "description": "O Koda recorta a imagem em um quadrado e remove os metadados."
+    },
     "launchAtLogin": {
       "label": "Abrir ao iniciar a sessão",
       "description": "Abre o Koda quando você entra no computador."
@@ -448,6 +625,8 @@
   "commands": {
     "go": "Ir para Configurações",
     "section": {
+      "memory": "Configurações · Memória e conhecimento",
+      "profile": "Configurações · Perfil",
       "general": "Configurações: Geral",
       "appearance": "Configurações: Aparência",
       "language": "Configurações: Idioma e região",

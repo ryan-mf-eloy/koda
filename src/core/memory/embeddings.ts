@@ -164,11 +164,12 @@ export function createEmbeddings(d: EmbeddingDeps): Embeddings {
           return { value: null, changeSeq: enabled ? changed(tx) : notify(d, tx) };
         });
       },
-      resumeEmbedding(_, caller) {
+      resumeEmbedding({ expectedSpaceId }, caller) {
         check(caller);
         return db.write((tx) => {
           const b = findSpace(tx.conn, 'building');
-          if (!b?.reason || !enabled) throw new KodaError('embedding.nothing_paused');
+          if (!b?.reason || !enabled || (expectedSpaceId !== undefined && expectedSpaceId !== b.id))
+            throw new KodaError('embedding.nothing_paused');
           tx.conn.prepare('UPDATE embedding_spaces SET paused_reason=NULL WHERE id=?').run(b.id);
           return { value: describe({ ...b, reason: null }, download()), changeSeq: changed(tx) };
         });

@@ -89,7 +89,14 @@ export const memoryContract = {
     )
     .output(commandResult(EmbeddingSpaceInfoSchema.nullable())),
   acceptModelDownload: oc.input(commandInput({})).output(space),
-  resumeEmbedding: oc.input(commandInput({ confirmEstimate: z.literal(true) })).output(space),
+  resumeEmbedding: oc
+    .input(
+      commandInput({
+        confirmEstimate: z.literal(true),
+        expectedSpaceId: idSchema('ems').optional(),
+      }),
+    )
+    .output(space),
   reviewImported: oc
     .input(
       commandInput({

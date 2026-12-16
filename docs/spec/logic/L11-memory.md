@@ -113,7 +113,7 @@ code. No transport URL, file path or provider diagnostic is part of this result.
 | `memory.consolidateNow`      | `{ agentId }`                                                                                                        | `{ merged, removed }`                 | remote-allowed | `memory.busy`                                                                                                              |
 | `memory.setEmbeddingModel`   | `{ kind: 'local' } \| { kind: 'provider', providerId, model, confirmEstimate?: boolean } \| { kind: 'none' }`        | `EmbeddingSpaceInfo` or null for none | local-only     | `model.unavailable`, `embedding.model_unsupported`, `embedding.confirm_required` (params `tokens`, `costMicro` or unknown) |
 | `memory.acceptModelDownload` | `{}`                                                                                                                 | `EmbeddingSpaceInfo`                  | local-only     | —                                                                                                                          |
-| `memory.resumeEmbedding`     | `{ confirmEstimate: true }`                                                                                          | `EmbeddingSpaceInfo`                  | local-only     | `embedding.nothing_paused`                                                                                                 |
+| `memory.resumeEmbedding`     | `{ confirmEstimate: true, expectedSpaceId?: ems }`                                                                   | `EmbeddingSpaceInfo`                  | local-only     | `embedding.nothing_paused`                                                                                                 |
 | `memory.reviewImported`      | `{ ids: ID[] (≤ 200), action: 'accept'·'reject', pin?: ID[] }` (imported entries waiting in the review queue, §5.11) | `{ accepted, rejected }`              | local-only     | `memory.not_found`, `memory.pin_limit`                                                                                     |
 
 Approving or rejecting a pending write is an approval answer (L09 `approvals.answer`, kinds
@@ -408,8 +408,15 @@ other: untainted ones are §5.7 candidates and tainted ones stay excluded.
 pending included; workspace entries are untouched. Transcripts are event logs and are not
 rewritten: past `memory` blocks resolve their `memoryId` and render as "forgotten". Agent delete
 cascades through `memory.clear` without the name check (L10 §5.4).
+The Privacy checklist asks for every selected name, including archived agents. List all agents
+because counts omit rejected entries and cannot prove that an agent has nothing to clear (R371).
 
 ### 5.9 Embedding model and versioning
+
+When approving a paused estimate, send the building space id in `expectedSpaceId` (R376).
+Check it in the same write as the resume. If the space changed or no matching job is
+paused, return `embedding.nothing_paused` and refresh the estimate without resubmitting.
+Older clients may omit this optional field.
 
 Default: the **local** model `intfloat/multilingual-e5-small`, int8 ONNX (118,308,185 model bytes, 135,392,183 bytes with the tokenizer and configuration, 384 dimensions),
 run with `@huggingface/transformers` in the embedder worker (L02/L27). Reason: it works offline,
@@ -424,6 +431,10 @@ in Settings → Memory and knowledge, where the dialog names the host and the si
 (`memory.acceptModelDownload`, which sets setting `memory.embeddingDownloadAccepted`). Until then,
 and after "Not now", retrieval runs in `text-only`
 mode. Files go to the data dir's `cache/models/` (L02 §5.1) with progress shown in Settings.
+Read the total for the complete revision from the manifest-backed status, including the tokenizer
+and configuration. Settings distinguishes transfer and integrity failures. A manual retry shows
+the current host and size again. The onboarding row shares this confirmation with Settings but
+never starts OCR. The separate text recognition download names its own host and size (R369).
 
 The user may instead pick a provider embedding model (`setEmbeddingModel`) from a connected
 provider whose profile lists embedding models (L04); those calls are recorded with
@@ -431,6 +442,11 @@ provider whose profile lists embedding models (L04); those calls are recorded wi
 text-only mode. A provider revision identifies the API slug, first-use UTC date, dimensions and
 prefixes. Reuse the stored date across restarts. A change to the vector width or either input
 prefix invalidates a pending request against the old space.
+
+Before switching to a provider, show its name, selected model and which content
+will be sent for indexing and search. An estimate requiring approval is a second decision.
+Unpriced work is labelled as unknown. Recheck the exact provider and model selected in the common model picker and any paused build's identity
+and estimate before sending a confirmation (R369).
 
 Model files are installed as a set under a revision-specific cache directory. The downloader
 uses only manifest URLs through the guarded transport and enforces exact lengths and SHA-256

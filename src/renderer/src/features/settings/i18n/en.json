@@ -1,7 +1,130 @@
 {
+  "archive": {
+    "title": "Choose agents to review",
+    "reviewInfo": "Nothing is added until you review each agent. These reviews are available only in this window for one hour.",
+    "stage": "Prepare reviews",
+    "summary": "{{date}} · Koda {{version}} · {{size}}",
+    "warning": "This archive has a compatibility warning. Review its contents before importing.",
+    "migrate": "Koda will update this older archive in a temporary copy.",
+    "empty": "There are no agents in this archive.",
+    "choose": "Agents to add",
+    "sessions_one": "{{count}} session",
+    "sessions_other": "{{count}} sessions",
+    "also": "Also include",
+    "memory": "Memories",
+    "knowledgeFiles": "Knowledge files",
+    "conversations": "Conversations",
+    "scope": "Conversations are copied as read-only history. Review scripts and memories before trusting them. This will not replace your workspace.",
+    "invalid": "Couldn’t open this archive. Choose a Koda workspace export.",
+    "expired": "This selection expired. Choose the archive again.",
+    "failed": "Couldn’t prepare the reviews. Check the archive and try again.",
+    "reviews": "Couldn’t load pending reviews. Try again.",
+    "notDiscarded": "This review is still pending. Reopen it to try again.",
+    "unavailable": "Agent import is unavailable in this window.",
+    "picking": "Inspecting archive…",
+    "staging": "Preparing private reviews…",
+    "loading": "Loading review…",
+    "pending": "Review pending agents",
+    "add": "Add agents"
+  },
+  "privacy": {
+    "export_warning": "This export is not encrypted. Conversations, memories and tool output can include private information or secrets you pasted."
+  },
+  "clear": {
+    "all": "All agents",
+    "warning": "This permanently removes each selected agent’s memories, including pinned and pending entries. Conversations and workspace memories stay. Each agent is cleared separately.",
+    "confirmName": "Type {{name}} to confirm",
+    "archived": "Archived",
+    "close": "Close",
+    "cancel": "Cancel",
+    "submit": "Clear selected memories",
+    "empty": "No agents in this workspace.",
+    "result_one": "{{succeeded}} succeeded · {{failed}} failed · {{count}} memory cleared",
+    "result_other": "{{succeeded}} succeeded · {{failed}} failed · {{count}} memories cleared",
+    "onlyFailed": "These agents couldn’t be cleared. Retry only these agents or close and check their names.",
+    "retry": "Retry failed agents"
+  },
+  "maintenance": {
+    "recount": "Recount storage",
+    "recounted": "Storage recounted",
+    "failed": "Couldn’t recount storage. Try again.",
+    "clear": "Clear cache",
+    "ask": "Clear all agents’ caches?",
+    "what": "Koda removes cached copies and previews. Files in active use stay. Previews may take longer to open next time.",
+    "confirm": "Clear agent caches",
+    "cacheFailed": "Couldn’t clear the cache. Try again.",
+    "total": "Total cache on this device · {{size}}",
+    "freed": "Freed {{size}}"
+  },
+  "memory": {
+    "e5": {
+      "download": "Download local search",
+      "retry": "Retry local search download"
+    },
+    "ocr": {
+      "download": "Download text recognition",
+      "retry": "Retry text recognition download"
+    },
+    "ready": "Ready offline",
+    "progress": "Downloading {{received}} of {{total}}",
+    "integrity": "Integrity check failed. The file was rejected.",
+    "failed": "Download failed. Check your connection and try again.",
+    "disclosure": "Download {{size}} from {{host}} to this computer? Koda verifies the files before using them offline.",
+    "download": "Download",
+    "cancel": "Cancel",
+    "optional": "Optional. Keep searching by text or download local search now. You can also do this later in Settings.",
+    "text": "Searching by text only",
+    "active": "Hybrid search with {{model}}",
+    "building": "Indexing with {{model}} · {{percent}}%",
+    "budget": "Indexing is paused. Check the workspace budget before resuming.",
+    "paused": "Indexing is paused until you confirm the estimate.",
+    "none": "Use text only",
+    "notNow": "Not now",
+    "local": "Use local search",
+    "unknown": "Cost unknown",
+    "estimate": "{{tokens}} tokens · {{cost}}",
+    "providerTitle": "Use a provider for search?",
+    "providerConsent": "Koda will send memory entries, knowledge excerpts and searches to {{provider}} using {{model}}. The provider may charge for indexing and searches.",
+    "confirmTitle": "Confirm indexing cost",
+    "useProvider": "Use provider",
+    "confirm": "Confirm and start",
+    "connect": "Connect a provider with an enabled embedding model to use provider search.",
+    "resume": "Resume {{provider}} · {{model}}",
+    "changed": "The provider or indexing job changed. Review the current settings before trying again.",
+    "rejected": "This change failed. Check your settings and try again."
+  },
+  "legacy": {
+    "apply": "Apply",
+    "applyKey": "Apply {{label}}",
+    "dismiss": "Dismiss",
+    "dismissKey": "Dismiss {{label}}",
+    "failed": "Couldn’t update this setting. Try again.",
+    "unknown": "Unsupported setting"
+  },
+  "query": {
+    "loading": "Loading…",
+    "error": "Couldn’t load this setting.",
+    "unavailable": "This setting is unavailable.",
+    "retry": "Retry"
+  },
+  "profile": {
+    "save": "Save profile",
+    "saveFailed": "Check your name and email, then save again.",
+    "choose": "Choose photo",
+    "upload": "Upload photo",
+    "clear": "Remove photo",
+    "cancel": "Cancel",
+    "working": "Updating photo…",
+    "uploading": "Uploading photo · {{percent}}%",
+    "invalid": "Couldn’t use this photo. Choose a PNG, JPEG or WebP image and try again.",
+    "clearFailed": "Couldn’t remove this photo. Try again.",
+    "previewFailed": "The photo preview is unavailable."
+  },
   "title": "Settings",
   "saved": "Saved",
   "sections": {
+    "memory": "Memory and knowledge",
+    "profile": "Profile",
     "general": "General",
     "appearance": "Appearance",
     "language": "Language & region",
@@ -14,6 +137,8 @@
     "about": "About"
   },
   "sectionDescriptions": {
+    "memory": "Choose how Koda searches your data and reads text in images.",
+    "profile": "Your local identity on this computer.",
     "general": "How Koda starts and how conversations behave.",
     "appearance": "Theme, density and motion. Changes apply right away.",
     "language": "Language, dates, times and timezone.",
@@ -26,6 +151,10 @@
     "about": "Version, updates and the people behind Koda."
   },
   "groups": {
+    "memorySearch": "Search",
+    "reading": "Reading and organization",
+    "earlier": "Settings from an earlier version",
+    "localProfile": "Personal details",
     "startup": "Startup",
     "conversations": "Conversations",
     "workspace": "Workspace",
@@ -51,6 +180,54 @@
     "backups": "Backups"
   },
   "rows": {
+    "addAgents": {
+      "label": "Import from a workspace export",
+      "description": "Choose a Koda archive and review selected agents one at a time."
+    },
+    "recountStorage": {
+      "label": "Agent storage",
+      "description": "Recalculate how much space each agent uses."
+    },
+    "clearCache": {
+      "label": "Agent caches",
+      "description": "Remove cached copies and previews. Other cached data stays on this device."
+    },
+    "searchMode": {
+      "label": "Search mode",
+      "description": "Text search uses exact terms. Hybrid search also finds related meanings."
+    },
+    "localSearch": {
+      "label": "Local search model",
+      "description": "Find related meanings in English and Portuguese without sending content to a provider."
+    },
+    "providerSearch": {
+      "label": "Provider search",
+      "description": "Use an embedding model from a connected provider instead of the local model."
+    },
+    "ocr": {
+      "label": "Text recognition",
+      "description": "Read English and Portuguese in images and scanned pages offline."
+    },
+    "consolidate": {
+      "label": "Consolidate memories",
+      "description": "Periodically combine similar agent memories. Pinned memories stay separate."
+    },
+    "previousSettings": {
+      "label": "Review earlier settings",
+      "description": "These settings can grant agents more access or change where they write. Apply only the values you trust."
+    },
+    "displayName": {
+      "label": "Display name",
+      "description": "Used when Koda shows your name."
+    },
+    "localEmail": {
+      "label": "Email",
+      "description": "Optional. Also available for your Git author profile."
+    },
+    "profilePhoto": {
+      "label": "Profile photo",
+      "description": "Koda crops the image to a square and removes metadata."
+    },
     "launchAtLogin": {
       "label": "Launch at login",
       "description": "Open Koda when you sign in to your computer."
@@ -448,6 +625,8 @@
   "commands": {
     "go": "Go to Settings",
     "section": {
+      "memory": "Settings · Memory and knowledge",
+      "profile": "Settings · Profile",
       "general": "Settings: General",
       "appearance": "Settings: Appearance",
       "language": "Settings: Language & region",
