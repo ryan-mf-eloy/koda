@@ -1,4 +1,4 @@
-import { clearConsent, rememberPause } from './consent';
+import { clearConsent, forced, rememberMode, rememberPause } from './consent';
 import { publishEvent, type WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import type { JobContext } from '../storage';
@@ -44,7 +44,9 @@ export function enqueue(
   i: Item,
   mode: 'incremental' | 'force' | 'resume' = 'incremental',
 ) {
+  const force = mode === 'resume' ? forced(d, i.id) : mode === 'force';
   if (mode !== 'resume') clearConsent(tx.conn, i.id);
+  rememberMode(d, tx, i.id, force);
   const syncing = i.last_synced_at !== null;
   tx.conn
     .prepare(
@@ -57,7 +59,7 @@ export function enqueue(
       kind: syncing ? 'knowledge.sync' : 'knowledge.ingest',
       maxAttempts: 5,
       dedupKey: key(i.id),
-      payload: { itemId: i.id, force: mode !== 'incremental' },
+      payload: { itemId: i.id, force },
     },
     tx,
   );

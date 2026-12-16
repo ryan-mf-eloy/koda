@@ -7,6 +7,7 @@ import type { KnowledgeDeps } from './ports';
 
 const prefix = (id: string) => 'knowledge-consent:' + id + ':';
 const decision = (id: string) => prefix(id) + 'decision';
+const mode = (id: string) => prefix(id) + 'force';
 const offer = (id: string) => prefix(id) + 'offer';
 const grant = (id: string, estimateId: string) => prefix(id) + estimateId;
 const embeddingGrant = (id: string) => prefix(id) + 'embedding';
@@ -19,13 +20,42 @@ function issueDecision(d: KnowledgeDeps, tx: WriteTx, id: string) {
   d.meta.set(tx, decision(id), digest(id + ':' + d.ids.ulid()));
 }
 
+export function rememberMode(d: KnowledgeDeps, tx: WriteTx, id: string, force: boolean) {
+  d.meta.set(tx, mode(id), force);
+}
+
+export function forced(d: KnowledgeDeps, id: string) {
+  const saved = d.meta.get(mode(id));
+  if (saved !== undefined) return saved === true;
+  // Old profiles only kept the mode on the job. An expired job cannot authorize a full reread.
+  const prior = d.db.conn
+    .prepare(
+      `SELECT json_type(j.payload,'$.force') FROM jobs j JOIN knowledge_items i ON i.id=?
+    WHERE j.dedup_key=? AND j.kind IN ('knowledge.sync','knowledge.ingest')
+    AND (j.status IN ('queued','leased') OR j.finished_at >= i.updated_at)
+    AND json_extract(j.payload,'$.itemId')=i.id AND j.created_at>=coalesce(i.last_synced_at,i.added_at)
+    ORDER BY j.created_at DESC,j.rowid DESC LIMIT 1`,
+    )
+    .pluck()
+    .get(id, 'knowledge:' + id);
+  return prior === 'true';
+}
+
 export function recoverDecisions(d: KnowledgeDeps) {
   // Detached copies and older profiles have no local decision to echo.
   const paused = d.db.conn
     .prepare("SELECT id FROM knowledge_items WHERE status='paused'")
     .pluck()
     .all() as string[];
-  for (const id of paused) if (!decisionId(d, id)) d.db.write((tx) => issueDecision(d, tx, id));
+  for (const id of paused) {
+    const current = decisionId(d, id);
+    const saved = d.meta.get(mode(id));
+    if (current && typeof saved === 'boolean') continue;
+    d.db.write((tx) => {
+      if (!current) issueDecision(d, tx, id);
+      if (typeof saved !== 'boolean') rememberMode(d, tx, id, forced(d, id));
+    });
+  }
 }
 
 function storedOffer(d: KnowledgeDeps, id: string) {
@@ -45,6 +75,7 @@ export function rememberPause(
   estimate: PausedEstimate,
   remainder?: string,
 ) {
+  if (typeof d.meta.get(mode(id)) !== 'boolean') rememberMode(d, tx, id, forced(d, id));
   issueDecision(d, tx, id);
   const { reason, tokens, costMicro, modelId, purpose, estimateId } = estimate;
   d.meta.set(tx, offer(id), {

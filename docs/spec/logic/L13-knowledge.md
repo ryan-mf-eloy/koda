@@ -426,6 +426,14 @@ without a quote triggers reevaluation. Ignore legacy job confirmation flags (R47
 
 ### 5.3 Incremental re-index
 
+Store the job's `force` value with its item in `kernel_meta` until the ingest or sync
+ends (R532). Resuming a pause keeps that value across restarts and confirmation
+stages. An incremental sync skips unchanged files even after an embedding decision.
+An explicit change of reading options still reprocesses the source. For older
+pauses recover the mode from the latest retained job for this item since the last
+published index. If that evidence has expired, resume incrementally. The owner can
+reapply the reading options to request a complete pass.
+
 - Item level: an upload whose blob hash equals an existing item's on the same agent returns
   `knowledge.duplicate`.
 - Doc level: on sync, a doc whose `content_hash` is unchanged is skipped (no convert, no embed);

@@ -20,6 +20,11 @@ new local identifier for legacy and detached pauses missing one. Consume the ide
 when enqueuing the resumed job. Matching an interruption releases only that attempt.
 A budget retry never creates approval for a new operation.
 
+Keep the original sync mode with the pending operation (R532). Forcing a resume can
+charge again for a file excluded from an incremental estimate. Always using incremental
+mode can skip rereading a file when the owner changed reading options. A surviving job
+can recover an older mode. Without evidence of a forced pass, prefer incremental sync.
+
 For unfinished initial copies, carry redacted part checkpoints and a pending interruption
 when paid work may already have started. Never transfer an approval. Reconcile active
 items without live leases or queued work at boot after queue recovery, giving unresolved
