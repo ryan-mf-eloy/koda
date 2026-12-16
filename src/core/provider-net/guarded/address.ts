@@ -1,5 +1,5 @@
 import { KodaError } from '../../kernel';
-import type { HostResolver } from '../egress';
+import { systemResolver, type HostResolver } from '../egress';
 import { METADATA_HOSTNAMES, bareHost, classifyAddress } from '@koda/contracts/security/ip';
 import type { ConsumerPolicy, GuardedConsumer } from './consumers';
 
@@ -78,7 +78,7 @@ export function portOf(url: URL): number {
 }
 
 /** The checks that need no DNS: scheme, userinfo, metadata names. */
-export function checkShape(url: URL, policy: ConsumerPolicy): void {
+export function checkShape(url: URL, policy: Pick<ConsumerPolicy, 'httpsOnly'>): void {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new KodaError('net.blocked_scheme', { detail: 'scheme' });
   }
@@ -175,11 +175,26 @@ export async function checkTarget(
   const exception = await loopbackTarget(host, port, ctx, deps);
   if (exception) return exception;
   if (!ctx.policy.ports.includes(port)) throw blocked('port');
+  return publicTarget(host, port, deps.resolver);
+}
+
+/** Repository fetches bind the exact reviewed port and disable redirects in Git. */
+export function pinRepository(url: URL, resolver: HostResolver = systemResolver) {
+  checkShape(url, { httpsOnly: true });
+  if (!portOf(url)) throw blocked('port');
+  return publicTarget(normalise(url.hostname), portOf(url), resolver);
+}
+
+async function publicTarget(
+  host: string,
+  port: number,
+  resolver: HostResolver,
+): Promise<CheckedTarget> {
   let addresses: readonly string[];
   if (classifyAddress(host) !== undefined) addresses = [host];
   else {
     try {
-      addresses = await deps.resolver(host);
+      addresses = await resolver(host);
     } catch {
       throw new KodaError('net.unreachable', { detail: 'dns lookup failed' });
     }

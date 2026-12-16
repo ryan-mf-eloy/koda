@@ -35,6 +35,7 @@ export function buildEngineRuns(
   deps: {
     agents: Agents;
     attachments: Attachments;
+    onFinished(runId: string): void;
     onCancelled(runId: string, tx: WriteTx): void;
     engine: ConversationsModule;
     settings: SettingsService;
@@ -104,6 +105,7 @@ export function buildEngineRuns(
       },
     },
     killSwitch: deps.killSwitch,
+    onFinished: deps.onFinished,
     onCancelled: deps.onCancelled,
     taint: deps.taint,
     messageFits: deps.messageFits,

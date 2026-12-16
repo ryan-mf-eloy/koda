@@ -45,6 +45,7 @@ import { noFaults } from '../../kernel/faults';
  * are set on the late hooks of `buildM3`.
  */
 export interface RunnerArea {
+  guarded: ReturnType<typeof webTools>['guarded'];
   /** L03 §3: click-to-load remote images (`media.*`, `koda-img`). */
   compactions: ReturnType<typeof createCompactions>;
   media: Media;
@@ -471,6 +472,7 @@ export function buildRunner(
     cacheDir: join(k.opened.layout.root, 'cache', 'img'),
   });
   return {
+    guarded: web.guarded,
     compactions,
     media,
     previews: web.previews,

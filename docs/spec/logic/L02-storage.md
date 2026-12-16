@@ -1327,7 +1327,8 @@ Every criterion runs on `linux-ci` unless tagged otherwise (core#42).
     compression ratio over 100:1, a hash mismatch, an unknown schema head and an extra trigger in
     the archive's schema, writing nothing.
 13. Export then import into an empty data dir reproduces every non-excluded table row-for-row,
-    except the columns `import.sanitize` changes.
+    except the columns `import.sanitize` changes. A persistent attachment survives while a blob
+    held only by a pending upload is omitted from the archive (R404).
 14. `storage.wipe` leaves a data dir with a new `instance.id` and `data.epoch`, only the fresh DB,
     lock and today's log; files under `<workspace>/agents` remain unless `alsoWorkspaceFiles`; the
     fake L15/L16/L24/L24b ports are called in the §5.11 order and a failing one appears in

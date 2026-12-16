@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { startConnectProxy, type ConnectProxy } from '../../../../test/fake-provider-http';
 import { FakeClock, KodaError } from '../../kernel';
 import { createTransport, type RawRequest, type Transport } from '../transport';
+import { pinRepository } from './address';
 import { modelDownloader } from './model-download';
 import { until } from '../testing';
 import type { GuardedConsumer } from './consumers';
@@ -417,4 +418,20 @@ describe('M4 local model transport', () => {
     handler = (_, res) => res.writeHead(206).end('ok');
     expect((await failure(get(ocr, 2, signal))).code).toBe('embedding.download_failed');
   });
+});
+
+it('L03 AC 16: pins the reviewed HTTPS repository port and rejects a mixed DNS set', async () => {
+  const repo = new URL('https://public.example:8443/reference.git');
+  const resolved = ['93.184.216.34'];
+  const resolver = async () => resolved;
+  expect(await pinRepository(repo, resolver)).toMatchObject({
+    host: 'public.example',
+    address: resolved[0],
+    port: 8443,
+  });
+  resolved.push('10.0.0.5');
+  await expect(pinRepository(repo, resolver)).rejects.toMatchObject({ code: 'net.ssrf_blocked' });
+  expect(() => pinRepository(new URL('http://public.example/reference.git'), resolver)).toThrow(
+    expect.objectContaining({ code: 'net.blocked_scheme' }),
+  );
 });

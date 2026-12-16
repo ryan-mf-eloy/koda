@@ -233,6 +233,8 @@ describe('restore (L02 §4.4, §5.8)', SLOW, () => {
 describe('export → import (L02 §5.10)', SLOW, () => {
   const BLOB = 'attachment bytes';
   const hex = createHash('sha256').update(BLOB).digest('hex');
+  const pending = 'uncommitted bytes';
+  const pendingHex = createHash('sha256').update(pending).digest('hex');
 
   /** A source data dir with a setting, a blob (row, ref, file) and an agent workspace file. */
   async function exported(includeWorkspaceFiles = true) {
@@ -241,16 +243,21 @@ describe('export → import (L02 §5.10)', SLOW, () => {
     const s = boot(src.path);
     s.t.core.settings.set('theme', 'dark', 'system');
     s.t.core.settings.set('workspaceFolder', ws, 'system');
-    const file = blobPath(storageLayout(src.path), hex);
-    mkdirSync(join(file, '..'), { recursive: true });
-    writeFileSync(file, BLOB);
     const conn = new Database(join(src.path, 'koda.db'));
-    conn
-      .prepare(
-        "insert into blobs (id, size_bytes, mime, created_at) values (?, ?, 'text/plain', 1)",
-      )
-      .run(`blb_${hex}`, BLOB.length);
-    conn.prepare("insert into blob_refs values (?, 'upload', 'upl_1', 1)").run(`blb_${hex}`);
+    for (const [digest, contents, kind, id] of [
+      [hex, BLOB, 'attachment', 'msg_01JM0CK0000000000000000001:0'],
+      [pendingHex, pending, 'upload', 'upl_1'],
+    ] as const) {
+      const file = blobPath(storageLayout(src.path), digest);
+      mkdirSync(join(file, '..'), { recursive: true });
+      writeFileSync(file, contents);
+      conn
+        .prepare(
+          "insert into blobs (id, size_bytes, mime, created_at) values (?, ?, 'text/plain', 1)",
+        )
+        .run(`blb_${digest}`, contents.length);
+      conn.prepare('insert into blob_refs values (?, ?, ?, 1)').run(`blb_${digest}`, kind, id);
+    }
     conn.close();
     mkdirSync(join(ws, 'agents', 'scout'), { recursive: true });
     writeFileSync(join(ws, 'agents', 'scout', 'AGENT.md'), '# scout');
@@ -296,6 +303,7 @@ describe('export → import (L02 §5.10)', SLOW, () => {
     expect(meta(data.path, 'backup.lastAt')).toBeUndefined();
     const file = blobPath(storageLayout(data.path), hex);
     expect(readFileSync(file, 'utf8')).toBe(BLOB);
+    expect(existsSync(blobPath(storageLayout(data.path), pendingHex))).toBe(false);
     const imported = join(ws, 'agents', 'scout', 'AGENT.md');
     expect(readFileSync(imported, 'utf8')).toBe('# scout');
     if (process.platform !== 'win32') expect(statSync(imported).mode & 0o777).toBe(0o644);

@@ -20,7 +20,7 @@ import type { CoveredSigning } from './covered';
 import { createApprovalBlocks, type ApprovalBlocks } from './approval-blocks';
 import { buildGuardrails, machineDenylist } from './guardrails';
 import { storageQuotaOf } from './guardrails-storage';
-import { buildSafety, killSwitchKeys, type SafetyArea } from './guardrails-safety';
+import { buildSafety, killSwitchKeys, type SafetyArea, type SafetyDeps } from './guardrails-safety';
 import { interimCalls } from './safety-adapters';
 import { late, type Late } from './late';
 import { egressPolicyOf, messageLookupOf } from './m3-wiring';
@@ -73,6 +73,7 @@ export function buildM3(
     storage: Storage;
     catalogue: CatalogueModule;
     providers: Late<Providers>;
+    onResolved: SafetyDeps['onResolved'];
     engineRuns: Late<EngineRuns>;
     /** L's `Spend` (L21 §5.4) for A's budgets and the run table's counts for the tray. */
     spend: Spend;
@@ -180,6 +181,7 @@ export function buildM3(
   policyLate.set(guardrails.policy);
   // 6. safety (A): approvals, budgets, limits and the kill switch.
   const safety = buildSafety(k, {
+    onResolved: deps.onResolved,
     signing,
     policy: guardrails.policy,
     engineRuns: deps.engineRuns,

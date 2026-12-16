@@ -1,3 +1,4 @@
+import type { Retrieval } from './embedding-ports';
 import * as z from 'zod';
 import { MemoryEntrySchema } from '@koda/contracts/entities/memory';
 import { ftsExpression } from './stopwords';
@@ -39,7 +40,7 @@ interface Hit {
 const CANDIDATES = 50;
 const RRF_K = 60;
 
-function scope(input: RankRequest) {
+function scope(input: RankRequest | Retrieval) {
   if (input.corpus === 'knowledge') {
     return {
       source: `SELECT c.id seq,i.updated_at updated FROM knowledge_chunks c JOIN knowledge_items i ON c.item_id=i.id
@@ -67,6 +68,11 @@ function scope(input: RankRequest) {
     owners,
     fts: 'memories_fts',
   };
+}
+
+export function hasCandidate(conn: Connection, input: Retrieval) {
+  const { source, args } = scope(input);
+  return conn.prepare(`SELECT 1 FROM (${source}) LIMIT 1`).get(...args) !== undefined;
 }
 
 function lexical(conn: Connection, input: RankRequest): Hit[] {

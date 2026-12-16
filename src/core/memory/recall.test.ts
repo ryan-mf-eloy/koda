@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
 import { caller, note, memoryFixture } from './testing';
 import { createLibrary } from './library';
@@ -122,4 +122,13 @@ it('L11 AC 26: external recall excludes even a pinned, reviewed tainted entry', 
     "UPDATE memories SET tainted=1,reviewed_at=0;UPDATE runs SET instruction_source='external';UPDATE agents SET external_memory='pinned-and-recall'",
   );
   expect(await h.context()).toMatchObject({ pins: [], recall: [] });
+});
+
+it('skips inference for an empty recall scope and for pins already in the prefix', async () => {
+  const h = setup();
+  const infer = vi.spyOn(h.d.embeddings, 'retrieve');
+  await h.context();
+  await h.create('pessoal', true);
+  await h.context();
+  expect(infer).not.toHaveBeenCalled();
 });

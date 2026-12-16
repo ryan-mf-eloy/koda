@@ -1,3 +1,4 @@
+import { transientContent } from './restore';
 import { realpathSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import type { buildContent } from './content';
@@ -67,6 +68,7 @@ export function buildStorage(
     providers: Late<Providers>;
     signing: CoveredSigning;
     runs: Late<EngineRuns>;
+    libraryPaths(id: string): readonly string[];
     content: Late<ReturnType<typeof buildContent>>;
   },
 ): Storage {
@@ -102,7 +104,10 @@ export function buildStorage(
       const scope = agentStorage(k, id, deps.signing.effective('agents', id));
       return { ...scope, outputDir: homePath(scope.outputDir) };
     },
-    pathsHeldOpen: (id) => deps.runs.get().registry.pathsHeldOpen(id),
+    pathsHeldOpen: (id) => [
+      ...deps.runs.get().registry.pathsHeldOpen(id),
+      ...deps.libraryPaths(id),
+    ],
     vectorBytes: (id) => (k.db.vector ? vectorBytes(k.db.conn, id) : { memory: 0, knowledge: 0 }),
     appVersion: opened.appVersion,
     migrations: ports.migrations ?? MIGRATIONS,
@@ -128,6 +133,7 @@ export function buildStorage(
     // L02 §5.10, AC 41: providers resets imported credentials and lists custom endpoints; M's
     // `COVERED_ROWS` sanitizer resets covered rows and seals them (L03 §5.14 lifecycle) on an
     // import and a foreign restore.
+    temporary: transientContent,
     sanitizers: [providersSanitizer(deps.providers)],
     prepareSeal: deps.secrets.rowMac.prepareReplacement,
     // Wipe participants (L02 §5.11 steps 2–4, 6) and further import sanitizers arrive with their
