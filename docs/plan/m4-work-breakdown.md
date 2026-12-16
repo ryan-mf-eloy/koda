@@ -1,10 +1,9 @@
 # M4 — Context, knowledge and files
 
-**Planning baseline** `9113e553`. This is a work order. No box below is evidence of implementation.
+**Planning baseline** `9113e553`. For results and verification boundaries, see the [exit gate](#52-exit-gate).
 Use the [handoff](handoff.md), [milestone plan](logic-phase.pt-BR.md), [M3 carry-over](m3-work-breakdown.md#53-deferred-explicitly-with-owner-milestone)
 and [decisions R243 onward](../spec/logic/RECONCILIATION.md). AC numbers refer to §10 of the
-named [logic document](../spec/logic/L00-overview.md). The coordinator records the exact freeze
-commit and assignments in `m4-team-brief.md` before opening implementation worktrees.
+named [logic document](../spec/logic/L00-overview.md). The [team brief](m4-team-brief.md) records the freeze and package assignments.
 
 ## 1. Baseline and scope
 
@@ -625,35 +624,66 @@ steps. Do not count a fake adapter result as a real worker, OS, connector or pac
 
 ### 5.2 Exit gate
 
-The [acceptance evidence index](m4-acceptance-evidence.md) maps procedures,
-criteria and composed scenarios to their fixtures. The [verification log](../testing/verify-log.md#m4)
-and [manual checks](../testing/manual-checklist.md#context-checks-on-reference-devices)
-distinguish observations from reference-device and account requirements.
+Evidence on 2026-12-16 at [`ce10d4ab`](https://github.com/ryan-mf-eloy/koda/actions/runs/49869367225). Commands ran serially on a clean tree.
+The [acceptance index](m4-acceptance-evidence.md) identifies the fixtures and
+the [verification log](../testing/verify-log.md#m4) distinguishes measurements
+from reference-device targets.
 
-- [ ] Freeze diff and migrations verified on fresh, populated and restored data. Schema hash,
-      dynamic vectors, signed defaults, file grants, current version and downgrade behavior tested.
-- [ ] Every path in §2.1 served by real and mock with explicit metadata and both-leg cases.
-      Count test and production surfaces separately. No M4 route remains a stub. Report successful
-      versus typed-only responses and first-party OS coverage.
-- [ ] Every §3.1 identifier has a substantive passing test and every composition scenario runs.
-      Exercise affected variants even when named previously. Run `pnpm spec:coverage --report`,
-      inspect gaps, then `pnpm spec:coverage --tighten` and ratchet. Report strict remainder and
-      verification references. Later owners do not count as passes.
-- [ ] L30 row count and legacy-use ratchets checked. Desktop flows use Core data, mock fixtures
-      stay isolated, translations and accessibility pass. S7, S14 and both L06 regressions rerun.
-- [ ] Security findings closed with red-before-green evidence within three rounds. Publish severity
-      counts, residual risks and independent review results. No open important or blocking finding.
-- [ ] Verify §5.1 on available platforms. Link external checks to the manual checklist and measured
-      misses to an explicit owner. A missing required check remains open.
-- [ ] Run the combined local gate serially on the candidate commit. Include `pnpm check` three times,
-      `pnpm format:check`, `pnpm build`, `pnpm test:contract`, `pnpm test:contract:real`,
-      `pnpm e2e -- --trace off` and `xvfb-run -a pnpm e2e:electron` on Linux or the native Electron
-      run on a desktop. Check bundle separation, real sandbox witness and every skip.
-- [ ] Reconcile L-docs, decisions, ADRs, README, architecture, verification log and handoff. Publish
-      the candidate, confirm Linux, macOS, Windows and contract jobs at the cited SHA and report
-      actual results. Only then record the M4 close in Portuguese and verify the final pushed SHA.
-      Include gates, procedure counts, stores, coverage, review rounds, tests, external requirements
-      and unverified items. Keep the milestone open on failure.
+- [x] **Contract and storage freeze.** Compared the 28 queries and 62 commands with the
+      metadata and version 0.5.0. The six migrations in `39b4395a` are unchanged.
+      Four additive migrations followed. The fresh, populated, rollback, downgrade,
+      signed-default, file-grant, schema hash and restore tests passed, including the
+      dynamic tables with and without SQLite vector support. See [upgrade cases](m4-acceptance-evidence.md#upgrade-and-recovery-23).
+- [x] **Routes.** The actual and mock routers answered 306/306 paths, including
+      `storage.importAgents` and `storage.recount`. The 303 production paths exclude
+      three test procedures. Validated data or frames reached both sides on 268 test
+      paths (265 production). The real leg had 38 paths with only a typed refusal,
+      the mock had 20. Of 92 M4 paths, 67 produced successful values on both sides.
+      See the [permitted fixtures](m4-acceptance-evidence.md#permitted-paths-outside-the-headless-matrix)
+      for the other 25. These include a desktop import with a client-bound grant.
+- [x] **Coverage and composition.** Matched all 186 §3.1 identifiers to passed titles
+      in referenced files. The dedicated run passed 1,229 cases in 152 Node and
+      renderer suites, including 23 supplementary suites. Four Electron and two
+      contract files supply further references. The [six flows](m4-acceptance-evidence.md#composition-38)
+      cover grants, provenance, replay, recovery, settlement and repair.
+      `pnpm spec:coverage --tighten` at `8552a1b5` and the subsequent ratchet record
+      610/1,360 named criteria. Two more are checklist-only. Strict mode still
+      reports 748 missing identifiers and 99 verification references for M5–M11.
+- [x] **Desktop and renderer.** L30 accounts for 23/32 stores. Fourteen are UI or
+      device state and nine use the Core. The legacy ratchet measured 50 literal
+      matches, including one comment. The 49 calls span 38 files. The locale, browser
+      accessibility, mock separation and desktop checks passed. S7 and S14 passed
+      through a real Core with simulated providers. L06 AC 64 and 70 passed, including
+      five external retry states and stopping with an unknown delivery result.
+- [x] **Three reviews.** [Round 1](adversarial-m4-round1.md) found 2 blockers, 27 major
+      and 7 minor issues. [Round 2](adversarial-m4-round2.md) found 2 blockers, 16 major
+      and 4 minor issues. [Round 3](adversarial-m4-round3.md) considered blockers
+      only and found one. The reports identify reproductions, corrections and tests.
+      All 59 findings are resolved. R546 limits paid rereads to the affected reader.
+- [x] **Measurements and external checks.** The [frame lab](../testing/frame-isolation.md)
+      passed both scenarios with zero packets to the denied TCP and UDP destinations.
+      The observer covers controlled Linux IPv4 endpoints. Measurements include local
+      OCR and E5, SQLite retrieval, ingestion, skills, context, uploads and artifacts.
+      M11 owns the E5 memory excess, slow writes and the synchronous price estimate.
+      M8 and M11 own B14. See [device and account checks](../testing/manual-checklist.md#context-checks-on-reference-devices)
+      for limits on native, packaged, live-provider and signed builds.
+- [x] **Local verification.** `CI=1 pnpm check` passed 5,994 tests with 17
+      skips three consecutive times. The 11 Linux-only cases passed in the 93-test
+      sandbox run. Four opt-in measurements ran separately. Two Windows cases are
+      platform-gated. Formatting, build, release bundle and inspection for test hooks
+      passed. The mock contract passed 179/352 on macOS and 177/352 in the Linux VM.
+      The combined contract passed 351/352 on both, with the PWA reserved for M10.
+      `pnpm e2e -- --trace off` passed 149 cases. The Linux desktop command
+      `xvfb-run -a pnpm e2e:electron` passed all 49. The sandbox VM and
+      Ubuntu 26.04 each passed the same 49 cases without retries.
+- [x] **Integration and CI.** The [four required jobs](https://github.com/ryan-mf-eloy/koda/actions/runs/49869367225) passed. Ubuntu passed
+      6,004 tests (7 skipped), macOS 5,994 (17 skipped), Windows 5,925 (85 skipped).
+      The sandbox ran on Ubuntu and macOS. Ubuntu also passed the 149 browser
+      and 49 desktop scenarios. The contract job passed 177 mock and 347
+      combined cases. Four additional sandbox cases passed in the VM. The optional
+      vendor smoke did not run. The L-docs, 297 decisions in R243–R552, ADRs 0028–0053,
+      [architecture](../architecture.md#context-and-local-data), README, evidence
+      and [handoff](handoff.md) track what shipped and what still needs a real host.
 
 ### 5.3 Later producers and retests
 

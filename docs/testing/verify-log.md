@@ -114,6 +114,18 @@ The file hashes (SHA-256) are
 `179284fbdd845c85c06198f5c4b27cdc336cfa14688feec640837c62549cf082` and
 `7dac4ca14f5abd42fdbe9bfca6fa80439902747eb38d3d2d415e0d9b5c7f427e`.
 
+The same protocol after R551 at `3d3a7633` (same tree as `3083ade5`) used
+worker SHA-256 `03249e3d0fae98841597ae7bfe16149bc4906812c504bec6bd363c668521a84b`.
+The compiled worker refused a 60 MP SVG at both inspection and rendering.
+It produced the model image, display image, thumbnail and avatar for the
+in-budget fixture. A local listener saw its control connection and no
+further connection during the probe.
+
+| Source   | Cold inspection | First model | Warm median | Warm p95 | Maximum warm | Thumbnail |
+| -------- | --------------: | ----------: | ----------: | -------: | -----------: | --------: |
+| Plain    |          186.45 |       82.87 |       71.39 |    74.98 |        75.85 |      7.68 |
+| Gradient |          205.75 |      133.97 |      120.84 |   122.95 |       122.98 |     42.18 |
+
 Both worker samples met the 400 ms conversion target. These figures exclude
 disk and database writes, a full desktop process, packaging and real photos.
 Keep the separate end-to-end figures for the native backend below.
@@ -191,8 +203,8 @@ src/core/code/tree.test.ts -t "bounds the whole"`, then repeat with
 filters. With up to eight workers, the case took 3,652 and 5,073 ms
 before the change, 1,548 and 2,433 ms after it. The first pair included
 per-command timing. Background load varied. The original timeout may
-have had additional causes. A
-separate test puts nine references to a 1 MB blob into two batches and
+have had additional causes. A separate test puts nine references to a
+1 MB blob into two batches and
 checks that an altered byte in the second fails authentication.
 
 ### M4 memory and knowledge measurements, 2026-12-16
@@ -432,6 +444,46 @@ from whether the connection is inside a transaction. They are neither statement
 timings nor event-loop delay samples. M11 must profile synchronous quoting
 alongside L27 B15 (write p95 at most 4 ms) and run B14 with streaming, report
 reads and PDF ingestion (p99 at most 20 ms and maximum 50 ms).
+
+### M4 candidate repeat, 2026-12-16
+
+At `ce10d4ab` the opt-in tests ran serially in one Vitest worker on an Apple M4 Pro
+(14 cores, 48 GiB, Darwin 27.2.0 arm64, Node 26.10.0). This is one local repeat
+of the workloads above. It leaves the Linux write latency and worker memory
+questions open. Reuse the verified offline cache described under Local inference
+and the same report PDF. Set `CI=1` and run the following from the checkout.
+
+```sh
+KODA_CONTEXT_PERF=1 KODA_SKILLS_PERF=1 KODA_MEMORY_BENCH=provider \
+  pnpm exec vitest run --project node --maxWorkers=1 --reporter=verbose --silent=false \
+  src/core/context/compaction/performance.test.ts src/core/skills/performance.test.ts \
+  src/core/api/compose/runner-search.test.ts src/core/memory/workload.test.ts \
+  -t "measures the L07|measures L12|provider quote|L07 AC 25"
+KODA_MEMORY_BENCH=local pnpm exec vitest run --project node --maxWorkers=1 \
+  --reporter=verbose --silent=false src/core/memory/workload.test.ts -t "offline E5"
+KODA_KNOWLEDGE_BENCH=accounted pnpm exec vitest run --project node --maxWorkers=1 \
+  --reporter=verbose --silent=false src/core/knowledge/workload.test.ts
+```
+
+Warm p95 in milliseconds excludes the first sample.
+
+| Operation                    | Warm samples | First (ms) | Warm p95 (ms) |
+| ---------------------------- | -----------: | ---------: | ------------: |
+| Assemble 1,000 messages      |           30 |       2.47 |          2.33 |
+| Usage snapshot               |           30 |      0.135 |         0.033 |
+| Index 600 skills             |          100 |       4.11 |          0.74 |
+| Materialize 50 skills        |           20 |      48.38 |         29.42 |
+| Recall against 2,500 vectors |           50 |      73.76 |          5.55 |
+| Estimate 2,000 passages      |            9 |      86.05 |         61.28 |
+| Search 100,000 chunks        |           32 |     137.66 |         41.76 |
+
+The estimate counted zero passages under the SQLite write lock. E5 backfilled
+687.22 texts/s. The whole process gained 906.12 MB of RSS up to the
+end of backfill. This includes the test runner. The 20 MB report indexed in
+7.792 s with 103 chunks and 103 vectors. The longest of 19 writes took
+6.26 ms. The first import of the folder reached 4.37 ms across 10,009 writes.
+The unchanged sync of 5,000 files took 192.83 ms. The first hybrid query included
+reader startup and all 33 searches returned lexical and vector evidence.
 
 ## M3
 

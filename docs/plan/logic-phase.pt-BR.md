@@ -473,7 +473,7 @@ device:<id> | host:<id> | webhook`) desde o M0. Servidor HTTP/WS: bind em loopba
   primeira resposta vence entre desktop e remoto.
 - _OAuth de integrações sem backend (L16):_ tabela por integração com o caminho exato — DCR/CIMD no
   MCP remoto do fornecedor, cliente público PKCE, device flow, "traga seu app OAuth" (client id/secret
-  do usuário) ou token pessoal — e quem hospeda o documento CIMD (GitHub Pages do projeto). O que não
+  do usuário) ou token pessoal — e o domínio do documento CIMD, a definir pelo dono. O que não
   tiver caminho viável sai do catálogo inicial em vez de ficar falso.
 
 **Dados e estado**
@@ -595,8 +595,10 @@ do M8 (`m8-verify`: fontes de janelas de uso, preferências de WebRTC do navegad
 (`m10-verify`: opções do OpenSSH do sistema, PTY sob o supervisor, `sandbox-exec`) e as medidas de
 desempenho do M4.
 
-**Decisões do dono ainda abertas** (não travam o M1): domínio que hospeda o documento de metadados
-OAuth (bloqueia o M5); contas de assinatura de código e chave minisign (M11).
+**Decisões externas.** O dono define o domínio do documento de metadados OAuth.
+O M5 avança com o domínio configurável e os demais caminhos de autenticação.
+A publicação do documento depende da escolha do domínio. As contas de assinatura
+de código e a chave minisign ficam com o dono para o M11.
 
 **Implementação.** A partir daqui a spec só muda pela revisão de cada marco, com código e documento
 no mesmo commit. O M1 segue `docs/plan/m1-work-breakdown.md`: congelamento de contratos pelo
@@ -769,3 +771,69 @@ por descritor de arquivo, a validação de CPU do L06 AC 32 nas máquinas de ref
 a medição de latência do B14 com ingestão e relatórios, e o trabalho de leitura, backup e catálogo fora da thread do Core. A conversa
 manual M17 exige uma chave pelo formulário seguro. A associação de links, o Finder e os
 instaladores assinados ainda exigem validação em máquina real.
+
+## 15. M4 fechado (2026-12-16)
+
+Os oito itens do [portão do M4](m4-work-breakdown.md#52-exit-gate) têm evidência
+em [`ce10d4ab`](https://github.com/ryan-mf-eloy/koda/actions/runs/49869367225).
+Com o M4, 5 dos 12 marcos da fase de lógica passaram pelos respectivos portões.
+
+**Contexto e memória.** O Core monta o contexto a partir das instruções, memórias,
+habilidades, fontes e histórico autorizados para o agente. O chat mostra o uso e
+as partes removidas, permite inspecionar os resumos e pedir compactação. Os testes
+S7 e S14 conferem a cobrança de cada resumo, a troca para uma janela menor e a
+retomada da mesma execução depois de um aumento suficiente no orçamento.
+O usuário pode revisar propostas de memória e de habilidades, recuperar versões,
+fixar memórias e decidir quais fontes e scripts são confiáveis.
+
+**Conhecimento, arquivos e migração.** A ingestão aceita arquivos, pastas, links e
+repositórios. A busca combina texto e vetores, mantém a origem das citações e
+funciona por texto quando os vetores estão indisponíveis. O uso de OCR local e
+a leitura paga têm decisões separadas. O Core atende uploads, leitura de anexos,
+versões de artefatos e prévias isoladas. O desktop lê as preferências antigas uma
+vez. A importação de agentes permite revisar a seleção e o histórico antes de
+gravar. A autorização de uma janela não vale para outra.
+
+**Contrato e interface.** O contrato 0.5.0 acrescentou 28 consultas e 62 comandos.
+O Core real e o mock atenderam 306/306 procedimentos de teste. A produção tem
+303, dos quais 265 retornaram dados validados nos dois lados. Dos 306, 268
+tiveram sucesso nos dois e 38 tiveram apenas recusa tipada em pelo menos um.
+`storage.recount` passou nos dois. O Core sem interface rejeitou o uso de
+`storage.importAgents` sem uma concessão válida. O cliente desktop autorizado
+conseguiu importar. O [índice de evidências](m4-acceptance-evidence.md) separa
+esses resultados. O L30 soma 23/32 stores, com 14 de interface ou dispositivo
+e 9 ligadas ao Core. O contador textual encontrou 50 ocorrências de
+`useResource(`, das quais 49 são chamadas e uma é exemplo em comentário.
+
+**Critérios e revisões.** Os 186 critérios do M4 têm títulos correspondentes em
+testes que passaram. A execução dirigida passou em 1.229 testes de 152 arquivos.
+O total é 610/1.360, mais 2 manuais. A verificação estrita ainda aponta 748
+critérios sem título e 99 referências de verificação. A [primeira rodada](adversarial-m4-round1.md)
+encontrou 2 bloqueantes, 27 importantes e 7 menores. A [segunda](adversarial-m4-round2.md)
+encontrou 2 bloqueantes, 16 importantes e 4 menores. A [terceira](adversarial-m4-round3.md)
+avaliou só bloqueantes. Corrigimos a cobrança repetida pelo leitor que não mudou
+(R546). Os 59 achados têm correção. Foram registradas 297 decisões entre R243
+e R552, com 13 números sem uso, 26 ADRs e 10 migrações.
+
+**Execução.** Três `CI=1 pnpm check` seguidos passaram com 5.994 testes e 17
+ignorados cada. Passaram também a formatação, o build, a inspeção do pacote de
+produção, 149 casos de navegador e 49 do Electron no Linux. A execução conjunta
+de contrato passou em 351 casos no macOS e na VM Linux. O caso do pacote PWA
+fica no M10. O CI passou nos quatro jobs, com 6.004 testes no Ubuntu, 5.994 no
+macOS, 5.925 no Windows e 347 na execução conjunta do job de contrato.
+O sandbox real rodou no Ubuntu e no macOS. Os quatro casos de sandbox
+ignorados no job de contrato passaram na VM. Os testes de imagem cobrem a
+reinicialização do Core no Ubuntu e as legendas de SVG (R549–R551). A leitura
+de repositório agora verifica uma vez por lote cada objeto repetido e mantém
+os limites por caminho (R552).
+
+**Medições e limites.** Na [repetição no Mac](../testing/verify-log.md#m4-candidate-repeat-2026-12-16),
+o PDF de 100 páginas levou 7,79 s e a busca em 100 mil trechos teve p95 de
+41,76 ms após o aquecimento. A memória residente do processo completo cresceu
+906,12 MB até o fim da indexação de 2.500 textos. Essa medida inclui o executor
+dos testes. O M11 precisa isolar o consumo do worker, revisar o custo da
+estimativa de leitura paga e repetir as escritas que passaram de 8 ms no Linux.
+O B14 depende dos relatórios do M8. As medições de pacotes cobrem endereços
+IPv4 controlados no Linux. O M5 recebe as contas dos conectores e os MCP Apps.
+O domínio do documento OAuth é externo. Permanecem na [lista manual](../testing/manual-checklist.md)
+as verificações de dispositivo, de provedor real e de distribuição assinada.

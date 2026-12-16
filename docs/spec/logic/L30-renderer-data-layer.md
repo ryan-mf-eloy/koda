@@ -533,9 +533,12 @@ and disappears on `ready`. Budget: Core crash → window ready with fresh data �
   the cache; it comes from streams into stores (§5.7).
 - A failed paged query retries through its own `refetch` callback (R391). The page and
   the retry share one subscriber and one cache key.
-- `useResource` stays as a deprecated wrapper for adapters during migration. A ratchet test counts
-  production `useResource(` call sites. The initial M1 freeze found 95 in 66 files. At M3 there
-  are 53 in 42 files. The M4 agent integration left 51 in 40 files (R389). The M4 chat integration leaves 50 in 39 files (R442). Keep the recorded limit equal to the observed count after a migration.
+- `useResource` stays as a deprecated wrapper for adapters during migration. The ratchet counts
+  literal occurrences of `useResource(` in production sources. The initial M1 freeze found 95
+  in 66 files. M3 left 53 in 42 files. The M4 agent integration left 51 in 40 files (R389)
+  and the chat integration left 50 in 39 files (R442). At this snapshot, one occurrence
+  is a documentation example in `services/use-resource.ts`. There are 49 actual calls in
+  38 files. Keep the recorded limit equal to the observed literal count after a migration.
   The glob excludes test files and must find source files even when the count reaches zero.
 
 ### 5.7 Streams in the renderer

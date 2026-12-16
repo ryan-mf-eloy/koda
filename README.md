@@ -310,7 +310,7 @@ pnpm build        # main, Core, preload and renderer
 - [x] Accessibility checks on every route in CI
 - [x] Local database, vault, provider connections, model catalogue and model selection
 - [x] Native chat, file tools, command approvals, recovery and usage recording
-- [ ] Memory, skills, knowledge, uploads and layered context compaction
+- [x] Memory, skills, knowledge, uploads and layered context compaction
 - [ ] Real Git, pull requests and pipelines
 - [ ] Integrations with OAuth and MCP servers
 - [ ] Task, channel and automation execution, reports and budgets

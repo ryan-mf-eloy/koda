@@ -14,9 +14,12 @@ Communicate mismatches immediately. Keep files focused, use the existing clock a
 return catalogued errors and translate new keys in both locales. Use the public index of each Core
 module. Do not introduce new public paths across privilege boundaries.
 
+The [integration freeze](m4-work-breakdown.md#2-coordinator-freeze-before-wave-1)
+at `39b4395a` contains the contract from `373554a5`, six migrations from `24720857`
+and module ports through `6bb0bc4a`.
 The 0.5.0 contract adds 90 paths, with owners listed below. Route handlers delegate to
 `ContextService` from the contracts package. In the absence of a service they deliberately
-raise `rpc.not_implemented`. Two older storage procedures are also due. Use the parsed input and
+raise `rpc.not_found` and omit the capability. The scope also includes two older storage procedures. Use the parsed input and
 the authenticated caller, including the client id for single-use grants. Return a real change
 sequence for each command. Private bridge calls have their own input and result parsers.
 Keep stream offsets in decoded bytes. The caller's principal always comes from transport.

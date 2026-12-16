@@ -2,78 +2,65 @@
 
 ## State of the working branch
 
-M4 is open. The next step is the [exit gate](m4-work-breakdown.md#52-exit-gate)
-on a clean candidate. The [scope](m4-work-breakdown.md), [brief](m4-team-brief.md)
-and [evidence index](m4-acceptance-evidence.md) describe the 0.5.0 change.
-The last milestone that passed its gate is M3. Keep the three reviews and their
-evidence together. Do not start another review round for M4.
+M0 through M4 have passed their gates (5/12). Start M5 from the published branch.
+Keep the [M4 gate](m4-work-breakdown.md#52-exit-gate), [case index](m4-acceptance-evidence.md)
+and [four-job CI result for `ce10d4ab`](https://github.com/ryan-mf-eloy/koda/actions/runs/49869367225)
+together. This evidence covers the implementation commit. Recheck the documentation
+commit in CI before relying on its result.
 
-- [Round 1](adversarial-m4-round1.md) reported 2 blockers, 27 major and 7 minor
-  findings. [Round 2](adversarial-m4-round2.md) reported 2 blockers, 16 major
-  and 4 minor findings. [Round 3](adversarial-m4-round3.md) considered blockers
-  only. Its single finding was repeat billing by changes to the other reader.
-  R546 has a failing composed reproduction, 180 focused passes and 221
-  passes with the recovery and renderer suites on integration.
-- `ad250b5a` passed one complete local check with 5,990 tests and 17 skips.
-  The 293 decisions between R243 and R548 include numbering gaps where no change
-  consumed a reserved identifier. ADRs 0028 through 0052 record design decisions.
-- The next integration, `d31aad68`, passed 5,992 tests with 17 skips.
-  R547 checks both artifact host actions and R548 replaces an old folder
-  after a selection change. See [the permitted paths](m4-acceptance-evidence.md#permitted-paths-outside-the-headless-matrix)
-  for the 25 paths whose headless contract lacked successful output on at least one side.
-- The 90 added procedures bring the test inventory to 306. Three test-only
-  procedures are excluded from production. Both M3 storage gaps have composed
-  handlers. Re-run both contract legs and count the paths with actual success,
-  typed refusal only and missing outcomes separately. The [M4 evidence index](m4-acceptance-evidence.md)
-  identifies the host and platform variants.
-- L30 classifies 23 of 32 stores, including 14 UI or device rows. The legacy
-  read limit is 50 calls. The report names 610 of 1,360 criteria, including
-  the 186 assigned to M4 and the L30 AC 27 simulated PWA case. Two are manual.
-  The remaining 748 have primary owners. M5 has 96, M6 has 105, M7 has 208,
-  M8 has 33, M9 has 46, M10 has 206 and M11 has 54. There are 99 unrecorded
-  verification references, including 71 for M5, nine for M6, four for M8 and
-  15 for M10. An owner assignment does not satisfy a criterion.
-- See the [measurements](../testing/verify-log.md#m4) and [frame isolation](../testing/frame-isolation.md).
-  The E5 worker exceeds the memory allowance. Linux had slow writes during
-  ingestion. Quoting a large paid rebuild no longer counts tokens in a write
-  transaction, but still uses synchronous CPU. M11 must profile all three.
-  M8 and M11 own the joint B14 workload. Keep remaining device and account
-  requirements in the [manual checklist](../testing/manual-checklist.md).
+- The 0.5.0 test contract serves 306/306 paths on each side. Three exist only in
+  test builds. Of the 303 production paths, 265 returned validated data on both
+  sides. The remaining 38 have a typed refusal on at least one side. Both earlier
+  storage gaps have composed handlers. Keep the headless and desktop evidence separate.
+- The L30 total is 23/32, counting 14 UI or device stores. The remaining rows are
+  M5 (17), M6 (14, 15, 29), M7 (11, 16, 25, 27) and M8 (19). The textual
+  `useResource` baseline is 50. There are 49 calls in 38 files and one example
+  in a comment. M5 owns six `integrations.list` and two `integrations.mcpServers`
+  reads across the store, editor, settings and profile views.
+- `pnpm spec:coverage --report` lists 610 of 1,360 named criteria, including
+  all 186 assigned to M4 and the simulated PWA case L30 AC 27. L23 AC 22 and
+  L29 AC 24 are manual. The remaining 748 have primary owners. M5 has 96, M6
+  has 105, M7 has 208, M8 has 33, M9 has 46, M10 has 206 and M11 has 54.
+  The 99 outstanding verification references split into M5 (71), M6 (9),
+  M8 (4) and M10 (15). Preserve already named variants in later real transports.
+- Start new decisions at R553. R243–R552 contain 297 distinct decisions with
+  13 unused numbers. ADRs 0028–0053 and ten M4 migrations are integrated.
+  The last migration starts with `20261222000900`. Keep its checksum intact.
 
-### Integration evidence
+### M5 entry conditions
 
-- [CI on 03c03200](https://github.com/ryan-mf-eloy/koda/actions/runs/49820923646)
-  failed the manual compaction setup, the Ubuntu profile photo scenario and the Windows
-  drive move while watched. R523 changes the simulated input accounting. R529 separates
-  photo persistence from the decoded preview. R530 disconnects a drive only after the
-  old native watcher closes. The [contract rerun](https://github.com/ryan-mf-eloy/koda/actions/runs/49829680067)
-  passed. The next push cancelled outstanding jobs. Check the same cases again
-  on all candidate jobs.
-- [CI on dedaba7e](https://github.com/ryan-mf-eloy/koda/actions/runs/49833221384)
-  stopped on Ubuntu during the formatting check for both portable import suites.
-  No sandbox report existed on that runner. The full local format check and the
-  two suites passed again after whitespace normalization. Verify the sandbox in CI.
-- [CI on a8208c02](https://github.com/ryan-mf-eloy/koda/actions/runs/49836282094)
-  reached the web wizard. The test tried to select a file before clicking Add files. The updated flow clicks
-  the action and checks the selection. The focused wizard and edit scenarios passed.
-  [CI on 0af05ae6](https://github.com/ryan-mf-eloy/koda/actions/runs/49841501571)
-  passed on Windows, macOS and contract. Ubuntu stopped at a formatting check
-  corrected in `53ddbb29`. A clean Linux VM with Xvfb and confinement passed
-  the profile photo flow on `415a8544`. Keep checking the Ubuntu job independently.
-- [CI on 415a8544](https://github.com/ryan-mf-eloy/koda/actions/runs/49845883784)
-  passed Windows and contract. macOS did not obtain a runner. The Ubuntu
-  photo test still failed. The next local candidate, `1572effc`, passed
-  5,992 tests three times with 17 skips, 149 browser cases and 46 Electron
-  cases on Debian. Ubuntu 26.04.1 reproduced a Core restart with the same
-  native codec. R549 and R550 add desktop coverage and isolate the Linux
-  worker from the GLib conflict. See the [image checks](../testing/verify-log.md#linux-desktop-images-2026-12-16).
-- `edb5dce5` passed the 48 desktop cases on both Debian and Ubuntu arm64.
-  An extra glyph check failed despite the correct dimensions and transparency.
-  R551 preserves SVG labels and inline artwork. Run the full gate again on
-  the new revision. Earlier passes do not establish the new result.
-- Continue with the [M4 gate](m4-work-breakdown.md#52-exit-gate). Keep the headless
-  transport, preview protocol checks and desktop isolation. Recheck every outcome on
-  the candidate before recording a close.
+Use L15, L16 and the [carry-over list](m4-work-breakdown.md#53-later-producers-and-retests).
+Replace the synthetic knowledge account in the composition with real account
+selection, revocation, reconnect and agent grants. Preserve R548 when testing
+a changed folder or a cursorless sync. Repeat the frame checks with an actual
+MCP App. Verify vendor claims with public evidence before promising an auth path.
+The owner supplies the OAuth metadata domain. Leave its configuration unset until
+then. Continue with the supported fallback flows. No vendor credentials belong in
+source, logs, messages, URLs or renderer data.
+
+### M4 verification and follow-up
+
+- [Round 1](adversarial-m4-round1.md) found 2 blockers, 27 major and 7 minor
+  issues. [Round 2](adversarial-m4-round2.md) found 2 blockers, 16 major and 4
+  minor issues. [Round 3](adversarial-m4-round3.md) considered blockers only.
+  Its single finding concerned repeated charges for an unchanged reader. R546
+  fixed it. All 59 findings have corrections. No additional review rounds remain.
+- On `ce10d4ab`, three consecutive checks passed 5,994 tests with 17 skips
+  each. Formatting, production bundle separation, 149 browser cases and 49
+  Electron cases passed. The combined matrix passed 351 tests on macOS and
+  Linux with a sandbox. The PWA bundle case belongs to M10. Windows passed
+  5,925, macOS 5,994 and Ubuntu 6,004 unit tests in CI. Both Unix runners
+  reported a real sandbox run. The CI contract job passed 347 combined cases.
+- Keep the [Linux image worker](../adr/0053-linux-image-workers.md) tests.
+  The desktop reproduced a Core restart on Ubuntu 26.04. R549–R551 cover
+  profile photos, SVG text and inline images. R552 verifies shared Git objects
+  once per bounded batch after a timeout in the preceding candidate. The
+  [verification log](../testing/verify-log.md#m4) records the measurements.
+- M11 owns E5 worker memory, slow write transactions, CPU time spent quoting
+  a paid rebuild and packaged image workers. M8 and M11 own the combined B14
+  workload. See the [manual checklist](../testing/manual-checklist.md) for
+  actual vendor, device and signing requirements. Packet evidence from the
+  [frame lab](../testing/frame-isolation.md) is limited to its controlled addresses.
 
 ## M3 baseline
 
@@ -90,22 +77,9 @@ evidence together. Do not start another review round for M4.
 - The patch directories are historical inputs. All four series are applied in order.
   See [the fix reports](m3-fix-reports/). Never apply them again. The original baseline
   `0146a070` passed 4,039 tests with 10 skips and one local time zone failure.
-- Test contract 0.4.0 has 216 procedures. Real and mock each serve 214. Production
-  excludes three test procedures. The CI contract job skipped the PWA and four sandbox
-  cases. The combined run passed 314 in both the Linux sandbox VM and macOS, with
-  only the PWA skipped. The combined matrix validated successes on 201 paths
-  and typed responses on all 214 active paths. M4 owns `storage.importAgents` and
-  `storage.recount`.
-- L30 §5.9 accounts for 22/32 rows. Fourteen are UI or device state, eight are migrated
-  Core or mixed rows. Outstanding rows by milestone are M4 (9), M5 (17), M6 (14, 15, 29),
-  M7 (11, 16, 25, 27) and M8 (19).
-- Named-criterion floor 423/1,360. Two more are manual. No deferral excuses an
-  uncovered criterion. Strict coverage still needs 935 test identifiers and 100
-  verification references. The working inventory below assigns each missing identifier
-  once to its main implementation milestone. It does not remove the later variants
-  of already named criteria or change the exit gates.
-- M4 has 186 missing identifiers. M5 has 96, M6 has 105, M7 has 208, M8 has 33,
-  M9 has 46, M10 has 207 and M11 has 54.
+- At that gate the 0.4.0 test contract covered 214/216 paths on each side with
+  201 validated successes in common. M4 completed both storage paths. The L30
+  baseline was 22/32 and named coverage was 423/1,360. Use the current totals above.
 
 ## M3 verification log
 
@@ -146,7 +120,7 @@ provider smoke was skipped. The Linux browser and Electron steps passed 149 and 
   private activity query and fallback. R242 covers approval delivery on close and
   completion of the approved work before the test requests a separate application quit.
   Keep the confirmation and delivery cases separate. The [CPU diagnostic](../testing/verify-log.md#l06-ac-32-cpu-diagnostic)
-  had one Linux result above the target. Full B14 timing needs M4 and M8.
+  had one Linux result above the target. Full B14 timing still needs M8 reporting during ingestion.
 - M10 owns the listening
   server case of L01 AC 7 and the SSH variant of L08 AC 13. M11 owns L03 AC 39,
   native path verification, installed protocol delivery,
@@ -162,4 +136,5 @@ provider smoke was skipped. The Linux browser and Electron steps passed 149 and 
 Branch `claude/wizardly-archimedes-6qmdw3` only, no PR unless asked, no force-push. Nothing the owner
 asked for may be removed or limited. Honest numbers (unknown is a valid value). Failing test before
 each fix. Machine is memory-constrained: at most about four agents, one heavy command at a time.
+Use at most eight local test workers and keep lower limits in place.
 Replies to the owner in Brazilian Portuguese, with progress in numbers.

@@ -34,8 +34,10 @@ exercise their services directly. Explicitly distinguish these from native OS ch
 
 ## Permitted paths outside the headless matrix
 
-The combined matrix on `b32c3579` returned validated data on both sides for
-67 of the 92 M4 procedures, including the two earlier storage procedures.
+The combined matrix on `ce10d4ab` covers 90 new procedures plus `storage.recount`
+and `storage.importAgents`. It returned validated data on both sides for 67 of
+these 92 procedures. Recount succeeded on both. Import returned a grant error
+in the headless Core and succeeded through the composed desktop client.
 The remaining 25 have at least one typed-only result. The following table
 identifies complementary permitted calls and their boundaries. These tests
 do not count toward the number of headless success results. Paths beginning
@@ -76,7 +78,9 @@ and the live provider protocol belong to M5.
 ## Upgrade and recovery (§2.3)
 
 The ten M4 migrations run from `20261222000000` to `20261222000900`.
-The last three reflect decisions made after the initial freeze. Paths in the
+The first six shipped in the integration freeze at `39b4395a`. Four additive
+steps followed for skill history, artifact origins, untracked file fingerprints
+and tool result images. None of the six original files changed. Paths in the
 following table are relative to `src/core`.
 
 | Check                             | Cases                                                                                                                                                                                                                                                                                                         |
@@ -146,8 +150,10 @@ all five external Retry states) and 70 (Stop with an unknown send). AC 19 is Lin
 
 L30 §§5.6 and 5.9 record **23/32** rows, counting 14 UI/device rows once and nine
 migrated rows including row 9. The viewer in row 3 stays UI-only. The independent
-`use-resource.ratchet.json` limit is **50** calls in 39 documented files. Recheck the
-production glob, desktop data, mock isolation, locale and accessibility on the candidate.
+production glob in the ratchet counts **50** literal matches across 39 files.
+One is an example in a comment in `services/use-resource.ts`. Counting TypeScript
+call expressions gives **49** uses in 38 files. A use can collect several
+queries, including reads already routed through the Core.
 
 The [verification log](../testing/verify-log.md#m4) records the measurements and misses.
 The [frame isolation record](../testing/frame-isolation.md) separates packet-level
