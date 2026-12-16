@@ -404,6 +404,8 @@ other: untainted ones are §5.7 candidates and tainted ones stay excluded.
 pending included; workspace entries are untouched. Transcripts are event logs and are not
 rewritten: past `memory` blocks resolve their `memoryId` and render as "forgotten". Agent delete
 cascades through `memory.clear` without the name check (L10 §5.4).
+The Privacy checklist asks for every selected name, including archived agents. List all agents
+because counts omit rejected entries and cannot prove that an agent has nothing to clear (R371).
 
 ### 5.9 Embedding model and versioning
 

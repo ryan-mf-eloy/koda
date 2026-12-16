@@ -1,4 +1,30 @@
 {
+  "clear": {
+    "all": "All agents",
+    "warning": "This permanently removes each selected agent’s memories, including pinned and pending entries. Conversations and workspace memories stay. Each agent is cleared separately.",
+    "confirmName": "Type {{name}} to confirm",
+    "archived": "Archived",
+    "close": "Close",
+    "cancel": "Cancel",
+    "submit": "Clear selected memories",
+    "empty": "No agents in this workspace.",
+    "result_one": "{{succeeded}} succeeded · {{failed}} failed · {{count}} memory cleared",
+    "result_other": "{{succeeded}} succeeded · {{failed}} failed · {{count}} memories cleared",
+    "onlyFailed": "These agents couldn’t be cleared. Retry only these agents or close and check their names.",
+    "retry": "Retry failed agents"
+  },
+  "maintenance": {
+    "recount": "Recount storage",
+    "recounted": "Storage recounted",
+    "failed": "Couldn’t recount storage. Try again.",
+    "clear": "Clear cache",
+    "ask": "Clear all agents’ caches?",
+    "what": "Koda removes cached copies and previews. Files in active use stay. Previews may take longer to open next time.",
+    "confirm": "Clear agent caches",
+    "cacheFailed": "Couldn’t clear the cache. Try again.",
+    "total": "Total cache on this device · {{size}}",
+    "freed": "Freed {{size}}"
+  },
   "memory": {
     "e5": {
       "download": "Download local search",
@@ -124,6 +150,14 @@
     "backups": "Backups"
   },
   "rows": {
+    "recountStorage": {
+      "label": "Agent storage",
+      "description": "Recalculate how much space each agent uses."
+    },
+    "clearCache": {
+      "label": "Agent caches",
+      "description": "Remove cached copies and previews. Other cached data stays on this device."
+    },
     "searchMode": {
       "label": "Search mode",
       "description": "Text search uses exact terms. Hybrid search also finds related meanings."

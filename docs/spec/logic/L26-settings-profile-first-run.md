@@ -411,7 +411,13 @@ and L29 provide their respective commands.
   waits for a `done` snapshot from `jobs.watch` before reporting a successful export.
 - Export all data → L02 `storage.export` with a destination path grant minted by the Core from the
   save dialog (`os.pickSave`, L02 §9, L03 §5.8 path grants; `app.chooseFolder` is not used); the dialog
-  warns that transcripts may contain secrets the user pasted. Clear memory for all agents → L11.
+  warns that transcripts may contain secrets the user pasted.
+- Recount storage waits for the job to finish before refreshing the measurements. Clear cache
+  targets agent caches only. Show the returned number of bytes removed, even when zero.
+- Clear memory for all agents opens a checklist covering every page of active and archived agents.
+  Require each chosen name before submitting the individual L11 commands in order. Keep workspace
+  memories and conversations. Report completed and failed agents and the actual number of deleted
+  entries. Retrying addresses only failed agents. There is no combined transaction (R371).
 - Delete all data → L02 `storage.wipe({ confirm: 'delete-all', alsoWorkspaceFiles })`; L02 §5.11
   owns the steps and their order. This document owns the dialog and the result:
   - the dialog lists what will happen before the typed confirmation: the vendor webhooks Koda

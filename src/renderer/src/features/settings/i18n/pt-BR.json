@@ -1,4 +1,30 @@
 {
+  "clear": {
+    "all": "Todos os agentes",
+    "warning": "As memórias de cada agente selecionado serão apagadas para sempre, inclusive as fixadas e pendentes. As conversas e memórias do espaço ficam. A remoção ocorre separadamente para cada agente.",
+    "confirmName": "Digite {{name}} para confirmar",
+    "archived": "Arquivado",
+    "close": "Fechar",
+    "cancel": "Cancelar",
+    "submit": "Limpar memórias selecionadas",
+    "empty": "Este espaço não tem agentes.",
+    "result_one": "{{succeeded}} concluídos · {{failed}} falharam · {{count}} memória apagada",
+    "result_other": "{{succeeded}} concluídos · {{failed}} falharam · {{count}} memórias apagadas",
+    "onlyFailed": "Não foi possível limpar a memória destes agentes. Tente de novo só com eles ou feche e confira os nomes.",
+    "retry": "Repetir para os agentes com falha"
+  },
+  "maintenance": {
+    "recount": "Recalcular armazenamento",
+    "recounted": "Armazenamento recalculado",
+    "failed": "Não foi possível recalcular o armazenamento. Tente de novo.",
+    "clear": "Limpar cache",
+    "ask": "Limpar o cache de todos os agentes?",
+    "what": "O Koda remove cópias e prévias em cache. Arquivos em uso são mantidos. A próxima abertura de uma prévia pode demorar mais.",
+    "confirm": "Limpar caches dos agentes",
+    "cacheFailed": "Não foi possível limpar o cache. Tente de novo.",
+    "total": "Cache total neste dispositivo · {{size}}",
+    "freed": "Espaço liberado · {{size}}"
+  },
   "memory": {
     "e5": {
       "download": "Baixar pesquisa local",
@@ -124,6 +150,14 @@
     "backups": "Backups"
   },
   "rows": {
+    "recountStorage": {
+      "label": "Armazenamento dos agentes",
+      "description": "Recalcule o espaço usado por cada agente."
+    },
+    "clearCache": {
+      "label": "Caches dos agentes",
+      "description": "Remova cópias e prévias em cache. Os outros dados em cache ficam neste dispositivo."
+    },
     "searchMode": {
       "label": "Modo de pesquisa",
       "description": "A pesquisa por texto usa termos exatos. A pesquisa híbrida também encontra significados relacionados."

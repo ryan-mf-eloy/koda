@@ -67,7 +67,7 @@ export const settingsIndex: SettingEntry[] = [
   ...rows('git', 'commits', ['coAuthor']),
   ...rows('git', 'pullRequests', ['draftPrs']),
   ...rows('privacy', 'telemetry', ['telemetry']),
-  ...rows('privacy', 'storage', ['dataFolder', 'exportData']),
+  ...rows('privacy', 'storage', ['dataFolder', 'exportData', 'recountStorage', 'clearCache']),
   ...rows('privacy', 'imageHosts', ['remoteImages']),
   ...rows('privacy', 'backups', ['automaticBackups', 'backupRetention', 'backupNow']),
   ...rows('privacy', 'danger', ['clearMemory', 'deleteAll']),

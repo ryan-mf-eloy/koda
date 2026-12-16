@@ -7,6 +7,8 @@ import { formatBytes } from '@/shared/lib/format';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { useSettingsStore } from '../lib/settings-store';
+import { AgentMemoryClear } from './AgentMemoryClear';
+import { StorageMaintenance } from './StorageMaintenance';
 import { BackupSettings, useStorageJob } from './BackupSettings';
 
 function ImageHosts() {
@@ -179,11 +181,14 @@ export function PrivacySection() {
             {t('common:actions.export')}
           </Button>
         </SettingRow>
+        <StorageMaintenance refresh={stats.refetch} />
       </SettingGroup>
       <ImageHosts />
       <BackupSettings onChange={stats.refetch} />
       <SettingGroup id="danger" tone="danger">
-        <SettingRow id="clearMemory">{upcoming}</SettingRow>
+        <SettingRow id="clearMemory">
+          <AgentMemoryClear />
+        </SettingRow>
         <SettingRow id="deleteAll">
           <DeleteAllData />
         </SettingRow>
