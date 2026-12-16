@@ -1,10 +1,17 @@
-import type { AskField, AskUserInput } from './input-schemas';
+import type { AskField } from '../lib/form-answer';
+
+interface FormRequest {
+  title: string;
+  description?: string | undefined;
+  submit_label?: string | undefined;
+  fields: readonly AskField[];
+}
 
 /**
  * `ask_user` refuses a form that asks for a credential (L08 §5.10 `tool.use_request_secret`;
  * adv-m3 tools #9): a typed value would land in `agent_inputs.answer`, the tool result, the
  * transcript and the model, where a `request_secret` value never goes. The check reads every text
- * of the form — title, description, and each field's id, label, placeholder, help and option
+ * of the form — title, description, submit label, and each field's id, label, placeholder, help and option
  * texts — after NFKC, removal of zero-width and other invisible characters and of diacritics, in
  * English and Portuguese (both shipped languages). It applies when the form has a field a value
  * can be typed into (`text`, `textarea`, `number`, `date`); a form of choices and switches only
@@ -101,10 +108,11 @@ export function mentionsCredential(text: string | undefined): boolean {
 }
 
 /** Every text of a form a person reads or an id names. */
-function textsOf(input: Pick<AskUserInput, 'title' | 'description' | 'fields'>) {
+function textsOf(input: FormRequest) {
   const texts: { where: string; text: string | undefined }[] = [
     { where: 'title', text: input.title },
     { where: 'description', text: input.description },
+    { where: 'submit_label', text: input.submit_label },
   ];
   for (const f of input.fields) {
     texts.push(
@@ -125,9 +133,7 @@ function textsOf(input: Pick<AskUserInput, 'title' | 'description' | 'fields'>) 
 }
 
 /** Where the form asks for a credential (`title`, `description` or a field id), or `null`. */
-export function credentialAskedIn(
-  input: Pick<AskUserInput, 'title' | 'description' | 'fields'>,
-): string | null {
+export function credentialAskedIn(input: FormRequest): string | null {
   if (!input.fields.some((f) => FREE_ENTRY.has(f.kind))) return null;
   return textsOf(input).find((t) => mentionsCredential(t.text))?.where ?? null;
 }
