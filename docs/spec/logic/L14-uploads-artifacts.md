@@ -720,6 +720,13 @@ the result is cached as a derivative (`page-inline`, §2). Key that derivative b
 and version in addition to the source blob. Identical HTML in two folders can have
 different siblings. Keep the omissions with the result. A read requires the original
 version to still own the entry and the caller to still have access to its agent (R317).
+
+For `srcset` on a device, process each image candidate through the same snapshot rules.
+Keep existing `data:` URLs, including internal commas. Inline eligible local siblings,
+report missing or disallowed candidates in `omitted`, and preserve order and descriptors
+for the browser. Follow the [HTML candidate boundaries](https://html.spec.whatwg.org/multipage/images.html#parse-a-srcset-attribute)
+(R475).
+
 The Core sends only the entry and a private request channel to the
 preview worker. The worker asks for relative paths, never for the output folder.
 Refuse parent components, unsupported media, cyclic imports and oversized assets.
