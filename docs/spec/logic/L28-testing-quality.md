@@ -485,10 +485,16 @@ document only provides the harness they need:
   submission, a forge token used for a push, and an env var of the parent process.
 - The scanner searches for each canary as UTF-8, UTF-16LE and base64 (3 alignments) and for its
   SHA-256 hex in every location listed in I2.
-- Allowed occurrences: vault ciphertext rows (never plaintext) and the fake provider's recorded
-  `Authorization` header for the provider-key canary, which is held in memory only. A canary in a
-  model request body, a child's argv or environment, a git config file or the host's process list
-  is a failure.
+- Vault ciphertext is allowed. Plaintext in a vault row fails. Only the synthetic provider
+  key used for authentication may occur in the fake server's in-memory request headers.
+  Compare the whole header value against the expected key for that fixture, with the
+  `Bearer ` prefix for `Authorization` and without it for the native `x-api-key` and
+  `x-goog-api-key` headers. Do not exempt any other bytes, path or header.
+- The scanner takes only temporary test roots and synthetic inputs. A match in a model
+  body, child argv or environment, Git config, host process list or diagnostic export
+  fails without printing the matched value. Scan the decoded SQLite cells as well as
+  database pages and log files. Stored ZIP exports are scanned byte for byte, including
+  their entries. A test must run its scan before removing its fixture directory.
 
 ## 8. Performance
 
