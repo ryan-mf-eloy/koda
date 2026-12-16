@@ -260,6 +260,10 @@ flag off and finds neither.
   order, the entity's fields that the owning document says change, the follow-up query results,
   the feed topics) on both backends. Values that are data (names, timestamps, IDs) may differ;
   states, transitions and counts may not.
+- **Cloud usage** (L21 §5.3, §5.8). Start each leg with an empty workspace and submit synthetic
+  provider credentials through Secure Forms. The shared `connectFakeCloud` fixture installs a
+  user price before the first model sync. The connected model and its catalogue entry must both
+  expose that price. The CLI sends all provider traffic to the loopback fake server.
 - **Live shell output** (L08 §3.4). The contract client waits for `live.snapshot` before it sends
   a prompt and observes the stream through the run's terminal state. Each output frame must
   belong to the executed step, in order between `tool.started` and `tool.finished`. A completed

@@ -1,6 +1,7 @@
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { keyForm } from './key-form';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { REAL_CORE_LEG, realTransport, type ContractBackend } from './transport';
 
@@ -11,16 +12,6 @@ import { REAL_CORE_LEG, realTransport, type ContractBackend } from './transport'
  */
 
 const KEY = 'sk-proj-NETCANARY-0123456789ABCDEF';
-
-async function keyForm(client: KodaClient, value: string): Promise<string> {
-  const form = await client.secrets.createForm({
-    purposeKey: 'providers.add.title',
-    fields: [{ name: 'key', label: 'Key', kind: 'secret', required: true, secretKind: 'api-key' }],
-    target: { kind: 'provider-credential' },
-  });
-  await client.secrets.submitRequested({ requestId: form.value.requestId, value });
-  return form.value.requestId;
-}
 
 describe.runIf(REAL_CORE_LEG)('providers network (package B + D) — real leg', () => {
   let backend: ContractBackend;

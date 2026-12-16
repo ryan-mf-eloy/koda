@@ -70,7 +70,7 @@ function profileOf(ctx: MockContext, row: MockModel) {
   const sources = Object.fromEntries(
     Object.keys(profile).map((field) => [field, override && field in override ? 'user' : base]),
   );
-  return { ...profile, price: row.price, sources };
+  return { ...profile, price: ctx.state.providers.currentPrice(row), sources };
 }
 
 /** An override names a key the catalogue has, or one a model row carries (L04 §3). */
@@ -127,7 +127,6 @@ function setPriceOverride(input: Record<string, unknown>, ctx: MockContext) {
     return result({ id: last.id, version: last.version }, ctx.kernel.head);
   const ref = { id: ctx.kernel.newId('prr'), version: (last?.version ?? 1) + 1 };
   providers.priceVersions.set(key, { ...ref, rule });
-  for (const row of providers.models) if (row.catalogueKey === key) row.price = rule;
   return result(ref, providers.touch());
 }
 
