@@ -173,11 +173,17 @@ it.skipIf(!REAL_CORE_LEG)(
     ).toHaveLength(1);
     expect((await client.usage.today({})).billedMicro).toBe(17);
     const done = { stream: [{ text: 'Recorded.' }], usage: { input: 10000, output: 2 } };
-    await script(...Array.from({ length: 12 }, () => done));
+    // Repeating a flat usage value trains the estimator to shrink as history grows.
+    const batchTokens = 3000;
+    const batches = Array.from({ length: 12 }, (_, index) => ({
+      ...done,
+      usage: { ...done.usage, input: done.usage.input + index * batchTokens },
+    }));
+    await script(...batches);
     let prior = await history();
-    for (let i = 0; i < 12 && (await compacted()).length === 0; i++) {
+    for (let i = 0; i < batches.length && (await compacted()).length === 0; i++) {
       prior = await history();
-      await send('Batch ' + i + ' apple'.repeat(3000));
+      await send('Batch ' + i + ' apple'.repeat(batchTokens));
     }
     const [first] = await compacted();
     expect(first).toMatchObject({ trigger: 'auto', strategy: 'summary', status: 'applied' });

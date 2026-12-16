@@ -53,12 +53,15 @@ function artifactAgents(
   visibility: ReturnType<typeof contentVisibility>,
 ): ArtifactDeps['agents'] {
   const directory = () => agents.get().directory;
+  const configuredOutput = (id: string) =>
+    signing.effective('agents', id)?.output_dir ? m3.guardrails.outputDir(id) : undefined;
   return {
     ids: () => directory().activeIds(),
     name: (id) => directory().get(id)?.name ?? '',
+    configuredOutput,
     output(id) {
-      if (!signing.effective('agents', id)?.output_dir) return;
-      const path = m3.guardrails.outputDir(id);
+      const path = configuredOutput(id);
+      if (!path) return;
       try {
         return realpathSync.native(path);
       } catch {

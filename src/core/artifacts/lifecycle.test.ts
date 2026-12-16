@@ -247,6 +247,24 @@ it('L14 AC 19: prunes 10000 ignored leaves before stat and limits discovery to t
   expect((await t.list()).items).toHaveLength(2);
 }, 30000);
 
+it('L14 §5.6 accepts the configured spelling of a canonical output directory only', async () => {
+  const alias = join(t.dir, 'selected');
+  const other = join(t.dir, 'other');
+  await symlink(t.root, alias, 'junction');
+  await symlink(t.root, other, 'junction');
+  t.deps.agents.configuredOutput = () => alias;
+  await writeFile(join(t.root, 'note.md'), 'A note');
+  const track = (path: string) => t.service.track({ agentId: t.agentId, path }, local);
+  const { value } = await track(join(alias, 'note.md'));
+  expect(value.path).toBe(join(t.root, 'note.md'));
+  expect((await track(join(t.root, 'note.md'))).value.id).toBe(value.id);
+  await expect(track(join(other, 'note.md'))).rejects.toMatchObject({
+    code: 'artifact.path_forbidden',
+  });
+  await expect(track(alias + '/../other/note.md')).rejects.toMatchObject({
+    code: 'artifact.path_forbidden',
+  });
+});
 it('refuses symlink, hardlink, hidden and quarantined sources and symlinked intermediate destinations', async () => {
   const privateFile = join(t.dir, 'private.md');
   await writeFile(privateFile, 'outside');

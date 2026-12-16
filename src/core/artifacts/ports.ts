@@ -154,6 +154,7 @@ export interface ArtifactDeps extends EventPublisher {
   mutex: KeyedMutex;
   agents: {
     output(agentId: string): string | undefined;
+    configuredOutput?(agentId: string): string | undefined;
     ids(): Iterable<string>;
     name(agentId: string): string;
     assertAccess(agentId: string, principal: Principal, access: Access): void;

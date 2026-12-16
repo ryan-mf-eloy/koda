@@ -314,7 +314,9 @@ Each runs a real `koda-core` process with the fake model and asserts on RPC resu
 the database.
 
 For S7, start with a priced response from the loopback HTTP server, then script chat and
-summary calls separately on the same connection. Compare the number and price of the actual
+summary calls separately on the same connection. Add one reported input token per repeated
+single-token word in each new batch so calibration sees the growing transcript (R427).
+Compare the number and price of the actual
 summary requests with `usage_events` for purpose `compaction`. Switching to a smaller window
 and restarting the Core must preserve the transcript, the compaction records and the charges.
 Keep the S14 budget hold and resume scenario in the same real project.

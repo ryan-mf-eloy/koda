@@ -64,7 +64,13 @@ export function catalog(deps: ArtifactDeps) {
   async function target(input: ArtifactWrite) {
     const root = await rootFor(deps, input.agentId);
     const scope = runRoot(root.path, input);
-    const name = isAbsolute(input.path) ? relativePath(scope, input.path) : input.path;
+    // Resolve only the signed spelling of the root. Resolving a caller's path would follow links.
+    const alias =
+      input.author === 'user' && !input.external
+        ? deps.agents.configuredOutput?.(input.agentId)
+        : undefined;
+    const base = alias && isAbsolute(input.path) && isWithin(input.path, alias) ? alias : scope;
+    const name = isAbsolute(input.path) ? relativePath(base, input.path) : input.path;
     const path = confined(scope, name);
     if (!(await tree(deps, root.path).allowed(path))) forbidden();
     return { root, path };
