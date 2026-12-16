@@ -70,6 +70,7 @@ All tables live in `koda.db` (L02). Times are UTC ms. JSON columns are `TEXT CHE
 | `env_json`                   | TEXT    | no   | `'[]'`        | `[{ key, ref }]`, `ref` = `secret://sec_…` (L03); never a value                                        |
 | `url`                        | TEXT    | yes  |               | http only; `https:` (or `http:` on loopback); when the URL carries a secret, only its origin           |
 | `url_ref`                    | TEXT    | yes  |               | `secret://…` holding the full URL when it carries a secret (userinfo, path or query; §5.12)            |
+| `url_missing`                | INTEGER | no   | 0             | Imported HTTP endpoint missing its secret path or query. Blocks enablement until replaced.             |
 | `oauth_allowed_origins_json` | TEXT    | no   | `'[]'`        | AS origins the user confirmed despite the address or port rule (§5.8); part of `config_hash`           |
 | `app_origins_json`           | TEXT    | no   | `'[]'`        | User-approved MCP App origins for this server, covered by `config_hash` (R557)                         |
 | `headers_json`               | TEXT    | no   | `'[]'`        | `[{ name, ref }]` static auth headers held as secret refs                                              |
@@ -108,11 +109,18 @@ Indexes: `UNIQUE(scope_kind, IFNULL(scope_id,''), name)`, `(integration_account_
 | `user_enabled`                             | INTEGER | no       | default 1; per-tool switch                                           |
 | `risk_json`                                | TEXT    | no       | risk classes derived per §5.7                                        |
 | `ui_resource_uri`                          | TEXT    | yes      | MCP Apps `ui://` resource linked to the tool                         |
+| `ui_json`                                  | TEXT    | yes      | Canonical UI metadata included in the definition hash                |
+| `token_estimate`                           | INTEGER | no       | Deferred definition estimate, refreshed on definition changes        |
 | `seen_at`                                  | INTEGER | no       | last `tools/list` that returned it                                   |
 
 A server can only be enabled while its consent matches the current hash.
 A missing secret is represented by an unset field at its original position,
 never an empty credential. The server's secret URL is stored by origin only.
+An imported URL awaiting a value cannot be enabled or have a secret reference yet.
+The lock file is an internal blob with owner `mcp_lock` and the exact server id.
+Reconciliation checks both ids and never grants RPC read access through this owner.
+Refresh and revocation endpoints must be checked against their original grant binding
+after restart. Never redirect credentials using an unverified database value (R731).
 The definition review keeps its approved snapshot separately from the latest
 candidate (R556, R574).
 
@@ -141,20 +149,21 @@ only for the server origin they were created for).
 
 `mcp_oauth_grants` — one row per (server, account) token set.
 
-| Column                                   | Type    | Null     | Notes                                                     |
-| ---------------------------------------- | ------- | -------- | --------------------------------------------------------- |
-| `id`                                     | TEXT PK | no       | `ogr_<ulid>`                                              |
-| `server_id`                              | TEXT    | yes      | FK `mcp_servers`, for user-added HTTP servers             |
-| `integration_account_id`                 | TEXT    | yes      | FK, for integrations (L16); exactly one of the two is set |
-| `client_id`                              | TEXT    | no       | FK `mcp_oauth_clients.id`                                 |
-| `resource`                               | TEXT    | no       | canonical resource URI sent as `resource`                 |
-| `issuer`                                 | TEXT    | no       |                                                           |
-| `access_token_ref` / `refresh_token_ref` | TEXT    | no / yes | vault refs                                                |
-| `token_type`                             | TEXT    | no       | `Bearer` (others refused)                                 |
-| `scope`                                  | TEXT    | yes      | space-separated scopes actually granted                   |
-| `expires_at`                             | INTEGER | yes      | null = server gave no `expires_in`                        |
-| `status`                                 | TEXT    | no       | `valid` \| `refreshing` \| `expired` \| `revoked`         |
-| `updated_at`                             | INTEGER | no       |                                                           |
+| Column                                   | Type    | Null     | Notes                                                                             |
+| ---------------------------------------- | ------- | -------- | --------------------------------------------------------------------------------- |
+| `id`                                     | TEXT PK | no       | `ogr_<ulid>`                                                                      |
+| `server_id`                              | TEXT    | yes      | FK `mcp_servers`, for user-added HTTP servers                                     |
+| `integration_account_id`                 | TEXT    | yes      | FK, for integrations (L16); exactly one of the two is set                         |
+| `client_id`                              | TEXT    | no       | FK `mcp_oauth_clients.id`                                                         |
+| `resource`                               | TEXT    | no       | canonical resource URI sent as `resource`                                         |
+| `issuer`                                 | TEXT    | no       |                                                                                   |
+| `access_token_ref` / `refresh_token_ref` | TEXT    | no / yes | vault refs                                                                        |
+| `token_type`                             | TEXT    | no       | `Bearer` (others refused)                                                         |
+| `endpoint_metadata_ref`                  | TEXT    | yes      | Vault record of approved endpoints bound to the owner, resource and issuer (R731) |
+| `scope`                                  | TEXT    | yes      | space-separated scopes actually granted                                           |
+| `expires_at`                             | INTEGER | yes      | null = server gave no `expires_in`                                                |
+| `status`                                 | TEXT    | no       | `valid` \| `refreshing` \| `expired` \| `revoked`                                 |
+| `updated_at`                             | INTEGER | no       |                                                                                   |
 
 ### 2.4 Other tables
 
