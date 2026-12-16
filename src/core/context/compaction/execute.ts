@@ -67,11 +67,12 @@ function historyPlan(
   const prunes = native ? [] : prunable(base.entries);
   const prefix = measure?.estimate([], null).estimateTokens ?? r.prefix ?? 0;
   const list = turns(replacePruned(base.entries, prunes), measure);
+  const pruned = measure?.estimate(
+    list.flatMap((t) => t.entries),
+    base.preamble,
+  );
   const after =
-    measure?.estimate(
-      list.flatMap((t) => t.entries),
-      base.preamble,
-    ).estimateTokens ??
+    pruned?.estimateTokens ??
     prefix + list.reduce((n, t) => n + t.tokens, 0) + o200kCount(base.preamble ?? '');
   j.before = Math.max(
     j.before,
@@ -79,7 +80,14 @@ function historyPlan(
       after + prunes.reduce((n, p) => n + p.tokens, 0),
   );
   const tainted = base.tainted || d.taint.state(s.id) === 'tainted';
-  const prune = () => apply(d, j, { strategy: 'prune', after, prunes, tainted });
+  const prune = () =>
+    apply(d, j, {
+      strategy: 'prune',
+      after,
+      prunes,
+      tainted,
+      ...(pruned ? { categories: pruned.categories } : {}),
+    });
 
   return {
     model,
@@ -154,11 +162,12 @@ function finish(
   result.through = plan.list[dropped - 1]!.entries.at(-1)!.messageId;
   result.items = layout.items.map((i) => i.text);
   const preamble = preambleFor(result.items);
-  result.after =
-    measure?.estimate(
-      layout.tail.flatMap((t) => t.entries),
-      preamble,
-    ).estimateTokens ?? layout.total;
+  const final = measure?.estimate(
+    layout.tail.flatMap((t) => t.entries),
+    preamble,
+  );
+  if (final) result.categories = final.categories;
+  result.after = final?.estimateTokens ?? layout.total;
   if (result.after > limit) throw new KodaError('context.window_exceeded');
   return apply(d, j, result);
 }

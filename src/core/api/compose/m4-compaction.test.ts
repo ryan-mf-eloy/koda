@@ -219,3 +219,34 @@ it('L07 §5.7: a pruned skill restores the sent instruction in section 11', asyn
     t.db.prepare("select count(*) from context_prunes where kind='tool_result'").pluck().get(),
   ).toBe(1);
 });
+
+it('L07 §5.3: idle usage preserves system, tools and pinned memory and reflects a switch before another send', async () => {
+  const { t, agent, usage, send, compact, smaller } = await setup();
+  await t.client.memory.create({
+    scope: 'agent',
+    agentId: agent.id,
+    title: 'Ithaca',
+    content: 'Sail home.',
+    kind: 'fact',
+    pinned: true,
+  });
+  await send('first' + ' sea'.repeat(6000));
+  await send('then');
+  expect((await compact())?.strategy).toBe('summary');
+  const u = await usage();
+  expect
+    .soft(u.categories.map((c) => c.id))
+    .toEqual(expect.arrayContaining(['system', 'tools', 'memory', 'messages']));
+  expect(u.categories.reduce((sum, c) => sum + c.tokens, 0)).toBe(u.usedTokens);
+  await smaller(16000);
+  expect(t.db.prepare('select limit_tokens,buffer_tokens from context_snapshots').get()).toEqual({
+    limit_tokens: 16000,
+    buffer_tokens: 4000,
+  });
+
+  expect(await usage()).toMatchObject({
+    limitTokens: 16000,
+    bufferTokens: 4000,
+    pendingCompaction: false,
+  });
+});

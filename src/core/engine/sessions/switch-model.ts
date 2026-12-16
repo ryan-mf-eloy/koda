@@ -59,6 +59,7 @@ export function switchModel(
         input.id,
       );
     const session = ensureActive(ctx, tx, input.id, principal);
+    ctx.compactions?.switched?.(tx, session.id);
     ctx.log.append(tx, session.id, {
       type: 'model.switched',
       principal,

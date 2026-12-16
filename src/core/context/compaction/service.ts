@@ -241,6 +241,16 @@ export function createCompactions(d: CompactionDeps) {
   const hooks = {
     purge,
     prepareSwitch,
+    switched(tx: WriteTx, id: string) {
+      const s = session(d, id);
+      if (s.runtime !== 'native' || !d.profiles.profileOf(s.model_id)) return;
+      const { limit, buffer } = windowOf(d, s);
+      tx.conn
+        .prepare(
+          'update context_snapshots set model_id=?,limit_tokens=?,buffer_tokens=?,updated_at=? where session_id=?',
+        )
+        .run(s.model_id, limit, buffer, d.clock.now(), id);
+    },
     endRun,
     pause: (id: string) => {
       const j = jobs.get(id);

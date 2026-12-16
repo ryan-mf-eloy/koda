@@ -319,6 +319,8 @@ The prompt never contains secrets, timestamps or IDs that change per call.
   only for sections 1–9 whose hash is not in `section_token_cache`. The local estimate is used with
   calibration.
 
+After local compaction estimate categories from the retained projection, including the section 11 wrapper. Refresh stored model limits on switch and derive the pending threshold from the current native profile on read (R451).
+
 Category of content placed in history:
 
 | Content                                                            | Category       | `items`                                        |

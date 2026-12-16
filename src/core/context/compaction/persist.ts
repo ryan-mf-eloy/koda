@@ -5,6 +5,8 @@ import { KodaError } from '../../kernel';
 import type { CompactionDeps } from './deps';
 import type { Session } from './session';
 import { active, hasTools } from './session';
+import { categoriesList } from '../tokens/snapshot-row';
+import type { AssembledTurn } from '../ports';
 import type { Prune } from './layout';
 
 export interface Job {
@@ -56,6 +58,7 @@ export function owner(id: string) {
 export interface Result {
   strategy: Compaction['strategy'];
   after: number;
+  categories?: AssembledTurn['categories'];
   prunes: Prune[];
   tainted: boolean;
   native?: Uint8Array;
@@ -150,10 +153,10 @@ export function record(d: CompactionDeps, tx: WriteTx, j: Job, result: Result, b
   });
   tx.conn
     .prepare(
-      `update context_snapshots set categories=json_array(json_object('id','messages','tokens',?)),used_tokens=?,source=?,updated_at=? where session_id=?`,
+      `update context_snapshots set categories=?,used_tokens=?,source=?,updated_at=? where session_id=?`,
     )
     .run(
-      result.after,
+      JSON.stringify(categoriesList(result.categories ?? { messages: result.after })),
       result.after,
       strategy === 'runtime' ? 'runtime' : 'estimate',
       d.clock.now(),
