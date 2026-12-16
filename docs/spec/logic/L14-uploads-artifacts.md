@@ -53,7 +53,9 @@ call. In the block transaction, move only its temporary image references to `ima
 Preserve any independent tool payload, including one with the same digest. A later tool in the
 same session can reuse a visible image on the current branch, after checking the exact block
 against its reference. It cannot use a digest from a discarded, superseded or deleted message,
-a different session or a deleted conversation (R337).
+a different session or a deleted conversation (R337). The media resolver applies this lookup
+before opening a digest in a new tool call. It still verifies storage status and MIME type
+on every resolution, whether the owner is a tool result or an image slot (R350).
 
 **`blob_derivatives`** — `source_blob_id`, `kind` (`model-image`\|`display-image`\|`thumbnail`\|
 `pdf-text`\|`transcript`\|`waveform`\|`page-inline`), `params` TEXT (e.g. `2048:jpeg:85`; for `page-inline`, source = the
