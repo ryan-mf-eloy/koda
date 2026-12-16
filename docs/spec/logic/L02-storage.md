@@ -1202,7 +1202,10 @@ For quota measurements use the effective signed output directory. Normalize the 
 data and OS home paths at the application boundary so OS aliases share one measurement.
 A link under those roots cannot redirect a managed cache or output walk. Exclude every
 path held open in a live agent run from eviction. Recount vector rows from all retained
-spaces on the writer after validating the worker snapshot. Expose the recount job to
+spaces on the writer after validating the worker snapshot. When the native extension is
+unavailable, verify the pinned table and shadow definitions. Match occupied slots to their
+row IDs, offsets, partition and vector length before charging the same bytes. An unreadable
+index fails the recount and preserves the last measurement (R461). Expose the recount job to
 management callers and publish the result only when its owner is still current (R299).
 On shutdown cancel cooperatively at directory, batch and agent boundaries. Discard results and
 wait for the read connection to close without interrupting native module initialization (R301).

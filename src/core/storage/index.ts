@@ -10,6 +10,7 @@ export { storageLayout, blobPath, type StorageLayout } from './layout';
 export { diskStateOf, DISK_THRESHOLDS } from './disk';
 export type * from './ports';
 export { BLOB_OWNER_KINDS } from './ports';
+export { retainedVectorBytes } from './retained-vectors';
 export { storageSettings } from './settings';
 export { createKeyedMutex, type KeyedMutex } from './keyed-mutex';
 export {

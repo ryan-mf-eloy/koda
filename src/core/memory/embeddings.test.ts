@@ -242,6 +242,7 @@ it('invalidates stale vectors on recovery from extension loss and honors none ac
   await h.e.idle();
   h.deps.vectorEnabled = false;
   await h.restart();
+  expect(h.e.vectorBytes(h.agentId)).toEqual({ memory: 512, knowledge: 0 });
   h.t.db.write((tx) => {
     tx.conn.prepare("UPDATE memories SET content='changed' WHERE seq=?").run(seq);
     h.e.changed(tx, 'memory', [seq]);
