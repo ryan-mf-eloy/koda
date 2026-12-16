@@ -83,6 +83,7 @@ export function createJobs(deps: {
   );
   const nextDue = c.prepare(
     `select * from jobs where status = 'queued' and run_at <= ?
+     and kind not in (select value from json_each(?))
      order by priority desc, run_at, created_at limit 1`,
   );
   const setStatus = c.prepare(
@@ -144,9 +145,9 @@ export function createJobs(deps: {
         ...(job.lastError ? { error: job.lastError } : {}),
       };
     },
-    leaseNext() {
+    leaseNext(heldKinds = []) {
       return db.write((tx) => {
-        const raw = nextDue.get(clock.now()) as Raw | undefined;
+        const raw = nextDue.get(clock.now(), JSON.stringify(heldKinds)) as Raw | undefined;
         if (!raw) return undefined;
         setStatus.run('leased', clock.now(), null, raw.id);
         notify(tx, raw.id);

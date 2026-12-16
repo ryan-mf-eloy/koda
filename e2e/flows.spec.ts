@@ -501,8 +501,18 @@ test.describe('closing round', () => {
     await page.evaluate(() => {
       window.location.hash = window.location.hash.replace('section=overview', 'section=knowledge');
     });
-    await expect(list).toContainText('notes.md');
-    await expect(list).toContainText('example.test/reference');
+    const expectKnowledge = async () => {
+      await expect(list).toContainText('notes.md');
+      await expect(list).toContainText('example.test/reference');
+    };
+    await expectKnowledge();
+    const original = page.url();
+    await main(page).getByRole('button', { name: 'Duplicate', exact: true }).click();
+    await expect(page).toHaveURL(/agents\/[^/?]+\?section=identity/);
+    const nav = main(page).getByRole('navigation', { name: 'Agent settings' });
+    await nav.getByRole('button', { name: 'Knowledge' }).click();
+    await expectKnowledge();
+    expect(page.url()).not.toBe(original);
   });
 
   test('picks a model and the maximum effort in the composer', async ({ page }) => {

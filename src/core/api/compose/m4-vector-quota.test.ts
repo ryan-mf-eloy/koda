@@ -117,7 +117,7 @@ it(
     add('expired', 31);
     add('fresh', 1);
     for (let i = 1; i <= 8; i++) {
-      await t.restart('restore', day);
+      await t.restart('restore', { offlineMs: day });
       t.clock.advance(0);
       expect({ hits: await hits(), cache: cache() }, 'Day ' + i).toEqual({
         hits: i < 7 ? [] : [id],
@@ -126,10 +126,10 @@ it(
     }
     removeIndex();
     add('missed', 31);
-    await t.restart('restore', day);
+    await t.restart('restore', { offlineMs: day });
     t.clock.advance(0);
     expect(await hits()).toEqual([]);
-    await t.restart('restore', 7 * day);
+    await t.restart('restore', { offlineMs: 7 * day });
     t.clock.advance(0);
     expect(await hits()).toEqual([id]);
     expect(cache()).toEqual(['fresh']);

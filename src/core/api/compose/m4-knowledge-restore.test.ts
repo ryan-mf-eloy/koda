@@ -3,6 +3,8 @@ import { dirname } from 'node:path';
 import Database from 'better-sqlite3';
 import { describe, expect, it, vi } from 'vitest';
 import { startVisionProvider } from '../../../../test/fixtures/knowledge-provider';
+import { pdf } from '../../../../test/fixtures/scanned-pdf';
+import { table } from '../../memory';
 import { blobPath, storageLayout } from '../../storage';
 import { desktopFixture, POLL, turn, upload, type Desktop } from './m4-fixture';
 import {
@@ -12,6 +14,7 @@ import {
   authorize,
   embeddingDesktop,
   ocrLedger,
+  paidFolder,
   selectEmbedding,
 } from './m4-knowledge-fixture';
 
@@ -135,6 +138,60 @@ describe('L13 §5.5 and L14 §5.1 knowledge recovery', { timeout: 60_000 }, () =
       expect(ocrLedger(t)).toEqual([{ agent_id: north.agent.id, status: 'ok' }]);
     },
   );
+
+  it('keeps vector search during an interrupted copy without new document requests', async () => {
+    let requests = 0;
+    let scans = 0;
+    const { t } = await embeddingDesktop(
+      (texts) => {
+        requests += texts.length;
+      },
+      (req) => {
+        if (!req.path.endsWith('/chat/completions')) return undefined;
+        scans++;
+        return { hang: true };
+      },
+    );
+    const { id, agentId, enable } = await paidFolder(t, pdf(2, 1));
+    const { active } = await t.client.memory.embeddingStatus({});
+    const vectors = table('knowledge', active!.id);
+    const count = (itemId: string) =>
+      t.db
+        .prepare(
+          `SELECT count(*) FROM ${vectors} WHERE rowid IN (SELECT id FROM knowledge_chunks WHERE item_id=?)`,
+        )
+        .pluck()
+        .get(itemId);
+    const before = requests;
+    expect(before).toBeGreaterThan(0);
+    expect(count(id)).toBe(chunks(t, id).length);
+    await enable();
+    await expect
+      .poll(() => {
+        t.clock.advance(0);
+        return scans;
+      }, POLL)
+      .toBe(1);
+    await t.restart(true, { locked: true });
+    await t.unlock();
+    expect((await t.client.memory.embeddingStatus({})).active?.id === active?.id).toBe(true);
+    await awaitStatus(t, id, 'confirm');
+    const { value: agent } = await t.client.agents.duplicate({ id: agentId });
+    const [copy] = await t.client.knowledge.list({ agentId: agent.id });
+    const clone = copy!.id;
+    await awaitStatus(t, clone, 'confirm');
+    const job = t.db
+      .prepare('SELECT id FROM jobs WHERE dedup_key=?')
+      .pluck()
+      .get('knowledge.vectors:' + clone);
+    await t.waitForJob(String(job));
+    expect(requests).toBe(before);
+    expect(count(clone)).toBe(count(id));
+    const { value: dm } = await t.client.conversations.create({ kind: 'dm', agentIds: [agent.id] });
+    expect(await search(t, dm.id, 'navigation')).toContain('The port of Northwind.');
+    expect(scans).toBe(1);
+    expect((await t.client.knowledge.get({ id: clone })).paused).toEqual(copy!.paused);
+  });
 
   it('repairs a live reference on the weekly schedule before GC and frees only deleted bytes', async () => {
     const t = await desktopFixture(startVisionProvider)();

@@ -84,6 +84,14 @@ export function buildLibraries(k: Kernel, d: Deps) {
     logger,
     cacheDir,
     provider: models.embeddings,
+    providerLock: {
+      held: (id) => d.secrets.vault.state() !== 'unlocked' && models.usesVault(id),
+      onUnlocked: (fn) =>
+        d.secrets.vault.onUnlocked(() => {
+          fn();
+          if (!k.config.safeMode) storage.runner.poke();
+        }),
+    },
     vectorEnabled: db.vector,
     local: createLocalInference({
       clock,

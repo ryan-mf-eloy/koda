@@ -1,3 +1,4 @@
+import { stageKnowledgeCopy } from '../context/library';
 import { stageCollections } from '../context/new-agent';
 import type { Agent, AgentDraft, CreationForm } from '@koda/contracts/entities/agent';
 import { fail, optionalKey, record, result, str } from '../kernel';
@@ -128,7 +129,9 @@ function duplicate(input: Record<string, unknown>, ctx: MockContext) {
     createdAt: at,
     updatedAt: at,
   };
+  const commitKnowledge = stageKnowledgeCopy(ctx.state, source.id, copy.id);
   ctx.state.putAgent(copy);
+  commitKnowledge();
   return result(ctx.state.agent(id), ctx.kernel.head);
 }
 

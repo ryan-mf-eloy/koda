@@ -79,6 +79,15 @@ function fixture(t: MigratedTestDb) {
     ...mediaPolicy(d),
   };
 }
+it('distinguishes the default key type from local and absent connections', ({ onTestFinished }) => {
+  const t = migratedTestDb();
+  onTestFinished(() => t.close());
+  const h = fixture(t);
+  expect(h.usesVault(PRV)).toBe(true);
+  expect(h.usesVault(LOCAL_PRV)).toBe(false);
+  expect(h.usesVault('missing')).toBe(false);
+});
+
 it('L14 AC 8: keeps the verified destination across a route change and a budget hold', async ({
   onTestFinished,
 }) => {

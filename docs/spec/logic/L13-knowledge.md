@@ -174,6 +174,12 @@ persisted; pause sync, §6) and `integration.account_removed` (L16, bus). Agent 
 duplicate reach this module as port calls of L10 §5.4 and §5.3 (`knowledge.copyItems(fromAgent,
 toAgent)`), not as events.
 
+The simulator mirrors the visible result of these two operations (R540). A duplicate
+owns separate items and chunk identifiers, preserves published documents and starts
+with host sharing off. It gets a distinct decision for an interrupted operation.
+Each reference to an upload lasts until its owner releases it. This in-memory copy
+performs no provider request and records no usage.
+
 ## 4. State machines
 
 Register all knowledge job handlers before storage recovers leases (R396). Start
@@ -417,7 +423,12 @@ duration of the actual segment). Persist known quantities in the offer so a rest
 shows the same units. Interrupted requests with unknown delivery must not invent
 a remaining amount or cost (R511).
 The client echoes the estimate identifier in `knowledge.resume` with `confirmEstimate: true` to approve the displayed work.
-A stale or omitted identifier for a bound estimate returns `knowledge.not_paused`.
+Every pause receives a fresh identifier, even for another budget hold, identical work or
+an uncertain delivery (R531). Store it separately from the private work fingerprint.
+Keep the identifier across restarts. Issue a local one at boot for a legacy or detached
+pause without one. A stale or omitted identifier returns `knowledge.not_paused`.
+Consume the matching identifier in the same transaction as the new job. Replaying an
+acknowledged command can return its prior receipt without accepting any later decision.
 After refusal, refresh the request and wait for another decision. Show the operation and
 model with the applicable units (pages, seconds or tokens) when known. Mark unknown cost
 explicitly and never round a positive estimate to a free operation. Each estimate identifier
@@ -435,6 +446,14 @@ without a quote triggers reevaluation. Ignore legacy job confirmation flags (R47
 
 ### 5.3 Incremental re-index
 
+Store the job's `force` value with its item in `kernel_meta` until the ingest or sync
+ends (R532). Resuming a pause keeps that value across restarts and confirmation
+stages. An incremental sync skips unchanged files even after an embedding decision.
+An explicit change of reading options still reprocesses the source. For older
+pauses recover the mode from the latest retained job for this item since the last
+published index. If that evidence has expired, resume incrementally. The owner can
+reapply the reading options to request a complete pass.
+
 - Item level: an upload whose blob hash equals an existing item's on the same agent returns
   `knowledge.duplicate`.
 - Doc level: on sync, a doc whose `content_hash` is unchanged is skipped (no convert, no embed);
@@ -444,7 +463,10 @@ without a quote triggers reevaluation. Ignore legacy job confirmation flags (R47
 - Chunk level: for a changed doc, new chunks whose `chunk_hash` matches an old chunk keep its row
   and vector; only new hashes are embedded; vanished chunks are deleted.
 - Duplicating an agent (L10 §5.3) copies items and chunk rows and takes vectors from
-  `embedding_cache`, so no embedding call is made.
+  `embedding_cache`, so no embedding call is made. For a paused copy, allow exact
+  matches in the active space from either the cache or an existing published vector.
+  Keep misses out of background indexing while paused. Skip unpublished documents and
+  items being deleted. Account for each vector under the new owner (R541).
 
 #### 5.3.1 Publishing a replacement (R276)
 
@@ -489,8 +511,11 @@ reused only when their full checkpoint identity matches. Removing the item clear
 pending marker and the completed parts.
 
 During agent duplication, copy successful redacted parts of an unfinished first ingest
-under the new item id. Keep unresolved media blocked until an independent local retry.
-Do not copy a quote or a prior decision (R479).
+or refresh under the new item id. If a previous index exists, keep it searchable during
+the interruption. Give the copy its own pending marker, original sync mode and local
+retry decision. Keep unresolved media blocked until that decision is accepted. Do not
+transfer a quote or approval from the source. Successful recovery schedules the copy's
+next sync under §5.4 and leaves the original pause intact (R479, R533).
 
 At boot after queue recovery, check busy items for a live ingest or sync job. If none
 exists, fail an initial ingest for manual retry. A sync keeps its previous index with

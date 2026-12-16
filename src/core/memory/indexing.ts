@@ -22,9 +22,10 @@ interface Row extends ChunkInput {
 }
 const memories = `SELECT 'memory' corpus, seq,coalesce(agent_id,'ws') owner,title headingPath,content text,
  content_hash hash,updated_at updated,0 tokens FROM memories WHERE status='active'`;
-const knowledge = `SELECT 'knowledge' corpus,c.id seq,c.agent_id owner,c.heading_path headingPath,c.text,
+const published = `SELECT 'knowledge' corpus,c.id seq,c.agent_id owner,c.heading_path headingPath,c.text,
  c.chunk_hash hash,i.updated_at updated,c.tokens FROM knowledge_chunks c JOIN knowledge_items i ON c.item_id=i.id
- JOIN knowledge_docs d ON d.id=c.doc_id WHERE i.status NOT IN ('deleting','paused') AND d.status='indexed'`;
+ JOIN knowledge_docs d ON d.id=c.doc_id WHERE i.status!='deleting' AND d.status='indexed'`;
+const knowledge = published + " AND i.status!='paused'";
 export function pending(conn: Connection, s: Space) {
   // Missing keys are the durable checkpoint. A concurrent edit makes the row eligible again.
   return conn
@@ -54,12 +55,14 @@ export function progress(conn: Connection, id: string) {
   );
   return Math.min(1, done / Math.max(total, 1));
 }
-function rows(conn: Connection, corpus: Corpus, seqs: readonly number[], missing?: Space) {
+function rows(conn: Connection, corpus: Corpus, seqs: readonly number[], target: Space | 'reuse') {
   const id = corpus === 'memory' ? 'memories.seq' : 'c.id';
-  const source = corpus === 'memory' ? memories : knowledge;
-  const absent = missing
-    ? ` AND NOT EXISTS (SELECT 1 FROM ${table(corpus, missing.id)} v WHERE v.rowid=${id})`
-    : '';
+  // A paused copy may receive published vectors only through the no-inference path.
+  const source = corpus === 'memory' ? memories : target === 'reuse' ? published : knowledge;
+  const absent =
+    target === 'reuse'
+      ? ''
+      : ` AND NOT EXISTS (SELECT 1 FROM ${table(corpus, target.id)} v WHERE v.rowid=${id})`;
   return conn
     .prepare(`${source} AND ${id} IN (SELECT value FROM json_each(?))${absent}`)
     .all(JSON.stringify(seqs)) as Row[];
@@ -105,7 +108,7 @@ export function reuse(d: EmbeddingDeps, tx: WriteTx, s: Space, seqs: readonly nu
   const read = chunkReader(tx.conn, s);
   const put = vectorWriter(d, tx, s, 'knowledge');
   const entries: ReadyVector[] = [];
-  for (const row of rows(tx.conn, 'knowledge', seqs)) {
+  for (const row of rows(tx.conn, 'knowledge', seqs, 'reuse')) {
     const hash = key(s, row);
     const vector = read(row, hash);
     if (vector) entries.push({ row, hash, vector, put });

@@ -121,17 +121,22 @@ async function desktop(server: LoopbackServer, seed?: number, paired?: Device) {
   await current.client.vault.setup({ method: 'passphrase', passphrase });
   const model = await connectFakeOllama(current.client, server.url);
 
-  async function restart(mode: boolean | 'restore' = false, offlineMs = 0) {
+  const unlock = () => current.client.vault.unlock({ passphrase });
+  async function restart(
+    mode: boolean | 'restore' = false,
+    options: { locked?: boolean; offlineMs?: number } = {},
+  ) {
     const crash = mode === true;
     if (!crash) current.clock.advance(BOOT_STABLE_AFTER_MS + 1_000);
-    const next = current.clock.now() + 1_000 + offlineMs;
+    const next = current.clock.now() + 1_000 + (options.offlineMs ?? 0);
     if (crash) current.crash();
     else {
       await current.core.drain('quit', 15_000);
       current.close();
     }
-    current = await boot(next, mode === 'restore');
-    await current.client.vault.unlock({ passphrase });
+    // Only the asynchronous desktop entry runs library recovery before accepting clients.
+    current = await boot(next, mode === 'restore' || options.locked === true);
+    if (!options.locked) await unlock();
   }
   async function grant(path: string, kind: 'file' | 'directory' = 'file') {
     if (kind === 'file') dialogs.files = [path];
@@ -221,6 +226,7 @@ async function desktop(server: LoopbackServer, seed?: number, paired?: Device) {
     server,
     providerForm: () => keyForm(current.client, providerKey),
     restart,
+    unlock,
     grant,
     chat,
     load,

@@ -61,7 +61,7 @@ export interface Jobs {
   get(id: string): JobRow | undefined;
   snapshot(id: string): JobSnapshot | undefined;
   /** Takes the due job with the highest priority (`queued` → `leased`). */
-  leaseNext(): JobRow | undefined;
+  leaseNext(heldKinds?: readonly string[]): JobRow | undefined;
   setProgress(id: string, progress: JobProgress): void;
   complete(id: string): void;
   /** Retryable errors back off (`min(2^attempts s, 1 h) ± 20 %`) until `max_attempts` → `dead`. */
@@ -86,7 +86,8 @@ export type JobHandler = (job: JobRow, ctx: JobContext) => Promise<void> | void;
 
 /** Runs due jobs one at a time on the Core thread (no read workers in M1). */
 export interface JobRunner {
-  register(kind: string, handler: JobHandler): void;
+  /** Readiness is checked outside the lease transaction. A held kind spends no attempts. */
+  register(kind: string, handler: JobHandler, ready?: () => boolean): void;
   /** Runs every due job now; resolves with the number run. */
   drain(): Promise<number>;
   /** Wakes the runner soon (after an enqueue). */

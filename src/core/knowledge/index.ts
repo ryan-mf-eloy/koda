@@ -48,9 +48,10 @@ export function createKnowledge(deps: KnowledgeDeps) {
     },
     async resume({ id, estimateId }, caller) {
       local(caller);
+      const held = d.embeddings.chunksHeld();
       return update(id, (tx, i) => {
         if (i.status !== 'paused') throw new KodaError('knowledge.not_paused');
-        acceptQuote(d, tx, id, estimateId);
+        acceptQuote(d, tx, id, estimateId, held);
         const retry = i.warning_codes === JSON.stringify([interruptedMedia]);
         // A retry of interrupted media must not approve a fresh scan or embedding estimate.
         if (retry) releaseAttempt(tx, id);

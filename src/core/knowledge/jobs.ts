@@ -6,7 +6,7 @@ import { clearCheckpoints, Pause, type Runtime, interrupted, requireSettledMedia
 import { plan } from './plan';
 import { write, clean, removeBatch, copyVectors } from './write';
 import { enqueue, progress, payload, detach, success, fail } from './states';
-import { approvedEmbedding, clearConsent } from './consent';
+import { approvedEmbedding, clearConsent, recoverDecisions } from './consent';
 import { fetcher, digest } from './fetch';
 
 export function jobs(d: Runtime) {
@@ -83,8 +83,9 @@ export function jobs(d: Runtime) {
     const item = lookup(d, String(job.payload.itemId));
     if (item && item.status !== 'deleting') await copyVectors(d, item);
   });
-  d.runner.register('knowledge.ingest', handle);
-  d.runner.register('knowledge.sync', handle);
+  const ready = () => !d.embeddings.chunksHeld();
+  d.runner.register('knowledge.ingest', handle, ready);
+  d.runner.register('knowledge.sync', handle, ready);
   function forget(tx: WriteTx, i: Item) {
     clearCheckpoints(d, i.id);
     clearConsent(tx.conn, i.id);
@@ -233,6 +234,7 @@ export function jobs(d: Runtime) {
     start() {
       if (stop) return;
       recoverJobs();
+      recoverDecisions(d);
       off = d.accountChange?.(account);
       stop = d.clock.setTimer(120000, tick);
     },

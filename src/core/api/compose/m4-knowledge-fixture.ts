@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { expect } from 'vitest';
 import { pdf } from '../../../../test/fixtures/scanned-pdf';
 import { startVisionProvider } from '../../../../test/fixtures/knowledge-provider';
@@ -102,9 +104,12 @@ export async function authorize(t: Desktop, connectionId: string, label: string)
   await providers.setDefaultCredential({ connectionId, credentialId: credential.id });
 }
 
-export async function embeddingDesktop(onCall: (texts: string[]) => void) {
+export async function embeddingDesktop(
+  onCall: (texts: string[]) => void,
+  ...routes: Parameters<typeof startVisionProvider>
+) {
   const t = await desktopFixture(() =>
-    startVisionProvider(listed, (req) => {
+    startVisionProvider(listed, ...routes, (req) => {
       if (req.path !== '/v1/embeddings') return undefined;
       const { input } = JSON.parse(req.body) as { input: string[] };
       onCall(input);
@@ -128,4 +133,40 @@ export async function selectEmbedding(t: Desktop, providerId: string, model: str
   const { memory } = t.client;
   await memory.setEmbeddingModel({ kind: 'provider', providerId, model });
   await expect.poll(async () => (await memory.embeddingStatus({})).active?.model, POLL).toBe(model);
+}
+
+export async function paidFolder(t: Desktop, scan: Buffer) {
+  const { agent } = await t.chat();
+  const path = join(t.home, 'documents');
+  await mkdir(path);
+  const note = join(path, 'note.md');
+  const image = join(path, 'scan.pdf');
+  await writeFile(note, 'The port of Northwind.');
+  await writeFile(image, scan);
+  const grant = await t.grant(path, 'directory');
+  const {
+    value: { id },
+  } = await t.client.knowledge.addFolder({ agentId: agent.id, grant });
+  await awaitStatus(t, id, 'indexed');
+  const enable = () =>
+    t.client.knowledge.setMediaReading({
+      id,
+      readImages: 'model',
+      ocrModelId: t.model.modelId,
+    });
+  return { id, agentId: agent.id, note, image, enable };
+}
+
+export async function settled(t: Desktop, id: string) {
+  await expect
+    .poll(
+      async () => {
+        t.clock.advance(0);
+        const item = await t.client.knowledge.get({ id });
+        return item.paused || (!item.syncing && item.status !== 'indexing');
+      },
+      { ...POLL, timeout: 30_000 },
+    )
+    .toBeTruthy();
+  return t.client.knowledge.get({ id });
 }

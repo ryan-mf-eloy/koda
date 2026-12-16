@@ -3,6 +3,7 @@ import { ReadImagesSchema } from '@koda/contracts/entities/knowledge';
 import type { ContextCaller } from '@koda/contracts/rpc/context-service';
 import { publishEvent, type WriteTx } from '../db';
 import { KodaError } from '../kernel';
+import { forced, rememberMode } from './consent';
 import { address } from './fetch';
 import {
   accountUpload,
@@ -171,8 +172,12 @@ export function admission(d: KnowledgeDeps) {
             item.id,
           );
         copyRows(d, tx, i, item);
-      } else if (copyCheckpoints(d, tx, i, item)) fail(d, tx, item, interrupted());
-      else enqueue(d, tx, item);
+      }
+      // A published index can coexist with a refresh whose last charge is uncertain.
+      if (copyCheckpoints(d, tx, i, item)) {
+        rememberMode(d, tx, item.id, forced(d, i.id));
+        fail(d, tx, item, interrupted());
+      } else if (i.last_synced_at === null) enqueue(d, tx, item);
     }
     if (items.length) invalidate(d, tx, to);
   }

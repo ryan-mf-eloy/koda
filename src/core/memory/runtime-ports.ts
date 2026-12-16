@@ -46,6 +46,10 @@ export interface EmbeddingDeps extends EventPublisher {
   cacheDir: string;
   download: ModelDownload;
   provider: EmbeddingProvider;
+  providerLock?: {
+    held(providerId: string): boolean;
+    onUnlocked(fn: () => void): () => void;
+  };
   local: LocalInference;
   quota: AgentQuota & Pick<AgentAccounting, 'ensureMeasured'>;
   estimateTokens: (text: string) => number;

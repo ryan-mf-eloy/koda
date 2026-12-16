@@ -99,3 +99,70 @@ it('L11 §6: text-only maintenance retries a failed transaction without marking 
   expect(h.deps.meta.get(marker)).toBe(t.clock.now());
   expect(h.embed).not.toHaveBeenCalled();
 });
+
+it('blocks all vector use of a locked provider without selecting a local fallback', async ({
+  onTestFinished,
+}) => {
+  const t = migratedTestDb();
+  const end: (() => Promise<void>)[] = [];
+  onTestFinished(async () => {
+    for (const finish of end) await finish();
+    vi.restoreAllMocks();
+  });
+  const h = embeddingFixture(t, seedToolRun(t).agentId, end, true);
+  const listeners = new Set<() => void>();
+  let held = false;
+  h.deps.providerLock = {
+    held: () => held,
+    onUnlocked(fn) {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+  };
+  await h.e.start();
+  await h.set();
+  await h.e.idle();
+  const space = (await h.status()).active!.id;
+  vi.spyOn(assets, 'cached').mockResolvedValue(true);
+  h.deps.settings.set(consent, true, 'local-desktop');
+  held = true;
+  h.memory();
+  h.profile.mockClear();
+  await h.restart();
+  expect(listeners.size).toBe(1);
+  expect(await h.status()).toMatchObject({ mode: 'text-only', building: null });
+  await h.e.retrieve(h.input);
+  const chunk = { tokens: 2, hash: 'chunk', headingPath: 'route', text: 'north' };
+  await expect(
+    h.e.prepareChunks([chunk], { revision: 'test', approved: () => false }),
+  ).rejects.toMatchObject({ code: 'vault.locked' });
+  expect(h.profile).not.toHaveBeenCalled();
+  expect(h.permit).not.toHaveBeenCalled();
+  expect(h.embed).not.toHaveBeenCalled();
+  expect(h.deps.local.embed).not.toHaveBeenCalled();
+  expect(h.download).not.toHaveBeenCalled();
+  held = false;
+  for (const unlock of listeners) unlock();
+  await h.e.idle();
+  expect((await h.status()).active?.id).toBe(space);
+  expect(h.embed).toHaveBeenCalledTimes(1);
+  held = true;
+  await h.e.retrieve(h.input);
+  expect(h.embed).toHaveBeenCalledTimes(1);
+  held = false;
+  h.permit.mockResolvedValueOnce(false);
+  await h.set('replacement');
+  await h.e.idle();
+  const build = (await h.status()).building!;
+  expect(build.paused?.reason).toBe('budget');
+  held = true;
+  expect(() =>
+    h.e.service.resumeEmbedding(
+      { confirmEstimate: true, expectedSpaceId: build.id as `ems_${string}` },
+      caller,
+    ),
+  ).toThrow(expect.objectContaining({ code: 'vault.locked' }));
+  expect((await h.status()).building).toEqual(build);
+  await h.e.close();
+  expect(listeners.size).toBe(0);
+});

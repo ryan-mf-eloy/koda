@@ -192,3 +192,32 @@ it('L13 AC 20: a budget exhausted between admission and dispatch keeps the remai
     h.e.prepareChunks([{ ...chunk, hash: 'other', text: 'Cloudy.' }], approved),
   ).rejects.toMatchObject({ code: 'guardrail.killed' });
 });
+
+it('limits reuse on paused items to exact, published vectors without backfilling misses', async () => {
+  const h = await fixture();
+  h.chunk();
+  await h.write(h.batch());
+  h.conn.exec('DELETE FROM embedding_cache');
+  const recipient = seedToolRun(h.t).agentId;
+  const exact = testChunk(h.t, recipient);
+  const changed = testChunk(h.t, recipient, 3, 'different text');
+  const hidden = testChunk(h.t, recipient);
+  const deleting = testChunk(h.t, recipient);
+  h.t.db.write((tx) => {
+    tx.conn.prepare("UPDATE knowledge_items SET status='paused' WHERE agent_id=?").run(recipient);
+    tx.conn.prepare("UPDATE knowledge_items SET status='deleting' WHERE id=?").run(deleting.item);
+    tx.conn.prepare("UPDATE knowledge_docs SET status='skipped' WHERE item_id=?").run(hidden.item);
+    h.e.changed(tx, 'knowledge', [exact.seq, changed.seq, hidden.seq, deleting.seq]);
+  });
+  await h.e.idle();
+  expect(h.batch()).toHaveLength(0);
+  expect(h.embed).toHaveBeenCalledTimes(1);
+  expect(
+    h.conn
+      .prepare('SELECT rowid FROM ' + table('knowledge', h.space.id) + ' WHERE agent_id=?')
+      .pluck()
+      .all(recipient),
+  ).toEqual([exact.seq]);
+  expect(h.e.vectorBytes(recipient).knowledge).toBe(512);
+  expect(h.applyDelta).toHaveBeenCalledWith(expect.anything(), recipient, { knowledge: 512 });
+});

@@ -135,7 +135,7 @@ it.each(['current', 'legacy'])(
     expect(previous.content).toBe(subject.content);
     const key = 'memory.revision.' + id;
     if (format === 'legacy') t.db.prepare('delete from kernel_meta where key=?').run(key);
-    await t.restart(false, 31 * 86_400_000);
+    await t.restart(false, { offlineMs: 31 * 86_400_000 });
     expect(
       t.db.prepare('select count(*) from memory_revisions where memory_id=?').pluck().get(id),
     ).toBe(0);

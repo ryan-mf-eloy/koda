@@ -102,6 +102,50 @@ describe('jobs queue (L02 §2.2)', () => {
 });
 
 describe('job runner', () => {
+  it('leases eligible kinds by priority while blocked work keeps its retries and cancellation', async () => {
+    const runner = createJobRunner({ jobs, clock: t.clock, logger: t.logger });
+    let ready = false;
+    const seen: string[] = [];
+    const held = jobs.enqueue({ kind: 'held', priority: 5, maxAttempts: 3 }).id;
+    expect(jobs.leaseNext()?.id).toBe(held);
+    jobs.fail(held, new KodaError('db.busy'));
+    const queued = jobs.get(held);
+    const removed = jobs.enqueue({ kind: 'held', priority: 4 }).id;
+    const low = jobs.enqueue({ kind: 'other' }).id;
+    const high = jobs.enqueue({ kind: 'other', priority: 2 }).id;
+    runner.register(
+      'held',
+      (job) => {
+        seen.push(job.id);
+      },
+      () => {
+        expect(t.db.conn.inTransaction).toBe(false);
+        return ready;
+      },
+    );
+    runner.register('other', (job) => {
+      seen.push(job.id);
+    });
+    runner.start({ poll: false });
+    try {
+      t.clock.advance(120000);
+      expect(await runner.drain()).toBe(2);
+      expect(seen).toEqual([high, low]);
+      expect(jobs.get(held)).toEqual(queued);
+      jobs.cancel(removed);
+      ready = true;
+      t.clock.advance(120000);
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      expect(jobs.get(held)).toEqual(queued);
+      expect(await runner.drain()).toBe(1);
+      expect(seen).toEqual([high, low, held]);
+      expect(jobs.get(held)?.attempts).toBe(1);
+      expect(jobs.get(removed)?.status).toBe('cancelled');
+    } finally {
+      await runner.stop();
+    }
+  });
+
   it('runs handlers, records progress and completes', async () => {
     const runner = createJobRunner({ jobs, clock: t.clock, logger: t.logger });
     const seen: string[] = [];

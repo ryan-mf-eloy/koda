@@ -14,8 +14,21 @@ quote, then recompute the fingerprint before spending. Limit budget continuation
 approved remainder. Keep retry of a lost response separate from approval of a quote.
 Clear approvals on success, removal and detached transfers.
 
-For unfinished initial copies, carry redacted part checkpoints and a pending interruption
-when paid work may already have started. Never transfer an approval. Reconcile active
+Each pause also owns a fresh, durable public decision identifier (R531). Store it
+separately from the work fingerprint, even when the quote is identical. Allocate a
+new local identifier for legacy and detached pauses missing one. Consume the identifier
+when enqueuing the resumed job. Matching an interruption releases only that attempt.
+A budget retry never creates approval for a new operation.
+
+Keep the original sync mode with the pending operation (R532). Forcing a resume can
+charge again for a file excluded from an incremental estimate. Always using incremental
+mode can skip rereading a file when the owner changed reading options. A surviving job
+can recover an older mode. Without evidence of a forced pass, prefer incremental sync.
+
+For unfinished ingests and refreshes, carry redacted part checkpoints and a pending
+interruption when paid work may already have started. The last published index and
+the unfinished operation coexist on each copy (R533). The owner can search the copy
+while deciding whether to retry. Never transfer an approval. Reconcile active
 items without live leases or queued work at boot after queue recovery, giving unresolved
 media precedence.
 

@@ -554,6 +554,16 @@ the old space is `retired` and its tables are dropped 24 h later. If a provider 
 disconnected, the system switches to the local default and starts a rebuild; text-only mode
 applies meanwhile. Vectors are never compared across spaces.
 
+A locked vault can temporarily hide a configured API key (R543). Retain the chosen
+embedding space and any build across this state. While that provider is locked,
+search uses text only. No provider inference, background indexing or fallback
+selection starts for that space. Keep ingestion and sync jobs queued if the active
+space requires the locked key. Keep both the item estimate and a pending build
+decision intact if the owner tries to confirm before unlock. Return
+`vault.locked` so the owner can retry. Revalidate the provider and model at
+unlock before resuming. Honor any explicit choice of text-only mode and the normal
+disconnection rules. A local provider does not depend on an API key.
+
 After inference, recheck the batch within the writer transaction. Read eligible missing
 rows once per corpus using one JSON array of sequence numbers. Compare the owner, hash,
 text and heading to the input snapshot. Keep the original order and reuse prepared

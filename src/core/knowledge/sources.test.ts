@@ -171,7 +171,10 @@ it('L13 AC 20: confirms 1.2M new tokens before embedding and resumes budget paus
   await h.drain();
   expect((await h.s.get({ id }, caller)).paused?.reason).toBe('budget');
   expect(h.embed).toHaveBeenCalledTimes(1);
-  await h.s.resume({ id, confirmEstimate: true }, caller);
+  await h.s.resume(
+    { id, confirmEstimate: true, estimateId: (await h.s.get({ id }, caller)).paused?.estimateId },
+    caller,
+  );
   await h.drain();
   expect((await h.s.get({ id }, caller)).status).toBe('indexed');
   expect(h.embed.mock.calls.flatMap(([x]) => x.texts)).toHaveLength(1500);
@@ -199,7 +202,10 @@ it('L13 AC 20: a budget retry cannot approve a new source with the same estimate
   await h.drain();
   expect((await h.s.get({ id }, caller)).paused?.reason).toBe('budget');
   await writeFile(file, 'changed');
-  await h.s.resume({ id, confirmEstimate: true }, caller);
+  await h.s.resume(
+    { id, confirmEstimate: true, estimateId: (await h.s.get({ id }, caller)).paused?.estimateId },
+    caller,
+  );
   await h.drain();
   expect(h.embed).not.toHaveBeenCalled();
   const current = (await h.s.get({ id }, caller)).paused;
