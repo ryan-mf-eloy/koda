@@ -639,6 +639,16 @@ runs in a worker daily, at boot when the last recount is older than 24 h, and on
 true }` (the Storage section passes it when `recounted_at` is older than 10 min). Recount corrects
 drift and writes `recounted_at`.
 
+The read-only worker walks regular files without following links. The walk includes both
+tracked and untracked files, so it never adds a tracked file's cached size a second time.
+Charge each retained version with a blob and each inbound attachment ordinal on a bridge
+user message to its conversation's lead agent. Use the blob's byte count. A knowledge upload
+counts once per distinct blob per agent. Text costs the UTF-8 length of the chunk text or
+the memory title and content, including revisions. Workspace memories are excluded.
+An agent's local shell ring files under `jobs/` also count as cache. Resolve the path only
+from the job ID, never from an imported path or the cumulative bytes written by the shell.
+L08 owns ring retention. A failed scan keeps the previous measurement (R270).
+
 **Enforcement when `full`:** file tools (L08), artifact writes (L14) and ingestion (L13) call L02's
 port `storage.assertQuota(agentId, bytes)` before writing. Writes that add bytes to the output
 folder (`create_artifact`, file write tools targeting it, CLI-runtime writes detected after a step)
