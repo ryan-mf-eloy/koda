@@ -1,7 +1,7 @@
 import { it, expect } from 'vitest';
 import { desktop, connect, device, vision } from '../../../../test/fixtures/attachment-provider';
 import { pdf } from '../../../../test/fixtures/pdf';
-import { turn, upload, type Desktop } from './m4-fixture';
+import { digest, turn, upload, type Desktop } from './m4-fixture';
 
 function state(t: Desktop, runId: string) {
   return t.db
@@ -67,6 +67,9 @@ it('L14 §5.4 and L09 §5.15: replay the same exposed attachment on a native PDF
   const native = JSON.stringify((await t.calls(connectionId)).at(-1)?.['prompt']);
   expect(native.match(/"mediaType":"application\/pdf"/g)).toHaveLength(1);
   expect(native).toContain('example.pdf');
+  expect(native).not.toContain('"type":"Buffer"');
+  expect(native).toContain('"bytes":' + original.length);
+  expect(native).toContain(digest(original));
   expect(Buffer.from((await t.client.blobs.read(source)).bytes, 'base64')).toEqual(original);
   expect(await t.client.blobs.url({ blobId })).toMatchObject({ url: expect.any(String) });
   await t.client.messages.delete({ messageId: first.messageId });

@@ -181,7 +181,10 @@ contract leg, headless e2e) uses the Core's own scripted player (`core/provider-
 which reads the same JSON scripts (`loadFakeScript` form; `when.toolResultFor` matches the most
 recent tool message). `test.fakeModel.load` binds a script to a provider connection: that
 connection's model calls are then answered by the player instead of its vendor, and
-`test.fakeModel.calls` returns the recorded requests. A host-injected fake model takes precedence.
+`test.fakeModel.calls` returns the recorded requests. For native media, store
+`{ bytes, sha256 }` over the exact byte range in place of the binary content.
+Verify the digest against the uploaded source or model rendition (R508).
+A host-injected fake model takes precedence.
 The fixture tools of §5.3 (`test/fixtures/tools`) are registered in the same builds. Both live only
 inside `__KODA_TEST_HOOKS__` branches; criterion 12's bundle test builds the compose steps with the
 flag off and finds neither.

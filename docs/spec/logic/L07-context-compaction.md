@@ -272,6 +272,11 @@ Section 13 is assembled once per run, at the run's first model call, then frozen
    `deliveredBy.taint` is `tainted` is sent inside an `untrusted_content` envelope (source
    `run:<run_id>`) wherever it appears in section 12 (work4#2).
 
+Pass native files, images and tool images as byte views spanning the exact offset
+and length, without copying the backing allocation. During inspection, hash each
+view directly before serializing section 12. Never expand media into a JSON array
+of numbers (R508).
+
 This keeps BP3 valid across turns and keeps the snippets an answer cited in the context that follows.
 
 ### 5.2 Koda system prompt

@@ -517,7 +517,12 @@ it('L07 AC 3: read_file keeps a wrapped result paired with the same model image 
         toolImage: async (info) => {
           expect(info.sessionId).toBe(run.sessionId);
           seen.push(info.stepId);
-          return { image, mediaType: 'image/png', width: 768, height: 768 };
+          return {
+            image: Buffer.from([42, ...image, 52]).subarray(1, 4),
+            mediaType: 'image/png',
+            width: 768,
+            height: 768,
+          };
         },
       };
       f.world.profile.current.input = vision ? ['text', 'image'] : ['text'];
@@ -548,6 +553,10 @@ it('L07 AC 3: read_file keeps a wrapped result paired with the same model image 
       expect(result?.toolCallId).toBe('read-image');
       expect(seen).toEqual(vision ? [stepId, stepId] : []);
       if (vision) {
+        if (result?.output.type !== 'content') throw new Error('Missing tool image');
+        const bytes = result.output.value[1].data.data;
+        expect(Buffer.isBuffer(bytes)).toBe(false);
+        expect([...bytes]).toEqual([...image]);
         expect(result?.output).toEqual({
           type: 'content',
           value: [
