@@ -3,6 +3,8 @@ import type { CreationForm } from '@koda/contracts/entities/agent';
 import { KodaError } from '@koda/contracts/errors';
 import { createMockCore, fixtureId } from '..';
 
+import { fileUpload, installCrypto } from '../context/test-files';
+installCrypto();
 const PROVIDER = fixtureId('prv', 'anthropic');
 const core = (seed = 'default') =>
   createMockCore({ params: new URLSearchParams(`live=off&seed=${seed}`) });
@@ -34,6 +36,45 @@ function form(name: string): CreationForm {
   };
 }
 
+it('L10 creates knowledge items and own skills with the agent and consumes the uploaded file once', async () => {
+  const mock = core();
+  const client = mock.client;
+  const file = await fileUpload(mock, 'note.md', 'Real text');
+  const creation = form('Iris');
+  creation.knowledge = [
+    {
+      name: file.name,
+      kind: 'file',
+      location: file.name,
+      sizeBytes: file.sizeBytes,
+      uploadId: file.uploadId,
+    },
+    { kind: 'link', name: 'Example', location: 'https://example.test/guide' },
+  ];
+  creation.skills = [
+    {
+      name: 'style',
+      title: 'Style',
+      description: 'Check project style.',
+      instructions: 'Read all docs.',
+      files: [],
+      tools: [],
+    },
+  ];
+  const {
+    value: { id: agentId },
+  } = await client.agents.create({ form: creation });
+  const files = await client.knowledge.list({ agentId });
+  expect(files).toHaveLength(2);
+  const itemId = files.find((row) => row.name === file.name)!.id;
+  expect((await client.knowledge.chunk({ itemId, chunk: 1 })).text).toContain('Real text');
+  expect((await client.skills.list({ scope: 'agent', agentId })).items[0]?.name).toBe('style');
+  await expect(
+    client.agents.create({ form: { ...creation, name: 'Second' } }),
+  ).rejects.toHaveProperty('code');
+  expect((await client.agents.list({})).items.map((row) => row.name)).not.toContain('Second');
+  mock.dispose();
+});
 describe('mock agents.* creation, templates and history (L10 §5.1–§5.3, §5.8)', () => {
   it('serves the fixture templates newest first under tpl_ ids', async () => {
     const templates = await core().client.agents.templates({});

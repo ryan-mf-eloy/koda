@@ -54,7 +54,7 @@ function addFiles(state: MockState, { agentId, uploads, ...input }: InputOf<'kno
   }
   return result({ items, skipped }, state.kernel.change('knowledge', agentId, 'invalidate'));
 }
-function checkMedia(mime: string, media: ReturnType<typeof mediaReading>) {
+export function checkMedia(mime: string, media: ReturnType<typeof mediaReading>) {
   if (
     (mime.startsWith('image/') && media.readImages === 'off') ||
     (/^(audio|video)\//.test(mime) && !media.transcribeMedia)
@@ -67,7 +67,7 @@ function checkMedia(mime: string, media: ReturnType<typeof mediaReading>) {
   )
     fail('knowledge.unsupported_type');
 }
-function parseUrl(raw: string, repo: boolean) {
+export function parseUrl(raw: string, repo: boolean) {
   const url = URL.canParse(raw) ? new URL(raw) : null;
   if (
     !url ||
@@ -93,24 +93,24 @@ function address(state: MockState, agentId: string, raw: string, repo: boolean) 
 }
 
 function folder(ctx: MockContext, agentId: string, grant: string, include?: string[]) {
+  return addItem(ctx.state, folderRow(ctx, agentId, grant, include));
+}
+export function folderRow(ctx: MockContext, agentId: string, grant: string, include?: string[]) {
   const target = ctx.state.files.take(grant, ctx.clientId);
   if (!('files' in target)) fail('path.grant_invalid');
   const files = target.files.filter(
     (f) => !/(^|\/)\.\.(\/|$)|^\//.test(f.name) && (!include?.length || include.includes(f.name)),
   );
-  return addItem(
+  return makeItem(
     ctx.state,
-    makeItem(
-      ctx.state,
-      agentId,
-      {
-        kind: include ? 'folder' : 'repo',
-        origin: include ? 'local-folder' : 'git',
-        name: target.name,
-        location: target.name,
-      },
-      files,
-    ),
+    agentId,
+    {
+      kind: include ? 'folder' : 'repo',
+      origin: include ? 'local-folder' : 'git',
+      name: target.name,
+      location: target.name,
+    },
+    files,
   );
 }
 

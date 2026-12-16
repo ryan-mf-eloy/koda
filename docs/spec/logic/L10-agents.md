@@ -889,6 +889,8 @@ snapshot they started with.
 
 ## 9. UI mapping
 
+The web harness stages knowledge and owned skills under the new agent identity before publishing any rows or consuming uploads. A failed validation leaves no partial agent or claim (R379).
+
 The storage section uses the measured breakdown, supports recount and reports freed bytes from cache cleanup. Agent summaries use counts even when the corresponding collection is omitted. Reattach pending files when resuming a creation draft (R362).
 
 The agent grid accepts files and folders via picker grants. The review dialog is shared with archive restores. Users choose the memories to activate and which active entries to pin. Exporting memory and knowledge files requires opting in (R360).
