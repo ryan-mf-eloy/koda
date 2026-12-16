@@ -72,17 +72,26 @@ function invalid(detail: string): KodaError {
   return new KodaError('core.invalid_config', { detail });
 }
 
-function parseListen(value: string | undefined): ServeOptions['listen'] {
+function parseListen(value: string | undefined, devServer: boolean): ServeOptions['listen'] {
   if (value === undefined) return { ...DEFAULT_LISTEN };
   if (!ListenSchema.safeParse(value).success) throw invalid('invalid: listen');
   const cut = value.lastIndexOf(':');
   const host = value.slice(0, cut).replace(/^\[(.*)\]$/, '$1');
   const port = Number(value.slice(cut + 1));
+  if (port === 0 && devServer && host === DEFAULT_LISTEN.host) return { host, port };
   if (port < 1 || port > 65_535) throw invalid('invalid: listen');
   return { host, port };
 }
 
 const COMMANDS: readonly HostCommand[] = ['serve', 'version', 'vault', 'info'];
+
+function parseCommand(positionals: string[]): Pick<HostArgs, 'command' | 'positionals'> {
+  const command = (positionals[0] ?? 'info') as HostCommand;
+  // `vault` takes its sub-command (checked by the vault CLI); every other command stands alone.
+  const most = command === 'vault' ? 2 : 1;
+  if (!COMMANDS.includes(command) || positionals.length > most) throw invalid('unknown command');
+  return { command, positionals: positionals.length > 0 ? positionals : [command] };
+}
 
 /**
  * Reads argv and env for a host entry. `--data-dir` wins over `KODA_DATA_DIR`, which wins over
@@ -116,10 +125,7 @@ export function loadHostArgs(argv: string[], dirs: PlatformDirs): HostArgs {
   } catch (error) {
     throw invalid((error as Error).message);
   }
-  const command = (positionals[0] ?? 'info') as HostCommand;
-  // `vault` takes its sub-command (checked by the vault CLI); every other command stands alone.
-  const most = command === 'vault' ? 2 : 1;
-  if (!COMMANDS.includes(command) || positionals.length > most) throw invalid('unknown command');
+  const host = parseCommand(positionals);
   const dataDir = values['data-dir'] ?? dirs.env['KODA_DATA_DIR'] ?? defaultHeadlessDataDir(dirs);
   const parsed = ConfigSchema.safeParse({
     flavour: values.flavour,
@@ -146,12 +152,15 @@ export function loadHostArgs(argv: string[], dirs: PlatformDirs): HostArgs {
     ...(buildId === undefined ? {} : { buildId }),
   };
   const serve: ServeOptions = {
-    listen: parseListen(values.listen),
+    listen: parseListen(
+      values.listen,
+      host.command === 'serve' && config.flavour === 'headless' && values['dev-attach'],
+    ),
     devAttach: values['dev-attach'],
     iKnow: values['i-know'],
     devOrigin: values['dev-origin'],
   };
-  return { command, positionals: positionals.length > 0 ? positionals : [command], config, serve };
+  return { ...host, config, serve };
 }
 
 /** The Core configuration alone (see `loadHostArgs`). */

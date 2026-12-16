@@ -67,6 +67,23 @@ describe('paths', () => {
     expect(() => loadCoreConfig(['--safe-mode-reason', 'bored'], linux)).toThrow();
   });
 
+  it('L01 §5.13: only headless serve with dev attach can request a loopback port from the OS', () => {
+    const listen = ['--listen', '127.0.0.1:0'];
+    expect(loadHostArgs(['serve', '--dev-attach', ...listen], linux).serve.listen).toEqual({
+      host: '127.0.0.1',
+      port: 0,
+    });
+    for (const argv of [
+      ['serve', ...listen],
+      ['--dev-attach', ...listen],
+      ['serve', '--flavour', 'desktop', '--data-dir', '/d', '--dev-attach', ...listen],
+      ['serve', '--dev-attach', '--listen', '0.0.0.0:0'],
+      ['serve', '--dev-attach', '--listen', '127.0.0.1:65536'],
+    ]) {
+      expect(() => loadHostArgs(argv, linux)).toThrow();
+    }
+  });
+
   it('parses the host command and the serve options', () => {
     expect(loadHostArgs([], linux)).toMatchObject({
       command: 'info',

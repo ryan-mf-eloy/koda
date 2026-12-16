@@ -1,18 +1,12 @@
-import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { createORPCClient } from '@orpc/client';
-import { RPCLink } from '@orpc/client/websocket';
-import WebSocket from 'ws';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { startFakeProviderServer, type FakeProviderServer } from '../fake-provider-http';
+import { CORE_CLI, ROOT, startCore, type RealCore } from './real-core';
 import { MOCK_MODEL, connectFakeModel, seedTeam, type ContractModel } from './seed';
 import { validatingClient, type ObservedCall } from './validating-client';
-
-const ROOT = resolve(import.meta.dirname, '../..');
 
 /** One backend of the contract suite (L28 §5.4), behind the validating client. */
 export interface ContractBackend {
@@ -86,9 +80,6 @@ export const mockTransport: TransportFactory = async (state = 'fresh') => {
 // ---------------------------------------------------------------------------------------------
 // (b) A real Core in a temp data dir, over the dev-attach WebSocket (L01 §5.13, L28 §5.1).
 
-const CORE_CLI = resolve(ROOT, 'out/main/core-cli.js');
-const DEV_ORIGIN = 'http://localhost:5173';
-
 /**
  * The real leg runs with `KODA_CONTRACT_REAL=1` (`pnpm test:contract:real`, the `contract-real`
  * Vitest project), and then requires the headless Core test build (`out/main/core-cli.js`): a missing
@@ -102,58 +93,6 @@ if (REAL_CORE_LEG && !existsSync(CORE_CLI)) {
   );
 }
 
-async function freePort(): Promise<number> {
-  return new Promise((done, fail) => {
-    const server = createServer();
-    server.once('error', fail);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      const port = typeof address === 'object' && address ? address.port : 0;
-      server.close(() => done(port));
-    });
-  });
-}
-
-async function waitForFile(path: string, ms: number): Promise<string> {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    const text = await readFile(path, 'utf8').then(
-      (content) => content.trim(),
-      () => '',
-    );
-    if (text !== '') return text;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${path}`);
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
-
-async function openSocket(url: string, token: string): Promise<WebSocket> {
-  const socket = new WebSocket(url, { headers: { Origin: DEV_ORIGIN } });
-  await new Promise<void>((done, fail) => {
-    socket.once('open', () => done());
-    socket.once('error', fail);
-  });
-  socket.send(token);
-  return socket;
-}
-
-function exited(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
-  return new Promise((done) => child.once('exit', () => done()));
-}
-
-async function stop(
-  child: ChildProcess,
-  root: string,
-  provider: FakeProviderServer,
-): Promise<void> {
-  const exit = exited(child);
-  child.kill('SIGTERM');
-  await exit;
-  await provider.close();
-  await rm(root, { recursive: true, force: true });
-}
-
 /**
  * The spawned Core gets a temp data dir and a temp home (`HOME`, `USERPROFILE`), both under one
  * root removed on close: agent folders default to `<home>/Koda/agents` (L10 §5.5), and a contract
@@ -165,36 +104,22 @@ export const realTransport: TransportFactory = async (state = 'fresh') => {
   const root = await mkdtemp(join(tmpdir(), 'koda-contract-'));
   const dataDir = join(root, 'data');
   const home = join(root, 'home');
-  await mkdir(dataDir);
-  await mkdir(home);
-  await writeFile(join(dataDir, '.koda-dev'), '');
-  const port = await freePort();
-  const provider = await startFakeProviderServer();
-  const child: ChildProcess = spawn(
-    process.execPath,
-    [CORE_CLI, 'serve', '--data-dir', dataDir, '--listen', `127.0.0.1:${port}`, '--dev-attach'],
-    {
-      stdio: ['ignore', 'ignore', 'inherit'],
-      env: {
-        PATH: process.env['PATH'] ?? '',
-        HOME: home,
-        USERPROFILE: home,
-        KODA_TEST_PROVIDER_BASE: provider.url,
-        // Read only by test builds (`--mode test`): fault points (KODA_FAULTS) and test hooks.
-        KODA_TEST_HOOKS: '1',
-      },
-    },
-  );
-  let socket: WebSocket | undefined;
+  let provider: FakeProviderServer | undefined;
+  let core: RealCore | undefined;
+  const cleanup = async () => {
+    await core?.stop();
+    await provider?.close();
+    await rm(root, { recursive: true, force: true });
+  };
   try {
-    // The Core writes the token once it listens (L01 §5.13): the file is the readiness signal.
-    const token = await waitForFile(join(dataDir, 'dev-attach.token'), 20_000);
-    socket = await openSocket(`ws://127.0.0.1:${port}/rpc`, token);
-    const link = new RPCLink({ websocket: socket as unknown as globalThis.WebSocket });
-    const { client, calls } = validatingClient(createORPCClient(link) as KodaClient);
+    await mkdir(dataDir);
+    await mkdir(home);
+    await writeFile(join(dataDir, '.koda-dev'), '');
+    provider = await startFakeProviderServer();
+    core = await startCore({ dataDir, home }, provider);
+    const { client, calls } = core;
     if (state === 'team') await seedTeam(client);
     const model = state === 'team' ? await connectFakeModel(client, provider.url) : undefined;
-    const open = socket;
     let closing: Promise<void> | undefined;
     return {
       name: 'real',
@@ -204,17 +129,10 @@ export const realTransport: TransportFactory = async (state = 'fresh') => {
       home,
       dataDir,
       provider,
-      close: () => {
-        closing ??= (async () => {
-          open.close();
-          await stop(child, root, provider);
-        })();
-        return closing;
-      },
+      close: () => (closing ??= cleanup()),
     };
   } catch (error) {
-    socket?.close();
-    await stop(child, root, provider);
+    await cleanup();
     throw error;
   }
 };

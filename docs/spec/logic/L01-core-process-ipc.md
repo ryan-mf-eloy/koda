@@ -790,10 +790,14 @@ Electron binary (the `RunAsNode` fuse is off, L03 §5.8).
   - refused (exit 2) unless the data dir is a development directory (`Koda Dev` or a directory
     containing the marker file `.koda-dev`, which `pnpm dev:core` creates), unless `--i-know` is
     passed (logged as a warning);
-  - writes a random 256-bit token to `dev-attach.token` (0600, in one step: temp file then
-    rename) once the listener accepts connections, so the file doubles as the readiness signal
-    (`pnpm dev:web` and the contract suite wait for it), and sets `devAttach: true` in
-    `koda.lock.json` (the token is not in that file); the token is deleted at shutdown;
+  - only headless `serve --dev-attach` accepts `--listen 127.0.0.1:0`. The OS assigns a port
+    when the listener binds, so parallel instances never have to probe and release a port first.
+    The default remains `127.0.0.1:7317`.
+  - once the listener accepts connections, writes a random 256-bit token to `dev-attach.token`
+    (0600, temp file then rename). It then records `devAttach: true` and the actual bound address
+    in `koda.lock.json`. The descriptor contains no token. Shutdown deletes the token file.
+    A client starting its own Core checks the descriptor for that process before using the
+    token because both files can survive an abrupt exit (L28 §5.4).
   - the WebSocket upgrade is accepted only when `Origin` equals the configured dev-server origin
     (default `http://localhost:5173`, set with `--dev-origin`) and the token, compared in constant
     time, is presented in the first message (a text frame holding only the token; every later

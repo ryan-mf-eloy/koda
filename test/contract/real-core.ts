@@ -1,14 +1,15 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { readFile, rm } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/websocket';
 import WebSocket from 'ws';
+import { z } from 'zod';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import type { FakeProviderServer, FakeReply } from '../fake-provider-http';
-import { validatingClient } from './validating-client';
+import { validatingClient, type ObservedCall } from './validating-client';
 
 /**
  * A real `koda-core` test build over dev attach, for the headless scenarios of L28 §5.5 (S1, S2,
@@ -20,33 +21,90 @@ export const ROOT = resolve(import.meta.dirname, '../..');
 export const CORE_CLI = resolve(ROOT, 'out/main/core-cli.js');
 const DEV_ORIGIN = 'http://localhost:5173';
 
-export async function freePort(): Promise<number> {
-  return new Promise((done, fail) => {
-    const server = createServer();
-    server.once('error', fail);
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      const port = typeof address === 'object' && address ? address.port : 0;
-      server.close(() => done(port));
-    });
-  });
+const Ready = z.object({
+  pid: z.number().int().positive(),
+  kind: z.literal('headless'),
+  startedAt: z.iso.datetime(),
+  devAttach: z.literal(true),
+  listen: z.object({ host: z.literal('127.0.0.1'), port: z.number().int().min(1).max(65535) }),
+});
+
+async function readIfPresent(file: string) {
+  try {
+    return await readFile(file, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    throw error;
+  }
 }
 
-export async function waitForFile(path: string, ms: number): Promise<string> {
-  const deadline = Date.now() + ms;
-  for (;;) {
-    const text = await readFile(path, 'utf8').then(
-      (content) => content.trim(),
-      () => '',
-    );
-    if (text !== '') return text;
-    if (Date.now() > deadline) throw new Error(`timed out waiting for ${path}`);
-    await new Promise((r) => setTimeout(r, 100));
+async function listener(dataDir: string, child: ChildProcess, since: number) {
+  const lock = await readIfPresent(join(dataDir, 'koda.lock.json'));
+  // The lock file can be mid-write, belong to another owner or survive a crash and PID reuse.
+  try {
+    const info = Ready.safeParse(JSON.parse(lock));
+    if (info.success && info.data.pid === child.pid && Date.parse(info.data.startedAt) >= since)
+      return info.data.listen.port;
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+  }
+  return undefined;
+}
+
+function ensureRunning(child: ChildProcess) {
+  if (child.pid === undefined) throw new Error('headless Core could not start');
+  if (child.exitCode !== null)
+    throw new Error(`headless Core exited with code ${child.exitCode} before dev attach`);
+  if (child.signalCode !== null)
+    throw new Error(`headless Core exited on ${child.signalCode} before dev attach`);
+}
+
+async function waitForAttach(
+  dataDir: string,
+  child: ChildProcess,
+  since: number,
+  previous: string | undefined,
+  deadline: number,
+) {
+  while (Date.now() < deadline) {
+    ensureRunning(child);
+    const port = await listener(dataDir, child, since);
+    if (port !== undefined) {
+      const token = await readIfPresent(join(dataDir, 'dev-attach.token'));
+      if (/^[a-f0-9]{64}$/.test(token) && token !== previous) return { port, token };
+    }
+    await delay(100);
+  }
+  ensureRunning(child);
+  throw new Error('timed out waiting for the headless Core dev-attach listener');
+}
+
+async function attach(port: number, token: string, deadline: number) {
+  const remaining = () => Math.max(1, deadline - Date.now());
+  const socket = new WebSocket(`ws://127.0.0.1:${port}/rpc`, {
+    headers: { Origin: DEV_ORIGIN },
+    handshakeTimeout: remaining(),
+  });
+  try {
+    await new Promise<void>((done, fail) => {
+      socket.once('open', done);
+      socket.once('error', fail);
+    });
+    socket.send(token);
+    const link = new RPCLink({ websocket: socket as unknown as globalThis.WebSocket });
+    const raw = createORPCClient(link) as KodaClient;
+    // Confirm authentication before recording the suite's calls.
+    await raw.system.ping({}, { signal: AbortSignal.timeout(remaining()) });
+    return { ...validatingClient(raw), close: () => socket.close() };
+  } catch (error) {
+    socket.terminate();
+    throw error;
   }
 }
 
 export interface RealCore {
   client: KodaClient;
+  calls: ObservedCall[];
   child: ChildProcess;
   exited: Promise<number | null>;
   /** Closes the first client's socket (a window reload drops its connection). */
@@ -62,19 +120,10 @@ export async function startCore(
   provider: FakeProviderServer,
   faults?: string,
 ): Promise<RealCore> {
-  await rm(join(dirs.dataDir, 'dev-attach.token'), { force: true });
-  const port = await freePort();
+  const since = Date.now();
   const child = spawn(
     process.execPath,
-    [
-      CORE_CLI,
-      'serve',
-      '--data-dir',
-      dirs.dataDir,
-      '--listen',
-      `127.0.0.1:${port}`,
-      '--dev-attach',
-    ],
+    [CORE_CLI, 'serve', '--data-dir', dirs.dataDir, '--listen', '127.0.0.1:0', '--dev-attach'],
     {
       stdio: ['ignore', 'ignore', 'inherit'],
       env: {
@@ -87,54 +136,35 @@ export async function startCore(
       },
     },
   );
-  const exited = new Promise<number | null>((done) => child.once('exit', (code) => done(code)));
-  const token = await waitForFile(join(dirs.dataDir, 'dev-attach.token'), 20_000);
-  /** Dev attach serves one connection: a new one is refused until the Core saw the last close. */
-  let closedOnce = false;
+  const exited = new Promise<number | null>((done) => {
+    child.once('error', () => done(null));
+    child.once('exit', (code) => done(code));
+  });
+  let previous: string | undefined;
+  let current: { close(): void } | undefined;
   const connect = async () => {
-    for (let attempt = 0; ; attempt += 1) {
-      const socket = new WebSocket(`ws://127.0.0.1:${port}/rpc`, {
-        headers: { Origin: DEV_ORIGIN },
-      });
-      await new Promise<void>((done, fail) => {
-        socket.once('open', () => done());
-        socket.once('error', fail);
-      });
-      // The token is bound to one socket; after a close the Core writes a fresh one.
-      socket.send(
-        attempt === 0 && !closedOnce
-          ? token
-          : await waitForFile(join(dirs.dataDir, 'dev-attach.token'), 5_000),
-      );
-      const link = new RPCLink({ websocket: socket as unknown as globalThis.WebSocket });
-      const { client } = validatingClient(createORPCClient(link) as KodaClient);
-      const close = () => {
-        closedOnce = true;
-        socket.close();
-      };
-      const accepted = await client.system.ping({}).then(
-        () => true,
-        () => false,
-      );
-      if (accepted) return { client, close };
-      close();
-      if (attempt >= 50) throw new Error('dev attach kept refusing the connection');
-      await new Promise((r) => setTimeout(r, 100));
-    }
+    // A reconnect must wait for the server to close the old socket and rotate its token.
+    const deadline = previous === undefined ? since + 20_000 : Date.now() + 5_000;
+    const { port, token } = await waitForAttach(dirs.dataDir, child, since, previous, deadline);
+    ensureRunning(child);
+    const connection = await attach(port, token, deadline);
+    previous = token;
+    current = connection;
+    return connection;
   };
-  const first = await connect();
-  return {
-    client: first.client,
-    child,
-    exited,
-    connect,
-    drop: () => first.close(),
-    async stop() {
-      first.close();
-      if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
-      await exited;
-    },
+  const stop = async () => {
+    current?.close();
+    if (child.pid !== undefined && child.exitCode === null && child.signalCode === null)
+      child.kill('SIGTERM');
+    await exited;
   };
+  try {
+    const { client, calls, close } = await connect();
+    return { client, calls, child, exited, connect, drop: close, stop };
+  } catch (error) {
+    await stop();
+    throw error;
+  }
 }
 
 export const line = (o: unknown) => `data: ${JSON.stringify(o)}\n\n`;

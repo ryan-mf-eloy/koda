@@ -113,9 +113,14 @@ describe.skipIf(!REAL_CORE_LEG)('crash scenarios on a real koda-core (L28 §5.5)
 
   async function restart(dead: RealCore) {
     expect(await dead.exited).toBe(137);
+    const lock = () =>
+      JSON.parse(readFileSync(join(dirs.dataDir, 'koda.lock.json'), 'utf8')) as unknown;
+    expect(lock()).toMatchObject({ pid: dead.child.pid, devAttach: true });
+    expect(existsSync(join(dirs.dataDir, 'dev-attach.token'))).toBe(true);
     markStable(dirs.dataDir);
     const core = await startCore(dirs, provider);
     cores.push(core);
+    expect(lock()).toMatchObject({ pid: core.child.pid, devAttach: true });
     return core;
   }
 
