@@ -12,6 +12,7 @@ import {
   type MediaAllowlist,
   type SessionPorts,
 } from './address';
+import { checkModelHost } from './model-download';
 import { applyMediaPolicy } from './media-allowlist';
 import { CONSUMERS, type ConsumerPolicy, type GuardedConsumer } from './consumers';
 
@@ -201,6 +202,7 @@ export function createGuardedFetch(deps: GuardedFetchDeps): GuardedFetch {
     try {
       for (let hops = 0; ; hops += 1) {
         checkShape(url, policy);
+        if (consumer === 'model-download') checkModelHost(url, hops);
         if (policy.mediaAllowlist && !options.allowedOnce) {
           applyMediaPolicy(deps.mediaAllowlist, url, options.onBlockedMediaHost);
         }

@@ -12,5 +12,6 @@ export {
   type GuardedFetchOptions,
   type GuardedResponse,
 } from './guarded-fetch';
+export { modelDownloader } from './model-download';
 export { createSystemGuardedFetch } from './system';
 export { createMediaAllowlist, withinPrefix as withinMediaPrefix } from './media-allowlist';
