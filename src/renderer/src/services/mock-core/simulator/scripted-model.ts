@@ -1,6 +1,7 @@
 import type { RunView } from '@koda/contracts/entities/session';
 import type { MockState } from '../state';
 import type { ConversationLog } from './sessions';
+import { selectedCredential } from './credential-holds';
 import { loadScript } from './script-loader';
 import { compileTurn, type PlaybackAction } from './playback';
 
@@ -38,6 +39,12 @@ export class MockScripts {
       play: () => {
         const entry = this.connections.get(id);
         if (!entry) return [{ kind: 'finish', ms: 0 }];
+        const credential = selectedCredential(state, run.agentId, id);
+        if (credential?.status === 'error' || credential?.status === 'signed-out')
+          return [
+            { kind: 'credentials', ms: 0, credentialId: credential.id, rejected: false },
+            next(tools),
+          ];
         const { script, calls } = entry;
         // Retain the sequence of calls and result names, never the user's prompt or raw arguments.
         if (calls.length < 1_000)
@@ -59,7 +66,12 @@ export class MockScripts {
         if (!turn) throw new Error('selected turn disappeared');
         const results = new Set<string>();
         const actions = compileTurn(turn.step, calls.length - 1, results, turn.delayMs);
-        if (turn.failure) actions.push({ kind: 'failure', ms: 0, code: turn.failure });
+        if (turn.failure === 'provider.auth_failed' && credential)
+          actions.push(
+            { kind: 'credentials', ms: 0, credentialId: credential.id, rejected: true },
+            next(tools),
+          );
+        else if (turn.failure) actions.push({ kind: 'failure', ms: 0, code: turn.failure });
         else if (results.size && (!turn.finish || turn.finish === 'tool-calls'))
           actions.push(next([...results]));
         else actions.push({ kind: 'finish', ms: 0 });

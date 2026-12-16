@@ -84,6 +84,7 @@ export class RunPlayer {
     this.closeStep(this.modelStep, 'cancelled');
     const run = this.deps.sessions.run(this.runId).run;
     this.runs.transition(this.log, run, 'cancelled', {
+      holdReason: null,
       endedAt: at,
       error: new KodaError('run.user_stopped').toJSON(),
     });
@@ -108,6 +109,12 @@ export class RunPlayer {
       case 'script':
         this.actions.push(...action.play());
         return 'next';
+      case 'credentials':
+        if (action.rejected) this.closeStep(this.modelStep, 'failed', 'provider.auth_failed');
+        this.cursor += 1;
+        this.live('idle', null, 0);
+        this.runs.credentials.hold(this.runId, action.credentialId, action.rejected);
+        return 'wait';
       case 'failure':
         this.closeStep(this.modelStep, 'failed');
         this.draft.complete('failed');
@@ -326,9 +333,13 @@ export class RunPlayer {
     return step;
   }
 
-  private closeStep(step: StepView | undefined, status: StepView['status']): void {
+  private closeStep(
+    step: StepView | undefined,
+    status: StepView['status'],
+    errorCode: string | null = null,
+  ): void {
     if (!step || step.endedAt !== null) return;
-    const closed = { ...step, status, endedAt: this.deps.kernel.iso() };
+    const closed = { ...step, status, errorCode, endedAt: this.deps.kernel.iso() };
     if (step === this.modelStep) {
       this.modelStep = closed;
       this.event('step.finished', { stepId: step.id, status });

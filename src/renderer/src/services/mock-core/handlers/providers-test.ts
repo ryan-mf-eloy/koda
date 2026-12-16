@@ -43,6 +43,7 @@ function test(input: Record<string, unknown>, ctx: MockContext) {
     applyTest(credential, credential.outcome, ctx.kernel.iso());
     afterTest(providers, credential, credential.outcome, ctx.kernel.now());
     const value = outcomeResult(ctx, connection.brand, credential.outcome);
+    if (value.ok) ctx.sim.runs.credentials.tested(credential.id);
     return result(value, providers.touch(connection.id));
   }
   const draft = record(input.draft);

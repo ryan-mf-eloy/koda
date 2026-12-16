@@ -244,7 +244,11 @@ Location `src/renderer/src/services/mock-core/` (layer `services`, may import `m
 - **Test hooks.** The test build serves `test.fakeModel.load`, `test.fakeModel.calls` and
   `test.crash`. Each loaded script belongs to one provider connection. The simulator consumes
   matching turns as they start, records result names without user prompts, counts rejected calls
-  and estimates missing usage after a dropped stream. A simulated Core crash stops that instance.
+  and estimates missing usage after a dropped stream. A scripted 401 marks the selected
+  credential as failed and holds the run on `credentials` (L04 AC 27). New calls wait before
+  consuming a turn. A successful test of that credential lets the same request resume, preserving
+  earlier tool results. Stopped runs stay stopped. The kill switch still requires a manual resume.
+  A simulated Core crash stops that instance.
   Other builds omit all three hooks.
 - **Tools.** A snapshot of the native tools' public details supplies the browser catalogue.
   The contract suite compares every definition with the headless Core. Fixture tools appear in

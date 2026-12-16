@@ -17,6 +17,7 @@ type WorkRow = WorkBlock['calls'][number];
 export type PlaybackAction =
   | { kind: 'script'; ms: number; play: () => PlaybackAction[] }
   | { kind: 'failure'; ms: number; code: KodaErrorCode }
+  | { kind: 'credentials'; ms: number; credentialId: string; rejected: boolean }
   | { kind: 'think'; ms: number }
   | { kind: 'turn'; ms: number; index: number; usage: RunScript['turns'][number]['usage'] }
   | { kind: 'tool'; ms: number; name: string; args: Record<string, unknown>; row: WorkRow }
