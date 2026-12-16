@@ -426,3 +426,28 @@ it('requires a render source in the same session and retains only blocks before 
     expect.objectContaining({ code: 'blob.forbidden' }),
   );
 });
+
+it('refuses a copy with an unowned image and cannot acquire it through reconciliation', async () => {
+  const { id } = await u.deps.blobs.put(Buffer.from('unrelated'), {
+    kind: 'export',
+    id: 'agent-import:unreadable:1',
+  });
+  const copied = addMessage(u, m);
+  const block = {
+    type: 'images',
+    images: [{ id: 'cover', alt: 'cover', src: 'koda-blob://' + id, width: 1, height: 1 }],
+  };
+  const copy = () =>
+    t.db.write((tx) => {
+      tx.conn
+        .prepare('update messages set blocks=? where id in (?,?)')
+        .run(JSON.stringify([block]), messageId, copied);
+      att.copy(tx, messageId, copied);
+    });
+  expect(copy).toThrow(expect.objectContaining({ code: 'blob.forbidden' }));
+  const access = createBlobAccess(u.deps, accessible);
+  await access.reconcile();
+  expect(() => access.authorize(device.principal, id)).toThrow(
+    expect.objectContaining({ code: 'blob.forbidden' }),
+  );
+});

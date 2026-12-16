@@ -89,14 +89,26 @@ export function blockImages({ db, blobs }: UploadResources) {
   function bind(tx: WriteTx, message: string) {
     for (const row of read(message)) attach(tx, row);
   }
+  const attached = db.conn.prepare(`select 1 from message_attachments a join blob_refs r
+   on r.owner_kind='attachment' and r.owner_id=a.message_id||':'||a.ord and r.blob_id=a.blob_id
+   where a.message_id=? and a.blob_id=? limit 1`);
   function copy(tx: WriteTx, original: string, message: string) {
-    const refs = stored.all(original + ':*') as Ref[];
-    if (!refs.length) return;
-    const valid = new Set(read(original).map((row) => row.owner_id + ':' + row.blob_id));
-    const granted = new Set(
-      refs.filter((r) => valid.has(r.owner_id + ':' + r.blob_id)).map((r) => r.blob_id),
+    const targets = read(message);
+    if (!targets.length) return;
+    const refs = new Set(
+      (stored.all(original + ':*') as Ref[]).map((r) => r.owner_id + ':' + r.blob_id),
     );
-    for (const row of read(message)) {
+    const granted = new Set<string>();
+    for (const row of read(original)) {
+      // A pre-M4 render may still hold its original tool result. It must be in the source session.
+      if (
+        refs.has(row.owner_id + ':' + row.blob_id) ||
+        attached.get(original, row.blob_id) ||
+        source.get(row.blob_id, row.session_id)
+      )
+        granted.add(row.blob_id);
+    }
+    for (const row of targets) {
       if (!granted.has(row.blob_id)) throw new KodaError('blob.forbidden');
       attach(tx, row);
     }
