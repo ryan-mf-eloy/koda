@@ -593,6 +593,9 @@ have its registered file key.
   matching files when it returns. A failed permission check is not evidence of absence.
   After unlocking, wait for the existing L03 §5.14 verification pass before refreshing
   the active roots. Ignore obsolete unlock completions and stop callbacks at shutdown.
+- **Native moves (R469):** Reconcile a moved file and its destination together, including
+  explicit destinations below the discovery depth. A matching source keeps its identity,
+  origin and versions. Replacing an existing tracked target keeps the target's history.
 - **Watcher:** `fs.watch` recursive on each agent's output folder (Node 24 supports recursive
   watching on macOS, Windows and Linux), events debounced 500 ms per path; events under ignored
   paths (§5.6 rule 2) are dropped before any stat or hash.

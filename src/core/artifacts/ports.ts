@@ -50,6 +50,7 @@ export interface ArtifactBridge {
   ): Promise<string>;
 }
 export interface ArtifactRun {
+  movedTo?: string;
   runId?: string;
   conversationId?: string;
   conversationLabel?: string;

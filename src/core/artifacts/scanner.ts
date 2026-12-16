@@ -100,7 +100,8 @@ export function scanner(deps: ArtifactDeps, db: Catalog, registry: Registry) {
   ): Promise<ArtifactScan> {
     const scope = runRoot(root.path, run);
     const prior = new Map(known.map((row) => [row.path, row]));
-    const current = await tree(deps, root.path).observed([...prior.keys()]);
+    const moved = run.movedTo && isWithin(run.movedTo, scope) ? run.movedTo : undefined;
+    const current = await tree(deps, root.path).observed([...prior.keys()], moved);
     if (deps.agents.output(agentId) !== root.path) forbidden();
     const forgotten = db.exclusions.filter(agentId, current);
     const result = { added: 0, changed: 0, missing: 0 };
