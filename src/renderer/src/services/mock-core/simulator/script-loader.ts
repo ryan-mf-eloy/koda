@@ -41,13 +41,17 @@ function errorCode(value: unknown) {
 function usage(value: unknown) {
   const row = fields(value, ['input', 'output', 'cacheRead', 'cacheWrite', 'reasoning', 'costUsd']);
   for (const [key, number] of Object.entries(row)) count(number, key !== 'costUsd');
-  const cached = count(row.cacheRead ?? 0);
   return {
-    input: count(row.input) + cached + count(row.cacheWrite ?? 0),
+    input: count(row.input),
     output: count(row.output),
-    cached,
+    cacheRead: count(row.cacheRead ?? 0),
+    cacheWrite: count(row.cacheWrite ?? 0),
+    ...(row.costUsd === undefined ? {} : { costUsd: count(row.costUsd, false) }),
   };
 }
+
+/** The web player's deterministic estimator for text without reported counts. */
+const estimateTokens = (chars: number) => Math.ceil(chars / 4);
 
 function textItem(item: Row) {
   fields(item, ['text', 'chunkSize', 'tokensPerSecond', 'delayMs']);
@@ -77,8 +81,7 @@ function parseItem(value: unknown) {
   if ('text' in row) return { ...textItem(row), delayMs };
   if ('toolCall' in row) return { ...toolItem(row), delayMs };
   fields(value, ['reasoning', 'delayMs']);
-  str(row, 'reasoning');
-  return { reasoning: true, delayMs };
+  return { reasoningChars: str(row, 'reasoning').length, delayMs };
 }
 
 /** L28 §5.2. Validate even items beyond a drop. Hidden reasoning counts as one delta. */
@@ -93,8 +96,10 @@ function streamOf(value: unknown) {
     const item = parseItem(valueItem);
     if (aborted) continue;
     if (item.limit !== undefined) limit = item.limit;
-    else if ('reasoning' in item) chunks++;
-    else if ('toolCall' in item) stream.push(item);
+    else if (item.reasoningChars !== undefined) {
+      chunks++;
+      chars += item.reasoningChars;
+    } else if ('toolCall' in item) stream.push(item);
     else {
       const text = item.text.slice(0, (limit - chunks) * item.chunkSize);
       chunks += Math.max(1, Math.ceil(text.length / item.chunkSize));
@@ -103,13 +108,21 @@ function streamOf(value: unknown) {
     }
     aborted = chunks >= limit;
   }
-  return { stream, chars, aborted };
+  return { stream, chars, aborted, started: chunks > 0 || stream.length > 0 };
 }
 
 function conditions(value: unknown) {
   const row = fields(value, ['lastUserIncludes', 'toolResultFor', 'systemIncludes']);
   for (const key of Object.keys(row)) str(row, key);
   return row as Partial<Record<'lastUserIncludes' | 'toolResultFor' | 'systemIncludes', string>>;
+}
+
+function reportedUsage(row: Row, aborted: boolean, started: boolean) {
+  const measured = row.usage === undefined || row.usage === 'omit' ? undefined : usage(row.usage);
+  const partial = row.usageOnAbort === undefined ? undefined : usage(row.usageOnAbort);
+  if (!aborted) return measured;
+  // A transport loss before the first model response is a rejection (L21 §5.8).
+  return partial ?? (started ? undefined : { input: 0, output: 0 });
 }
 
 function turn(value: unknown) {
@@ -127,9 +140,8 @@ function turn(value: unknown) {
   const finish = row.finish === undefined ? undefined : str(row, 'finish');
   if (finish !== undefined)
     check(['stop', 'tool-calls', 'length', 'content-filter'].includes(finish));
-  const { stream, chars, aborted } = streamOf(row.stream === undefined ? [] : row.stream);
-  const measured = row.usage === undefined || row.usage === 'omit' ? undefined : usage(row.usage);
-  const partial = row.usageOnAbort === undefined ? undefined : usage(row.usageOnAbort);
+  const { stream, chars, aborted, started } = streamOf(row.stream === undefined ? [] : row.stream);
+  const measured = reportedUsage(row, aborted, started);
   const rejected = row.error === undefined ? undefined : errorCode(row.error);
   const failure: KodaErrorCode | undefined =
     rejected ??
@@ -138,11 +150,16 @@ function turn(value: unknown) {
       : finish === 'content-filter'
         ? 'provider.content_filtered'
         : undefined);
-  const reported = rejected ? { input: 0, output: 0 } : aborted ? partial : measured;
-  const step: ScriptTurn = {
+  const reported = rejected ? { input: 0, output: 0 } : measured;
+  // Prompt size is known only after selecting the turn that matches this call.
+  const step = (promptChars: number): ScriptTurn => ({
     stream: rejected ? [] : stream,
-    usage: reported ?? { input: 0, output: Math.max(1, Math.ceil(chars / 4)), estimated: true },
-  };
+    usage: reported ?? {
+      input: estimateTokens(promptChars),
+      output: estimateTokens(chars),
+      estimated: true,
+    },
+  });
   return { when, delayMs, step, failure, finish };
 }
 

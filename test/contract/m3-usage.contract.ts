@@ -7,9 +7,8 @@ import { LEGS, type ContractBackend } from './transport';
 /**
  * L21 §5.8 through the public procedures (adv-m3 renderer #2, #15): what a completed call, a
  * rejected call and a stream cut after its first part write to `usage.today`. The real leg drives
- * the scripted player (R125); its connection is local, so money stays 0 there and the priced and
- * unpriced cases are covered by the Core's ledger tests (`usage/recorder.test.ts`,
- * `usage/today.test.ts`).
+ * the scripted player (R125). Local calls cost zero. The API price and unknown-money cases
+ * run through both transports in `m3-cloud-usage.contract.ts`.
  */
 
 const form = (model: { providerId: string; modelId: string }): CreationForm => ({
@@ -115,6 +114,9 @@ for (const leg of LEGS) {
         expect(cut.requests - resumed.requests).toBe(1);
         expect(cut.estimatedRequests - resumed.estimatedRequests).toBe(1);
         expect(cut.tokens).toBeGreaterThan(resumed.tokens);
+        for (const today of [ok, rejected, resumed, cut]) {
+          expect(today).toMatchObject({ billedMicro: 0, equivalentMicro: 0, unpricedRequests: 0 });
+        }
       },
     );
   });
