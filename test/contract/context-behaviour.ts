@@ -5,18 +5,29 @@ import { head, feedSince } from './behaviour-feed';
 
 async function withNote(client: KodaClient) {
   const agent = await drivenAgent(client);
-  const { value: note } = await client.memory.create({
+  const form = {
     scope: 'agent',
     agentId: agent.id,
     kind: 'fact',
     title: 'Storage',
     content: 'On the first shelf.',
-  });
-  return { agent, note };
+  } as const;
+  const before = await head(client);
+  const { value: note } = await client.memory.create(form);
+  return { agent, note, before, form };
 }
 
 type Case = (client: KodaClient, model: ContractModel, leg: 'mock' | 'real') => Promise<void>;
 export const contextScenarios = {
+  'memory.create': async (client) => {
+    const { agent, note, form, before } = await withNote(client);
+    expect(await client.memory.get({ id: note.id })).toMatchObject(form);
+    expect(await feedSince(client, before)).toContainEqual(['memory', 'agent:' + agent.id]);
+    const created = await head(client);
+    await expect(client.memory.create(form)).rejects.toMatchObject({ code: 'memory.duplicate' });
+    expect((await client.memory.counts({ agentId: agent.id })).all).toBe(1);
+    expect(await feedSince(client, created)).toEqual([]);
+  },
   'memory.update': async (client) => {
     const { agent, note } = await withNote(client);
     const before = await head(client);

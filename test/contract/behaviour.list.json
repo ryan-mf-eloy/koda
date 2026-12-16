@@ -10,6 +10,6 @@
     "conversations.create",
     "knowledge.addRepo",
     "memory.clear",
-    "memory.setEmbeddingModel"
+    "memory.create"
   ]
 }
