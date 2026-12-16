@@ -16,12 +16,28 @@ async function pausedSpace() {
     client: (core) =>
       wrapClient(core.client, (path, call) => {
         if (path === 'providers.list')
-          return async () => [{ id, name: 'Demo', enabled: true, status: 'connected' }];
+          return async () => [
+            {
+              id,
+              name: 'Demo',
+              enabled: true,
+              status: 'connected',
+              brand: 'openai',
+              models: [],
+              credentials: [],
+              usage: [],
+            },
+          ];
         if (path === 'providers.models')
           return async () => [
             {
+              id: id + ':demo',
               providerId: id,
               name: 'Demo text',
+              tier: 'balanced',
+              contextWindow: 8192,
+              inputPricePerMTok: null,
+              outputPricePerMTok: null,
               kind: 'embedding',
               slug: 'demo',
               enabled: true,

@@ -59,10 +59,23 @@ it('shows corrupted assets and retries only after a second explicit consent', as
 });
 function fakeEmbedding() {
   const providerId = fixtureId('prv', 'demo');
-  const provider = { id: providerId, status: 'connected', enabled: true, name: 'Demo provider' };
+  const provider = {
+    id: providerId,
+    brand: 'openai',
+    status: 'connected',
+    enabled: true,
+    name: 'Demo provider',
+    models: [],
+    credentials: [],
+    usage: [],
+  };
   const model = {
     id: providerId + ':text-v1',
     slug: 'text-v1',
+    tier: 'balanced',
+    contextWindow: 4096,
+    inputPricePerMTok: null,
+    outputPricePerMTok: null,
     name: 'Text v1',
     kind: 'embedding',
     enabled: true,
@@ -96,7 +109,8 @@ it('shows unknown prices and sends explicit confirmation only to the reviewed pr
       }),
   });
   h.show(<Memory />);
-  await choose('Use Demo provider · Text v1');
+  fireEvent.click(await screen.findByRole('combobox', { name: 'Provider search' }));
+  fireEvent.click(await screen.findByRole('option', { name: /Text v1/ }));
   expect(attempts).toHaveLength(0);
   await choose('Use provider');
   const d = await screen.findByRole('dialog', { name: 'Confirm indexing cost' });

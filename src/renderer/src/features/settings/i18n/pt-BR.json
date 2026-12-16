@@ -89,7 +89,6 @@
     "useProvider": "Usar provedor",
     "confirm": "Confirmar e iniciar",
     "connect": "Conecte um provedor com um modelo de embeddings ativo para usá-lo nas pesquisas.",
-    "use": "Usar {{provider}} · {{model}}",
     "resume": "Retomar {{provider}} · {{model}}",
     "changed": "O provedor ou a indexação mudou. Confira os ajustes atuais antes de tentar novamente.",
     "rejected": "Essa alteração falhou. Confira as configurações e tente novamente."

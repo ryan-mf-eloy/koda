@@ -437,7 +437,7 @@ provider whose profile lists embedding models (L04); those calls are recorded wi
 `purpose = 'embedding'` and the Settings choice names the provider. `kind: 'none'` selects
 text-only mode. Before switching to a provider, show its name, selected model and which content
 will be sent for indexing and search. An estimate requiring approval is a second decision.
-Unpriced work is labelled as unknown. Recheck the selected provider and any paused build's identity
+Unpriced work is labelled as unknown. Recheck the exact provider and model selected in the common model picker and any paused build's identity
 and estimate before sending a confirmation (R369).
 
 Model files are installed as a set under a revision-specific cache directory. The downloader

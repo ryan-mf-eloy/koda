@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Dialog } from '@/design-system/primitives';
+import { useModelSelectLabels } from '@/shared/models';
+import { Button, Dialog, ModelSelect } from '@/design-system/primitives';
 import {
   runCommand,
   errorCode,
@@ -16,6 +17,7 @@ import { SettingRow } from '../components/SettingRow';
 
 type Estimate = { tokens: number; costMicro: number | null };
 type Choice = {
+  id: string;
   providerId: OutputOf<'providers.models'>[number]['providerId'];
   provider: string;
   model: string;
@@ -33,7 +35,15 @@ function connectedChoices(connections: Providers, models: Models) {
   return models.flatMap((model) => {
     const provider = providers.get(model.providerId);
     if (!provider || !model.enabled || !model.available || model.kind !== 'embedding') return [];
-    return [{ providerId: model.providerId, provider, model: model.slug, title: model.name }];
+    return [
+      {
+        id: model.id,
+        providerId: model.providerId,
+        provider,
+        model: model.slug,
+        title: model.name,
+      },
+    ];
   });
 }
 function estimateOf(error: unknown): Estimate | undefined {
@@ -93,6 +103,7 @@ async function chooseProvider(layer: DataLayer, review: Review) {
   ]);
   const offered = connectedChoices(connections, models).some(
     (c) =>
+      c.id === choice.id &&
       c.providerId === choice.providerId &&
       c.model === choice.model &&
       c.provider === choice.provider,
@@ -174,51 +185,66 @@ function ReviewDialog({ review }: { review: ReturnType<typeof useReview> }) {
 
 function ChoiceList({
   choices,
-  build,
+  connections,
+  models,
+  status,
   review,
 }: {
   choices: Choice[];
-  build: Build | null;
+  connections: Providers;
+  models: Models;
+  status: OutputOf<'memory.embeddingStatus'>;
   review: ReturnType<typeof useReview>;
 }) {
   const { t } = useTranslation('settings');
-  const { setCurrent, pending } = review;
-  if (!choices.length) return <p className="text-xs text-fg-muted">{t('memory.connect')}</p>;
+  const labels = useModelSelectLabels();
+  const build = status.building;
+  const current = build ?? status.active;
+  const match = (model: Models[number]) =>
+    model.providerId === current?.providerId && model.slug === current.model;
+  const selected = models.find(match)?.id ?? null;
+  const offered = new Set(choices.map((c) => c.id));
+  const grouped = connections.map((provider) => ({
+    ...provider,
+    models: models.filter((m) => m.providerId === provider.id && (offered.has(m.id) || match(m))),
+  }));
+  const paused = build?.paused && choices.find((c) => c.id === selected);
+  function choose(id: string | null) {
+    const choice = choices.find((c) => c.id === id);
+    if (!choice) return;
+    if (build?.paused && paused?.id === id)
+      review.setCurrent({ choice, estimate: build.paused, resume: build });
+    else review.setCurrent({ choice });
+  }
   return (
-    <ul className="flex max-h-64 flex-col gap-2 overflow-y-auto">
-      {choices.map((choice) => {
-        const paused =
-          build?.paused && build.providerId === choice.providerId && build.model === choice.model;
-        return (
-          <li key={choice.providerId + ':' + choice.model}>
-            <Button
-              size="sm"
-              disabled={pending}
-              onClick={() =>
-                setCurrent(paused ? { choice, estimate: build.paused, resume: build } : { choice })
-              }
-            >
-              {t(paused ? 'memory.resume' : 'memory.use', {
-                provider: choice.provider,
-                model: choice.title,
-              })}
-            </Button>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="flex flex-col items-start gap-2">
+      <ModelSelect
+        providers={grouped}
+        value={selected}
+        onValueChange={choose}
+        disabled={review.pending || !choices.length}
+        labels={labels}
+        aria-label={t('rows.providerSearch.label')}
+      />
+      {!choices.length && <p className="text-xs text-fg-muted">{t('memory.connect')}</p>}
+      {paused && (
+        <Button size="sm" disabled={review.pending} onClick={() => choose(paused.id)}>
+          {t('memory.resume', { provider: paused.provider, model: paused.title })}
+        </Button>
+      )}
+    </div>
   );
 }
 export function ProviderSearch({
-  build,
+  status,
   refresh,
 }: {
-  build: Build | null;
+  status: OutputOf<'memory.embeddingStatus'>;
   refresh: () => Promise<void>;
 }) {
   const { t } = useTranslation('settings');
   const providers = useQuery('providers.list', {});
-  const models = useQuery('providers.models', { kind: 'embedding', enabledOnly: true });
+  const models = useQuery('providers.models', { kind: 'embedding' });
   const review = useReview(async () => {
     await Promise.all([refresh(), providers.refetch(), models.refetch()]);
   });
@@ -230,7 +256,13 @@ export function ProviderSearch({
       below={
         <>
           {ready ? (
-            <ChoiceList choices={choices} build={build} review={review} />
+            <ChoiceList
+              choices={choices}
+              status={status}
+              review={review}
+              connections={providers.data ?? []}
+              models={models.data ?? []}
+            />
           ) : (
             <QueryNotice query={providers.status === 'ready' ? models : providers} />
           )}

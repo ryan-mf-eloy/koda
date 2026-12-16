@@ -113,7 +113,7 @@ export function MemorySection() {
           <DownloadControl kind="e5" />
         </SettingRow>
         {status.status === 'ready' && status.data && (
-          <ProviderSearch build={status.data.building} refresh={status.refetch} />
+          <ProviderSearch status={status.data} refresh={status.refetch} />
         )}
       </SettingGroup>
       <SettingGroup id="reading">

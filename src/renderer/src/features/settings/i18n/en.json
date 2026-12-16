@@ -89,7 +89,6 @@
     "useProvider": "Use provider",
     "confirm": "Confirm and start",
     "connect": "Connect a provider with an enabled embedding model to use provider search.",
-    "use": "Use {{provider}} · {{model}}",
     "resume": "Resume {{provider}} · {{model}}",
     "changed": "The provider or indexing job changed. Review the current settings before trying again.",
     "rejected": "This change failed. Check your settings and try again."
