@@ -244,6 +244,10 @@ L02 §4.1. This module only adds and removes refs as in §2.
   resolver in `blob-owners.ts` (`(ownerId) → exists`, and the expected refs of its table); the job
   never deletes, and never inserts, a ref of a kind that has no resolver, so a module that has not
   registered one cannot lose its tool results or session blobs to GC.
+  A dedicated read-only worker compares the owner tables and existing references. It passes
+  differences to the single writer in batches of at most 500 and waits for acknowledgement.
+  The writer rechecks each association in the transaction so concurrent claims and deletions
+  take precedence over an older scan. A failed scan stops the sweep.
 - **Derivatives** unused for 30 days (no read recorded) drop their `derivative` ref and are
   recomputed on demand.
 - **Quotas:** the disk states of L02 §5.12 apply (`storage.disk_full` below 500 MiB free). In

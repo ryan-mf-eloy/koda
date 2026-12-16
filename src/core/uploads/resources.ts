@@ -19,6 +19,7 @@ export interface UploadFiles {
 }
 
 export interface UploadStore {
+  reconcileWorkerPath?: URL | string;
   db: Db;
   blobs: Blobs;
   clock: Clock;
