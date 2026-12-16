@@ -252,10 +252,16 @@ export function createFunnel(deps: FunnelDeps): Funnel {
         headers[name] = value;
       });
       const rawBody = init?.body ?? request?.body ?? undefined;
-      const body =
-        rawBody === undefined || rawBody === null
-          ? undefined
-          : new Uint8Array(await new Response(rawBody).arrayBuffer());
+      let body: Uint8Array | undefined;
+      if (rawBody !== null && rawBody !== undefined) {
+        // Encoding FormData twice generates two unrelated multipart boundaries.
+        const encoded = new Response(rawBody);
+        if (rawBody instanceof FormData) {
+          const type = encoded.headers.get('content-type');
+          if (type) headers['content-type'] = type;
+        }
+        body = new Uint8Array(await encoded.arrayBuffer());
+      }
       const signal = init?.signal ?? request?.signal ?? undefined;
       const result = await send(
         { url, method: init?.method ?? request?.method, headers, body, signal },

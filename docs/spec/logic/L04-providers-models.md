@@ -887,6 +887,8 @@ reset without clearing the hint for other runs. For a run held before sending an
   rate-limit windows and come on every response, so they count only for a 429 or 529, and only
   the window that is exhausted (its `…-remaining` header is 0); with none named, the soonest
   reset, never the longest of unrelated windows.
+- Multipart requests (R308): the provider transport encodes the parts once and takes the
+  boundary from the same encoding. Keep the per-connection limiter and key-origin checks.
 - Timeouts: time to first byte 90 s (reasoning models can be slow to start); idle between stream
   chunks 120 s; both count as retryable timeouts. The first-byte time (and a caller's abort) runs
   from the start of each request, so it covers the DNS lookup and the proxy tunnel too; a request
