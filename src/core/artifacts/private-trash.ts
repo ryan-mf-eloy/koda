@@ -142,5 +142,12 @@ export function privateTrash(deps: ArtifactDeps, db: Catalog) {
       await orphan(dir.name).catch(() => deps.logger.warn('unverified artifact trash retained'));
     }
   }
-  return { location, save, discard, collect };
+  async function discardIfVerified(row: Row) {
+    // Restoring the live file commits first. Failure to authenticate leftover trash
+    // cannot undo that success or prevent retention of other owners' items.
+    await discard(row).catch(() =>
+      deps.logger.warn('unverified artifact trash retained', { artifactId: row.id }),
+    );
+  }
+  return { location, save, discard: discardIfVerified, collect };
 }

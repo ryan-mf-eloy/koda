@@ -1156,6 +1156,24 @@ it('L10 §6: keeps files when OS trash refuses or the owner proof is unavailable
   expect(await readFile(item.path, 'utf8')).toBe('preserve');
 });
 
+it('L14 §5.10: preserves unverified trash after restoring a verified copy without blocking retention', async () => {
+  const item = await t.create('recovered.txt', 'verified blob');
+  const pending = await t.create('remaining.txt', 'hold for review');
+  const clean = await t.create('old.txt', 'expire');
+  const root = join(t.dir, 'trash', 'artifacts');
+  await t.service.delete({ ids: [item.id, pending.id, clean.id] }, local);
+  for (const id of [item.id, pending.id]) await writeFile(join(root, id, 'receipt.json'), '{}');
+  await expect(t.service.restore({ ids: [item.id] }, local)).resolves.toMatchObject({
+    value: [{ id: item.id, state: 'present' }],
+  });
+  expect(await readFile(item.path, 'utf8')).toBe('verified blob');
+  expect(await readFile(join(root, item.id, 'content'), 'utf8')).toBe('verified blob');
+  t.clock.advance(30 * 86_400_000);
+  await t.artifacts.retain();
+  expect(await readFile(join(root, pending.id, 'content'), 'utf8')).toBe('hold for review');
+  await expect(stat(join(root, clean.id, 'content'))).rejects.toMatchObject({ code: 'ENOENT' });
+});
+
 it('L02 AC 29: storage wipe removes the real headless trash tree, leaving external files untouched', async () => {
   const file = await t.create('removed.md', 'retained bytes');
   await t.service.delete({ ids: [file.id] }, local);

@@ -564,7 +564,9 @@ the result is cached as a derivative (`page-inline`, §2).
   references and publishes removals for search. On a headless Core a private receipt binds
   the discard time, artifact, agent, directory, file identity and content digest. After the
   agent row is gone, daily retention removes only a verified copy at least 30 days after its
-  recorded discard time. An invalid receipt or a replacement file prevents cleanup.
+  recorded discard time. An invalid receipt or a replacement file prevents cleanup of that
+  copy. Warn and preserve it without blocking unrelated expiration or reporting failure after
+  a verified version has already been restored.
   For an ordinary delete the rows become `deleted`, storage drops by their size and the response returns `freedBytes` for the
   confirmation toast.
 - `restore` (Undo, and any time within 30 days): writes the last version blob back to the original
