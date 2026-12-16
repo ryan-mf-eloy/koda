@@ -343,6 +343,9 @@ archived agents) · `automations` (new) · `memory` (new: "Memory and knowledge"
   stays "Sign out" and means: revoke this device (`remote.devices.revoke` for itself, L24), wipe
   its keys and token from IndexedDB, and show the pairing screen.
 - The user menu's "Profile" entry opens `/settings/profile` (name, email, avatar upload/remove).
+  Submit only changed fields. An emptied email becomes NULL. On desktop the picker supplies a
+  single file grant. A browser upload uses the selected bytes. Resolve the returned profile photo
+  through the window's blob adapter and release unclaimed receipts on failure or cancellation (R368).
 
 ### 5.4 Shortcuts
 

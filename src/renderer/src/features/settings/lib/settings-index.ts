@@ -1,6 +1,7 @@
 /** The searchable map of every setting row: which section and group it lives in. */
 
 export type SettingsSectionId =
+  | 'profile'
   | 'general'
   | 'appearance'
   | 'language'
@@ -13,6 +14,7 @@ export type SettingsSectionId =
   | 'about';
 
 export const settingsSections: SettingsSectionId[] = [
+  'profile',
   'general',
   'appearance',
   'language',
@@ -41,6 +43,7 @@ const rows = (section: SettingsSectionId, group: string, ids: string[]): Setting
   ids.map((id) => ({ id, section, group }));
 
 export const settingsIndex: SettingEntry[] = [
+  ...rows('profile', 'localProfile', ['displayName', 'localEmail', 'profilePhoto']),
   ...rows('general', 'startup', ['launchAtLogin', 'landingPage']),
   ...rows('general', 'conversations', ['sendWith', 'confirmClose', 'permissionMode']),
   ...rows('general', 'workspace', ['workspaceFolder']),

@@ -1,7 +1,27 @@
 {
+  "query": {
+    "loading": "Loading…",
+    "error": "Couldn’t load this setting.",
+    "unavailable": "This setting is unavailable.",
+    "retry": "Retry"
+  },
+  "profile": {
+    "save": "Save profile",
+    "saveFailed": "Check your name and email, then save again.",
+    "choose": "Choose photo",
+    "upload": "Upload photo",
+    "clear": "Remove photo",
+    "cancel": "Cancel",
+    "working": "Updating photo…",
+    "uploading": "Uploading photo · {{percent}}%",
+    "invalid": "Couldn’t use this photo. Choose a PNG, JPEG or WebP image and try again.",
+    "clearFailed": "Couldn’t remove this photo. Try again.",
+    "previewFailed": "The photo preview is unavailable."
+  },
   "title": "Settings",
   "saved": "Saved",
   "sections": {
+    "profile": "Profile",
     "general": "General",
     "appearance": "Appearance",
     "language": "Language & region",
@@ -14,6 +34,7 @@
     "about": "About"
   },
   "sectionDescriptions": {
+    "profile": "Your local identity on this computer.",
     "general": "How Koda starts and how conversations behave.",
     "appearance": "Theme, density and motion. Changes apply right away.",
     "language": "Language, dates, times and timezone.",
@@ -26,6 +47,7 @@
     "about": "Version, updates and the people behind Koda."
   },
   "groups": {
+    "localProfile": "Personal details",
     "startup": "Startup",
     "conversations": "Conversations",
     "workspace": "Workspace",
@@ -51,6 +73,18 @@
     "backups": "Backups"
   },
   "rows": {
+    "displayName": {
+      "label": "Display name",
+      "description": "Used when Koda shows your name."
+    },
+    "localEmail": {
+      "label": "Email",
+      "description": "Optional. Also available for your Git author profile."
+    },
+    "profilePhoto": {
+      "label": "Profile photo",
+      "description": "Koda crops the image to a square and removes metadata."
+    },
     "launchAtLogin": {
       "label": "Launch at login",
       "description": "Open Koda when you sign in to your computer."
@@ -448,6 +482,7 @@
   "commands": {
     "go": "Go to Settings",
     "section": {
+      "profile": "Settings · Profile",
       "general": "Settings: General",
       "appearance": "Settings: Appearance",
       "language": "Settings: Language & region",

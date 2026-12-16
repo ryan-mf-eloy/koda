@@ -1,7 +1,27 @@
 {
+  "query": {
+    "loading": "Carregando…",
+    "error": "Não foi possível carregar este ajuste.",
+    "unavailable": "Este ajuste está indisponível.",
+    "retry": "Tentar de novo"
+  },
+  "profile": {
+    "save": "Salvar perfil",
+    "saveFailed": "Confira seu nome e e-mail e salve novamente.",
+    "choose": "Escolher foto",
+    "upload": "Enviar foto",
+    "clear": "Remover foto",
+    "cancel": "Cancelar",
+    "working": "Atualizando foto…",
+    "uploading": "Enviando foto · {{percent}}%",
+    "invalid": "Não foi possível usar esta foto. Escolha uma imagem PNG, JPEG ou WebP e tente novamente.",
+    "clearFailed": "Não foi possível remover esta foto. Tente de novo.",
+    "previewFailed": "A prévia da foto está indisponível."
+  },
   "title": "Configurações",
   "saved": "Salvo",
   "sections": {
+    "profile": "Perfil",
     "general": "Geral",
     "appearance": "Aparência",
     "language": "Idioma e região",
@@ -14,6 +34,7 @@
     "about": "Sobre"
   },
   "sectionDescriptions": {
+    "profile": "Sua identidade local neste computador.",
     "general": "Como o Koda abre e como as conversas se comportam.",
     "appearance": "Tema, densidade e animações. As mudanças valem na hora.",
     "language": "Idioma, datas, horários e fuso horário.",
@@ -26,6 +47,7 @@
     "about": "Versão, atualizações e quem faz o Koda."
   },
   "groups": {
+    "localProfile": "Dados pessoais",
     "startup": "Inicialização",
     "conversations": "Conversas",
     "workspace": "Espaço de trabalho",
@@ -51,6 +73,18 @@
     "backups": "Backups"
   },
   "rows": {
+    "displayName": {
+      "label": "Nome de exibição",
+      "description": "Usado quando o Koda mostra seu nome."
+    },
+    "localEmail": {
+      "label": "E-mail",
+      "description": "Opcional. Também disponível para o seu perfil de autoria no Git."
+    },
+    "profilePhoto": {
+      "label": "Foto de perfil",
+      "description": "O Koda recorta a imagem em um quadrado e remove os metadados."
+    },
     "launchAtLogin": {
       "label": "Abrir ao iniciar a sessão",
       "description": "Abre o Koda quando você entra no computador."
@@ -448,6 +482,7 @@
   "commands": {
     "go": "Ir para Configurações",
     "section": {
+      "profile": "Configurações · Perfil",
       "general": "Configurações: Geral",
       "appearance": "Configurações: Aparência",
       "language": "Configurações: Idioma e região",
