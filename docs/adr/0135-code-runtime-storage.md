@@ -1,0 +1,47 @@
+# 0135. Preserve project history and renew execution authority
+
+Accepted · [L02 §5](../spec/logic/L02-storage.md) · [L05 §2](../spec/logic/L05-agent-runtimes.md) · [L20 §2](../spec/logic/L20-code.md)
+
+## Context
+
+A project, its checkout and the conversation attached to it can have different
+lifetimes. An imported workspace may name a real folder, a CLI login, a live
+terminal, or a database endpoint on the receiving machine. Reusing that state
+could launch an unreviewed command or send credentials with weaker TLS.
+
+## Decision
+
+Use six forward migrations after the M5 head. Keep each change with its owner.
+Store one primary worktree per repository and at most one default Git identity.
+Reference the checkout from a conversation and clear the reference on deletion.
+Keep pull authorship separate from the evictable forge cache. Use the existing
+checkpoint rows, including their two object lengths. Task and host references
+acquire their foreign keys when the owning tables land.
+
+Store CLI state by session and agent. Enforce one local system login per
+runtime. Losing a credential invalidates the external thread atomically, even
+on a cascading delete. A replacement database loses executable approvals,
+live handles and the bindings to the original machine's CLI directories.
+Backups and exports omit install projections.
+
+Use the existing signed grant protocol for full-access acknowledgements and
+PostgreSQL transport decisions. Bind each database decision to the account,
+credential reference, canonical destination, TLS mode, risk acceptance and
+timeout. Keep observed role capability nullable and informational. Seal the
+registered tables present at the validated source schema before a replacement
+is published, including when the source predates new grant tables.
+
+## Consequences
+
+A disconnected account can be identified and reconnected. Fresh consent is
+required before using its privileges. Restoring an isolated login requires
+a local binding. Conflicting system logins abort their migration without
+selecting or deleting an identity. A removed tree leaves its conversation
+readable. Sign-in terminals cannot persist a scrollback blob.
+
+## Alternatives considered
+
+Cascading checkout deletion into sessions destroys history. Trusting flags
+or configuration paths on import would transfer authority across machines.
+One nullable job key would admit duplicate pipeline-wide explanations in
+SQLite. A partial unique index covers that case.

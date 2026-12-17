@@ -41,6 +41,12 @@ import { integrationConnectionDetails } from './20261223000600_integration_conne
 import { uiFormBindings } from './20261223000700_ui_form_bindings';
 import { externalIntake } from './20261223000800_external_intake';
 import { mcpDependencyCount } from './20261223000900_mcp_dependency_count';
+import { runtimesInit } from './20261224000000_runtimes_init';
+import { codeProjects } from './20261224000100_code_projects';
+import { engineWorktree } from './20261224000200_engine_worktree';
+import { forgeInit } from './20261224000300_forge_init';
+import { terminalsInit } from './20261224000400_terminals_init';
+import { integrationsPostgres } from './20261224000500_integrations_postgres';
 import { mcpReviewFields } from './20261223000500_mcp_review_fields';
 import { integrationGrantKey } from './20261223000400_integration_grant_key';
 import { mcpGrants } from './20261223000300_mcp_grants';
@@ -96,6 +102,12 @@ export const MIGRATIONS: readonly Migration[] = [
   uiFormBindings,
   externalIntake,
   mcpDependencyCount,
+  runtimesInit,
+  codeProjects,
+  engineWorktree,
+  forgeInit,
+  terminalsInit,
+  integrationsPostgres,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */

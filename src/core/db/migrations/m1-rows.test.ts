@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../testing';
 
 /**
- * R98 (L02 §5.4): open the M1–M5 schema with `foreign_keys = ON` and insert one minimal row into
+ * R98 (L02 §5.4): open the M1–M6 schema with `foreign_keys = ON` and insert one minimal row into
  * every table. A `REFERENCES` clause naming a missing table makes every write to its table fail,
  * so this catches a column pulled forward from a later milestone.
  */
@@ -136,13 +136,28 @@ const ROWS: Record<string, string> = {
   mcp_elicitations: `insert into mcp_elicitations(id,server_id,mode,schema_json,state,created_at) values ('eli_1','mcp_1','form','{}','expired',0)`,
   mcp_runtimes: `insert into mcp_runtimes values ('node','22','/runtime',printf('%064x',0),22,0,0,null)`,
   mcp_runtime_failures: `insert into mcp_runtime_failures values ('uv',printf('%064x',1),0)`,
+  runtime_installs: `insert into runtime_installs(host_id,kind,platform,detected_at) values('hst_local','codex','linux-x64',0)`,
+  acp_agents: `insert into acp_agents(id,connection_id,name,command,created_at) values('acp_1','prv_1','Local','/test',0)`,
+  runtime_disclosures: `insert into runtime_disclosures values('codex',1,0)`,
+  runtime_full_access_acks: `insert into runtime_full_access_acks(id,runtime,target_key,rows_json,ack_version,accepted_at,accepted_by) values('fac_1','codex','local','[]',1,0,'local-desktop')`,
+  runtime_sessions: `insert into runtime_sessions(session_id,agent_id,runtime,cwd,permission_mode,guarantee_level,created_at,updated_at) values('ses_1','agt_1','native','/test','ask','full',0,0)`,
+  git_profiles: `insert into git_profiles(id,label,provider,author_name,author_email,created_at,updated_at) values('gpr_1','Main','local','Test','test@example.invalid',0,0)`,
+  repos: `insert into repos(id,path,name,owner,object_format,default_branch,created_at,updated_at) values('rep_1','/test','test','local','sha1','main',0,0)`,
+  worktrees: `insert into worktrees(id,repo_id,name,path,branch,base_branch,created_at,updated_at) values('wtr_1','rep_1','topic','/topic','topic','main',0,0)`,
+  review_notes: `insert into review_notes(id,scope,path,line,side,body,author_kind,created_at) values('rvn_1','wtr_1','readme',1,'new','text','human',0)`,
+  pipeline_explanations: `insert into pipeline_explanations(id,repo_id,pipeline_id,state,created_at) values('pxp_1','rep_1','ci','running',0)`,
+  koda_pulls: `insert into koda_pulls(repo_id,number,branch,created_at) values ('rep_1',1,'topic',0)`,
+  forge_objects: `insert into forge_objects(repo_id,kind,key,sort_at,payload_json,fetched_at) values ('rep_1','pull','1',0,'{}',0)`,
+  forge_sync: `insert into forge_sync(repo_id,resource,next_poll_at,interval_ms) values ('rep_1','pulls',0,3000)`,
+  terminals: `insert into terminals(id,title,cwd,shell,kind,state,cols,rows,created_at) values ('trm_1','sh','/test','sh','user','starting',80,24,0)`,
+  integration_postgres: `insert into integration_postgres(account_id,secret_ref,host,port,tls) values ('acc_1','secret://sec_1','db.test',5432,'verify-full')`,
   mcp_oauth_grants: `insert into mcp_oauth_grants(id,server_id,client_id,resource,issuer,access_token_ref,token_type,status,updated_at) values ('ogr_1','mcp_1','oac_1','https://a.test','https://as.test','secret://sec_01J0000000000000000000000A','Bearer','valid',0)`,
 };
 
 let t: MigratedTestDb | undefined;
 afterEach(() => t?.close());
 
-describe('M1 through M5 schema with foreign_keys = ON (R98)', () => {
+describe('M1 through M6 schema with foreign_keys = ON (R98)', () => {
   it('takes a minimal row in every table', () => {
     t = migratedTestDb();
     const conn = t.db.conn;

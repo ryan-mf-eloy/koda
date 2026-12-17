@@ -155,6 +155,24 @@ const M1_TABLES: Record<string, readonly string[]> = {
   '20261223000700_ui_form_bindings': [],
   '20261223000800_external_intake': ['bridge_chat_buffer', 'engine_external_deliveries'],
   '20261223000900_mcp_dependency_count': [],
+  '20261224000000_runtimes_init': [
+    'runtime_installs',
+    'acp_agents',
+    'runtime_disclosures',
+    'runtime_full_access_acks',
+    'runtime_sessions',
+  ],
+  '20261224000100_code_projects': ['git_profiles', 'repos', 'worktrees'],
+  '20261224000200_engine_worktree': [],
+  '20261224000300_forge_init': [
+    'review_notes',
+    'pipeline_explanations',
+    'koda_pulls',
+    'forge_objects',
+    'forge_sync',
+  ],
+  '20261224000400_terminals_init': ['terminals'],
+  '20261224000500_integrations_postgres': ['integration_postgres'],
 };
 
 const M3_FIRST = '20261221000000_engine_sessions';
@@ -187,17 +205,17 @@ function indexes(table: string): string[] {
 }
 
 describe('M1 schema', () => {
-  it('registers the migrations through M5 and applies them in id order', () => {
+  it('registers the migrations through M6 and applies them in id order', () => {
     const ids = MIGRATIONS.map((m) => m.id).sort();
     expect(ids).toEqual(Object.keys(M1_TABLES).sort());
-    expect(ids).toHaveLength(46);
-    expect(SCHEMA_HEAD).toBe('20261223000900_mcp_dependency_count');
+    expect(ids).toHaveLength(52);
+    expect(SCHEMA_HEAD).toBe('20261224000500_integrations_postgres');
     expect(t.db.conn.prepare('select id from schema_migrations order by id').pluck().all()).toEqual(
       ids,
     );
   });
 
-  it('creates exactly the M1 through M5 tables, every ordinary table STRICT', () => {
+  it('creates exactly the M1 through M6 tables, every ordinary table STRICT', () => {
     const expected = ['schema_migrations', ...Object.values(M1_TABLES).flat()].sort();
     const shadow =
       /^(search_fts|search_titles_tri|tool_definitions_fts|memories_fts|skills_fts|knowledge_chunks_fts)_(data|idx|docsize|config|content)$/;
@@ -245,6 +263,7 @@ describe('M1 schema', () => {
       'conversations_lead_agent_id',
       'conversations_list',
       'conversations_parent_conversation_id',
+      'conversations_worktree',
     ]);
     expect(sqlOf('conversations_list')).toMatch(
       /\(status, hidden, pinned DESC, last_message_at DESC\)/,

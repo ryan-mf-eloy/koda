@@ -113,7 +113,12 @@ function populated() {
   const ws = join(tmp.path, 'ws');
   a.t.core.settings.set('workspaceFolder', ws, 'system');
   a.t.core.settings.set('theme', 'dark', 'system');
-  for (const dir of ['crash/outbox', 'mcp/runtime', 'cache/agents/agt_1']) {
+  for (const dir of [
+    'crash/outbox',
+    'mcp/runtime',
+    'runtimes/codex/isolated',
+    'cache/agents/agt_1',
+  ]) {
     mkdirSync(join(data.path, dir), { recursive: true });
     writeFileSync(join(data.path, dir, 'f'), 'x');
   }
@@ -206,6 +211,7 @@ describe('storage.wipe (L02 §5.11)', () => {
     expect(methods).toContain('power.cancelAllWakes');
     expect(existsSync(join(data.path, 'crash', 'outbox'))).toBe(false);
     expect(existsSync(join(data.path, 'mcp', 'runtime'))).toBe(false);
+    expect(existsSync(join(data.path, 'runtimes'))).toBe(false);
     expect(calls.indexOf('removeVendorHooks')).toBeLessThan(calls.indexOf('mcpRevokeAll'));
     expect(calls.indexOf('removeVendorHooks')).toBeLessThan(calls.indexOf('integrationsRevokeAll'));
     t.close();

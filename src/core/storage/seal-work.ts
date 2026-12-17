@@ -25,12 +25,37 @@ interface LiveRun {
   status: string;
 }
 
+/** Authority to execute a program or reattach a live process is local to its original workspace. */
+function sealExecution(conn: Database.Database, has: (table: string) => boolean, now: number) {
+  if (has('runtime_sessions')) {
+    conn
+      .prepare(
+        `UPDATE runtime_sessions SET state='lost',external_id=NULL,
+      resumable=0,full_access_ack_id=NULL,updated_at=? WHERE runtime<>'native'`,
+      )
+      .run(now);
+  }
+  if (has('acp_agents')) conn.exec('UPDATE acp_agents SET trusted_at=NULL');
+  if (has('provider_credentials')) {
+    // Empty means isolated but unbound. NULL would select the machine's system login.
+    conn.exec(`UPDATE provider_credentials SET status='signed-out',
+      config_dir=CASE WHEN config_dir IS NULL THEN NULL ELSE '' END WHERE kind='cli'`);
+  }
+  if (has('repos')) {
+    conn.exec(`UPDATE repos SET trust='untrusted',trusted_at=NULL,git_config_hash=NULL,
+      setup_script_hash_ok=NULL,archive_script_hash_ok=NULL`);
+  }
+  if (has('terminals')) conn.exec("UPDATE terminals SET state='exited',tmux_session=NULL");
+  if (has('forge_sync')) conn.exec('DELETE FROM forge_sync');
+}
+
 export function sealLiveWork(
   conn: Database.Database,
   has: (table: string) => boolean,
   now: number,
   report?: (kind: string, id: string) => void,
 ): { runs: number } {
+  sealExecution(conn, has, now);
   let runs = 0;
   if (has('runs') && has('sessions') && has('session_events')) {
     const live = conn

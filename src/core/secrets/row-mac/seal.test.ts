@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SETTINGS_REGISTRY } from '@koda/contracts/settings';
-import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
+import { MIGRATIONS, migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { testKeyWrapper } from '../../api/testing';
 import { fakeAnchor, settleOnClock } from '../../kernel/testing';
 import type { Secrets } from '../create-secrets';
@@ -84,6 +84,45 @@ function insertArchiveRows() {
 }
 
 describe('sealing step (L03 §5.14)', () => {
+  it('resets runtime disclosures and deletes execution grants on replacement', async () => {
+    s = await boot(t);
+    await setUp(s);
+    t.db.conn.exec(`
+      insert into runtime_disclosures values ('codex',1,0);
+      insert into runtime_full_access_acks(id,runtime,target_key,rows_json,ack_version,accepted_at,accepted_by)
+        values ('fac_a','codex','local','[]',1,0,'local-desktop');
+      insert into integration_accounts(id,integration_id,external_id,name,handle,auth_method,connected_at)
+        values ('acc_pg','postgres','pg','P','P','connection-string',0);
+      insert into integration_postgres(account_id,secret_ref,host,port,tls,risk_accepted_at)
+        values ('acc_pg','secret://sec_test','db.test',5432,'require',1);
+    `);
+    const rows = importInto(s);
+    expect(rows.map(({ kind }) => kind)).toEqual(
+      expect.arrayContaining(['runtime_full_access_acks', 'integration_postgres']),
+    );
+    for (const table of ['runtime_disclosures', 'runtime_full_access_acks', 'integration_postgres'])
+      expect(count('select count(*) from ' + table)).toBe(0);
+  });
+  it('seals M5 grants before upgrade even when the live registry also covers M6', async () => {
+    s = await boot(t);
+    await setUp(s);
+    const older = migratedTestDb({ migrations: MIGRATIONS.filter((m) => m.id < '20261224') });
+    try {
+      seedBootFacts(older.db);
+      insertRule(older.db, 'rul_legacy', 'allow');
+      const items = older.db.write(({ conn }) => s?.rowMac.sanitizer.sanitize(conn));
+      expect(items).toContainEqual({
+        kind: 'guardrail_rules',
+        id: 'rul_legacy',
+        labelKey: COVERED_RESET_LABEL,
+      });
+      expect(
+        older.db.conn.prepare("select id from guardrail_rules where id='rul_legacy'").get(),
+      ).toBeUndefined();
+    } finally {
+      older.close();
+    }
+  });
   it('L03 AC 44 / L03 AC 43: import.sanitize keeps the $1 budget, the ask rule, the target at 0 and the disabled tool, deletes the allow rule, and caps nothing after unlock', async () => {
     s = await boot(t, { platform: 'win32' });
     await setUp(s);

@@ -1,4 +1,5 @@
 import { integrationGrantsEntry } from './integrations';
+import { runtimeAcksEntry, postgresEntry } from './execution';
 import type { CoveredEntry } from '../types';
 import {
   budgetsEntry,
@@ -21,7 +22,7 @@ export { AGENT_DEFAULTS, narrowerSetting, settingDefault } from './others';
 /**
  * Every covered table of the M3 schema except `trusted_folders` (L03's own, registered by
  * `createSecrets`) (L03 §5.14 table, L09 §5.19), registered in compose's
- * step 2 before anything reads a covered row. `integration_grants` joins these in liveCoveredEntries.
+ * step 2 before anything reads a covered row. Integration and execution grants join these in liveCoveredEntries.
  */
 export function m3CoveredEntries(
   platform: string,
@@ -55,7 +56,10 @@ export function liveCoveredEntries(
   platform: string,
   defaultDir?: (id: string) => string,
 ): CoveredEntry[] {
-  return [...m3CoveredEntries(platform, defaultDir), integrationGrantsEntry].filter(
-    (e) => !AWAITING_OWNER_SIGNING.has(e.table),
-  );
+  return [
+    ...m3CoveredEntries(platform, defaultDir),
+    integrationGrantsEntry,
+    runtimeAcksEntry,
+    postgresEntry,
+  ].filter((e) => !AWAITING_OWNER_SIGNING.has(e.table));
 }

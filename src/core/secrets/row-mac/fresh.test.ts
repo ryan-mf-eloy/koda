@@ -48,6 +48,30 @@ interface Case {
 
 const CASES: Case[] = [
   {
+    table: 'runtime_full_access_acks',
+    key: 'fac_1',
+    create() {
+      t.db.conn
+        .exec(`insert into runtime_full_access_acks(id,runtime,target_key,rows_json,ack_version,accepted_at,accepted_by)
+       values ('fac_1','codex','local','[]',1,1,'local-desktop')`);
+    },
+    wide: { revoked_at: null },
+    narrow: { revoked_at: 2 },
+  },
+  {
+    table: 'integration_postgres',
+    key: 'acc_pg',
+    create() {
+      t.db.conn
+        .exec(`insert into integration_accounts(id,integration_id,external_id,name,handle,auth_method,connected_at)
+         values ('acc_pg','postgres','pg','P','P','connection-string',0);
+        insert into integration_postgres(account_id,secret_ref,host,port,tls,risk_accepted_at)
+         values('acc_pg','secret://sec_test','db.test',5432,'verify-full',null)`);
+    },
+    wide: { tls: 'disable', risk_accepted_at: 1 },
+    narrow: { tls: 'verify-full', risk_accepted_at: null },
+  },
+  {
     table: 'guardrail_rules',
     key: 'rul_1',
     create: () => insertRule(t.db, 'rul_1', 'ask'),

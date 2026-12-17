@@ -87,7 +87,9 @@ Indexes: `(connection_id)`; `UNIQUE(connection_id, label)`; one system login per
 `UNIQUE(runtime, IFNULL(host_id, ''))` where `kind = 'cli' AND config_dir IS NULL` (L05 §5.1).
 By R98 (b), M2 creates the table without `host_id` (its FK target `hosts` is M10) and without the
 system-login index; M6 adds `UNIQUE(runtime) WHERE kind = 'cli' AND config_dir IS NULL`, M10
-rebuilds it with `IFNULL(host_id, '')`. The vault secret of an `api-key` credential is owned by it
+rebuilds it with `IFNULL(host_id, '')`. A replaced isolated CLI credential has an empty
+`config_dir` and is signed out until freshly bound. Only null denotes a system login.
+Never use the empty string as a path or fall back to the system login (R2347). The vault secret of an `api-key` credential is owned by it
 (L03 owner `provider`, owner id the `crd_…` id; R102), so removing a credential deletes exactly its
 secret and removing a connection deletes each credential's.
 

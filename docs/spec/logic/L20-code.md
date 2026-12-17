@@ -173,6 +173,11 @@ INTEGER, PRIMARY KEY(repo_id, resource))` — one row per polled list or object.
 | `created_at` / `last_output_at` | INTEGER | no / yes |                                                                       |
 
 Live PTY handles, output sequence numbers and detected ports are in memory only.
+Sign-in terminals have no stored scrollback. Removing a worktree clears its
+reference on terminals and conversations. Pull authorship and conversation
+history survive. A pipeline-wide explanation has no job id and a separate
+unique index per repository and pipeline. M7 adds the task key and issue links
+when tasks exist. M10 adds the host keys (R2349).
 
 ## 3. Contract
 

@@ -42,10 +42,15 @@ describe('COVERED_ROWS registry (L03 §5.14)', () => {
     expect(missing).toEqual([]);
   });
 
-  it('L03 AC 38: production registers the M3 entries and integration grants', () => {
+  it('L03 AC 38: production registers M3, integration grants, database transport decisions and runtime acknowledgements', () => {
     const live = liveCoveredEntries('linux').map((e) => e.table);
     const all = m3CoveredEntries('linux').map((e) => e.table);
-    expect(live).toEqual([...all, 'integration_grants']);
+    expect(live).toEqual([
+      ...all,
+      'integration_grants',
+      'runtime_full_access_acks',
+      'integration_postgres',
+    ]);
     expect([...AWAITING_OWNER_SIGNING]).toEqual([]);
     expect(all).toEqual(
       expect.arrayContaining(['agents', 'settings', 'model_defaults', 'provider_credentials']),

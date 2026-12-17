@@ -247,6 +247,14 @@ keep `revoked` for audit until the account goes. The credential value itself is 
 from the vault; an `oauth-grant`'s live refresh token exists only in the host vault, and the desktop
 keeps only the initial one under `revoke_secret_ref`.
 
+**PostgreSQL transport.** `integration_postgres` stores the account primary key
+(`account_id`, cascading on account deletion), `secret_ref`, canonical `host`,
+`port`, `tls`, nullable `risk_accepted_at`, `timeout_seconds` (1–300, default 30),
+nullable `role_can_write` and `mac`. Treat these as one L03 signed grant.
+Match the exact account, destination and credential before connecting. Missing,
+revoked or invalid grants require reconnection. The privilege probe informs the
+user. Agent writes still require L09 and the signed integration grant (R2348).
+
 Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, deadline).
 
 ## 3. Contract

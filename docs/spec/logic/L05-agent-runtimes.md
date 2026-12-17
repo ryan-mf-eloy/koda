@@ -108,6 +108,11 @@ own runtime, so the key is `(session_id, agent_id)` (core#22). L06 no longer has
 | `last_seen_seq`             | INTEGER | no   | 0         | highest `session_events.seq` this agent's runtime has been given (L07 §5.11 catch-up)                                                                               |
 | `created_at` / `updated_at` | INTEGER | no   |           |                                                                                                                                                                     |
 
+Removing a credential in the local database also sets the session to `lost`,
+clears the pinned credential, external thread and full-access reference and
+disables resume. The update shares the deletion transaction. A replacement
+cannot reattach an external thread (R2347).
+
 ### 2.4 `runtime_disclosures`
 
 `(runtime TEXT, disclosure_version INTEGER, accepted_at INTEGER, PRIMARY KEY (runtime,

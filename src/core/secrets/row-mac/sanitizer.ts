@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import type { CoveredRows } from '../covered-rows';
+import { createCoveredRows, type CoveredRows } from '../covered-rows';
 import { dataEpochOf, sealCovered, sealable } from './seal';
 
 /**
@@ -45,10 +45,16 @@ export function createCoveredSanitizer(deps: {
           });
         }
       }
-      if (!sealable(conn, deps.registry)) return items;
+      // A known M3–M5 archive predates some grants. Seal the tables it already carries
+      // before the replacement can be published, preserving the reset report.
+      const registry = createCoveredRows();
+      for (const entry of deps.registry.entries()) {
+        if (tableExists(conn, entry.table)) registry.register(entry);
+      }
+      if (!registry.get('guardrail_state') || !sealable(conn, registry)) return items;
       const dataEpoch = dataEpochOf(conn);
       if (dataEpoch === undefined) return items;
-      const { stateHash, sealed } = sealCovered(conn, deps.registry, {
+      const { stateHash, sealed } = sealCovered(conn, registry, {
         dataEpoch,
         anchor: deps.externalAnchor ? 'external' : 'meta',
         at: deps.now(),

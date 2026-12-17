@@ -936,6 +936,15 @@ separately in the M3 exit gate.
 | ----- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R2345 | Initial measurements | A team seed waits for the first storage measurement of each returned agent on both transports. A booted Core held before measurement commit produced exactly three late agent changes with no upload. Keep every subsequent feed comparison exact. | L28 §5.4, L30 AC 2 |
 
+### M6 storage
+
+| #     | Topic                 | Decision                                                                                                                                                                                                                           | Documents                |
+| ----- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| R2346 | Workspace replacement | After source schema validation, seal the registered tables present in that version. Keep prior reset reports and clear machine-specific execution state, including install projections, script hashes, polls and terminal handles. | L02 §4.4, L03 §5.14      |
+| R2347 | Credential loss       | Enforce one local system login per runtime. Lose the pinned thread on credential deletion. An empty directory binding on a replaced isolated credential cannot claim a system login.                                               | L04 §2.2, L05 §2.3       |
+| R2348 | PostgreSQL transport  | Sign the per-account credential reference, host and port, TLS decision, acceptance time, timeout and nullable role probe. Reset the grant on replacement and check write authority separately.                                     | L03 §5.14, L16 §§2, 5.12 |
+| R2349 | Project lifetime      | Preserve conversation history and attribution after checkout removal. Keep the pipeline-wide explanation unique with a partial index. Exclude sign-in scrollback and defer foreign keys to their owning milestones.                | L20 §2, L06 §2.1         |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
