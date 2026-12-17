@@ -405,6 +405,15 @@ turn. Only a scripted model turn records model usage.
   L10 §3.3, L22 §3.2), which the renderer's stream registry reads as the frames they stand for.
   Fixture images whose `data:` URL exceeds the contract's 2 048 characters are served as `blob:`
   URLs of the same bytes.
+- **Code in the web build** (M6, ADR 0151). Each mock Core owns the registered
+  projects, profile assignments, worktree changes, notes and terminals. The
+  picker consumes a directory grant once, in the requesting window. The mock
+  checks review hashes before trust or script approval. A missing checkout
+  keeps its ID and branch. Recovery refuses an occupied destination.
+  Terminal output is a bounded replay stream with snapshot fallback. Running
+  terminals contribute to status. An empty local Core has zero terminals
+  and an empty measured list of ports. Script results and editor actions
+  are simulated. No command is executed on the host.
 - **Startup parameters** (web target only, read once at boot):
 
 | Parameter       | Values                                   | Default                       | Effect                                                                                                               |

@@ -1105,6 +1105,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | R2377 | Restore the registered checkout | Reuse the missing checkout ID and its original branch. Preserve links, verify the destination again and never overwrite local files. Expose only an abbreviated display path. | L20 §§3, 4.2, 5.4 |
 
+### M6 browser project and terminal state
+
+| #     | Topic             | Decision                                                                                                                                                                                            | Documents          |
+| ----- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R2930 | Browser worktrees | Share one project and terminal model across windows of a mock Core. Use the existing grants, receipts, stream registry and fixture IDs. Exercise missing checkout recovery against that same model. | L30 §5.2, ADR 0151 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -1,3 +1,4 @@
+import { MockCode } from './code/state';
 import { Connections } from './connections/state';
 import type {
   Agent,
@@ -39,6 +40,7 @@ export class MockState {
   readonly worktrees = new Map<string, `wtr_${string}`>();
   readonly tools: MockTools;
   readonly connections: Connections;
+  readonly code: MockCode;
   readonly files: MockFiles;
   readonly transfers = new MockTransfers();
   readonly measurements = new Map<string, string>();
@@ -104,6 +106,7 @@ export class MockState {
     readonly kernel: MockKernel,
     seed: MockSeed,
   ) {
+    this.code = new MockCode(kernel, seed.agents.length > 0);
     this.connections = new Connections(seed.agents.length > 0);
     this.tools = new MockTools(kernel);
     this.files = new MockFiles(kernel);
