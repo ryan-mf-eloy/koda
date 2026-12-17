@@ -1238,6 +1238,8 @@ For custom ACP agents show the resolved executable, individual arguments and
 environment names before sending the review digest. Each environment value
 uses its own provider Secure Form. Clear the inputs and cancel unclaimed forms on failure. Allow
 review of a saved, untrusted definition after leaving the dialog.
+The shared ACP flag cannot substitute for trust in a specific definition.
+Finish an account check before allowing sign-in or removal in that row.
 
 - Agent editor **Model** section: `ModelSelect` lists models of every connected connection; models
   from a `cli` credential show the runtime as a small label ("via Claude Code"). Effort from the

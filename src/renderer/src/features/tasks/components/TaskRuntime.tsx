@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Agent } from '@/domain';
+import type { Agent, Model, Provider } from '@/domain';
 import { Button, Dialog } from '@/design-system/primitives';
 import {
   RuntimeGuarantee,
@@ -10,6 +10,10 @@ import {
 } from '@/features/providers';
 import { coreEntityId, useProviderViews } from '@/services';
 import { modelRuntime } from '@/shared/models';
+
+function modelAvailable(provider: Provider | undefined, model: Model | undefined) {
+  return provider?.enabled && provider.status === 'connected' && model?.enabled && model.available;
+}
 
 export function TaskRuntime({ agent }: { agent: Agent }) {
   const { t } = useTranslation('providers');
@@ -21,8 +25,7 @@ export function TaskRuntime({ agent }: { agent: Agent }) {
   const provider = data?.find((p) => p.id === agent.providerId);
   const model = provider?.models.find((m) => m.id === agent.modelId);
   const runtime = policy.view?.runtime ?? (model && modelRuntime(model));
-  const available =
-    provider?.enabled && provider.status === 'connected' && model?.enabled && model.available;
+  const available = modelAvailable(provider, model);
   const name = runtime && t('runtime.name.' + runtime, { defaultValue: runtime });
   return (
     <section className="flex flex-col gap-2 text-xs" aria-label={t('policy.assignment')}>

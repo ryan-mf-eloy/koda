@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ProbeLogin } from './ProbeLogin';
+import { ProbeLogin, useLoginProbe } from './ProbeLogin';
 import { Button, ConfirmDialog } from '@/design-system/primitives';
 import { errorCode, errorParams, providerCommands, runCommand } from '@/services';
 import { usable, type Installation, type RuntimeLogin } from './installations';
@@ -19,6 +19,7 @@ export function LoginRow({ entry, login, local, onTerminal, onChanged }: LoginRo
   const [pins, setPins] = useState<string>();
   const { pending, failure, run } = useRuntimeAction();
   const credential = { credentialId: login.id };
+  const probe = useLoginProbe(login, onChanged);
   const disabled = !usable(entry) || pending;
 
   const removeLogin = (force = false) =>
@@ -63,24 +64,28 @@ export function LoginRow({ entry, login, local, onTerminal, onChanged }: LoginRo
           <Button
             size="sm"
             variant="secondary"
-            disabled={disabled || !onTerminal || entry.loginAvailable !== true}
+            disabled={disabled || probe.pending || !onTerminal || entry.loginAvailable !== true}
             onClick={() =>
               void run(
                 () => runCommand('runtimes.signIn', credential),
-                (r) => onTerminal?.(r.terminalId),
+                (r) => {
+                  probe.clear();
+                  onTerminal?.(r.terminalId);
+                },
               )
             }
           >
             {t('runtime.signIn')}
           </Button>
         )}
-        <ProbeLogin
-          login={!disabled ? login : undefined}
-          onChanged={onChanged}
-          label={t('runtime.probe')}
-        />
+        <ProbeLogin action={probe} disabled={disabled} label={t('runtime.probe')} />
         {local && (
-          <Button size="sm" variant="ghost" disabled={pending} onClick={() => setRemove(true)}>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={pending || probe.pending}
+            onClick={() => setRemove(true)}
+          >
             {t('runtime.remove')}
           </Button>
         )}

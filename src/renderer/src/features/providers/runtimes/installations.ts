@@ -57,8 +57,14 @@ export function matchesProvider(entry: Installation, provider: Provider) {
 export function active(entry: Installation) {
   return entry.flagEnabled && entry.disclosureAccepted;
 }
+export function needsReview(entry: Installation) {
+  return family(entry.kind) === 'acp' && !entry.acpAgent?.trusted;
+}
+export function detected(entry: Installation) {
+  return entry.installed && entry.supported && !needsReview(entry);
+}
 export function usable(entry: Installation) {
-  return active(entry) && entry.installed && entry.supported;
+  return active(entry) && detected(entry);
 }
 export function signedIn(entry: Installation) {
   return usable(entry)

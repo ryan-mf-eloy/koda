@@ -37,3 +37,19 @@ export function alreadyCovered(saved: readonly ExternalAck[], review: ExternalAc
 export function updateApprovals(saved: ExternalAck[], next: ExternalAck | undefined) {
   return next ? [...saved.filter((old) => !sameTarget(old, next)), next] : saved;
 }
+
+export function audienceReview(agent: AgentView, view: Enforcement | undefined) {
+  const entry = view && externalAck(view);
+  const saved = agent.externalRuntimeAcks ?? [];
+  const missing = !!entry && !alreadyCovered(saved, entry);
+  const signature = JSON.stringify([
+    agent.coreId,
+    agent.modelId,
+    agent.credentialId,
+    view?.runtime,
+    view?.target,
+    entry?.rows,
+  ]);
+
+  return { entry, saved, missing, signature };
+}

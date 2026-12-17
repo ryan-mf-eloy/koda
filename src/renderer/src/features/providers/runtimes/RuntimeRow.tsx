@@ -1,12 +1,23 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, ConfirmDialog, Switch } from '@/design-system/primitives';
-import { pickGrants, runCommand, useDataLayer } from '@/services';
+import { Button, ConfirmDialog } from '@/design-system/primitives';
+import { runCommand, useDataLayer } from '@/services';
 import { AcpReview } from './AcpReview';
-import { active, family, protocol, targetOf, usable, type Installation } from './installations';
+import {
+  active,
+  detected,
+  family,
+  needsReview,
+  protocol,
+  targetOf,
+  usable,
+  type Installation,
+} from './installations';
 import { LoginForm } from './LoginForm';
 import { LoginRow } from './LoginRow';
 import { RuntimeDisclosure } from './RuntimeDisclosure';
+import { RuntimeStatus } from './RuntimeStatus';
+import { RuntimeTools } from './RuntimeTools';
 import { useRuntimeAction } from './use-runtime-action';
 
 interface RuntimeRowProps {
@@ -25,7 +36,8 @@ export function RuntimeRow({
 }: RuntimeRowProps) {
   const { t } = useTranslation('providers');
   const layer = useDataLayer();
-  const { pending, failure, run } = useRuntimeAction();
+  const action = useRuntimeAction();
+  const { pending, failure, run } = action;
   const [dialog, setDialog] = useState<'disclose' | 'revoke' | 'add' | 'trust'>();
   const close = () => setDialog(undefined);
   const name = entry.acpAgent?.name ?? t('runtime.name.' + family(entry.kind));
@@ -33,19 +45,9 @@ export function RuntimeRow({
   const kind = entry.kind;
   const host = targetOf(entry.hostId);
   const local = layer.target !== 'pwa';
-  const custom = family(kind) === 'acp';
+  const flag = labs && showFlag;
   const review = entry.acpAgent;
-  const needsTrust = custom && !review?.trusted;
-  const pick = () =>
-    run(async () => {
-      const [path] = await pickGrants(layer, { kind: 'file' });
-      if (path) await runCommand('runtimes.setPath', { kind, path });
-    }, onChanged);
-  const openInstaller = () =>
-    run(
-      () => runCommand('runtimes.openInstaller', { ...host, kind }),
-      (result) => onTerminal?.(result.terminalId),
-    );
+  const needsTrust = needsReview(entry);
   const setFlag = (on: boolean) => {
     if (on) {
       setDialog('disclose');
@@ -58,85 +60,25 @@ export function RuntimeRow({
       () => runCommand('runtimes.revokeFullAccess', { runtime: protocol(kind), ...host }),
       onChanged,
     );
+
   return (
     <section aria-label={name} className="flex flex-col gap-2 py-3 text-sm">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-col">
-          <h4 className="truncate font-medium">{name}</h4>
-          <p className="text-xs text-fg-muted">
-            {needsTrust
-              ? t('runtime.untrusted')
-              : !entry.installed
-                ? t('runtime.missing')
-                : entry.supported
-                  ? t('runtime.installed')
-                  : t('runtime.unsupported')}
-            {entry.version && ' · ' + entry.version}
-          </p>
-        </div>
-        {labs && showFlag && (
-          <Switch
-            checked={enabled}
-            disabled={
-              !local ||
-              pending ||
-              (!enabled &&
-                (!entry.supported || !entry.installed || !entry.disclosureVersion || needsTrust))
-            }
-            aria-label={custom ? t('runtime.name.acp') : name}
-            onCheckedChange={setFlag}
-          />
-        )}
-      </div>
-      {labs && entry.oneShot === false && (
-        <p className="text-xs text-fg-muted">{t('runtime.degraded', { name })}</p>
-      )}
-      {!labs && !enabled && <p className="text-xs text-fg-muted">{t('runtime.labs')}</p>}
+      <RuntimeStatus
+        entry={entry}
+        name={name}
+        labs={labs}
+        showFlag={flag}
+        disabled={!local || pending}
+        onChange={setFlag}
+      />
       {local && (
-        <div className="flex flex-wrap gap-1">
-          {review && needsTrust && (
-            <Button size="sm" variant="secondary" onClick={() => setDialog('trust')}>
-              {t('runtime.review')}
-            </Button>
-          )}
-          {!needsTrust && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={pending}
-              onClick={() =>
-                void run(() => runCommand('runtimes.detect', { kind, ...host }), onChanged)
-              }
-            >
-              {t('runtime.detect')}
-            </Button>
-          )}
-          {entry.installable && !needsTrust && (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={!onTerminal || pending}
-              onClick={() => void openInstaller()}
-            >
-              {t('runtime.install')}
-            </Button>
-          )}
-          {!custom && !host.hostId && (
-            <Button size="sm" variant="ghost" disabled={pending} onClick={() => void pick()}>
-              {t('runtime.choose')}
-            </Button>
-          )}
-          {usable(entry) && !needsTrust && (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={pending}
-              onClick={() => setDialog('add')}
-            >
-              {t('runtime.addLogin')}
-            </Button>
-          )}
-        </div>
+        <RuntimeTools
+          entry={entry}
+          action={action}
+          onChanged={onChanged}
+          onTerminal={onTerminal}
+          onOpen={setDialog}
+        />
       )}
       {failure && (
         <p role="alert" className="text-xs text-danger">
@@ -155,7 +97,7 @@ export function RuntimeRow({
             onChanged={onChanged}
           />
         ))}
-      {labs && showFlag && (
+      {flag && (
         <Button
           className="self-start"
           size="sm"
@@ -166,13 +108,13 @@ export function RuntimeRow({
           {t('runtime.revoke')}
         </Button>
       )}
-      {dialog === 'disclose' && entry.installed && entry.supported && !needsTrust && !enabled && (
+      {dialog === 'disclose' && detected(entry) && !enabled && (
         <RuntimeDisclosure entry={entry} name={name} onClose={close} onChanged={onChanged} />
       )}
       {dialog === 'trust' && review && needsTrust && (
         <AcpReview agent={review} onClose={close} onChanged={onChanged} />
       )}
-      {dialog === 'add' && usable(entry) && !needsTrust && (
+      {dialog === 'add' && usable(entry) && (
         <LoginForm entry={entry} onClose={close} onChanged={onChanged} />
       )}
       <ConfirmDialog

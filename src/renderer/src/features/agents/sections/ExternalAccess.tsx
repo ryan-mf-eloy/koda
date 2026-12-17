@@ -4,7 +4,7 @@ import type { AgentPermissions } from '@/domain';
 import { Button, SegmentedControl } from '@/design-system/primitives';
 import type { RuntimePolicy } from '@/features/providers';
 import type { AgentView } from '@/services';
-import { alreadyCovered, externalAck, updateApprovals } from '../lib/external-access';
+import { audienceReview, updateApprovals } from '../lib/external-access';
 import { audiences } from '../lib/permissions';
 import { AudienceReview, ExternalSummary } from './AudienceReview';
 
@@ -23,6 +23,13 @@ interface Props {
   ) => void;
 }
 
+function blockedReason(policy: RuntimePolicy, hasRows: boolean, dirty?: boolean) {
+  if (dirty) return 'providers:policy.saveFirst';
+  if (!policy.local) return 'providers:policy.desktop';
+  if (policy.checking || !policy.view || (policy.view.external.ackRequired && !hasRows))
+    return 'providers:policy.unavailable';
+}
+
 export function ExternalAccess({ agent, policy, dirty, compact, patch }: Props) {
   const { t } = useTranslation('agents');
   const [review, setReview] = useState<string>();
@@ -30,36 +37,24 @@ export function ExternalAccess({ agent, policy, dirty, compact, patch }: Props) 
   const { view, local } = policy;
   const { permissions } = agent;
   const active = permissions.audience === 'anyone';
-  const entry = view && externalAck(view);
-  const saved = agent.externalRuntimeAcks ?? [];
-  const missing = !!entry && !alreadyCovered(saved, entry);
-  const signature = JSON.stringify([
-    agent.coreId,
-    agent.modelId,
-    agent.credentialId,
-    view?.runtime,
-    view?.target,
-    entry?.rows,
-  ]);
-  const blocked = dirty
-    ? t('providers:policy.saveFirst')
-    : !local
-      ? t('providers:policy.desktop')
-      : policy.checking || !view || (view.external.ackRequired && !entry)
-        ? t('providers:policy.unavailable')
-        : undefined;
+  const { entry, saved, missing, signature } = audienceReview(agent, view);
+  const reason = blockedReason(policy, !!entry, dirty);
+  const blocked = reason && t(reason);
   const auto = active && missing && dismissed !== signature;
   const close = () => {
     setReview(undefined);
     setDismissed(signature);
   };
+  const disabled = (value: AgentPermissions['audience']) =>
+    (value === 'anyone' && !!blocked) ||
+    (!local && audiences.indexOf(value) > audiences.indexOf(permissions.audience));
   const choose = (audience: AgentPermissions['audience']) => {
-    if (!local && audiences.indexOf(audience) > audiences.indexOf(permissions.audience)) return;
+    if (disabled(audience)) return;
     if (audience !== 'anyone') {
       patch({ permissions: { ...permissions, audience } });
       return;
     }
-    if (!blocked) setReview(signature);
+    setReview(signature);
   };
   if (compact && !active) return null;
   return (
@@ -75,9 +70,7 @@ export function ExternalAccess({ agent, policy, dirty, compact, patch }: Props) 
             options={audiences.map((value) => ({
               value,
               label: t('permissions.audiences.' + value + '.label'),
-              disabled:
-                (value === 'anyone' && !!blocked) ||
-                (!local && audiences.indexOf(value) > audiences.indexOf(permissions.audience)),
+              disabled: disabled(value),
               disabledHint: blocked,
             }))}
           />

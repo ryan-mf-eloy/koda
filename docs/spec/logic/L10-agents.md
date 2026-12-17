@@ -1043,6 +1043,9 @@ snapshot they started with.
 
 ## 9. UI mapping
 
+Use the same eligibility check when displaying an audience option and
+when acting on it. Keep narrowing available when widening is blocked.
+
 Apply the external audience, memory, knowledge and runtime rows in one
 agent edit. Require a saved model and account before widening, then reopen
 review for an existing public agent if that target is uncovered. Cancelling

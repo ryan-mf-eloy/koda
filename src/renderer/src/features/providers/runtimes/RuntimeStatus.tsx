@@ -1,0 +1,57 @@
+import { useTranslation } from 'react-i18next';
+import { Switch } from '@/design-system/primitives';
+import { active, detected, family, needsReview, type Installation } from './installations';
+
+interface RuntimeStatusProps {
+  entry: Installation;
+  name: string;
+  labs: boolean;
+  showFlag: boolean;
+  disabled: boolean;
+  onChange: (enabled: boolean) => void;
+}
+
+export function RuntimeStatus({
+  entry,
+  name,
+  labs,
+  showFlag,
+  disabled,
+  onChange,
+}: RuntimeStatusProps) {
+  const { t } = useTranslation('providers');
+  const enabled = active(entry);
+  const custom = family(entry.kind) === 'acp';
+  const needsTrust = needsReview(entry);
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-col">
+          <h4 className="truncate font-medium">{name}</h4>
+          <p className="text-xs text-fg-muted">
+            {needsTrust
+              ? t('runtime.untrusted')
+              : !entry.installed
+                ? t('runtime.missing')
+                : entry.supported
+                  ? t('runtime.installed')
+                  : t('runtime.unsupported')}
+            {entry.version && ' · ' + entry.version}
+          </p>
+        </div>
+        {showFlag && (
+          <Switch
+            checked={enabled}
+            disabled={disabled || (!enabled && (!detected(entry) || !entry.disclosureVersion))}
+            aria-label={custom ? t('runtime.name.acp') : name}
+            onCheckedChange={onChange}
+          />
+        )}
+      </div>
+      {labs && entry.oneShot === false && (
+        <p className="text-xs text-fg-muted">{t('runtime.degraded', { name })}</p>
+      )}
+      {!labs && !enabled && <p className="text-xs text-fg-muted">{t('runtime.labs')}</p>}
+    </>
+  );
+}

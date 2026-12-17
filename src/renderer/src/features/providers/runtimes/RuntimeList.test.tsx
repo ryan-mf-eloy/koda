@@ -114,3 +114,46 @@ it('L04 AC 40: removing a pinned account requires a second confirmation naming t
   expect(remove).toHaveBeenCalledTimes(3);
   expect(remove.mock.calls[2]?.[0]).toMatchObject({ id: login.id, force: true });
 });
+
+it('L05 AC 5: wait for the login probe before signing in or removing the account, then drop the old result', async () => {
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const probe = vi.fn(async () => {
+    await ready;
+    return result({ signedIn: true, account: 'Checked account', models: 1 });
+  });
+  const h = runtimeScreen({
+    'runtimes.list': () => [installed],
+    'runtimes.probe': probe,
+    'runtimes.signIn': () => result({ terminalId: 'trm_login' }),
+  });
+  h.show(<RuntimeList labs Terminal={({ terminalId }) => <span>{terminalId}</span>} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Check sign-in' }));
+  await waitFor(() => expect(probe).toHaveBeenCalledTimes(1));
+  const sign = () => screen.getByRole('button', { name: 'Sign in' });
+  expect(sign()).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Remove login' })).toBeDisabled();
+  release();
+  expect(await screen.findByText(/Checked account/)).toBeVisible();
+  fireEvent.click(sign());
+  await screen.findByText('trm_login');
+  expect(screen.queryByText(/Checked account/)).toBeNull();
+});
+it('L05 AC 17: the shared ACP flag never grants trust to another definition', async () => {
+  const h = runtimeScreen({
+    'runtimes.list': () => [
+      {
+        ...installed,
+        kind: 'acp:acp_example',
+        acpAgent: { name: 'Custom', trusted: false, reviewHash: 'b'.repeat(64) },
+      },
+    ],
+  });
+  h.show(<RuntimeList labs Terminal={({ terminalId }) => <span>{terminalId}</span>} />);
+  expect(await screen.findByRole('button', { name: 'Review command' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Check sign-in' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Add account' })).toBeNull();
+});

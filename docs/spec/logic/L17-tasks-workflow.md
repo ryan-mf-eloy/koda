@@ -965,7 +965,8 @@ change feed instead of polling.
 ## 9. UI mapping
 
 In a task draft, a chosen assignee exposes its saved model, runtime,
-safeguards and account controls. The draft holds the assignment. It
+safeguards and account controls. Indicate a disabled or missing model
+without discarding the draft. The draft holds the assignment. It
 does not create a separate model or credential override.
 
 | Screen / store                               | Fed by                                                       | Change required                                                                                                                                                                                                                                                            |

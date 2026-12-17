@@ -21,6 +21,35 @@ interface RuntimeListProps {
   hostId?: Installation['hostId'];
   Terminal?: SignInTerminal;
 }
+function selectInstallations(
+  data: Installation[] | undefined,
+  hostId: Installation['hostId'],
+  labs: boolean,
+  provider?: Provider,
+) {
+  const rows: Installation[] =
+    data?.filter(
+      (item) =>
+        item.hostId === hostId &&
+        (labs || (provider ? matchesProvider(item, provider) : active(item))),
+    ) ?? [];
+  const acp = rows.filter((entry) => family(entry.kind) === 'acp');
+  const flag = acp.find((entry) => entry.supported && entry.acpAgent?.trusted) ?? acp[0];
+  const add = hostId === localTarget && (labs || acp.some(active)) && !provider;
+  return { rows, flag, add };
+}
+
+function installationKey(entry: Installation) {
+  return JSON.stringify([
+    entry.hostId,
+    entry.kind,
+    entry.disclosureVersion,
+    active(entry),
+    entry.acpAgent?.reviewHash,
+    entry.acpAgent?.trusted,
+  ]);
+}
+
 export function RuntimeList({
   labs = false,
   provider,
@@ -32,15 +61,7 @@ export function RuntimeList({
   const [terminal, setTerminal] = useState<string>();
   const { data, status, refetch } = useQuery('runtimes.list', targetOf(hostId));
   const changed = () => void refetch();
-  const rows: Installation[] =
-    data?.filter(
-      (item) =>
-        item.hostId === hostId &&
-        (labs || (provider ? matchesProvider(item, provider) : active(item))),
-    ) ?? [];
-  const acp = rows.filter((entry) => family(entry.kind) === 'acp');
-  const flag = acp.find((entry) => entry.supported && entry.acpAgent?.trusted) ?? acp[0];
-  const add = local && hostId === localTarget && (labs || acp.some(active)) && !provider;
+  const { rows, flag, add } = selectInstallations(data, hostId, labs, provider);
   if (!labs && !provider && !rows.length && !terminal) return null;
   return (
     <>
@@ -60,17 +81,7 @@ export function RuntimeList({
           {!rows.length && <p className="text-sm text-fg-muted">{t('runtime.none')}</p>}
           {rows.map((entry) => (
             <RuntimeRow
-              key={
-                entry.hostId +
-                '/' +
-                entry.kind +
-                '/' +
-                String(entry.disclosureVersion) +
-                '/' +
-                String(active(entry)) +
-                '/' +
-                (entry.acpAgent?.reviewHash ?? '')
-              }
+              key={installationKey(entry)}
               entry={entry}
               labs={labs}
               showFlag={family(entry.kind) !== 'acp' || entry === flag}
@@ -86,7 +97,7 @@ export function RuntimeList({
               <Switch checked={false} disabled aria-label={t('runtime.name.acp')} />
             </div>
           )}
-          {add && (
+          {local && add && (
             <div className="pt-3">
               <AddAcpAgent onChanged={changed} />
             </div>

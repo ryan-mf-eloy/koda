@@ -11,15 +11,11 @@ export function TestCliConnection({ provider, id }: { provider: Provider; id: st
   const { t } = useTranslation('providers');
   const { logins, refetch } = useProviderLogins(provider);
   const login = logins.find((c) => c.id === id);
-  return <ProbeLogin label={t('connection.test')} login={login} onChanged={() => void refetch()} />;
+  const action = useLoginProbe(login, () => void refetch());
+  return <ProbeLogin label={t('connection.test')} action={action} disabled={!login} />;
 }
-interface ProbeProps {
-  label: string;
-  login?: RuntimeLogin;
-  onChanged: () => void;
-}
-export function ProbeLogin({ login, onChanged, label }: ProbeProps) {
-  const { t } = useTranslation('providers');
+
+export function useLoginProbe(login: RuntimeLogin | undefined, onChanged: () => void) {
   const { pending, failure, run } = useRuntimeAction();
   const [probe, setProbe] = useState<OutputOf<'runtimes.probe'>['value']>();
   const check = () => {
@@ -33,9 +29,20 @@ export function ProbeLogin({ login, onChanged, label }: ProbeProps) {
       },
     );
   };
+  return { pending, failure, probe, check, clear: () => setProbe(undefined) };
+}
+
+interface ProbeProps {
+  label: string;
+  action: ReturnType<typeof useLoginProbe>;
+  disabled: boolean;
+}
+export function ProbeLogin({ action, disabled, label }: ProbeProps) {
+  const { t } = useTranslation('providers');
+  const { pending, failure, probe, check } = action;
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button size="sm" variant="secondary" disabled={!login} loading={pending} onClick={check}>
+      <Button size="sm" variant="secondary" disabled={disabled} loading={pending} onClick={check}>
         {label}
       </Button>
       {failure && (
@@ -43,7 +50,7 @@ export function ProbeLogin({ login, onChanged, label }: ProbeProps) {
           {failure}
         </p>
       )}
-      {login && probe && (
+      {!disabled && probe && (
         <p role="status" className="text-xs text-fg-secondary">
           {probe.signedIn
             ? [probe.account, probe.plan, t('runtime.models', { count: probe.models })]
