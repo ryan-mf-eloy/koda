@@ -1266,6 +1266,14 @@ separately in the M3 exit gate.
 | R2687 | Uncertain writes | Keep a durable operation fingerprint across transport failure. Reconcile uniquely identifiable creates and notes. Block ambiguous repeats.                                   |
 | R2688 | Project cleanup  | Resolve the worktree account again before matching cached pulls. Missing and expired accounts provide no scope.                                                              |
 
+### M6 native account controls
+
+| ID    | Decision           | Resolution                                                                                                                                                                                                                                | Applies to             |
+| ----- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| R3280 | PostgreSQL consent | Start every connection with verified TLS. Require separate, single-attempt consent for the exact mode, host and port for each weaker setting. Invalidate it on edits and keep the connection string in the private form.                  | L16 §§3, 9, L30 §9     |
+| R3281 | Database status    | Preserve the account timeout on reconnect. Show the observed TLS mode, timeout and three possible results of the write probe without changing an agent's grant. Explain why the database runs locally and keep host revocation available. | L16 §§2, 9, L30 §9     |
+| R3282 | Method selection   | Use Core availability and account status, retain region and store identity on reconnect, limit Intercom MCP to the US and stop sensitive input while offline.                                                                             | L16 §§5, 9, L30 §§4, 9 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

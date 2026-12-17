@@ -6,6 +6,7 @@ import type {
 } from '@/services/integrations';
 import { KodaError } from '@/services/integrations';
 import { runCommand } from '@/services/data/hooks';
+import { postgresOptions, type PostgresDraft } from './postgres';
 import type { SecretFormId } from '@/services/secure-form';
 
 export function httpsLink(value?: string) {
@@ -88,9 +89,18 @@ const publicFields = [
   'email',
   'account',
 ] as const;
-export function supported(method: ConnectMethod) {
+
+function postgresDescriptor(method: ConnectMethod) {
+  const { fields = [] } = method;
+  if (method.type !== 'connection-string' || fields.length !== 1) return false;
+  const [field] = fields;
+  return field?.name === 'connectionString' && field.required && field.secret;
+}
+
+export function supported(method: ConnectMethod, id: string) {
+  if (!method.available) return false;
+  if (id === 'postgres') return postgresDescriptor(method);
   return (
-    method.available &&
     method.fields?.every(
       (field) => field.secret || publicFields.some((name) => field.name === name),
     ) !== false
@@ -103,10 +113,12 @@ export async function openConnection(
   method: ConnectMethod,
   form: HTMLFormElement,
   signal?: AbortSignal,
+  database?: PostgresDraft,
 ) {
-  if (!supported(method)) throw new KodaError('rpc.invalid_input');
+  requireOpen(signal);
+  if (!supported(method, id)) throw new KodaError('rpc.invalid_input');
   const privateFields = method.fields?.filter((field) => field.secret) ?? [];
-  const input = publicOptions(form, privateFields);
+  const input = id === 'postgres' ? databaseOptions(database) : publicOptions(form, privateFields);
   const purpose = method.type === 'byo-oauth' ? 'integrations.client' : 'integrations.connect';
   const secretFormId = await submitSecrets(id, purpose, privateFields, form, signal);
   if (secretFormId) input.secretFormId = secretFormId;
@@ -134,6 +146,12 @@ export async function saveEventKey(
     if (secretFormId) await cancel(secretFormId);
     throw error;
   }
+}
+
+function databaseOptions(draft?: PostgresDraft): ConnectionOptions {
+  const postgres = draft && postgresOptions(draft);
+  if (!postgres) throw new KodaError('rpc.invalid_input');
+  return { postgres };
 }
 
 function publicOptions(form: HTMLFormElement, privateFields: Field[]) {

@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import type { ID, IntegrationAccount } from '@/domain';
+import type { ID } from '@/domain';
+import type { AccountView } from '@/services/integrations';
+import { PostgresStatus } from './PostgresStatus';
 import { useAgentViews } from '@/services/agents';
 import { ComingSoon, Skeleton } from '@/design-system/primitives';
 import { AgentPicker } from './AgentPicker';
@@ -7,7 +9,7 @@ import { SuccessCheck } from './SuccessCheck';
 
 export interface ConnectSuccessStepProps {
   /** The account that was added or signed in again. */
-  account: IntegrationAccount;
+  account: AccountView;
   picked: ID[];
   onPickedChange: (value: ID[]) => void;
 }
@@ -26,6 +28,7 @@ export function ConnectSuccessStep({ account, picked, onPickedChange }: ConnectS
             account: [account.name, account.handle].filter(Boolean).join(' · '),
           })}
         </p>
+        <PostgresStatus postgres={account.postgres} />
       </div>
       <div className="flex flex-col gap-2">
         <div className="flex items-baseline justify-between">

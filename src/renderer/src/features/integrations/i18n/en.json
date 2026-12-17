@@ -38,7 +38,7 @@
     "client": "App client ID",
     "clientSecret": "Client secret (optional)",
     "authorize": "Authorize again",
-    "tls": "Postgres requires verified TLS. The self-signed certificate option will be available with the connector.",
+    "unavailableMethod": "Unavailable for this connection",
     "status": {
       "active": "Active",
       "push_owed": "Pending delivery",
@@ -61,6 +61,43 @@
       "authorize-token": "Authorize token",
       "client-credentials": "Client credentials"
     }
+  },
+  "credentials": {
+    "shop": "Store subdomain",
+    "shopHint": "Enter the part before .myshopify.com.",
+    "token": "Access token",
+    "apiKey": "API key",
+    "email": "Account email",
+    "accountId": "Account ID",
+    "clientSecret": "Client secret"
+  },
+  "database": {
+    "local": "PostgreSQL stays on this computer because other hosts cannot enforce these TLS settings.",
+    "uri": "Database connection string",
+    "tls": "Transport security",
+    "mode": {
+      "verify-full": "TLS with server verification (verify-full)",
+      "require": "TLS without server verification (require)",
+      "disable": "No TLS (disable)"
+    },
+    "timeout": "Query timeout (seconds)",
+    "timeoutHint": "Enter a whole number from 1 to 300.",
+    "risk": {
+      "require": "Without certificate verification, an impostor could receive your credentials and queries.",
+      "disable": "An unencrypted connection can expose credentials, queries and results to anyone on the network."
+    },
+    "host": "Database host",
+    "hostHint": "Enter only the hostname or IP address.",
+    "port": "Port",
+    "accept": "I accept the risk of using {{tls}} for {{host}} on port {{port}}.",
+    "enterTarget": "Enter the host and port to confirm this risk.",
+    "duration": "Timeout {{seconds}} s",
+    "role": {
+      "write": "Role can write",
+      "read": "Role cannot write",
+      "unknown": "Role write access unknown"
+    },
+    "invalid": "Check the connection string, TLS mode, host and port before trying again."
   },
   "title": "Integrations",
   "description": "Tools your agents can use",
@@ -555,7 +592,7 @@
       }
     },
     "postgres": {
-      "description": "Query a database with a read-only role to answer data questions.",
+      "description": "Explore schemas and query data with the permissions you grant.",
       "scopes": {
         "select": {
           "label": "Run read queries",

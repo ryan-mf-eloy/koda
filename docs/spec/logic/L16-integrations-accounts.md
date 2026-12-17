@@ -1369,9 +1369,35 @@ The renderer keeps account IDs for knowledge browsing, shows the matching accoun
 when known, and links to a supported catalogue entry for sign-in. A missing source or a
 later delivery keeps the unavailable state. The webhooks action opens the existing new
 automation editor. Webhook counts and trigger selection await L18's M7 implementation.
-Postgres TLS controls await the M6 connector. Unavailable entries offer the MCP route.
+Unavailable entries offer the MCP route.
 The Hosts action also reaches outstanding manual revocations when the last account has
 been removed. An acknowledgement requires an explicit user action.
+
+**PostgreSQL in the connection dialog (R3280–R3281).** Start new, additional and
+replacement connections with `verify-full`, including loopback. Offer a query timeout
+of 1–300 whole seconds. Use the account's recorded timeout on reconnect or 30 seconds
+when absent. The connection string uses the same private form as other credentials.
+The renderer never parses the URI, fills a target from it or copies it into a draft.
+
+For `require` explain that the server certificate is not verified. For `disable`
+explain that credentials and queries can travel in clear text. Collect the host and
+port separately. Require the user to confirm the mode and that destination before
+submitting. A change to the credential, destination, timeout or TLS mode invalidates
+consent. A new attempt, another account or a closed form requires new consent.
+Core alone compares the public acknowledgement with the private destination.
+Show the returned TLS mode, timeout and role write capability on completion and
+in account details. Distinguish unknown from a negative probe. A positive probe
+grants no additional permissions. PostgreSQL connections run on this computer.
+Until a remote host can enforce the signed TLS decision, disable copying this
+credential to a host while keeping existing grant revocation available.
+
+**Native and mixed methods (R3282).** Use the available methods returned for this
+operation and account. Keep native alternatives visible alongside MCP methods.
+Offer Intercom MCP only for the US region. Preserve the existing region and the
+Shopify store on reconnect. Prefer the account's current method when still
+available. Show an actual failure reason when present and reserve the expired
+sign-in warning for expired accounts. Keep unavailable methods disabled with their
+reason and leave later connectors gated.
 
 **Batched tool review (R1540).** The inbox link `?review=<integration id>` opens
 one review dialog for the integration's account-owned servers after inventory paging.

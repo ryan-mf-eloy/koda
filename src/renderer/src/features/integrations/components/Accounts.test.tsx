@@ -157,3 +157,58 @@ it('L16 AC 36: device panel names the verified host and rejects unsafe destinati
   rerender(panel('file:///tmp/example'));
   expect(screen.queryByRole('link')).toBeNull();
 });
+
+it.each([
+  ['en', true, 'Role can write', 'Timeout 14 s'],
+  ['en', false, 'Role cannot write', 'Timeout 14 s'],
+  ['en', null, 'Role write access unknown', 'Timeout 14 s'],
+  ['pt-BR', true, 'O papel permite gravação', 'Tempo limite de 14 s'],
+  ['pt-BR', false, 'O papel não permite gravação', 'Tempo limite de 14 s'],
+  ['pt-BR', null, 'Permissão de gravação do papel desconhecida', 'Tempo limite de 14 s'],
+] as const)(
+  'L16 AC 28: reports the observed role in %s (%s) independently from grants',
+  (lang, roleCanWrite, label, timeout) => {
+    initI18n({ integrations: { en, 'pt-BR': ptBR } }, lang);
+    const postgres = { tls: 'require', timeoutSeconds: 14, roleCanWrite } as const;
+    const item = { ...integration, id: 'postgres', kind: 'native' as const };
+    const { rerender } = render(
+      <AccountDetails integration={item} account={{ ...account, postgres }} />,
+    );
+    expect(screen.getByText(label)).toBeVisible();
+    expect(screen.getByText(timeout)).toBeVisible();
+    expect(screen.getByText(/require/)).toBeVisible();
+    rerender(<AccountDetails integration={item} account={account} />);
+    expect(screen.queryByText(label)).toBeNull();
+    expect(screen.queryByText(timeout)).toBeNull();
+  },
+);
+
+it('L16 AC 25, 31: keeps PostgreSQL local and allows removal of any previous host grant', async () => {
+  const previous: AccountView = {
+    ...account,
+    method: 'connection-string',
+    grantsOnHosts: [
+      {
+        id: 'ihg_old',
+        hostId: 'hst_one',
+        status: 'needs_reauthorize',
+        kind: 'copy',
+        revocation: 'manual',
+      },
+    ],
+  };
+  render(<HostGrants id="postgres" account={previous} />);
+  expect(screen.getByRole('switch')).toBeDisabled();
+  expect(
+    screen.getByText(
+      'PostgreSQL stays on this computer because other hosts cannot enforce these TLS settings.',
+    ),
+  ).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Authorize again' })).toBeNull();
+  await userEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+  expect(changeIntegration).toHaveBeenCalledExactlyOnceWith('integrations.revokeHostGrant', {
+    id: 'postgres',
+    accountId: previous.id,
+    grantId: 'ihg_old',
+  });
+});

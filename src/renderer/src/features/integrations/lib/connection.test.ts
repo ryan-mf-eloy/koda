@@ -2,6 +2,7 @@ import type { ConnectMethod } from '@/services/integrations';
 import { KodaError } from '@/services/integrations';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { runCommand } from '@/services/data/hooks';
+import { initialPostgres, type PostgresDraft } from './postgres';
 import { openConnection, saveEventKey, httpsLink } from './connection';
 
 vi.mock('@/services/data/hooks', () => ({ runCommand: vi.fn() }));
@@ -152,4 +153,76 @@ it('L16 AC 23: unknown public inputs fail closed without a command', async () =>
     openConnection('linear', { kind: 'new' }, unsupported, form('unknown')),
   ).rejects.toMatchObject({ code: 'rpc.invalid_input' });
   expect(execute).not.toHaveBeenCalled();
+});
+
+const postgres: ConnectMethod = {
+  type: 'connection-string',
+  available: true,
+  fields: [
+    {
+      name: 'connectionString',
+      label: { key: 'integrations.field' },
+      secret: true,
+      required: true,
+    },
+  ],
+};
+
+it('L16 AC 23, 28: Postgres refuses an untrusted credential descriptor even with verified TLS', async () => {
+  for (const option of [
+    { ...postgres, fields: [] },
+    { ...postgres, fields: postgres.fields?.map((field) => ({ ...field, secret: false })) },
+    { ...postgres, fields: postgres.fields?.map((field) => ({ ...field, required: false })) },
+    method,
+  ]) {
+    await expect(
+      openConnection(
+        'postgres',
+        { kind: 'new' },
+        option,
+        form('connectionString'),
+        undefined,
+        initialPostgres(),
+      ),
+    ).rejects.toMatchObject({ code: 'rpc.invalid_input' });
+  }
+  expect(execute).not.toHaveBeenCalled();
+});
+
+it('L16 AC 28: invalid transport choices fail before creating a Secure Form', async () => {
+  const unverified: PostgresDraft = {
+    ...initialPostgres(),
+    tls: 'require',
+    host: 'db.test',
+    port: '5433',
+  };
+  for (const draft of [
+    undefined,
+    initialPostgres(301),
+    unverified,
+    { ...unverified, confirmed: true, host: 'postgresql://db.test' },
+    { ...unverified, confirmed: true, port: '65536' },
+  ]) {
+    await expect(
+      openConnection(
+        'postgres',
+        { kind: 'new' },
+        postgres,
+        form('connectionString'),
+        undefined,
+        draft,
+      ),
+    ).rejects.toMatchObject({ code: 'rpc.invalid_input' });
+  }
+  expect(execute).not.toHaveBeenCalled();
+});
+
+it('L16 AC 23: Redis keeps its Secure Form and never receives Postgres options', async () => {
+  await openConnection('redis', { kind: 'new' }, postgres, form('connectionString'));
+  expect(execute).toHaveBeenLastCalledWith('integrations.startConnect', {
+    id: 'redis',
+    mode: { kind: 'new' },
+    method: 'connection-string',
+    input: { secretFormId: 'sfm_stub' },
+  });
 });
