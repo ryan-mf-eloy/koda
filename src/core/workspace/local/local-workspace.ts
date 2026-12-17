@@ -1,10 +1,11 @@
+import { desktopListeners } from './terminal-listeners';
 import type { FileReview } from './review';
 import type { SandboxStatus } from '@koda/contracts/entities/guardrails';
 import { KodaError, type Clock } from '../../kernel';
 import type { ScopeGuard, SearchMatch, SearchOpts, StreamingSpawner, Workspace } from '../ports';
 import { mkdirVerified, readFileVerified, readOrNull, sha256Hex, writeAtomic } from './fs-ops';
 import { listDirVerified, reviewedSearchFilter } from './list';
-import { allListeningPorts, listeningSockets } from './listening';
+import { allListeningPorts, listeningSockets, terminalListeners } from './listening';
 import { spawnLocal } from './process';
 import { fallbackSearch, rgSearch } from './search';
 import {
@@ -40,6 +41,7 @@ export interface LocalWorkspaceDeps {
   helperEnv?: Readonly<Record<string, string>>;
   platform?: NodeJS.Platform;
   procRoot?: string;
+  terminalHelperDirectory?: string;
   /** Tests: force the polling watcher. */
   forcePollingWatch?: boolean;
 }
@@ -65,6 +67,16 @@ export function createLocalWorkspace(deps: LocalWorkspaceDeps): Workspace {
     return spawner;
   };
   const linux = platform === 'linux';
+  const desktop =
+    (platform === 'darwin' || platform === 'win32') && spawner && deps.terminalHelperDirectory
+      ? desktopListeners(
+          platform,
+          spawner,
+          deps.clock,
+          deps.helperEnv ?? {},
+          deps.terminalHelperDirectory,
+        )
+      : undefined;
 
   async function* search(opts: SearchOpts): AsyncIterable<SearchMatch> {
     const root = await openVerified(env, opts.root, 'read');
@@ -102,7 +114,16 @@ export function createLocalWorkspace(deps: LocalWorkspaceDeps): Workspace {
     async trash(path) {
       await moveToTrashVerified(env, path, 'rewind');
     },
-    listListeningPorts: async (pids) => {
+    closePortSampler: () => desktop?.close() ?? Promise.resolve(),
+    listListeningPorts: async (pids, observe) => {
+      if (observe && pids) {
+        if (!desktop && !linux) throw new KodaError('tool.unavailable');
+        const samples = desktop
+          ? await desktop.sample(pids)
+          : await terminalListeners(env.procRoot, pids);
+        for (const listener of samples) observe(listener);
+        return [...new Set(samples.map((l) => l.port))];
+      }
       if (!linux) return [];
       if (pids === undefined) return allListeningPorts(env.procRoot);
       return [...new Set((await listeningSockets(env.procRoot, pids)).map((s) => s.port))];

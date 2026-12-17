@@ -32,6 +32,7 @@ export function composeTerminals(
     trashDir: k.config.dataDir,
     sandbox: 'unsandboxed',
     helperEnv: env,
+    terminalHelperDirectory: k.config.dataDir,
     spawner: streamingSpawnerOf(spawner, process.platform, pty),
   });
   return createTerminals({

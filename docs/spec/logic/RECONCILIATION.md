@@ -974,6 +974,13 @@ separately in the M3 exit gate.
 | R2483 | Lifecycle            | Reserve the tab in SQLite before spawn. On boot end local rows without a handle. Save redacted bounded snapshots through blob ownership. Login terminals never write scrollback and only accept local readers.             |
 | R2484 | Command authority    | Use explicit L03 environment rows. Resolve script targets through project authorization. Reject control characters in installer prefill. No local fallback for a missing host.                                             |
 
+### M6 terminal port detection
+
+| ID    | Area              | Decision                                                                                                                                                                                                                             |
+| ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R2485 | Port observations | Invoke desktop listeners through the terminal workspace only. The web fetch loopback exception still needs Linux inode proof. An unavailable probe returns null. A URL in output prompts validation and never adds a port by itself. |
+| R2486 | Sampling lifetime | Coalesce requests, discard stale membership and associate each result with the owning worktree and host. Resample while terminals or background jobs have live PIDs. Stop the Windows helper at idle.                                |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

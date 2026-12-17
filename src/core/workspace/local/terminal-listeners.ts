@@ -1,0 +1,158 @@
+import * as z from 'zod';
+import { win32 } from 'node:path';
+import { KodaError, type Clock } from '../../kernel';
+import type { StreamingProcess, StreamingSpawner, OwnedListener } from '../ports';
+
+const pid = z.int().positive();
+const port = z.int().min(1).max(65535);
+const records = z.array(z.strictObject({ pid, port, label: z.string().min(1).max(256) })).max(4096);
+const unavailable = () => new KodaError('tool.unavailable');
+const limit = 4 * 1024 * 1024;
+const sampler = `
+$ErrorActionPreference='Stop'
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+while ($null -ne ($line = [Console]::ReadLine())) {
+  try {
+    $own=@{}
+    foreach ($root in (ConvertFrom-Json -InputObject $line)) { $own[[int]$root]=$true }
+    $tree=Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name
+    do {
+      $before=$own.Count
+      foreach ($proc in $tree) {
+        if ($own[[int]$proc.ParentProcessId]) { $own[[int]$proc.ProcessId]=$true }
+      }
+    } while ($own.Count -gt $before)
+    $names=@{}
+    foreach ($proc in $tree) { $names[[int]$proc.ProcessId]=$proc.Name }
+    $results=@(Get-NetTCPConnection -State Listen | ForEach-Object {
+      $owner=[int]$_.OwningProcess
+      if ($own[$owner]) { @{pid=$owner;port=[int]$_.LocalPort;label=$names[$owner]} }
+    })
+    [Console]::WriteLine((ConvertTo-Json -InputObject $results -Compress))
+  } catch { [Console]::WriteLine("null") }
+}`;
+function descendants(ps: string, roots: readonly number[]) {
+  const ids = new Set(roots);
+  const children = new Map<number, number[]>();
+  for (const row of ps.split('\n')) {
+    const match = /^\s*(\d+)\s+(\d+)\s*$/.exec(row);
+    if (!match) continue;
+    const parent = Number(match[2]);
+    const pending = children.get(parent) ?? [];
+    pending.push(Number(match[1]));
+    children.set(parent, pending);
+  }
+  for (const root of ids) for (const child of children.get(root) ?? []) ids.add(child);
+  return ids;
+}
+function listeners(text: string, ids: Set<number>) {
+  let processId = 0,
+    label = '';
+  const found: OwnedListener[] = [];
+  for (const row of text.split('\n')) {
+    if (row.startsWith('p')) {
+      processId = Number(row.slice(1));
+      label = '';
+    }
+    if (row.startsWith('c')) label = row.slice(1);
+    const value = /^n.*:(\d+)$/.exec(row)?.[1];
+    if (value && label && ids.has(processId))
+      found.push({ pid: processId, port: Number(value), label });
+  }
+  return records.parse(found);
+}
+export function desktopListeners(
+  platform: 'darwin' | 'win32',
+  spawner: StreamingSpawner,
+  clock: Clock,
+  env: Readonly<Record<string, string>>,
+  cwd: string,
+) {
+  let child: StreamingProcess | undefined, reader: AsyncIterator<Uint8Array> | undefined;
+  function close() {
+    const live = child;
+    child = undefined;
+    reader = undefined;
+    if (live) {
+      live.kill('SIGKILL');
+      return live.exited.then(() => {});
+    }
+    return Promise.resolve();
+  }
+  async function start(command: string, args: string[]) {
+    child = await spawner.spawn({
+      owner: 'terminal',
+      command,
+      args,
+      cwd,
+      env,
+      stdin: 'pipe',
+      runId: null,
+      stepId: null,
+      sandboxed: false,
+    });
+    return child;
+  }
+  async function collect(command: string, args: string[], emptyAllowed = false) {
+    const proc = await start(command, args);
+    proc.endInput();
+    let text = '';
+    for await (const chunk of proc.output) {
+      text += Buffer.from(chunk).toString();
+      if (text.length > limit) throw unavailable();
+    }
+    const { exitCode } = await proc.exited;
+    child = undefined;
+    if (exitCode !== 0 && !(emptyAllowed && exitCode === 1 && !text)) throw unavailable();
+    return text;
+  }
+  async function mac(roots: readonly number[]) {
+    const ids = descendants(await collect('/bin/ps', ['-axo', 'pid=,ppid=']), roots);
+    const text = await collect(
+      '/usr/sbin/lsof',
+      ['-nP', '-iTCP', '-sTCP:LISTEN', '-a', '-p', [...ids].join(','), '-Fpcn'],
+      true,
+    );
+    return listeners(text, ids);
+  }
+  async function windows(roots: readonly number[]) {
+    if (!child) {
+      const command = win32.join(
+        env['SystemRoot'] ?? 'C:\\Windows',
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe',
+      );
+      const proc = await start(command, ['-NoProfile', '-NonInteractive', '-Command', sampler]);
+      reader = proc.output[Symbol.asyncIterator]();
+    }
+    if (!reader || !child) throw unavailable();
+    child.write(Buffer.from(JSON.stringify(roots) + '\n'));
+    const decoder = new TextDecoder();
+    let line = '';
+    while (!line.endsWith('\n')) {
+      const result = await reader.next();
+      if (result.done) throw unavailable();
+      line += decoder.decode(result.value, { stream: true });
+      if (line.length > limit) throw unavailable();
+    }
+    return records.parse(JSON.parse(line));
+  }
+  return {
+    close,
+    async sample(pids: readonly number[]) {
+      if (!pids.length) return [];
+      const roots = z.array(pid).parse(pids);
+      const cancel = clock.setTimer(8000, () => void close());
+      try {
+        return await (platform === 'win32' ? windows(roots) : mac(roots));
+      } catch {
+        await close();
+        throw unavailable();
+      } finally {
+        cancel();
+      }
+    },
+  };
+}

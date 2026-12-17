@@ -1,14 +1,22 @@
+import * as z from 'zod';
 import type { PtyPort } from '../api/pty';
 import { realClock } from '../kernel';
 import { servePty } from './pty-server';
 interface Parent {
-  once(event: 'message', listen: (event: { ports: PtyPort[] }) => void): void;
+  on(event: 'message', listen: (event: { ports: PtyPort[]; data: unknown }) => void): void;
 }
 const parent = (process as unknown as { parentPort?: Parent }).parentPort;
 const exit = () => process.exit(0);
 if (parent) {
-  parent.once('message', ({ ports }) => {
-    const port = ports[0];
+  let port: PtyPort | undefined;
+  const visibility = z.strictObject({ op: z.literal('visible'), visible: z.boolean() });
+  parent.on('message', ({ ports, data }) => {
+    if (port) {
+      const message = visibility.safeParse(data);
+      if (message.success) port.postMessage(message.data);
+      return;
+    }
+    port = ports[0];
     if (!port) process.exit(1);
     servePty(realClock, port, exit);
   });

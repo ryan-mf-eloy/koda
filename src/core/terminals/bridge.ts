@@ -133,6 +133,7 @@ function session(clock: Clock, id: number, port: PtyPort, remove: () => void) {
   return { disconnect, receive, promise };
 }
 export function createDesktopPtyBridge(clock: Clock, open?: () => PtyPort) {
+  let visible = true;
   let current: PtyPort | undefined,
     epoch = 0,
     id = 0,
@@ -162,7 +163,8 @@ export function createDesktopPtyBridge(clock: Clock, open?: () => PtyPort) {
         drop();
         return;
       }
-      sessions.get(msg.data.id)?.receive(msg.data);
+      if (msg.data.op === 'visible') visible = msg.data.visible;
+      else sessions.get(msg.data.id)?.receive(msg.data);
     });
     port.start?.();
   }
@@ -202,6 +204,7 @@ export function createDesktopPtyBridge(clock: Clock, open?: () => PtyPort) {
   }
   return {
     spawn,
+    visible: () => visible,
     attach,
     close() {
       stopped = true;

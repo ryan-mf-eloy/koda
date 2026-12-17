@@ -133,6 +133,11 @@ export interface WatchHandle extends Disposable {
   readonly pollIntervalMs: number | null;
 }
 
+export interface OwnedListener {
+  pid: number;
+  label: string;
+  port: number;
+}
 export interface ListeningSocket {
   inode: string;
   pid: number;
@@ -159,7 +164,11 @@ export interface Workspace {
    * Loopback ports with a listener (U's `web-fetch` loopback exception). With `pids`, only ports
    * held by those processes or their descendants.
    */
-  listListeningPorts(pids?: readonly number[]): Promise<readonly number[]>;
+  listListeningPorts(
+    pids?: readonly number[],
+    observe?: (listener: OwnedListener) => void,
+  ): Promise<readonly number[]>;
+  closePortSampler?(): Promise<void>;
 
   // L08 §5.7 members (T, M3).
   readonly target: { kind: 'local' } | { kind: 'host'; hostId: string };

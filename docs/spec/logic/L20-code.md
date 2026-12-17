@@ -978,6 +978,11 @@ containing control characters. Remote execution requires a matching Workspace.
   emit `ports.changed`. Ports on hosts come from L24b's detection and are merged into the same list
   with `hostId` and, when L24b has an open forward, its `localUrl` (L22 reads this one list).
 
+A terminal sample carries a process label and PID when available. Port
+observations never grant network access. Return null on probe failure, and
+an empty list after the last owner exits. Job roots require a matching open
+process row. Do not poll an idle workspace (R2485–2486).
+
 ### 5.15 Coding sessions tied to worktrees
 
 - A coding session is a conversation of kind `session` with `worktreeId` (L06). Its runs use the

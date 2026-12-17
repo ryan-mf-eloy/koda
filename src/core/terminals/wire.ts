@@ -28,6 +28,7 @@ export const PtyCommand = z.discriminatedUnion('op', [
   z.strictObject({ id, op: z.enum(['kill', 'pause', 'resume', 'release']) }),
 ]);
 export const PtyReply = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('visible'), visible: z.boolean() }),
   z.strictObject({ id, op: z.literal('ready'), pid: id }),
   z.strictObject({ id, op: z.literal('output'), data: TerminalChunkSchema }),
   z.strictObject({ id, op: z.literal('snapshot'), ticket: id, value: TerminalSnapshotSchema }),

@@ -1,3 +1,4 @@
+import { monitorPorts } from './port-monitor';
 import { AsyncIteratorClass } from '@orpc/contract';
 import type { TerminalView } from '@koda/contracts/entities/terminals';
 import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
@@ -10,6 +11,7 @@ import type { TerminalDeps, TerminalSessions } from './ports';
 type Live = ReturnType<typeof runPty>;
 export function createTerminals(d: TerminalDeps): TerminalSessions {
   const rows = terminalRows(d);
+  const monitor = monitorPorts(d);
   const running = new Map<string, Live>();
   const pending = new Map<string, { controller: AbortController; started: Promise<void> }>();
   let closed = false;
@@ -64,9 +66,13 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
         throw new KodaError('terminal.spawn_failed');
       if (prefill) proc.write(Buffer.from(prefill));
       const changeSeq = rows.transition(id, 'running');
-      const item = runPty(d, rows, view, proc, proc.pty, () => {});
+      const listener = monitor.add(id, proc.pid, view);
+      const item = runPty(d, rows, view, proc, proc.pty, listener.hint);
       running.set(id, item);
-      const remove = () => running.delete(id);
+      const remove = () => {
+        running.delete(id);
+        listener.remove();
+      };
       void item.exited.then(remove, remove);
       return { id, exited: item.exited, result: { value: rows.requireRow(id), changeSeq } };
     } catch {
@@ -111,9 +117,10 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
       const { id, exited } = await launch({ script });
       return { id, exitCode: await exited };
     },
-    ports: () => null,
+    ports: monitor.ports,
     async close() {
       closed = true;
+      await monitor.close();
       for (const [id, { controller }] of pending) {
         controller.abort();
         rows.transition(id, 'exited');

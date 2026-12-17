@@ -29,6 +29,7 @@ export interface TerminalSessions {
 export type { PtyControl } from '../workspace';
 import type { StreamingSpawner } from '../workspace';
 export interface PtyBridge extends StreamingSpawner {
+  visible?(): boolean;
   close(): void;
 }
 export interface PtyPort {
