@@ -2,7 +2,7 @@ import { summary } from './explanations';
 import { PipelineSchema, type PipelineView } from '@koda/contracts/entities/forge';
 import { all } from './pages';
 import { savePipeline } from './cache';
-import { duration, job, status } from './jobs';
+import { duration, job, matchesGitLabPipeline, status } from './jobs';
 import { project } from './pulls';
 import { enrich } from './workflow';
 import { fail, id, oid, parse, row, segment, stamp, text, wrap, type Row } from './protocol';
@@ -132,13 +132,7 @@ async function stillFailed(c: Client, n: string, expected?: RetryTarget) {
   const failed = status(job) === 'failure';
   if (!expected) return failed;
   // The panel may skip resolved jobs. An agent must account for each approved effect.
-  const parent = row(job.pipeline);
-  if (
-    !failed ||
-    id(job.id) !== n ||
-    id(parent.id) !== expected.id ||
-    oid(c.t, parent.sha) !== expected.commitSha
-  )
+  if (!failed || id(job.id) !== n || !matchesGitLabPipeline(job, expected.id, expected.commitSha))
     fail('forge.head_changed');
   return true;
 }

@@ -923,9 +923,9 @@ order of workflow inputs and label sets before recording an agent request
 so equivalent arguments still match a pending receipt (R3039). GitLab
 [pipeline retry](https://docs.gitlab.com/api/pipelines/) includes cancelled
 jobs. Select failed jobs individually when needed and reject a full rerun
-that the provider cannot honor (R3033). Check the selected job against its
-pipeline and commit before retrying. Do not count a job that has already
-succeeded as retried (R3037).
+that the provider cannot honor (R3033). Verify the job's parent pipeline
+and commit before reading a GitLab trace or retrying a job. Only failed
+jobs count toward a failed-only retry (R3037, R3040).
 
 ### 5.8 Pull requests
 

@@ -488,7 +488,7 @@ it('L20 §5.7 / R3033: recover the unique matching pull after losing the create 
   });
   expect(effects).toBe(1);
 });
-it('L20 §5.9 / R3037: GitLab failed-only retries recheck each selected job and reject unsupported wider effects', async () => {
+function gitLabJobs() {
   const p = {
     id: 7,
     name: 'build',
@@ -508,8 +508,9 @@ it('L20 §5.9 / R3037: GitLab failed-only retries recheck each selected job and 
   };
   const cancelled = { ...failed, id: 10, name: 'tests', status: 'canceled' };
   const passed = { ...failed, id: 11, name: 'deploy', status: 'success' };
-  let current = { ...failed, status: 'success' };
+  const current: { job: unknown } = { job: failed };
   const posts: string[] = [];
+  const traces: string[] = [];
   const f = agentFixture(
     fixture((req, path) => {
       if (req.method === 'POST') {
@@ -519,21 +520,46 @@ it('L20 §5.9 / R3037: GitLab failed-only retries recheck each selected job and 
       if (path.endsWith('/pipelines')) return Response.json([p]);
       if (path.endsWith('/pipelines/7')) return Response.json(p);
       if (path.endsWith('/pipelines/7/jobs')) return Response.json([failed, cancelled, passed]);
-      if (path.endsWith('/jobs/9')) return Response.json(current);
+      if (path.endsWith('/jobs/9')) return Response.json(current.job);
+      if (path.endsWith('/jobs/9/trace')) {
+        traces.push(path);
+        return new Response('build failed');
+      }
       if (path.endsWith('/commits/' + sha)) return Response.json({ message: 'ready' });
       return Response.json({ path_with_namespace: 'org/project' });
     }, 'gitlab'),
   );
+  return { f, current, failed, posts, traces };
+}
+it('L20 §5.9 / R3040: verify the GitLab job parent and commit before reading its trace', async () => {
+  const { f, current, failed, traces } = gitLabJobs();
+  const action = { kind: 'ci_logs', pipeline_id: '7', job_id: '9' } as const;
+  for (const pipeline of [{ id: 3, sha }, { id: 7, sha: '2'.repeat(40) }, undefined]) {
+    current.job = { ...failed, pipeline };
+    await expect(f.run(action)).rejects.toMatchObject({ code: 'forge.log_unavailable' });
+  }
+  current.job = { ...failed, head_sha: '2'.repeat(40) };
+  await expect(f.run(action)).rejects.toMatchObject({ code: 'forge.log_unavailable' });
+  expect(traces).toHaveLength(0);
+  current.job = failed;
+  await expect(f.run(action)).resolves.toMatchObject({
+    output: { jobs: [{ id: '9', log: 'build failed' }] },
+  });
+  expect(traces).toHaveLength(1);
+});
+it('L20 §5.9 / R3037: GitLab failed-only retries recheck each selected job and reject unsupported wider effects', async () => {
+  const { f, current, failed, posts } = gitLabJobs();
+  current.job = { ...failed, status: 'success' };
   await f.run({ kind: 'ci_list' });
   const action = { kind: 'ci_rerun', pipeline_id: '7', failed_only: true } as const;
   await expect(f.run({ ...action, failed_only: false })).rejects.toMatchObject({
     code: 'forge.action_unsupported',
   });
   await expect(f.run(action)).rejects.toMatchObject({ code: 'forge.head_changed' });
-  current = { ...failed, pipeline: { id: 4, sha } };
+  current.job = { ...failed, pipeline: { id: 4, sha } };
   await expect(f.run(action)).rejects.toMatchObject({ code: 'forge.head_changed' });
   expect(posts).toHaveLength(0);
-  current = failed;
+  current.job = failed;
   await expect(f.run(action)).resolves.toMatchObject({ output: { accepted: true } });
   expect(posts).toEqual([expect.stringMatching(/\/jobs\/9\/retry$/)]);
 });

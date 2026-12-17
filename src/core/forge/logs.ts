@@ -1,8 +1,8 @@
 import { logDownload } from './downloads';
 import { stripVTControlCharacters } from 'node:util';
 import type { Client } from './client';
-import { status } from './jobs';
-import { fail, id, row, segment, text, wait } from './protocol';
+import { matchesGitLabPipeline, status } from './jobs';
+import { fail, id, row, segment, text, wait, type Row } from './protocol';
 export function tail(value: string, max: number) {
   const b = Buffer.from(value);
   let index = Math.max(0, b.length - max);
@@ -31,6 +31,13 @@ async function resolve(c: Client, value: string, sha?: string) {
     fail('forge.log_unavailable');
   return job;
 }
+function checkParent(c: Client, value: Row, sha?: string, pipelineId?: string) {
+  if (sha && value.head_sha !== undefined && value.head_sha !== sha) fail('forge.log_unavailable');
+  if (c.gl && pipelineId && !matchesGitLabPipeline(value, pipelineId, sha))
+    fail('forge.log_unavailable');
+  if (pipelineId && value.run_id !== undefined && id(value.run_id) !== pipelineId)
+    fail('forge.log_unavailable');
+}
 async function snapshot(c: Client, input: string, sha?: string, pipelineId?: string) {
   const jobId = await resolve(c, input, sha);
   const [first, second] = jobId.split(':');
@@ -39,11 +46,7 @@ async function snapshot(c: Client, input: string, sha?: string, pipelineId?: str
     : (c.gh ? '/actions/jobs/' : '/jobs/') + segment(jobId);
   const value = row(await c.get(path));
   if (id(value.id ?? value.uuid) !== (c.bb ? second : jobId)) fail('forge.log_unavailable');
-  if (sha && value.head_sha !== undefined && value.head_sha !== sha) fail('forge.log_unavailable');
-  if (pipelineId) {
-    const runId = c.gl && value.pipeline ? row(value.pipeline).id : value.run_id;
-    if (runId !== undefined && id(runId) !== pipelineId) fail('forge.log_unavailable');
-  }
+  checkParent(c, value, sha, pipelineId);
   const running = ['running', 'queued'].includes(status(value));
   if (c.gh && running) fail('forge.log_unavailable');
   const r = await c.request(path + (c.gh ? '/logs' : c.gl ? '/trace' : '/log'), {
