@@ -1255,6 +1255,9 @@ set of identities and assignments. It does not survive a restart (R2442).
 A review note records the checkout or cached pull head when available.
 The session receives only selected notes of the specified scope. Acceptance
 precedes recording the session id and sent time (R2443).
+For local notes recheck the head and line, using the working diff first and the
+staged diff next. Send quoted excerpts to the active agent or the configured
+reviewer. Refuse a mismatched repository or stale line before dispatch (R3232).
 
 ### 5.19 Checkout and panel operations
 

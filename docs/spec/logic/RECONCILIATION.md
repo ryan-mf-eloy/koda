@@ -1412,6 +1412,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R2390 | Bind forge requests to the native account lifetime | Verify project, account, provider and endpoint before the request. Reject reflected credential material and respect revocation in flight. | L16 §5.2, L20 §5.7 |
 
+### M6 project session delivery
+
+| #     | Topic                                         | Decision                                                                                                                                                                   | Documents       |
+| ----- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| R3232 | Deliver review feedback to a trusted checkout | Revalidate the selected checkout and the recorded head. Quote the current three-line context for each selected note. Prefer the active agent over the configured reviewer. | L20 §§5.8, 5.18 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -97,16 +97,16 @@ export function context(
   note: { path?: string | undefined; line?: number | undefined; side?: string | undefined },
 ) {
   if (!note.path || !note.line) return [];
-  const f = list.find(
-    (v) => v.path === note.path || (note.side === 'old' && v.previousPath === note.path),
-  );
-  for (const h of f?.hunks ?? []) {
-    const index = h.lines.findIndex(
-      (l) => (note.side === 'old' ? l.oldNumber : l.newNumber) === note.line,
-    );
-    if (index >= 0) {
-      const start = Math.max(0, Math.min(index - 1, h.lines.length - 3));
-      return h.lines.slice(start, start + 3).map((l) => l.content);
+  for (const f of list) {
+    if (f.path !== note.path && !(note.side === 'old' && f.previousPath === note.path)) continue;
+    for (const h of f.hunks) {
+      const index = h.lines.findIndex(
+        (l) => (note.side === 'old' ? l.oldNumber : l.newNumber) === note.line,
+      );
+      if (index >= 0) {
+        const start = Math.max(0, Math.min(index - 1, h.lines.length - 3));
+        return h.lines.slice(start, start + 3).map((l) => l.content);
+      }
     }
   }
   return fail('forge.line_outdated');
