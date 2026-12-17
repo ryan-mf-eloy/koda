@@ -1153,6 +1153,12 @@ with `active = 0` and flipped in one transaction after validation.
 
 ## 9. UI mapping
 
+A connection's selected sign-in tab is local UI state. Changing the default
+credential is a separate provider command. CLI accounts use the installation's
+credential ID, label and verified status. A probe may add an account or plan
+name. The desktop profile email never identifies a subscription. Show the
+duplicate system-login warning only on an explicit positive match.
+
 **View assembly** (`providers.list` → `Provider`):
 
 | `Provider` field                 | Source                                                                                               |
@@ -1184,13 +1190,13 @@ for local, and `null` when unknown (§9.1); `capabilities`: `vision` ⇐ `image 
 3. `EffortControl`, composer `ModelPicker`, `HomeSettingsTab`, `DefaultsTab` and automations
    `AdvancedFields` pass the selected model's levels and call `providers.resolveEffort` on model
    change (toast on adjustment).
-4. `ModelSelect` unchanged in shape; options come from `providers.models({ enabledOnly: true })`
-   plus the current value; `price` label shows "Price unknown" when prices are null.
+4. `ModelSelect` keeps unavailable or disabled selections visible, names the executor of CLI
+   models when reported and shows "Price unknown" when prices are null.
 5. Connection card: the auth segmented control (Subscription / API key) shows for brands where
    `supportsSubscription(brand)`; "Subscription" is selectable only once the runtime flag is on
-   (M6, L05). Until then a real Core shows it disabled with the "Coming soon" tooltip, and "Switch
-   account" on a subscription account row likewise (no feature of the finished UI is removed;
-   the web mock keeps the UI demo, where both work). The API key field keeps **Reveal**: it calls
+   with an accepted disclosure. The web and desktop controls both use the offered procedures.
+   Keep existing CLI accounts accessible to manage sign-in or remove a login. A CLI-only brand
+   offers no key form. The API key field keeps **Reveal** and calls
    `secrets.reveal` for the credential's vault entry (`secrets.list({ ownerKind: 'provider',
 ownerId: credentialId })`), the Core asks main for the native confirm (L03 §5.3), and the value
    is shown in the field only, for 30 s at most, never in a store, the query cache or a log. It is

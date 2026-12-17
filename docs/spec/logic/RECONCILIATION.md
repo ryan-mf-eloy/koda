@@ -1075,6 +1075,15 @@ separately in the M3 exit gate.
 | R2448 | Retained trees     | Resolve the start ref and check both tree ids against retained records of the same checkout. Preserve an end ref by session and tree when only the start ref was stored.                                                                      | L20 §§5.6, 5.21               |
 | R2449 | Git child policy   | The Git consumer allows Core's private alternate index and explicit LFS smudge control. Real checkpoint fixtures enforce the same environment allowlist as production.                                                                        | L20 §§5.1, 5.6                |
 
+### M6 runtime controls
+
+| ID    | Topic                       | Decision                                                                                                                                                                                                                                                                       | Affected sections                          |
+| ----- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
+| R2980 | CLI setup                   | Share installation, host and credential projections across Labs and Providers. Require current disclosure and a supported installation to enable. Keep a disabled flag separate from an unavailable probe.                                                                     | L05 §§5.3–5.5, 5.10, 9, L26 §5.9, ADR 0152 |
+| R2981 | ACP trust                   | Submit each environment value through a separate Secure Form. Review the Core-resolved definition, trust its exact digest and detect only after trust.                                                                                                                         | L05 §§3.3, 9                               |
+| R2982 | Subscription identity       | Select and probe a specific credential. Show only reported identity, isolation and plan, including the system account warning. Never substitute the desktop user's profile.                                                                                                    | L04 §9, L05 §9, L26 §5.9                   |
+| R2983 | Model eligibility and price | Show the model's reported runtime. Require a matching signed-in, one-shot capable installation for CLI fast and title roles. Clear crossing consent when the fallback changes. Prefill bundled plan prices only inside the editor and save a user-confirmed amount or unknown. | L04 §§5.8, 5.9, 9                          |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

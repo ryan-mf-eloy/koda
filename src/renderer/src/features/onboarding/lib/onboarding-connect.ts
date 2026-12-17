@@ -42,6 +42,7 @@ export async function testAndConnect(input: {
   otherName: string;
 }): Promise<TestOutcome> {
   try {
+    if (input.provider === 'copilot') return { status: 'error' };
     if (input.provider === 'other') {
       const baseUrl = input.baseUrl.trim();
       const { outcome } = await addEndpoint({

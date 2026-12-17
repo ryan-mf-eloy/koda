@@ -18,10 +18,13 @@ export interface UsageCardProps {
 
 /** Each reported usage window as a meter with its reset time. */
 export function UsageCard({ provider }: UsageCardProps) {
-  const { t } = useTranslation('providers');
+  const { t, i18n } = useTranslation('providers');
   const usageLabel = useUsageLabel();
   const windows = knownWindows(provider.usage);
-  if (windows.length === 0) return null;
+  if (windows.length === 0)
+    return provider.auth === 'subscription' && provider.usageState === 'unknown' ? (
+      <p className="text-sm text-fg-muted">{t('runtime.usageUnknown')}</p>
+    ) : null;
 
   return (
     <Card>
@@ -42,6 +45,18 @@ export function UsageCard({ provider }: UsageCardProps) {
                 {t('usage.resetsIn', { time: formatDuration(window.resetsInSeconds) })}
               </span>
             </div>
+            {window.stale && (
+              <p className="text-xs text-fg-muted">
+                {window.observedAt
+                  ? t('runtime.staleAt', {
+                      time: new Intl.DateTimeFormat(i18n.language, {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      }).format(new Date(window.observedAt)),
+                    })
+                  : t('runtime.stale')}
+              </p>
+            )}
             <Meter
               size="md"
               value={window.used}

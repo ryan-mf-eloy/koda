@@ -1213,6 +1213,18 @@ Restart and recovery:
 
 ## 9. UI mapping
 
+Labs reads the installations for one execution target. Its disclosure identifies
+the CLI, partial guarantees, subscription charges and how to turn the runtime
+off. Bind acceptance to the displayed version. Use a native file grant to
+select a binary. Installation and sign-in open only the terminal returned by
+the Core. On close, refresh detection and account state. Unknown installer or
+login availability must never lead to a fabricated terminal.
+
+For custom ACP agents show the resolved executable, individual arguments and
+environment names before sending the review digest. Each environment value
+uses its own provider Secure Form. Cancel unclaimed forms on failure. Allow
+review of a saved, untrusted definition after leaving the dialog.
+
 - Agent editor **Model** section: `ModelSelect` lists models of every connected connection; models
   from a `cli` credential show the runtime as a small label ("via Claude Code"). Effort from the
   runtime profile (L04 §5.6).

@@ -10,6 +10,8 @@ import { useKeyInput } from '../lib/key-input';
 import { isValidUrl } from '../lib/url';
 import { useProviders } from '../store';
 import { AddProviderForm, type AddProviderDraft } from './AddProviderForm';
+import { RuntimeList } from '../runtimes/RuntimeList';
+import { cliOnly } from './SubscriptionAccount';
 import { ProviderPickerGrid, type ProviderChoice } from './ProviderPickerGrid';
 import { SuccessCheck } from './SuccessCheck';
 
@@ -176,10 +178,13 @@ export function AddProviderDialog() {
       footer={footer}
     >
       {step === 'pick' ? (
-        <ProviderPickerGrid
-          providers={providers.filter((provider) => !isCustom(provider))}
-          onPick={pick}
-        />
+        <>
+          <ProviderPickerGrid
+            providers={providers.filter((provider) => !isCustom(provider) && !cliOnly(provider))}
+            onPick={pick}
+          />
+          <RuntimeList />
+        </>
       ) : null}
       {(step === 'form' || step === 'testing') && choice ? (
         <div className="flex flex-col gap-4">

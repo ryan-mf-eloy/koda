@@ -135,7 +135,8 @@
     "integrations": "Integrations",
     "git": "Git",
     "privacy": "Privacy & data",
-    "about": "About"
+    "about": "About",
+    "labs": "Labs"
   },
   "sectionDescriptions": {
     "memory": "Choose how Koda searches your data and reads text in images.",
@@ -149,7 +150,8 @@
     "integrations": "Apps and services your agents can use.",
     "git": "Profiles, branches, commits and pull requests made by your agents.",
     "privacy": "What Koda stores and what leaves your machine.",
-    "about": "Version, updates and the people behind Koda."
+    "about": "Version, updates and the people behind Koda.",
+    "labs": "Connect agent CLIs and manage their process limits."
   },
   "groups": {
     "memorySearch": "Search",
@@ -178,7 +180,8 @@
     "danger": "Danger zone",
     "updates": "Updates",
     "imageHosts": "Remote images",
-    "backups": "Backups"
+    "backups": "Backups",
+    "agentRuntimes": "CLI runtimes"
   },
   "rows": {
     "addAgents": {
@@ -416,6 +419,22 @@
     "backupNow": {
       "label": "Local backups",
       "description": "Restoring a backup replaces current data and restarts Koda."
+    },
+    "agentClis": {
+      "label": "Agent CLIs",
+      "description": "Claude Code, Codex, GitHub Copilot, Grok Build and ACP subscriptions"
+    },
+    "maxProcesses": {
+      "label": "Simultaneous CLI processes",
+      "description": "Maximum number of active processes, from 1 to 32."
+    },
+    "idleProcessMinutes": {
+      "label": "Stop idle processes after",
+      "description": "Between 1 and 60 minutes."
+    },
+    "turnCapMinutes": {
+      "label": "Maximum time per turn",
+      "description": "Between 1 and 240 minutes. Koda also applies this limit when a CLI reports no usage."
     }
   },
   "options": {
@@ -641,7 +660,8 @@
       "integrations": "Settings: Integrations",
       "git": "Settings: Git",
       "privacy": "Settings: Privacy & data",
-      "about": "Settings: About"
+      "about": "Settings: About",
+      "labs": "Labs settings"
     },
     "themeDark": "Switch to dark theme",
     "themeLight": "Switch to light theme",

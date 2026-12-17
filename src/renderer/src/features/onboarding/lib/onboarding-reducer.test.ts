@@ -82,3 +82,12 @@ describe('onboardingReducer: starter team', () => {
     expect(state.team).toEqual(['lead', 'reviewer', 'analyst']);
   });
 });
+
+it('L26 AC 18: never present a stale subscription probe as the chosen provider or accept a key for a CLI-only provider', () => {
+  const choose = reduce(initialOnboarding, { type: 'selectProvider', provider: 'copilot' });
+  expect(canTest({ ...choose, keyFilled: true })).toBe(false);
+  const testing = reduce(choose, { type: 'testStart' });
+  expect(
+    reduce(testing, { type: 'testDone', provider: 'openai', outcome: { status: 'ok', models: 3 } }),
+  ).toBe(testing);
+});

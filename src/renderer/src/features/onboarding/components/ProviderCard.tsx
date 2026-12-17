@@ -7,17 +7,25 @@ import type { ProviderChoice } from '../lib/onboarding-reducer';
 export interface ProviderCardProps {
   provider: ProviderChoice;
   selected: boolean;
+  disabled?: boolean;
   connected: boolean;
   onSelect: () => void;
 }
 
 /** A selectable provider tile: glyph + name, ring when picked, tick once connected. */
-export function ProviderCard({ provider, selected, connected, onSelect }: ProviderCardProps) {
+export function ProviderCard({
+  provider,
+  selected,
+  connected,
+  disabled,
+  onSelect,
+}: ProviderCardProps) {
   const { t } = useTranslation('onboarding');
   const name = provider === 'other' ? t('connect.other') : brandLabel(provider);
   return (
     <button
       type="button"
+      disabled={disabled}
       aria-pressed={selected}
       onClick={onSelect}
       className={cn(

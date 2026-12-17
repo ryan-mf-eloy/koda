@@ -10,7 +10,7 @@ export const PROVIDER_CHOICES = [
   'ollama',
   'other',
 ] as const;
-export type ProviderChoice = (typeof PROVIDER_CHOICES)[number];
+export type ProviderChoice = (typeof PROVIDER_CHOICES)[number] | 'copilot';
 
 /**
  * The connect card (L26 §5.9): `invalid` = the provider refused the key (auth); `error` = no
@@ -54,7 +54,7 @@ export type OnboardingAction =
   | { type: 'keyEdited'; filled: boolean }
   | { type: 'setBaseUrl'; baseUrl: string }
   | { type: 'testStart' }
-  | { type: 'testDone'; outcome: TestOutcome }
+  | { type: 'testDone'; outcome: TestOutcome; provider?: ProviderChoice }
   | { type: 'toggleTeammate'; id: string };
 
 export const initialOnboarding: OnboardingState = {
@@ -72,6 +72,7 @@ export const initialOnboarding: OnboardingState = {
 export function canTest(state: OnboardingState): boolean {
   if (!state.provider || state.keyStatus === 'testing' || state.keyStatus === 'ok') return false;
   if (state.provider === 'ollama') return true;
+  if (state.provider === 'copilot') return false;
   if (state.provider === 'other') return /^https?:\/\/\S+$/.test(state.baseUrl.trim());
   return state.keyFilled;
 }
@@ -111,7 +112,8 @@ export function onboardingReducer(
     case 'testStart':
       return state.provider ? { ...state, keyStatus: 'testing' } : state;
     case 'testDone':
-      if (state.keyStatus !== 'testing') return state;
+      if (state.keyStatus !== 'testing' || (action.provider && state.provider !== action.provider))
+        return state;
       return {
         ...state,
         keyStatus: action.outcome.status,

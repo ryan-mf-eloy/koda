@@ -71,7 +71,7 @@ export function DefaultsTab() {
                 value={shownFallback}
                 disabled={!fallback.enabled}
                 onValueChange={(modelId) => {
-                  if (modelId) void setFallback(fallback, { modelId });
+                  if (modelId) void setFallback(fallback, { modelId, allowCrossing: false });
                 }}
                 labels={labels}
                 align="end"
@@ -82,7 +82,11 @@ export function DefaultsTab() {
                 id="fallback-switch"
                 checked={fallback.enabled}
                 onCheckedChange={(enabled) =>
-                  void setFallback(fallback, { enabled, modelId: shownFallback })
+                  void setFallback(fallback, {
+                    enabled,
+                    modelId: shownFallback,
+                    allowCrossing: false,
+                  })
                 }
               />
             </div>

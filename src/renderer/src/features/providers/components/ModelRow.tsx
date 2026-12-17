@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { Model, Provider } from '@/domain';
+import { useModelSelectLabels } from '@/shared/models';
 import { ModelIcon } from '@/design-system/brands';
 import { Badge, Switch } from '@/design-system/primitives';
 import { formatContext } from '../lib/models';
@@ -19,6 +20,7 @@ const roles: DefaultRole[] = ['chat', 'coding', 'fast', 'title'];
 /** Model logo, name, "context · price" meta, capability hints and a switch to turn it on. */
 export function ModelRow({ model, provider }: ModelRowProps) {
   const { t, i18n } = useTranslation('providers');
+  const runtime = useModelSelectLabels().runtime(model);
   const openModel = useProviders((state) => state.openModel);
   const defaults = useDefaults();
   const usable = provider.status === 'connected';
@@ -52,6 +54,7 @@ export function ModelRow({ model, provider }: ModelRowProps) {
           ) : null}
         </span>
         <span className="truncate text-xs text-fg-muted tabular">
+          {runtime && <>{runtime} · </>}
           {t('models.meta', { context: formatContext(model.contextWindow, i18n.language) })}
           {' · '}
           <Price model={model} className="text-fg-muted" />

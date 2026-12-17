@@ -597,6 +597,12 @@ at start-up, except in safe mode (L01 §5.3), where it waits for the next normal
 
 ## 9. UI mapping
 
+Labs exposes each CLI disclosure and the process, idle and turn limits.
+Onboarding rechecks the selected CLI credential before making it the default
+on its own connection. Keep the API key path available when detection, the
+flag, the disclosure or sign-in is missing. A failed probe leaves the current
+default intact.
+
 | UI                                                                               | Feed / change required                                                                                                                                                                                                                                                                           |
 | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `usePreferences` (`shared/preferences`)                                          | becomes a projection of `settings.all` (device + workspace keys) with optimistic writes via `settings.set`; `persist` to `koda.preferences` removed; boot cache added                                                                                                                            |

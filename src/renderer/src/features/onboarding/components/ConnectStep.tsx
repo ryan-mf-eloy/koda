@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useTranslation } from 'react-i18next';
+import { useSubscription } from '@/features/providers';
 import { MascotLoader } from '@/design-system/mascots';
 import { collapse, useVariants } from '@/design-system/motion';
 import {
@@ -27,6 +28,11 @@ export interface ConnectStepProps {
 export function ConnectStep({ state, dispatch, onTest, vault }: ConnectStepProps) {
   const { t } = useTranslation('onboarding');
   const variants = useVariants(collapse);
+  const copilot = useSubscription('copilot');
+  const choices =
+    copilot.ready || state.provider === 'copilot'
+      ? [...PROVIDER_CHOICES, 'copilot' as const]
+      : PROVIDER_CHOICES;
   const heading = <StepHeading title={t('connect.title')} description={t('connect.description')} />;
   if (vault.state === 'checking')
     return (
@@ -46,12 +52,13 @@ export function ConnectStep({ state, dispatch, onTest, vault }: ConnectStepProps
     <div className="flex flex-col gap-5">
       {heading}
       <div className="grid grid-cols-3 gap-2">
-        {PROVIDER_CHOICES.map((provider) => (
+        {choices.map((provider) => (
           <ProviderCard
             key={provider}
             provider={provider}
             selected={state.provider === provider}
             connected={state.provider === provider && state.keyStatus === 'ok'}
+            disabled={state.keyStatus === 'testing'}
             onSelect={() => dispatch({ type: 'selectProvider', provider })}
           />
         ))}
@@ -73,6 +80,7 @@ export function ConnectStep({ state, dispatch, onTest, vault }: ConnectStepProps
               onKeyEdited={(filled) => dispatch({ type: 'keyEdited', filled })}
               onBaseUrl={(baseUrl) => dispatch({ type: 'setBaseUrl', baseUrl })}
               onTest={onTest}
+              dispatch={dispatch}
             />
           </motion.div>
         ) : null}

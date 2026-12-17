@@ -1,0 +1,87 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it, vi } from 'vitest';
+import { KodaError } from '@koda/contracts/errors';
+import { installed, login, result, runtimeScreen } from './runtime-test';
+import { RuntimeList } from './RuntimeList';
+
+it('L05 AC 13: Labs binds explicit keyboard consent to the displayed disclosure and leaves a disabled runtime alone on cancel', async () => {
+  const entry = { ...installed, flagEnabled: false, disclosureAccepted: false };
+  const flag = vi.fn(() => result(installed));
+  const h = runtimeScreen({ 'runtimes.list': () => [entry], 'runtimes.setFlag': flag });
+  h.show(<RuntimeList labs />);
+  const toggle = await screen.findByRole('switch', { name: /Codex/ });
+  const user = userEvent.setup();
+  toggle.focus();
+  await user.keyboard(' ');
+  expect(screen.getByRole('dialog')).toHaveTextContent(/counts against/);
+  await user.keyboard('{Escape}');
+  expect(flag).not.toHaveBeenCalled();
+  await user.click(toggle);
+  await user.click(screen.getByRole('button', { name: 'Accept and enable' }));
+  await waitFor(() =>
+    expect(flag).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'codex', enabled: true, disclosureVersion: 7 }),
+    ),
+  );
+});
+
+it('L05 AC 4, 5, 34, 43: a missing CLI can be installed or selected from a grant, never activated as connected', async () => {
+  const install = vi.fn(() => result({ terminalId: 'trm_selected' }));
+  const setPath = vi.fn(() => result(installed));
+  const pick = vi
+    .fn()
+    .mockReturnValueOnce(result({ grants: [] }))
+    .mockReturnValue(result({ grants: ['a'.repeat(22)] }));
+  const h = runtimeScreen({
+    'runtimes.list': () => [
+      { ...installed, installed: false, supported: false, flagEnabled: false, credentials: [] },
+    ],
+    'runtimes.openInstaller': install,
+    'app.pickGrants': pick,
+    'runtimes.setPath': setPath,
+  });
+  h.show(
+    <RuntimeList
+      labs
+      Terminal={({ terminalId, onClose }) => <button onClick={onClose}>{terminalId}</button>}
+    />,
+  );
+  expect(await screen.findByRole('switch', { name: /Codex/ })).toBeDisabled();
+  const choose = screen.getByRole('button', { name: 'Choose executable' });
+  const user = userEvent.setup();
+  await user.click(choose);
+  expect(setPath).not.toHaveBeenCalled();
+  await user.click(choose);
+  await waitFor(() =>
+    expect(setPath).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'codex', path: 'a'.repeat(22) }),
+    ),
+  );
+  await user.click(screen.getByRole('button', { name: 'Install' }));
+  await user.click(await screen.findByText('trm_selected'));
+  expect(install).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText('trm_selected')).toBeNull();
+});
+
+it('L05 AC 7, 41: isolated credentials preserve account warning, probe failure and exact sign-in terminal', async () => {
+  const signin = vi.fn(() => result({ terminalId: 'trm_login' }));
+  const probe = vi
+    .fn()
+    .mockRejectedValueOnce(new KodaError('provider.cli_signed_out'))
+    .mockReturnValue(result({ signedIn: true, account: 'Example', models: 3 }));
+  const h = runtimeScreen({
+    'runtimes.list': () => [installed],
+    'runtimes.signIn': signin,
+    'runtimes.probe': probe,
+  });
+  h.show(<RuntimeList labs Terminal={({ terminalId }) => <span>{terminalId}</span>} />);
+  expect(await screen.findByText(/same account as your system login/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Check sign-in' }));
+  await screen.findByRole('alert');
+  fireEvent.click(screen.getByRole('button', { name: 'Check sign-in' }));
+  await screen.findByText(/Example/);
+  fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+  await screen.findByText('trm_login');
+  expect(signin).toHaveBeenCalledWith(expect.objectContaining({ credentialId: login.id }));
+});

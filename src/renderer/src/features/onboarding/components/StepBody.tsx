@@ -51,7 +51,7 @@ export function StepBody({
         provider === 'ollama' ? t('providers:connection.title') : t('providers:connection.apiKey'),
       otherName: t('connect.other'),
     });
-    dispatch({ type: 'testDone', outcome });
+    dispatch({ type: 'testDone', outcome, provider });
     return outcome.status === 'ok';
   };
   const team = (starters ?? []).filter((starter) => state.team.includes(starter.id));

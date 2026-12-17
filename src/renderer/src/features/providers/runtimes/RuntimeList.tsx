@@ -1,0 +1,107 @@
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { Provider } from '@/domain';
+import { Button, Switch } from '@/design-system/primitives';
+import { useDataLayer, useQuery } from '@/services';
+import { AddAcpAgent } from './AddAcpAgent';
+import {
+  active,
+  family,
+  localTarget,
+  matchesProvider,
+  targetOf,
+  type Installation,
+} from './installations';
+import { RuntimeRow } from './RuntimeRow';
+import { RuntimeTerminal, type SignInTerminal } from './terminal';
+
+interface RuntimeListProps {
+  labs?: boolean;
+  provider?: Provider;
+  hostId?: Installation['hostId'];
+  Terminal?: SignInTerminal;
+}
+export function RuntimeList({
+  labs = false,
+  provider,
+  hostId = localTarget,
+  Terminal = RuntimeTerminal,
+}: RuntimeListProps) {
+  const { t } = useTranslation('providers');
+  const local = useDataLayer().target !== 'pwa';
+  const [terminal, setTerminal] = useState<string>();
+  const { data, status, refetch } = useQuery('runtimes.list', targetOf(hostId));
+  const changed = () => void refetch();
+  const rows: Installation[] =
+    data?.filter(
+      (item) =>
+        item.hostId === hostId &&
+        (labs || (provider ? matchesProvider(item, provider) : active(item))),
+    ) ?? [];
+  const acp = rows.filter((entry) => family(entry.kind) === 'acp');
+  const flag = acp.find((entry) => entry.supported && entry.acpAgent?.trusted) ?? acp[0];
+  const add = local && hostId === localTarget && (labs || acp.some(active)) && !provider;
+  if (!labs && !provider && !rows.length && !terminal) return null;
+  return (
+    <>
+      {status === 'loading' ? (
+        <p role="status" className="text-sm text-fg-muted">
+          {t('runtime.loading')}
+        </p>
+      ) : status !== 'ready' ? (
+        <div role="alert" className="flex items-center gap-2 text-sm text-fg-secondary">
+          {t(status === 'unavailable' ? 'common:coming_soon' : 'runtime.failure')}
+          <Button variant="ghost" size="sm" onClick={changed}>
+            {t('runtime.retry')}
+          </Button>
+        </div>
+      ) : (
+        <div className="divide-y divide-line">
+          {!rows.length && <p className="text-sm text-fg-muted">{t('runtime.none')}</p>}
+          {rows.map((entry) => (
+            <RuntimeRow
+              key={
+                entry.hostId +
+                '/' +
+                entry.kind +
+                '/' +
+                String(entry.disclosureVersion) +
+                '/' +
+                String(active(entry)) +
+                '/' +
+                (entry.acpAgent?.reviewHash ?? '')
+              }
+              entry={entry}
+              labs={labs}
+              showFlag={family(entry.kind) !== 'acp' || entry === flag}
+              onChanged={changed}
+              onTerminal={Terminal ? setTerminal : undefined}
+            />
+          ))}
+          {labs && !flag && (
+            <div className="flex items-center justify-between gap-2 py-3 text-sm">
+              <p>
+                {t('runtime.name.acp')} · {t('runtime.acpSetup')}
+              </p>
+              <Switch checked={false} disabled aria-label={t('runtime.name.acp')} />
+            </div>
+          )}
+          {add && (
+            <div className="pt-3">
+              <AddAcpAgent onChanged={changed} />
+            </div>
+          )}
+        </div>
+      )}
+      {terminal && Terminal && (
+        <Terminal
+          terminalId={terminal}
+          onClose={() => {
+            setTerminal(undefined);
+            changed();
+          }}
+        />
+      )}
+    </>
+  );
+}

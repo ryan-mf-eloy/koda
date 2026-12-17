@@ -17,11 +17,7 @@ interface ProvidersUiState {
   addOpen: boolean;
   /** Model shown in the Models tab drawer. */
   drawerModelId: ID | null;
-  /**
-   * The sign-in method picked on a connection card in the web mock's UI demo (subscription
-   * connections are M6, L04 §5.1). Never set on a real Core, where the card shows the method the
-   * Core reports and "Subscription" as coming soon.
-   */
+  /** Selected tab only. Provider defaults come from the Core. */
   authView: Record<ID, Provider['auth']>;
 
   setTab: (tab: ProvidersTab) => void;
@@ -42,9 +38,12 @@ export { allModels };
 export function pickFallback(providers: readonly Provider[], defaults: ModelDefaults): ID | null {
   const chatProvider = allModels(providers).find((model) => model.id === defaults.chat)?.providerId;
   const candidate = providers
-    .filter((provider) => provider.status === 'connected' && provider.id !== chatProvider)
+    .filter(
+      (provider) =>
+        provider.enabled && provider.status === 'connected' && provider.id !== chatProvider,
+    )
     .flatMap((provider) => provider.models)
-    .find((model: Model) => model.enabled && model.tier === 'flagship');
+    .find((model: Model) => model.enabled && model.available && model.tier === 'flagship');
   return candidate?.id ?? defaults.chat;
 }
 
