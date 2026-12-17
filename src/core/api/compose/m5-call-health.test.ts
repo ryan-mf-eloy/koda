@@ -77,3 +77,22 @@ it('L16 AC 13 and L16 AC 37: an MCP error result is returned without advancing s
   await search();
   expect(last()).toBe(clock.now());
 });
+
+it('L16 AC 37: replacing the same workspace grant starts a fresh transport failure count', async () => {
+  const { vendor, integrations, account, connect } = await desktop();
+  const check = async () => (await integrations.checkAccount(account)).value;
+  const offline = () =>
+    vi
+      .spyOn(vendor.connections.transport, 'send')
+      .mockRejectedValue(new KodaError('net.unreachable'));
+  const first = offline();
+  expect((await check()).status).toBe('connected');
+  expect((await check()).status).toBe('connected');
+  first.mockRestore();
+  expect((await connect('add')).accountId).toBe(account.accountId);
+  const second = offline();
+  onTestFinished(() => second.mockRestore());
+  expect((await check()).status).toBe('connected');
+  expect((await check()).status).toBe('connected');
+  expect((await check()).statusReason?.key).toBe('integrations.unreachable');
+});

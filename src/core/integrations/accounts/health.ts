@@ -31,12 +31,13 @@ export function health(
   account: (id: string, accountId: string) => IntegrationAccountView,
   lifetime: AccountLifetime,
 ) {
-  const failures = new Map<string, number>();
+  const failures = new WeakMap<AbortSignal, number>();
   const running = new Map<string, Promise<void>>();
 
   function failed(row: Account, error: unknown, actor: Principal) {
     if (!isKodaError(error)) throw error;
-    if (!['net.unreachable', 'net.timeout'].includes(error.code)) failures.delete(row.id);
+    if (!['net.unreachable', 'net.timeout'].includes(error.code))
+      failures.delete(lifetime.signal(row.id));
     switch (error.code) {
       case 'integrations.account_expired':
         return transition(
@@ -60,8 +61,9 @@ export function health(
     }
   }
   function transportFailure(row: Account, actor: Principal) {
-    const attempts = (failures.get(row.id) ?? 0) + 1;
-    failures.set(row.id, attempts);
+    const connection = lifetime.signal(row.id);
+    const attempts = (failures.get(connection) ?? 0) + 1;
+    failures.set(connection, attempts);
     if (attempts >= 3 && row.status !== 'expired') transition(d, row, 'unreachable', actor);
     else
       d.db.write((tx) => {
@@ -72,7 +74,7 @@ export function health(
       });
   }
   function success(row: Account, actor: Principal, expiresAt?: number) {
-    failures.delete(row.id);
+    failures.delete(lifetime.signal(row.id));
     if (actor === 'system' && row.status_reason === 'sso_required') return;
     if (row.status_reason === 'vendor_auth_changed' || row.status_reason === 'missing_scope')
       return;
@@ -153,7 +155,7 @@ export function health(
         },
       );
       if (!lifetime.blocked(row.id) && same(row, load(d.db, row.id))) {
-        failures.delete(row.id);
+        failures.delete(signal);
         if (!successful) return result;
         d.db.write((tx) =>
           tx.conn

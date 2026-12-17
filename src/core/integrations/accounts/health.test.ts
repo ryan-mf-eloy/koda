@@ -1,6 +1,6 @@
 import { it, expect, vi } from 'vitest';
 import { caller, f } from '../../../../test/fixtures/mcp-oauth/harness';
-import { fixture, add, who, readFlow } from './fixture';
+import { fixture, add, who, readFlow, token } from './fixture';
 import { KodaError } from '../../kernel';
 const id = 'github';
 it('L16 AC 21 and L16 AC 24: actors accompany transitions and an expired account requires sign-in', async () => {
@@ -252,4 +252,33 @@ it('L16 AC 37: an error reply breaks a network streak but cannot clear unreachab
   expect(accounts.account(id, accountId).statusReason?.key).toBe('integrations.unreachable');
   await call(false);
   expect(accounts.account(id, accountId).status).toBe('connected');
+});
+
+it('L16 AC 37: a successful token reconnect resets the transport count even at the same clock tick', async () => {
+  const { accounts, identity } = fixture();
+  const accountId = await add(accounts);
+  const check = async () => (await accounts.checkAccount({ id, accountId }, caller)).value;
+  identity.mockRejectedValue(new KodaError('net.timeout'));
+  await check();
+  await check();
+  identity.mockResolvedValueOnce(who);
+  expect(await token(accounts, undefined, accountId)).toMatchObject({
+    state: 'completed',
+    accountId,
+  });
+  expect((await check()).status).toBe('connected');
+  expect((await check()).status).toBe('connected');
+  expect((await check()).statusReason?.key).toBe('integrations.unreachable');
+});
+
+it('L16 AC 37: a failed reconnect leaves the current connection and failure count intact', async () => {
+  const { accounts, identity } = fixture();
+  const accountId = await add(accounts);
+  const check = async () => (await accounts.checkAccount({ id, accountId }, caller)).value;
+  identity.mockRejectedValue(new KodaError('net.timeout'));
+  await check();
+  await check();
+  expect(await token(accounts, undefined, accountId)).toMatchObject({ state: 'failed' });
+  expect(accounts.account(id, accountId).status).toBe('connected');
+  expect((await check()).statusReason?.key).toBe('integrations.unreachable');
 });

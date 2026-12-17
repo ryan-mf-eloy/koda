@@ -361,6 +361,10 @@ permission loaders use the current stored row and the permission overlay (R576).
 | `expired` / `error`     | `checkAccount` succeeds (e.g. SSO authorised in browser)                 | `connected`                                        | any allowed principal                             |
 | any                     | disconnect                                                               | removed (revocation §5.7)                          | local-desktop / device after desktop confirmation |
 
+Count consecutive transport failures within one committed connection. A successful
+reconnect or duplicate adoption starts a fresh count even with the same account ID.
+A failed replacement leaves the existing count intact (R2282).
+
 ### 4.2 Connect flow
 
 A superseded flow loses publication rights immediately, including while its probe is pending. Keep the final stream state for late subscribers for ten minutes. Bind regional identities to their selected endpoint (R841).
