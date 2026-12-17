@@ -19,7 +19,7 @@ export async function ask(
   const {
     value: { runId },
   } = await t.client.sessions.send({ conversationId, text, uploadIds: [], delivery: 'queue' });
-  await t.waitForRun(runId);
+  expect(await t.terminalRun(runId)).toBe('completed');
   const usage = t.db
     .prepare("SELECT count(*) FROM usage_events WHERE purpose='chat' AND run_id=?")
     .pluck()

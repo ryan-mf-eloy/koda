@@ -197,6 +197,11 @@ notifications. Check immediately too, since the final write may predate the list
 An elapsed polling interval says nothing about whether I/O finished. Fail on an unexpected
 terminal state and keep the suite's existing test deadline as the hang guard (R492).
 
+A pending skill revision can appear before the model finishes its reply. In the
+proposal fixture, observe the producing run through the commit feed and require
+`completed` and one chat usage record per scripted turn before restarting to
+review the draft. Keep the test deadline as the hang guard (R2275).
+
 For discovery under a newly signed output root, subscribe to the native watcher's
 change event before writing the file. Advance the injected clock only for near
 timers so the 500 ms debounce can run. Observe the committed artifact row through
