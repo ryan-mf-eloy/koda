@@ -83,6 +83,8 @@ no runner provides no test result. The run links retain the individual steps.
 | `53554146` | [50067478716](https://github.com/ryan-mf-eloy/koda/actions/runs/50067478716) | success   | cancelled | success   | success  |
 | `26c21165` | [50074165552](https://github.com/ryan-mf-eloy/koda/actions/runs/50074165552) | success   | success   | failure   | success  |
 | `0ab3f7f2` | [50081151088](https://github.com/ryan-mf-eloy/koda/actions/runs/50081151088) | success   | cancelled | failure   | success  |
+| `4b27c6be` | [50091336106](https://github.com/ryan-mf-eloy/koda/actions/runs/50091336106) | success   | cancelled | success   | success  |
+| `87103ff7` | [50098037619](https://github.com/ryan-mf-eloy/koda/actions/runs/50098037619) | success   | success   | success   | success  |
 
 ### Windows fixture observations during the second review
 
@@ -205,6 +207,33 @@ The Windows batch case passed. The sole failure was L14 AC 11 at the second outp
 The Ubuntu job also passed 155 web and 55 Electron cases.
 The contract row counts the combined matrix. Its earlier simulator run passed 189 tests and skipped 182.
 The Windows batch case passed. The L12 AC 18 proposal test failed while waiting for a terminal state. The hosted log ends before the eventual state can be checked. The macOS job was cancelled before test execution.
+
+### Platform checks on `4b27c6be`
+
+| Job                                                                                        | Result    | Passed | Skipped | S8 / M5 schema | Sandbox |
+| ------------------------------------------------------------------------------------------ | --------- | -----: | ------: | -------------- | ------- |
+| [Ubuntu](https://github.com/ryan-mf-eloy/koda/actions/runs/50091336106/job/154438019296)   | Passed    |  6,985 |      21 | 5 / 12         | Active  |
+| [macOS](https://github.com/ryan-mf-eloy/koda/actions/runs/50091336106/job/154438019618)    | cancelled |      — |       — | —              | —       |
+| [Windows](https://github.com/ryan-mf-eloy/koda/actions/runs/50091336106/job/154438019588)  | Passed    |  6,889 |     116 | 5 / 12         | Skipped |
+| [Contract](https://github.com/ryan-mf-eloy/koda/actions/runs/50091336106/job/154438018684) | Passed    |    366 |       5 | —              | —       |
+
+The Ubuntu job also passed 155 web and 55 Electron cases.
+The contract row counts the combined matrix. Its earlier simulator run passed 189 tests and skipped 182.
+The platform suite ran the Windows batch case and skipped the Unix case on Windows.
+The macOS job never received a hosted runner. The allocation service reported limited arm64 capacity. No step ran.
+
+### Platform checks on `87103ff7`
+
+| Job                                                                                        | Result | Passed | Skipped | S8 / M5 schema | Sandbox |
+| ------------------------------------------------------------------------------------------ | ------ | -----: | ------: | -------------- | ------- |
+| [Ubuntu](https://github.com/ryan-mf-eloy/koda/actions/runs/50098037619/job/154461864283)   | Passed |  7,009 |      21 | 5 / 12         | Active  |
+| [macOS](https://github.com/ryan-mf-eloy/koda/actions/runs/50098037619/job/154461864380)    | Passed |  6,999 |      31 | 5 / 12         | Active  |
+| [Windows](https://github.com/ryan-mf-eloy/koda/actions/runs/50098037619/job/154461864369)  | Passed |  6,912 |     117 | 5 / 12         | Skipped |
+| [Contract](https://github.com/ryan-mf-eloy/koda/actions/runs/50098037619/job/154461863400) | Passed |    366 |       5 | —              | —       |
+
+The Ubuntu job also passed 156 web and 56 Electron cases.
+The contract row counts the combined matrix. Its earlier simulator run passed 189 tests and skipped 182.
+The platform suite ran the Windows batch case and skipped the Unix case on Windows.
 
 ## Historical local evidence
 

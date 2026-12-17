@@ -2,48 +2,60 @@
 
 ## State of the working branch
 
-M0 through M4 have passed their gates (5/12). M5 remains open. Resume from
-the latest published commit of `claude/wizardly-archimedes-6qmdw3`. The
-[M5 gate](m5-work-breakdown.md#52-exit-gate) and the [integration history](m5-reports/integration-history.md)
-distinguish local and hosted results. The [first review](adversarial-m5-round1.md)
-counts toward the limit despite the missing original severity labels.
-The [second review](adversarial-m5-round2.md) identified seven major and two
-minor defects at `0ab3f7f2`. The integrated corrections are in `c7819362`. The third
-and final round is limited to blockers. Recheck all earlier corrections and
-record any unresolved blocker in `docs/plan/decisions-pending.md`.
+M0 through M5 have passed their gates (6/12). The [M5 exit record](m5-reports/exit.md)
+uses [`87103ff7`](https://github.com/ryan-mf-eloy/koda/actions/runs/50098037619). Resume from the latest published commit of
+`claude/wizardly-archimedes-6qmdw3`. Confirm the branch and its latest
+workflow before integrating the next change.
 
-- R2272 and R2280–R2282 cover restored authorization, acquisition failures,
-  successful use and reconnects. R2290–R2292 separate startup, discovery
-  and transport loss. R2273 removes stale apps. R2300–R2302 cover mock
-  and desktop drafts. R2274–R2275 check committed desktop test results.
-- The [0.6.0 matrix](m5-contract-evidence.md) observed all 361 procedures
-  on both legs. Production has 358. Of those, 302 returned validated
-  data or stream frames on both legs, 33 on the simulator alone and 23
-  had typed refusals on both. The other three paths exist only in test
-  builds. M10 still owns the host variants.
-- The [renderer census](m5-reports/renderer-coverage.md) accounts for 24/32
-  stores, including 14 UI or device stores. The 44 textual hook occurrences
-  include one example. No legacy call reads integration or MCP data.
-- The [acceptance index](m5-acceptance-evidence.md) accounts for 96 assigned
-  criteria. The local runs at `c7819362` matched 632 of 633 test declarations,
-  including passing cases for all 91 named criteria. The Windows batch
-  case needs a Windows runner. Globally 704 of 1,360 have named tests,
-  two require a machine and 654 still need tests. There are no accepted
-  deferrals. Use the [assignment table](m5-acceptance-evidence.md#primary-assignments-after-m5)
-  before changing any counts.
-- The [verification log](../testing/verify-log.md#m5) records the 71 M5
-  marker lines and the limitations on vendor evidence. The
-  [public recheck](../research/integrations/verification.md) matched all
-  39 account records and six required paths on December 17. A candidate
-  proposed 17 verified choices across 40 cards. It was not published.
-  The scheduled job, project domain, issuer registration and authenticated
-  operations remain separate checks. Keep the [account checklist](../testing/manual-checklist.md#integration-checks-with-authorized-accounts).
-- At `c7819362` the [500-tool session read](m5-reports/tool-performance.md)
-  took 9.296 ms on first use, 4.479 ms at the median and
-  6.094 ms at p95. The [catalogue factory](m5-reports/list-performance.md)
-  exceeded 5 ms in 3 of twelve fresh processes. M11 owns both budgets.
-  Run the complete exit sequence and confirm the four hosted jobs on the
-  reviewed commit before proceeding to the next milestone.
+M6 covers code and CLIs. Start with the [phase plan](logic-phase.pt-BR.md#5-implementação-em-loop-marcos-da-base-às-pontas)
+and the [M5 handoff by producer](m5-work-breakdown.md#53-later-producers-and-retests).
+Include the [M4 carryover](m4-work-breakdown.md#53-later-producers-and-retests)
+and the [M3 assignments](m3-work-breakdown.md#53-deferred-explicitly-with-owner-milestone)
+that still apply. Use the 107 missing identifiers for M6 as a starting
+point. They exclude named cases that need a real producer. Recheck Git
+checkpoints, handoff, CLI enforcement and repository access against the
+new adapters. The integration work also includes native connectors, the
+GitLab push action and the isolated Postgres scenario in M5 §5.3.
+L15 AC 15 and L16 AC 28 need M6 tests. L16 AC 32 and 40 belong to M7 and
+L15 AC 32 to M10. M6 also owns store rows 14, 15 and 29.
+
+Use unique decision numbers after R2302 and migration IDs after
+`20261223000900`. Recount both in the actual branch before reserving any.
+
+## M5 baseline
+
+- [Contract 0.6.0](m5-contract-evidence.md) has 358 production procedures.
+  Both legs observed all 361 test paths, including three test hooks.
+  In production, 302 had a validated output or stream frame on both,
+  33 on the simulator alone and 23 had typed refusals on both.
+- The [renderer](m5-reports/renderer-coverage.md) accounts for 24/32 stores.
+  The 14 UI or device rows are included. There are 43 active resource hook
+  calls. Of 55 legacy service calls, three already route to the Core.
+- [Criterion evidence](m5-acceptance-evidence.md) covers 91 of the 96 M5
+  assignments by name. Globally there are 704 tested identifiers of 1,360,
+  two checklist entries and no accepted deferrals. Of the 654 remaining,
+  107 are assigned to M6, 208 to M7, 33 to M8, 46 to M9, 207 to M10 and
+  53 to M11. The [assignment table](m5-acceptance-evidence.md#primary-assignments-after-m5)
+  is independent of the overlapping chapter totals. The remaining verification
+  lines belong to M6 (9), M8 (4) and M10 (15).
+- The [first review](adversarial-m5-round1.md) preserves the limits of the
+  recovered evidence. The [second review](adversarial-m5-round2.md) found
+  seven major and two minor issues. The [last review](adversarial-m5-round3.md)
+  verified the corrections, with no blocker left. All three rounds are used.
+  See the [integration history](m5-reports/integration-history.md) for older
+  checks, including the missing historical per-merge logs.
+- [All 71 verification entries](../testing/verify-log.md#m5) have a disposition.
+  [Public metadata](../research/integrations/verification.md) matched the
+  39 account records and six required paths on December 17. No release data
+  was published. Owner metadata, issuer registration, deployment, scheduling
+  and [authenticated operations](../testing/manual-checklist.md#integration-checks-with-authorized-accounts)
+  are external. Do not infer account access from a public result.
+- [The 500-tool session](m5-reports/list-performance.md#integrated-measurement-at-c7819362) took 9.296 ms on
+  the first request and 6.094 ms at p95. The [catalogue factory](m5-reports/list-performance.md)
+  exceeded 5 ms in three of twelve processes. Retest both budgets in M11.
+- In Linux desktop work, [check the sandbox and image binding](m5-reports/exit.md#linux-desktop-prerequisites)
+  before running the suite. A previous incremental installation silently
+  lacked the Linux Electron codec. Recheck the files in the signed build.
 
 ## M4 baseline
 

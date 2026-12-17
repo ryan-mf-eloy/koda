@@ -837,3 +837,73 @@ O B14 depende dos relatórios do M8. As medições de pacotes cobrem endereços
 IPv4 controlados no Linux. O M5 recebe as contas dos conectores e os MCP Apps.
 O domínio do documento OAuth é externo. Permanecem na [lista manual](../testing/manual-checklist.md)
 as verificações de dispositivo, de provedor real e de distribuição assinada.
+
+## 16. M5 fechado (2026-12-17)
+
+Os [oito itens do M5](m5-work-breakdown.md#52-exit-gate) têm evidência em
+[`87103ff7`](https://github.com/ryan-mf-eloy/koda/actions/runs/50098037619).
+Com MCP e integrações, 6 dos 12 marcos passaram pelos respectivos portões.
+
+**Servidores e contas.** O usuário pode importar, testar e revisar servidores
+MCP, conectar várias contas e escolher o acesso de cada agente. O Core
+confere a permissão ao executar e depois de uma aprovação. Uma mudança na
+definição da ferramenta exige nova revisão. No chat, o usuário pode editar
+um prompt e remover um recurso do rascunho antes de enviar. Um aplicativo
+MCP aberto perde o acesso quando o servidor é desligado. Entre as 262
+[decisões](../spec/logic/RECONCILIATION.md#m5-planning) de R553 a R2302,
+com intervalos, estão o consentimento por configuração, a separação entre
+contas e o vínculo do rascunho à conversa. O M5 acrescentou 49 ADRs e
+10 migrações.
+
+**Contrato e interface.** O [contrato 0.6.0](m5-contract-evidence.md)
+acrescentou 35 procedimentos de MCP e 20 de integrações. O Core real e o
+mock responderam aos 361 caminhos, três deles exclusivos dos testes.
+Com os recursos de teste desligados, o [Core e o mock](m5-reports/exit.md#production-handshake)
+anunciaram os mesmos 358 procedimentos.
+Na matriz, 302 retornaram dados ou eventos validados nos dois
+lados, 33 só no mock e 23 tiveram recusas tipadas nos dois. O [L30](m5-reports/renderer-coverage.md)
+soma 24/32 stores, com 10 ligadas ao Core e 14 de interface ou dispositivo.
+Nenhuma das 55 chamadas restantes de serviços legados lê MCP ou integrações.
+
+**Critérios.** O [índice](m5-acceptance-evidence.md) associa testes a
+91 dos 96 critérios do marco. Das 633 declarações identificadas, 632
+tiveram casos aprovados no Mac. A de arquivos em lote passou no Windows.
+O M6 recebe L15 AC 15 e L16 AC 28. O M7 recebe L16 AC 32 e 40, e o M10,
+L15 AC 32. O total da fase é 704/1.360, mais dois manuais e nenhum
+adiamento aceito. A verificação estrita ainda aponta 654 sem título,
+distribuídos entre M6 (107), M7 (208), M8 (33), M9 (46), M10 (207) e
+M11 (53). Faltam também 28 registros de verificação nos próximos marcos.
+
+**Revisões.** A [primeira rodada](adversarial-m5-round1.md) deixou
+evidência de 37 efeitos corrigidos. A classificação retrospectiva estima
+11 bloqueantes, 24 importantes e 2 menores. As contagens originais são
+desconhecidas. A [segunda rodada](adversarial-m5-round2.md) encontrou
+7 importantes e 2 menores. A [terceira](adversarial-m5-round3.md)
+verificou as nove correções e procurou apenas bloqueantes. Dos 13 casos
+independentes, 12 falhavam antes. Os 13 passaram depois. Nenhum bloqueante
+permaneceu aberto. O [histórico](m5-reports/integration-history.md)
+preserva as verificações locais de 17 das 67 integrações. Faltam os logs
+locais individuais das 50 anteriores.
+
+**Execução.** Os [três `pnpm check` consecutivos](m5-reports/exit.md)
+passaram com 6.999 testes e 31 ignorados em cada execução. Passaram a
+formatação, o build, os controles dos pacotes, 370 casos de contrato,
+156 de navegador e os mesmos 56 casos de Electron no macOS e em uma VM
+Debian. O pacote PWA fica no M10. A [primeira tentativa no Linux](m5-reports/exit.md#linux-desktop-prerequisites)
+teve seis falhas em um contêiner sem isolamento funcional e sem o módulo
+de imagens exigido pelo Electron. A CI passou nos quatro jobs, com
+7.009 testes no Ubuntu, 6.999 no macOS, 6.912
+no Windows e 366 na execução conjunta de contrato. O
+sandbox real rodou no Ubuntu e no macOS. O Windows pulou essa etapa.
+
+**Medições e dependências externas.** A [sessão com 500 ferramentas](m5-reports/list-performance.md#integrated-measurement-at-c7819362)
+levou 9,296 ms na primeira consulta e 6,094 ms no p95. Em 3 de 12 processos,
+a criação do catálogo passou da meta de 5 ms. O M11 precisa repetir as
+medições e testar o pacote instalado. Dos [71 registros](../testing/verify-log.md#m5)
+do M5, 54 têm confirmação e 17 indicam o que não foi possível verificar.
+A [consulta pública](../research/integrations/verification.md#public-recheck-on-december-17-2026)
+conferiu 39 registros e os seis caminhos obrigatórios. O domínio do
+documento OAuth, os cadastros de clientes, a publicação, a execução
+agendada e os testes com contas autorizadas continuam externos. Os
+[próximos marcos](m5-work-breakdown.md#53-later-producers-and-retests)
+recebem os conectores nativos restantes, os canais e os acessos remotos.

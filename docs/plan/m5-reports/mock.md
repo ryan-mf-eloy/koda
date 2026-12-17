@@ -3,7 +3,7 @@
 Use the existing `createMockCore` or `createMockTransport` exports from
 `src/renderer/src/services/mock-core`. There is no production factory or
 additional dependency. The typed map in `connections/index.ts` requires all
-34 MCP and 20 integration handlers before registration. R1070 describes the
+35 MCP and 20 integration handlers before registration. R1070 describes the
 simulation boundary. The desktop must continue to exclude this module.
 
 ## Fixtures
@@ -23,21 +23,22 @@ live app frame or outstanding elicitation is attached to the contract seed.
 
 ## Composition
 
-Remove the single temporary `leg.name === 'real'` condition in
-`test/contract/m5-connections.contract.ts` once all public facades are present.
-Keep the standard `!leg.enabled` condition. In `m3-coverage.contract.ts`, remove
-the temporary real capability filter and both negative stub assertions and
-require 360 on each test build. Keep the independent check against the 54
-metadata entries. The helper for the headless leg expects the registry and
-runtime download transports to reject offline. Never run these against
-public endpoints. Use a fresh home for import discovery.
+The [connection suite](../../../test/contract/m5-connections.contract.ts)
+runs each enabled leg. The [capability check](../../../test/contract/m3-coverage.contract.ts)
+compares the exact advertised set and versions against 361 paths in each
+test build. The 55 connection entries include the `mcp.appAvailable` query.
+The [headless scenarios](../../../test/contract/m5-servers.ts) use a fresh
+home for import discovery and expect the offline registry and runtime
+transports to reject. Keep them independent of public endpoints.
 
-`matrix.ts` exposes the `m5` set and a boolean on both cells. A typed refusal
-cannot stand in for a validated result. The local suite checks the observed
-path set, refusal codes and stream frames. The final combined reporter must
-independently account for both legs and exclude failed and skipped cases.
+The [simulation cases](../../../test/contract/m5-simulation.ts) create a
+question and a live document. The mock returns a validated result for 52
+of the 55 paths. The three host grant operations return typed refusals.
+The [combined matrix](../m5-contract-evidence.md) reports successful
+responses and typed refusals separately for each leg. Only passing cases
+contribute to coverage.
 
-## Local evidence
+## Initial local evidence
 
 The initial regression run `m5mock-red` caught the missing endpoints.
 `m5mock-probe3` passed 182 web mock tests and reproduced a second regression

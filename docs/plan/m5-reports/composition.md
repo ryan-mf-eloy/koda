@@ -1,12 +1,18 @@
 # M5 composition and platform evidence
 
-This map follows [the eight composition scenarios](../m5-work-breakdown.md#L221-L241) and the [exit checks](../m5-work-breakdown.md#L294-L313) as specified at `85360b8a`. The local links follow the integrated tests. A composed client uses the Core router and real local persistence. Where a test supplies an internal port, the evidence stops at that port. A loopback server exercises a real protocol with synthetic data.
+This map follows [the eight composition scenarios](../m5-work-breakdown.md#L221-L241) and the [exit checks](../m5-work-breakdown.md#52-exit-gate) as specified at `85360b8a`. The local links follow the integrated tests. A composed client uses the Core router and real local persistence. Where a test supplies an internal port, the evidence stops at that port. A loopback server exercises a real protocol with synthetic data.
 
-## What to repeat at exit
+## Checks repeated at exit
 
 1. **Platform execution.** Record the two S8 suites by name and outcome on Linux, macOS and Windows at the same integration revision. Keep host-specific launch and sandbox cases separate. Require the actual Windows command case and record conditional skips.
 2. **Integrated desktop and confidentiality checks.** Capture the SDK App and Secure Form Electron cases on the integrated build, with working Linux isolation where applicable. Preserve the scan results and positive controls alongside the exact passed and skipped Vitest cases. The earlier projected build and aggregate counts below cannot establish that result.
-3. **Producer boundaries.** Keep the [later producers](../m5-work-breakdown.md#L325-L328) visible. M6 supplies real CLI and repository roots. M7 supplies paired intake, attachment accounting, vendor loop suppression and notification delivery. M10 supplies paired and encrypted host transport. M11 covers packaged execution and the stock Ubuntu manual check. These assignments do not establish a pass or approve an exception.
+3. **Producer boundaries.** Keep the [later producers](../m5-work-breakdown.md#53-later-producers-and-retests) visible. M6 supplies real CLI and repository roots. M7 supplies paired intake, attachment accounting, vendor loop suppression and notification delivery. M10 supplies paired and encrypted host transport. M11 covers packaged execution and the stock Ubuntu manual check. These assignments do not establish a pass or approve an exception.
+
+At [`87103ff7`](exit.md), the three platform jobs passed the five named S8 cases.
+The desktop and Xvfb runs both included the consent, SDK frame and draft
+tests. The [local command record](exit.md#local-commands) gives their
+respective totals. The platform table below describes the evidence available
+before that run.
 
 ## Launch and S8
 
@@ -20,7 +26,7 @@ This map follows [the eight composition scenarios](../m5-work-breakdown.md#L221-
 | Linux and macOS                   | [Sandbox filesystem checks](../../../src/core/mcp/launch/platform.test.ts#L9) and [the selected Python interpreter](../../../src/core/mcp/launch/python-sandbox.test.ts#L8) exercise confined child processes. [Installer environment](../../../src/core/api/compose/m5-installer-environment.test.ts#L35) and [managed Node with an empty PATH](../../../src/core/api/compose/m5-managed-runtime.test.ts#L151) are separate POSIX cases. | These cases skip Windows. The [sandbox probe](../../../test/fixtures/mcp-launch/confined.ts#L32-L36) must be active. [CI on Linux and macOS](../../../vitest.config.ts#L47-L49) makes an inactive sandbox [fail instead of skip](../../../src/core/kernel/testing.ts#L142-L152). The [managed runtime fixture](composed-proof.md#L31-L35) uses a local archive, npm stand-in and the test runner's Node. |
 | Windows                           | [Batch execution](../../../src/core/mcp/launch/platform.test.ts#L50) starts the command file with special arguments, checks child exit, checks the literal argument and checks that no extra file appears.                                                                                                                                                                                                                                | Windows only. [Argument slot reservation](../../../src/core/api/compose/m5-platform.test.ts#L135) alone cannot certify this branch.                                                                                                                                                                                                                                                                      |
 
-### Platform records available at this revision
+### Platform records before the exit run
 
 | Platform | Local evidence                                                                                                                                                                             | Outstanding observation                                                                        |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |

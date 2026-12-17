@@ -32,6 +32,16 @@ requires the local benchmark opt-in. L15 AC 25 has only a non-Windows declaratio
 The [sandbox fixture](../../test/fixtures/mcp-launch/confined.ts#L35) can also skip at
 runtime. These guards do not establish how many cases actually ran or were skipped.
 
+## Integrated platform result
+
+At [`87103ff7`](m5-reports/exit.md), all five S8 cases and the twelve schema
+cases passed on each platform. The [Windows batch case](../../src/core/mcp/launch/platform.test.ts#L50)
+also passed. This covers the one additional test declaration that could not
+run on macOS. Across the platforms, each of the 633 declarations in the
+selection below had a passing case. The five criteria that still lack titles
+remain in the [assignment table](#primary-assignments-after-m5). They receive
+no coverage credit from a passing platform job.
+
 ## Recheck after the second review
 
 At `c7819362` the scanner located 633 declarations in 176 files.

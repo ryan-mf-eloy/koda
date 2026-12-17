@@ -86,9 +86,11 @@ pnpm test:contract:real --reporter=default --reporter=./test/contract/matrix-rep
 
 ## Permitted paths in the headless matrix and complementary tests
 
-The [manifest](../../src/contracts/connection-meta.ts#L47) lists 34 MCP and 20
-integration procedures. In a focused run of [M5 connections](../../test/contract/m5-connections.contract.ts#L10)
-at `0ce25637`, all 11 tests passed. Each leg answered **54 of 54**. The
+The [current manifest](../../src/contracts/connection-meta.ts#L47) lists 35 MCP
+and 20 integration procedures. At `0ce25637` there were 34 MCP procedures,
+before the availability query was added. The focused [connection
+suite](../../test/contract/m5-connections.contract.ts#L10) passed all 11 tests
+at that revision. Each leg answered **54 of 54**. The
 [validating client](../../test/contract/validating-client.ts#L96) recorded outputs
 or frames on 49 mock paths and 36 Core paths, including **36 on both**. The
 remaining 18 Core paths had typed refusals alone (8 MCP and 10 integration).

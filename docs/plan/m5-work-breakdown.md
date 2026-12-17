@@ -1,6 +1,6 @@
 # M5 — MCP and integrations
 
-Status: **planning**. The [handoff](handoff.md) and [M4 §5.3](m4-work-breakdown.md#53-later-producers-and-retests)
+The [eight exit checks](m5-reports/exit.md) passed on [`87103ff7`](https://github.com/ryan-mf-eloy/koda/actions/runs/50098037619). The [handoff](handoff.md) and [M4 §5.3](m4-work-breakdown.md#53-later-producers-and-retests)
 supply the starting obligations. [L15](../spec/logic/L15-mcp.md) and
 [L16](../spec/logic/L16-integrations-accounts.md) own the detailed rules and test cases.
 [Decisions R553–R569](../spec/logic/RECONCILIATION.md#m5-planning) settle the planning questions.
@@ -293,26 +293,34 @@ and reproduction for every miss.
 
 ### 5.2 Exit gate
 
-- [ ] Reconcile all 96 identifiers with exact test names, outcomes and later producer
+- [x] Reconcile all 96 identifiers with exact test names, outcomes and later producer
       variants. Run `pnpm spec:coverage --report`, preserve earlier evidence and account
       for all 71 verification lines, with explicit reasons for unavailable facts.
-- [ ] Confirm the six required paths and the catalogue check per L16 §5.2 and AC 14.
+      The [criterion index](m5-acceptance-evidence.md) records 91 tested identifiers and the five remaining assignments. The [71 verification entries](../testing/verify-log.md#m5) include 17 that could not be confirmed.
+- [x] Confirm the six required paths and the catalogue check per L16 §5.2 and AC 14.
       Separate public probe, job, external authenticated smoke and configured deployment
       evidence. Record remaining external dependencies without substituting mock success.
-- [ ] Verify migration upgrades, authority resets, composed scenarios in §3.5, S8 on three
+      The [public replay](../research/integrations/verification.md#public-recheck-on-december-17-2026) matched 39 records and all six required paths. The account and deployment checks remain external.
+- [x] Verify migration upgrades, authority resets, composed scenarios in §3.5, S8 on three
       OSes, security scans, real frame e2e, platform-specific launch and measured budgets.
-- [ ] Count real and mock procedures, capabilities, both contract legs, typed refusals,
+      The [composition evidence](m5-reports/composition.md) and [platform runs](m5-reports/exit.md#hosted-commands) cover the three operating systems. [Budget misses](m5-reports/list-performance.md#integrated-measurement-at-c7819362) carry to M11.
+- [x] Count real and mock procedures, capabilities, both contract legs, typed refusals,
       live successes, row 17, the other 31 store classifications and legacy service calls.
-- [ ] Complete review and fix every finding with a regression. No open blocker or major
+      The [matrix](m5-contract-evidence.md) records 361 responses per leg, including three test hooks. The [store table](m5-reports/renderer-coverage.md) counts 24 of 32, including row 17.
+- [x] Complete review and fix every finding with a regression. No open blocker or major
       issue. Keep the evidence for each round and the residual manual checklist.
-- [ ] Run three consecutive `pnpm check` passes, `pnpm format:check`, `pnpm build`,
+      [Round three](adversarial-m5-round3.md) confirmed all nine corrections from round two and found no blocker. The [first round](adversarial-m5-round1.md) preserves reconstructed counts and known gaps.
+- [x] Run three consecutive `pnpm check` passes, `pnpm format:check`, `pnpm build`,
       `pnpm test:contract:real`, `pnpm e2e -- --trace off` and `xvfb-run -a pnpm e2e:electron`
       on Linux or the native Electron run on a desktop. Check release bundle separation.
-- [ ] Verify all four CI jobs on the cited commit, including actual sandbox step results.
+      The [local results](m5-reports/exit.md#local-commands) include three consecutive runs with 6,999 passes each and both bundle checks.
+- [x] Verify all four CI jobs on the cited commit, including actual sandbox step results.
       Preserve the distinction between a run and a skip. Recheck any later commit.
-- [ ] Update affected specs and decisions with code, ADRs, architecture, README, evidence,
+      All four [jobs](https://github.com/ryan-mf-eloy/koda/actions/runs/50098037619) passed. The sandbox ran on Linux and macOS. Windows skipped that step and ran the batch fixture.
+- [x] Update affected specs and decisions with code, ADRs, architecture, README, evidence,
       verification log, manual checklist, handoff and Portuguese milestone report.
       Reconcile every pending row before recording closure and publishing the clean branch.
+      The [handoff](handoff.md) and [evidence map](m5-reports/exit.md#gate-evidence) link the current decisions, user guidance and outstanding producers in §5.3.
 
 ### 5.3 Later producers and retests
 
