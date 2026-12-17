@@ -1,6 +1,6 @@
 import { isId } from '@koda/contracts/ids';
 import type { InputOf } from '../../procedures';
-import { mcpEditBase, missingMcpValues } from '@koda/contracts/mcp-settings';
+import { mcpEditBase, mcpLaunchLabel, missingMcpValues } from '@koda/contracts/mcp-settings';
 import type {
   McpConfig,
   McpConsentSummary,
@@ -54,10 +54,13 @@ function endpoint(config: McpConfig) {
   )
     invalid();
   const launch = config.launch;
-  if (launch.kind === 'binary') return launch.command;
-  if (launch.kind === 'oci' && launch.digest) return launch.name + '@' + launch.digest;
-  if (!launch.version || ['*', 'latest'].includes(launch.version)) fail('mcp.unpinned');
-  return launch.name + '@' + launch.version;
+  if (
+    launch.kind !== 'binary' &&
+    !(launch.kind === 'oci' && launch.digest) &&
+    (!launch.version || ['*', 'latest'].includes(launch.version))
+  )
+    fail('mcp.unpinned');
+  return mcpLaunchLabel(launch);
 }
 function summary(config: McpConfig): McpConsentSummary {
   const statements = [];
@@ -77,6 +80,7 @@ function summary(config: McpConfig): McpConsentSummary {
     sandboxed,
     sandboxHosts: config.sandboxHosts ?? [],
     appOrigins: config.appOrigins ?? [],
+    integrity: config.launch?.kind === 'oci' ? config.launch.digest : undefined,
     cwd: config.cwd,
     files: [],
     statements,

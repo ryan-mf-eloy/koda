@@ -146,12 +146,13 @@ export async function installPackage(
             scripts,
           )
         : await wheelInstall(path, launch, run, previous, scripts, d.catalogueIntegrity);
-    verifyLock(launch, lock, integrity);
+    const lockedDependencies = verifyLock(launch, lock, integrity);
     const lockHash = sha256Hex(lock);
     if (previous && previous.lockHash !== lockHash) failed();
     return {
       launch,
       integrity: integrity || lockHash,
+      lockedDependencies,
       lock,
       lockHash,
       path,

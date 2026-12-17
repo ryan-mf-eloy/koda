@@ -87,6 +87,14 @@ const npmLock = z.object({
     }),
   ),
 });
+function normalizedName(name: string) {
+  return name.toLowerCase().replace(/[-_.]+/g, '-');
+}
+function selectedWheel(pkg: Package, requirement: string) {
+  const [name, version] = requirement.split('==');
+  // uv normalizes PyPI version spellings. Count the selected distribution by its canonical name.
+  return !!name && !!version && normalizedName(name) === normalizedName(pkg.name);
+}
 export function constrainWheel(pkg: Package, bytes: Buffer, expected: string) {
   if (!/^sha256:[0-9a-f]{64}$/.test(expected) || !pkg.version) failed();
   verifyLock(pkg, bytes, '');
@@ -98,7 +106,9 @@ export function constrainWheel(pkg: Package, bytes: Buffer, expected: string) {
     .split(/\r?\n/)
     .map((line) => {
       const fields = line.trim().split(/\s+/);
-      if (fields[0] !== selector) return line;
+      const requirement = fields[0] ?? '';
+      if (!selectedWheel(pkg, requirement) || requirement.split('==')[1] !== pkg.version)
+        return line;
       if (!fields.includes('--hash=' + expected)) failed();
       count++;
       return selector + ' --hash=' + expected;
@@ -122,7 +132,9 @@ export function verifyLock(pkg: Package, bytes: Buffer, integrity: string) {
       )
     )
       failed();
-    return;
+    if (deps.filter((line) => selectedWheel(pkg, line.split(/\s+/, 1)[0] ?? '')).length !== 1)
+      failed();
+    return deps.length - 1;
   }
   const { packages } = npmLock.parse(JSON.parse(text));
   const top = packages['node_modules/' + pkg.name];
@@ -131,6 +143,7 @@ export function verifyLock(pkg: Package, bytes: Buffer, integrity: string) {
     if (!name) continue;
     if (!item.integrity || !item.resolved?.startsWith('https://registry.npmjs.org/')) failed();
   }
+  return Object.keys(packages).filter(Boolean).length - 1;
 }
 export async function packageBin(pkg: Package, path: string) {
   let entry: string;

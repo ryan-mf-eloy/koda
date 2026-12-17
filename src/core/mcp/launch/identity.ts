@@ -7,6 +7,7 @@ export const pins = z.strictObject({
   files: McpConsentSummarySchema.shape.files,
   integrity: z.string().optional(),
   lockHash: Sha256Schema.optional(),
+  lockedDependencies: McpConsentSummarySchema.shape.lockedDependencies,
   lockId: z.string().optional(),
 });
 export type Pins = z.infer<typeof pins>;
@@ -34,6 +35,7 @@ export function configHash(c: Config, p: Pins, origins: string[]) {
         files: p.files,
         integrity: p.integrity,
         lockHash: p.lockHash,
+        lockedDependencies: p.lockedDependencies,
         origins,
       }),
     ),

@@ -4,7 +4,7 @@ import {
   type McpServerView,
   type McpConsentSummary,
 } from '@koda/contracts/entities/mcp';
-import { missingMcpValues } from '@koda/contracts/mcp-settings';
+import { mcpLaunchLabel, missingMcpValues } from '@koda/contracts/mcp-settings';
 import type { Server, Store } from './records';
 import { runsShell } from './review';
 
@@ -28,8 +28,7 @@ export function summary(s: Server): McpConsentSummary {
   const c = masked(s);
   const launch = c.launch;
   const args = c.args.map((a) => JSON.stringify(a));
-  const command =
-    launch?.kind === 'binary' ? launch.command : launch ? launch.name + '@' + launch.version : '';
+  const command = launch ? mcpLaunchLabel(launch) : '';
   const endpoint = c.url ?? [command, ...args].join(' ');
   const statements = [];
   if (c.transport === 'stdio' && !c.sandbox) statements.push({ key: 'mcp.consent.unsandboxed' });
@@ -48,6 +47,8 @@ export function summary(s: Server): McpConsentSummary {
     appOrigins: s.config.appOrigins,
     integrity: s.pins.integrity,
     lockHash: s.pins.lockHash,
+    lockedDependencies: s.pins.lockedDependencies,
+    authOrigins: s.origins,
     files: s.pins.files,
   };
 }

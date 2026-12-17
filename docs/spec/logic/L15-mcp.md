@@ -63,6 +63,7 @@ All tables live in `koda.db` (L02). Times are UTC ms. JSON columns are `TEXT CHE
 | `package_version`            | TEXT    | yes  |               | exact version; never a range or `latest`                                                               |
 | `package_integrity`          | TEXT    | yes  |               | npm `sha512-…` of the top package, OCI `sha256:` digest, `binary` file sha256                          |
 | `lock_hash`                  | TEXT    | yes  |               | npm/pypi: sha256 of the lock produced at review (§5.1); part of `config_hash`                          |
+| `lock_dependency_count`      | INTEGER | yes  |               | number of locked dependencies excluding the selected package and npm project root (R2184)              |
 | `lock_blob_id`               | TEXT    | yes  |               | the lock file itself (npm `package-lock.json`, pypi hashed requirements), used by reinstall            |
 | `file_hashes_json`           | TEXT    | no   | `'[]'`        | `[{ path, sha256 }]` for every argv entry that is an existing file (§5.1); part of `config_hash`       |
 | `command`                    | TEXT    | yes  |               | stdio `binary` only: absolute path, resolved at save time                                              |
@@ -557,6 +558,13 @@ already enabled servers to preserve their working leases. The activation
 response omits the edit configuration. L16 controls activation of its
 account-managed peers. Reapply the shared-service filter at every refresh.
 A stopped peer invalidates associated frame and question state (R757).
+
+For a package, show the ecosystem and effective executable selector as well
+as the package and exact version. Count locked entries during verification
+and bind the count to the consent digest when present. An unknown count
+on an earlier profile remains absent. Carry `lockedDependencies` and the
+reviewed authorization server origins (`authOrigins`) in the masked summary
+used for both draft tests and stored reviews (R2184, ADR 0119).
 
 Consent shows: launch kind, package and exact version with the number of locked dependencies (or
 absolute binary path + hash and the hashed argv files), args (a secret arg as `•••`), cwd, env
@@ -1310,17 +1318,17 @@ editor. Settings shows the runtime inventory in Integrations beside the
 MCP Apps preference. Mounting either surface cannot authorize a scan,
 installation or removal. Device sessions do not offer local operations (R758).
 
-| UI                                                                  | Source                                                                                                                                                               |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `services.integrations.mcpServers()` / `useIntegrations.mcpServers` | `mcp.listServers` (all scopes, paged; the page loads all ≤ 100)                                                                                                      |
-| `McpServer.status`                                                  | `running` = `ready`; `stopped` = `stopped`/disabled; `error` = `backoff`/`failed`/`needs-auth`/install error                                                         |
-| `McpServer.toolCount`, `tools`                                      | approved + enabled tools; names are server names (not exposed names)                                                                                                 |
-| `McpServer.error`                                                   | becomes a message `{ key, params }` (L00 §4.5)                                                                                                                       |
-| `McpServer.endpoint`                                                | `npm:<name>@<version> <args>`, `uvx <name>==<version>`, `docker <repo>@sha256:<12>`, path, or URL; a secret arg as `•••`, a secret URL as its origin + `•••` (§5.12) |
-| `McpServer.env`                                                     | `{ key, set: boolean }[]`; values never leave the Core                                                                                                               |
-| `toggleMcp` / `restartMcp` / `removeMcp` / `addMcp`                 | `mcp.setEnabled`, `mcp.restart`, `mcp.removeServer`, `mcp.createServer`                                                                                              |
-| `simulateMcpTest`                                                   | `mcp.testDraft`                                                                                                                                                      |
-| `buildMcpLog` / `McpLogDialog`                                      | `mcp.logs` stream                                                                                                                                                    |
+| UI                                                                  | Source                                                                                                                                                                                      |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `services.integrations.mcpServers()` / `useIntegrations.mcpServers` | `mcp.listServers` (all scopes, paged; the page loads all ≤ 100)                                                                                                                             |
+| `McpServer.status`                                                  | `running` = `ready`; `stopped` = `stopped`/disabled; `error` = `backoff`/`failed`/`needs-auth`/install error                                                                                |
+| `McpServer.toolCount`, `tools`                                      | approved + enabled tools; names are server names (not exposed names)                                                                                                                        |
+| `McpServer.error`                                                   | becomes a message `{ key, params }` (L00 §4.5)                                                                                                                                              |
+| `McpServer.endpoint`                                                | `npm:<name>@<version> · <bin> <args>`, `uvx <name>==<version> · <bin> <args>`, `docker <repo>@sha256:<12>`, path, or URL; a secret arg as `•••`, a secret URL as its origin + `•••` (§5.12) |
+| `McpServer.env`                                                     | `{ key, set: boolean }[]`; values never leave the Core                                                                                                                                      |
+| `toggleMcp` / `restartMcp` / `removeMcp` / `addMcp`                 | `mcp.setEnabled`, `mcp.restart`, `mcp.removeServer`, `mcp.createServer`                                                                                                                     |
+| `simulateMcpTest`                                                   | `mcp.testDraft`                                                                                                                                                                             |
+| `buildMcpLog` / `McpLogDialog`                                      | `mcp.logs` stream                                                                                                                                                                           |
 
 UI changes required:
 

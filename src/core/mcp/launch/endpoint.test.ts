@@ -145,3 +145,28 @@ it('L15 AC 33 and L15 AC 37 withhold private arguments from remote review until 
     await m.close();
   }
 });
+
+it('L15 §5.2: approved authorization origins remain visible on the next consent review', async ({
+  onTestFinished,
+}) => {
+  const h = await harness();
+  onTestFinished(h.cleanup);
+  const issuer = 'https://auth.example.test';
+  const {
+    value: { id, configHash },
+  } = await h.m.createServer(
+    {
+      name: 'remote',
+      transport: 'http',
+      scope: { kind: 'workspace' },
+      authKind: 'oauth',
+      url: 'https://api.example.test/mcp',
+    },
+    desktop,
+  );
+  await h.m.consent({ id, configHash }, desktop);
+  await h.m.confirmOAuthOrigin(id, configHash, issuer);
+  const details = await h.m.getServer({ id }, desktop);
+
+  expect(details.consentSummary).toMatchObject({ authOrigins: [issuer] });
+});

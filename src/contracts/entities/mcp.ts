@@ -109,6 +109,8 @@ export const McpConsentSummarySchema = z.strictObject({
   statements: z.array(MessageRefSchema),
   integrity: z.string().optional(),
   lockHash: Sha256Schema.optional(),
+  lockedDependencies: z.int().nonnegative().optional(),
+  authOrigins: domains.optional(),
   files: z.array(z.strictObject({ path: command, sha256: Sha256Schema })).max(512),
 });
 export const McpServerViewSchema = z.strictObject({

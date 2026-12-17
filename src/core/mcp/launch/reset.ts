@@ -5,8 +5,8 @@ import { createRedactor } from '../../secrets';
 import { privateArg, privateUrl } from './privacy';
 import { checkName } from './package-pin';
 import { checkConfig, endpointUrl, type Config } from './fields';
-import { configHash, pins, type Pins } from './identity';
-import { readConfig } from './records';
+import { configHash, type Pins } from './identity';
+import { readConfig, readPins } from './records';
 import { rowSchema } from './row';
 import { invalid } from './review';
 
@@ -37,12 +37,7 @@ function detached(raw: unknown) {
   const r = rowSchema.parse(raw);
   const c = readConfig(r);
   validateFields(c);
-  const p = pins.parse({
-    files: JSON.parse(r.file_hashes_json),
-    integrity: r.package_integrity ?? undefined,
-    lockId: r.lock_blob_id ?? undefined,
-    lockHash: r.lock_hash ?? undefined,
-  });
+  const p = readPins(r);
   validatePins(c, p);
   c.args = c.args.map((arg) => (typeof arg === 'string' ? arg : { ref: null }));
   c.env = c.env.map(({ key }) => ({ key, ref: null }));

@@ -57,6 +57,30 @@ for (const kind of ['npm', 'pypi'] as const) {
       });
       expect(helpers).toHaveLength(kind === 'npm' ? 1 : 3);
       expect(h.peers).toHaveLength(0);
+      const second = await h.m.testDraft(
+        { draft: { ...h.draft, launch: { ...launch, bin: 'beta' }, args: [] } },
+        desktop,
+      );
+      const beta = second.value;
+      if (!('consentSummary' in value) || !('consentSummary' in beta))
+        throw new Error('Missing package reviews');
+      expect(beta.consentSummary.lockHash).toBe(value.consentSummary.lockHash);
+      expect(beta.configHash).not.toEqual(value.configHash);
+
+      expect(value.consentSummary.endpoint).not.toEqual(beta.consentSummary.endpoint);
+      const prefix = kind === 'npm' ? 'npm:example@1.2.0' : 'uvx example==1.2.0';
+      expect(value.consentSummary.endpoint).toContain(prefix);
+      expect(value.consentSummary.endpoint).toContain('alpha');
+      expect(beta.consentSummary.endpoint).toContain('beta');
+      expect(value.consentSummary.lockedDependencies).toBe(1);
+      expect(beta.consentSummary.lockedDependencies).toBe(1);
+      const saved = await h.m.createServer({ ...h.draft, launch, args: [] }, desktop);
+      const { id, configHash } = saved.value;
+      const details = () => h.m.getServer({ id }, desktop);
+      expect((await details()).consentSummary).toMatchObject({ lockedDependencies: 1 });
+      await h.m.consent({ id, configHash }, desktop);
+      h.db.conn.prepare('UPDATE mcp_servers SET lock_dependency_count=0 WHERE id=?').run(id);
+      expect(details).toThrow(expect.objectContaining({ code: 'mcp.hash_stale' }));
     },
   );
 }

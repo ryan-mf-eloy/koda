@@ -114,7 +114,15 @@ async function reviewLocal(
   }
   const preview = await installPackage(d, launch, id, signal, Boolean(draft.runInstallScripts));
   draft.launch = preview.launch;
-  return { preview, pins: { files: [], integrity: preview.integrity, lockHash: preview.lockHash } };
+  return {
+    preview,
+    pins: {
+      files: [],
+      integrity: preview.integrity,
+      lockHash: preview.lockHash,
+      lockedDependencies: preview.lockedDependencies,
+    },
+  };
 }
 async function localPins(d: Deps, c: Config, data: string, fallback: Pins) {
   if (c.launch?.kind === 'binary' && !c.hostId) {

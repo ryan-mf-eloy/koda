@@ -47,7 +47,7 @@ const server = `
 describe('M4 to M5 account and MCP ownership', () => {
   it('preserves an existing session, replays without changes and backs up only once', () => {
     const { sessionId } = seedSession(t.db, t.ids);
-    expect(additions).toHaveLength(9);
+    expect(additions).toHaveLength(10);
     expect(upgrade()).toMatchObject({
       applied: additions.map((m) => m.id),
       backupPath: expect.any(String),
@@ -135,6 +135,25 @@ describe('M4 to M5 account and MCP ownership', () => {
     expect(scalar('SELECT token_estimate FROM mcp_tools')).toBe(0);
     expect(() => exec("UPDATE mcp_tools SET ui_json='[]'")).toThrow();
     expect(() => exec('UPDATE mcp_tools SET token_estimate=-1')).toThrow();
+  });
+  it('L15 §5.2: upgrades old approvals without inventing a count or permitting it on unrelated launches', () => {
+    upgrade(MIGRATIONS.filter((m) => m.id < '20261223000900_mcp_dependency_count'));
+    exec(server);
+    exec('UPDATE mcp_servers SET consented_hash=config_hash,enabled=1');
+    upgrade();
+    expect(scalar('SELECT lock_dependency_count FROM mcp_servers')).toBeNull();
+    expect(scalar('SELECT enabled AND consented_hash=config_hash FROM mcp_servers')).toBe(1);
+    const setCount = (n: number) => exec('UPDATE mcp_servers SET lock_dependency_count=' + n);
+    expect(() => setCount(0)).toThrow();
+    exec(
+      "UPDATE mcp_servers SET transport='stdio',url=NULL,launch_kind='npm',enabled=0,consented_hash=NULL",
+    );
+    expect(() => setCount(1)).toThrow();
+    exec('UPDATE mcp_servers SET lock_hash=lower(hex(zeroblob(32)))');
+    expect(() => setCount(-1)).toThrow();
+    setCount(0);
+    expect(scalar('SELECT lock_dependency_count FROM mcp_servers')).toBe(0);
+    expect(() => exec("UPDATE mcp_servers SET launch_kind='binary'")).toThrow();
   });
   it('allows one scoped name, limits configuration fields and prevents accidental enablement', () => {
     upgrade();
