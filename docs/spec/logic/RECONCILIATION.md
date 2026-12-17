@@ -1129,6 +1129,12 @@ separately in the M3 exit gate.
 | ----- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
 | R2933 | PostgreSQL form | Bind weaker transport choices to the reviewed destination from a private form. Use an identity digest for reconnects. The browser cannot observe database privileges and returns roleCanWrite as null. | L30 §5.2  |
 
+### M6 Code and runtime contract coverage
+
+| #     | Topic     | Decision                                                                                                                                                                                                                           | Documents |
+| ----- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R2934 | M6 matrix | Count the Code metadata and subscription discovery on each leg. Check exact headless refusals and distinguish validated stream frames from opens and empty streams. Keep project and terminal inputs confined to a temporary home. | L28 §5.4  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

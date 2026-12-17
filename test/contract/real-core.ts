@@ -124,6 +124,7 @@ export async function startCore(
   provider: FakeProviderServer,
   guard: HeadlessCanaries,
   faults?: string,
+  codePicker = false,
 ): Promise<RealCore> {
   const since = Date.now();
   const child = spawn(
@@ -141,6 +142,7 @@ export async function startCore(
         KODA_PARENT_CANARY: guard.nextParent(),
         KODA_TEST_PROVIDER_BASE: provider.url,
         KODA_TEST_HOOKS: '1',
+        ...(codePicker ? { KODA_TEST_CODE_PICKER: '1' } : {}),
         ...(faults ? { KODA_FAULTS: faults } : {}),
       },
     },
