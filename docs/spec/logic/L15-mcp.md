@@ -436,6 +436,10 @@ the call returns `mcp.elicitation_expired`. While an elicitation, a sign-in (`ne
 state `waiting_input` (L06; R5), not held. It never auto-answers, attended or unattended; expiry
 answers the server with `cancel` and the tool call returns `mcp.elicitation_expired`.
 
+The local terminal event can precede the server observing that cancellation
+on its transport. The composed test verifies the peer's exact response
+independently within the existing deadline (R2211).
+
 **Sign-in during a model call (R1500).** After an unsuccessful OAuth refresh, a second
 401 or a 403 insufficient-scope challenge, record a system `sign_in` input and a single inbox
 decision linking to the affected server or account. Only an explicit local sign-in or reconnect

@@ -130,7 +130,10 @@ async function ask(scenario: 'form' | 'sensitive' | 'blocked' | 'url') {
   }
   async function finish(action: string, result = 'Booking acknowledged') {
     expect(await terminalRun(core, runId, AbortSignal.timeout(POLL.timeout))).toBe('completed');
-    expect(await readFile(join(home.path, 'booking.trace'), 'utf8')).toBe(action + '\n');
+    // Expiry can finish the run before the peer records the SDK response.
+    await expect
+      .poll(() => readFile(join(home.path, 'booking.trace'), 'utf8'), POLL)
+      .toBe(action + '\n');
     const { calls } = await client.test.fakeModel.calls({ connectionId });
     expect(calls[0]?.['tools']).toContainEqual(expect.objectContaining({ name }));
     expect(JSON.stringify(calls.at(-1))).toContain(result);
