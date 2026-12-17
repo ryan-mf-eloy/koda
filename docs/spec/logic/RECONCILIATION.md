@@ -1020,13 +1020,13 @@ separately in the M3 exit gate.
 
 ### M6 native account dispatch
 
-| ID | Topic | Decision | Applies to |
-| --- | --- | --- | --- |
-| R2780 | Account proof | Bind supplied fields to account ownership and approved origins. Reissue application grants on demand. | L16 |
-| R2781 | Scoped results | Resolve attachment storage and environment forms only for the active call. Validate receipts before reporting success. | L16 |
-| R2782 | Download origins | Separate API credentials from vendor-issued file links. Require resource and destination checks and block redirects. | L16 |
-| R2783 | Native forge writes | Match GitLab object format. Require Git dispatch for pushes and explicit Bitbucket head-race acceptance. | L16 |
-| R2784 | Mixed accounts | Route by the current authentication method and verified permissions. Require a reviewed definition hash for MCP. | L16 |
+| ID    | Topic               | Decision                                                                                                               | Applies to |
+| ----- | ------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------- |
+| R2780 | Account proof       | Bind supplied fields to account ownership and approved origins. Reissue application grants on demand.                  | L16        |
+| R2781 | Scoped results      | Resolve attachment storage and environment forms only for the active call. Validate receipts before reporting success. | L16        |
+| R2782 | Download origins    | Separate API credentials from vendor-issued file links. Require resource and destination checks and block redirects.   | L16        |
+| R2783 | Native forge writes | Match GitLab object format. Require Git dispatch for pushes and explicit Bitbucket head-race acceptance.               | L16        |
+| R2784 | Mixed accounts      | Route by the current authentication method and verified permissions. Require a reviewed definition hash for MCP.       | L16        |
 
 ## How to apply
 
