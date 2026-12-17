@@ -1,7 +1,7 @@
 import { realpathSync, writeFileSync } from 'node:fs';
 import { join, sep } from 'node:path';
 import { expect, type ElectronApplication, type Page } from '@playwright/test';
-import Database from 'better-sqlite3';
+import { attachmentState } from './attachment-state';
 import { test } from './desktop';
 import { defaultRoutes, OLLAMA_TAGS } from '../../test/fake-provider-http';
 import { mainWindow, rpc } from './launch';
@@ -42,23 +42,6 @@ const translations = {
   },
 };
 type Labels = (typeof translations)['en'];
-
-/** The public RPC deliberately cannot enumerate pending uploads. Read only counts in the disposable profile. */
-function ownership(dataDir: string) {
-  const db = new Database(join(dataDir, 'koda.db'), { readonly: true, fileMustExist: true });
-  try {
-    return db
-      .prepare(
-        `select
-      (select count(*) from uploads_pending) pending,
-      (select count(*) from blob_refs where owner_kind='upload') uploads,
-      (select count(*) from blob_refs where owner_kind='attachment') attachments`,
-      )
-      .get();
-  } finally {
-    db.close();
-  }
-}
 
 async function pickFiles(app: ElectronApplication, page: Page, labels: Labels, files: string[]) {
   await app.evaluate(({ dialog }, filePaths) => {
@@ -160,7 +143,7 @@ for (const [locale, labels] of Object.entries(translations)) {
       /#?\/?settings\/providers$/,
     );
     await commands(app, page, composer, labels, chat);
-    const counts = () => ownership(desktop.dataDir);
+    const counts = () => attachmentState(desktop.dataDir);
     expect(counts()).toEqual({ pending: 0, uploads: 0, attachments: 0 });
 
     const keep = 'field-notes.txt',

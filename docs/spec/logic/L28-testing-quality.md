@@ -433,6 +433,14 @@ on each named OS. This fixture does not certify OS confinement.
 
 ### 5.6 Electron end-to-end
 
+**MCP drafts (R2302, L15 §5.13.1).** With an approved local SDK server, insert
+a prompt after the existing text, then attach a resource in a new chat. Check
+that the draft remains editable and the message history stays unchanged.
+Edit the text and send once through the visible button. Check the user message
+and the transfer from one pending upload to one attachment. After a reload
+open that attachment and check its content. Exercise the same picker in the
+browser preview.
+
 **M3 desktop isolation and I2.** Each scenario owns a temporary tree for the Core, Electron
 profile, home, workspace and temporary files. Preserve the platform's directory layout inside
 that tree. In particular, `XDG_CONFIG_HOME` points to `HOME/.config` and `APPDATA` points to

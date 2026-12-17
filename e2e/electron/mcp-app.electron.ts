@@ -1,10 +1,11 @@
-import { readFile, realpath } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, type ElectronApplication, type Frame } from '@playwright/test';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { chatCompletionStream, defaultRoutes, type FakeRoute } from '../../test/fake-provider-http';
 import { test, type DesktopScenario } from './desktop';
 import { mainWindow, rpc } from './launch';
+import { enablePeer } from './mcp-peer';
 import { createNativeChat, navigateToChat } from './native-chat';
 
 const inspect = 'mcp__widget__inspect';
@@ -46,30 +47,6 @@ function widgetModel(): FakeRoute {
   };
 }
 
-async function enableServer(app: ElectronApplication, cwd: string) {
-  const {
-    value: { id, configHash },
-  } = await rpc<Awaited<ReturnType<KodaClient['mcp']['createServer']>>>(app, 'mcp.createServer', {
-    name: 'widget',
-    transport: 'stdio',
-    scope: { kind: 'workspace' },
-    launch: { kind: 'binary', command: process.execPath },
-    args: [await realpath('test/fixtures/mcp-launch/s8-app.mjs'), '--desktop-fixture'],
-    cwd,
-    appOrigins: ['https://allowed.test', 'https://undeclared.test'],
-  });
-  await expect(rpc(app, 'mcp.previewTools', { id })).rejects.toThrow('mcp.consent_required');
-  await rpc(app, 'mcp.consent', { id, configHash });
-  const { value: preview } = await rpc<Awaited<ReturnType<KodaClient['mcp']['previewTools']>>>(
-    app,
-    'mcp.previewTools',
-    { id },
-  );
-  expect(preview.tools).toMatchObject([{ exposedName: inspect }, { exposedName: save }]);
-  await rpc(app, 'mcp.setEnabled', { id, enabled: true, toolsHash: preview.toolsHash });
-  return id;
-}
-
 async function pending(app: ElectronApplication, toolName: string) {
   const find = async () => {
     const { items } = await rpc<Awaited<ReturnType<KodaClient['approvals']['list']>>>(
@@ -92,7 +69,13 @@ async function inspectWidget(desktop: DesktopScenario, labs: boolean) {
   const session = await page.context().newCDPSession(page);
   await session.send('Emulation.setFocusEmulationEnabled', { enabled: true });
   const { conversationId, agentId } = await createNativeChat(app, desktop, provider);
-  const id = await enableServer(app, desktop.homeDir);
+  const id = await enablePeer(app, desktop.homeDir, {
+    name: 'widget',
+    script: 's8-app.mjs',
+    args: ['--desktop-fixture'],
+    origins: ['https://allowed.test', 'https://undeclared.test'],
+    tools: [inspect, save],
+  });
   if (labs) await rpc(app, 'settings.set', { key: 'labs.mcpApps', value: true });
   const composer = await navigateToChat(page, conversationId);
   await composer.fill('Inspect the widget');
