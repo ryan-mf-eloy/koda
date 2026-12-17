@@ -53,7 +53,7 @@ export class Session {
     const start = this.externalId
       ? { ...this.start, resumeExternalId: this.externalId }
       : this.start;
-    const launch = await this.deps.launch(this.kind, start);
+    const launch = await this.deps.launch(this.kind, this.start);
     if (this.disposed) throw new KodaError('runtime.killed');
     check(start, launch, this.kind, this.shot);
     if (this.process && this.process.launch.revision !== launch.revision)
@@ -73,8 +73,9 @@ export class Session {
     const proc: Process = new Process(
       this.deps,
       this.kind,
+      this.start,
       start,
-      launch,
+      { ...launch },
       this.shot,
       () => (this.process === proc ? this.turn : undefined),
       (reason, error) => {

@@ -592,7 +592,7 @@ credentials):
 - Sign in with ChatGPT is the CLI's own flow (`codex login` or `account/login/start`); Koda only
   opens the URL the CLI returns.
 
-**`copilot`** (`@microsoft/copilot-sdk`, which spawns the user's `copilot` CLI in server mode):
+**`copilot`** (`@microsoft/copilot-sdk` over an authenticated loopback connection to the user's supervised `copilot` CLI in server mode, R2602):
 
 - `createSession({ model, workingDirectory, mcpServers: [koda bridge], systemMessage: append })`,
   `send`, `abort`; the SDK `onPermissionRequest` handler is answered by L09 for every request kind
@@ -696,7 +696,9 @@ acknowledgement names (core6#5).
 Every CLI is spawned without a shell, through the session's `Workspace.spawn` (L08 §5.7), with the
 allow-listed environment of the "Agent CLI runtime" row of L03 §5.5 (the only list), plus the
 config-dir variable or isolated home (§5.5), the bridge token variable when `bridgeTokenVia = env`,
-and the env entries of the ACP agent definition (secret refs resolved at spawn). Process group
+and the env entries of the ACP agent definition (secret refs resolved at spawn).
+For Copilot the supervisor also provides `COPILOT_CONNECTION_TOKEN` only to that child for
+SDK authentication over loopback. This transport credential is independent of MCP (R2602). Process group
 (POSIX `detached: true`) or Job Object (Windows) per process; recorded in L06 `processes` (with
 `host_id` on a host). On an agentless host the environment travels only in the stdin script of
 L24b §5.6's streaming mode, never in argv or a file.
@@ -892,10 +894,10 @@ completions. A CLI runtime serves them through `oneShot` (§3.1) when `runtimes.
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `claude-cli` | `claude -p --output-format json --max-turns 1 --model <slug> --strict-mcp-config --mcp-config <empty file> --tools "" --no-session-persistence --append-system-prompt-file <file>`, prompt on stdin (flag names confirmed by the spike) |
 | `codex`      | a short-lived `codex app-server`: `thread/start { sandbox: 'read-only', approvalPolicy: 'untrusted' }` with no MCP, one `turn/start`, then the process ends; every command and file-change request is declined (core6#12)               |
-| `copilot`    | an SDK session with no tools and an empty `mcpServers`, one `send`, then `destroy`                                                                                                                                                      |
+| `copilot`    | an SDK session with no tools and an empty `mcpServers`, one `send`, then SDK session deletion                                                                                                                                           |
 | `acp`        | `session/new` on an empty temp dir with no MCP servers and every client capability off; one `session/prompt`; every `request_permission` is answered `reject_once`                                                                      |
 
-- Each call runs in an empty temp dir (0700) as `cwd`, with the credential's config dir, and goes to
+- Each call rejects a resume ID (R2603), runs in an empty temp dir (0700) as `cwd`, with the credential's config dir, and goes to
   the ledger with the purpose of the role call (L21); usage comes from what the CLI reports.
 - A call that fails, times out (60 s) or returns tool use instead of text falls back to L04's
   degraded rule for that call only (title = first 60 characters of the user message, handoff = the

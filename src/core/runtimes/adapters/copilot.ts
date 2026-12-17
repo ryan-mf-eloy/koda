@@ -26,7 +26,7 @@ async function endpoint(c: Channel) {
   }
 }
 
-function settings(c: Channel): CreateSessionOptions & ResumeSessionOptions {
+function settings(c: Channel, idle: () => void): CreateSessionOptions & ResumeSessionOptions {
   const s = c.start;
   const bridge = c.oneShot ? null : helper(s, c.launch);
   if (!c.oneShot && s.bridge && !bridge) throw new KodaError('runtime.helper_unavailable');
@@ -40,6 +40,16 @@ function settings(c: Channel): CreateSessionOptions & ResumeSessionOptions {
     systemMessage: { mode: 'append', content: s.instructions },
     mcp: { servers: bridge ? { koda: { ...bridge, type: 'stdio', tools: ['*'] } } : {} },
     ...(c.oneShot ? { tools: { availableTools: [] } } : {}),
+    interaction: {
+      async onUserInputRequest(request, invocation) {
+        if (c.oneShot || invocation.sessionId !== c.id)
+          throw new KodaError('runtime.blocked_by_policy');
+        const id = c.deps.uuid();
+        c.emit({ type: 'input.requested', requestId: id, schema: request });
+        const answer = await c.client(id, 'userInput', request);
+        return z.object({ answer: z.string(), wasFreeform: z.boolean() }).parse(answer);
+      },
+    },
     permissions: {
       async onRequest(request, invocation) {
         const raw = record.parse(request);
@@ -54,7 +64,7 @@ function settings(c: Channel): CreateSessionOptions & ResumeSessionOptions {
       streaming: true,
       onEvent(event) {
         try {
-          if (event.type === 'session.idle') c.complete('end');
+          if (event.type === 'session.idle') idle();
           else if (event.type === 'session.error') c.fail();
           else if (event.type === 'assistant.usage') c.report(event.data);
           else for (const e of decode('copilot', event)) c.emit(e);
@@ -76,7 +86,18 @@ export async function copilot(c: Channel, connectionToken: string): Promise<Prot
   const release = () => sdk.forceStop().finally(() => link.close());
   try {
     await sdk.start();
-    const config = settings(c);
+    let deletion: Promise<void> | undefined;
+    function remove() {
+      if (!c.id) throw new KodaError('runtime.protocol_error');
+      return (deletion ??= sdk.deleteSession(c.id));
+    }
+    const config = settings(c, () => {
+      if (!c.oneShot) c.complete('end');
+      else if (c.id && !deletion)
+        void remove()
+          .then(() => c.complete('end'))
+          .catch(c.fail);
+    });
     const session = c.id ? await sdk.resumeSession(c.id, config) : await sdk.createSession(config);
     return {
       id: session.sessionId,
@@ -86,8 +107,8 @@ export async function copilot(c: Channel, connectionToken: string): Promise<Prot
       interrupt: () => session.abort(),
       async close() {
         try {
-          await session.disconnect();
-          if (c.oneShot) await sdk.deleteSession(session.sessionId);
+          if (c.oneShot) await remove();
+          else await session.disconnect();
         } finally {
           await release();
         }

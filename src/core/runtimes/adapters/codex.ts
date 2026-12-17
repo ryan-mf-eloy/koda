@@ -69,6 +69,24 @@ function connection(
   };
 }
 
+async function answer(c: Channel, method: string, id: string | number, p: Record<string, unknown>) {
+  if (method === 'item/tool/requestUserInput' && !c.oneShot) {
+    c.emit({ type: 'input.requested', requestId: String(id), schema: p.questions });
+    const reply = await c.client(String(id), method, p);
+    return z
+      .object({ answers: z.record(z.string(), z.object({ answers: z.array(z.string()) })) })
+      .catch({ answers: {} })
+      .parse(reply);
+  }
+  if (
+    method !== 'item/commandExecution/requestApproval' &&
+    method !== 'item/fileChange/requestApproval'
+  )
+    return;
+  const tool = method.split('/')[1] ?? 'unknown';
+  const yes = !c.oneShot && (await c.permit(identifier.parse(p.itemId), tool, p));
+  return { decision: yes ? 'accept' : 'decline' };
+}
 export async function codex(c: Channel): Promise<Protocol> {
   const args = thread(c.start, c.launch, c.oneShot);
   let current: string | null = null;
@@ -76,20 +94,10 @@ export async function codex(c: Channel): Promise<Protocol> {
   const rpc = connection(c, async (method, p, id) => {
     if (id !== undefined) {
       if (!current || p.threadId !== threadId || p.turnId !== current) return;
-      if (method === 'item/tool/requestUserInput' && !c.oneShot) {
-        c.emit({ type: 'input.requested', requestId: String(id), schema: p.questions });
-        return c.client(String(id), method, p);
-      }
-      if (
-        method !== 'item/commandExecution/requestApproval' &&
-        method !== 'item/fileChange/requestApproval'
-      )
-        return;
-      const tool = method.split('/')[1] ?? 'unknown';
-      const yes = !c.oneShot && (await c.permit(identifier.parse(p.itemId), tool, p));
-      return { decision: yes ? 'accept' : 'decline' };
+      return answer(c, method, id, p);
     }
     if (p.threadId !== undefined && p.threadId !== threadId) return;
+    if (method !== 'account/rateLimits/updated' && p.threadId !== threadId) return;
     if (p.turnId !== undefined && p.turnId !== current) return;
     if (method === 'turn/completed') {
       const turn = z.object({ id: identifier, status: z.string() }).parse(p.turn);

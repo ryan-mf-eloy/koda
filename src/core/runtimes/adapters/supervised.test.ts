@@ -1,7 +1,7 @@
 import { all } from './fixture';
 import { afterEach, expect, it } from 'vitest';
 import { join } from 'node:path';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, existsSync } from 'node:fs';
 import { migratedTestDb } from '../../db/testing';
 import { createProcesses } from '../../processes';
 import { realClock } from '../../kernel';
@@ -82,8 +82,10 @@ it('L05 AC 6, 18, 25, 33 — a supervised child gets a private cwd, stdin and in
   }
 });
 
-it('L05 AC 2, 19, 20 — a supervised Copilot peer serves the pinned SDK over authenticated loopback', async () => {
-  const { start, turn, registry, launch } = supervised(String.raw`
+it.each([false, true])(
+  'L05 AC 2, 19, 20, 33 — supervised SDK over authenticated loopback, one-shot %s',
+  async (shot) => {
+    const { start, turn, registry, launch } = supervised(String.raw`
  const net=require('node:net');
  const server=net.createServer(socket=>{
  let data='',sessionId;
@@ -104,29 +106,48 @@ it('L05 AC 2, 19, 20 — a supervised Copilot peer serves the pinned SDK over au
  reply({id,result:{protocolVersion:4}});
  }else if(method==='session.create'){
  sessionId=params.sessionId;
- if(Object.keys(params.mcp.servers).join()!=='koda'||params.enableConfigDiscovery!==false)process.exit(2);
+ const once=process.cwd()!==process.env.HOME;
+ if(Object.keys(params.mcp.servers).join()!==(once?'':'koda')||params.enableConfigDiscovery!==false)process.exit(2);
+ if(once&&params.tools.availableTools.length)process.exit(3);
  reply({id,result:{sessionId}});
  }else if(method==='session.send'){
  reply({id,result:{messageId:'m'}});
  for(const event of [{type:'assistant.message_delta',data:{deltaContent:'hello'}},{type:'session.idle',data:{}}])reply({method:'session.event',params:{sessionId,event}});
- }else if(id!==undefined)reply({id,result:{}});
+ }else if(method==='session.delete'){
+ require('node:fs').writeFileSync(require('node:path').join(process.env.HOME,'removed'),'ok');
+ reply({id,result:{success:true}});
+ }else if(id!==undefined)reply({id,result:{success:true}});
  }
  });
  });
  server.listen(0,'127.0.0.1',()=>console.log('listening on port '+server.address().port));
  `);
-  launch.helper = { command: 'koda-hook', args: ['--socket', 'bridge.sock'] };
-  start.installation = 'copilot';
-  const rt = registry.get('copilot');
-  try {
-    const h = await rt.start(start);
-    await rt.send(h, turn);
-    expect(await all(rt.events(h))).toMatchObject([
-      { type: 'turn.started' },
-      { type: 'text.delta', text: 'hello' },
-      { type: 'turn.completed', stopReason: 'end' },
-    ]);
-  } finally {
-    await registry.close();
-  }
-});
+    launch.helper = { command: 'koda-hook', args: ['--socket', 'bridge.sock'] };
+    start.installation = 'copilot';
+    const rt = registry.get('copilot');
+    try {
+      if (shot) {
+        const result = await rt.oneShot({
+          credentialId: 'credential',
+          system: 'title',
+          model: start.model,
+          prompt: 'short',
+          maxOutputTokens: 5,
+          signal: start.signal,
+        });
+        expect(result.text).toBe('hello');
+        expect(existsSync(join(start.cwd, 'removed'))).toBe(true);
+        return;
+      }
+      const h = await rt.start(start);
+      await rt.send(h, turn);
+      expect(await all(rt.events(h))).toMatchObject([
+        { type: 'turn.started' },
+        { type: 'text.delta', text: 'hello' },
+        { type: 'turn.completed', stopReason: 'end' },
+      ]);
+    } finally {
+      await registry.close();
+    }
+  },
+);

@@ -122,6 +122,30 @@ function connect(c: Channel) {
   return app.connect(ndJsonStream(output, input, { maxMessageBytes: MAX_FRAME }));
 }
 
+async function configureSession(
+  c: Channel,
+  agent: ClientContext,
+  sessionId: string,
+  session: NewSessionResponse | LoadSessionResponse,
+) {
+  await configure(c, agent, sessionId, session.configOptions ?? []);
+  if (session.modes && !session.configOptions?.some((o) => o.category === 'mode')) {
+    const modeId = select(
+      c,
+      'mode',
+      session.modes.availableModes.map((m) => m.id),
+    );
+    if (modeId && modeId !== session.modes.currentModeId)
+      await agent.request('session/set_mode', { sessionId, modeId });
+  }
+  const old = record.parse(session).models;
+  if (
+    old &&
+    !session.configOptions?.some((o) => o.category === 'model') &&
+    record.parse(old).currentModelId !== c.start.model.slug
+  )
+    await agent.request('session/set_model', { sessionId, modelId: c.start.model.slug });
+}
 export async function acp(c: Channel): Promise<Protocol> {
   const conn = connect(c);
   const agent = conn.agent;
@@ -143,23 +167,7 @@ export async function acp(c: Channel): Promise<Protocol> {
     .min(1)
     .max(128)
     .parse(c.id ?? record.parse(session).sessionId);
-  await configure(c, agent, sessionId, session.configOptions ?? []);
-  if (session.modes && !session.configOptions?.some((o) => o.category === 'mode')) {
-    const modeId = select(
-      c,
-      'mode',
-      session.modes.availableModes.map((m) => m.id),
-    );
-    if (modeId && modeId !== session.modes.currentModeId)
-      await agent.request('session/set_mode', { sessionId, modeId });
-  }
-  const old = record.parse(session).models;
-  if (
-    old &&
-    !session.configOptions?.some((o) => o.category === 'model') &&
-    record.parse(old).currentModelId !== c.start.model.slug
-  )
-    await agent.request('session/set_model', { sessionId, modelId: c.start.model.slug });
+  await configureSession(c, agent, sessionId, session);
   let first = true;
   return {
     id: sessionId,

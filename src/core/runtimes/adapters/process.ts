@@ -21,6 +21,15 @@ export function check(
   if (shot && !launch.oneShot) throw new KodaError('runtime.one_shot_unsupported');
   if (!launch.argv[0] || !launch.revision) throw new KodaError('runtime.not_installed');
   if (shot) return;
+  if (
+    start.bridge &&
+    !launch.helper &&
+    !/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/mcp$/.test(start.bridge.url)
+  )
+    throw new KodaError('runtime.blocked_by_policy');
+  checkMode(start, launch, kind);
+}
+function checkMode(start: ExternalStart, launch: AdapterLaunch, kind: ExternalKind) {
   const mode = start.permissionMode;
   if (mode === 'full-access' && !launch.fullAccessAuthorized)
     throw new KodaError('runtime.blocked_by_policy');
@@ -61,6 +70,7 @@ export class Process {
   constructor(
     private deps: AdapterDeps,
     private kind: ExternalKind,
+    private binding: ExternalStart,
     readonly start: ExternalStart,
     readonly launch: AdapterLaunch,
     readonly shot: boolean,
@@ -70,7 +80,7 @@ export class Process {
   ) {}
   private lifecycle(type: 'started' | 'exited') {
     if (!this.shot && this.proc)
-      this.deps.lifecycle(this.start, {
+      this.deps.lifecycle(this.binding, {
         type,
         pid: this.proc.pid,
         externalId: this.protocol?.id ?? this.start.resumeExternalId ?? null,
@@ -130,7 +140,16 @@ export class Process {
       () => this.onExit(),
     );
     this.lifecycle('started');
-    if (this.closing) throw new KodaError('runtime.killed');
+    if (this.closing || start.signal.aborted) throw new KodaError('runtime.killed');
+    await this.negotiate(proc, id, token);
+  }
+  private async negotiate(proc: ProcessHandle, id: string, token: string) {
+    const { deps, start, kind, shot } = this;
+    let abort = () => {};
+    const aborted = new Promise<never>((_, reject) => {
+      abort = () => reject(new KodaError('runtime.killed'));
+      start.signal.addEventListener('abort', abort, { once: true });
+    });
     let cancel: CancelTimer = () => {};
     const timeout = new Promise<never>((_, reject) => {
       cancel = deps.clock.setTimer(30000, () => reject(new KodaError('runtime.start_timeout')));
@@ -138,8 +157,9 @@ export class Process {
     try {
       this.protocol = await Promise.race([
         connect(kind, this.channel(proc), id, token),
+        aborted,
         timeout,
-        this.done.then(() => {
+        proc.exited.then(() => {
           throw new KodaError('runtime.process_exited');
         }),
       ]);
@@ -150,10 +170,11 @@ export class Process {
         (start.resumeExternalId && externalId !== start.resumeExternalId)
       )
         throw new KodaError('runtime.protocol_error');
-      if (!shot) await deps.established(start, proc.pid, externalId);
+      if (!shot) await deps.established(this.binding, proc.pid, externalId);
     } catch (e) {
       throw isKodaError(e) ? e : new KodaError('runtime.protocol_error');
     } finally {
+      start.signal.removeEventListener('abort', abort);
       cancel();
     }
   }

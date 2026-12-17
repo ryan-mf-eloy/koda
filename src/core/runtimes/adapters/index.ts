@@ -71,12 +71,7 @@ export function createExternalRuntimes(deps: AdapterDeps): ExternalRuntimes {
     function create(input: ExternalStart, shot = false) {
       if (kindOf(input.installation) !== kind || closed)
         throw new KodaError('runtime.blocked_by_policy');
-      const start = {
-        ...input,
-        model: { ...input.model },
-        bridge: input.bridge && { ...input.bridge },
-      };
-      const session: Session = new Session(start, kind, deps, () => reserve(session), shot);
+      const session: Session = new Session(input, kind, deps, () => reserve(session), shot);
       sessions.set(session.handle, session);
       return session;
     }
@@ -134,10 +129,22 @@ export function createExternalRuntimes(deps: AdapterDeps): ExternalRuntimes {
       },
       async oneShot(input) {
         const start = await deps.oneShotStart(kind, input);
+        if (
+          start.resumeExternalId !== undefined ||
+          start.credentialId !== input.credentialId ||
+          kindOf(start.installation) !== kind ||
+          closed
+        )
+          throw new KodaError('runtime.blocked_by_policy');
         const scratch = await deps.scratch(start);
+        if (closed) {
+          await scratch.close();
+          throw new KodaError('runtime.killed');
+        }
         const s = create(
           {
             ...start,
+            model: input.model,
             permissionMode: 'plan',
             instructions: input.system,
             cwd: scratch.dir,
@@ -154,8 +161,11 @@ export function createExternalRuntimes(deps: AdapterDeps): ExternalRuntimes {
           return await Promise.race([collect(s, input), deadline]);
         } finally {
           cancel();
-          await dispose(s);
-          await scratch.close();
+          try {
+            await dispose(s);
+          } finally {
+            await scratch.close();
+          }
         }
       },
     };

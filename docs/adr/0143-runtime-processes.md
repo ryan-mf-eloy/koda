@@ -27,3 +27,18 @@ A process that is still starting or stopping occupies a slot.
 A process per message loses steering and incurs repeated startup cost.
 Sharing a process across agents risks mixing permission replies, usage
 reports and credential state.
+
+## SDK transport
+
+ACP 2.15.0 accepts streams, so the client reads and writes the supervised
+pipes directly. Copilot SDK 2.0.15 accepts an external TCP endpoint or
+starts its own process. Use the former to retain process group ownership,
+keep stderr private and verify the selected executable. The supervisor
+provides a fresh connection credential through the child environment.
+Only the Core SDK talks to that loopback port. An agentless host requires
+an explicit authenticated forward. A missing forward fails the launch.
+
+Use the permission helper as a stdio MCP server for ACP and Copilot.
+The private transport is established by the helper. Its arguments contain
+only connection coordinates and paths. Claude and Codex can also use the
+direct loopback MCP endpoint through their child environment bindings.

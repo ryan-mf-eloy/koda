@@ -961,10 +961,12 @@ separately in the M3 exit gate.
 
 ### M6 external process adapters
 
-| ID    | Area              | Decision                                                                                                                                                                                               |
-| ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| R2600 | Session ownership | Bind the runtime handle to a single process generation. Check authorization at launch and before dispatch, keep durable identities with the engine and reject changed authority before writing a turn. |
-| R2601 | Vendor events     | Read bounded stdout independently of stderr. Normalize validated vendor events and report counts per model. Use the file-specific option for Claude instructions, as observed with 2.1.351.            |
+| ID    | Area              | Decision                                                                                                                                                                                                                        |
+| ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2600 | Session ownership | Bind the runtime handle to a single process generation. Check authorization at launch and before dispatch, keep durable identities with the engine and reject changed authority before writing a turn.                          |
+| R2601 | Vendor events     | Read bounded stdout independently of stderr. Normalize validated vendor events and report counts per model. Use the file-specific option for Claude instructions, as observed with 2.1.351.                                     |
+| R2602 | Child transports  | Use supervised stdio for Claude, Codex and ACP. Start the checked Copilot executable under the same supervisor and connect the pinned SDK to its authenticated loopback port. Forward that port through the selected host only. |
+| R2603 | Role isolation    | Reject any attempt to attach a role call to an existing session. Supply a fresh working directory, remove MCP servers, deny approvals and terminate the invocation after one turn or its deadline.                              |
 
 ## How to apply
 
