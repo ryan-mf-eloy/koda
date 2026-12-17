@@ -45,6 +45,9 @@ async function labels(c: Client, list: Row[]) {
     });
   };
 }
+function issueUrl(c: Client, n: number) {
+  return 'https://' + c.t.host + '/' + c.t.path + (c.gl ? '/-' : '') + '/issues/' + n;
+}
 async function present(c: Client, list: Row[], n?: number) {
   const getLabels = await labels(c, list);
   const comments = n
@@ -63,7 +66,10 @@ async function present(c: Client, list: Row[], n?: number) {
     .map((v) => {
       const number = num(v.iid ?? v.number);
       const assigneeAgentId = c.d.assignee?.(c.t.repoId, number);
+      const total = c.gh ? v.comments : v.user_notes_count;
       const i = parse(IssueSchema, {
+        url: issueUrl(c, number),
+        commentCount: total == null ? null : num(total),
         repoId: c.t.repoId,
         source: c.t.provider,
         number,
@@ -97,6 +103,6 @@ export async function issue(c: Client, n: number) {
   const item = (await present(c, [v], n))[0] ?? fail('forge.not_found');
   return {
     item,
-    url: 'https://' + c.t.host + '/' + c.t.path + (c.gl ? '/-' : '') + '/issues/' + n,
+    url: issueUrl(c, n),
   };
 }

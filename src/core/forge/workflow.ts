@@ -77,8 +77,11 @@ export function stages(yaml: string, jobs: Jobs) {
   if (other.length) result.push({ name: 'Other', jobs: other });
   return result;
 }
+export function workflowPath(path: unknown): path is string {
+  return typeof path === 'string' && /^\.github\/workflows\/[-.\w]+\.ya?ml$/.test(path);
+}
 export async function workflow(c: Client, path: string, sha: string, jobs: Jobs) {
-  if (!/^\.github\/workflows\/[-.\w]+\.ya?ml$/.test(path) || c.pool.low(c.t)) fail();
+  if (!workflowPath(path) || c.pool.low(c.t)) fail();
   const data = row(await c.get('/contents/' + path + '?ref=' + sha));
   if (data.encoding !== 'base64' || data.path !== path || text(data.content).length > 720000)
     fail();

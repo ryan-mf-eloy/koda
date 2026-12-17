@@ -21,6 +21,32 @@ const jobs = ['build', 'test', 'deploy (a)', 'deploy (b)', 'deploy (c)'].map((na
   status: 'completed',
   conclusion: 'failure',
 }));
+it('L20 §5.9: reports live steps and discards untrusted links', async () => {
+  const f = fixture((_, path) => {
+    if (path.endsWith('/jobs'))
+      return Response.json({
+        jobs: [
+          {
+            id: 4,
+            name: 'unit',
+            status: 'in_progress',
+            steps: [
+              { name: 'setup', conclusion: 'success' },
+              { name: 'test', status: 'in_progress' },
+            ],
+          },
+        ],
+      });
+    return Response.json({ ...run, path: '../unverified', html_url: 'https://invalid.example' });
+  });
+  const i = { repoId: f.repoId, pipelineId: '1' };
+  const p = await f.service.getPipeline(i, caller);
+  expect(p.workflowUrl).toBeUndefined();
+  expect(p.stages[0]?.jobs[0]?.steps).toEqual([
+    { name: 'setup', status: 'success' },
+    { name: 'test', status: 'running' },
+  ]);
+});
 it('L20 AC 16: matrix dependency layers, cycles, custom tags, oversized input, nesting and aliases', () => {
   const yaml =
     'jobs:\n  build: {}\n  test: {needs: build}\n  deploy: {needs: test, strategy: {matrix: {os: [a,b,c]}}}';

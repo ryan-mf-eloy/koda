@@ -3,6 +3,7 @@ import type { Client } from './client';
 import { attribution, savePull } from './cache';
 import { all } from './pages';
 import { fail, id, num, oid, parse, row, rows, stamp, text, wrap, type Row } from './protocol';
+import { suggested } from './target';
 import { login, timeline } from './reviews';
 import { checks } from './jobs';
 import type { PullSource } from './ports';
@@ -110,6 +111,8 @@ export function present(c: Client, v: Row) {
         r.approved ? 'approved' : r.state === 'changes_requested' ? 'changes-requested' : 'pending',
       );
   const linked = c.d.linked?.(c.t.repoId, number);
+  const refs = branches(c, v);
+  const fixAgentId = suggested(c, number, refs.sourceBranch).agentId;
   return parse(PullRequestSchema, {
     repoId: c.t.repoId,
     number,
@@ -120,7 +123,14 @@ export function present(c: Client, v: Row) {
       name: login(v.user ?? v.author),
       ...(a?.agent_id ? { kind: 'agent', agentId: a.agent_id } : { kind: 'human' }),
     },
-    ...branches(c, v),
+    ...refs,
+    ...(fixAgentId ? { fixAgentId } : {}),
+    commentCount:
+      c.gh && v.comments !== undefined && v.review_comments !== undefined
+        ? num(v.comments) + num(v.review_comments)
+        : v.user_notes_count === undefined
+          ? null
+          : num(v.user_notes_count),
     added: v.additions ?? null,
     removed: v.deletions ?? null,
     filesChanged: v.changed_files ?? null,
@@ -163,6 +173,7 @@ export async function detail(c: Client, n: number) {
   const v = await rawPull(c, n),
     p = present(c, v);
   const result = await timeline(c, n);
+  p.commentCount = result.items.reduce((sum, item) => sum + 1 + (item.replies?.length ?? 0), 0);
   p.comments = result.items.slice(-50);
   if (c.gh) {
     p.reviewDecision =

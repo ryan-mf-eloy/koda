@@ -18,6 +18,7 @@ export {
   type RestoreWorkspace,
   type WorkspaceRewindDeps,
 } from './checkpoints/files';
+export { activeCodingSession } from './sessions/active-coding';
 export { createGitSessions } from './checkpoints/git';
 export type { EngineRunsDeps } from './runs/context';
 // Package N: the run driver (`engine/runner`), wired by compose at step 9.

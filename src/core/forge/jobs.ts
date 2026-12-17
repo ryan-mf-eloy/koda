@@ -1,6 +1,6 @@
 import { CheckSchema } from '@koda/contracts/entities/forge';
 import { all } from './pages';
-import { fail, id, parse, row, stamp, text, type Row } from './protocol';
+import { fail, id, parse, row, rows, stamp, text, type Row } from './protocol';
 import type { Client } from './client';
 export function status(v: Row) {
   const state = typeof v.state === 'object' && v.state ? row(v.state) : null;
@@ -65,6 +65,9 @@ export function job(v: Row, prefix = '') {
     name: v.name ?? v.context ?? v.key ?? v.uuid,
     status: status(v),
     ...duration(v),
+    ...(v.steps === undefined
+      ? {}
+      : { steps: rows(v.steps).map((step) => ({ name: text(step.name), status: status(step) })) }),
   });
 }
 export async function checks(c: Client, p: Row, sha: string) {

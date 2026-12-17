@@ -1,6 +1,7 @@
 import { IssueSchema, PipelineSchema, PullRequestSchema } from '@koda/contracts/entities/forge';
 import type { Client } from './client';
 import { json, scope, parse } from './protocol';
+import { suggested } from './target';
 import { slice } from './pages';
 import * as z from 'zod';
 
@@ -20,6 +21,10 @@ export function pullList(c: Client, state: string, cursor?: string) {
     .filter((x) => x.state === state)
     .map((p) => ({
       ...p,
+      fixAgentId: parse(
+        PullRequestSchema.shape.fixAgentId,
+        suggested(c, p.number, p.sourceBranch).agentId,
+      ),
       comments: p.comments.slice(-3),
       checks: p.checks.map(({ log: _log, ...check }) => check),
     }));

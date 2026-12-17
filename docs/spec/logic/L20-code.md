@@ -275,7 +275,11 @@ Optional display fields (R2376) never grant permission for an action.
   `PullSummary.fixAgentId` describes the current suggestion. Resolve it
   again before dispatch unless the user chose an agent.
 - Jobs may include bounded `steps` with a name and status while logs
-  are unavailable.
+  are unavailable. Use the actual step states returned for that job. For
+  GitHub, link the workflow file at the run commit only when its path
+  passes the same validation as stage inference. Build issue links from
+  the configured host and repository. A complete conversation read
+  counts its threads and replies before the display window is cut (R2380).
 
 Core-internal ports (not RPC procedures):
 

@@ -1312,6 +1312,12 @@ separately in the M3 exit gate.
 | ----- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
 | R2383 | Bind post-merge cleanup to the displayed branch and object | Require explicit local confirmation of non-atomic deletion. Recheck repository, protection, source and head. Accept only confirmed deletion and retain the receipt of an uncertain write. | L20 §§3.4, 5.8 |
 
+### M6 forge display metadata
+
+| #     | Topic                                               | Decision                                                                                                                                                              | Documents           |
+| ----- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R2380 | Publish measured forge metadata and canonical links | Keep missing counts unknown. Link workflows by their run commit, expose live step states and resolve the suggested repair agent through the dispatch selection rules. | L20 §§3.3, 5.8–5.10 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

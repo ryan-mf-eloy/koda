@@ -1,28 +1,12 @@
 import type { KodaInputs } from '@koda/contracts/rpc';
 import { savePull } from './cache';
+import { agent } from './target';
 import type { Client } from './client';
 import { fail, id, row, rows, text } from './protocol';
 import { rawPull, project, present } from './pulls';
 import { login } from './reviews';
 import { all } from './pages';
 type Code = KodaInputs['code'];
-export function worktree(c: Client, n: number, tree: string | null, branch: string) {
-  return c.d.db.conn
-    .prepare(
-      "select id from worktrees where repo_id=? and (origin_pull_number=? or (id=? and branch=?)) and state='ready' order by updated_at desc limit 1",
-    )
-    .pluck()
-    .get(c.t.repoId, n, tree, branch);
-}
-export function agent(c: Client, tree: string) {
-  const answer = c.d.db.conn
-    .prepare(
-      "select lead_agent_id from conversations join sessions on active_session_id=sessions.id where worktree_id=? and conversations.kind='session' and sessions.status='active' order by sessions.created_at desc limit 1",
-    )
-    .pluck()
-    .get(tree);
-  return typeof answer === 'string' ? answer : undefined;
-}
 export async function create(c: Client, i: Code['createPull']) {
   const { branch, headSha } = await c.d.pushed(i.worktreeId, c.signal);
   const draft = i.draft ?? c.d.draftPrs();

@@ -31,6 +31,7 @@ export function setup<
 >(
   migratedTestDb: () => T,
   seedToolRun: (t: T) => { runId: string; sessionId: string; agentId: string },
+  activeSession?: (db: Db, id: string) => { agentId: string } | undefined,
 ) {
   return function fixture(
     peer: (req: Request, path: string) => Response | Promise<Response>,
@@ -68,6 +69,7 @@ export function setup<
       ...(issues ? { issues } : {}),
       domainBus,
       resolve,
+      activeAgent: (tree) => activeSession?.(t.db, tree)?.agentId,
       authorize: async (t, signal) => ({
         origin:
           'https://' +

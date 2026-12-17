@@ -1,7 +1,8 @@
 import { it, expect } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
 import { setup, caller, pull, sha, at } from './fixture';
-const fixture = setup(migratedTestDb, seedToolRun);
+import { activeCodingSession } from '../engine';
+const fixture = setup(migratedTestDb, seedToolRun, activeCodingSession);
 it('L20 AC 11 sends validators, keeps 304 and blocks through reset and retry-after', async () => {
   let count = 0;
   const f = fixture((r) => {
@@ -97,6 +98,20 @@ it('L20 AC 31, 37, 45: poll and verified hook share vendor keys, close remains d
     }),
   ).rejects.toMatchObject({ code: 'forge.hook_permission' });
 });
+it('L20 §3.3: unknown totals stay unknown and GitLab links always use the configured origin', async () => {
+  const f = fixture(
+    (_, path) =>
+      path.endsWith('/issues')
+        ? Response.json([{ ...pull, iid: 3, web_url: 'https://invalid.example/resource' }])
+        : Response.json({}),
+    'gitlab',
+  );
+  const list = await f.service.listIssues({ repoId: f.repoId }, caller);
+  expect(list.items[0]).toMatchObject({
+    url: 'https://gitlab.com/org/project/-/issues/3',
+    commentCount: null,
+  });
+});
 it('L20 AC 31: issue labels change at same state, exclude PRs and require task producer', async () => {
   let label = 'a';
   const f = fixture(() =>
@@ -105,6 +120,8 @@ it('L20 AC 31: issue labels change at same state, exclude PRs and require task p
       {
         ...pull,
         number: 4,
+        comments: 61,
+        html_url: 'https://unrelated.invalid/redirect',
         updated_at: label === 'a' ? at : '2026-01-01T01:00:00Z',
         labels: [{ name: label, color: 'ff0000' }],
       },
@@ -112,6 +129,10 @@ it('L20 AC 31: issue labels change at same state, exclude PRs and require task p
   );
   const items = await f.service.listIssues({ repoId: f.repoId }, caller);
   expect(items.items).toHaveLength(1);
+  expect(items.items[0]).toMatchObject({
+    url: 'https://github.com/org/project/issues/4',
+    commentCount: 61,
+  });
   expect(items.items[0]?.labels[0]?.hue).toBeCloseTo(29.23, 1);
   label = 'b';
   await f.events.poll(f.repoId, 'issues');
@@ -247,7 +268,10 @@ it('L20 AC 31: checks, reviewer requests and vendor review identities survive re
       ]);
     return Response.json([]);
   });
-  await f.service.getPull(f.subject, caller);
+  const first = await f.service.getPull(f.subject, caller);
+  expect(first).toMatchObject({ fixAgentId: f.agentId, commentCount: 1 });
+  f.db.conn.prepare('update repos set ci_agent_id=null').run();
+  expect((await f.service.getPull(f.subject, caller)).fixAgentId).toBeUndefined();
   passing = true;
   await f.service.getPull(f.subject, caller);
   await f.service.getPull(f.subject, caller);

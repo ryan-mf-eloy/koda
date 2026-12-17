@@ -78,6 +78,7 @@ export interface ForgeDeps extends EventPublisher {
     signal: AbortSignal;
   }>;
   pushed(worktreeId: string, signal: AbortSignal): Promise<{ branch: string; headSha: string }>;
+  activeAgent(worktreeId: string): string | undefined;
   draftPrs(): boolean;
   run(
     input: ForgeRun,

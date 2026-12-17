@@ -4,8 +4,7 @@ import * as z from 'zod';
 import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import type { KodaInputs } from '@koda/contracts/rpc';
 import type { Client } from './client';
-import { agent, worktree } from './changes';
-import { attribution } from './cache';
+import { role, target } from './target';
 import { files, context } from './diff';
 import { timeline } from './reviews';
 import { detail, rawPull, present } from './pulls';
@@ -14,25 +13,6 @@ import { pipeline } from './pipelines';
 import { logTail, tail } from './logs';
 import { fail, parse, wait } from './protocol';
 type Code = KodaInputs['code'];
-function role(c: Client, review = false) {
-  const value = c.d.db.conn
-    .prepare('select ' + (review ? 'reviewer_agent_id' : 'ci_agent_id') + ' from repos where id=?')
-    .pluck()
-    .get(c.t.repoId);
-  return typeof value === 'string' ? value : fail('code.no_agent');
-}
-function target(c: Client, n: number, branch: string, review = false, chosen?: string) {
-  const a = attribution(c, n);
-  const tree = worktree(c, n, a?.worktree_id ?? null, branch);
-  const active = typeof tree === 'string' ? agent(c, tree) : undefined;
-  const agentId = chosen ?? active ?? a?.agent_id ?? role(c, review);
-  return {
-    repoId: c.t.repoId,
-    number: n,
-    agentId,
-    ...(typeof tree === 'string' ? { worktreeId: tree } : {}),
-  };
-}
 export async function comments(
   c: Client,
   i: Code['sendCommentsToAgent'],

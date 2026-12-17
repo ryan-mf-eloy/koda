@@ -4,7 +4,7 @@ import { all } from './pages';
 import { savePipeline } from './cache';
 import { duration, job, status } from './jobs';
 import { project } from './pulls';
-import { enrich } from './workflow';
+import { enrich, workflowPath } from './workflow';
 import { fail, id, oid, parse, row, segment, stamp, text, wrap, type Row } from './protocol';
 import type { Client } from './client';
 
@@ -66,6 +66,9 @@ async function view(c: Client, v: Row, full: boolean) {
     name: v.name ?? (c.bb ? target.ref_name : undefined) ?? pipelineId,
     branch: target.ref_name ?? v.head_branch ?? v.ref,
     commitSha: sha,
+    ...(c.gh && workflowPath(v.path)
+      ? { workflowUrl: 'https://' + c.t.host + '/' + c.t.path + '/blob/' + sha + '/' + v.path }
+      : {}),
     commitMessage: wrap(commit.message),
     startedAt: at,
     status: status(v),
@@ -75,7 +78,7 @@ async function view(c: Client, v: Row, full: boolean) {
   });
   const answer = summary(c, p.id, attempt);
   if (typeof answer === 'string') p.failureSummary = answer;
-  if (c.gh && full && v.path && stages.length) enrich(c, text(v.path), p, attempt);
+  if (c.gh && full && workflowPath(v.path) && stages.length) enrich(c, v.path, p, attempt);
   savePipeline(c, p, attempt);
   return p;
 }
