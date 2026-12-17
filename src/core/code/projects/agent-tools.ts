@@ -164,7 +164,17 @@ export function agentGitTools(d: ProjectsDeps, c: Catalog): ProjectGitTools {
       const { op, read, paths, binding } = first;
       const accountId =
         op.endpoint?.protocol === 'https' ? op.options?.transfer?.accountId : undefined;
+      const push =
+        action.kind === 'push' && op.head && op.branch
+          ? {
+              head: op.head,
+              branch: op.branch,
+              repoId: first.a.r.id,
+              worktreeId: first.a.w.worktreeId,
+            }
+          : undefined;
       return {
+        ...(push ? { push } : {}),
         ...(accountId ? { accountId } : {}),
         target: op.target,
         binding,

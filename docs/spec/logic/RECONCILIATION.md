@@ -1334,6 +1334,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
 | R3240 | Bind the complete Bitbucket token form | Use the account email only at the native API. The Git helper requires a complete binding and returns the fixed Git username. Require both repository scopes for a token push. | L16 §3, AC 27, L20 AC 21 |
 
+### M6 native invocation authority
+
+| ID    | Topic             | Decision                                                                                                                                                             | Applies to |
+| ----- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| R3330 | Git push identity | A prepared push exposes the repository, checkout, branch and full HEAD from the reviewed operation. Consumers compare these fields before calling the same executor. | L20 §5.6   |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
