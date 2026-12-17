@@ -1111,6 +1111,12 @@ separately in the M3 exit gate.
 | ----- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R2930 | Browser worktrees | Share one project and terminal model across windows of a mock Core. Use the existing grants, receipts, stream registry and fixture IDs. Exercise missing checkout recovery against that same model. | L30 §5.2, ADR 0151 |
 
+### M6 browser forge data
+
+| #     | Topic          | Decision                                                                                                                                                                                           | Documents |
+| ----- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R2931 | Reviews and CI | Keep account-scoped cached pull pages separate from live lists. Match inline comments to the reviewed head, stream log cursors in bytes and use the existing session simulator for follow-up runs. | L30 §5.2  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

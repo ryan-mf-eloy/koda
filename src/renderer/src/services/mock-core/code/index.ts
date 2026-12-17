@@ -10,6 +10,11 @@ import { panelHandlers } from './panel';
 import { noteHandlers } from './notes';
 import type { Handlers } from './shared';
 
+import { listHandlers } from '../forge/lists';
+import { pullHandlers } from '../forge/pulls';
+import { pipelineHandlers } from '../forge/pipelines';
+import { reviewHandlers } from '../forge/reviews';
+import { streamHandlers } from '../forge/streams';
 const handlers = {
   ...projectHandlers,
   ...treeHandlers,
@@ -17,6 +22,11 @@ const handlers = {
   ...terminalHandlers,
   ...panelHandlers,
   ...noteHandlers,
+  ...streamHandlers,
+  ...reviewHandlers,
+  ...pipelineHandlers,
+  ...pullHandlers,
+  ...listHandlers,
 } satisfies Handlers;
 
 type Served = keyof typeof handlers;

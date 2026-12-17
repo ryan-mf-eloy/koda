@@ -414,6 +414,14 @@ turn. Only a scripted model turn records model usage.
   terminals contribute to status. An empty local Core has zero terminals
   and an empty measured list of ports. Script results and editor actions
   are simulated. No command is executed on the host.
+- **Forge fixtures** (M6). The demo supplies paged pull requests, issues and
+  pipelines. Cached pull pages only include the current account. Summaries
+  omit logs and include at most three top-level comments. Inline reviews
+  validate all selected notes against the same head before publishing.
+  Failed jobs expose byte offsets for replay and a separate explanation
+  stream. Remediation creates a simulated run, linked to its session.
+  Assigning a demo issue associates a task ID and worktree with that issue
+  in memory. No external tracker, repository or CI system is contacted.
 - **Startup parameters** (web target only, read once at boot):
 
 | Parameter       | Values                                   | Default                       | Effect                                                                                                               |

@@ -218,6 +218,10 @@ export const projectHandlers = {
       if (n.scope.startsWith('pr:' + repoId + '#')) code.notes.delete(key);
     for (const table of [code.issues, code.pipelines, code.explanations])
       for (const [key, item] of table) if (item.repoId === repoId) table.delete(key);
+    for (const key of code.assignments.keys())
+      if (key.startsWith(repoId + '#')) code.assignments.delete(key);
+    for (const key of code.pullAccounts.keys())
+      if (key.startsWith('pr:' + repoId + '#')) code.pullAccounts.delete(key);
     code.reviews.delete(repoId);
     code.repos.delete(repoId);
     return result(ok, change(ctx, repoId, undefined, true));

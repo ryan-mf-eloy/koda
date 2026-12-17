@@ -47,6 +47,7 @@ export class MockCode {
   readonly reviews = new Map<string, Review>();
   readonly panels = new Map<string, Panel>();
   readonly notes = new Map<string, DiffNoteView>();
+  readonly pullAccounts = new Map<string, string>();
   readonly pulls = new Map<string, PullRequestView>();
   readonly timeline = new Map<string, ReviewCommentView[]>();
   readonly files = new Map<string, Diff[]>();

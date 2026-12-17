@@ -3,6 +3,7 @@ import { sourceControlByWorktree, terminalsByWorktree } from '../../../mocks/cod
 import { gitProfiles } from '../../../mocks/git-profiles';
 import { hosts, repos } from '../../../mocks/workspace';
 import { fixtureId } from '../kernel';
+import { seedForge } from '../forge/seed';
 import { slug } from './shared';
 import type { MockCode } from './state';
 
@@ -116,4 +117,5 @@ export function seedProjects(state: MockCode, demo: boolean) {
     });
   }
   for (const repo of repos) project(state, repo);
+  seedForge(state);
 }
