@@ -817,6 +817,10 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
 
 ### 5.8 Pull requests
 
+- A pull summary or detail returns `null` for any of `added`, `removed`, `filesChanged` and
+  `commits` that the forge has not reported and Koda cannot compute from complete data.
+  Preserve a measured zero. The UI displays unknown counts as a dash (R2372).
+
 - Create: from the worktree's branch after it is pushed (`git.not_pushed` otherwise); writes a
   `koda_pulls` row; `draft` default = setting `git.draftPrs`; title/body as typed; linked
   tasks/issues from

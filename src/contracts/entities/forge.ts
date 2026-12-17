@@ -51,10 +51,10 @@ export const PullSummarySchema = z.strictObject({
   sourceBranch: label,
   targetBranch: label,
   headSha: GitOidSchema,
-  added: count,
-  removed: count,
-  filesChanged: count,
-  commits: count,
+  added: count.nullable(),
+  removed: count.nullable(),
+  filesChanged: count.nullable(),
+  commits: count.nullable(),
   labels: z.array(label).max(500),
   reviewers: z
     .array(

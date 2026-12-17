@@ -5,8 +5,22 @@ import {
   type ProcedureKind,
   type ProcedureMeta,
 } from '../procedure-meta';
+import { PullSummarySchema, PullRequestSchema } from '../entities/forge';
 import { contract } from './index';
 import { meta } from './meta';
+
+it.each(['added', 'removed', 'filesChanged', 'commits'] as const)(
+  'L20 §5.8: %s distinguishes a missing forge statistic from a measured zero',
+  (field) => {
+    for (const { shape } of [PullSummarySchema, PullRequestSchema]) {
+      expect(shape[field].parse(null)).toBeNull();
+      expect(shape[field].parse(0)).toBe(0);
+      expect(shape[field].parse(4)).toBe(4);
+      for (const invalid of [undefined, -1, 1.5, '0'])
+        expect(shape[field].safeParse(invalid).success).toBe(false);
+    }
+  },
+);
 
 const all: Record<string, ProcedureMeta> = meta;
 const L = 'local-only';

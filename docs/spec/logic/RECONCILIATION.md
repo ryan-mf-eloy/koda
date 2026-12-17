@@ -1048,6 +1048,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
 | R2367 | Interactive CLI isolation | Sign-in and runtime children can select the same credential-specific home and configuration paths. Windows profile paths apply to Windows only. Ordinary terminals do not receive login overrides. | L03 §5.5, L05 §5.5, L20 §5.13 |
 
+### M6 pull request statistics
+
+| #     | Topic          | Decision                                                                                                                     | Documents |
+| ----- | -------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R2372 | Unknown counts | Use a nullable integer for each pull request statistic. Only display zero when the forge or a complete count establishes it. | L20 §5.8  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
