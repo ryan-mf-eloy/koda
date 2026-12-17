@@ -575,6 +575,12 @@ after verifying that the exact tool is exposed. A permission check of the transp
 never dispatches a tool (R3133). A requested idle compaction reports its completion to the
 owning process even without a live turn. Ignore unsolicited or repeated acknowledgements.
 
+Keep the local bridge and launch files in private directories under the Core's temporary
+directory, outside the roots granted to file tools. Create the configuration files with
+exclusive handles and check the directory and file identities before writes and removal.
+A changed path never authorizes cleanup of its replacement. After a process exits, wait for
+private file cleanup before resuming the session or confirming disposal (R3137).
+
 **Mediation path** (`runtime_sessions.mediation`). How Koda sees each tool call before it runs:
 
 | Runtime      | Mediation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |

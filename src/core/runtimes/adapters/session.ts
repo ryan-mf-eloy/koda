@@ -16,6 +16,7 @@ export class Session {
   private disposed = false;
   private pending = false;
   private closingTurn = Promise.resolve();
+  private released = Promise.resolve();
   constructor(
     readonly start: ExternalStart,
     readonly kind: ExternalKind,
@@ -36,20 +37,24 @@ export class Session {
   private rest() {
     this.idle = this.deps.clock.now();
     this.timer = this.deps.clock.setTimer(this.deps.limits().idleProcessMinutes * 60000, () => {
-      void this.evict();
+      void this.evict().catch(() => {});
     });
   }
   async evict() {
     this.timer();
     this.idle = null;
     await this.process?.stop();
+    await this.released;
   }
   async dispose() {
     this.disposed = true;
     this.turn?.cancel();
-    await this.evict();
-    await this.opening?.catch(() => {});
-    await this.closingTurn;
+    try {
+      await this.evict();
+    } finally {
+      await this.opening?.catch(() => {});
+      await this.closingTurn;
+    }
   }
   private async authorized(boot = false) {
     const base = await this.deps.launch(this.kind, this.start);
@@ -81,6 +86,7 @@ export class Session {
   }
   private async boot() {
     if (this.process) return;
+    await this.released;
     await this.reserve();
     const { start, launch, bridge } = await this.authorized(true);
     const proc: Process = new Process(
@@ -99,8 +105,11 @@ export class Session {
         this.closingTurn = turn.finish(reason, error);
         if (!error && !this.disposed) this.rest();
       },
-      () => {
+      (released) => {
         if (this.process === proc) {
+          // A spontaneous exit clears the PID before its private files have drained.
+          this.released = released;
+          void released.catch(() => {});
           this.process = undefined;
           this.timer();
           this.idle = null;

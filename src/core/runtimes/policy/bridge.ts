@@ -1,5 +1,5 @@
 import type { Buffer } from 'node:buffer';
-import { open, lstat, unlink } from 'node:fs/promises';
+import { privateRuntimeFile } from './scratch';
 import { Server, createMcpHandler, PROTOCOL_VERSION_META_KEY } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { KodaError, type Clock } from '../../kernel';
@@ -21,6 +21,7 @@ export interface BridgeDeps {
   rejected(count: number): void;
   crossSession(): void;
   tokenFile?: string;
+  verifyTokenDir?(): Promise<void>;
   socket?: string;
   helper?: boolean;
 }
@@ -208,26 +209,15 @@ function dispatch(d: BridgeDeps) {
     }
   };
 }
-async function privateFile(path: string, token: string) {
-  const handle = await open(path, 'wx', 0o600);
-  const original = await handle.stat();
-  async function remove() {
-    const current = await lstat(path).catch(() => null);
-    if (current && current.ino === original.ino && current.dev === original.dev) await unlink(path);
-  }
-  try {
-    await handle.writeFile(token);
-  } catch {
-    await handle.close();
-    await remove();
-    throw failed();
-  }
-  await handle.close();
-  return remove;
-}
 export async function openRuntimeBridge(d: BridgeDeps) {
   const listener = await listenRuntimeBridge({
-    ...d,
+    clock: d.clock,
+    random: d.random,
+    processId: d.processId,
+    ...(d.namespace ? { namespace: d.namespace } : {}),
+    ...(d.socket ? { socket: d.socket } : {}),
+    rejected: (count) => d.rejected(count),
+    crossSession: () => d.crossSession(),
     helper: !!(d.helper || d.tokenFile),
     handle: dispatch(d),
   });
@@ -236,7 +226,7 @@ export async function openRuntimeBridge(d: BridgeDeps) {
     const env: Record<string, string> = {};
     let remove: (() => Promise<void>) | undefined;
     if (d.tokenFile) {
-      remove = await privateFile(d.tokenFile, listener.token);
+      remove = await privateRuntimeFile(d.tokenFile, listener.token, d.verifyTokenDir);
       args.push('--token-file', d.tokenFile);
     } else env.KODA_BRIDGE_TOKEN = listener.token;
     let cleanup: Promise<void> | undefined;

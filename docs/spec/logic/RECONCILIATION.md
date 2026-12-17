@@ -1196,6 +1196,7 @@ separately in the M3 exit gate.
 | R3131 | External tool authority     | CLI permissions record a redacted decision under the runtime executor. Koda tools retain the normal pipeline. A next-turn grant is consumed once and requires a matching prepared operation and account. Link the audit to the expired approval.             |
 | R3132 | Runtime process lifetime    | Prepare the transport once per physical spawn. Rebind after eviction, clean up on every exit and preserve the original session identity for lifecycle and idle compaction acknowledgements. Before turn dispatch allow only unambiguous inventory discovery. |
 | R3133 | Claude hook handoff         | A deferred prompt must match its request and current authority once. Route only inventoried Koda tools through MCP, leaving consent and execution to the actual tool pipeline.                                                                               |
+| R3137 | Private launch files        | Keep temporary launch files outside the tool workspace. Check directory and file identities and remove only the files that the launch created.                                                                                                               |
 
 ## How to apply
 

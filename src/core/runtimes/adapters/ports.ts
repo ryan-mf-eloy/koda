@@ -50,6 +50,7 @@ export interface AdapterDeps {
   ): Promise<{
     spec: BridgeSpec;
     launch: AdapterLaunch;
+    check?(): Promise<void>;
     close(): Promise<void>;
   }>;
   enterTurn?(
@@ -60,7 +61,12 @@ export interface AdapterDeps {
   ): () => Promise<void>;
   oneShotStart(kind: ExternalKind, input: ExternalOneShot): Promise<ExternalStart>;
   /** Own private 0700 directories on the selected machine. */
-  scratch(start: ExternalStart): Promise<{ dir: string; close(): Promise<void> }>;
+  scratch(start: ExternalStart): Promise<{
+    dir: string;
+    check?(): Promise<void>;
+    write?(name: string, bytes: Uint8Array): Promise<void>;
+    close(): Promise<void>;
+  }>;
   riskClasses(
     kind: ExternalKind,
     tool: string,

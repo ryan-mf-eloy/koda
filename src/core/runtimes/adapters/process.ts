@@ -62,7 +62,7 @@ export class Process {
   proc: ProcessHandle | undefined;
   private exited = false;
   private spawning: Promise<ProcessHandle> | undefined;
-  private done: Promise<void> | undefined;
+  private done = Promise.resolve();
   private cancel: CancelTimer = () => {};
   private closing: Promise<void> | undefined;
   private failed = false;
@@ -77,8 +77,8 @@ export class Process {
     readonly shot: boolean,
     private active: () => Turn | undefined,
     private complete: (reason: Stop, error?: KodaError) => void,
-    private exit: () => void,
-    private bridge?: { close(): Promise<void> },
+    private exit: (released: Promise<void>) => void,
+    private bridge?: { check?(): Promise<void>; close(): Promise<void> },
   ) {}
   private lifecycle(type: 'started' | 'exited') {
     if (!this.shot && this.proc)
@@ -131,13 +131,15 @@ export class Process {
     const { deps, start, kind, shot, launch } = this;
     const id = start.resumeExternalId ?? deps.uuid();
     const token = kind === 'copilot' ? deps.uuid() : '';
-    const temp = kind === 'claude-cli' ? await deps.scratch(start) : null;
+    const temp = kind === 'claude-cli' ? await deps.scratch(this.binding) : null;
     if (this.closing) {
       await temp?.close();
       throw new KodaError('runtime.killed');
     }
     if (temp) this.release = () => temp.close();
-    const argv = await command(start, launch, temp?.dir ?? '', id, shot);
+    const argv = await command(start, launch, temp, id, shot);
+    await temp?.check?.();
+    await this.bridge?.check?.();
     check(start, launch, kind, shot);
     if (this.closing) throw new KodaError('runtime.killed');
     this.spawning = start.workspace.spawn(argv, {
@@ -212,7 +214,7 @@ export class Process {
     try {
       this.lifecycle('exited');
     } finally {
-      this.exit();
+      this.exit(this.done);
       if (!this.closing) void this.protocol?.close().catch(() => {});
       await this.releaseResources();
     }

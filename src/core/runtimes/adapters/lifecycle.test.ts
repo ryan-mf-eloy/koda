@@ -209,3 +209,40 @@ it('L05 §5.6: idle compaction only acknowledges its own request and physical pr
   );
   await registry.close();
 });
+
+it('L05 AC 8, 19: disposal drains the transport even after the physical process exited', async () => {
+  const {
+    deps,
+    start,
+    launch,
+    peers: [peer],
+  } = fixture();
+  let release!: () => void;
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const close = vi.fn(() => barrier);
+  const registry = createExternalRuntimes({
+    ...deps,
+    prepareBridge: async () => ({
+      launch,
+      spec: { url: 'http://127.0.0.1:15151/mcp', tokenFile: null },
+      close,
+    }),
+  });
+  const rt = registry.get('codex');
+  const h = await rt.start(start);
+  peer.exit();
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+  const disposed = vi.fn();
+  const done = rt.dispose(h).then(disposed);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  try {
+    expect(disposed).not.toHaveBeenCalled();
+  } finally {
+    release();
+    await done;
+    await registry.close();
+  }
+  expect(disposed).toHaveBeenCalledOnce();
+});

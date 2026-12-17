@@ -1,7 +1,8 @@
 import { win32, posix } from 'node:path';
 import { KodaError } from '../../kernel';
 import type { ExternalStart } from '../ports';
-import type { AdapterLaunch } from './ports';
+import type { AdapterLaunch, AdapterDeps } from './ports';
+type Scratch = Awaited<ReturnType<AdapterDeps['scratch']>>;
 
 export function helper(start: ExternalStart, launch: AdapterLaunch) {
   if (!start.bridge) return null;
@@ -72,14 +73,15 @@ function settings(start: ExternalStart, launch: AdapterLaunch) {
 async function claude(
   start: ExternalStart,
   launch: AdapterLaunch,
-  dir: string,
+  temp: Scratch,
   id: string,
   shot: boolean,
 ) {
   const path = start.workspace.platform === 'win32' ? win32 : posix;
   async function file(name: string, body: string) {
-    const dest = path.join(dir, name);
-    await start.workspace.write(dest, Buffer.from(body), 0o600);
+    const dest = path.join(temp.dir, name);
+    if (temp.write) await temp.write(name, Buffer.from(body));
+    else await start.workspace.write(dest, Buffer.from(body), 0o600);
     return dest;
   }
   const local = shot ? null : helper(start, launch);
@@ -140,13 +142,14 @@ async function claude(
 export async function command(
   start: ExternalStart,
   launch: AdapterLaunch,
-  dir: string,
+  temp: Scratch | null,
   id: string,
   shot: boolean,
 ) {
   switch (start.installation) {
     case 'claude-cli':
-      return claude(start, launch, dir, id, shot);
+      if (!temp) throw new KodaError('runtime.blocked_by_policy');
+      return claude(start, launch, temp, id, shot);
     case 'codex':
       return [...launch.argv, 'app-server', '-c', 'mcp_servers={}'];
     case 'copilot':
