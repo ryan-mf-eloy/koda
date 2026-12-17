@@ -964,6 +964,9 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
   `Workspace` as the worktree.
 - At most one run with write-capable tools runs per worktree at a time; others queue with the hold
   reason `worktree-busy`. Read-only runs (review, explain) do not wait.
+  Count the writer independently of model slots, including earlier moves in
+  one scheduling transaction. A request for approval releases no write
+  authority to another session. A plan run claims no writer (R2354).
 - `Worktree.sessionIds` = sessions with that `worktreeId`, newest first.
 - `Worktree.status` derivation, first match: any run `waiting_approval`/`waiting_input` →
   `needs-you`; any run `running`/`queued` → `working`; latest run `failed` → `failed`; latest run

@@ -22,6 +22,7 @@ export const UNATTENDED_AGING_MS = 10 * 60_000;
 /** Hold reasons the scheduler itself re-evaluates on each pass (row 4/5 `clear`). */
 const RECHECKED: ReadonlySet<string> = new Set<HoldReason>([
   'agent-busy',
+  'worktree-busy',
   'task-limit',
   'channel-limit',
   'credentials',

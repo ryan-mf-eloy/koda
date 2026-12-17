@@ -55,6 +55,7 @@ function move(
     modelNotice(ctx, tx, run, 'run.notice.model_fallback', { from: run.modelId, to: to.modelId });
     // Moving a running chat must not oversubscribe the destination connection (L06 §5.4).
     const full = limitFull(ctx, countSlots(tx, run.runId), {
+      id: run.runId,
       agent_id: run.agentId,
       provider_connection_id: to.connectionId,
     });

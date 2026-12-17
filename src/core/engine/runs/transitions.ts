@@ -126,7 +126,7 @@ export function writeTransition(
          started_at = case when ? = 'running' then coalesce(started_at, ?) else started_at end,
          boot_id = case when ? = 'running' then ? else boot_id end,
          ended_at = case when ? then ? else ended_at end,
-         interrupted_at = case when ? = 'interrupted' then ? else interrupted_at end,
+         interrupted_at = case ? when 'interrupted' then ? when 'running' then null else interrupted_at end,
          held_since = case when ? = 'held' then coalesce(case when status = 'held' then held_since end, ?) else null end,
          recovery_count = recovery_count + ?, updated_at = ?
        where id = ?`,

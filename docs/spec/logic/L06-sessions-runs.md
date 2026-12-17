@@ -864,6 +864,17 @@ when the child is final.
 | Per provider connection | 4 (API key, local), 2 (CLI subscription) | 1–16  | `task-limit` | L04 (`provider_connections.max_concurrent_runs`) |
 | Per host                | host's task limit                        | 1–16  | `task-limit` | L24b                                             |
 
+The worktree writer reservation is separate from these slots (L20 §5.15,
+R2354). It applies to a coding session whose effective run mode permits
+writes. Include reservations made earlier in the same dispatch pass.
+An open approval, pause or transient hold of the writer cannot admit a
+second writer. Recheck `worktree-busy` on a new pass and recheck the
+reservation when returning from a wait. A waiting native turn releases
+its model slot while retaining its checkout. An interrupted turn releases
+its checkout after the end snapshot. Retain `interrupted_at` while the run
+is requeued or held. Only successful admission to `running` clears that
+marker. The immutable state changes retain the interruption history.
+
 Dispatch order across sessions: runs with `unattended = 0` before unattended ones, then `queued_at`.
 An unattended run waiting more than 10 min is ordered as attended. The scheduler runs on every run
 state change and every 5 s; one pass with 1,000 queued runs takes ≤ 1 ms. It dispatches nothing

@@ -85,7 +85,8 @@ const same = (s: RunSnapshot): Target => ({
   state: s.state === 'new' ? 'queued' : s.state,
   ...(s.holdReason ? { holdReason: s.holdReason } : {}),
 });
-const busy = (e: Env): HoldReason => (e.holdReason === 'agent-busy' ? 'agent-busy' : 'task-limit');
+const busy = (e: Env): HoldReason =>
+  e.holdReason === 'worktree-busy' || e.holdReason === 'agent-busy' ? e.holdReason : 'task-limit';
 const pausedFrom = (s: RunSnapshot): ResumeTo =>
   s.state === 'waiting_approval' || s.state === 'waiting_input'
     ? s.state
