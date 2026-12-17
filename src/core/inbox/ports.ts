@@ -26,6 +26,7 @@ export interface InboxWriter {
 /** Which unread items a resolution closes (L25 §4.1). */
 export type InboxMatch =
   | { approvalId: string }
+  | { reconnectHref: string }
   | { needsYouKey: string }
   /** Form items of a run: `coalesce_key` `input:<run>:<waitSeq>`. */
   | { formsOfRun: string };

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { IntegrationCataloguePort } from '../../integrations';
+import { expireAccountGrant, type IntegrationCataloguePort } from '../../integrations';
 import { KodaError } from '../../kernel';
 import { createMcpAuthorization, type LaunchManager, type McpAuthorizationDeps } from '../../mcp';
 import { createConnectionTransport, listenOAuth, type OAuthTransport } from '../../provider-net';
@@ -8,7 +8,7 @@ import type { CorePorts, Kernel } from './types';
 
 type AuthKernel = Pick<
   Kernel,
-  'db' | 'clock' | 'events' | 'feed' | 'ids' | 'logger' | 'overrides'
+  'db' | 'clock' | 'events' | 'feed' | 'ids' | 'domainBus' | 'logger' | 'overrides'
 > & {
   ports: Pick<CorePorts, 'network'>;
 };
@@ -91,6 +91,7 @@ export function buildMcpAuth(k: AuthKernel, deps: AuthDeps) {
     feed,
     ids,
     logger,
+    expireAccount: (tx, accountId, grantId) => expireAccountGrant(k, tx, accountId, grantId),
     secrets: deps.secrets,
     net: transport,
     listen: fixture?.listen ?? listenOAuth,

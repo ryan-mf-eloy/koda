@@ -110,6 +110,7 @@ export function createProjection(deps: Deps) {
         case 'step.outcome_unknown':
           return recomputeRun(tx, event.payload.runId, event.at);
         default:
+          if (!('runId' in event.payload)) return false;
           return recomputeRun(tx, event.payload.runId, event.at, {
             skipInterrupted: event.name === 'run.interrupted' && event.payload.autoResume === true,
           });

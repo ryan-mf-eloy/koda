@@ -1,3 +1,4 @@
+import { connectionFailure } from './connections';
 import type { WriteTx } from '../../db';
 import type { NewInboxItem } from '../item-input';
 import type { ConsumedEvent } from './events';
@@ -38,6 +39,12 @@ export function createProducers(deps: Deps) {
   return {
     apply(event: ConsumedEvent, tx: WriteTx): void {
       switch (event.name) {
+        case 'integration.account_expired':
+        case 'integration.account_error':
+        case 'mcp.auth_required':
+        case 'mcp.server_failed':
+        case 'mcp.runtime_failed':
+          return connectionFailure(inbox, tx, event);
         case 'approval.requested': {
           const approval = sources.approval(event.payload.approvalId);
           if (approval?.state !== 'pending') return;
@@ -89,14 +96,19 @@ export function createProducers(deps: Deps) {
         case 'run.waiting': {
           if (event.payload.wait !== 'input') return;
           // A sign-in already supplied its own decision and destination in the run transaction.
-          if (
-            tx.conn
-              .prepare(
-                "select 1 from inbox_items where needs_you_key=? and event_seq=? and kind='decision'",
-              )
-              .get('run:' + event.payload.runId, event.seq)
-          )
+          const direct = tx.conn
+            .prepare<[string, number], { href: string; title_key: string }>(
+              "select href,title_key from inbox_items where needs_you_key=? and event_seq=? and kind='decision'",
+            )
+            .get('run:' + event.payload.runId, event.seq);
+          if (direct) {
+            if (
+              direct.title_key === 'mcp.auth_required' ||
+              direct.title_key === 'integrations.account_expired'
+            )
+              inbox.resolve({ reconnectHref: direct.href }, 'closed', tx);
             return;
+          }
           const run = sources.run(event.payload.runId);
           if (!run) return;
           inbox.add(

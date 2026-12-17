@@ -4,6 +4,8 @@ import type { InboxMatch } from './ports';
 
 const MATCH_SQL = {
   approvalId: 'approval_id = @value',
+  reconnectHref:
+    "kind='failed' and title_key in ('inbox.mcp_auth_required','inbox.account_expired') and href=@value",
   needsYouKey: 'needs_you_key = @value',
   formsOfRun: "kind = 'decision' and coalesce_key like @value escape '\\'",
 } as const;

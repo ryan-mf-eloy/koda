@@ -121,6 +121,7 @@ export function createRuntimeManager(d: RuntimeDeps) {
             .prepare('INSERT OR IGNORE INTO mcp_runtime_failures VALUES(?,?,?)')
             .run(kind, pin.sha256, clock.now());
         publishEvent(d, tx, 'mcp.runtime_failed', 'system', { kind, code: error.code });
+        feed.append(tx, [{ topic: 'mcp', entityId: null, op: 'invalidate' }]);
       });
       throw error;
     } finally {
