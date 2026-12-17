@@ -11,6 +11,7 @@ import en from './i18n/en.json';
 import ptBR from './i18n/pt-BR.json';
 import { routes } from './routes';
 
+export { ProjectDialogs, ProjectMenuItems, type ProjectDialog } from './projects/ProjectControls';
 export { AddProjectDialog } from './projects/AddProjectDialog';
 export { GitProfileSubmenu } from './shared/GitProfileSubmenu';
 

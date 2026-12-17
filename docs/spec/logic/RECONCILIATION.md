@@ -1179,6 +1179,8 @@ separately in the M3 exit gate.
 | R2880 | Code query ownership | Keep typed project and profile queries subscribed. Invalidate affected projections after a Code mutation and reject late replies. Vendor ids cannot replace arbitrary cached entities. | L30 §§5.6, 5.9, ADR 0150 |
 | R2881 | Git identity         | Use canonical account ids, server usage and confirmed profile writes. Undo a removal with its one-use snapshot, and restore a project assignment with a new validated write.           | L20 §§5.6, 9.1, L30 §5.9 |
 | R2882 | Project discovery    | Use a paged project picker for Code commands, one directory grant for open or clone, and Core settings for project directories, cleanup and terminal history.                          | L20 §§5.3, 9.1           |
+| R2883 | Review consent       | Show the local preview, changed keys when known and independent script approvals. Bind each consent to the exact reviewed digest and refresh after refusal.                            | L20 §§4.1, 9.2           |
+| R2884 | Project controls     | Edit roles and remote in the project menu. Preserve the identity of missing worktrees on recreation, and keep force and branch deletion explicit.                                      | L20 §§3, 9.2             |
 
 ## How to apply
 

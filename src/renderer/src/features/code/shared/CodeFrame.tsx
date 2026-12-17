@@ -12,6 +12,7 @@ import {
   Skeleton,
 } from '@/design-system/primitives';
 import { useQuery } from '@/services';
+import { ProjectControls, ForgeNotice } from '../projects/ProjectControls';
 import { CodeQueryState } from './CodeQueryState';
 import { useRepo } from '../hooks/use-repo';
 import { CodeTabs, type CodeTab } from './CodeTabs';
@@ -90,9 +91,10 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
           )
         }
         actions={
-          repo && worktree ? (
+          repo ? (
             <>
               {actions}
+              <ProjectControls key={repo.id} repo={repo} />
               <GitProfileButton repo={repo} />
               <span className="hidden @3xl/code:flex">
                 <HostChip
@@ -100,12 +102,13 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
                   machine={hosts.data?.find((h) => h.id === repo.hostId)}
                 />
               </span>
-              <WorktreeSwitcher repo={repo} current={worktree} />
+              {worktree && <WorktreeSwitcher repo={repo} current={worktree} />}
             </>
           ) : null
         }
         tabs={repo ? <CodeTabs repoId={repoId} worktreeId={worktree?.id} value={tab} /> : undefined}
       />
+      {repo && <ForgeNotice repo={repo} />}
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
     </Page>
   );

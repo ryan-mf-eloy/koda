@@ -1318,6 +1318,20 @@ the account id reported by Integrations. The Core reports profile usage and sign
 state. Settings also project `git.projectsFolder`, `git.autoCleanupWorktrees` and
 `terminal.scrollback` from the registered L26 settings (R2880–R2882).
 
+### 9.2 Local review and checkout recovery
+
+The project menu opens a local review that displays the previewed real path, Git entries,
+the current configuration digest and setup and archive commands. Project trust binds the
+review digest. Script approval binds one script at a time. After a stale hash, refresh the
+preview and wait for the user to review again. A Git configuration confirmation never retries
+the blocked operation. Show a missing comparison separately from an empty set of changes.
+
+The new worktree form accepts a starting ref, issue or pull request and an optional agent.
+A missing non-primary checkout offers Recreate by the same id or Forget. Removal is a
+separate confirmation with independent, initially unchecked force and branch deletion choices.
+Keeping a worktree after merge changes its own exemption. The project menu also selects the
+reviewer and CI agent and the Git remote (R2883–R2884).
+
 ## 10. Acceptance criteria
 
 Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci` or `manual`.
