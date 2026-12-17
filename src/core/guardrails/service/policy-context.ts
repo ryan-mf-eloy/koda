@@ -72,7 +72,7 @@ export function modeOf(
     instructionSource: facts.instructionSource,
     delegationCap: facts.delegationCap,
     originModeCap: facts.originModeCap,
-    runtimeMax: 'full-access',
+    runtimeMax: facts.runtimeMax ?? 'full-access',
     // §5.10: a target without an active sandbox caps at `auto-edit` until it is acknowledged,
     // whatever its switch says and whether or not a sandbox is required there (Windows).
     unacknowledgedUnsandboxed: !sandbox.active && !sandbox.acknowledged,

@@ -1085,6 +1085,16 @@ cwd, hostId })` (L20 §3.2; L24b's PTY channel), for remote-core hosts too, sinc
 6. **Native runtime.** The native runtime is fully mediated; on a target without an active sandbox
    L09 §5.10's own acknowledgement applies, not this one.
 
+**Consent projection (R2640).** Derive the display column at the effective mode,
+the full-access list at `full-access`, and external limits at `ask`. Keep the
+full list visible even when `uncovered` is empty. A submission may repeat
+already covered rows, but each submitted letter must match the current list.
+When combining coverage retain the weaker guarantee already acknowledged.
+Check the selection and coverage again inside the signed transaction.
+For a system login treat the configurable approval, CLI sandbox, egress,
+taint and MCP guarantees as `N` with the `own_config` note. Core-owned
+environment filtering and process supervision remain unchanged.
+
 ### 5.16 External-instruction runs on CLI runtimes
 
 One design with L09 §5.6.1 (which owns the rule), L10 §5.5 (the dialog) and L07 §5.11 (context);

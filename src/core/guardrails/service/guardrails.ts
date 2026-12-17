@@ -198,7 +198,10 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
     enforcement(agentId, hostId) {
       const runtime = deps.runs.agentRuntime(agentId);
       if (runtime === undefined) throw new KodaError('agent.not_found');
-      return enforcementView(agentId as Id<'agt'>, runtime, hostId ?? 'local');
+      return (
+        deps.env.runtimeEnforcement?.(agentId, hostId) ??
+        enforcementView(agentId as Id<'agt'>, runtime, hostId ?? 'local')
+      );
     },
 
     recordDecision(tx, input, decision, approvalId) {
