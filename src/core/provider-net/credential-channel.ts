@@ -5,13 +5,23 @@ import { tmpdir } from 'node:os';
 import { KodaError, type Clock } from '../kernel';
 
 const expired = () => new KodaError('integrations.account_expired');
+const lifetimeSeconds = 120;
+
+function socketRelay(endpoint: string) {
+  const primary = '/usr/bin/nc -U "' + endpoint + '"';
+  if (process.platform !== 'linux') return primary;
+  // Git closes stdin before the Core finishes checking the live grant.
+  const fallback = '/usr/bin/socat -t' + lifetimeSeconds + ' - "UNIX-CONNECT:' + endpoint + '"';
+  return 'if [ -x /usr/bin/nc ]; then ' + primary + '; else ' + fallback + '; fi';
+}
+
 function relay(dir: string, nonce: string) {
   const preamble = '#!/bin/sh\n[ "$1" = get ] || exit 0\n';
   if (process.platform !== 'win32') {
     const endpoint = join(dir, 'request');
     return {
       endpoint,
-      script: preamble + '{ /bin/cat; printf "\\n\\n"; } | /usr/bin/nc -U "' + endpoint + '"\n',
+      script: preamble + '{ /bin/cat; printf "\\n\\n"; } | ' + socketRelay(endpoint) + '\n',
     };
   }
   const name = 'koda-git-' + nonce;
@@ -88,7 +98,7 @@ export async function credentialChannel(
     for (const socket of sockets) socket.destroy();
     if (server.listening) server.close();
   }
-  const cancel = clock.setTimer(120000, () => {
+  const cancel = clock.setTimer(lifetimeSeconds * 1000, () => {
     void dispose().catch(() => {});
   });
   function abort() {

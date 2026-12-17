@@ -2,6 +2,8 @@ import type { IntegrationGrantView } from '@koda/contracts/entities/integrations
 import { summarizeAccounts } from '../../../domain/integration-summary';
 import type { MockContext } from '../handlers/types';
 import { fail, result } from '../kernel';
+import type { Agent } from '@koda/contracts/entities/agent';
+import { setGrant, writeAgentGrants } from './grants';
 import { account, type Entry } from './catalogue';
 import { ok, page, privateForm, ttl, type Handlers } from './shared';
 
@@ -12,20 +14,29 @@ export function publish(ctx: MockContext, entry: Entry) {
 }
 function grant(ctx: MockContext, entry: Entry, row: IntegrationGrantView) {
   const agent = ctx.state.agent(row.agentId);
+  if (!setGrant(entry, row)) return;
   const integrationId = entry.view.id;
   const tools = agent.tools.filter((t) => t.integrationId !== integrationId);
   tools.push({ integrationId, access: row.access, requiresApproval: row.askFirst });
   ctx.state.putAgent({ ...agent, tools });
   ctx.kernel.change('tools', null);
-  entry.grants = entry.grants.filter((g) => g.agentId !== row.agentId);
-  entry.grants.push(row);
-  if (row.access === 'off') {
-    for (const item of entry.view.accounts)
-      item.agentIds = item.agentIds.filter((id) => id !== row.agentId);
-  } else if (!entry.view.accounts.some((item) => item.agentIds.includes(row.agentId))) {
-    entry.view.accounts[0]?.agentIds.push(row.agentId);
-  }
 }
+
+export function commitAgent(
+  ctx: MockContext,
+  agent: Agent,
+  edits: Agent['tools'],
+  copyFrom?: Agent['id'],
+) {
+  const changed = writeAgentGrants(ctx, agent, edits, copyFrom);
+  ctx.state.putAgent(agent);
+  for (const entry of changed) {
+    publish(ctx, entry);
+    ctx.kernel.change('tools', null);
+  }
+  return ctx.kernel.head;
+}
+
 function retireUnlinked(
   ctx: MockContext,
   entry: Entry,
@@ -211,5 +222,6 @@ export function forgetMemberships(ctx: MockContext, agentId: IntegrationGrantVie
       item.agentIds = item.agentIds.filter((id) => id !== agentId);
     entry.grants = entry.grants.filter((g) => g.agentId !== agentId);
     publish(ctx, entry);
+    ctx.kernel.change('tools', null);
   }
 }
