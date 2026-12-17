@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { KodaError } from '@koda/contracts/errors';
@@ -84,4 +84,33 @@ it('L05 AC 7, 41: isolated credentials preserve account warning, probe failure a
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   await screen.findByText('trm_login');
   expect(signin).toHaveBeenCalledWith(expect.objectContaining({ credentialId: login.id }));
+});
+
+it('L04 AC 40: removing a pinned account requires a second confirmation naming the agent', async () => {
+  const remove = vi.fn().mockImplementation(async (input: { force?: boolean }) => {
+    if (!input.force)
+      throw new KodaError('provider.in_use', { params: { agents: 'Example agent' } });
+    return result({ ok: true, unpinnedAgents: [] });
+  });
+  const h = runtimeScreen({
+    'runtimes.list': () => [installed],
+    'providers.removeCredential': remove,
+  });
+  h.show(<RuntimeList labs />);
+  const user = userEvent.setup();
+  const request = async () => {
+    await user.click(await screen.findByRole('button', { name: 'Remove login' }));
+    const review = within(screen.getByRole('dialog'));
+    expect(review.getByText(/separate configuration folder/)).toBeVisible();
+    await user.click(review.getByRole('button', { name: 'Remove login' }));
+    await screen.findByText(/Example agent/);
+  };
+  await request();
+  expect(remove.mock.calls[0]?.[0]).not.toHaveProperty('force');
+  await user.keyboard('{Escape}');
+  expect(remove).toHaveBeenCalledTimes(1);
+  await request();
+  await user.click(screen.getByRole('button', { name: 'Unpin and remove' }));
+  expect(remove).toHaveBeenCalledTimes(3);
+  expect(remove.mock.calls[2]?.[0]).toMatchObject({ id: login.id, force: true });
 });

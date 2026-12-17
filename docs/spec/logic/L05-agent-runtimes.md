@@ -1213,6 +1213,10 @@ Restart and recovery:
 
 ## 9. UI mapping
 
+Confirm that removing a CLI login deletes its separate configuration folder,
+when present. If the Core reports pinned agents, name them in a second
+confirmation. Only that decision can force removal of the individual login.
+
 Use the active conversation projection for the sidebar warning and the
 specific session for persisted work or approvals. Display the Core's row
 keys in the header popover. A later session must never stamp its warning
@@ -1232,7 +1236,7 @@ login availability must never lead to a fabricated terminal.
 
 For custom ACP agents show the resolved executable, individual arguments and
 environment names before sending the review digest. Each environment value
-uses its own provider Secure Form. Cancel unclaimed forms on failure. Allow
+uses its own provider Secure Form. Clear the inputs and cancel unclaimed forms on failure. Allow
 review of a saved, untrusted definition after leaving the dialog.
 
 - Agent editor **Model** section: `ModelSelect` lists models of every connected connection; models

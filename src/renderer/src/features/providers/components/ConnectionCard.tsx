@@ -25,6 +25,7 @@ import { defaultBaseUrl } from '../lib/catalog';
 import { ApiKeyField } from './ApiKeyField';
 import { CredentialList } from './CredentialList';
 import { AuthMethodControl, SubscriptionAccount, useAuthView } from './SubscriptionAccount';
+import { TestCliConnection } from '../runtimes/ProbeLogin';
 import { TestConnectionButton } from './TestConnectionButton';
 
 export interface ConnectionCardProps {
@@ -119,7 +120,13 @@ export function ConnectionCard({ provider }: ConnectionCardProps) {
           </>
         )}
         <CredentialList provider={provider} />
-        {current ? (
+        {current?.kind === 'cli' ? (
+          <TestCliConnection
+            key={current.id + '-' + current.status}
+            provider={provider}
+            id={current.id}
+          />
+        ) : current ? (
           <TestConnectionButton
             resetKey={`${provider.maskedKey}-${current.id}`}
             run={() =>

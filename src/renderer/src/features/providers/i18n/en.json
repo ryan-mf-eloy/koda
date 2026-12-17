@@ -407,7 +407,12 @@
         "A": "Koda interrupts the CLI and can end its process if it keeps running.",
         "N": "An emergency stop may leave CLI processes running."
       }
-    }
+    },
+    "removeAllLogins": "Koda will also delete any separate CLI login folders for this provider.",
+    "removeUnknown": "This also deletes any separate login folder for this account. The system login stays on the device.",
+    "usedBy": "These agents use this login and will lose their account selection if you continue. {{agents}}",
+    "unpin": "Unpin and remove",
+    "loginUnavailable": "This login is unavailable on this computer. Check Labs and sign-in status."
   },
   "policy": {
     "saveFirst": "Save the model and account before changing permissions.",

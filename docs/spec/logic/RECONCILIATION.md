@@ -1089,6 +1089,7 @@ separately in the M3 exit gate.
 | R2987 | Unenforced limits           | Keep the active warning visible in the header and sidebar. Scope each work or approval detail to its source session and remove the warning only after the Core clears the rows.                                                                                                | L05 §§5.15, 9, L06 §9                      |
 | R2988 | Handoff and context         | Refresh the switched session after acknowledgement. Use reported command availability and compaction separately from token counts.                                                                                                                                             | L06 §9, L07 §9                             |
 | R2989 | Assigned runtime            | Expose the selected agent's model and runtime in the task draft. Keep login management on the existing provider procedures.                                                                                                                                                    | L05 §9, L17 §9                             |
+| R2990 | CLI account actions         | Probe the selected login for a connection test, check a matching installation before selecting it and obtain a second decision before unpinning agents when removing that login.                                                                                               | L04 §§5.2, 9, L05 §§5.4–5.5, 9             |
 
 ## How to apply
 

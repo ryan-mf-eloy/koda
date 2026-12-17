@@ -407,7 +407,12 @@
         "A": "O Koda interrompe a CLI e pode encerrar o processo se ela continuar em execução.",
         "N": "Uma parada de emergência pode deixar processos da CLI em execução."
       }
-    }
+    },
+    "removeAllLogins": "O Koda também apagará todas as pastas de login separadas das CLIs deste provedor.",
+    "removeUnknown": "Esta ação também apaga a pasta de login separada desta conta, se houver. O login do sistema fica no dispositivo.",
+    "usedBy": "Estes agentes usam este login e perderão a seleção de conta se você continuar. {{agents}}",
+    "unpin": "Desvincular e remover",
+    "loginUnavailable": "Este login está indisponível neste computador. Confira o status no Labs e o acesso à conta."
   },
   "policy": {
     "saveFirst": "Salve o modelo e a conta antes de alterar as permissões.",

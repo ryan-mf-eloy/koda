@@ -24,6 +24,7 @@ async function saveAgent(input: Definition, fields: HTMLInputElement[]) {
     claimed = true;
     return agent;
   } finally {
+    for (const field of fields) field.value = '';
     if (!claimed)
       for (const { secretFormId: requestId } of env) {
         await runCommand('secrets.cancelRequested', { requestId }).catch(() => undefined);

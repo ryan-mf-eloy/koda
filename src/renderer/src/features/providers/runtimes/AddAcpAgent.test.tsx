@@ -15,15 +15,22 @@ const agent = {
   reviewHash: 'b'.repeat(64),
 };
 const form = 'sfm_fixture';
-const fill = () => {
+const fill = (additional = false) => {
   fireEvent.click(screen.getByRole('button', { name: 'Add ACP agent' }));
   const field = (name: string | RegExp, value: string) =>
     fireEvent.change(screen.getByLabelText(name), { target: { value } });
   field('Name', 'Reader');
   field('Executable', 'reader');
   field(/Arguments/, 'arg one\nsecond');
-  field(/Environment variable names/, 'GEMINI_API_KEY');
+  field(
+    /Environment variable names/,
+    additional ? 'GEMINI_API_KEY SECOND THIRD' : 'GEMINI_API_KEY',
+  );
   field('GEMINI_API_KEY', 'synthetic-value');
+  if (additional) {
+    field('SECOND', 'synthetic-second');
+    field('THIRD', 'synthetic-third');
+  }
   fireEvent.click(screen.getByRole('button', { name: 'Review command' }));
 };
 it('L05 AC 12, 17: secrets use one Secure Form each and only the reviewed definition can be trusted', async () => {
@@ -77,4 +84,26 @@ it('L05 AC 17: a refused definition cancels the outstanding form and never start
   );
   expect(changed).not.toHaveBeenCalled();
   expect(screen.getByLabelText('GEMINI_API_KEY')).toHaveValue('');
+});
+
+it('L05 AC 17: partial Secure Form failure clears remaining fields, releases the accepted form and sends no definition', async () => {
+  const cancel = vi.fn(() => result({ ok: true }));
+  const add = vi.fn();
+  const h = runtimeScreen({
+    'runtimes.addAcpAgent': add,
+    'secrets.createForm': vi
+      .fn()
+      .mockReturnValueOnce(result({ requestId: form }))
+      .mockRejectedValue(new KodaError('runtime.blocked_by_policy')),
+    'secrets.submitRequested': () => result({ ok: true }),
+    'secrets.cancelRequested': cancel,
+  });
+  h.show(<AddAcpAgent onChanged={vi.fn()} />);
+  fill(true);
+  await waitFor(() =>
+    expect(cancel).toHaveBeenCalledWith(expect.objectContaining({ requestId: form })),
+  );
+  for (const label of ['GEMINI_API_KEY', 'SECOND', 'THIRD'])
+    expect(screen.getByLabelText(label)).toHaveValue('');
+  expect(add).not.toHaveBeenCalled();
 });

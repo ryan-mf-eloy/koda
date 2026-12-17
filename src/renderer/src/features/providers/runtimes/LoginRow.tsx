@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OutputOf } from '@/services';
+import { ProbeLogin } from './ProbeLogin';
 import { Button, ConfirmDialog } from '@/design-system/primitives';
-import { providerCommands, runCommand } from '@/services';
+import { errorCode, errorParams, providerCommands, runCommand } from '@/services';
 import { usable, type Installation, type RuntimeLogin } from './installations';
 import { useRuntimeAction } from './use-runtime-action';
 
@@ -16,20 +16,34 @@ interface LoginRowProps {
 export function LoginRow({ entry, login, local, onTerminal, onChanged }: LoginRowProps) {
   const { t } = useTranslation('providers');
   const [remove, setRemove] = useState(false);
-  const [probe, setProbe] = useState<OutputOf<'runtimes.probe'>['value']>();
+  const [pins, setPins] = useState<string>();
   const { pending, failure, run } = useRuntimeAction();
   const credential = { credentialId: login.id };
   const disabled = !usable(entry) || pending;
-  const check = () => {
-    setProbe(undefined);
-    void run(
-      () => runCommand('runtimes.probe', credential),
+
+  const removeLogin = (force = false) =>
+    run(
+      async () => {
+        try {
+          await providerCommands.removeCredential(login.id, force);
+          return { removed: true as const };
+        } catch (error) {
+          const agents = errorParams(error)?.agents;
+          if (
+            force ||
+            errorCode(error) !== 'provider.in_use' ||
+            typeof agents !== 'string' ||
+            !agents.trim()
+          )
+            throw error;
+          return { removed: false as const, agents };
+        }
+      },
       (result) => {
-        setProbe(result);
-        onChanged();
+        if (result.removed) onChanged();
+        else setPins(result.agents);
       },
     );
-  };
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center gap-2">
@@ -44,15 +58,6 @@ export function LoginRow({ entry, login, local, onTerminal, onChanged }: LoginRo
       {login.sameAccountAsSystem && (
         <p className="text-xs text-warning">{t('runtime.duplicate')}</p>
       )}
-      {probe && (
-        <p role="status" className="text-xs text-fg-secondary">
-          {probe.signedIn
-            ? [probe.account, probe.plan, t('runtime.models', { count: probe.models })]
-                .filter(Boolean)
-                .join(' · ')
-            : t('runtime.state.signed-out')}
-        </p>
-      )}
       <div className="flex flex-wrap items-center gap-1">
         {entry.loginAvailable !== false && local && (
           <Button
@@ -62,19 +67,18 @@ export function LoginRow({ entry, login, local, onTerminal, onChanged }: LoginRo
             onClick={() =>
               void run(
                 () => runCommand('runtimes.signIn', credential),
-                (r) => {
-                  setProbe(undefined);
-                  onTerminal?.(r.terminalId);
-                },
+                (r) => onTerminal?.(r.terminalId),
               )
             }
           >
             {t('runtime.signIn')}
           </Button>
         )}
-        <Button size="sm" variant="ghost" disabled={disabled} onClick={check}>
-          {t('runtime.probe')}
-        </Button>
+        <ProbeLogin
+          login={!disabled ? login : undefined}
+          onChanged={onChanged}
+          label={t('runtime.probe')}
+        />
         {local && (
           <Button size="sm" variant="ghost" disabled={pending} onClick={() => setRemove(true)}>
             {t('runtime.remove')}
@@ -90,11 +94,27 @@ export function LoginRow({ entry, login, local, onTerminal, onChanged }: LoginRo
         open={remove}
         onOpenChange={setRemove}
         title={t('runtime.removeTitle', { name: login.label })}
-        description={t(login.isolated === true ? 'runtime.removeIsolated' : 'runtime.removeHint')}
+        description={t(
+          login.isolated === undefined
+            ? 'runtime.removeUnknown'
+            : login.isolated
+              ? 'runtime.removeIsolated'
+              : 'runtime.removeHint',
+        )}
         closeLabel={t('common:actions.close')}
         cancelLabel={t('common:actions.cancel')}
         confirmLabel={t('runtime.remove')}
-        onConfirm={() => run(() => providerCommands.removeCredential(login.id, true), onChanged)}
+        onConfirm={() => removeLogin()}
+      />
+      <ConfirmDialog
+        open={!!pins}
+        onOpenChange={() => setPins(undefined)}
+        title={t('runtime.removeTitle', { name: login.label })}
+        description={t('runtime.usedBy', { agents: pins })}
+        confirmLabel={t('runtime.unpin')}
+        cancelLabel={t('common:actions.cancel')}
+        closeLabel={t('common:actions.close')}
+        onConfirm={() => removeLogin(true)}
       />
     </div>
   );

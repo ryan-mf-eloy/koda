@@ -1153,6 +1153,12 @@ with `active = 0` and flipped in one transaction after validation.
 
 ## 9. UI mapping
 
+"Test connection" checks the selected CLI login through the runtime probe.
+Only present a latency for a key or server test that returned one. To make
+a CLI login the default or enable rotation, require a matching signed-in
+account on an enabled, supported local installation. Keep an existing but
+unavailable choice visible. Credential changes require the local client.
+
 The agent editor pins a credential by ID only when it belongs to the model's
 provider and matches its runtime. Changing the model clears the pin.
 A change to the primary account or fallback clears crossing consent.
