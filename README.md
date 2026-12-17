@@ -145,9 +145,13 @@ client), so the right account signs the work.
 
 ### Integrations and providers
 
-A catalog of tools agents can use, with several accounts per integration and MCP servers. Bring
-your own models: Anthropic, OpenAI, Google, xAI, OpenRouter, Mistral, DeepSeek, or local models
-through Ollama. Set defaults per role.
+Connect accounts and choose which agents can use each integration. For an MCP server, review
+the launch command or URL, approve the configuration and preview its tools before
+enabling it. Imported servers start disabled. The catalogue includes services whose
+connectors are still in development. Check the connection options on each card.
+
+Choose a model from Anthropic, OpenAI, Google, xAI, OpenRouter, Mistral, DeepSeek
+or a local Ollama instance. Set defaults per role.
 
 <p align="center">
   <img src="docs/screenshots/integrations-dark.png" alt="Integrations catalog" width="49%" />
@@ -271,6 +275,12 @@ before enabling it. Keep document reading and embedding permissions separate.
 See the [local inference measurements](docs/testing/verify-log.md#m4)
 and [frame isolation checks](docs/testing/frame-isolation.md).
 
+The [integration evidence](docs/research/integrations/verification.md) records what
+the public endpoints advertise. `pnpm check:integrations` compares the offline snapshot.
+Use `pnpm check:integrations --live` for a network check without signing in.
+Neither command connects a personal account. The project's OAuth client metadata
+URL remains unset until the maintainers select its domain.
+
 Contract and Electron tests build the app in test mode and use disposable profiles.
 Their startup, crash and scripted-model controls are absent from production RPCs.
 Run `pnpm build` again after these suites before inspecting a release bundle.
@@ -312,7 +322,8 @@ pnpm build        # main, Core, preload and renderer
 - [x] Native chat, file tools, command approvals, recovery and usage recording
 - [x] Memory, skills, knowledge, uploads and layered context compaction
 - [ ] Real Git, pull requests and pipelines
-- [ ] Integrations with OAuth and MCP servers
+- [x] Local and HTTP MCP servers, OAuth flows, multiple accounts and per-agent access
+- [ ] Remaining native connectors, messaging bridges and registered project OAuth clients
 - [ ] Task, channel and automation execution, reports and budgets
 - [ ] Experimental browser and desktop control, remote access and synchronization
 - [ ] Signed installers and verified updates for macOS and Windows

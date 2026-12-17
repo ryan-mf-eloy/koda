@@ -1,8 +1,35 @@
-# Logic phase handoff (2026-12-16)
+# Logic phase handoff (2026-12-17)
 
 ## State of the working branch
 
-M0 through M4 have passed their gates (5/12). Start M5 from the published branch.
+M0 through M4 have passed their gates (5/12). M5 is in progress. Start from
+the latest published commit of `claude/wizardly-archimedes-6qmdw3`. Preserve the
+current [M5 gate](m5-work-breakdown.md#52-exit-gate) and the [correction reports](m5-reports/).
+The first review is counted even though its original severity ledger is unavailable.
+Round two remains available. Reserve round three for blockers.
+
+- The first integrated M5 candidate was `58c369ef`. Seven correction merges through
+  `72c0a665` added 32 decisions. Replaying the editor scenarios still exposed a false
+  conflict after clearing the working directory. Retain a real Electron regression.
+- The Windows job on `72c0a665` observed an unfinished first turn. The
+  [follow-up run](https://github.com/ryan-mf-eloy/koda/actions/runs/50059500839)
+  checks R2220 in `16a3882c`. Local checks passed 6,906 tests with 30 skips there
+  and 6,913 with 30 skips at `9b3982ee`, which adds R2240–R2242.
+- L30 accounts for 24/32 including the integrations store. The 44 literal hook
+  occurrences in 35 files include 43 calls and one comment. The eight former
+  integration reads used six hooks. The coverage report at the correction boundary
+  lists 704/1,360 named, two manual, 654 missing and no accepted deferrals.
+- The public release check on December 17 matched 39 records, including the six
+  required paths. It proposed 17 method indexes across 40 cards. The project OAuth
+  metadata domain, vendor registrations, scheduled checks and live account results
+  are separate. No candidate was published.
+- Check the complete 0.6.0 matrix, new composed proofs, session and boot budgets,
+  desktop wizard and release bundles on the next candidate. The isolated 500-tool
+  read met the repeated budget. The composed RPC exceeded it. Preserve live authority
+  and benchmark the same path after changes. Do not advance until the gate is reconciled.
+
+## M4 baseline
+
 Keep the [M4 gate](m4-work-breakdown.md#52-exit-gate), [case index](m4-acceptance-evidence.md)
 and [four-job CI result for `ce10d4ab`](https://github.com/ryan-mf-eloy/koda/actions/runs/49869367225)
 together. This evidence covers the implementation commit. Recheck the documentation
@@ -27,7 +54,7 @@ commit in CI before relying on its result.
   13 unused numbers. ADRs 0028–0053 and ten M4 migrations are integrated.
   The last migration starts with `20261222000900`. Keep its checksum intact.
 
-### M5 entry conditions
+### M5 entry conditions at the M4 boundary
 
 Use L15, L16 and the [carry-over list](m4-work-breakdown.md#53-later-producers-and-retests).
 Replace the synthetic knowledge account in the composition with real account

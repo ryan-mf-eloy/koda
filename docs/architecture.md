@@ -40,6 +40,8 @@ use the environment of their individual consumer. See
 | `catalogue/`, `providers/`, `provider-net/`, `model-policy/`    | Model inventory, connections, request routing and guarded network access                                                       |
 | `agents/`, `engine/`, `runtimes/`, `context/`                   | Agent configuration, session history, run scheduler, native runtime and prompt assembly                                        |
 | `guardrails/`, `tools/`, `workspace/`, `sandbox/`, `processes/` | Decisions on validated arguments, approvals, file access, confinement and process lifetime                                     |
+| `mcp/`                                                          | Server lifecycle, OAuth, SDK sessions, reviewed inventories, elicitation and app frames                                        |
+| `integrations/`                                                 | Catalogue, account lifetimes, connection methods, grants, host selection and native tools                                      |
 | `memory/`, `knowledge/`, `skills/`                              | Local retrieval, document ingestion and versioned agent instructions                                                           |
 | `uploads/`, `artifacts/`                                        | Pending upload ownership, attachment conversion, agent output and frame snapshots                                              |
 | `usage/`, `status/`, `inbox/`                                   | Call ledger, live projections and pending decisions                                                                            |
@@ -104,6 +106,33 @@ Agent imports use a [private review stage](adr/0045-archive-history-staging.md).
 The Core rechecks the reviewed material and binds the new agent, history, access
 restrictions, file references and usage in a single transaction. Unaccepted content
 cannot start a knowledge job. A restart invalidates outstanding review handles.
+
+## MCP servers and integration accounts
+
+[`buildConnections`](../src/core/api/compose/m5-connections.ts) builds the catalogue
+once per Core and shares it with account management, policy and native tools. The
+desktop queries these views over RPC. The integrations store retains transient UI
+state. Accounts have stable identities independent of their position in the list.
+A method index refers to the original catalogue order, including after a release
+changes which option the form suggests. The [public probes](adr/0065-public-integration-probes.md)
+can verify selected metadata. Effective access requires a separate account grant.
+
+The [launcher](adr/0060-mcp-launch-authority.md) distinguishes permission to launch
+a reviewed configuration from approval of its tool definitions. Import reads local
+configuration and saves disabled candidates. A preview or draft runs under its own
+authorization. [Package locks](adr/0059-mcp-package-locks.md) pin the executable inputs.
+After startup, tools are listed from SQLite. A scoped listing verifies signed rows
+inside a [short transaction](adr/0117-signed-inventory.md). Execution checks
+live access again, including on approval and retry. An app embedded in the conversation
+can request an action only through the [frame boundary](adr/0080-mcp-app-frame-authority.md).
+
+The [OAuth service](adr/0103-mcp-authorization-composition.md) resolves approved
+endpoints inside the Core. The [project metadata URL](../src/contracts/oauth.ts)
+is unset. Registration and sign-in options depend on the selected method and
+issuer. Secure Forms hand the Core a one-use submission. Disconnect removes local
+access and stops dependent activity. If revocation of an in-flight replacement
+cannot be confirmed, the [remaining notice](adr/0131-oauth-retirement.md)
+directs the user to the vendor without retaining account details.
 
 ## Renderer layers
 

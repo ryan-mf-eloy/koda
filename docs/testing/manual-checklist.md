@@ -38,6 +38,23 @@ assigns a real-machine exception to a criterion. A mapped test may also have an 
 | M24  | —         | Label only | macOS and Windows hosts, headless browser        | Verify access grants for the host bundle on macOS, interactive Windows sessions, indicator visibility, desktop stop and live browser takeover.                                                                                                                                                     |
 | M25  | —         | Label only | All                                              | With approved test accounts, connect each native service in L28 §9, perform one reversible read and write, and disconnect. Verify revocation and link the vendor evidence in the verification log.                                                                                                 |
 
+## Integration checks with authorized accounts
+
+For M25, retain the [public probe report](../research/integrations/verification.md)
+separately from each authenticated result. Start with GitHub, GitLab, Linear, Notion,
+Sentry and Hugging Face. Record the build, platform, service, account type and chosen
+method. Omit account names, URLs containing private identifiers and every credential.
+Use a disposable resource for the reversible operation. Disconnect one of two accounts. Confirm that the other account still works for
+an authorized agent and that an agent without access remains blocked. Check
+the vendor's active grants, including a refresh in progress, and record whether
+manual revocation was necessary. Keep scopes that were unavailable visibly untested.
+
+For a project OAuth client, verify domain control, registration and the exact published
+callbacks before testing it with an issuer. Record the public document revision and the
+successful method. A dynamic registration cannot certify a project metadata client.
+Run the public check again on the release candidate. Record any drift, the reviewed
+method indexes and the selected release catalogue separately from scheduled job history.
+
 ## Context checks on reference devices
 
 These checks extend M17 and M18 above. Record the exact build, OS, device and
