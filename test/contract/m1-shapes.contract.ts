@@ -284,10 +284,34 @@ async function agentExtras(
       await step('agents.deleteTemplate', () => client.agents.deleteTemplate({ id: tpl }));
       await step('agents.restoreTemplate', () => client.agents.restoreTemplate({ id: tpl }));
     }
+    const grants = async () => (await client.integrations.get({ id: 'github' })).grants;
+    const current = await grants();
+    for (const extra of [created.value, copy?.value]) {
+      expect(current.find((g) => g.agentId === extra?.id)).toEqual({
+        agentId: extra?.id,
+        access: 'read',
+        askFirst: true,
+        replyInPlace: false,
+      });
+    }
+    const limited = await client.agents.update({
+      id: created.value.id,
+      rev: created.value.rev,
+      patch: { tools: [{ integrationId: 'github', access: 'off', requiresApproval: false }] },
+    });
+    expect(limited.value.rev).toBe(created.value.rev + 1);
+    const changed = await grants();
+    expect(changed.find((g) => g.agentId === created.value.id)).toMatchObject({
+      access: 'off',
+      askFirst: true,
+      replyInPlace: false,
+    });
+    expect(changed.find((g) => g.agentId === copy?.value.id)).toMatchObject({ access: 'read' });
     // Leave the agent set as the seed made it, so the scenario below sees the same rows.
     for (const extra of [copy?.value, created.value]) {
       if (!extra) continue;
       await client.agents.delete({ id: extra.id, confirmName: extra.name });
+      expect((await grants()).some((g) => g.agentId === extra.id)).toBe(false);
     }
   }
 }
@@ -353,10 +377,12 @@ for (const leg of LEGS) {
       expect(result.topics).toEqual([
         'agents',
         'conversations',
+        'integrations',
         'memory',
         'profile',
         'settings',
         'templates',
+        'tools',
         'vault',
       ]);
       // L26 §3 `app.chooseFolder`: answered by the mock; a Core without main has no dialog.

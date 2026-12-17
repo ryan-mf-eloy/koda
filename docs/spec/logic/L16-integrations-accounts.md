@@ -125,6 +125,12 @@ e.g. Zoom Server-to-Server). `oauth-pkce` and `byo-oauth` accept `extraParams` (
 
 ### 2.2 Tables
 
+R2210. The mock follows the same grant projection as the signed store. An
+active edit retains the current account links or selects the default if one
+exists. Duplication keeps only the source links, including an empty selection,
+and skips bridges. Disabling a grant removes its links and resets its flags.
+Omitted integrations and unchanged grants produce no grant change.
+
 `integration_accounts`
 
 | Column                                         | Type    | Null           | Default       | Notes                                                                                                                                                                            |

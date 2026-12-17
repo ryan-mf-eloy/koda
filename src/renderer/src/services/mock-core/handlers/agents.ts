@@ -2,7 +2,7 @@ import type { Agent } from '@koda/contracts/entities/agent';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import { removeKnowledge } from '../context/library';
 import { clearAgentMemory } from '../context/memory';
-import { forgetMemberships } from '../connections/accounts';
+import { commitAgent, forgetMemberships } from '../connections/accounts';
 import { agentPage } from './lists';
 import type { MockContext, MockHandlers } from './types';
 
@@ -50,11 +50,6 @@ function applyPatch(ctx: MockContext, agent: Agent, patch: Record<string, unknow
     next.instructions = patch.instructions.trim();
     next.instructionsVersion = ctx.state.writeVersion(agent, next.instructions, 'user');
   }
-  if (Array.isArray(patch.tools)) {
-    const rows = new Map(next.tools.map((row) => [row.integrationId, row]));
-    for (const row of patch.tools as Agent['tools']) rows.set(row.integrationId, row);
-    next.tools = [...rows.values()];
-  }
   if (patch.permissions !== undefined)
     next.permissions = { ...next.permissions, ...record(patch.permissions) };
   if (Array.isArray(patch.externalRuntimeAcks)) {
@@ -99,7 +94,11 @@ export const agentHandlers: MockHandlers = {
     ctx.kernel.once(optionalKey(input), 'agents.update', () => {
       const agent = ctx.state.agent(str(input, 'id'));
       if (input.rev !== agent.rev) fail('db.conflict', `rev ${String(input.rev)} ≠ ${agent.rev}`);
-      const seq = ctx.state.putAgent(applyPatch(ctx, agent, record(input.patch)));
+      const patch = record(input.patch);
+      const next = applyPatch(ctx, agent, patch);
+      const seq = Array.isArray(patch.tools)
+        ? commitAgent(ctx, next, patch.tools as Agent['tools'])
+        : ctx.state.putAgent(next);
       return result(ctx.state.agent(agent.id), seq);
     }),
   'agents.pause': transition('agents.pause', ['active'], 'paused'),

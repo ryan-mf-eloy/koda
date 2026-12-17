@@ -154,6 +154,12 @@ cannot borrow a grant or account link from its source. Before the deletion
 cascade removes signed rows, collect affected integration IDs for the change
 feed. Recovery repeats the same transaction after an interrupted delete.
 
+R2210. Creating, editing or copying an agent updates the integration detail and
+the agent's tools together, without an extra agent revision. Each changed
+integration invalidates its detail and the tool inventory. Deleting an agent
+retires even an explicitly disabled grant. Both transports expose these
+effects through the same public reads and change topics.
+
 **`agent_extra_dirs`** — `agent_id` FK CASCADE, `path` TEXT (absolute, realpath at save), `access`
 (`read`\|`write`), `added_at`. PK (`agent_id`,`path`). Max 20 per agent.
 

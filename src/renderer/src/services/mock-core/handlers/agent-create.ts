@@ -1,3 +1,4 @@
+import { commitAgent } from '../connections/accounts';
 import { stageKnowledgeCopy } from '../context/library';
 import { stageCollections } from '../context/new-agent';
 import type { Agent, AgentDraft, CreationForm } from '@koda/contracts/entities/agent';
@@ -83,7 +84,7 @@ function create(input: Record<string, unknown>, ctx: MockContext) {
     storage: { ...base.storage, outputDir: outputDir(ctx, name) },
   };
   const commitCollections = stageCollections(ctx, agent, form as unknown as CreationForm);
-  ctx.state.putAgent(agent);
+  commitAgent(ctx, agent, agent.tools);
   commitCollections();
   ctx.state.versions.set(id, [
     {
@@ -130,7 +131,7 @@ function duplicate(input: Record<string, unknown>, ctx: MockContext) {
     updatedAt: at,
   };
   const commitKnowledge = stageKnowledgeCopy(ctx.state, source.id, copy.id);
-  ctx.state.putAgent(copy);
+  commitAgent(ctx, copy, copy.tools, source.id);
   commitKnowledge();
   return result(ctx.state.agent(id), ctx.kernel.head);
 }

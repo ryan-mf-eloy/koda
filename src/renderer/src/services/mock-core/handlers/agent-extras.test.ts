@@ -147,3 +147,73 @@ describe('mock agents.* creation, templates and history (L10 §5.1–§5.3, §5.
     expect(answer.value).toEqual({ path: '/home/you/Projects/acme' });
   });
 });
+
+it('L30 AC 2: agent commands publish and retire grants in both read models', async ({
+  onTestFinished,
+}) => {
+  const mock = core();
+  onTestFinished(mock.dispose);
+  const { agents, integrations } = mock.client;
+  const id = 'github';
+  const read = { integrationId: id, access: 'read' as const, requiresApproval: true };
+  const { value: a } = await agents.create({ form: { ...form('Atlas'), tools: [read] } });
+  const get = () => integrations.get({ id });
+  const original = await get();
+  expect(original.grants).toContainEqual({
+    agentId: a.id,
+    access: 'read',
+    askFirst: true,
+    replyInPlace: false,
+  });
+  expect(original.accounts.find((row) => row.isDefault)?.agentIds).toContain(a.id);
+  const { value: copy } = await agents.duplicate({ id: a.id });
+  const duplicated = await get();
+  expect(duplicated.grants.find((g) => g.agentId === copy.id)).toMatchObject({ access: 'read' });
+  expect(duplicated.accounts.map((item) => item.agentIds.includes(copy.id))).toEqual(
+    duplicated.accounts.map((item) => item.agentIds.includes(a.id)),
+  );
+  const { value: changed } = await agents.update({
+    id: a.id,
+    rev: a.rev,
+    patch: { tools: [{ ...read, access: 'off' }] },
+  });
+  expect(changed.rev).toBe(a.rev + 1);
+  const limited = await get();
+  expect(limited.agentIds).not.toContain(a.id);
+  expect(limited.grants.find((g) => g.agentId === a.id)).toMatchObject({ access: 'off' });
+  expect(limited.agentIds).toContain(copy.id);
+  for (const row of [a, copy]) await agents.delete({ id: row.id, confirmName: row.name });
+  const end = await get();
+  for (const row of [a, copy]) {
+    expect(end.agentIds).not.toContain(row.id);
+    expect(end.grants.some((g) => g.agentId === row.id)).toBe(false);
+  }
+});
+
+it('L16 §2.2: copying retains explicit GitHub links and never borrows a bridge', async ({
+  onTestFinished,
+}) => {
+  const mock = core();
+  onTestFinished(mock.dispose);
+  const { agents, integrations } = mock.client;
+  const read = { integrationId: 'github', access: 'read' as const, requiresApproval: true };
+  const bridge = { ...read, integrationId: 'telegram' };
+  const created = await agents.create({ form: { ...form('Delta'), tools: [bridge, read] } });
+  const { id, rev } = created.value;
+  const unchanged = await agents.update({ id, rev, patch: { tools: [read] } });
+  expect(unchanged.changeSeq).toBe(created.changeSeq + 1);
+  const github = await integrations.get({ id: read.integrationId });
+  const other = github.accounts.find((row) => !row.isDefault);
+  if (!other) throw new Error('Expected two GitHub accounts');
+  await integrations.setDefaultAccount({ id: read.integrationId, accountId: other.id });
+  const { value: copy } = await agents.duplicate({ id });
+  const next = await integrations.get({ id: read.integrationId });
+  expect(next.accounts.filter((a) => a.agentIds.includes(copy.id)).map((a) => a.id)).toEqual(
+    github.accounts.filter((a) => a.agentIds.includes(id)).map((a) => a.id),
+  );
+  expect(next.accounts.find((a) => a.id === other.id)?.agentIds).not.toContain(copy.id);
+  const telegram = await integrations.get({ id: bridge.integrationId });
+  expect(telegram.grants.some((row) => row.agentId === id)).toBe(true);
+  expect(telegram.grants.some((row) => row.agentId === copy.id)).toBe(false);
+  expect(copy.tools).toEqual([read]);
+});
