@@ -31,7 +31,10 @@ Channels are rows of `conversations` (L06) with `kind = 'channel'`. Workers star
 
 ### 2.1 `conversation_members`
 
-Owned here (L02 catalogue); L06 §2.1 refers to this table.
+L19 owns this table in the L02 catalogue. L06 §2.1 refers to it. M6 installs the
+table for per-agent runtime checks (L05 AC 23, R3231, ADR 0159). The upgrade imports
+known leads of existing channels under the system principal. M7 owns the membership
+commands and channel routing.
 
 | Column            | Type    | Null | Default    | Notes                                                                                           |
 | ----------------- | ------- | ---- | ---------- | ----------------------------------------------------------------------------------------------- |

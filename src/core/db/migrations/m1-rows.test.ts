@@ -32,6 +32,7 @@ const ROWS: Record<string, string> = {
   onboarding_created_agents: `insert into onboarding_created_agents values ('idem-1', 'writer', 'agt_1')`,
   agent_tombstones: `insert into agent_tombstones values ('agt_0', 'Gone', '{}', 0)`,
   conversations: `insert into conversations (id, kind, title, lead_agent_id, created_at, updated_at) values ('cnv_1', 'dm', 'Ada', 'agt_1', 0, 0)`,
+  conversation_members: `insert into conversation_members values ('cnv_1','agt_1','lead',0,'created','system',0)`,
   search_docs: `insert into search_docs (kind, entity_id, title, body, keywords, updated_at) values ('agent', 'agt_1', 'Ada', '', 'Writer', 0)`,
   search_fts: `select 1 from search_fts where search_fts match 'ada'`,
   search_titles_tri: `select 1 from search_titles_tri where search_titles_tri match 'ada'`,

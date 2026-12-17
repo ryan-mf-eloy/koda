@@ -40,12 +40,53 @@ const tree = `insert into worktrees(id,repo_id,name,path,branch,base_branch,orig
    values(?,'r',?,'/project','main','main',?,?,?,0,0)`;
 
 describe('M5 to M6 schema', () => {
+  it('L05 AC 23: only the recorded leader joins an existing channel on upgrade', () => {
+    upgrade([...old, ...additions.slice(0, 11)]);
+    const { agentId } = seedSession(t.db, t.ids);
+    t.db.conn
+      .prepare(
+        `insert into conversations(id,kind,title,lead_agent_id,created_at,updated_at)
+      values('channel','channel','Project',?,5,7)`,
+      )
+      .run(agentId);
+    expect(upgrade().applied).toEqual(['20261224001100_channel_members']);
+    expect(t.db.conn.prepare('select * from conversation_members').all()).toEqual([
+      {
+        conversation_id: 'channel',
+        agent_id: agentId,
+        role: 'lead',
+        joined_at: 5,
+        joined_via: 'created',
+        joined_by: 'system',
+        position: 0,
+      },
+    ]);
+    exec(`insert into agents(id,name,name_key,role,mascot_seed,mascot_shape,mascot_hue,output_dir,sort_key,created_at,updated_at)
+      values('two','Two','two','role','s','bean','fog','/output',2,0,0)`);
+    const insert = t.db.conn.prepare(
+      "insert into conversation_members values('channel','two',?,6,?,'local-desktop',?)",
+    );
+    expect(() => insert.run('lead', 'created', 1)).toThrow(/UNIQUE/);
+    expect(() => insert.run('member', 'added', -1)).toThrow(/CHECK/);
+    expect(() => insert.run('member', 'inferred', 1)).toThrow(/CHECK/);
+    insert.run('member', 'mention', 1);
+    expect(() => insert.run('member', 'added', 1)).toThrow(/UNIQUE/);
+    exec("delete from agents where id='two'");
+    expect(scalar('select count(*) from conversation_members')).toBe(1);
+    exec("delete from conversations where id='channel'");
+    expect(scalar('select count(*) from conversation_members')).toBe(0);
+    expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
+  });
+
   it('L12 §5.6: old observations and lease counts never turn into signed ownership on upgrade', () => {
     upgrade([...old, ...additions.slice(0, 10)]);
     exec(`insert into skills(id,name,scope,source,created_at,updated_at) values ('s','skill','global','custom',1,1);
      insert into skill_materializations values ('/root','s','/dir',1,lower(hex(zeroblob(32))),2,0);
      insert into skill_external_edits values ('/root','s','/dir',lower(hex(zeroblob(32))),1,2);`);
-    expect(upgrade().applied).toEqual(['20261224001000_skill_proofs']);
+    expect(upgrade().applied).toEqual([
+      '20261224001000_skill_proofs',
+      '20261224001100_channel_members',
+    ]);
     expect(scalar('select ref_count from skill_materializations')).toBe(2);
     for (const table of ['skill_materializations', 'skill_external_edits']) {
       expect(scalar(`select proof from ${table}`)).toBeNull();
@@ -63,6 +104,7 @@ describe('M5 to M6 schema', () => {
     expect(upgrade().applied).toEqual([
       '20261224000900_code_purpose',
       '20261224001000_skill_proofs',
+      '20261224001100_channel_members',
     ]);
     expect(scalar('select code_purpose from runs')).toBeNull();
     exec("update runs set permission_mode='ask'");
@@ -80,6 +122,7 @@ describe('M5 to M6 schema', () => {
       '20261224000800_code_review',
       '20261224000900_code_purpose',
       '20261224001000_skill_proofs',
+      '20261224001100_channel_members',
     ]);
     expect(scalar('select git_config_hash from repos')).toBe('0'.repeat(64));
     expect(scalar('select git_review from repos')).toBeNull();
@@ -102,6 +145,7 @@ describe('M5 to M6 schema', () => {
       '20261224000800_code_review',
       '20261224000900_code_purpose',
       '20261224001000_skill_proofs',
+      '20261224001100_channel_members',
     ]);
     expect(
       t.db.conn.prepare('select keep_after_merge,cleanup_resumed_at from worktrees').get(),
@@ -123,6 +167,7 @@ describe('M5 to M6 schema', () => {
       '20261224000800_code_review',
       '20261224000900_code_purpose',
       '20261224001000_skill_proofs',
+      '20261224001100_channel_members',
     ]);
     expect(scalar("select host_id from provider_credentials where id='local'")).toBeNull();
     expect(() => t.db.conn.prepare(login).run('second', 'Local', null)).toThrow(/unique/i);
@@ -142,7 +187,7 @@ describe('M5 to M6 schema', () => {
   it('upgrades a populated workspace exactly once, backs up and keeps every table strict', () => {
     const { sessionId } = seedSession(t.db, t.ids);
     exec(provider);
-    expect(additions).toHaveLength(11);
+    expect(additions).toHaveLength(12);
     const result = upgrade();
     expect(result.applied).toEqual(additions.map((m) => m.id));
     expect(result.backupPath && existsSync(result.backupPath)).toBe(true);

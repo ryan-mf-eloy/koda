@@ -1278,6 +1278,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
 | R3230 | Preserve proof of ownership across restarts | Store nullable signatures beside materializations and external observations. Leave every legacy row unsigned. Existing paths and hashes confer no filesystem authority. | L02, L12 §5.6, ADR 0158 |
 
+### M6 channel runtime access
+
+| #     | Topic                                         | Decision                                                                                                                        | Documents                          |
+| ----- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| R3231 | Use L19 membership for channel runtime access | Introduce the L19 table for L05 AC 23. Import only existing channel leaders. Keep public routing and membership commands in M7. | L02, L05 AC 23, L19 §2.1, ADR 0159 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
