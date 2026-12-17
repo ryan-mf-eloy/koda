@@ -60,26 +60,28 @@ Indexes: `UNIQUE(IFNULL(host_id,''), path)`, `(forge, forge_project_id)`.
 
 ### 2.2 `worktrees`
 
-| Column                                       | Type    | Null | Default      | Notes                                                    |
-| -------------------------------------------- | ------- | ---- | ------------ | -------------------------------------------------------- |
-| `id`                                         | TEXT PK | no   |              | `wtr_<ulid>`                                             |
-| `repo_id`                                    | TEXT    | no   |              | FK ON DELETE CASCADE                                     |
-| `name`                                       | TEXT    | no   |              | unique per repo, `^[a-z0-9][a-z0-9._-]{0,63}$`           |
-| `path`                                       | TEXT    | no   |              | realpath; primary = `repos.path`                         |
-| `branch` / `base_branch`                     | TEXT    | no   |              |                                                          |
-| `base_sha`                                   | TEXT    | yes  |              | 40 or 64 hex chars (§5.2)                                |
-| `is_primary`                                 | INTEGER | no   | 0            | exactly one per repo (partial unique index)              |
-| `origin_kind`                                | TEXT    | no   | `'ref'`      | `ref` \| `issue` \| `pull` \| `checkpoint` \| `primary`  |
-| `origin_issue_number` / `origin_pull_number` | INTEGER | yes  |              |                                                          |
-| `origin_pull_head`                           | TEXT    | yes  |              | `origin_kind='pull'`: `same-repo` \| `fork` (§5.4)       |
-| `origin_checkpoint_ref`                      | TEXT    | yes  |              | `origin_kind='checkpoint'` (fork from an L06 checkpoint) |
-| `task_id`                                    | TEXT    | yes  |              | FK `tasks.id` ON DELETE SET NULL (L17 development link)  |
-| `state`                                      | TEXT    | no   | `'creating'` | §4.2                                                     |
-| `setup_state`                                | TEXT    | no   | `'none'`     | `none` \| `running` \| `done` \| `failed` \| `skipped`   |
-| `added` / `removed`                          | INTEGER | no   | 0            | cached `+/−` vs merge-base (§5.5)                        |
-| `status_cache`                               | TEXT    | no   | `'idle'`     | `Worktree.status`, derived (§5.15)                       |
-| `archived_at`                                | INTEGER | yes  |              |                                                          |
-| `created_at` / `updated_at`                  | INTEGER | no   |              |                                                          |
+| Column                                       | Type    | Null | Default      | Notes                                                                  |
+| -------------------------------------------- | ------- | ---- | ------------ | ---------------------------------------------------------------------- |
+| `id`                                         | TEXT PK | no   |              | `wtr_<ulid>`                                                           |
+| `repo_id`                                    | TEXT    | no   |              | FK ON DELETE CASCADE                                                   |
+| `name`                                       | TEXT    | no   |              | unique per repo, `^[a-z0-9][a-z0-9._-]{0,63}$`                         |
+| `path`                                       | TEXT    | no   |              | realpath; primary = `repos.path`                                       |
+| `branch` / `base_branch`                     | TEXT    | no   |              |                                                                        |
+| `base_sha`                                   | TEXT    | yes  |              | 40 or 64 hex chars (§5.2)                                              |
+| `is_primary`                                 | INTEGER | no   | 0            | exactly one per repo (partial unique index)                            |
+| `origin_kind`                                | TEXT    | no   | `'ref'`      | `ref` \| `issue` \| `pull` \| `checkpoint` \| `primary`                |
+| `origin_issue_number` / `origin_pull_number` | INTEGER | yes  |              |                                                                        |
+| `origin_pull_head`                           | TEXT    | yes  |              | `origin_kind='pull'`: `same-repo` \| `fork` (§5.4)                     |
+| `origin_checkpoint_ref`                      | TEXT    | yes  |              | `origin_kind='checkpoint'` (fork from an L06 checkpoint)               |
+| `task_id`                                    | TEXT    | yes  |              | FK `tasks.id` ON DELETE SET NULL (L17 development link)                |
+| `state`                                      | TEXT    | no   | `'creating'` | §4.2                                                                   |
+| `setup_state`                                | TEXT    | no   | `'none'`     | `none` \| `running` \| `done` \| `failed` \| `skipped`                 |
+| `added` / `removed`                          | INTEGER | no   | 0            | cached `+/−` vs merge-base (§5.5)                                      |
+| `status_cache`                               | TEXT    | no   | `'idle'`     | `Worktree.status`, derived (§5.15)                                     |
+| `archived_at`                                | INTEGER | yes  |              |                                                                        |
+| `keep_after_merge`                           | INTEGER | no   | 0            | exclude this checkout from automatic cleanup even when merged and idle |
+| `cleanup_resumed_at`                         | INTEGER | yes  | null         | a fresh 24-hour notice is required after resuming cleanup (R2360)      |
+| `created_at` / `updated_at`                  | INTEGER | no   |              |                                                                        |
 
 Indexes: `UNIQUE(repo_id, name)`, `UNIQUE(repo_id) WHERE is_primary = 1`, `(repo_id, state)`,
 `(task_id)`. A worktree runs on its repo's host (`repos.host_id`, L24b); it has no host column of

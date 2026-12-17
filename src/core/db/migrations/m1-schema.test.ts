@@ -173,6 +173,7 @@ const M1_TABLES: Record<string, readonly string[]> = {
   ],
   '20261224000400_terminals_init': ['terminals'],
   '20261224000500_integrations_postgres': ['integration_postgres'],
+  '20261224000600_code_retention': [],
 };
 
 const M3_FIRST = '20261221000000_engine_sessions';
@@ -208,8 +209,8 @@ describe('M1 schema', () => {
   it('registers the migrations through M6 and applies them in id order', () => {
     const ids = MIGRATIONS.map((m) => m.id).sort();
     expect(ids).toEqual(Object.keys(M1_TABLES).sort());
-    expect(ids).toHaveLength(52);
-    expect(SCHEMA_HEAD).toBe('20261224000500_integrations_postgres');
+    expect(ids).toHaveLength(53);
+    expect(SCHEMA_HEAD).toBe('20261224000600_code_retention');
     expect(t.db.conn.prepare('select id from schema_migrations order by id').pluck().all()).toEqual(
       ids,
     );

@@ -230,7 +230,9 @@ with `owner = 'tool'`.
 
 `checkpoints` — rewind points (§5.13): `id` (`chk_`), `session_id`, `run_id`, `kind` (`git` \|
 `preimage`), `worktree_id`, `ref` (L20's ref for the start tree), `tree_sha` (tree at run start, 40 or
-64 hex chars), `end_tree_sha` (tree at run end; null until the run ends or when it was skipped),
+64 hex chars), `end_tree_sha` (tree at run end, null until the run ends or when it was skipped),
+`end_ref` (Git ref keeping that tree reachable for the lifetime of the checkpoint, null for
+preimage rows and earlier checkpoints, R2360),
 `skipped_paths` (JSON: untracked paths L20 left out, with sizes), `status` (`ok` \| `skipped`),
 `created_at`, `pruned_at`. `file_preimages`: `checkpoint_id`, `path`, `blob_id` (null = file did
 not exist), `mode`, `after_sha256` (sha256 of the path's content after the run's last write to it

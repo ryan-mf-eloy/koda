@@ -995,6 +995,12 @@ separately in the M3 exit gate.
 | ----- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | R2359 | First eligible reply | Use the first completed user input on the current branch even after a kill switch. Coalesce title calls per conversation and preserve a manual rename. Prefer complete words within 60 Unicode code points. | L04 §5.8, L06 §5.10 |
 
+### M6 retention
+
+| #     | Topic                             | Decision                                                                                                                                                                                                                 | Documents               |
+| ----- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
+| R2360 | Checkout and checkpoint retention | Remember the per-checkout exemption and require a fresh cleanup notice when automatic removal resumes. Add an end ref so Git can retain both trees while rewind remains available. Existing worktrees keep their policy. | L02, L06, L20, ADR 0135 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

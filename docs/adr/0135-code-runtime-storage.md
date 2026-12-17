@@ -11,7 +11,10 @@ could launch an unreviewed command or send credentials with weaker TLS.
 
 ## Decision
 
-Use six forward migrations after the M5 head. Keep each change with its owner.
+Use seven forward migrations after the M5 head. Keep each change with its owner.
+The last addition preserves both checkpoint refs and the user's per-checkout
+cleanup choice. An event alone may be pruned. Record when automatic cleanup
+resumes so a stale notification cannot cause immediate deletion.
 Store one primary worktree per repository and at most one default Git identity.
 Reference the checkout from a conversation and clear the reference on deletion.
 Keep pull authorship separate from the evictable forge cache. Use the existing

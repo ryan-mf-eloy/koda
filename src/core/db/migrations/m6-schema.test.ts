@@ -40,10 +40,31 @@ const tree = `insert into worktrees(id,repo_id,name,path,branch,base_branch,orig
    values(?,'r',?,'/project','main','main',?,?,?,0,0)`;
 
 describe('M5 to M6 schema', () => {
+  it('preserves a populated M6 checkout and an old checkpoint when adding individual retention', () => {
+    upgrade([...old, ...additions.slice(0, 6)]);
+    exec(repo);
+    t.db.conn.prepare(tree).run('side', 'side', 'ref', 0, null);
+    const { runId, sessionId } = seedToolRun(t);
+    t.db.conn
+      .prepare(
+        `insert into checkpoints(id,session_id,run_id,kind,worktree_id,ref,tree_sha,status,created_at) values('start',?,?,'git','side','refs/koda/checkpoints/ses_1/a',?,'ok',0)`,
+      )
+      .run(sessionId, runId, 'a'.repeat(40));
+    expect(upgrade().applied).toEqual(['20261224000600_code_retention']);
+    expect(
+      t.db.conn.prepare('select keep_after_merge,cleanup_resumed_at from worktrees').get(),
+    ).toEqual({ keep_after_merge: 0, cleanup_resumed_at: null });
+    expect(scalar('select end_ref from checkpoints')).toBeNull();
+    expect(scalar('select tree_sha from checkpoints')).toBe('a'.repeat(40));
+    expect(() => exec('update worktrees set keep_after_merge=2')).toThrow(/CHECK/);
+    exec('update worktrees set keep_after_merge=1');
+    expect(scalar('select keep_after_merge from worktrees')).toBe(1);
+    expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
+  });
   it('upgrades a populated workspace exactly once, backs up and keeps every table strict', () => {
     const { sessionId } = seedSession(t.db, t.ids);
     exec(provider);
-    expect(additions).toHaveLength(6);
+    expect(additions).toHaveLength(7);
     const result = upgrade();
     expect(result.applied).toEqual(additions.map((m) => m.id));
     expect(result.backupPath && existsSync(result.backupPath)).toBe(true);
