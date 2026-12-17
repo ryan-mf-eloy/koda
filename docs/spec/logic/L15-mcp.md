@@ -347,6 +347,12 @@ Use one supervised process and dialer per connection attempt. Release the final 
 | `needs-auth`      | auth flow completes                                                                   | `starting`                                       |
 | `failed`          | start / restart (user)                                                                | `starting` (failure counter reset)               |
 
+Keep the attempt reserved until its child exits and cleanup completes. A second stop
+or shutdown joins that work. Reject new leases while stopping. Treat an unexpected
+SDK close as failure of that attempt even if the child is still alive. Count a
+concurrent exit only once. Apply the same retry policy to local OS spawn failures
+while preserving distinct guardrail and consent errors (R2150).
+
 Backoff delays: 1 s, 2 s, 4 s, 8 s, then 60 s cap, each ±20 % jitter. Stop sends MCP shutdown
 (close stdin), waits 3 s, SIGTERM to the process group, 2 s, SIGKILL (Windows: Job Object
 terminate).
@@ -1166,6 +1172,11 @@ binary (§5.1). Nothing depends on Electron's `RunAsNode` fuse.
 ### 5.17 Managed runtime (R66)
 
 Stage authenticated archive bytes in a private directory. Validate the complete listing before writing payloads, skip internal npm shims and invoke npm-cli directly. Hold an installation lease for every consumer until exit. Retry interrupted transfers but retain failed digests across restarts. (R591).
+
+Track managed launches from lease selection through cleanup. Runtime removal
+drains initializing consumers too, without stopping a system runtime. Only verified
+integrity failures persist against a digest. A local activation, policy or storage
+failure permits another attempt with the same pin (R2151).
 
 Resolve the target OS, architecture, Linux libc and macOS product version at the execution
 site. Node 26 and 24 currently require macOS 13.5. For macOS 13.0–13.4 the signed build

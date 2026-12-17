@@ -11,6 +11,7 @@ import { createKeyedMutex } from '../../storage';
 import type { ManagedRuntimePin } from '../runtime-pins';
 import type { McpLauncher } from '../ports';
 import { type Kind, type CommandDeps, systemRuntime } from './commands';
+import { createRuntimeConsumers } from './runtime-consumers';
 import { stageRuntime, command } from './stage';
 
 import { eventBuffer } from './stream';
@@ -41,6 +42,7 @@ export function createRuntimeManager(d: RuntimeDeps) {
   const lock = createKeyedMutex();
   const shutdown = new AbortController();
   const { signal } = shutdown;
+  const consumers = createRuntimeConsumers();
   const counts = new Map<string, number>();
   const retired = new Set<string>();
   const jobs = new Map<string, ReturnType<typeof eventBuffer<McpRuntimeEvent>>>();
@@ -112,9 +114,15 @@ export function createRuntimeManager(d: RuntimeDeps) {
       if (signal.aborted) throw new KodaError('rpc.cancelled');
       const error =
         e instanceof KodaError &&
-        ['mcp.install_failed', 'mcp.runtime_download_failed'].includes(e.code)
+        [
+          'mcp.runtime_verify_failed',
+          'mcp.runtime_download_failed',
+          'guardrail.killed',
+          'guardrail.denied',
+          'rpc.cancelled',
+        ].includes(e.code)
           ? e
-          : new KodaError('mcp.runtime_verify_failed');
+          : new KodaError('mcp.install_failed');
       db.write((tx) => {
         if (error.code === 'mcp.runtime_verify_failed')
           tx.conn
@@ -130,7 +138,7 @@ export function createRuntimeManager(d: RuntimeDeps) {
   }
   const install = (kind: Kind, progress: Progress = () => {}) =>
     lock.run(kind, () => provision(d.pin(kind), progress));
-  const acquire = (kind: Kind) =>
+  const acquire = (kind: Kind, controller?: AbortController) =>
     lock.run(kind, async () => {
       const system = await systemRuntime(d, kind, signal);
       const pin = d.pin(kind);
@@ -148,6 +156,7 @@ export function createRuntimeManager(d: RuntimeDeps) {
           .run(clock.now(), kind),
       );
       counts.set(dir, (counts.get(dir) ?? 0) + 1);
+      const detach = controller && consumers.attach(controller, kind);
       let released = false;
       return {
         source: 'managed' as const,
@@ -156,6 +165,7 @@ export function createRuntimeManager(d: RuntimeDeps) {
         async release() {
           if (released) return;
           released = true;
+          detach?.();
           const count = (counts.get(dir) ?? 1) - 1;
           if (count) counts.set(dir, count);
           else counts.delete(dir);
@@ -187,6 +197,7 @@ export function createRuntimeManager(d: RuntimeDeps) {
   function removeRuntime({ kind }: { kind: Kind }) {
     return lock.run(kind, async () => {
       const stoppedServers = await d.stopRuntime(kind);
+      await consumers.stopProbes(kind);
       const prior = installed(kind);
       if (prior) {
         const dir = folder(kind, prior.version);
@@ -233,6 +244,7 @@ export function createRuntimeManager(d: RuntimeDeps) {
   return {
     install,
     acquire,
+    uses: consumers.uses,
     installRuntime,
     runtimeJob,
     removeRuntime,

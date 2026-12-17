@@ -6,7 +6,7 @@ import type { McpEndpoint, McpServerPolicy } from '../ports';
 import { boundValues } from './binding';
 import { masked } from './views';
 import type { Server } from './records';
-import { childEnv, type Kind } from './commands';
+import { childEnv } from './commands';
 import { privateValues, endpointUrl } from './fields';
 import { binaryPins, invalid } from './review';
 import { engine, containerInvocation } from './packages';
@@ -83,14 +83,36 @@ async function binaryCommand(
   }
   return { command, args };
 }
+async function confinement(
+  d: Deps,
+  row: Server,
+  cleanup: Cleanup[],
+  readRoots: string[],
+  data: string,
+  temp: string,
+) {
+  if (!row.config.sandbox) return {};
+  const listener = await d.openEgress(row.id, row.config.sandboxHosts);
+  cleanup.push(() => listener.close());
+  return {
+    profile: {
+      readRoots,
+      writeRoots: [data, temp],
+      runTempDir: temp,
+      proxyPort: listener.port,
+      proxyUrl: listener.proxyUrl,
+    },
+  };
+}
 async function local(
   d: Deps,
   row: Server,
   v: Values,
-  signal: AbortSignal,
+  controller: AbortController,
   cleanup: Cleanup[],
   preview?: Preview,
 ) {
+  const { signal } = controller;
   const { config: c, id } = row;
   const l = c.launch ?? invalid();
   sandboxAvailable(d, c.sandbox);
@@ -104,7 +126,6 @@ async function local(
   const readRoots = [data, temp];
   let args = v.args;
   let command: string;
-  let managed: Kind | undefined;
   if (l.kind === 'binary') {
     ({ command, args } = await binaryCommand(d, row, l, cwd, args, readRoots, env));
   } else if (l.kind === 'oci') {
@@ -115,18 +136,16 @@ async function local(
     if (preview && pkg !== preview)
       cleanup.push(() => rm(pkg.path, { recursive: true, force: true }));
     const kind = l.kind === 'npm' ? 'node' : 'uv';
-    const runtime = await d.runtime.acquire(kind);
+    const runtime = await d.runtime.acquire(kind, controller);
     cleanup.push(runtime.release);
-    if (runtime.source === 'managed') managed = kind;
     env.PATH = [dirname(runtime.command), env.PATH].filter(Boolean).join(delimiter);
     readRoots.push(pkg.path, dirname(runtime.command));
     command = l.kind === 'npm' ? runtime.command : pkg.bin;
     if (l.kind === 'npm') args = [pkg.bin, ...args];
   }
-  const listener = c.sandbox ? await d.openEgress(id, c.sandboxHosts) : undefined;
-  if (listener) cleanup.push(() => listener.close());
+  const sandbox = await confinement(d, row, cleanup, readRoots, data, temp);
   if (signal.aborted) throw new KodaError('rpc.cancelled');
-  const child = await d.mcpSpawner.spawn({
+  const child = d.mcpSpawner.spawn({
     owner: 'mcp',
     runId: null,
     stepId: null,
@@ -136,19 +155,13 @@ async function local(
     env,
     mcpEnvKeys: Object.keys(v.env),
     sandboxed: c.sandbox,
-    ...(listener
-      ? {
-          profile: {
-            readRoots,
-            writeRoots: [data, temp],
-            runTempDir: temp,
-            proxyPort: listener.port,
-            proxyUrl: listener.proxyUrl,
-          },
-        }
-      : {}),
+    ...sandbox,
   });
-  return { child, managed };
+  return child.catch((error: unknown) => {
+    if (error instanceof KodaError && error.code === 'tool.unavailable')
+      throw new KodaError('mcp.spawn_failed');
+    throw error;
+  });
 }
 async function shutdown(d: Deps, child: SpawnedProcess) {
   child.stdin?.on('error', () => {});
@@ -173,12 +186,12 @@ export async function openEndpoint(
   d: Deps,
   row: Server,
   logs: ServerLogs,
-  signal: AbortSignal,
+  controller: AbortController,
   preview?: Preview,
 ) {
+  const { signal } = controller;
   const cleanup: Cleanup[] = [() => d.redactor.release('child:' + row.id)];
   let child: SpawnedProcess | undefined;
-  let managed: Kind | undefined;
   async function close() {
     try {
       if (child) await shutdown(d, child);
@@ -200,14 +213,14 @@ export async function openEndpoint(
           { args: values.args, env: values.env },
           signal,
         );
-      } else ({ child, managed } = await local(d, row, values, signal, cleanup, preview));
+      } else child = await local(d, row, values, controller, cleanup, preview);
       logs.stderr(child.stderr, [
         ...Object.values(values.env),
         ...values.args.filter((_, i) => typeof row.config.args[i] !== 'string'),
       ]);
       endpoint = { transport: 'stdio', child };
     }
-    return { endpoint, close, managed };
+    return { endpoint, close };
   } catch (e) {
     await close();
     throw e;

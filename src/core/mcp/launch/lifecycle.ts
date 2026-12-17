@@ -10,12 +10,14 @@ import { createLogs } from './logs';
 import { launchPolicy } from './endpoint';
 
 type Reason = 'preview' | 'use';
-import { createDrafts, end, openSession, type Session } from './session';
+import { createDrafts, end, openSession, watchSession, type Session } from './session';
 interface Entry {
   controller: AbortController;
   state: State;
   ready?: Session;
   pending?: Promise<Session>;
+  stopping?: Promise<void>;
+  draining?: Promise<void>;
   timer?: CancelTimer;
   failures: number[];
 }
@@ -62,16 +64,22 @@ export function createLifecycle(d: Deps) {
   }
   async function stop(id: string) {
     const e = entries.get(id);
-    entries.delete(id);
-    d.onInvalidate(id);
-    if (!e) return;
-    e.controller.abort();
+    if (!e) return d.onInvalidate(id);
+    if (e.stopping) return e.stopping;
+    e.stopping = Promise.resolve().then(async () => {
+      if (e.ready) {
+        await end(e.ready);
+        notify(e.ready.row, 'mcp.server_stopped');
+      } else {
+        await e.draining;
+        await e.pending?.catch(() => {});
+      }
+      entries.delete(id);
+    });
+    e.controller.abort(new KodaError('rpc.cancelled'));
     e.timer?.();
-    const session = e.ready;
-    if (session) {
-      await end(session);
-      notify(session.row, 'mcp.server_stopped');
-    } else await e.pending?.catch(() => {});
+    d.onInvalidate(id);
+    return e.stopping;
   }
   function idle(s: Session) {
     if (s.row.config.idleStopMs > 0 && !s.active)
@@ -81,17 +89,26 @@ export function createLifecycle(d: Deps) {
   }
   async function fail(e: Entry, row: Server, error: KodaError) {
     const id = row.id;
-    if (entries.get(id) !== e || e.state.status === 'error') return;
+    if (entries.get(id) !== e || e.stopping || e.state.status === 'error') return;
+    e.state = { status: 'error', error: error.messageRef };
     e.controller.abort();
     d.onInvalidate(id);
     if (e.ready) {
       const s = e.ready;
       delete e.ready;
-      await end(s);
+      // A backoff timer may already be waiting when cleanup completes.
+      e.draining = end(s).then(() => {
+        delete e.draining;
+      });
     }
-    if (entries.get(id) !== e) return;
-    e.state = { status: 'error', error: error.messageRef };
-    logs(id).append(error.code);
+    if (!e.stopping) {
+      logs(id).append(error.code);
+      await recordFailure(e, row, error);
+    }
+    await e.draining;
+  }
+  async function recordFailure(e: Entry, row: Server, error: KodaError) {
+    const id = row.id;
     if (error.code === 'mcp.consent_required') {
       await editNamespace(d, row, undefined, (tx) => {
         tx.conn
@@ -120,51 +137,45 @@ export function createLifecycle(d: Deps) {
     }
     const delay = 1000 * 2 ** (e.failures.length - 1) * (0.8 + 0.4 * d.random());
     e.timer = d.clock.setTimer(Math.round(delay), () => {
-      if (entries.get(id) !== e) return;
-      delete e.timer;
-      void acquire(id, 'use').then(
-        (lease) => lease.release(),
-        () => {},
-      );
+      void retry(id, e);
     });
   }
-  function ping(e: Entry, s: Session, delay: number, missed = 0) {
-    s.ping = d.clock.setTimer(delay, () => {
-      if (e.controller.signal.aborted) return;
-      void s.peer.client.ping({ timeout: 15000 }).then(
-        () => {
-          if (!e.controller.signal.aborted) ping(e, s, Math.min(delay * 2, 300000));
-        },
-        () => {
-          if (e.controller.signal.aborted) return;
-          if (missed >= 2) void fail(e, s.row, new KodaError('mcp.spawn_failed'));
-          else ping(e, s, s.row.config.transport === 'stdio' ? 30000 : 60000, missed + 1);
-        },
-      );
-    });
+  async function retry(id: string, e: Entry) {
+    await e.draining;
+    if (entries.get(id) !== e || e.stopping) return;
+    delete e.timer;
+    void acquire(id, 'use').then(
+      (lease) => lease.release(),
+      () => {},
+    );
   }
   function entry(failures: number[] = []): Entry {
     return { controller: new AbortController(), state: { status: 'starting' }, failures };
   }
+  function checkAvailable(e: Entry) {
+    if (e.stopping || e.draining || (e.controller.signal.aborted && e.state.status !== 'error'))
+      throw new KodaError('mcp.not_running');
+    if (e.timer || e.failures.length >= 5) throw new KodaError('mcp.not_running');
+  }
   function attempt(row: Server, reason: Reason) {
     const id = row.id;
     let e = entries.get(id);
-    if (e?.controller.signal.aborted && e.state.status !== 'error')
-      throw new KodaError('mcp.not_running');
-    if (e?.timer || (e && e.failures.length >= 5)) throw new KodaError('mcp.not_running');
+    if (e) checkAvailable(e);
     if (!e || (!e.pending && !e.ready)) {
       const fresh = entry(e?.failures);
       entries.set(id, fresh);
       e = fresh;
       fresh.pending = openSession(d, row, logs(row.id), fresh.controller, reason)
-        .then((s) => {
+        .then(async (s) => {
+          if (fresh.stopping) {
+            await end(s);
+            throw new KodaError('rpc.cancelled');
+          }
           fresh.ready = s;
           fresh.state = { status: 'running' };
-          if (s.open.endpoint.transport === 'stdio')
-            void s.open.endpoint.child.exited.then(() =>
-              fail(fresh, row, new KodaError('mcp.spawn_failed')),
-            );
-          ping(fresh, s, row.config.transport === 'stdio' ? 30000 : 60000);
+          watchSession(d, s, fresh.controller.signal, () => {
+            void fail(fresh, row, new KodaError('mcp.spawn_failed'));
+          });
           notify(row, 'mcp.server_started');
           return s;
         })
@@ -179,15 +190,19 @@ export function createLifecycle(d: Deps) {
     }
     return e;
   }
-  async function acquire(id: string, reason: Reason, signal?: AbortSignal) {
+  function authorized(id: string, reason: Reason, signal?: AbortSignal) {
     if (closed || signal?.aborted) throw new KodaError('rpc.cancelled');
     const row = readServer(d, id);
     if (row.hash !== row.accepted) throw new KodaError('mcp.consent_required');
     if (!row.enabled && reason === 'use') throw new KodaError('mcp.not_running');
     if (blocked.has(id)) throw new KodaError('mcp.not_running');
+    return row;
+  }
+  async function acquire(id: string, reason: Reason, signal?: AbortSignal) {
+    const row = authorized(id, reason, signal);
     const e = attempt(row, reason);
     const s = e.ready ?? (await e.pending);
-    if (!s || entries.get(id) !== e || s.row.hash !== row.hash)
+    if (!s || e.ready !== s || e.stopping || entries.get(id) !== e || s.row.hash !== row.hash)
       throw new KodaError('mcp.not_running');
     s.idle?.();
     s.active++;
@@ -206,7 +221,9 @@ export function createLifecycle(d: Deps) {
     return { peer: s.peer, policy: launchPolicy(row), release };
   }
   async function stopRuntime(kind: Kind) {
-    const ids = [...entries].filter(([, e]) => e.ready?.open.managed === kind).map(([id]) => id);
+    const ids = [...entries]
+      .filter(([, e]) => d.runtime.uses(e.controller, kind))
+      .map(([id]) => id);
     await Promise.all(ids.map(stop));
     return ids;
   }
