@@ -1174,15 +1174,18 @@ separately in the M3 exit gate.
 
 ### M6 Code renderer
 
-| ID    | Subject              | Decision                                                                                                                                                                               | Reference                |
-| ----- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| R2880 | Code query ownership | Keep typed project and profile queries subscribed. Invalidate affected projections after a Code mutation and reject late replies. Vendor ids cannot replace arbitrary cached entities. | L30 §§5.6, 5.9, ADR 0150 |
-| R2881 | Git identity         | Use canonical account ids, server usage and confirmed profile writes. Undo a removal with its one-use snapshot, and restore a project assignment with a new validated write.           | L20 §§5.6, 9.1, L30 §5.9 |
-| R2882 | Project discovery    | Use a paged project picker for Code commands, one directory grant for open or clone, and Core settings for project directories, cleanup and terminal history.                          | L20 §§5.3, 9.1           |
-| R2883 | Review consent       | Show the local preview, changed keys when known and independent script approvals. Bind each consent to the exact reviewed digest and refresh after refusal.                            | L20 §§4.1, 9.2           |
-| R2884 | Project controls     | Edit roles and remote in the project menu. Preserve the identity of missing worktrees on recreation, and keep force and branch deletion explicit.                                      | L20 §§3, 9.2             |
-| R2885 | Changes and notes    | Keep only view state and drafts client-side. Address diffs by checkout, path and staging area. Save and send durable notes by scope.                                                   | L20 §9.3, L30 §5.9       |
-| R2886 | Commit actions       | Use acknowledged Git state, a fresh idempotency key per write, actual PR numbers and Core stash indexes. Confirm discard and respect fork and editor restrictions.                     | L20 §§3, 9.3             |
+| ID    | Subject                | Decision                                                                                                                                                                               | Reference                |
+| ----- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| R2880 | Code query ownership   | Keep typed project and profile queries subscribed. Invalidate affected projections after a Code mutation and reject late replies. Vendor ids cannot replace arbitrary cached entities. | L30 §§5.6, 5.9, ADR 0150 |
+| R2881 | Git identity           | Use canonical account ids, server usage and confirmed profile writes. Undo a removal with its one-use snapshot, and restore a project assignment with a new validated write.           | L20 §§5.6, 9.1, L30 §5.9 |
+| R2882 | Project discovery      | Use a paged project picker for Code commands, one directory grant for open or clone, and Core settings for project directories, cleanup and terminal history.                          | L20 §§5.3, 9.1           |
+| R2883 | Review consent         | Show the local preview, changed keys when known and independent script approvals. Bind each consent to the exact reviewed digest and refresh after refusal.                            | L20 §§4.1, 9.2           |
+| R2884 | Project controls       | Edit roles and remote in the project menu. Preserve the identity of missing worktrees on recreation, and keep force and branch deletion explicit.                                      | L20 §§3, 9.2             |
+| R2885 | Changes and notes      | Keep only view state and drafts client-side. Address diffs by checkout, path and staging area. Save and send durable notes by scope.                                                   | L20 §9.3, L30 §5.9       |
+| R2886 | Commit actions         | Use acknowledged Git state, a fresh idempotency key per write, actual PR numbers and Core stash indexes. Confirm discard and respect fork and editor restrictions.                     | L20 §§3, 9.3             |
+| R2887 | Issue detail           | Read the linked number directly, use the verified URL, show partial histories and link only acknowledged assignments. Never fetch images from issue or review Markdown.                | L20 §§5.16, 9.4          |
+| R2888 | Pipeline actions       | Follow the visible job, show GitHub steps while running and distinguish requests sent to the forge from confirmed job results. Read CI roles from the project.                         | L20 §§5.11, 9.5          |
+| R2889 | Code stream continuity | Resume the last applied cursor after reconnect. Rebuild a fresh viewer from the start. Use byte cursors for job logs and replay explanations by operation id.                          | L20 §9.5, L30 §5.7       |
 
 ## How to apply
 

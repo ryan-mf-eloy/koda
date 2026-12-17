@@ -2,74 +2,97 @@ import { CircleCheck, ExternalLink, GitBranch } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Issue } from '@/domain';
+import { useQuery, useConnection, useCommand, coreEntityId, legacyEntityId } from '@/services';
+import { pullInput, type Project } from '@/services/code';
+import { NewWorktreeDialog } from '../projects/NewWorktreeDialog';
+import { CommandError } from '../shared/CommandError';
 import { BrandIcon } from '@/design-system/brands';
 import { AgentAvatar } from '@/design-system/mascots';
-import { Button, Drawer, KeyValue, Timestamp, toast } from '@/design-system/primitives';
+import { Button, Drawer, KeyValue, Timestamp } from '@/design-system/primitives';
 import { useAgents } from '../hooks/use-agents';
-import { useReviewStore } from '../store/review-store';
+import { CodeQueryState } from '../shared/CodeQueryState';
 import { LabelTag } from '../shared/LabelTag';
 import { Markdown } from '../shared/Markdown';
 import { AssignMenu } from './AssignMenu';
 import { IssueComments } from './IssueComments';
 
 export interface IssueDrawerProps {
-  issue: Issue | undefined;
-  open: boolean;
+  repo: Project;
+  number: number;
   onClose: () => void;
 }
-
-/** Issue details with "Assign to agent" (creates a task and a worktree, simulated). */
-export function IssueDrawer({ issue, open, onClose }: IssueDrawerProps) {
+export function IssueDrawer({ repo, number, onClose }: IssueDrawerProps) {
   const { t } = useTranslation('code');
   const { byId } = useAgents();
-  const key = issue ? `${issue.repoId}#${issue.number}` : '';
-  const assignedNow = useReviewStore((s) => s.assigned[key]);
-  const assign = useReviewStore((s) => s.assign);
-  const [busy, setBusy] = useState(false);
-  const assigneeId = assignedNow ?? issue?.assigneeAgentId;
-  const assignee = assigneeId ? byId.get(assigneeId) : undefined;
-  const branch = issue ? `fix/issue-${issue.number}` : '';
-
-  const onAssign = (agentId: string) => {
-    if (!issue) return;
-    setBusy(true);
-    setTimeout(() => {
-      assign(key, agentId);
-      setBusy(false);
-      toast({
-        title: t('issues.assigned', { name: byId.get(agentId)?.name ?? agentId }),
-        description: t('issues.assignedDetail', { branch }),
-        tone: 'success',
-      });
-    }, 800);
-  };
-
+  const input = pullInput(repo.id, number);
+  const query = useQuery('code.getIssue', input);
+  const issue = query.status === 'ready' ? query.data : undefined;
+  const assign = useCommand('code.assignIssue');
+  const { capabilities } = useConnection();
+  const available = !!capabilities?.has('code.assignIssue');
+  const [created, setCreated] = useState<{
+    agentId: string;
+    taskId: string;
+    worktreeId: string;
+    number: number;
+    repoId: string;
+  }>();
+  const [newTree, setNewTree] = useState(false);
+  const receipt = created?.repoId === repo.id && created.number === number ? created : undefined;
+  const assigneeId = receipt?.agentId ?? issue?.assigneeAgentId;
+  const assignee = assigneeId ? byId.get(legacyEntityId(assigneeId)) : undefined;
+  async function onAssign(agentId: string) {
+    if (!issue || !available) return;
+    const result = await assign.run({ ...input, agentId: coreEntityId('agt', agentId) });
+    if (result) setCreated({ ...result, agentId, number, repoId: repo.id });
+  }
   return (
     <Drawer
-      open={open && !!issue}
+      open
       onOpenChange={(next) => !next && onClose()}
       width={480}
       closeLabel={t('common:actions.close')}
-      title={issue ? `#${issue.number} ${issue.title}` : ''}
+      title={issue ? `#${issue.number} ${issue.title}` : t('tabs.issues')}
       description={issue ? t(`issues.source.${issue.source}`) : undefined}
       footer={
         issue ? (
           <>
-            <Button
-              variant="ghost"
-              icon={<ExternalLink strokeWidth={1.75} />}
-              onClick={() => toast({ title: t('issues.openedBrowser'), duration: 2000 })}
-            >
-              {t('issues.openInBrowser')}
-            </Button>
-            <AssignMenu loading={busy} onAssign={onAssign} />
+            {issue.url ? (
+              <Button asChild variant="ghost" icon={<ExternalLink strokeWidth={1.75} />}>
+                <a href={issue.url} target="_blank" rel="noreferrer">
+                  {t('issues.openInBrowser')}
+                </a>
+              </Button>
+            ) : (
+              <Button variant="ghost" disabled>
+                {t('issues.openInBrowser')}
+              </Button>
+            )}
+            <AssignMenu
+              disabled={!available || !!receipt}
+              loading={assign.state === 'pending'}
+              onAssign={(id) => void onAssign(id)}
+            />
           </>
         ) : null
       }
     >
+      <CodeQueryState query={query} />
+      <CommandError error={assign.error} />
       {issue ? (
         <div className="flex flex-col gap-5">
+          <Button icon={<GitBranch strokeWidth={1.75} />} onClick={() => setNewTree(true)}>
+            {t('trees.new')}
+          </Button>
+          {newTree && (
+            <NewWorktreeDialog
+              repoId={repo.id}
+              defaultBranch={repo.defaultBranch}
+              initial={{ kind: 'issue', number }}
+              onClose={() => setNewTree(false)}
+            />
+          )}
+          {!available && <p className="text-xs text-fg-muted">{t('issues.unavailable')}</p>}
           <div className="flex items-center gap-2 text-xs text-fg-muted">
             <BrandIcon brand={issue.source} size={14} label={null} />
             <span>{t('issues.openedBy', { name: issue.author })}</span>
@@ -99,7 +122,7 @@ export function IssueDrawer({ issue, open, onClose }: IssueDrawerProps) {
               },
             ]}
           />
-          {assignedNow ? (
+          {receipt ? (
             <div className="flex animate-fade-up flex-col gap-2 rounded-lg border border-success-line bg-success-soft p-3 text-sm">
               <span className="inline-flex items-center gap-1.5 font-medium text-success">
                 <CircleCheck strokeWidth={1.75} className="size-4" />
@@ -107,14 +130,21 @@ export function IssueDrawer({ issue, open, onClose }: IssueDrawerProps) {
               </span>
               <span className="inline-flex items-center gap-1.5 text-xs text-fg-secondary">
                 <GitBranch strokeWidth={1.75} className="size-3.5" />
-                <span className="font-mono">{branch}</span>
+                <Link to={`/code/${repo.id}/changes/${legacyEntityId(receipt.worktreeId)}`}>
+                  {t('issues.viewWorktree')}
+                </Link>
               </span>
-              <Link to="/tasks" className="text-xs text-info hover:underline">
+              <Link to={`/tasks/${receipt.taskId}`} className="text-xs text-info hover:underline">
                 {t('issues.viewTask')}
               </Link>
             </div>
           ) : null}
           <IssueComments comments={issue.comments} />
+          {issue.commentCount != null && issue.commentCount > issue.comments.length && (
+            <p className="text-xs text-fg-muted">
+              {t('issues.partial', { shown: issue.comments.length, total: issue.commentCount })}
+            </p>
+          )}
         </div>
       ) : null}
     </Drawer>

@@ -1,6 +1,7 @@
 import { MessageSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { Issue } from '@/domain';
+import { legacyEntityId } from '@/services';
+import type { IssueView } from '@/services/code';
 import { BrandIcon } from '@/design-system/brands';
 import { AgentAvatar } from '@/design-system/mascots';
 import { Timestamp, Tooltip } from '@/design-system/primitives';
@@ -9,7 +10,7 @@ import { useAgents } from '../hooks/use-agents';
 import { LabelTag } from '../shared/LabelTag';
 
 export interface IssueRowProps {
-  issue: Issue;
+  issue: Omit<IssueView, 'comments'>;
   assigneeId?: string;
   selected: boolean;
   onOpen: () => void;
@@ -19,7 +20,7 @@ export interface IssueRowProps {
 export function IssueRow({ issue, assigneeId, selected, onOpen }: IssueRowProps) {
   const { t } = useTranslation('code');
   const { byId } = useAgents();
-  const assignee = assigneeId ? byId.get(assigneeId) : undefined;
+  const assignee = assigneeId ? byId.get(legacyEntityId(assigneeId)) : undefined;
   return (
     <button
       type="button"
@@ -63,12 +64,8 @@ export function IssueRow({ issue, assigneeId, selected, onOpen }: IssueRowProps)
           ) : null}
         </span>
         <span className="inline-flex w-8 items-center gap-1 tabular">
-          {issue.comments.length > 0 ? (
-            <>
-              <MessageSquare strokeWidth={1.75} className="size-3.5" />
-              {issue.comments.length}
-            </>
-          ) : null}
+          <MessageSquare strokeWidth={1.75} className="size-3.5" />
+          {issue.commentCount ?? '—'}
         </span>
         <Timestamp date={issue.createdAt} className="w-8 text-right tabular" />
       </span>

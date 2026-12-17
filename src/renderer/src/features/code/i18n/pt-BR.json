@@ -291,7 +291,10 @@
     "fixWithRune": "Corrigir com o Rune",
     "fixing": "O Rune está investigando {{name}}",
     "openChat": "Abrir conversa",
-    "noLog": "Sem saída de log."
+    "noLog": "Sem saída de log.",
+    "fixWith": "Corrigir com {{name}}",
+    "fix": "Corrigir com um agente",
+    "started": "Sessão de correção iniciada"
   },
   "sidebar": {
     "reviewers": "Revisores",
@@ -380,7 +383,10 @@
     "assignedDetail": "Tarefa criada e worktree {{branch}} pronta.",
     "viewTask": "Ver tarefa",
     "openInBrowser": "Abrir no navegador",
-    "openedBrowser": "Aberta no seu navegador"
+    "openedBrowser": "Aberta no seu navegador",
+    "partial": "Mostrando {{shown}} de {{total}} comentários.",
+    "unavailable": "A atribuição de tarefas está indisponível para este projeto.",
+    "viewWorktree": "Ver worktree"
   },
   "pipelines": {
     "col": {
@@ -394,7 +400,8 @@
       "push": "Push",
       "pull-request": "Pull request",
       "schedule": "Agendado",
-      "manual": "Manual"
+      "manual": "Manual",
+      "other": "Outro"
     },
     "stage": {
       "build": "Build",
@@ -409,14 +416,27 @@
     "rerunFailed": "Rodar de novo as falhas",
     "rerunJob": "Rodar job de novo",
     "cancel": "Cancelar",
-    "explain": "Pedir ao Bolt para explicar",
+    "explain": "Pedir explicação a {{name}}",
     "explanation": "explica a falha",
     "explaining": "{{name}} está lendo os logs",
     "following": "Acompanhando o log",
     "waiting": "Aguardando um runner…",
     "logOf": "Log de {{name}}",
     "notFound": "Execução não encontrada",
-    "notFoundHint": "Execuções antigas são removidas após 30 dias."
+    "notFoundHint": "Execuções antigas são removidas após 30 dias.",
+    "afterCompletion": "Log disponível quando o job terminar",
+    "tail": "Mostrando os últimos 64 KiB do log.",
+    "explainFailure": "Explicar falha",
+    "choose": "Escolher agente",
+    "inferred": "Etapas inferidas do arquivo de workflow",
+    "saved": "Ver explicação salva",
+    "workflow": "Arquivo de workflow",
+    "workflowId": "Nome ou ID do workflow",
+    "rerunAll": "Executar todos os jobs novamente",
+    "dispatch": "Executar workflow",
+    "dispatched": "Execução solicitada",
+    "inputs": "Entradas (opcional)",
+    "inputsHint": "Use um objeto JSON com textos, números ou booleanos. Não informe segredos."
   },
   "terminal": {
     "sessions": "Sessões de terminal",

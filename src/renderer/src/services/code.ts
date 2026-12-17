@@ -93,3 +93,16 @@ export function useOpenPulls(repoId: string) {
   );
   return { open, draft, items };
 }
+
+export type { JobLogChunk, ExplanationEvent } from '@koda/contracts/entities/forge';
+export type { TerminalSnapshot } from '@koda/contracts/entities/terminals';
+
+export function usePipelines(repoId: string) {
+  return usePagedQuery('code.listPipelines', projectInput(repoId));
+}
+export function usePipeline(repoId: string, pipelineId: string) {
+  return useQuery('code.getPipeline', { ...projectInput(repoId), pipelineId });
+}
+export function pipelineHref(repoId: string, id: string) {
+  return `/code/${legacyEntityId(repoId)}/pipelines/${encodeURIComponent(id)}`;
+}

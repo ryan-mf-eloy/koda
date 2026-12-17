@@ -1345,6 +1345,23 @@ any edits made while saving. Fork checkouts never offer Push or Commit and push.
 menu uses Core indexes for Apply and drop. Chat, the worktree panel and the branch popover
 read the same checkout and source control as Changes (R2885–R2886).
 
+### 9.4 Issue navigation
+
+The issue drawer reads its own number even when it is outside the current filtered page.
+The browser button uses the verified detail URL. Missing totals appear as a dash and
+partial comment histories show their coverage. Only a confirmed assignment receipt
+links to a newly created task and worktree. Independent worktree creation remains
+available without task creation (R2887).
+
+### 9.5 Pipeline views
+
+A live GitHub job displays steps until the job log is available. Inferred stages have a
+visible marker. On a new log frame advance by its raw cursor, since the displayed text can
+be redacted or stripped. Keep a 64 KiB tail. Request explanations through the project's
+configured CI agent and display streamed deltas, saved summaries or a failure separately.
+Use run targets for a GitHub workflow and job targets for individual retries. The workflow
+form accepts plain string, number or boolean inputs (R2888–R2889).
+
 ## 10. Acceptance criteria
 
 Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci` or `manual`.

@@ -2,7 +2,8 @@ import { CircleDot, FileDiff, GitPullRequest, SquareTerminal, CirclePlay } from 
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Tabs } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { usePagedQuery } from '@/services';
+import { projectInput, usePipelines } from '@/services/code';
 import { usePullRequests } from '../hooks/use-pull-requests';
 import { prKey, useReviewStore } from '../store/review-store';
 import { CheckGlyph } from './CheckGlyph';
@@ -21,14 +22,14 @@ export function CodeTabs({ repoId, worktreeId, value }: CodeTabsProps) {
   const navigate = useNavigate();
   const pulls = usePullRequests(repoId);
   const merged = useReviewStore((s) => s.merged);
-  const issues = useResource(() => services.code.issues(repoId), [repoId]);
-  const pipelines = useResource(() => services.code.pipelines(repoId), [repoId]);
+  const issues = usePagedQuery('code.listIssues', { ...projectInput(repoId), state: 'open' });
+  const pipelines = usePipelines(repoId);
 
   const openPulls = pulls.data?.filter(
     (pr) => !merged[prKey(pr.repoId, pr.number)] && (pr.state === 'open' || pr.state === 'draft'),
   ).length;
-  const openIssues = issues.data?.filter((issue) => issue.state === 'open').length;
-  const latest = pipelines.data?.[0];
+  const openIssues = issues.status === 'ready' ? issues.items.length : undefined;
+  const latest = pipelines.items[0];
 
   const paths: Record<CodeTab, string> = {
     changes: worktreeId ? `/code/${repoId}/changes/${worktreeId}` : `/code/${repoId}`,

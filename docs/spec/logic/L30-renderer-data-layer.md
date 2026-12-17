@@ -613,6 +613,11 @@ replay them in the renderer (R747).
 - `agents.live` feeds `shared/agents/live-store`; `status.watch` feeds the status bar; terminal
   output is written straight to xterm and never into React state.
 
+A new Code viewport during the grace period needs a full terminal screen or log. Restart
+the shared stream from its initial position for that viewer, clearing the previous display
+before replay. A reconnect with the same viewer resumes at its last applied cursor.
+Explanations replay from their operation id without an `after` parameter (R2889).
+
 ### 5.8 Boot and first paint
 
 1. Before React mounts: read `koda.boot` and apply theme class, `lang`, density, font size and

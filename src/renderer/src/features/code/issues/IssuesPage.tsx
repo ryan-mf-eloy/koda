@@ -5,10 +5,11 @@ import { useParams, useSearchParams } from 'react-router';
 import type { Issue } from '@/domain';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState, PageBody, PageToolbar, SearchInput, Tabs } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { usePagedQuery } from '@/services';
+import { projectInput } from '@/services/code';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useRepo } from '../hooks/use-repo';
-import { useReviewStore } from '../store/review-store';
+import { MoreRows, CodeQueryState } from '../shared/CodeQueryState';
 import { CodeFrame } from '../shared/CodeFrame';
 import { ListSkeleton } from '../shared/ListSkeleton';
 import { RepoPanel } from '../shared/RepoPanel';
@@ -23,16 +24,15 @@ export function IssuesPage() {
   const { t } = useTranslation('code');
   usePageTab({ title: t('tabs.issues'), icon: <CircleDot strokeWidth={1.75} /> });
   const { repo } = useRepo(repoId);
-  const issues = useResource(() => services.code.issues(repoId), [repoId]);
-  const assigned = useReviewStore((s) => s.assigned);
+  const input = projectInput(repoId);
+  const openIssues = usePagedQuery('code.listIssues', { ...input, state: 'open' });
+  const closedIssues = usePagedQuery('code.listIssues', { ...input, state: 'closed' });
   const [params, setParams] = useSearchParams();
   const [filter, setFilter] = useState<Filter>('open');
   const [query, setQuery] = useState('');
-  const [lastOpened, setLastOpened] = useState<number>();
-
   const openNumber = params.get('issue') ? Number(params.get('issue')) : undefined;
-  const shownNumber = openNumber ?? lastOpened;
-  const all = issues.data ?? [];
+  const issues = filter === 'open' ? openIssues : closedIssues;
+  const all = issues.items;
   const needle = query.trim().toLowerCase();
   const shown = all
     .filter((issue) => issue.state === filter)
@@ -45,7 +45,6 @@ export function IssuesPage() {
     );
 
   const open = (number: number) => {
-    setLastOpened(number);
     setParams({ issue: String(number) }, { replace: true });
   };
 
@@ -61,7 +60,10 @@ export function IssuesPage() {
           items={(['open', 'closed'] as const).map((value) => ({
             value,
             label: t(`issues.stateValue.${value}`),
-            count: all.filter((issue) => issue.state === value).length,
+            count:
+              (value === 'open' ? openIssues : closedIssues).status === 'ready'
+                ? (value === 'open' ? openIssues : closedIssues).items.length
+                : undefined,
           }))}
         />
         <span className="flex-1" />
@@ -76,7 +78,11 @@ export function IssuesPage() {
       </PageToolbar>
       <PageBody padded={false}>
         {issues.status !== 'ready' ? (
-          <ListSkeleton />
+          issues.status === 'loading' ? (
+            <ListSkeleton />
+          ) : (
+            <CodeQueryState query={issues} />
+          )
         ) : shown.length === 0 ? (
           <EmptyState
             icon={
@@ -95,19 +101,23 @@ export function IssuesPage() {
               <IssueRow
                 key={issue.number}
                 issue={issue}
-                assigneeId={assigned[`${issue.repoId}#${issue.number}`] ?? issue.assigneeAgentId}
+                assigneeId={issue.assigneeAgentId}
                 selected={issue.number === openNumber}
                 onOpen={() => open(issue.number)}
               />
             ))}
           </div>
         )}
+        {issues.status === 'ready' && <MoreRows query={issues} />}
       </PageBody>
-      <IssueDrawer
-        open={openNumber !== undefined}
-        issue={all.find((issue) => issue.number === shownNumber)}
-        onClose={() => setParams({}, { replace: true })}
-      />
+      {repo && openNumber !== undefined && (
+        <IssueDrawer
+          key={repo.id + '#' + openNumber}
+          repo={repo}
+          number={openNumber}
+          onClose={() => setParams({}, { replace: true })}
+        />
+      )}
       {repo ? (
         <RightPanelContent>
           <RepoPanel repo={repo} />

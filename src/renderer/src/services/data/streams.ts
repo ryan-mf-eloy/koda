@@ -31,6 +31,7 @@ const REPLAY: ReadonlySet<StreamPath> = new Set<StreamPath>([
   'mcp.authFlow',
   'mcp.runtimeJob',
   'integrations.connectFlow',
+  'code.explanation',
 ]);
 
 function isNotServed(error: unknown): boolean {
@@ -132,6 +133,9 @@ export class StreamRegistry {
   ): () => void {
     const key = `${path}\u0000${stableJson(input)}`;
     let shared = this.streams.get(key);
+    // A remounted viewport has no xterm screen or log buffer. An already mounted
+    // viewport can use its applied cursor after a transport reconnect.
+    const freshViewer = path.startsWith('code.') && !!shared;
     if (!shared) {
       shared = {
         key,
@@ -154,10 +158,11 @@ export class StreamRegistry {
     const stream = shared;
     if (stream.closeTimer !== undefined) this.host.timers.clearTimeout(stream.closeTimer);
     stream.closeTimer = undefined;
-    const returning = REPLAY.has(path) && stream.handlers.size === 0;
+    const returning = freshViewer || (REPLAY.has(path) && stream.handlers.size === 0);
+    if (freshViewer) stream.cursor = initialCursor ?? input['after'];
     stream.handlers.add(handler);
     if (returning) stream.ended = false;
-    if ((!stream.controller || returning) && this.host.isReady()) this.start(stream);
+    if ((!stream.controller || returning) && this.host.isReady()) this.start(stream, freshViewer);
     return () => {
       stream.handlers.delete(handler);
       if (stream.handlers.size > 0) return;
@@ -198,7 +203,7 @@ export class StreamRegistry {
     for (const stream of this.streams.values()) this.stop(stream);
   }
 
-  private start(stream: Shared): void {
+  private start(stream: Shared, freshViewer = false): void {
     this.stop(stream);
     const generation = ++stream.generation;
     const controller = new AbortController();
@@ -211,7 +216,8 @@ export class StreamRegistry {
       ...(stream.cursor === undefined || REPLAY.has(stream.path) ? {} : { after: stream.cursor }),
     };
     this.armWatchdog(stream);
-    void this.pump(stream, generation, input, controller.signal);
+    const replay = stream.path === 'code.explanation' && stream.cursor !== undefined;
+    void this.pump(stream, generation, input, controller.signal, freshViewer || replay);
   }
 
   private async pump(
@@ -219,16 +225,28 @@ export class StreamRegistry {
     generation: number,
     input: unknown,
     signal: AbortSignal,
+    reset: boolean,
   ): Promise<void> {
+    const code = stream.path.startsWith('code.');
     try {
+      if (reset) await this.deliver(stream, { type: 'resync', head: 0 });
+      if (signal.aborted) return;
       const iterator = await this.host.open(stream.path, input, signal);
       for (;;) {
+        if (signal.aborted) {
+          await iterator.return?.();
+          return;
+        }
         const next = await iterator.next();
         if (stream.generation !== generation) {
           await iterator.return?.();
           return;
         }
-        if (next.done) return;
+        if (next.done) {
+          if (code) await this.finishCodeStream(stream, generation, 'completed');
+          return;
+        }
+        if (code && !stream.handlers.size) return;
         this.host.seen();
         this.armWatchdog(stream);
         const frame = itemFrame(stream.path, next.value, stream.cursor);
@@ -239,12 +257,29 @@ export class StreamRegistry {
     } catch (error) {
       // The link dropped (core.unavailable) or the stream was aborted; reopenAll resumes it.
       // A stream the Core does not serve waits for the next hello instead of the watchdog.
-      if (isNotServed(error) && stream.generation === generation) this.disarm(stream);
+      if (stream.generation !== generation) return;
+      if (code)
+        await this.finishCodeStream(
+          stream,
+          generation,
+          isNotServed(error) ? 'unavailable' : 'failed',
+        );
+      else if (isNotServed(error)) this.disarm(stream);
     }
   }
 
+  private async finishCodeStream(stream: Shared, generation: number, reason: string) {
+    const end = { type: 'end', reason } as const;
+    await this.deliver(stream, end);
+    if (stream.generation === generation) this.afterFrame(stream, end);
+  }
+
   private async deliver(stream: Shared, frame: StreamFrame): Promise<void> {
-    for (const handler of [...stream.handlers]) await handler(frame);
+    const generation = stream.generation;
+    for (const handler of [...stream.handlers]) {
+      if (stream.generation !== generation) return;
+      if (stream.handlers.has(handler)) await handler(frame);
+    }
   }
 
   /** Cursor, ack and re-subscribe rules; false when the stream is over. */
@@ -263,7 +298,7 @@ export class StreamRegistry {
         this.restartSoon(stream);
         return false;
       case 'resync':
-        stream.cursor = frame.head;
+        stream.cursor = stream.path === 'code.attachTerminal' ? undefined : frame.head;
         this.restartSoon(stream);
         return false;
       case 'end':
@@ -331,6 +366,7 @@ export class StreamRegistry {
     stream.watchdog = undefined;
     stream.ackTimer = undefined;
     stream.framesSinceAck = 0;
+    stream.pendingAck = undefined;
   }
 
   private close(stream: Shared): void {

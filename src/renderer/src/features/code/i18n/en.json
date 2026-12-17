@@ -291,7 +291,10 @@
     "fixWithRune": "Fix with Rune",
     "fixing": "Rune is looking into {{name}}",
     "openChat": "Open chat",
-    "noLog": "No log output."
+    "noLog": "No log output.",
+    "fixWith": "Fix with {{name}}",
+    "fix": "Fix with an agent",
+    "started": "Fix session started"
   },
   "sidebar": {
     "reviewers": "Reviewers",
@@ -380,7 +383,10 @@
     "assignedDetail": "Task created, worktree {{branch}} ready.",
     "viewTask": "View task",
     "openInBrowser": "Open in browser",
-    "openedBrowser": "Opened in your browser"
+    "openedBrowser": "Opened in your browser",
+    "partial": "Showing {{shown}} of {{total}} comments.",
+    "unavailable": "Task assignment is unavailable for this project.",
+    "viewWorktree": "View worktree"
   },
   "pipelines": {
     "col": {
@@ -394,7 +400,8 @@
       "push": "Push",
       "pull-request": "Pull request",
       "schedule": "Schedule",
-      "manual": "Manual"
+      "manual": "Manual",
+      "other": "Other"
     },
     "stage": {
       "build": "Build",
@@ -409,14 +416,27 @@
     "rerunFailed": "Re-run failed",
     "rerunJob": "Re-run job",
     "cancel": "Cancel",
-    "explain": "Ask Bolt to explain",
+    "explain": "Ask {{name}} to explain",
     "explanation": "explains the failure",
     "explaining": "{{name}} is reading the logs",
     "following": "Following log",
     "waiting": "Waiting for a runner…",
     "logOf": "Log of {{name}}",
     "notFound": "Pipeline run not found",
-    "notFoundHint": "Old runs are removed after 30 days."
+    "notFoundHint": "Old runs are removed after 30 days.",
+    "afterCompletion": "Log available when the job finishes",
+    "tail": "Showing the most recent 64 KiB of the log.",
+    "explainFailure": "Explain failure",
+    "choose": "Choose an agent",
+    "inferred": "Stages inferred from the workflow file",
+    "saved": "View saved explanation",
+    "workflow": "Workflow file",
+    "workflowId": "Workflow name or id",
+    "rerunAll": "Re-run all jobs",
+    "dispatch": "Run workflow",
+    "dispatched": "Workflow requested",
+    "inputs": "Inputs (optional)",
+    "inputsHint": "Use a JSON object with strings, numbers or booleans. Do not enter secrets."
   },
   "terminal": {
     "sessions": "Terminal sessions",
