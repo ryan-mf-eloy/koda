@@ -1,4 +1,5 @@
 import type { Integration, IntegrationAccount } from '@/domain';
+import { accountSummaryFixture } from '../../../../../../test/fixtures/integration-catalogue/account-summary';
 import {
   addAccount,
   grantAgent,
@@ -39,6 +40,11 @@ const ids = (item: Integration) => item.accounts.map((a) => a.id);
 const defaultId = (item: Integration) => item.accounts.find((a) => a.isDefault)?.id;
 
 describe('summarize', () => {
+  it('L16 AC 2: summarize matches the Core list for the same GitHub accounts', () => {
+    const { accounts, expected } = accountSummaryFixture('rune', 'nova');
+    expect(integration(accounts)).toMatchObject(expected);
+  });
+
   it('promotes the oldest healthy account even when rows arrived newest first', () => {
     const accounts = [
       account('new'),

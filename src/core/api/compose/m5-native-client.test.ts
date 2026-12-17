@@ -3,6 +3,7 @@ import * as z from 'zod';
 import { ConnectionOptionsSchema } from '@koda/contracts/entities/integrations';
 import { assertCanaryFreeSync, makeCanary } from '../../../../test/canaries';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
+import { accountSummaryFixture } from '../../../../test/fixtures/integration-catalogue/account-summary';
 import type { OAuthTransport } from '../../provider-net';
 import * as testing from '../testing';
 import { desktopFixture, type Desktop, POLL, turn } from './m4-fixture';
@@ -103,6 +104,33 @@ it('L16 AC 23 control: submitting a connection form alone authorizes no request 
   await t.waitForRun(await send(t, conversationId));
   expect(await calls()).toHaveLength(1);
   expect(requests).toEqual([]);
+});
+
+it('L16 AC 2: integrations.list matches the renderer summary for the same GitHub accounts', async () => {
+  const t = await desktop();
+  const { agent } = await t.chat();
+  const { agent: other } = await t.chat('Other');
+  const sample = accountSummaryFixture(agent.id, other.id);
+  const add = t.db.prepare(`INSERT INTO integration_accounts
+    (id, integration_id, external_id, name, handle, status, connected_at, is_default, auth_method)
+    VALUES (?, 'github', ?, ?, ?, ?, ?, ?, 'token')`);
+  const link = t.db.prepare(
+    'INSERT INTO integration_account_agents (account_id, agent_id) VALUES (?, ?)',
+  );
+  for (const row of sample.accounts) {
+    add.run(
+      row.id,
+      row.handle,
+      row.name,
+      row.handle,
+      row.status,
+      Date.parse(row.connectedAt),
+      Number(row.isDefault),
+    );
+    for (const agentId of row.agentIds) link.run(row.id, agentId);
+  }
+  const integrations = await t.client.integrations.list({});
+  expect(integrations.find((row) => row.id === id)).toMatchObject(sample.expected);
 });
 
 async function accounts() {
