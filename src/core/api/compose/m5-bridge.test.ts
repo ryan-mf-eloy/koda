@@ -8,10 +8,12 @@ async function fixture(managed = false, delayMs = 0) {
   return openFrameChat(server.url, managed, delayMs);
 }
 
-it('L15 AC 17: app visibility is specific to the original peer at selection, approval and dispatch', async () => {
+it('L15 AC 17: app visibility is specific to the original peer at selection, approval and dispatch', async ({
+  signal,
+}) => {
   const t = await fixture();
-  const status = await t.send();
-  await expect.poll(status).toBe('completed');
+  const status = await t.send({ untilTerminal: signal });
+  expect(status()).toBe('completed');
   const lookup = t.dynamic.lookup;
   const seen: string[] = [];
   t.dynamic.lookup = (name, context) => {
@@ -34,12 +36,12 @@ it('L15 AC 17: app visibility is specific to the original peer at selection, app
   expect(t.execute).toHaveBeenCalledTimes(2);
   expect(t.dynamic.lookup('mcp__widget__write')).toBeUndefined();
 });
-it.each([false, true])(
+it.for([false, true])(
   'L15 AC 17 / L08 AC 18: completed run uses the agent approval for a frame action, managed=%s',
-  async (managed) => {
+  async (managed, { signal }) => {
     const t = await fixture(managed);
-    const status = await t.send();
-    await expect.poll(status).toBe('completed');
+    const status = await t.send({ untilTerminal: signal });
+    expect(status()).toBe('completed');
     expect(t.execute).toHaveBeenCalledTimes(1);
     expect(
       t.db.prepare("select blocks from messages where author_kind='agent'").pluck().get(),
@@ -140,11 +142,13 @@ it.each([true, false])(
   },
 );
 
-it('L15 AC 18: the notice follows the sanitized result and is absent from the next model turn', async () => {
+it('L15 AC 18: the notice follows the sanitized result and is absent from the next model turn', async ({
+  signal,
+}) => {
   const t = await fixture();
   t.enabled.mockReturnValue(false);
-  const status = await t.send();
-  await expect.poll(status).toBe('completed');
+  const status = await t.send({ untilTerminal: signal });
+  expect(status()).toBe('completed');
   const step = t.execute.mock.calls[0]?.[2].stepId;
   const events = t.db
     .prepare('select type from session_events where step_id=? order by seq')
@@ -159,10 +163,12 @@ it('L15 AC 18: the notice follows the sanitized result and is absent from the ne
   expect(JSON.stringify(history.calls.at(-1))).not.toContain('mcp.app_available_off');
 });
 
-it('L15 AC 17: a different agent, account, server or rewound message cannot supply a frame', async () => {
+it('L15 AC 17: a different agent, account, server or rewound message cannot supply a frame', async ({
+  signal,
+}) => {
   const t = await fixture(true);
-  const status = await t.send();
-  await expect.poll(status).toBe('completed');
+  const status = await t.send({ untilTerminal: signal });
+  expect(status()).toBe('completed');
   const call = t.execute.mock.calls[0]?.[2];
   if (!call) throw new Error('Missing call');
   const { policy } = t;

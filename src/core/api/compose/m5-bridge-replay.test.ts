@@ -2,12 +2,14 @@ import { expect, it, onTestFinished } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { openFrameChat } from './m5-bridge-testing';
 
-it('L15 AC 17 / L08 AC 18: a second completed run’s frame approval preserves the first binding', async () => {
+it('L15 AC 17 / L08 AC 18: a second completed run’s frame approval preserves the first binding', async ({
+  signal,
+}) => {
   const server = await startFakeProviderServer([...defaultRoutes]);
   onTestFinished(() => server.close());
   const t = await openFrameChat(server.url);
-  const first = await t.send();
-  await expect.poll(first).toBe('completed');
+  const first = await t.send({ untilTerminal: signal });
+  expect(first()).toBe('completed');
   await t.client.test.fakeModel.load({
     connectionId: t.primary.providerId,
     script: {
@@ -17,8 +19,8 @@ it('L15 AC 17 / L08 AC 18: a second completed run’s frame approval preserves t
       ],
     },
   });
-  const second = await t.send();
-  await expect.poll(second).toBe('completed');
+  const second = await t.send({ untilTerminal: signal });
+  expect(second()).toBe('completed');
   expect(t.execute).toHaveBeenCalledTimes(2);
   t.execute.mockResolvedValue({ text: 'saved' });
   const pending = () =>
