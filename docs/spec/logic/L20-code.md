@@ -895,6 +895,10 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
 - Account for a repo: the profile's account when it is on the repo's forge host, else the
   integration's default account on that host, else none (`forgeStatus.state = 'no-account'`, the
   tabs show "Connect GitHub/GitLab/Bitbucket" empty states).
+  Match the complete HTTPS host including its port. Keep an expired
+  selection visible and fail the operation. A removed profile account
+  requires a new selection. Never infer an enterprise provider when
+  multiple forge brands share a host (R2386).
 - Auth paths (device flow, `gh`/`glab` reuse, PAT, enterprise) are owned by L16 §5.2.
 - Mapping GitHub → views: PR `draft` → `state 'draft'`; `reviewDecision` from GraphQL
   (`REVIEW_REQUIRED` → `review-required`); `mergeable` from `mergeable_state` (`clean`,

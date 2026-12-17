@@ -1394,6 +1394,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | R3250 | Deliver the forge change notifications to their consumers | Register pulls, issues and pipelines as collection topics. The Core emits repository and object identifiers on changes. Queries retain repository and account invalidation while watching the corresponding collection. | L00 §4.6, L01 §5.8, L20 §3.1, L25 §2.1 |
 
+### M6 forge identity selection
+
+| #     | Topic                                       | Decision                                                                                                                                                                    | Documents          |
+| ----- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R2386 | Bind forge selection to the configured host | Match the profile and exact HTTPS host first. Only fall back to the same provider’s configured default for that host. Do not replace removed or expired account selections. | L16 §5.2, L20 §5.7 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
