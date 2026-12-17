@@ -10,7 +10,7 @@ export function CodeIndexRedirect() {
   if (status === 'ready' && repo && worktree) {
     return <Navigate replace to={`/code/${repo.id}/changes/${worktree.id}`} />;
   }
-  if (status === 'ready' || unavailable)
+  if (status !== 'loading' || unavailable)
     return (
       <CodeFrame repoId={repoId} tab="changes">
         {null}

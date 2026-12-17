@@ -4,16 +4,11 @@ import { useTranslation } from 'react-i18next';
 import type { GitProfile, ID } from '@/domain';
 import { MascotLoader } from '@/design-system/mascots';
 import { Button, ComingSoon, toast } from '@/design-system/primitives';
-import { services, useQuery, useResource } from '@/services';
+import { useCommand, useQuery } from '@/services';
+import { useGitProfiles } from '@/services/code';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { useGitIntegrations } from '@/services/integrations';
-import {
-  assignedProfileId,
-  assignments,
-  profileUsage,
-  useGitProfiles,
-  useGitProfilesStore,
-  type GitProfileInput,
-} from '@/shared/git-profiles';
+import { profileFields, type GitProfileInput } from '@/shared/git-profiles';
 import { SettingGroup } from '../components/SettingGroup';
 import { isRowVisible, useSettingsSearch } from '../lib/search-context';
 import {
@@ -54,11 +49,13 @@ function focusRow(id: ID | undefined) {
 export function ProfilesGroup() {
   const { t } = useTranslation('settings');
   const search = useSettingsSearch();
-  const { profiles, status } = useGitProfiles();
-  const byRepo = useGitProfilesStore((state) => state.byRepo);
-  const store = useGitProfilesStore.getState;
+  const { profiles, usage, status, error, refetch } = useGitProfiles();
+  const create = useCommand('code.createGitProfile');
+  const edit = useCommand('code.updateGitProfile');
+  const setDefault = useCommand('code.setDefaultGitProfile');
+  const drop = useCommand('code.removeGitProfile');
+  const restore = useCommand('code.restoreGitProfiles');
   const integrations = useGitIntegrations();
-  const repos = useResource(() => services.code.repos(), []);
   const user = useQuery('profile.get', {});
 
   const [editing, setEditing] = useState<Editing>();
@@ -70,7 +67,6 @@ export function ProfilesGroup() {
 
   if (!isRowVisible(search, 'gitProfiles')) return null;
 
-  const usage = profileUsage(profiles, repos.data ?? [], assignments(repos.data ?? [], byRepo));
   const rows = profileRows(profiles, integrations.data, usage);
   const ready = status === 'ready';
 
@@ -97,34 +93,47 @@ export function ProfilesGroup() {
       },
     });
 
-  const submit = (input: GitProfileInput) => {
-    if (editing?.id) store().update(editing.id, input);
-    else focusAfter.current = store().add(input);
+  const submit = async (input: GitProfileInput) => {
+    const patch = profileFields(input);
+    const saved = editing?.id ? await edit.run({ id: editing.id, patch }) : await create.run(patch);
+    if (!saved) return false;
+    focusAfter.current = saved.id;
+    return true;
   };
 
-  const makeDefault = (profile: GitProfile) => {
-    const snapshot = { profiles: store().profiles, byRepo: store().byRepo };
-    store().setDefault(profile.id);
+  const makeDefault = async (profile: GitProfile) => {
+    const previous = profiles.find((p) => p.isDefault);
+    if (!(await setDefault.run({ id: profile.id }))) return;
     toast({
       tone: 'success',
       title: t('profiles.toasts.defaultChanged', { label: profile.label }),
-      action: { label: t('common:actions.undo'), onClick: () => store().restore(snapshot) },
+      action: previous
+        ? {
+            label: t('common:actions.undo'),
+            onClick: () => {
+              void setDefault.run({ id: previous.id });
+            },
+          }
+        : undefined,
     });
   };
 
-  const remove = (profile: GitProfile, choice: ID | undefined) => {
-    const snapshot = { profiles: store().profiles, byRepo: store().byRepo };
-    const plan = removalPlan(profile, profiles, usage[profile.id] ?? 0);
-    // Projects that picked it in their stored settings move too, not only this session's picks.
-    for (const repo of repos.data ?? []) {
-      if (assignedProfileId(repo, store().byRepo) === profile.id)
-        store().assign(repo.id, profile.id);
-    }
-    store().remove(profile.id, removeTarget(plan, choice));
+  const remove = async (choice: ID | undefined) => {
+    if (!removing || drop.state === 'pending') return;
+    const plan = removalPlan(removing, profiles, usage[removing.id] ?? 0);
+    const result = await drop.run({ id: removing.id, moveTo: removeTarget(plan, choice) });
+    if (!result) return;
+    setRemoveOpen(false);
+    focusRow(undefined);
     toast({
       tone: 'success',
-      title: t('profiles.toasts.removed', { label: profile.label }),
-      action: { label: t('common:actions.undo'), onClick: () => store().restore(snapshot) },
+      title: t('profiles.toasts.removed', { label: removing.label }),
+      action: {
+        label: t('common:actions.undo'),
+        onClick: () => {
+          void restore.run({ snapshotToken: result.snapshotToken });
+        },
+      },
     });
   };
 
@@ -143,6 +152,13 @@ export function ProfilesGroup() {
   let content;
   if (status === 'unavailable') {
     content = <ComingSoon />;
+  } else if (status === 'error') {
+    content = (
+      <div role="alert">
+        {error && translateMessage(error.messageRef)}{' '}
+        <Button onClick={() => void refetch()}>{t('common:actions.retry')}</Button>
+      </div>
+    );
   } else if (!ready) {
     content = <MascotLoader variant="inline" className="py-3" />;
   } else if (rows.length === 0) {
@@ -193,6 +209,7 @@ export function ProfilesGroup() {
               : undefined)
           }
           user={user.data}
+          busy={create.state === 'pending' || edit.state === 'pending'}
           onSubmit={submit}
         />
       ) : null}
@@ -205,7 +222,8 @@ export function ProfilesGroup() {
           setRemoveOpen(open);
           if (!open) focusRow(removing?.id);
         }}
-        onConfirm={(choice) => removing && remove(removing, choice)}
+        busy={drop.state === 'pending'}
+        onConfirm={remove}
       />
     </>
   );

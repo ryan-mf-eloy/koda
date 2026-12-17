@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { Repo, SourceControlState } from '@/domain';
 import { Textarea, toast } from '@/design-system/primitives';
-import { useRepoGitProfile } from '@/shared/git-profiles';
+import { useRepoGitProfile } from '@/services/code';
 import type { WorktreeChanges } from '../hooks/use-worktree-changes';
 import { openedPullRequest } from '../lib/opened-pull';
 import { pullAuthorName } from '../lib/pull-author';

@@ -1172,6 +1172,14 @@ separately in the M3 exit gate.
 | R2602 | Child transports  | Use supervised stdio for Claude, Codex and ACP. Start the checked Copilot executable under the same supervisor and connect the pinned SDK to its authenticated loopback port. Forward that port through the selected host only. |
 | R2603 | Role isolation    | Reject any attempt to attach a role call to an existing session. Supply a fresh working directory, remove MCP servers, deny approvals and terminate the invocation after one turn or its deadline.                              |
 
+### M6 Code renderer
+
+| ID    | Subject              | Decision                                                                                                                                                                               | Reference                |
+| ----- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| R2880 | Code query ownership | Keep typed project and profile queries subscribed. Invalidate affected projections after a Code mutation and reject late replies. Vendor ids cannot replace arbitrary cached entities. | L30 §§5.6, 5.9, ADR 0150 |
+| R2881 | Git identity         | Use canonical account ids, server usage and confirmed profile writes. Undo a removal with its one-use snapshot, and restore a project assignment with a new validated write.           | L20 §§5.6, 9.1, L30 §5.9 |
+| R2882 | Project discovery    | Use a paged project picker for Code commands, one directory grant for open or clone, and Core settings for project directories, cleanup and terminal history.                          | L20 §§5.3, 9.1           |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -36,6 +36,7 @@ export class QueryCache {
     'artifacts.get',
     'skills.get',
     'mcp.getServer',
+    'code.getRepo',
     'integrations.get',
   ]);
   private readonly progress = new Set([
@@ -164,6 +165,7 @@ export class QueryCache {
       const page = await this.host.call(entry.path, withCursor(entry.input, last.nextCursor));
       if (seq !== entry.requestSeq || !isPage(page)) return;
       entry.pages = [...entry.pages, page];
+      entry.error = undefined;
       entry.serverVersion += 1;
     } catch (error) {
       if (seq === entry.requestSeq) entry.error = toKodaError(error);
@@ -300,6 +302,7 @@ export class QueryCache {
     if (
       entry.inflight &&
       (entry.path === 'profile.get' ||
+        entry.path.startsWith('code.') ||
         entry.path === 'mcp.getServer' ||
         entry.path === 'mcp.appAvailable' ||
         this.progress.has(entry.path))

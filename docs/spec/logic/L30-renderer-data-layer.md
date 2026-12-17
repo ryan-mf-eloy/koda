@@ -693,6 +693,13 @@ if the hash stays the same. A different hash requires reopening the editor (R225
 This accounts for 24 of 32 rows (R1141). Command failures leave the last confirmed grant
 in place. Sign-in completion refreshes the account list before offering an agent picker.
 
+M6 row 29 uses `code.listGitProfiles` and the account and project queries directly.
+The former store only projects editable fields. Undoing a removal redeems the server's
+snapshot token, and undoing a project selection sends the previous explicit id or null.
+A Code command invalidates affected projections instead of replacing entities by external
+ids. Discard reads overtaken by a feed event and clear a cursor error on a successful
+retry. This accounts for 25 of 32 rows (R2880–R2881).
+
 Until a row's milestone, its store keeps reading through the legacy adapter: on the web target it
 gets mock data as today; on the desktop it gets `unavailable` and the screen shows "Coming soon".
 A store's Core-backed part migrates in one change together with its feature's tests.

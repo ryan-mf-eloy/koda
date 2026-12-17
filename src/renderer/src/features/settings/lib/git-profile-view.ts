@@ -41,7 +41,7 @@ export interface ProfileRowView {
  * (`integrations` undefined) no account problem is reported.
  */
 export function profileRows(
-  profiles: GitProfile[],
+  profiles: Array<GitProfile & { accountState?: string }>,
   integrations: Integration[] | undefined,
   usage: Record<ID, number>,
 ): ProfileRowView[] {
@@ -53,7 +53,10 @@ export function profileRows(
     );
     const account = integration?.accounts.find((item) => item.id === profile.accountId);
     let problem: AccountProblem | undefined;
-    if (integrations && !account) problem = 'missing';
+    if (profile.accountState === 'expired' || profile.accountState === 'needs-sign-in')
+      problem = 'expired';
+    else if (profile.accountState === 'offline') problem = 'error';
+    else if (profile.accountState === 'missing' || (integrations && !account)) problem = 'missing';
     else if (account && account.status !== 'connected') problem = account.status;
     return { profile, account, handle: profile.handle ?? account?.handle, projects, problem };
   });

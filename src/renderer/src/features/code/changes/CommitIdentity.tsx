@@ -2,7 +2,7 @@ import { ChevronsUpDown, UserRoundPlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { Repo } from '@/domain';
-import { useRepoGitProfile } from '@/shared/git-profiles';
+import { useRepoGitProfile } from '@/services/code';
 import { GitProfileMenu } from '../shared/GitProfileMenu';
 import { GitProviderMark } from '@/design-system/brands';
 
@@ -17,7 +17,15 @@ const row =
 export function CommitIdentity({ repo }: CommitIdentityProps) {
   const { t } = useTranslation('code');
   const navigate = useNavigate();
-  const { profile } = useRepoGitProfile(repo);
+  const { profile, status, refetch } = useRepoGitProfile(repo);
+  if (status === 'error')
+    return (
+      <button type="button" className={row} onClick={() => void refetch()}>
+        {t('common:actions.retry')}
+      </button>
+    );
+  if (status !== 'ready')
+    return <span className={row}>{status === 'unavailable' ? t('common:coming_soon') : '…'}</span>;
 
   if (!profile) {
     return (

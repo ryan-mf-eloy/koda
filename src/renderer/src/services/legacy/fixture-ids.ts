@@ -23,8 +23,10 @@ function aliases(): Map<string, string> {
   }
   for (const agent of legacyAgents) table.set(fixtureId('agt', agent.id), agent.id);
   for (const row of legacyConversations) table.set(fixtureId('cnv', row.id), row.id);
-  for (const repo of legacyRepos)
+  for (const repo of legacyRepos) {
+    table.set(fixtureId('rep', repo.id), repo.id);
     for (const tree of repo.worktrees) table.set(fixtureId('wtr', tree.id), tree.id);
+  }
   for (const row of legacyProviders) table.set(fixtureId('prv', row.id), row.id);
   models = new Map();
   for (const row of legacyProviders) {
@@ -46,11 +48,11 @@ export function legacyEntityId(id: string): string {
 /** `/chat/cnv_…` → `/chat/<slug>` on the web target (see `legacyEntityId`). */
 export function legacyRoute(href: string): string {
   if (KODA_TARGET !== 'web') return href;
-  return href.replace(/\b(agt|cnv)_[0-9A-HJKMNP-TV-Z]{26}\b/g, (id) => legacyEntityId(id));
+  return href.replace(/\b(agt|cnv|rep|wtr)_[0-9A-HJKMNP-TV-Z]{26}\b/g, (id) => legacyEntityId(id));
 }
 
 /** The mock Core id of a fixture slug (web), else the id itself: the inverse of `legacyEntityId`. */
-export function coreEntityId(prefix: 'agt' | 'cnv' | 'prv' | 'wtr', id: string): string {
+export function coreEntityId(prefix: 'agt' | 'cnv' | 'prv' | 'rep' | 'wtr', id: string): string {
   if (KODA_TARGET !== 'web' || id.startsWith(`${prefix}_`)) return id;
   const core = fixtureId(prefix, id);
   return aliases().has(core) ? core : id;

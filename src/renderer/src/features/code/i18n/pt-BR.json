@@ -1,11 +1,11 @@
 {
   "title": "Código",
   "commands": {
-    "changes": "Ir para alterações em acme/web",
-    "pulls": "Ir para pull requests em acme/web",
-    "issues": "Ir para issues em acme/web",
-    "pipelines": "Ir para pipelines em acme/web",
-    "terminal": "Ir para o terminal em acme/web",
+    "changes": "Ir para alterações de projeto",
+    "pulls": "Ir para pull requests",
+    "issues": "Ir para issues de projeto",
+    "pipelines": "Ir para pipelines",
+    "terminal": "Ir para o terminal do projeto",
     "newPr": "Novo pull request"
   },
   "tabs": {
@@ -20,7 +20,8 @@
     "host": {
       "github": "GitHub",
       "gitlab": "GitLab",
-      "local": "Local"
+      "local": "Local",
+      "bitbucket": "Bitbucket"
     },
     "runsOn": "As worktrees rodam em {{name}}",
     "worktrees": "Worktrees",
@@ -45,7 +46,7 @@
   "notFound": {
     "title": "Projeto não encontrado",
     "description": "Ele pode ter sido removido ou está em um host offline.",
-    "action": "Abrir acme/web"
+    "action": "Abrir projetos"
   },
   "worktreeStatus": {
     "working": "Agente trabalhando",
@@ -394,5 +395,22 @@
     "close": "Fechar {{name}}",
     "empty": "Nenhum terminal. Clique para abrir um."
   },
-  "loading": "Lendo o repositório…"
+  "loading": "Lendo o repositório…",
+  "load": {
+    "failed": "Não foi possível carregar os dados.",
+    "unavailable": "Indisponível",
+    "empty": "Nada por aqui ainda."
+  },
+  "projects": {
+    "title": "Projetos",
+    "add": "Adicionar projeto",
+    "empty": "Escolha uma pasta ou clone um repositório para começar.",
+    "choose": "Escolher pasta",
+    "destination": "Escolher destino",
+    "url": "URL do repositório",
+    "noCredentials": "Use uma URL de repositório sem credenciais.",
+    "open": "Abrir pasta",
+    "clone": "Clonar",
+    "desktop": "Abra o Koda no computador para adicionar um projeto."
+  }
 }

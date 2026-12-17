@@ -4,6 +4,7 @@ import type { KodaTarget } from '../target';
 import type { PendingPatch } from './entry';
 import { DATA_LAYER_KEYS, type CommandFeedback } from './feedback';
 import { queryKey } from './keys';
+import { invalidateCode } from './code-invalidation';
 import type { QueryCache } from './query-cache';
 import type { Connection } from './connection';
 import type { ProcedurePath } from '../procedures';
@@ -143,7 +144,7 @@ export class CommandRunner {
       this.host.onState?.(path, 'sent');
       try {
         const result = await this.host.send(path, record);
-        this.confirm(path, entity, patches, result);
+        this.confirm(path, entity, patches, result, record);
         return result.value;
       } catch (caught) {
         const error = toKodaError(caught);
@@ -176,11 +177,13 @@ export class CommandRunner {
     entity: string,
     patches: PendingPatch[],
     result: { value: unknown; changeSeq: number },
+    input: Record<string, unknown>,
   ): void {
     const { cache, appliedSeq } = this.host;
     for (const patch of patches) cache.settle(patch);
     appliedSeq.set(entity, Math.max(appliedSeq.get(entity) ?? 0, result.changeSeq));
-    cache.replaceEntity(result.value);
+    if (path.startsWith('code.')) invalidateCode(cache, path, input);
+    else cache.replaceEntity(result.value);
     const collection = entity.slice(0, entity.indexOf('/'));
     if (collection !== 'procedure') cache.invalidateCollection(collection);
     this.host.onState?.(path, 'confirmed');

@@ -11,6 +11,7 @@ import en from './i18n/en.json';
 import ptBR from './i18n/pt-BR.json';
 import { routes } from './routes';
 
+export { AddProjectDialog } from './projects/AddProjectDialog';
 export { GitProfileSubmenu } from './shared/GitProfileSubmenu';
 
 export const codeFeature: FeatureManifest = {
@@ -23,40 +24,40 @@ export const codeFeature: FeatureManifest = {
       titleKey: 'commands.changes',
       group: 'navigation',
       icon: FileDiff,
-      keywords: ['git', 'diff', 'commit', 'acme/web', 'changes'],
-      run: ({ navigate }) => navigate('/code/acme-web/changes/wt-checkout'),
+      keywords: ['git', 'diff', 'commit', 'changes'],
+      run: ({ navigate }) => navigate('/code?view=changes'),
     },
     {
       id: 'code.pulls',
       titleKey: 'commands.pulls',
       group: 'navigation',
       icon: GitPullRequest,
-      keywords: ['pr', 'pull request', 'review', 'acme/web'],
-      run: ({ navigate }) => navigate('/code/acme-web/pulls'),
+      keywords: ['pr', 'pull request', 'review'],
+      run: ({ navigate }) => navigate('/code?view=pulls'),
     },
     {
       id: 'code.issues',
       titleKey: 'commands.issues',
       group: 'navigation',
       icon: CircleDot,
-      keywords: ['bugs', 'tickets', 'acme/web'],
-      run: ({ navigate }) => navigate('/code/acme-web/issues'),
+      keywords: ['bugs', 'tickets'],
+      run: ({ navigate }) => navigate('/code?view=issues'),
     },
     {
       id: 'code.pipelines',
       titleKey: 'commands.pipelines',
       group: 'navigation',
       icon: CirclePlay,
-      keywords: ['ci', 'cd', 'build', 'actions', 'acme/web'],
-      run: ({ navigate }) => navigate('/code/acme-web/pipelines'),
+      keywords: ['ci', 'cd', 'build', 'actions'],
+      run: ({ navigate }) => navigate('/code?view=pipelines'),
     },
     {
       id: 'code.terminal',
       titleKey: 'commands.terminal',
       group: 'navigation',
       icon: SquareTerminal,
-      keywords: ['shell', 'console', 'acme/web'],
-      run: ({ navigate }) => navigate('/code/acme-web/terminal'),
+      keywords: ['shell', 'console'],
+      run: ({ navigate }) => navigate('/code?view=terminal'),
     },
     {
       id: 'code.new-pr',
@@ -64,7 +65,7 @@ export const codeFeature: FeatureManifest = {
       group: 'create',
       icon: GitPullRequestCreateArrow,
       keywords: ['pr', 'pull request', 'commit', 'push'],
-      run: ({ navigate }) => navigate('/code/acme-web/changes/wt-checkout'),
+      run: ({ navigate }) => navigate('/code?view=changes'),
     },
   ],
 };

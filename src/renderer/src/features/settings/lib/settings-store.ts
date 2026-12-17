@@ -20,6 +20,9 @@ export interface SettingsValues {
   branchPrefix: string;
   autoFetch: 'off' | '5m' | '15m' | '60m';
   worktreePath: string;
+  projectsFolder: string;
+  autoCleanupWorktrees: 'off' | '1d' | '7d' | '30d';
+  terminalScrollback: number;
   draftPrs: boolean;
   mcpApps: boolean;
   coAuthor: boolean;
@@ -47,6 +50,9 @@ export const settingsDefaults: SettingsValues = {
   branchPrefix: 'koda/',
   autoFetch: '15m',
   worktreePath: '',
+  projectsFolder: '',
+  autoCleanupWorktrees: 'off',
+  terminalScrollback: 10000,
   draftPrs: true,
   mcpApps: false,
   coAuthor: true,

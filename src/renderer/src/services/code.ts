@@ -1,0 +1,82 @@
+import { useEffect, useMemo } from 'react';
+import type { RepoView, RepoDetails, WorktreeView } from '@koda/contracts/entities/code';
+import type { Repo } from '@/domain';
+import { resolveRepoProfile } from '@/domain/git-profiles';
+import { usePagedQuery, useQuery } from './data/hooks';
+import { coreEntityId, legacyEntityId } from './legacy/fixture-ids';
+
+export type {
+  RepoView,
+  RepoDetails,
+  WorktreeView,
+  SourceControlView,
+  DiffNoteView,
+  TrustPreview,
+  ForgeStatus,
+} from '@koda/contracts/entities/code';
+export type {
+  PullRequestView,
+  IssueView,
+  ReviewCommentView,
+  PipelineView,
+} from '@koda/contracts/entities/forge';
+export type { TerminalView, TerminalEvent, TerminalSize } from '@koda/contracts/entities/terminals';
+
+/** URL aliases are a web presentation detail. Only contract ids cross the transport. */
+export const projectInput = (repoId: string) => ({ repoId: coreEntityId('rep', repoId) });
+export const treeInput = (worktreeId: string) => ({ worktreeId: coreEntityId('wtr', worktreeId) });
+export const pullInput = (repoId: string, number: number) => ({ ...projectInput(repoId), number });
+
+function treeView(row: WorktreeView) {
+  return { ...row, id: legacyEntityId(row.id), repoId: legacyEntityId(row.repoId) };
+}
+
+export type Checkout = Omit<WorktreeView, 'id' | 'repoId'> & { id: string; repoId: string };
+export type Project<T extends RepoView = RepoView> = Omit<T, 'id' | 'worktrees'> & {
+  id: string;
+  worktrees: Checkout[];
+};
+
+function projectView<T extends RepoView>(row: T): Project<T> {
+  return { ...row, id: legacyEntityId(row.id), worktrees: row.worktrees.map(treeView) };
+}
+
+export function useProject(repoId: string, preview = false) {
+  const query = useQuery(
+    'code.getRepo',
+    { ...projectInput(repoId), ...(preview ? { preview: true } : {}) },
+    { enabled: !!repoId },
+  );
+  const data = useMemo(
+    () =>
+      query.status === 'ready' && query.data ? projectView<RepoDetails>(query.data) : undefined,
+    [query.data, query.status],
+  );
+  return { ...query, data };
+}
+
+/** Project registration is bounded at 200. Load both pages for the sidebar and commands. */
+export function useProjects() {
+  const query = usePagedQuery('code.listRepos', { limit: 100 });
+  const { status, hasMore, refetching, error, fetchNext, items } = query;
+  useEffect(() => {
+    if (status === 'ready' && hasMore && !refetching && !error) void fetchNext();
+  }, [status, hasMore, refetching, error, fetchNext, items]);
+  const data = useMemo(
+    () => (status === 'ready' ? items.map(projectView) : undefined),
+    [status, items],
+  );
+  return { ...query, data };
+}
+
+export function useGitProfiles() {
+  const query = useQuery('code.listGitProfiles', {});
+  const data = query.status === 'ready' ? query.data : undefined;
+  const usage: Record<string, number> = data?.usage ?? {};
+  return { ...query, profiles: data?.profiles ?? [], usage };
+}
+
+export function useRepoGitProfile(repo: Pick<Repo, 'gitProfileId'> | undefined) {
+  const { profiles, status, refetch } = useGitProfiles();
+  return { ...resolveRepoProfile(profiles, repo?.gitProfileId ?? null), status, refetch };
+}

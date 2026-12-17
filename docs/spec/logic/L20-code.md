@@ -1308,6 +1308,16 @@ state, exitCode?, hostId?, remoteInput? }` with `state` including `lost` and `re
     while a remote-input grant is live (L24 §3.4); PR detail gains Close / Reopen
     (`code.updatePull { state }`).
 
+### 9.1 Project navigation and identity
+
+The project picker at `/code` lists every project through `code.listRepos`. Code commands
+can carry a destination tab through this picker. An explicit worktree URL selects only a
+member of that project. Registration and clone redeem one freshly selected directory
+grant. An empty or cancelled picker issues no registration command. Profile changes use
+the account id reported by Integrations. The Core reports profile usage and sign-in
+state. Settings also project `git.projectsFolder`, `git.autoCleanupWorktrees` and
+`terminal.scrollback` from the registered L26 settings (R2880–R2882).
+
 ## 10. Acceptance criteria
 
 Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci` or `manual`.

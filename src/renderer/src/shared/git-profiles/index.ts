@@ -10,10 +10,4 @@ export {
   type GitProfileIssue,
   type RepoProfile,
 } from './lib';
-export {
-  assignedProfileId,
-  assignments,
-  useGitProfiles,
-  useGitProfilesStore,
-  useRepoGitProfile,
-} from './store';
+export { profileFields } from './store';
