@@ -872,6 +872,11 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
 
 ### 5.7 Forges and accounts
 
+R2390. Verify the reviewed remote before requesting the selected account's
+native credentials. Bind the provider and configured origin to that target.
+Use the account lifetime for outbound requests and screen the provider response
+for reflected credential material before returning or caching it.
+
 - Code uses a guarded adapter with the L16 account authorizer (ADR 0146). GitHub.com REST
   uses `api.github.com`, GraphQL uses `/graphql`. GHES uses the selected origin with
   `/api/v3` and `/api/graphql`. GitLab uses the selected instance's `/api/v4` and encoded

@@ -1406,6 +1406,12 @@ separately in the M3 exit gate.
 | ----- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
 | R2387 | Check project and publication before creating a pull | Bind credentials to the reviewed remote. Confirm the exact remote ref and current tip, including after I/O, and fail closed on ambiguous advertisements. | L20 §§5.7–5.8, L08 §5.12 |
 
+### M6 native forge authorization
+
+| #     | Topic                                              | Decision                                                                                                                                  | Documents          |
+| ----- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R2390 | Bind forge requests to the native account lifetime | Verify project, account, provider and endpoint before the request. Reject reflected credential material and respect revocation in flight. | L16 §5.2, L20 §5.7 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -71,12 +71,13 @@ export function buildConnections(k: Kernel, { storage, content, secrets, signing
     signIn: (target, caller) => sign.get().signIn(target, caller),
   });
   const { auth, transport } = authorization;
-  const native = createNativeConnectors({
+  const nativeDeps = {
     catalogue,
     transport,
     clock: k.clock,
     cliToken: cli.cliToken,
-  });
+  };
+  const native = createNativeConnectors(nativeDeps);
   const view = (id: string) => accounts.get().view(id);
   const policy = createIntegrationPolicy({
     ...k,
@@ -242,6 +243,7 @@ export function buildConnections(k: Kernel, { storage, content, secrets, signing
     integrations,
     policy,
     knowledge,
+    nativeDeps,
     dynamic,
     connectedSearch,
     removeAgentServers: servers.removeAgentServers,
