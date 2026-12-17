@@ -27,7 +27,7 @@ export async function fixture(
   const { spawner } = createProcesses({
     ...t,
     bootId: 'fixture',
-    envPolicy: { isAllowedName: (name) => name === 'GIT_INDEX_FILE' || isListedEnvName(name) },
+    envPolicy: { isAllowedName: isListedEnvName },
   });
   const run = async ({
     argv,

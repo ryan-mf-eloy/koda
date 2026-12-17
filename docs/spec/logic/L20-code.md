@@ -1055,6 +1055,13 @@ or missing endpoint yields `rewind.no_checkpoint`. Preserve a ref to each
 retained session's end tree, even when older rows name only the start
 ref (R2448).
 
+### 5.22 Git child environment
+
+Git receives `GIT_INDEX_FILE` only for a Core-owned alternate index.
+The Git consumer also accepts `GIT_LFS_SKIP_SMUDGE` for transfers that
+must leave LFS pointers in place. Both names belong to the central L03
+Git allowlist. The checkpoint fixture uses that policy directly (R2449).
+
 ## 6. Failure and recovery
 
 | Failure                                             | User sees                                                                                                           | Retry                               |
