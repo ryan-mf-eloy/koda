@@ -537,3 +537,61 @@ it('L20 §5.9 / R3037: GitLab failed-only retries recheck each selected job and 
   await expect(f.run(action)).resolves.toMatchObject({ output: { accepted: true } });
   expect(posts).toEqual([expect.stringMatching(/\/jobs\/9\/retry$/)]);
 });
+it('L08 §4.1 / R3039: equivalent inputs cannot submit an uncertain workflow or issue twice', async () => {
+  const effects: string[] = [];
+  const f = agentFixture(
+    fixture((r, path) => {
+      if (r.method === 'GET') return Response.json({ object: { sha }, ref: 'refs/heads/topic' });
+      effects.push(path);
+      throw new TypeError('lost after acceptance');
+    }),
+  );
+  const dispatch = { kind: 'ci_dispatch', workflow: 'build.yml', ref: 'topic' } as const;
+  for (const inputs of [
+    { region: 'test', dry: true },
+    { dry: true, region: 'test' },
+  ]) {
+    await expect(f.run({ ...dispatch, inputs })).rejects.toMatchObject({
+      code: 'run.outcome_unknown',
+    });
+  }
+  const issue = { kind: 'issue_create', title: 'topic', body: 'test' } as const;
+  for (const labels of [
+    ['red', 'blue'],
+    ['blue', 'red', 'blue'],
+  ]) {
+    await expect(f.run({ ...issue, labels })).rejects.toMatchObject({
+      code: 'run.outcome_unknown',
+    });
+  }
+  expect(effects).toEqual([
+    '/repos/org/project/actions/workflows/build.yml/dispatches',
+    '/repos/org/project/issues',
+  ]);
+});
+it('R3039: a prepared dispatch uses the approved workflow and parameters after the caller changes its input', async () => {
+  const posts: unknown[] = [];
+  const f = agentFixture(
+    fixture(async (r, path) => {
+      if (r.method === 'GET') return Response.json({ object: { sha }, ref: 'refs/heads/topic' });
+      posts.push({ path, body: await r.json() });
+      return new Response(null, { status: 204 });
+    }),
+  );
+  const input = {
+    kind: 'ci_dispatch' as const,
+    workflow: 'check.yml',
+    ref: 'topic',
+    inputs: { dry: true },
+  };
+  const plan = await f.plan(input);
+  input.workflow = 'different.yml';
+  input.inputs.dry = false;
+  await plan.perform(f.signal, () => {}, false);
+  expect(posts).toEqual([
+    {
+      path: '/repos/org/project/actions/workflows/check.yml/dispatches',
+      body: { ref: 'topic', inputs: { dry: true } },
+    },
+  ]);
+});

@@ -918,7 +918,9 @@ Use the same write receipts as the Code panel. A missing acknowledgement,
 a partial multi-request write or an issue creation with
 [discarded labels](https://docs.github.com/en/rest/issues/issues#create-an-issue)
 leaves the effect uncertain. Retry can reconcile a unique create or inline
-comment. It cannot silently repeat an unconfirmed write. GitLab
+comment. It cannot silently repeat an unconfirmed write. Normalize the
+order of workflow inputs and label sets before recording an agent request
+so equivalent arguments still match a pending receipt (R3039). GitLab
 [pipeline retry](https://docs.gitlab.com/api/pipelines/) includes cancelled
 jobs. Select failed jobs individually when needed and reject a full rerun
 that the provider cannot honor (R3033). Check the selected job against its

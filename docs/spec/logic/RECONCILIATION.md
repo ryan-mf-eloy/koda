@@ -1279,6 +1279,7 @@ separately in the M3 exit gate.
 | R3036 | Scoped results    | Validate referenced cards against their tool, project and producing step. Record them only with the finished call and its untrusted result.               | L08 §5.10                   |
 | R3037 | GitLab jobs       | Check each selected job against its current pipeline, SHA and failed status. Refuse a changed selection before dispatch.                                  | L20 §5.9                    |
 | R3038 | Forge reconnect   | Only the running step with the same grant and account may request sign-in or hold for the vault. Return the original failure after reconnect.             | L16 §5.6, R1840             |
+| R3039 | Request identity  | Bind the same ordered workflow inputs and label sets used on the wire. Reordering those arguments cannot duplicate a pending write.                       | L08 §4.1, L20 §5.7          |
 
 ## How to apply
 

@@ -14,6 +14,18 @@ import { Client } from './client';
 import { digest, fail, scope } from './protocol';
 import type { Pool } from './quota';
 
+// The wire body keys the durable receipt. Normalize unordered arguments before binding
+// and dispatch so a new step cannot repeat a lost request by reordering its input.
+function canonicalAction(a: ForgeAction): ForgeAction {
+  if (a.kind === 'ci_dispatch') {
+    const entries = Object.entries(a.inputs).sort(([k], [l]) => (k < l ? -1 : k > l ? 1 : 0));
+    return { ...a, inputs: Object.fromEntries(entries) };
+  }
+  if (a.kind === 'issue_create' || a.kind === 'issue_list')
+    return { ...a, labels: [...new Set(a.labels)].sort() };
+  return { ...a };
+}
+
 function operands(a: ForgeAction): ForgeOperands {
   switch (a.kind) {
     case 'pr_create':
@@ -71,7 +83,8 @@ export function agentTools(pool: Pool): ForgeAgentTools {
         return null;
       }
     },
-    async prepare(a, ctx, signal) {
+    async prepare(input, ctx, signal) {
+      const a = canonicalAction(input);
       const resolve = () => authority(pool, git, policy, a.kind, ctx, ctx.stepId);
       const initial = resolve();
       const w = await inspect(git, a, ctx, signal);
@@ -91,15 +104,11 @@ export function agentTools(pool: Pool): ForgeAgentTools {
       const s = subject(local, a, w);
       const target = [local.t.host + '/' + local.t.path, describe(a, s)].filter(Boolean).join(' ');
       const nonAtomic = local.bb && a.kind === 'pr_merge' && s?.kind === 'pull';
-      const action =
-        a.kind === 'ci_dispatch'
-          ? { ...a, inputs: Object.entries(a.inputs).sort(([k], [l]) => k.localeCompare(l)) }
-          : a;
       return {
         ...initial.access,
         target,
         repoId,
-        binding: digest(initial.binding, w.binding, action, s),
+        binding: digest(initial.binding, w.binding, a, s),
         ...(nonAtomic
           ? { nonAtomicHead: a.method + ' · ' + s.head + ' · ' + local.t.path + ' #' + s.number }
           : {}),
