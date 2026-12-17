@@ -9,6 +9,7 @@ import type { Principal } from '@koda/contracts/principal';
 import { KodaError, toIso } from '../../kernel';
 import type { Db, WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
+import { markerColumn, uncoveredKeys } from './enforcement';
 
 /**
  * Sessions (L06 §2.2): a conversation has exactly one `active` session; `/clear`, a rewind (and at
@@ -165,10 +166,10 @@ export function ensureActive(
 export function listSessions(ctx: EngineCtx, conversationId: string): SessionView[] {
   const rows = ctx.db.conn
     .prepare(
-      `select s.*, (select count(*) from messages m where m.session_id = s.id) as message_count
+      `select s.*, ${markerColumn('session')}, (select count(*) from messages m where m.session_id = s.id) as message_count
          from sessions s where s.conversation_id = ? order by s.created_at, s.rowid`,
     )
-    .all(conversationId) as (SessionRow & { message_count: number })[];
+    .all(conversationId) as (SessionRow & { message_count: number; uncovered_rows: string })[];
   return rows.map((row) =>
     SessionViewSchema.parse({
       id: row.id,
@@ -182,8 +183,7 @@ export function listSessions(ctx: EngineCtx, conversationId: string): SessionVie
       closedAt: row.closed_at === null ? null : toIso(row.closed_at),
       messageCount: row.message_count,
       syncState: row.sync_state,
-      // The native runtime enforces every row (L05 §5.15; Q1).
-      notEnforced: [],
+      notEnforced: row.status === 'active' ? uncoveredKeys(row.uncovered_rows) : [],
     }),
   );
 }

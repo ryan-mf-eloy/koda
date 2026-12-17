@@ -22,6 +22,7 @@ export interface Conversation {
   pinned?: boolean;
   /** Set for coding sessions. */
   worktreeId?: ID;
+  notEnforced?: string[];
   modelId?: ID;
 }
 
@@ -388,6 +389,7 @@ export interface Reaction {
 
 export interface Message {
   id: ID;
+  sessionId?: ID;
   conversationId: ID;
   author: { kind: 'user' } | { kind: 'agent'; agentId: ID } | { kind: 'system' };
   createdAt: ISODate;

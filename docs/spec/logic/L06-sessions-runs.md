@@ -28,6 +28,13 @@ rebuildable from `session_events` plus the source tables named.
 
 ### 2.1 `conversations` (source)
 
+R2391. An optional `notEnforced` in a conversation view projects the active
+session's nonempty list of enforcement keys. Compute it with the page of
+conversations so the sidebar does not need a separate request per row.
+Message views carry the source `sessionId` when known. An inherited
+message can have a different session from the page read point, so markers
+on individual approvals use that message's actual session.
+
 L06 owns this table; columns other documents need are added here (R21). The column list is the
 final shape: `active_session_id`, `external_thread_key` (M3), `worktree_id` (M6), `task_id`,
 `automation_id` (M7) and `host_id` (M10) are added by their milestones (R98; L02 §5.4, "Columns

@@ -33,6 +33,51 @@ const texts = (cnv: string) =>
     return block?.type === 'text' ? block.markdown : (m.notice?.kind ?? '');
   });
 
+it('L05 AC 32: one active full-access marker reaches both session and sidebar and disappears on a cap or clear', () => {
+  reply('first');
+  const sessions = () => service.sessionsList(conversationId);
+  const id = sessions()[0]?.id;
+  const page = service.messagesList({ conversationId, limit: 100 });
+  expect(page.items.length).toBeGreaterThan(0);
+  expect(page.items.every((message) => message.sessionId === id)).toBe(true);
+  const visible = () =>
+    h.conversations.list({ limit: 10 }, 'local-desktop').items.find((c) => c.id === conversationId)
+      ?.notEnforced ?? [];
+  expect(visible()).toEqual([]);
+  h.db.write(({ conn }) => {
+    conn
+      .prepare(
+        `insert into runtime_sessions(session_id,agent_id,runtime,cwd,permission_mode,guarantee_level,unenforced_json,created_at,updated_at)
+    values(?,?,'acp','/project','full-access','minimal',?,0,0)`,
+      )
+      .run(
+        id,
+        agentId,
+        JSON.stringify([
+          { key: 'redaction', letter: 'A' },
+          { key: 'scope', letter: 'N' },
+        ]),
+      );
+  });
+  const expected = ['scope', 'redaction'];
+  expect(visible()).toEqual(expected);
+  expect(h.conversations.get(conversationId)?.notEnforced).toEqual(expected);
+  expect(sessions()[0]?.notEnforced).toEqual(expected);
+  const mode = (value: string) =>
+    h.db.write(({ conn }) => {
+      conn
+        .prepare('update runtime_sessions set permission_mode=? where session_id=?')
+        .run(value, id);
+    });
+  mode('plan');
+  expect(visible()).toEqual([]);
+  expect(sessions()[0]?.notEnforced).toEqual([]);
+  mode('full-access');
+  expect(visible()).toEqual(expected);
+  service.clear(conversationId, 'local-desktop');
+  expect(sessions().map((s) => s.notEnforced)).toEqual([[], []]);
+  expect(visible()).toEqual([]);
+});
 describe('fork (L06 §5.6)', () => {
   it('L06 AC 23: the fork ends at the fork point and survives purging the source', async () => {
     const first = reply('one');

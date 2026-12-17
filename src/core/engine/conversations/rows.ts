@@ -5,6 +5,7 @@ import {
   type Conversation,
 } from '@koda/contracts/entities/conversation';
 import { KodaError, toIso } from '../../kernel';
+import { markerColumn, uncoveredKeys } from '../sessions/enforcement';
 
 /** A `conversations` row as SQLite returns it (L06 §2.1, migration `…0500`). */
 export interface ConversationRow {
@@ -17,6 +18,7 @@ export interface ConversationRow {
   origin: string;
   parent_conversation_id: string | null;
   worktree_id: string | null;
+  uncovered_rows: string;
   hidden: number;
   model_id: string | null;
   provider_connection_id: string | null;
@@ -44,7 +46,7 @@ export const CONVERSATION_COLUMNS = `id, kind, title, title_source, tag, lead_ag
   parent_conversation_id, worktree_id, hidden, model_id, provider_connection_id, effort, permission_mode,
   auto_compact, status, archived_at, finished_at, pinned, muted, queue_state, preview,
   last_message_id, last_message_at, last_read_ord, unread_count, rev, created_at, updated_at,
-  deleted_at`;
+  deleted_at, ${markerColumn('conversation')}`;
 
 /** `auto_compact` is stored as text: a keyword or a threshold `0.50`…`0.95` (L06 §2.1). */
 export function autoCompactToColumn(value: AutoCompact): string {
@@ -65,7 +67,9 @@ const iso = (ms: number | null): string | null => (ms === null ? null : toIso(ms
  * lead (`conversation_members` is L19's, M7).
  */
 export function toConversation(row: ConversationRow): Conversation {
+  const markers = uncoveredKeys(row.uncovered_rows);
   const parsed = ConversationSchema.safeParse({
+    ...(markers.length ? { notEnforced: markers } : {}),
     id: row.id,
     kind: row.kind,
     title: row.title,

@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import { EffortLevelSchema, PermissionModeSchema } from './common';
 import { ModelIdSchema } from './model';
-import { RunViewSchema } from './session';
+import { RunViewSchema, SessionViewSchema } from './session';
 
 /**
  * Conversations (L06 §2.1, §4.3, §5.10, §9), M1 subset. The view carries the columns of the M1
@@ -86,6 +86,7 @@ export const ConversationTagSchema = z.string().trim().min(1).max(CONVERSATION_L
 export const ConversationSchema = z.object({
   id: ConversationIdSchema,
   worktreeId: idSchema('wtr').optional(),
+  notEnforced: SessionViewSchema.shape.notEnforced.optional(),
   kind: ConversationKindSchema,
   title: z.string().max(CONVERSATION_LIMITS.titleMax),
   titleSource: TitleSourceSchema,

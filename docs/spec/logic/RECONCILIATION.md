@@ -1230,6 +1230,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
 | R2397 | Carry the working directory through CLI exit | Publish the exact working directory from start in the bus-only exit notification so consumers can release the same local scope. Older exit notifications remain readable. | L05 §3.3 and AC 25, L12 §5.16 |
 
+### M6 persistent permission markers
+
+| #     | Topic                                                    | Decision                                                                                                                                                | Documents                 |
+| ----- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| R2391 | Show full-access exceptions with the active conversation | Use the same stored effective rows in sessions and in the sidebar. Return distinct keys in matrix order and clear the marker on a cap or session close. | L05 §5.15, L06 §§2.1, 3.1 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

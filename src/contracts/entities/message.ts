@@ -67,6 +67,7 @@ export const MessageAttachmentSchema = z.object({
 export const MessageSchema = z.object({
   id: MessageIdSchema,
   conversationId: idSchema('cnv'),
+  sessionId: SessionIdSchema.optional(),
   author: MessageAuthorSchema,
   createdAt: IsoTime,
   blocks: z.array(MessageBlockSchema).max(200),

@@ -89,6 +89,7 @@ export function toMessages(
     const parsed = MessageSchema.safeParse({
       id: row.id,
       conversationId: row.conversation_id,
+      sessionId: row.session_id,
       author: authorOf(row),
       createdAt: toIso(row.created_at),
       blocks: JSON.parse(row.blocks),

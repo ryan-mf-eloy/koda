@@ -1130,6 +1130,9 @@ cwd, hostId })` (L20 §3.2; L24b's PTY channel), for remote-core hosts too, sinc
    sidebar row and on mirrored host sessions, and the line on every approval and work-row detail of
    that session; the chip's popover lists the rows. It is fed by `SessionView.notEnforced`
    (§9) and cannot be dismissed while the mode lasts. Devices show it the same way.
+   R2391. The sidebar uses the same keys projected onto each active conversation.
+   Combine effective full-access bindings in matrix order. Closed sessions have
+   no current marker.
 4. **Caps that do not change.** Unattended runs and tainted-at-start runs keep §5.7 rule 3's cap and
    never use `full-access` (L09 §5.14); device-started runs stay at `auto-edit` (L09 §5.1); the
    acknowledgement changes none of these.
