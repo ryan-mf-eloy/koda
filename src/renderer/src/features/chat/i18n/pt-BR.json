@@ -85,6 +85,22 @@
     },
     "bringIn": "Trazer para esta conversa"
   },
+  "mcpDraft": {
+    "title": "Do MCP",
+    "intro": "Selecione um servidor em execução. Você poderá editar o rascunho antes de enviá-lo.",
+    "empty": "Nenhum servidor MCP está em execução para esta conversa.",
+    "prompts": "Prompts",
+    "resources": "Recursos",
+    "noPrompts": "Nenhum prompt disponível.",
+    "noResources": "Nenhum recurso disponível.",
+    "insert": "Inserir no rascunho",
+    "unsupported": "O prompt deve conter apenas texto ou recursos de texto incorporados.",
+    "tooLong": "O prompt ultrapassaria o limite da mensagem. Encurte o rascunho e tente novamente.",
+    "user": "Usuário",
+    "assistant": "Assistente",
+    "failed": "Não foi possível carregar o conteúdo. Tente novamente.",
+    "more": "Mostrar mais recursos"
+  },
   "composer": {
     "placeholderDm": "Mensagem para {{name}}…",
     "placeholderChannel": "Mensagem em #{{name}} — @ para mencionar um agente",

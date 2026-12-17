@@ -1189,6 +1189,16 @@ The Core never sends a message by reading a resource. Prompt material also
 needs review before the owner sends it. Reject content that contains a known
 credential, including a credential in decoded binary data (R752).
 
+In Chat, choose **From MCP** in the attachment menu, then a running workspace or
+lead-agent server (R2301). Browse prompt arguments and paged resources. Insert text
+and embedded text into the latest draft, preserving the message order. Label each
+role unless the only message is from the user. Refuse the whole insertion when any
+part has no usable text or the resulting send would exceed the L06 limit. The
+composer cannot represent image, audio, binary or link parts as editable prompt text.
+A resource joins the normal pending attachments. Dismissing the picker discards a
+late answer. Changing sessions also releases unsent resource receipts. Only the
+owner's send action submits the draft.
+
 For prompts, check image and audio data and embedded resource blobs after
 base64 decoding. Reject the whole response on malformed or sensitive data.
 Check the aggregate wire limit before decoding (R2163).

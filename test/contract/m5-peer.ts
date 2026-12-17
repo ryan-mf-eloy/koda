@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { expect } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
-import { first, refusal } from './m5-servers';
+import { first, refusal, stagedResource } from './m5-servers';
 import { ROOT } from './real-core';
 import type { ContractBackend } from './transport';
 
@@ -80,7 +80,12 @@ async function restartAndReview(mcp: Mcp, id: string, cwd: string) {
   expect((await mcp.getServer({ id })).tools).toEqual(['outline']);
 }
 
-export async function realPeer({ client: { mcp }, home, dataDir }: ContractBackend) {
+export async function realPeer(backend: ContractBackend) {
+  const {
+    client: { mcp },
+    home,
+    dataDir,
+  } = backend;
   if (!home || !dataDir) throw new Error('Expected an isolated headless Core');
   const cwd = realpathSync.native(home);
   const { id, configHash } = await importPeer(mcp, dataDir, cwd);
@@ -100,5 +105,6 @@ export async function realPeer({ client: { mcp }, home, dataDir }: ContractBacke
   expect((await mcp.start({ id })).value.status).toBe('running');
   await restartAndReview(mcp, id, cwd);
   await readContent(mcp, id);
+  await stagedResource(backend, id, 'fixture://reports/weekly', 'Weekly report');
   await mcp.removeServer({ id });
 }

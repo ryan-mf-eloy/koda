@@ -1,3 +1,4 @@
+import { agentForm } from './real-core';
 import { expect } from 'vitest';
 import type { ContractBackend } from './transport';
 import { toKodaError, type KodaErrorCode } from '@koda/contracts/errors';
@@ -157,7 +158,39 @@ export async function unavailableServer({ client: { mcp }, name }: ContractBacke
   }
 }
 
-export async function mockServer({ client: { mcp } }: ContractBackend) {
+export async function stagedResource(
+  { client, model }: ContractBackend,
+  serverId: string,
+  uri: string,
+  text: string,
+) {
+  if (!model) throw new Error('Expected team model');
+  const { value: agent } = await client.agents.create({ form: agentForm(model, 'ask') });
+  const {
+    value: { id: conversationId },
+  } = await client.conversations.create({ kind: 'dm', agentIds: [agent.id] });
+  const before = await client.messages.list({ conversationId });
+  const { sessionId } = before.asOf;
+  const { value } = await client.mcp.readResource({ serverId, uri, sessionId });
+  expect(value.upload).toMatchObject({ mime: 'text/plain', sizeBytes: Buffer.byteLength(text) });
+  const upload = value.upload;
+  if (!upload) throw new Error('Missing pending upload');
+  expect(value).toEqual({ upload, blobId: upload.blobId, mimeType: upload.mime });
+  const blob = await client.blobs.read({
+    blobId: upload.blobId,
+    offset: 0,
+    length: upload.sizeBytes,
+  });
+  expect(Buffer.from(blob.bytes, 'base64').toString()).toBe(text);
+  await client.uploads.cancel({ uploadId: upload.uploadId });
+  await refusal(
+    client.mcp.readResource({ serverId, uri, sessionId: `ses_${suffix}` }),
+    'rpc.forbidden',
+  );
+  expect((await client.messages.list({ conversationId })).items).toEqual(before.items);
+}
+export async function mockServer(backend: ContractBackend) {
+  const { mcp } = backend.client;
   const {
     value: { id },
   } = await mcp.createServer(draft);
@@ -185,6 +218,7 @@ export async function mockServer({ client: { mcp } }: ContractBackend) {
   const [resource] = (await mcp.listResources({ serverId })).items;
   const [prompt] = await mcp.listPrompts({ serverId });
   if (!resource || !prompt) throw new Error('No fixture resource or prompt');
+  await stagedResource(backend, serverId, resource.uri, 'Fixture document');
   expect((await mcp.readResource({ serverId, uri: resource.uri })).value.mimeType).toBe(
     resource.mimeType,
   );

@@ -85,6 +85,22 @@
     },
     "bringIn": "Bring into this chat"
   },
+  "mcpDraft": {
+    "title": "From MCP",
+    "intro": "Select a running server. You can edit the draft before sending it.",
+    "empty": "No MCP servers are running for this chat.",
+    "prompts": "Prompts",
+    "resources": "Resources",
+    "noPrompts": "No prompts available.",
+    "noResources": "No resources available.",
+    "insert": "Insert into draft",
+    "unsupported": "This prompt must contain only text or embedded text resources.",
+    "tooLong": "This prompt would exceed the message limit. Shorten your draft and try again.",
+    "user": "User",
+    "assistant": "Assistant",
+    "failed": "Unable to load this content. Try again.",
+    "more": "Show more resources"
+  },
   "composer": {
     "placeholderDm": "Message {{name}}…",
     "placeholderChannel": "Message #{{name}} — @ to mention an agent",

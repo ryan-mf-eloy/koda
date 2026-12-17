@@ -22,6 +22,7 @@ export type ChatUpload = {
   receipt?: Receipt;
 };
 interface Staged extends ChatUpload {
+  sessionId?: string;
   source?: File;
   peaks?: number[];
   measuring?: AbortController;
@@ -57,6 +58,7 @@ export function chatUploads(layer: DataLayer, onChange: (state: Uploads) => void
   let seq = 0;
   let picking = false;
   let sending = false;
+  let currentSession: string | undefined;
   let closed = false;
   let error: Uploads['error'];
   const publish = () => {
@@ -175,6 +177,19 @@ export function chatUploads(layer: DataLayer, onChange: (state: Uploads) => void
       row.measuring = undefined;
     }
   }
+  async function stage(refs: Receipt[], sessionId?: string) {
+    if (closed || sending || !check(refs)) {
+      refs.forEach(discard);
+      return;
+    }
+    const batch = refs.map((ref) => {
+      const row = { id: ++seq, file: fileView(ref), receipt: ref, progress: 100, sessionId };
+      staged.set(row.id, row);
+      return row;
+    });
+    publish();
+    for (const row of batch) await measureGrant(row);
+  }
   async function native(files?: readonly File[]) {
     if (picking || sending || closed) return;
     if (files && !check(filesToAttachments(files))) return;
@@ -190,18 +205,7 @@ export function chatUploads(layer: DataLayer, onChange: (state: Uploads) => void
         error = 'count';
         return;
       }
-      const refs = await uploadGrants(layer, grants);
-      if (closed || !check(refs)) {
-        refs.forEach(discard);
-        return;
-      }
-      const batch = refs.map((ref) => {
-        const row = { id: ++seq, file: fileView(ref), receipt: ref, progress: 100 };
-        staged.set(row.id, row);
-        return row;
-      });
-      publish();
-      for (const row of batch) await measureGrant(row);
+      await stage(await uploadGrants(layer, grants));
     } catch {
       error = 'grant';
     } finally {
@@ -213,9 +217,25 @@ export function chatUploads(layer: DataLayer, onChange: (state: Uploads) => void
     if (releaseAll) staged.forEach(release);
     staged.clear();
   }
+  function discardStaleResources() {
+    if (sending) return;
+    for (const row of staged.values()) {
+      if (!row.sessionId || row.sessionId === currentSession) continue;
+      staged.delete(row.id);
+      release(row);
+    }
+  }
   return {
     add,
     native,
+    resource(ref: Receipt, sessionId: string) {
+      void stage([ref], sessionId);
+    },
+    changeSession(sessionId: string | undefined) {
+      currentSession = sessionId;
+      discardStaleResources();
+      publish();
+    },
     retry(id: number) {
       const row = staged.get(id);
       if (row?.error) void transfer(row);
@@ -250,6 +270,7 @@ export function chatUploads(layer: DataLayer, onChange: (state: Uploads) => void
       } finally {
         if (accepted || closed) clear(!accepted);
         sending = false;
+        discardStaleResources();
         error = undefined;
         publish();
       }

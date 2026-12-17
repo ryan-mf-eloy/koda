@@ -5,11 +5,11 @@
     "secrets.cancelRequested",
     "settings.set",
     "secrets.submitRequested",
+    "uploads.cancel",
     "approvals.answer",
     "memory.update",
     "secrets.createForm",
     "skills.export",
-    "uploads.cancel",
     "app.chooseFolder"
   ]
 }

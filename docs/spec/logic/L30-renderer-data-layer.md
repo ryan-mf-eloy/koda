@@ -221,6 +221,12 @@ M5 adds the 35 MCP and 20 integration procedures through one complete typed hand
 
 Location `src/renderer/src/services/mock-core/` (layer `services`, may import `mocks`).
 
+**MCP resources (R2300).** The desktop fixture returns the small document inline when
+no session is supplied. For an active session in scope, it stages the same bytes through
+the local file upload path and returns the pending receipt. If the session or server
+changes during staging, release the receipt. Reading a resource leaves the transcript alone.
+The summary prompt accepts an optional topic and otherwise uses the fixture document.
+
 **MCP questions (R2270).** A loaded model script can call the exposed name of an approved
 `read_document` fixture on a running, user-configured server. The simulator requires one
 unambiguous read-only match in the workspace or the lead agent's scope. Managed accounts and

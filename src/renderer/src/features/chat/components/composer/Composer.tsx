@@ -21,6 +21,7 @@ import { useChatUploads } from './use-chat-uploads';
 import { ComposerAttachments } from './ComposerAttachments';
 import { ComposerMenu } from './ComposerMenu';
 import { ComposerToolbar } from './ComposerToolbar';
+import { McpDraft } from './McpDraft';
 import { MentionMirror } from './MentionMirror';
 import { useDictation } from './use-dictation';
 import { DictationStatus, RecordingBar } from './RecordingBar';
@@ -47,6 +48,9 @@ export function Composer({ onFocusPending }: ComposerProps) {
   const sendWith = usePreferences((state) => state.sendWith);
   const [caret, setCaret] = useState(0);
   const uploads = useChatUploads();
+
+  const [picker, setPicker] = useState<string>();
+  const { queue, sessionId } = uploads;
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const menu = useComposerMenu(draft, caret);
@@ -228,7 +232,21 @@ export function Composer({ onFocusPending }: ComposerProps) {
           </div>
         )}
       </div>
+      {sessionId && picker === sessionId && (
+        <McpDraft
+          key={sessionId}
+          sessionId={sessionId}
+          plan={commands.plan}
+          close={() => {
+            setPicker(undefined);
+            requestAnimationFrame(() => input.current?.focus());
+          }}
+          insert={(next) => setText(next, next.length)}
+          attach={(ref) => queue.current?.resource(ref, sessionId)}
+        />
+      )}
       <ComposerToolbar
+        onMcp={sessionId ? () => setPicker(sessionId) : undefined}
         switching={commands.pending || uploads.sending || voice.busy}
         onModelChange={(modelId) => void commands.switchTo(modelId)}
         voice={voice}
