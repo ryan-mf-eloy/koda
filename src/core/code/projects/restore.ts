@@ -60,6 +60,14 @@ export async function restore(
   });
   if (start.exitCode) throw new KodaError('rewind.no_checkpoint');
   const from = d.git.oid(start.text, w.format);
+  const pair = d.db.conn
+    .prepare(
+      `select 1 from checkpoints c join checkpoints e on c.worktree_id=e.worktree_id
+    where c.kind='git' and e.kind='git' and c.pruned_at is null and e.pruned_at is null
+    and c.worktree_id=? and c.ref=? and c.tree_sha=? and e.end_tree_sha=? limit 1`,
+    )
+    .get(w.worktreeId, ref, from, input.endTreeSha);
+  if (!pair) throw new KodaError('rewind.no_checkpoint');
   const delta = await changes(d, w, from, input.endTreeSha);
   const selected = [...new Set(input.paths)].filter((path) => delta.has(path)).sort();
   if (!selected.length) return;

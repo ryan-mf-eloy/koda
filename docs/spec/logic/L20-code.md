@@ -1044,6 +1044,15 @@ requests in Core. Status, diff lookup and discard use the same rule.
 Cancelling a request stops the worker. A worker failure never retries
 large input on the main thread (R2447).
 
+### 5.21 Checkpoint identity
+
+Before restoring, match the resolved start tree and the requested end
+tree to retained records in the same checkout. They may belong to
+different runs in a multi-turn rewind. A moved start ref, expired record
+or missing endpoint yields `rewind.no_checkpoint`. Preserve a ref to each
+retained session's end tree, even when older rows name only the start
+ref (R2448).
+
 ## 6. Failure and recovery
 
 | Failure                                             | User sees                                                                                                           | Retry                               |

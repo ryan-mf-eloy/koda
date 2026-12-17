@@ -942,7 +942,9 @@ run can move, so an idle Core does no write every 5 s.
   a SHA-256 digest of the checkpoint and complete, sorted conflicts with their current contents.
   The UI confirms a restore with `force: true` and `expectedConflictDigest`. A changed set or new
   content requires fresh confirmation. The digest grants no permission by itself. Older clients
-  can still explicitly force a restore without sending the optional digest. The chat defaults to
+  can still explicitly force a preimage restore without sending the optional digest.
+  Git conflicts require a matching digest, including on forced restores (R2448).
+  The chat defaults to
   keeping files. Selecting restore explains file tool changes, trash and shell limitations.
   Overwriting requires a second, initially unchecked choice. The dialog states the total and
   the preview size if truncated. A failed action leaves the choice open and clears consent.
@@ -1235,6 +1237,9 @@ paths, endTreeSha, force, expectedConflictDigest })`, which sets each affected p
    Git restore binds confirmation to the worktree, both tree ids, ref, selected
    paths and current file content and mode. It rechecks the digest under the
    writer reservation and uses a private index loaded from E (R2440).
+   Both records must remain available in the same worktree. C's ref must
+   still resolve to its recorded start tree. E may come from a later run
+   in the rewind range (R2448).
    **Preimage case** (`kind = 'preimage'`): let K be the start checkpoints of the target run and of
    every later run of the session that has one. Affected paths = the union of `file_preimages.path`
    over K. Each path is set to the preimage of the **earliest** checkpoint in K that has a row for it

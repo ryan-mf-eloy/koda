@@ -58,28 +58,42 @@ async function snapshot(d: ProjectsDeps, w: WorkingCopy, signal: AbortSignal, in
   const treeSha = d.git.oid((await run(['write-tree'])).text, w.format);
   return { treeSha, skipped };
 }
+type LiveRow = { session_id: string; ref: string | null; end_tree_sha: string | null };
+export function staleRefs(records: string, active: LiveRow[], now: number) {
+  const live = new Set(active.map((row) => row.ref));
+  const ends = new Set(
+    active.filter((row) => row.end_tree_sha).map((row) => row.session_id + ':' + row.end_tree_sha),
+  );
+  const stale = [];
+  const count = new Map<string, number>();
+  for (const line of records.split('\n').reverse()) {
+    const [ref = '', oid = '', tree = ''] = line.split(' ');
+    const match = checkpointRef.exec(ref);
+    if (!match) continue;
+    const session = ref.split('/')[3];
+    const key = session + ':' + match[2];
+    const n = (count.get(key) ?? 0) + 1;
+    count.set(key, n);
+    // The engine stores the end tree but only names the starting ref.
+    if (match[2] === 'end' && ends.delete(session + ':' + tree)) continue;
+    if (live.has(ref) || (n <= 200 && Number(match[1]) >= now - 30 * day)) continue;
+    stale.push({ ref, oid });
+  }
+  return stale;
+}
 export async function prune(d: ProjectsDeps, w: WorkingCopy, signal: AbortSignal) {
   const run = commands(d, w.root, signal);
   const refs = await run([
     'for-each-ref',
-    '--format=%(refname) %(objectname)',
+    '--format=%(refname) %(objectname) %(tree)',
     'refs/koda/checkpoints/',
   ]);
-  const live = new Set(
-    d.db.conn
-      .prepare("select ref from checkpoints where kind='git' and pruned_at is null")
-      .pluck()
-      .all(),
-  );
-  const count = new Map<string, number>();
-  for (const line of refs.text.split('\n').reverse()) {
-    const [ref = '', oid = ''] = line.split(' ');
-    const match = checkpointRef.exec(ref);
-    if (!match) continue;
-    const key = ref.split('/')[3] + ':' + match[2];
-    const n = (count.get(key) ?? 0) + 1;
-    count.set(key, n);
-    if (live.has(ref) || (n <= 200 && Number(match[1]) >= d.clock.now() - 30 * day)) continue;
+  const rows = d.db.conn
+    .prepare(
+      "select session_id,ref,end_tree_sha from checkpoints where kind='git' and pruned_at is null",
+    )
+    .all() as LiveRow[];
+  for (const { ref, oid } of staleRefs(refs.text, rows, d.clock.now())) {
     await run(['update-ref', '-d', ref, d.git.oid(oid, w.format)]);
   }
 }

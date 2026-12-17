@@ -971,6 +971,7 @@ separately in the M3 exit gate.
 | R2445 | Source control     | Read NUL-delimited Git output, use literal pathspec files for bulk writes, and reserve a durable command receipt before a commit or push. Poll status after loss of native watching.                                                          | L20 §§5.1, 5.5, 5.6           |
 | R2446 | Interrupted work   | On restart never replay scripts. Restore the worktree state, leave interrupted setup marked failed, and reconcile missing checkouts on open. Forget a previously signed grant by exact digest even when the vault cannot currently verify it. | L20 §§4.1, 4.2, 6             |
 | R2447 | Large listings     | Apply the same porcelain and numstat parser to small and large listings. Offload more than 2,000 records or over 1 MiB and terminate the worker on cancellation.                                                                              | L20 §§5.20, 8                 |
+| R2448 | Retained trees     | Resolve the start ref and check both tree ids against retained records of the same checkout. Preserve an end ref by session and tree when only the start ref was stored.                                                                      | L20 §§5.6, 5.21               |
 
 ## How to apply
 
