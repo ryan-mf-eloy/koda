@@ -13,7 +13,7 @@ import { load } from './views';
 import { type Connection, limit, type Start, unavailable } from './flow';
 import { authorize, authorizationTarget } from './oauth';
 import { activity } from './activity';
-import { prepare, claim, type Draft } from './credentials';
+import { prepare, claim, primaryRef, type Draft } from './credentials';
 
 const identitySchema = z.object({
   externalId: z.string().min(1).max(2048),
@@ -83,7 +83,7 @@ function persist(
       identity.handle,
       target.base,
       method.type,
-      refs.token ?? Object.values(refs)[0] ?? null,
+      primaryRef(refs),
       identity.scopes?.join(' ') ?? '',
       ctx.region ?? null,
       entry.id,
@@ -203,6 +203,12 @@ export async function connect(d: Deps, start: Start, flow: Connection, lifetime:
       if (final) tools = review(final);
       tx.afterCommit(() => {
         committed = true;
+        flow.emit({
+          state: 'completed',
+          accountId,
+          notice: duplicate ? { key: 'integrations.account_exists' } : undefined,
+          tools: preview ? tools : undefined,
+        });
         lifetime.invalidate(accountId);
         const adopted = load(d.db, accountId);
         if (adopted.grant_id) lifetime.markValidated(accountId, adopted.grant_id);
@@ -211,12 +217,6 @@ export async function connect(d: Deps, start: Start, flow: Connection, lifetime:
     if (flowId) await d.auth.adopt(flowId, accountId, caller, commit);
     else d.db.write(commit);
     await d.reindex?.(draft.entry.id);
-    flow.emit({
-      state: 'completed',
-      accountId,
-      notice: duplicate ? { key: 'integrations.account_exists' } : undefined,
-      tools: preview ? tools : undefined,
-    });
     if (identity.avatarUrl)
       await cacheAvatar(d, accountId, identity.avatarUrl, lifetime.signal(accountId)).catch(
         () => undefined,

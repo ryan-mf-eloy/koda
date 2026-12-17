@@ -5,7 +5,7 @@ import type { AccountLifetime } from './lifetime';
 import { isKodaError } from '../../kernel';
 import { bounded } from './adoption';
 
-export async function refreshDevice(
+export async function refreshGrant(
   d: Deps,
   lifetime: AccountLifetime,
   row: Account,
@@ -20,6 +20,7 @@ export async function refreshDevice(
     await bounded(d.clock, parent, 15000, async (signal) => {
       const headers = await d.auth.headers(binding, signal);
       signal.throwIfAborted();
+      if (row.auth_method !== 'device') return;
       // The standard header path may already have rotated a nearly expired token.
       if (unlocked() && load(d.db, id).grant_id === row.grant_id)
         await d.auth.refresh(binding, headers, signal);
@@ -28,5 +29,6 @@ export async function refreshDevice(
     if (parent.aborted) return;
     if (!isKodaError(error) || error.code !== 'mcp.auth_required') throw error;
   }
-  if (!parent.aborted && unlocked()) await check(load(d.db, id), 'system');
+  if (row.auth_method === 'device' && !parent.aborted && unlocked())
+    await check(load(d.db, id), 'system');
 }

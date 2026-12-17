@@ -6,7 +6,7 @@ import { required } from './flow';
 import { custody, match, type Binding } from './custody';
 import { formRequest, readTokens } from './protocol';
 import type { McpAuthorizationDeps } from './ports';
-import type { clients } from './clients';
+import type { Client, clients } from './clients';
 
 export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof clients>) {
   const { db, clock, net } = deps;
@@ -14,6 +14,7 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
   // Vendors can reissue the same token. Header values alone cannot identify a generation.
   const issued = new WeakMap<Headers, string>();
   const active = new Map<string, Promise<void>>();
+  const retiring = new Map<string, Client>();
   const stopping = new AbortController();
   const retry = new Set<string>();
   db.write((tx) => {
@@ -71,6 +72,7 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
         store.publish(next, b.id, () => {}, true);
         retry.delete(b.id);
       } catch (error) {
+        if (retiring.has(b.id)) await revokeSuccessor(next);
         db.write((tx) => store.erase(tx, next.id));
         throw error;
       }
@@ -82,7 +84,15 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
   function refreshOnce(b: Binding) {
     const current = active.get(b.id);
     if (current) return current;
-    const job = rotate(b).finally(() => active.delete(b.id));
+    const job = rotate(b).finally(async () => {
+      const held = retiring.get(b.id);
+      try {
+        if (held) await registry.release(held);
+      } finally {
+        retiring.delete(b.id);
+        active.delete(b.id);
+      }
+    });
     active.set(b.id, job);
     return job;
   }
@@ -142,6 +152,15 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
     }
     return ok;
   }
+  async function revokeSuccessor(next: Binding) {
+    const ctl = new AbortController();
+    const cancel = clock.setTimer(5000, () => ctl.abort());
+    try {
+      if (!(await revokeTokens(next, ctl.signal))) deps.logger.warn('mcp.oauth.revoke_failed');
+    } finally {
+      cancel();
+    }
+  }
   function unlink(tx: WriteTx, owner: AuthOwner, row: { id: string }) {
     if ('accountId' in owner)
       tx.conn
@@ -190,6 +209,9 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
       db.write((tx) =>
         tx.conn.prepare("UPDATE mcp_oauth_grants SET status='revoked' WHERE id=?").run(row.id),
       );
+      // A late refresh may still need this client's secret and registration for revocation.
+      if (active.has(row.id) && !retiring.has(row.id))
+        retiring.set(row.id, registry.retain(row.client_id));
       try {
         ok = await revokeTokens(store.load(owner), ctl.signal);
       } catch {

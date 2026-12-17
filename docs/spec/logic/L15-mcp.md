@@ -786,6 +786,9 @@ simulated peers and sentinel environment values in the fixture tree (R588).
      confidential client, stored in the vault), registered by them with `KODA_OAUTH_REDIRECTS`. Resume the same flow through
      `mcp.provideAuthClient` only from the originating client in `needs-client`. Reject
      cancelled, expired and already resumed flows before claiming a form (R558).
+     For the same issuer, resource origin and client ID, compare a newly submitted secret
+     with the bound secret in the Core. Retire the duplicate form, reject a mismatch and
+     never overwrite the shared registration (R2170).
 - Authorization request: system browser via main's `os.openExternal { url, source: 'server' }` (L01 §3.6); PKCE S256 with a 64-byte
   verifier; `state` 32 random bytes; `resource` = canonical server URI (RFC 8707, no fragment,
   lowercase scheme and host); `scope` = the `scope` from `WWW-Authenticate` if present, else the
@@ -831,6 +834,7 @@ simulated peers and sentinel environment values in the fixture tree (R588).
   standalone server grant this way (5 s per grant, failures returned as a list). L16 owns
   account grants during wipe. A remote-only BYO client binds the exact catalogue MCP URI,
   including its path, under the same matching rules as discovery (R738).
+  If removal races a refresh, deny local dispatch immediately. Attempt revocation of any late successor before discarding it, without revoking a replacement account’s grant (R2172).
 
 ### 5.9 Exposure to sessions
 

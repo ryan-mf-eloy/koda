@@ -3,7 +3,7 @@ import * as z from 'zod';
 import { KODA_CIMD_URL, KODA_OAUTH_REDIRECTS, oauthClientDocument } from '@koda/contracts/oauth';
 import { SecretRefSchema, type SecretRef } from '@koda/contracts/entities/vault';
 import type { OAuthCallback, OAuthPolicy } from '../../provider-net';
-import { KodaError } from '../../kernel';
+import { clientSecrets } from './client-secret';
 import { endpoint, invalid, sameSite, type Discovery, type AuthorizationIO } from './discovery';
 import type { Flow } from './flow';
 import { register } from './protocol';
@@ -27,6 +27,7 @@ type Selection = {
 };
 export function clients(deps: McpAuthorizationDeps) {
   const { db, secrets } = deps;
+  const secret = clientSecrets(deps);
   const leases = new Map<string, number>();
   const inFlight = new Map<string, Promise<Client>>();
 
@@ -41,18 +42,7 @@ export function clients(deps: McpAuthorizationDeps) {
   const { cleanup, release, forget } = registrationCleanup(deps, leases, find);
   function save(c: Client, redirects: readonly string[], formId?: string) {
     return db.write((tx) => {
-      if (formId) {
-        const refs = Object.values(
-          secrets.store.claimForm(
-            tx,
-            formId,
-            { ownerKind: 'mcp', ownerId: c.id },
-            { allowedOrigins: redirects },
-          ),
-        );
-        if (refs.length !== 1 || !refs[0]) throw invalid();
-        c.client_secret_ref = refs[0];
-      }
+      if (formId) c.client_secret_ref = secret.claim(tx, c.id, formId, redirects);
       tx.conn
         .prepare(
           'INSERT INTO mcp_oauth_clients(id,issuer,method,client_id,bound_origin,client_secret_ref,registration_access_token_ref,redirect_uris_json,created_at) VALUES (?,?,?,?,?,?,?,?,?)',
@@ -201,11 +191,13 @@ export function clients(deps: McpAuthorizationDeps) {
       origin,
       supplied.clientId,
     );
+    const tokenOrigin = endpoint(d.metadata.token_endpoint).origin;
     if (found) {
-      if (supplied.secretFormId) throw new KodaError('db.conflict');
+      if (supplied.secretFormId)
+        secret.verify(found.client_secret_ref, supplied.secretFormId, tokenOrigin);
       return hold(found);
     }
-    const origins = [endpoint(d.metadata.token_endpoint).origin];
+    const origins = [tokenOrigin];
     if (d.metadata.revocation_endpoint)
       origins.push(endpoint(d.metadata.revocation_endpoint).origin);
     return hold(
@@ -226,6 +218,11 @@ export function clients(deps: McpAuthorizationDeps) {
   }
   return {
     select,
+    retain(id: string) {
+      const client = find('id=?', id);
+      if (!client) throw invalid();
+      return hold(client);
+    },
     release,
     cleanup,
     forget,
