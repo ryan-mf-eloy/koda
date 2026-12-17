@@ -4,7 +4,7 @@ import { at, caller, setup, pull, sha } from './fixture';
 import { agentFixture } from './agent-fixture';
 
 const fixture = setup(migratedTestDb, seedToolRun);
-it('L09 §5.4 / L16 AC 22: expose only the linked account, opted-in scope and active credential', async () => {
+it('L09 AC 7 / L16 AC 9: expose only the linked account, opted-in scope and active credential', async () => {
   const f = agentFixture(fixture(() => Response.json([])));
   const exposed = () => f.agent.access('pr_list', f.ctx);
   expect(exposed()?.accountId).toBe(f.target.accountId);
@@ -59,7 +59,7 @@ it('L20 AC 11: a cached list uses matching validators and stays behind current a
   await expect(p.perform(f.signal, () => {}, false)).rejects.toThrow();
   expect(f.send).toHaveBeenCalledTimes(2);
 });
-it('L20 AC 12: reject a changed checkout at dispatch and revocation in flight, before returning any content', async () => {
+it('L20 §5.7 / R3031: reject a changed checkout at dispatch and revocation in flight, before returning any content', async () => {
   const f = agentFixture(
     fixture(() => {
       f.grant.access = 'off';
@@ -76,7 +76,7 @@ it('L20 AC 12: reject a changed checkout at dispatch and revocation in flight, b
   await expect(f.run(action)).rejects.toThrow();
   expect(f.db.conn.prepare('select count(*) from forge_objects').pluck().get()).toBe(0);
 });
-it('L20 AC 31: PR creation binds the checked out branch, draft flag, head and requesting agent', async () => {
+it('L20 §5.8 / R3032: PR creation binds the checked out branch, draft flag, head and requesting agent', async () => {
   const writes: unknown[] = [];
   const f = agentFixture(
     fixture(async (r) => {
@@ -107,7 +107,7 @@ it('L20 AC 31: PR creation binds the checked out branch, draft flag, head and re
   ]);
   expect(f.db.conn.prepare('select agent_id from koda_pulls').pluck().get()).toBe(f.agentId);
 });
-it('L20 AC 12, 13: inline and review publication select only agent input and verify latest head', async () => {
+it('L20 §5.8 / R3032: inline and review publication select only agent input and verify latest head', async () => {
   const writes: unknown[] = [];
   const f = agentFixture(
     fixture(async (r, path) => {
@@ -133,7 +133,7 @@ it('L20 AC 12, 13: inline and review publication select only agent input and ver
     { event: 'COMMENT', body: 'reply', commit_id: sha },
   ]);
 });
-it('L08 AC 43: an accepted CI dispatch with a lost reply stays unknown on replay', async () => {
+it('L08 §4.1 / R3033: an accepted CI dispatch with a lost reply stays unknown on replay', async () => {
   let effects = 0;
   const f = agentFixture(
     fixture((r) => {
@@ -150,7 +150,7 @@ it('L08 AC 43: an accepted CI dispatch with a lost reply stays unknown on replay
     });
   expect(effects).toBe(1);
 });
-it('L16 AC 22: no fallback when the selected provider changes, an account reconnects, or the disclosed scopes exclude this API', async () => {
+it('L16 §5.5 / R3031: no fallback when the selected provider changes, an account reconnects, or the disclosed scopes exclude this API', async () => {
   const f = agentFixture(fixture(() => Response.json([])));
   const p = await f.plan({ kind: 'pr_list', state: 'all' });
   f.db.write(({ conn }) => conn.prepare('update integration_accounts set connected_at=2').run());
@@ -173,7 +173,7 @@ it('L16 AC 22: no fallback when the selected provider changes, an account reconn
   expect(f.send).not.toHaveBeenCalled();
 });
 
-it('L20 AC 11,12: stale reads stay labelled and a rejected mutation leaves no pending receipt', async () => {
+it('L20 §5.7 / R3033: stale reads stay labelled and a rejected mutation leaves no pending receipt', async () => {
   let status = 200;
   const f = agentFixture(
     fixture((r, p) => {
@@ -198,7 +198,7 @@ it('L20 AC 11,12: stale reads stay labelled and a rejected mutation leaves no pe
   ).toBe(0);
 });
 
-it('L08 AC 24,43: cancellation after a read request cannot expose its result or cache it', async () => {
+it('L08 §5.5 / R3031: cancellation after a read request cannot expose its result or cache it', async () => {
   const controller = new AbortController();
   const f = agentFixture(
     fixture(() => {
@@ -247,7 +247,7 @@ it('L20 AC 12, 21: Bitbucket asks even on trusted projects and the accepted merg
   expect(writes).toEqual([{ merge_strategy: 'squash', close_source_branch: false }]);
 });
 
-it('L20 AC 12: GitLab agent submits only its own review, and resolves a discussion under a unique pull', async () => {
+it('L20 §5.8 / R3032: GitLab agent submits only its own review, and resolves a discussion under a unique pull', async () => {
   const writes: unknown[] = [];
   const mr = {
     iid: 3,
@@ -290,7 +290,7 @@ it('L20 AC 12: GitLab agent submits only its own review, and resolves a discussi
 });
 
 it.each(['github', 'gitlab'] as const)(
-  'L20 AC 31: %s issues map labels, typed results, comments and closure to the requested endpoint',
+  'L20 §5.10 / R3032: %s issues map labels, typed results, comments and closure to the requested endpoint',
   async (provider) => {
     const gl = provider === 'gitlab';
     const labels = [{ name: 'bug', color: '#008800' }];
@@ -342,7 +342,7 @@ it.each(['github', 'gitlab'] as const)(
     ]);
   },
 );
-it('L08 AC 43: silently dropped issue labels remain unknown and cannot be sent twice', async () => {
+it('L08 §4.1 / R3033: silently dropped issue labels remain unknown and cannot be sent twice', async () => {
   const f = agentFixture(
     fixture(() => Response.json({ ...pull, user: { login: 'bob' }, labels: [] })),
   );
@@ -353,7 +353,7 @@ it('L08 AC 43: silently dropped issue labels remain unknown and cannot be sent t
     });
   expect(f.send).toHaveBeenCalledTimes(1);
 });
-it('L20 AC 16: run identity and attempt are stable across job logs, reruns and cancellation', async () => {
+it('L20 §5.9 / R3032: run identity and attempt are stable across job logs, reruns and cancellation', async () => {
   let active = false,
     attempt = 1;
   const job = { id: 9, name: 'build', status: 'completed', conclusion: 'failure' };
@@ -408,7 +408,7 @@ it('L20 AC 16: run identity and attempt are stable across job logs, reruns and c
     ['rerun-failed-jobs', 'rerun', 'cancel'].map((s) => '/repos/org/project/actions/runs/1/' + s),
   );
 });
-it('L20 AC 12: denied branch protection and a disabled merge method never fall back to an alternate method', async () => {
+it('L20 §5.8 / R3032: denied branch protection and a disabled merge method never fall back to an alternate method', async () => {
   let allowed = true;
   const writes: unknown[] = [];
   const f = agentFixture(
@@ -429,7 +429,7 @@ it('L20 AC 12: denied branch protection and a disabled merge method never fall b
   await expect(f.run(action)).rejects.toMatchObject({ code: 'forge.method_not_allowed' });
   expect(writes).toEqual([{ sha, merge_method: 'squash' }]);
 });
-it('L20 AC 12: a pull diff spans a single head and a dispatch cannot use a different pushed revision', async () => {
+it('L20 §5.8 / R3032: a pull diff spans a single head and a dispatch cannot use a different pushed revision', async () => {
   let head = sha;
   const f = agentFixture(
     fixture((_r, path) => {
@@ -450,7 +450,7 @@ it('L20 AC 12: a pull diff spans a single head and a dispatch cannot use a diffe
   ).rejects.toMatchObject({ code: 'forge.head_changed' });
   expect(f.send.mock.calls.every(([r]) => r.method === 'GET')).toBe(true);
 });
-it('L20 AC 31: recover the unique matching pull after losing the create reply, with one write', async () => {
+it('L20 §5.7 / R3033: recover the unique matching pull after losing the create reply, with one write', async () => {
   let effects = 0;
   const f = agentFixture(
     fixture((r, path) => {
@@ -487,4 +487,53 @@ it('L20 AC 31: recover the unique matching pull after losing the create reply, w
     blocks: [{ type: 'pull-request', repoId: f.repoId, number: 3 }],
   });
   expect(effects).toBe(1);
+});
+it('L20 §5.9 / R3037: GitLab failed-only retries recheck each selected job and reject unsupported wider effects', async () => {
+  const p = {
+    id: 7,
+    name: 'build',
+    ref: 'topic',
+    sha,
+    source: 'push',
+    status: 'failed',
+    created_at: at,
+    updated_at: at,
+  };
+  const failed = {
+    id: 9,
+    name: 'build',
+    stage: 'test',
+    status: 'failed',
+    pipeline: { id: p.id, sha },
+  };
+  const cancelled = { ...failed, id: 10, name: 'tests', status: 'canceled' };
+  const passed = { ...failed, id: 11, name: 'deploy', status: 'success' };
+  let current = { ...failed, status: 'success' };
+  const posts: string[] = [];
+  const f = agentFixture(
+    fixture((req, path) => {
+      if (req.method === 'POST') {
+        posts.push(path);
+        return Response.json({ ...failed, id: 15, status: 'pending' });
+      }
+      if (path.endsWith('/pipelines')) return Response.json([p]);
+      if (path.endsWith('/pipelines/7')) return Response.json(p);
+      if (path.endsWith('/pipelines/7/jobs')) return Response.json([failed, cancelled, passed]);
+      if (path.endsWith('/jobs/9')) return Response.json(current);
+      if (path.endsWith('/commits/' + sha)) return Response.json({ message: 'ready' });
+      return Response.json({ path_with_namespace: 'org/project' });
+    }, 'gitlab'),
+  );
+  await f.run({ kind: 'ci_list' });
+  const action = { kind: 'ci_rerun', pipeline_id: '7', failed_only: true } as const;
+  await expect(f.run({ ...action, failed_only: false })).rejects.toMatchObject({
+    code: 'forge.action_unsupported',
+  });
+  await expect(f.run(action)).rejects.toMatchObject({ code: 'forge.head_changed' });
+  current = { ...failed, pipeline: { id: 4, sha } };
+  await expect(f.run(action)).rejects.toMatchObject({ code: 'forge.head_changed' });
+  expect(posts).toHaveLength(0);
+  current = failed;
+  await expect(f.run(action)).resolves.toMatchObject({ output: { accepted: true } });
+  expect(posts).toEqual([expect.stringMatching(/\/jobs\/9\/retry$/)]);
 });

@@ -1,3 +1,4 @@
+import type { PullRequestView } from '@koda/contracts/entities/forge';
 import { idSchema } from '@koda/contracts/schemas/ids';
 import type { ForgeCheckoutPlan } from '../code';
 import type { ForgeAction, ForgeToolResult } from './agent-ports';
@@ -47,9 +48,17 @@ async function changed(c: Client, a: ForgeAction, s: Subject) {
     return item;
   }
   if (a.kind !== 'pr_reply' && a.kind !== 'pr_comment') fail('forge.action_unsupported');
+  return postComment(c, a, target, s.root);
+}
+async function postComment(
+  c: Client,
+  a: Extract<ForgeAction, { kind: 'pr_reply' | 'pr_comment' }>,
+  target: Pick<PullRequestView, 'repoId' | 'number'>,
+  root?: string,
+) {
   const result =
     a.kind === 'pr_reply'
-      ? await thread(c, { ...target, threadId: a.thread_id, body: a.body }, s.root)
+      ? await thread(c, { ...target, threadId: a.thread_id, body: a.body }, root)
       : await note(c, a);
   if (result.author.name !== c.t.handle || result.body !== a.body) fail();
   return result;

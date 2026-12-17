@@ -28,6 +28,19 @@ async function opened(c: Client, a: Extract<ForgeAction, { kind: 'issue_create' 
   return item;
 }
 
+async function closeIssue(c: Client, n: number) {
+  const v = row(
+    await c.write(
+      '/issues/' + n,
+      c.gl ? { state_event: 'close' } : { state: 'closed' },
+      c.gl ? 'PUT' : 'PATCH',
+    ),
+  );
+  if ((v.iid ?? v.number) !== n || v.state !== 'closed') fail();
+  const item = (await present(c, [v]))[0] ?? fail();
+  return { output: { number: item.number, state: item.state } };
+}
+
 export async function issueAction(c: Client, a: ForgeAction): Promise<ForgeToolResult> {
   switch (a.kind) {
     case 'issue_list': {
@@ -53,18 +66,8 @@ export async function issueAction(c: Client, a: ForgeAction): Promise<ForgeToolR
       if (result.body !== a.body || result.author.name !== c.t.handle) fail();
       return { output: { accepted: true } };
     }
-    case 'issue_close': {
-      const v = row(
-        await c.write(
-          '/issues/' + a.number,
-          c.gl ? { state_event: 'close' } : { state: 'closed' },
-          c.gl ? 'PUT' : 'PATCH',
-        ),
-      );
-      if ((v.iid ?? v.number) !== a.number || v.state !== 'closed') fail();
-      const item = (await present(c, [v]))[0] ?? fail();
-      return { output: { number: item.number, state: item.state } };
-    }
+    case 'issue_close':
+      return closeIssue(c, a.number);
     default:
       return fail('forge.action_unsupported');
   }

@@ -126,7 +126,23 @@ export async function dispatch(
 export async function cancel(c: Client, n: string) {
   return c.write(runs(c) + '/' + segment(n) + (c.bb ? '/stopPipeline' : '/cancel'));
 }
-export async function retry(c: Client, ids: string[], failedOnly = false) {
+type RetryTarget = Pick<PipelineView, 'id' | 'commitSha'>;
+async function stillFailed(c: Client, n: string, expected?: RetryTarget) {
+  const job = row(await c.get('/jobs/' + n));
+  const failed = status(job) === 'failure';
+  if (!expected) return failed;
+  // The panel may skip resolved jobs. An agent must account for each approved effect.
+  const parent = row(job.pipeline);
+  if (
+    !failed ||
+    id(job.id) !== n ||
+    id(parent.id) !== expected.id ||
+    oid(c.t, parent.sha) !== expected.commitSha
+  )
+    fail('forge.head_changed');
+  return true;
+}
+export async function retry(c: Client, ids: string[], failedOnly = false, expected?: RetryTarget) {
   if (c.bb) fail('forge.action_unsupported');
   for (const raw of new Set(ids)) {
     const n = segment(raw.replace(/^(check|run):/, ''));
@@ -137,7 +153,7 @@ export async function retry(c: Client, ids: string[], failedOnly = false) {
         await c.write('/actions/runs/' + n + (failedOnly ? '/rerun-failed-jobs' : '/rerun'));
       else await c.write('/actions/jobs/' + n + '/rerun');
     } else {
-      if (failedOnly && status(row(await c.get('/jobs/' + n))) !== 'failure') continue;
+      if (failedOnly && !(await stillFailed(c, n, expected))) continue;
       await c.write('/jobs/' + n + '/retry');
     }
   }

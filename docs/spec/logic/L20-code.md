@@ -921,7 +921,9 @@ leaves the effect uncertain. Retry can reconcile a unique create or inline
 comment. It cannot silently repeat an unconfirmed write. GitLab
 [pipeline retry](https://docs.gitlab.com/api/pipelines/) includes cancelled
 jobs. Select failed jobs individually when needed and reject a full rerun
-that the provider cannot honor (R3033).
+that the provider cannot honor (R3033). Check the selected job against its
+pipeline and commit before retrying. Do not count a job that has already
+succeeded as retried (R3037).
 
 ### 5.8 Pull requests
 

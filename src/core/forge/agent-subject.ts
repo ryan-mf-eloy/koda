@@ -39,63 +39,85 @@ function runIdentity(p: PipelineView & { attempt: string }) {
     status: p.status,
   };
 }
+function branchSubject(w: ForgeCheckoutPlan, branch: string, base?: string) {
+  if (!w.headSha || w.branch !== branch || branch === base) fail('forge.pr_head_mismatch');
+  return { kind: 'branch' as const, branch, head: w.headSha };
+}
+function pipelineSubject(c: Client, pipelineId: string, cancel: boolean) {
+  const p = cachedPipeline(c, pipelineId) ?? fail('forge.not_found');
+  if (p.repoId !== c.t.repoId || p.id !== pipelineId) fail('forge.not_found');
+  const active = p.status === 'running' || p.status === 'queued';
+  if (cancel !== active) fail('forge.action_unsupported');
+  return runIdentity(p);
+}
+function issueSubject(c: Client, n: number, close: boolean) {
+  const p = cachedIssue(c, n) ?? fail('forge.not_found');
+  if (p.repoId !== c.t.repoId || p.number !== n) fail('forge.not_found');
+  if (close && p.state === 'closed') fail('forge.action_unsupported');
+  return issueIdentity(p);
+}
+function replySubject(c: Client, threadId: string) {
+  const p = cachedThread(c, threadId) ?? fail('forge.not_found');
+  if (p.repoId !== c.t.repoId) fail('forge.not_found');
+  const root = p.comments.find((m) => m.threadId === threadId)?.id ?? fail('forge.not_found');
+  return { ...pullIdentity(p), root };
+}
+function pullSubject(
+  c: Client,
+  a: ForgeAction,
+): ReturnType<typeof pullIdentity> & { root: string | undefined } {
+  if (a.kind === 'pr_reply') return replySubject(c, a.thread_id);
+  if (!('number' in a)) fail('forge.not_found');
+  const p = cachedPull(c, a.number) ?? fail('forge.not_found');
+  if (p.repoId !== c.t.repoId || p.number !== a.number) fail('forge.not_found');
+  if (a.kind === 'pr_merge' && p.state !== 'open') fail('forge.not_mergeable');
+  return { ...pullIdentity(p), root: undefined };
+}
 export function subject(c: Client, a: ForgeAction, w: ForgeCheckoutPlan) {
   if (reads(a.kind) || a.kind === 'issue_create') return;
-  if (a.kind === 'pr_create' || a.kind === 'ci_dispatch') {
-    const branch = a.kind === 'pr_create' ? a.head : a.ref;
-    if (!w.headSha || w.branch !== branch || (a.kind === 'pr_create' && branch === a.base))
-      fail('forge.pr_head_mismatch');
-    return { kind: 'branch' as const, branch, head: w.headSha };
+  switch (a.kind) {
+    case 'pr_create':
+      return branchSubject(w, a.head, a.base);
+    case 'ci_dispatch':
+      return branchSubject(w, a.ref);
+    case 'ci_cancel':
+    case 'ci_rerun':
+      return pipelineSubject(c, a.pipeline_id, a.kind === 'ci_cancel');
+    case 'issue_comment':
+    case 'issue_close':
+      return issueSubject(c, a.number, a.kind === 'issue_close');
+    default:
+      return pullSubject(c, a);
   }
-  if (a.kind === 'ci_rerun' || a.kind === 'ci_cancel') {
-    const p = cachedPipeline(c, a.pipeline_id) ?? fail('forge.not_found');
-    if (p.repoId !== c.t.repoId || p.id !== a.pipeline_id) fail('forge.not_found');
-    const active = p.status === 'running' || p.status === 'queued';
-    if ((a.kind === 'ci_cancel') !== active) fail('forge.action_unsupported');
-    return runIdentity(p);
-  }
-  if (a.kind === 'issue_close' || a.kind === 'issue_comment') {
-    const p = cachedIssue(c, a.number) ?? fail('forge.not_found');
-    if (p.repoId !== c.t.repoId || p.number !== a.number) fail('forge.not_found');
-    if (a.kind === 'issue_close' && p.state === 'closed') fail('forge.action_unsupported');
-    return issueIdentity(p);
-  }
-  const p =
-    a.kind === 'pr_reply'
-      ? cachedThread(c, a.thread_id)
-      : 'number' in a
-        ? cachedPull(c, a.number)
-        : null;
-  if (!p || p.repoId !== c.t.repoId || ('number' in a && p.number !== a.number))
-    fail('forge.not_found');
-  if (a.kind === 'pr_merge' && p.state !== 'open') fail('forge.not_mergeable');
-  const root =
-    a.kind === 'pr_reply'
-      ? (p.comments.find((m) => m.threadId === a.thread_id)?.id ?? fail('forge.not_found'))
-      : undefined;
-  return { ...pullIdentity(p), root };
 }
 export type Subject = ReturnType<typeof subject>;
 
-export function describe(a: ForgeAction, s: Subject) {
-  if (s?.kind === 'pull')
-    return (
-      '#' +
-      s.number +
-      ' → ' +
-      s.base +
-      ' @ ' +
-      s.head +
-      (a.kind === 'pr_merge' ? ' (' + a.method + ')' : '')
-    );
-  if (s?.kind === 'pipeline') return s.id + ' @ ' + s.head + ' (' + s.attempt + ')';
-  if (a.kind === 'pr_create' && s?.kind === 'branch')
-    return a.head + ' → ' + a.base + ' @ ' + s.head;
-  if (a.kind === 'ci_dispatch' && s?.kind === 'branch')
-    return a.workflow + ' @ ' + a.ref + ' ' + s.head;
+function identifier(a: ForgeAction) {
   if ('number' in a) return '#' + a.number;
   if ('pipeline_id' in a) return a.pipeline_id;
   return a.kind === 'ci_list' ? (a.ref ?? '') : '';
+}
+export function describe(a: ForgeAction, s: Subject) {
+  switch (s?.kind) {
+    case 'pull':
+      return (
+        '#' +
+        s.number +
+        ' → ' +
+        s.base +
+        ' @ ' +
+        s.head +
+        (a.kind === 'pr_merge' ? ' (' + a.method + ')' : '')
+      );
+    case 'pipeline':
+      return s.id + ' @ ' + s.head + ' (' + s.attempt + ')';
+    case 'branch':
+      if (a.kind === 'pr_create') return a.head + ' → ' + a.base + ' @ ' + s.head;
+      if (a.kind === 'ci_dispatch') return a.workflow + ' @ ' + a.ref + ' ' + s.head;
+      return fail('forge.not_found');
+    default:
+      return identifier(a);
+  }
 }
 
 async function branchHead(c: Client, branch: string) {
@@ -111,6 +133,13 @@ async function branchHead(c: Client, branch: string) {
   return oid(c.t, c.gl ? id(row(v.commit).id) : row(v.target).hash);
 }
 
+function unchanged(
+  expected: Subject,
+  current: Subject,
+  error: 'forge.head_changed' | 'code.hash_stale' = 'forge.head_changed',
+) {
+  if (digest(current) !== digest(expected)) fail(error);
+}
 export async function refresh(c: Client, s: Subject) {
   if (!s) return;
   switch (s.kind) {
@@ -119,17 +148,15 @@ export async function refresh(c: Client, s: Subject) {
       return;
     case 'pull': {
       const latest = pullIdentity(present(c, await rawPull(c, s.number)));
-      if (digest({ ...latest, root: s.root }) !== digest(s)) fail('forge.head_changed');
+      unchanged(s, { ...latest, root: s.root });
       return;
     }
     case 'issue':
       await issue(c, s.number);
-      if (digest(issueIdentity(cachedIssue(c, s.number) ?? fail())) !== digest(s))
-        fail('code.hash_stale');
+      unchanged(s, issueIdentity(cachedIssue(c, s.number) ?? fail()), 'code.hash_stale');
       return;
     case 'pipeline':
       await pipeline(c, s.id);
-      if (digest(runIdentity(cachedPipeline(c, s.id) ?? fail())) !== digest(s))
-        fail('forge.head_changed');
+      unchanged(s, runIdentity(cachedPipeline(c, s.id) ?? fail()));
   }
 }

@@ -36,19 +36,22 @@ async function logs(c: Client, a: Extract<ForgeAction, { kind: 'ci_logs' }>) {
 async function rerun(c: Client, a: Extract<ForgeAction, { kind: 'ci_rerun' }>) {
   if (c.gh) return retry(c, ['run:' + a.pipeline_id], a.failed_only);
   if (!c.gl) fail('forge.action_unsupported');
-  const p = await pipeline(c, a.pipeline_id);
+  return retryGitLab(c, await pipeline(c, a.pipeline_id), a.failed_only);
+}
+async function retryGitLab(c: Client, p: PipelineView, failedOnly: boolean) {
   const jobs = p.stages.flatMap((s) => s.jobs);
   // GitLab's pipeline retry includes cancelled jobs. Never widen a failed-only request.
-  if (a.failed_only && jobs.some((j) => j.status === 'cancelled')) {
+  if (failedOnly && jobs.some((j) => j.status === 'cancelled')) {
     const failed = jobs.filter((j) => j.status === 'failure');
     if (!failed.length) fail('forge.action_unsupported');
     return retry(
       c,
       failed.map((j) => j.id),
       true,
+      p,
     );
   }
-  if (!a.failed_only && jobs.some((j) => j.status !== 'failure' && j.status !== 'cancelled'))
+  if (!failedOnly && jobs.some((j) => j.status !== 'failure' && j.status !== 'cancelled'))
     fail('forge.action_unsupported');
   if (!jobs.some((j) => j.status === 'failure' || j.status === 'cancelled'))
     fail('forge.action_unsupported');
