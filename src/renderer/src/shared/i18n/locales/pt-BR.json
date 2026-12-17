@@ -385,6 +385,8 @@
     "approval_expired": "O pedido de {{agent}} expirou antes de alguém responder",
     "form": "{{agent}} está esperando a sua resposta",
     "account_expired": "Reconecte a conta {{account}} em {{integration}}",
+    "revoke_failed": "O Koda não conseguiu confirmar a revogação em {{integration}}",
+    "revocation_guide": "Revogue a credencial no provedor. Consulte {{url}}",
     "account_error": "Verifique a conexão da conta {{account}} em {{integration}}",
     "token_expiring": "O token da conta {{account}} em {{integration}} vence em breve",
     "mcp_failed": "O servidor MCP {{server}} parou após várias falhas",
@@ -573,6 +575,7 @@
     "review_tools": "Revisar alterações nas ferramentas de {{name}}"
   },
   "integrations": {
+    "revoke_manually": "Revogue ou substitua a credencial nas configurações do provedor.",
     "account_exists": "Esta conta já estava conectada. A autorização foi atualizada.",
     "unverified_notice": "Este método de conexão ainda não foi verificado. Confira as orientações do provedor antes de continuar.",
     "postgres_tls_risk": "Esta opção pode expor credenciais e consultas do banco. Use apenas em uma rede confiável.",

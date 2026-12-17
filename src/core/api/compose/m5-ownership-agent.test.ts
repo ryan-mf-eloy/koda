@@ -151,8 +151,10 @@ it('L10 AC 9: changing scope during an awaited authorization cleanup rechecks th
   const {
     value: { id },
   } = await mcp.createServer({ ...remote, scope, name: 'oauth', authKind: 'oauth' });
-  const revoke = vi.spyOn(d.authorization, 'revoke').mockImplementationOnce(async () => {
+  const original = d.authorization.revoke.bind(d.authorization);
+  const revoke = vi.spyOn(d.authorization, 'revoke').mockImplementationOnce(async (owner) => {
     mark();
+    return original(owner);
   });
   await expect(
     mcp.updateServer({ id, patch: { authKind: 'none', scope: workspace } }),

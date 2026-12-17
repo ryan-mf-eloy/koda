@@ -15,6 +15,7 @@ import type {
   McpSignInAttempt,
 } from './ports';
 export type * from './ports';
+export { slackApi, slackUserToken, revokeSlackUserToken } from './slack';
 
 type Stage = NonNullable<Awaited<ReturnType<typeof authorize>>> & {
   attempt?: McpSignInAttempt | undefined;
@@ -210,9 +211,7 @@ export function createMcpAuthorization(deps: McpAuthorizationDeps): OAuthManager
     },
     revokeOnly: access.revokeOnly,
     detach: access.detach,
-    async revoke(owner) {
-      await revoke(owner);
-    },
+    revoke,
     async revokeAll() {
       for (const id of flows.keys()) await cancel(id);
       return access.all(revoke);

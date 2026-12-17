@@ -873,9 +873,12 @@ simulated peers and sentinel environment values in the fixture tree (R588).
   goes away. Retire the local registration before waiting for remote deletion so a new
   sign-in cannot reuse a retiring client (R645). Failures are logged, never block removal. The port `McpPort.revokeAll()` revokes every
   standalone server grant this way (5 s per grant, failures returned as a list). L16 owns
-  account grants during wipe. A remote-only BYO client binds the exact catalogue MCP URI,
+  account grants during wipe. Report the vendor outcome to L16 on disconnect too.
+  For an integration without an automatic method return failure for manual follow-up.
+  Slack user grants use L16 §5.7 instead of RFC 7009 (R2200, R2201).
+  A remote-only BYO client binds the exact catalogue MCP URI,
   including its path, under the same matching rules as discovery (R738).
-  If removal races a refresh, deny local dispatch immediately. Attempt revocation of any late successor before discarding it, without revoking a replacement account’s grant (R2172).
+  If removal races a refresh, deny local dispatch immediately. Attempt revocation of any late successor before discarding it, without revoking a replacement account’s grant (R2172). Report a successful removal only when the original revocation and any concurrent successor revocation have been confirmed by the time removal completes. A pending response must not delay local removal (R2213).
 
 ### 5.9 Exposure to sessions
 

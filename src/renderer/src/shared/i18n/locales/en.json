@@ -385,6 +385,8 @@
     "approval_expired": "{{agent}}'s request expired before anyone answered",
     "form": "{{agent}} is waiting for your answer",
     "account_expired": "Reconnect {{account}} on {{integration}}",
+    "revoke_failed": "Koda could not confirm revocation for {{integration}}",
+    "revocation_guide": "Revoke the credential with the provider. See {{url}}",
     "account_error": "Check the connection for {{account}} on {{integration}}",
     "token_expiring": "The token for {{account}} on {{integration}} expires soon",
     "mcp_failed": "MCP server {{server}} stopped after repeated failures",
@@ -573,6 +575,7 @@
     "review_tools": "Review tool changes for {{name}}"
   },
   "integrations": {
+    "revoke_manually": "Revoke or rotate the credential in the provider’s settings.",
     "account_exists": "This account was already connected. Its authorization has been updated.",
     "unverified_notice": "This connection method has not been verified. Check the provider’s instructions before continuing.",
     "postgres_tls_risk": "This setting can expose database credentials and queries. Use it only on a trusted network.",

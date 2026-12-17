@@ -97,7 +97,15 @@ export interface IntegrationAccountDeps extends EventPublisher {
   })[];
   revokeHost(grantId: string, signal: AbortSignal): Promise<boolean>;
   onAccountRemoving(tx: WriteTx, accountId: string): void;
-  notify(tx: WriteTx, input: { integrationId: string; accountId: string; reason: string }): void;
+  notify(
+    tx: WriteTx,
+    input: {
+      integrationId: string;
+      accountId: string;
+      reason: string;
+      revokeUrl?: string | undefined;
+    },
+  ): void;
 }
 export interface AccountManager extends IntegrationAccountService {
   accountDraft(
