@@ -106,7 +106,7 @@ export const PipelineSummarySchema = z.strictObject({
   branch: label,
   commitSha: GitOidSchema,
   commitMessage: z.string().max(65536),
-  trigger: z.enum(['push', 'pull-request', 'schedule', 'manual']),
+  trigger: z.enum(['push', 'pull-request', 'schedule', 'manual', 'other']),
   status,
   startedAt: at,
   durationSeconds: z.number().nonnegative().optional(),

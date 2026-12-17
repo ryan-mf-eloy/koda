@@ -5,7 +5,12 @@ import {
   type ProcedureKind,
   type ProcedureMeta,
 } from '../procedure-meta';
-import { PullSummarySchema, PullRequestSchema } from '../entities/forge';
+import {
+  PullSummarySchema,
+  PullRequestSchema,
+  PipelineSummarySchema,
+  PipelineSchema,
+} from '../entities/forge';
 import { contract } from './index';
 import { meta } from './meta';
 
@@ -21,6 +26,14 @@ it.each(['added', 'removed', 'filesChanged', 'commits'] as const)(
     }
   },
 );
+
+it('L20 §5.9: an unclassified pipeline trigger stays visible without impersonating a manual run', () => {
+  for (const { shape } of [PipelineSummarySchema, PipelineSchema]) {
+    expect(shape.trigger.parse('other')).toBe('other');
+    expect(shape.trigger.parse('manual')).toBe('manual');
+    expect(shape.trigger.safeParse('untrusted-input').success).toBe(false);
+  }
+});
 
 const all: Record<string, ProcedureMeta> = meta;
 const L = 'local-only';

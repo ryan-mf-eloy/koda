@@ -859,7 +859,8 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
 - Pipelines: GitHub Actions workflow runs (`trigger` from `event`: `push`, `pull_request` →
   `pull-request`, `schedule`, `workflow_dispatch` → `manual`). GitLab: pipelines with native
   stages. Bitbucket: one stage per pipeline, steps as jobs (Bitbucket's own `stage` blocks map to
-  stages when present).
+  stages when present). Keep runs with other native events visible as `other`, including a
+  workflow called by another workflow (R2373).
 - **GitHub stage derivation (R65).** The Actions API has no stages, so Koda derives them as a
   best-effort enrichment over the API's job data:
   1. Read the workflow file at the run's `head_sha` (`GET /repos/{o}/{r}/contents/{run.path}?ref=`

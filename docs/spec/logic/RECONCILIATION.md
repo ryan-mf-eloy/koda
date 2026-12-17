@@ -1054,6 +1054,12 @@ separately in the M3 exit gate.
 | ----- | -------------- | ---------------------------------------------------------------------------------------------------------------------------- | --------- |
 | R2372 | Unknown counts | Use a nullable integer for each pull request statistic. Only display zero when the forge or a complete count establishes it. | L20 §5.8  |
 
+### M6 pipeline event labels
+
+| #     | Topic                      | Decision                                                                                                        | Documents |
+| ----- | -------------------------- | --------------------------------------------------------------------------------------------------------------- | --------- |
+| R2373 | Unclassified pipeline runs | Preserve runs whose vendor event has no corresponding label by using other. Keep manual for actual manual runs. | L20 §5.9  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
