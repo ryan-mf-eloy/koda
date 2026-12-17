@@ -3451,10 +3451,30 @@
           "label": "Read data",
           "description": "Read what the app exposes to your account.",
           "access": "read",
-          "tools": ["list_meetings", "get_meeting", "list_recordings", "get_transcript"],
+          "tools": ["list_meetings", "list_recordings"],
           "defaultEnabled": true,
           "riskClasses": ["read"],
           "oauthScopes": ["meeting:read:list_meetings", "cloud_recording:read:list_user_recordings"]
+        },
+        {
+          "id": "transcripts",
+          "label": "Read meeting transcripts",
+          "description": "Read meeting transcripts.",
+          "access": "read",
+          "tools": ["get_transcript"],
+          "defaultEnabled": false,
+          "riskClasses": ["read"],
+          "oauthScopes": ["cloud_recording:read:meeting_transcript"]
+        },
+        {
+          "id": "meeting_details",
+          "label": "Read meeting details",
+          "description": "Read meeting details.",
+          "access": "read",
+          "tools": ["get_meeting"],
+          "defaultEnabled": false,
+          "riskClasses": ["read"],
+          "oauthScopes": ["meeting:read:meeting"]
         },
         {
           "id": "write",
@@ -3510,7 +3530,11 @@
           "revokeUrl": "https://zoom.us/oauth/revoke",
           "authorizeUrl": "https://zoom.us/oauth/authorize",
           "tokenUrl": "https://zoom.us/oauth/token",
-          "scopes": ["meeting:read:list_meetings", "cloud_recording:read:list_user_recordings"]
+          "scopes": [
+            "user:read:user",
+            "meeting:read:list_meetings",
+            "cloud_recording:read:list_user_recordings"
+          ]
         },
         {
           "type": "byo-oauth",
@@ -3520,7 +3544,11 @@
           "revokeUrl": "https://zoom.us/oauth/revoke",
           "authorizeUrl": "https://zoom.us/oauth/authorize",
           "tokenUrl": "https://zoom.us/oauth/token",
-          "scopes": ["meeting:read:list_meetings", "cloud_recording:read:list_user_recordings"]
+          "scopes": [
+            "user:read:user",
+            "meeting:read:list_meetings",
+            "cloud_recording:read:list_user_recordings"
+          ]
         },
         {
           "type": "client-credentials",
@@ -3540,7 +3568,7 @@
           },
           {
             "name": "get_meeting",
-            "scope": "read",
+            "scope": "meeting_details",
             "classes": ["read"]
           },
           {
@@ -3550,7 +3578,7 @@
           },
           {
             "name": "get_transcript",
-            "scope": "read",
+            "scope": "transcripts",
             "classes": ["read"]
           },
           {

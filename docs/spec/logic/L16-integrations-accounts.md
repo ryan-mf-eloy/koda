@@ -366,7 +366,9 @@ retains the repository visibility check.
 accepts `read_repository` for reads and `write_repository` or `api` for
 both operations. For [Bitbucket](../research/integrations/bitbucket-code.md)
 use the repository read permission for fetch and both permissions for
-API token pushes. OAuth `repository:write` includes read. An absent list
+API token pushes. The Bitbucket token form binds both token and account email.
+The Git helper uses the fixed token username and never forwards the email.
+An incomplete binding cannot supply a password. OAuth `repository:write` includes read. An absent list
 on a native credential leaves repository permission enforcement to the
 forge. It conveys no extra agent permissions. Retain the local policy
 checks for agent tools and knowledge sources.
@@ -1643,3 +1645,42 @@ column changes.
   `google` Drive, `dropbox` and `microsoft` connectors (§5.12), in
   `docs/research/integrations/<id>.md`; L13 names them in its §5.1 from the result. Owner: L16
   spike, then L13.
+
+## 12. Native dispatch details for §5.12 at M6
+
+- **Native account methods (R2780).** Use Secure Form fields for Trello's
+  supplied key and token, Bitbucket's API token and email and all application
+  grant fields. For Shopify, accept the shop slug in the account option and
+  retain the canonical store origin across reconnects. Pin Admin GraphQL
+  2026-07. Verify the shop and installed scopes. Reject GraphQL errors,
+  mutation user errors and missing receipts. Supply idempotency keys for
+  inventory changes and refunds. Obtain temporary grant tokens only at the
+  store or Zoom grant endpoint. An API-key YouTube connection can read public
+  data only. For caption access and video edits verify channel ownership.
+- **Native dispatch (R2781).** The catalogue fixes permissions and recipient
+  arguments. Send a Gmail draft with its explicit reviewed recipients and
+  content. Place binary file results and attachments in session storage.
+  Accept only a scoped Secure Form for a deployment setting. Bind Vercel
+  requests to the supplied team and expose environment names alone.
+  Keep the REST region for Intercom. A successful promotion submission
+  acknowledges acceptance and does not attest that production changed.
+- **File destinations (R2782).** Discover SharePoint sites before drives.
+  Resolve download metadata on Graph for the selected drive and item.
+  Accept only its HTTPS tenant origin under sharepoint.com, a download.aspx
+  path under _layouts/15 and a temporary authorization parameter.
+  For Zoom, accept the meeting transcript API's HTTPS recording download
+  path on zoom.us or one subdomain. Send these requests without account
+  headers or cookies, with an exact origin policy, no redirects and the
+  file size limit. Never surface the temporary URL.
+- **Native forge writes (R2783).** Verify the selected GitLab project's
+  repository_object_format before approving the full SHA or invoking a
+  branch push. Only advertise push with an installed Git dispatcher.
+  Bitbucket approval requires acceptance of the head race and an immediate
+  head check. Rerunning a commit pipeline creates a new execution of the
+  specified commit. Never infer a failed-job retry.
+- **Account routing (R2784).** Mixed connectors require the account method
+  for the chosen transport. Require a reviewed matching definition for MCP
+  and an exact catalogue operation for REST. Check Shopify's actual scopes
+  even for a supplied Admin token. Exclude YouTube public keys from writes
+  and caption reads. Zoom transcript and detail reads require distinct
+  opt-in permissions. Respect the current grant on every dispatch.

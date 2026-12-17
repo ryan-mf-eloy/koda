@@ -1318,6 +1318,22 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | R2380 | Publish measured forge metadata and canonical links | Keep missing counts unknown. Link workflows by their run commit, expose live step states and resolve the suggested repair agent through the dispatch selection rules. | L20 §§3.3, 5.8–5.10 |
 
+### M6 native account dispatch
+
+| ID    | Topic               | Decision                                                                                                               | Applies to |
+| ----- | ------------------- | ---------------------------------------------------------------------------------------------------------------------- | ---------- |
+| R2780 | Account proof       | Bind supplied fields to account ownership and approved origins. Reissue application grants on demand.                  | L16        |
+| R2781 | Scoped results      | Resolve attachment storage and environment forms only for the active call. Validate receipts before reporting success. | L16        |
+| R2782 | Download origins    | Separate API credentials from vendor-issued file links. Require resource and destination checks and block redirects.   | L16        |
+| R2783 | Native forge writes | Match GitLab object format. Require Git dispatch for pushes and explicit Bitbucket head-race acceptance.               | L16        |
+| R2784 | Mixed accounts      | Route by the current authentication method and verified permissions. Require a reviewed definition hash for MCP.       | L16        |
+
+### M6 Bitbucket account and Git transfer
+
+| #     | Topic                                  | Decision                                                                                                                                                                      | Documents                |
+| ----- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| R3240 | Bind the complete Bitbucket token form | Use the account email only at the native API. The Git helper requires a complete binding and returns the fixed Git username. Require both repository scopes for a token push. | L16 §3, AC 27, L20 AC 21 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

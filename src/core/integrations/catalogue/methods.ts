@@ -13,13 +13,16 @@ function field(name: string, secret = true) {
 function fields(id: string, auth: IntegrationAuthMethod) {
   switch (auth.type) {
     case 'client-credentials':
-      return auth.fields.map((name) => field(name, name === 'clientSecret'));
+      return [
+        ...auth.fields.map((name) => field(name)),
+        ...(id === 'shopify' ? [field('account', false)] : []),
+      ];
     case 'byo-oauth':
       return [field('clientId', false), ...(auth.confidential ? [field('clientSecret')] : [])];
     case 'device':
       return auth.clientId ? [] : [field('clientId', false)];
     case 'authorize-token':
-      return [...(auth.keyOwner === 'byo' ? [field('apiKey', false)] : []), field('token')];
+      return [...(auth.keyOwner === 'byo' ? [field('apiKey')] : []), field('token')];
     case 'connection-string':
       return [field('connectionString')];
     case 'secret-url':
@@ -34,8 +37,8 @@ function fields(id: string, auth: IntegrationAuthMethod) {
 function tokenFields(id: string, auth: Extract<IntegrationAuthMethod, { type: 'token' }>) {
   const result = [field('token')];
   if (id === 'whatsapp') result.push(field('phoneNumberId', false), field('appSecret'));
-  if (id === 'shopify') result.push(field('apiSecret'));
-  if (id === 'bitbucket') result.push(field('email', false));
+  if (id === 'shopify') result.push(field('account', false));
+  if (id === 'bitbucket') result.push(field('email'));
   for (const name of Object.values('extraHeaders' in auth ? (auth.extraHeaders ?? {}) : {}))
     result.push(field(name));
   return result;

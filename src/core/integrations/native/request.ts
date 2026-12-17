@@ -1,3 +1,4 @@
+import { download } from './download';
 import * as z from 'zod';
 import { KodaError, type Clock } from '../../kernel';
 import { authorize, denied, invalid, HealthError } from './auth';
@@ -93,7 +94,7 @@ interface Call {
   host?: string;
 }
 export async function client(deps: NativeDeps, ctx: NativeContext, signal: AbortSignal) {
-  const { row, origin, headers, clean } = await authorize(deps, ctx, signal);
+  const { row, origin, headers, clean, grantScopes } = await authorize(deps, ctx, signal);
   function destination(path: string, call: Call, revoke: boolean) {
     const target = revoke
       ? 'https://oauth2.googleapis.com'
@@ -106,7 +107,7 @@ export async function client(deps: NativeDeps, ctx: NativeContext, signal: Abort
     const policy = {
       kind: 'integration' as const,
       origins: [target],
-      ...(ctx.configuredOrigin ? { configuredOrigin: origin } : {}),
+      ...(ctx.configuredOrigin && row.id !== 'shopify' ? { configuredOrigin: origin } : {}),
     };
     return { url, policy };
   }
@@ -161,7 +162,23 @@ export async function client(deps: NativeDeps, ctx: NativeContext, signal: Abort
       return invalid();
     }
   }
-  return { origin, send, json, revokeGoogle, clean, id: row.id, signal };
+  return {
+    download: (raw: string, webUrl?: string) => download(deps, signal, row.id, clean(raw), webUrl),
+    grantScopes,
+    tenant: ctx.fields?.accountId,
+    accountId: ctx.accountId,
+    pushBranch: deps.pushBranch,
+    storeBlob: ctx.storeBlob,
+    environmentValue: ctx.environmentValue,
+    key: row.id === 'youtube' && ctx.methodIndex === 2,
+    origin,
+    send,
+    json,
+    revokeGoogle,
+    clean,
+    id: row.id,
+    signal,
+  };
 }
 export type Client = Awaited<ReturnType<typeof client>>;
 export function post(data: unknown, method = 'POST') {

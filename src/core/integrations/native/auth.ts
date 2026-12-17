@@ -1,3 +1,4 @@
+import { clientGrant } from './grant';
 import type {
   IntegrationAuthMethod,
   IntegrationEntry,
@@ -38,6 +39,12 @@ export function binding(deps: NativeDeps, ctx: NativeContext) {
 }
 function selectOrigin(row: IntegrationEntry, ctx: NativeContext) {
   const hosts = row.native?.apiHosts ?? [];
+  if (row.id === 'shopify') {
+    const origin = ctx.configuredOrigin ?? 'https://' + (ctx.fields?.shop ?? '') + '.myshopify.com';
+    if (!/^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.myshopify\.com$/.test(origin))
+      return denied();
+    return origin;
+  }
   if (ctx.configuredOrigin !== undefined) {
     const origin = ctx.configuredOrigin;
     if (!['github', 'gitlab'].includes(row.id) || !URL.canParse(origin)) return denied();
@@ -77,19 +84,25 @@ function tokenHeaders(method: IntegrationAuthMethod, ctx: NativeContext, token: 
       method.keyOwner === 'koda' ? (method.clientId ?? unavailable()) : ctx.fields?.apiKey;
     return trello(key, token);
   }
+  if (ctx.integrationId === 'shopify') return { 'X-Shopify-Access-Token': token };
   return { Authorization: 'Bearer ' + token };
 }
 export async function authorize(deps: NativeDeps, ctx: NativeContext, signal: AbortSignal) {
   const { row, method, origin } = binding(deps, ctx);
   const host = row.id === 'github' && !ctx.configuredOrigin ? 'github.com' : new URL(origin).host;
-  const token = method.type === 'cli' ? await cli(deps, method.binary, host, signal) : ctx.token;
+  const grant =
+    method.type === 'client-credentials' ? await clientGrant(deps, ctx, origin, signal) : undefined;
+  const token =
+    method.type === 'cli'
+      ? await cli(deps, method.binary, host, signal)
+      : (grant?.access_token ?? ctx.token);
   if (!token || /\s/.test(token)) return invalid();
   const headers = tokenHeaders(method, ctx, token);
   const sensitive = [
     token,
     ...Object.values(headers),
     ...Object.entries(ctx.fields ?? {})
-      .filter(([key]) => !['email', 'clientId'].includes(key))
+      .filter(([key]) => !['clientId', 'shop'].includes(key))
       .map(([, value]) => value),
   ];
   function clean<T>(output: T): T {
@@ -104,5 +117,5 @@ export async function authorize(deps: NativeDeps, ctx: NativeContext, signal: Ab
     if (reflects(output)) return invalid();
     return output;
   }
-  return { origin, row, headers, clean };
+  return { origin, row, headers, clean, grantScopes: grant?.scope?.split(/\s+/) ?? [] };
 }

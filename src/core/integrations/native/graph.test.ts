@@ -25,7 +25,7 @@ it('L16 AC 27: Graph folder browsing isolates each drive and rejects preauthenti
   await expect(native.readFile(ctx, 'file:d1:f1', 'text/plain', signal)).rejects.toMatchObject({
     code: 'integrations.host_not_allowed',
   });
-  expect(requests[2]?.url).toBe(root + '/drives/d1/items/f1/content');
+  expect(requests[2]?.url).toBe(root + '/drives/d1/items/f1');
   expect(requests).toHaveLength(3);
 });
 it('L16 AC 27: drive deltas preserve opaque cursors and reconcile on a gone cursor', async () => {
@@ -84,4 +84,31 @@ it('L16 AC 27: a different drive cannot populate a selected folder', async () =>
   await expect(
     native.browse(ctx, { accountId: 'acc_account', brand: 'onedrive', parentId: 'folder:d1:work' }),
   ).rejects.toMatchObject({ code: 'integrations.host_not_allowed' });
+});
+it('L16 AC 27 discovers sites and separates account credentials from the downloaded file', async () => {
+  const tenant = 'https://tenant.sharepoint.com';
+  const meta = {
+    ...item,
+    webUrl: tenant + '/sites/docs/a.txt',
+    '@microsoft.graph.downloadUrl':
+      tenant + '/sites/docs/_layouts/15/download.aspx?UniqueId=a&tempauth=mock',
+  };
+  const { native, requests } = fixture([
+    Response.json({ value: [{ id: 'site', displayName: 'Docs' }] }),
+    Response.json(meta),
+    new Response('file'),
+    Response.json({ ...meta, webUrl: 'https://other.sharepoint.com' }),
+  ]);
+  expect(await native.browse(ctx, { accountId: 'acc_account', brand: 'sharepoint' })).toEqual([
+    { kind: 'site', externalId: 'site', name: 'Docs' },
+  ]);
+  expect((await native.readFile(ctx, 'file:d1:f1', 'text/plain', signal)).bytes.toString()).toBe(
+    'file',
+  );
+  expect(requests[2]?.headers.has('authorization')).toBe(false);
+  expect(requests[2]?.redirect).toBe('manual');
+  await expect(native.readFile(ctx, 'file:d1:f1', 'text/plain', signal)).rejects.toMatchObject({
+    code: 'integrations.host_not_allowed',
+  });
+  expect(requests).toHaveLength(4);
 });

@@ -1,5 +1,6 @@
+import { KodaError } from '../../kernel';
 import * as z from 'zod';
-import { identifier, label } from './identity';
+import { identifier, label, identity, parse } from './identity';
 import { github } from './forge';
 import { operation, slug, positive, message, content, path, created } from './operation';
 const repo = { owner: slug, repo: slug };
@@ -64,7 +65,30 @@ export const githubTools = {
       commit_id: sha,
     }),
     created,
-    route('POST', pr + '/reviews'),
+    async (c, a) => {
+      const { owner, repo, pull_number, event, commit_id } = a;
+      const actor = await identity(c);
+      const current = parse(
+        z.object({
+          number: z.literal(pull_number),
+          user: z.object({ id: identifier }),
+          head: z.object({ sha }),
+        }),
+        await route('GET', pr)(c, { owner, repo, pull_number }),
+      );
+      if (current.user.id === actor.externalId && event !== 'COMMENT')
+        throw new KodaError('forge.cannot_review_own');
+      if (current.head.sha !== commit_id) throw new KodaError('forge.head_changed');
+      const state = {
+        APPROVE: 'APPROVED',
+        REQUEST_CHANGES: 'CHANGES_REQUESTED',
+        COMMENT: 'COMMENTED',
+      };
+      return parse(
+        created.extend({ state: z.literal(state[event]), commit_id: z.literal(commit_id) }),
+        await route('POST', pr + '/reviews')(c, a),
+      );
+    },
     (d) => d.id,
   ),
   comment_issue: operation(
@@ -80,7 +104,7 @@ export const githubTools = {
   ),
   merge_pull_request: operation(
     z.strictObject({ ...pull, sha }),
-    z.object({ merged: z.boolean(), sha: label }),
+    z.object({ merged: z.literal(true), sha: label }),
     route('PUT', pr + '/merge'),
   ),
   rerun_workflow: operation(

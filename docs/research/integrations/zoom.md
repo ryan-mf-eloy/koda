@@ -10,6 +10,17 @@ client with PKCE and no client secret. Keep the confidential flow distinct.
 [Account S2S](https://developers.zoom.us/docs/internal-apps/s2s-oauth/) uses the account credentials
 grant at `zoom.us/oauth/token` and reissues one-hour tokens.
 
+**Identity.** [Get a user](https://developers.zoom.us/docs/api/users/) with the
+`me` alias requires `user:read:user` for a user-authorized app. Server-to-Server
+access represents an account. Check the account grant with a one-row list of
+users using the corresponding administrative permission. Keep the account
+identifier independent of which user appears first.
+
+**Optional reads.** [Meeting detail and transcript endpoints](https://developers.zoom.us/docs/api/meetings/)
+require `meeting:read:meeting` and `cloud_recording:read:meeting_transcript`.
+A recording URL that also requires forwarding a bearer credential remains
+unavailable. Never include a recording link in tool output.
+
 **Disconnect.** POST `https://zoom.us/oauth/revoke` with an access token under the applicable client
 rules. Do not infer support for an initial, superseded refresh token. Keep host revocation manual
 and rotate S2S credentials through the [Marketplace](https://marketplace.zoom.us/).

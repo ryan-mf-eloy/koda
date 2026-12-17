@@ -189,3 +189,34 @@ it('L09 AC 7 classifies local HTTP and stdio by actual transport', () => {
   expect(api.classify('figma', 'get_design_context')?.classes).not.toContain('execute');
   expect(api.classify('docker', 'list_containers')?.classes).toContain('execute');
 });
+it('L16 AC 27 separates unreviewed MCP names from declared REST operations', () => {
+  const update = t.db.conn.prepare(
+    'UPDATE integration_accounts SET integration_id=?,auth_method=? WHERE id=?',
+  );
+  update.run('bitbucket', 'oauth-mcp', a);
+  update.run('bitbucket', 'token', b);
+  const native = { id: 'bitbucket', agentId, name: 'list_pull_requests', schema: {} };
+  expect(api.expose(native)?.accountIds).toEqual([b]);
+  expect(api.expose({ ...native, definitionHash: hash })).toBeNull();
+  expect(api.expose({ ...native, name: 'getBitbucketRepository' })).toBeNull();
+  expect(() => api.route(native, { koda_account: a }, false)).toThrow();
+  update.run('bitbucket', 'byo-oauth', b);
+  expect(api.route(native, {}, false).accountId).toBe(b);
+  enabled = false;
+  expect(api.expose(native)).toBeNull();
+});
+it('L16 AC 27 requires exact Shopify access and never offers privileged operations to public keys', () => {
+  const update = t.db.conn.prepare(
+    "UPDATE integration_accounts SET integration_id=?,auth_method='token',granted_scopes=? WHERE id=?",
+  );
+  update.run('shopify', 'read_products write_orders_extra', a);
+  update.run('youtube', 'read', b);
+  const native = { id: 'shopify', agentId, name: 'list_products', schema: {} };
+  expect(api.expose(native)?.accountIds).toEqual([a]);
+  expect(api.expose({ ...native, name: 'refund' })).toBeNull();
+  update.run('shopify', 'write_orders', a);
+  expect(api.expose({ ...native, name: 'refund' })?.accountIds).toEqual([a]);
+  for (const name of ['update_video', 'get_captions'])
+    expect(api.expose({ ...native, id: 'youtube', name })).toBeNull();
+  expect(api.expose({ ...native, id: 'youtube', name: 'search' })?.accountIds).toEqual([b]);
+});

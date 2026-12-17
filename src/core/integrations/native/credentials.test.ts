@@ -65,7 +65,7 @@ it('L16 AC 27: Intercom does not let a tool argument select the note author', as
     Response.json({ id: '3' }),
   ]);
   const ctx = { ...github, integrationId: 'intercom', region: 'au' };
-  const note = { conversation: '3', body: 'Note' };
+  const note = { conversation_id: '3', body: 'Note' };
   await expect(native.execute(ctx, 'add_note', { ...note, admin: 'other' })).rejects.toMatchObject({
     code: 'tool.invalid_input',
   });

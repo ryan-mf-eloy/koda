@@ -92,8 +92,30 @@ it('L20 AC 21: Bitbucket Git is bound to its native account and Git origin', asy
   const answer = await fill(path, 'bitbucket.org', repo);
   expect(answer.includes('username=x-bitbucket-api-token-auth')).toBe(true);
   expect(answer.includes('password=' + synthetic)).toBe(true);
+  expect(answer).not.toContain('forge@example.invalid');
   t.db.prepare("update integration_accounts set auth_method='oauth-mcp' where id=?").run(accountId);
   expect(await fill(path, 'bitbucket.org', repo)).toBe('');
+});
+it('L20 AC 21, L16 AC 27: a Bitbucket push needs both repository scopes and a complete account', async () => {
+  const { credential, t, accountId, synthetic } = await projectAccount(
+    'bitbucket',
+    'write:repository:bitbucket',
+  );
+  await expect(credential('push')).rejects.toMatchObject({ code: 'integrations.scope_missing' });
+  t.db
+    .prepare(
+      "update integration_accounts set granted_scopes='read:repository:bitbucket write:repository:bitbucket' where id=?",
+    )
+    .run(accountId);
+  const path = await credential('push');
+  const destination = ['bitbucket.org', 'org/project.git'] as const;
+  expect((await fill(path, ...destination)).includes('password=' + synthetic)).toBe(true);
+  t.db
+    .prepare(
+      "update integration_connection_details set fields_json=json_remove(fields_json,'$.email') where account_id=?",
+    )
+    .run(accountId);
+  expect(await fill(path, ...destination)).toBe('');
 });
 it('L20 AC 7: GitLab credentials cannot change from read to push, or outlive a withdrawn scope', async () => {
   const { credential, accountId, t, state, synthetic } = await projectAccount(

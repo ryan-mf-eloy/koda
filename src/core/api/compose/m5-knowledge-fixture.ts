@@ -136,12 +136,32 @@ export async function knowledgeDesktop() {
         target: { kind: 'integration-connect', id: brand },
         fields: [
           { name: 'token', label: 'Token', kind: 'secret', required: true, secretKind: 'api-key' },
+          ...(brand === 'bitbucket'
+            ? [
+                {
+                  name: 'email',
+                  label: 'Email',
+                  kind: 'secret' as const,
+                  required: true,
+                  secretKind: 'api-key' as const,
+                },
+              ]
+            : []),
         ],
       },
       'local-desktop',
     );
     const synthetic = state.k.ids.ulid();
-    await api.submitForm({ requestId, values: { token: synthetic } }, 'local-desktop');
+    await api.submitForm(
+      {
+        requestId,
+        values: {
+          token: synthetic,
+          ...(brand === 'bitbucket' ? { email: 'forge@example.invalid' } : {}),
+        },
+      },
+      'local-desktop',
+    );
     return { requestId, synthetic };
   }
   return {
