@@ -65,7 +65,7 @@ export function fakeDirectory(): FakeDirectory {
       });
     },
     addCredential(id, connectionId, source, isDefault = false) {
-      credentials.set(id, { id, connectionId, source });
+      credentials.set(id, { id, connectionId, source, status: 'ok' });
       const connection = connections.get(connectionId);
       if (connection && isDefault) {
         connections.set(connectionId, { ...connection, defaultCredentialId: id, source });

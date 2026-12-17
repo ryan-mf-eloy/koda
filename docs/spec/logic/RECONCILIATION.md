@@ -1334,6 +1334,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
 | R3240 | Bind the complete Bitbucket token form | Use the account email only at the native API. The Git helper requires a complete binding and returns the fixed Git username. Require both repository scopes for a token push. | L16 §3, AC 27, L20 AC 21 |
 
+### M6 one-shot role calls
+
+| #     | Topic                     | Decision                                                                                                                                                                                                                     | Documents                       |
+| ----- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| R3380 | Credential-specific roles | Resolve the destination pin or default and verify the local installation for that exact CLI credential. A shared native model profile grants no API fallback. Keep explicit role consent and fallback reachability separate. | L04 §§5.2, 5.8, L05 §§5.1, 5.13 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

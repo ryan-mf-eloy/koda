@@ -66,6 +66,7 @@ export function createModelPolicy(deps: ModelPolicyDeps): ModelPolicyModule {
   const resolveDeps = (agentId: string | null): ResolveDeps => ({
     dir,
     defaults,
+    pin: (modelId) => (agentId === null ? null : pinnedCredential(agents.get(agentId), modelId)),
     reachable: (from, to) => reach(from, to, agentId),
   });
   const policy: ModelPolicy = {
