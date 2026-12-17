@@ -1,4 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, symlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { writePublicClient } from '../../scripts/oauth-client';
+import { tempDir } from '../../src/core/kernel/testing';
 import { describe, expect, it } from 'vitest';
 import {
   KODA_CIMD_URL,
@@ -44,6 +48,38 @@ describe('public OAuth metadata', () => {
         }),
       ).toBe(false);
     }
+  });
+  it('L16 AC 20 generates a reviewed client once and leaves missing configuration unpublished', async ({
+    onTestFinished,
+  }) => {
+    const dir = tempDir();
+    onTestFinished(dir.cleanup);
+    const file = join(dir.path, 'site/oauth/client.json');
+    expect(await writePublicClient(dir.path, undefined)).toBe('unconfigured');
+    expect(await writePublicClient(dir.path, 'http://koda.example.test/oauth/client.json')).toBe(
+      'invalid',
+    );
+    expect(existsSync(join(dir.path, 'site'))).toBe(false);
+    expect(await writePublicClient(dir.path, fixture)).toBe('created');
+    const original = readFileSync(file, 'utf8');
+    expect(JSON.parse(original)).toEqual(oauthClientDocument(fixture));
+    expect(validateClientDocument(fixture, JSON.parse(original) as unknown)).toBe(true);
+    const next = 'https://next.example.test/oauth/client.json';
+    await expect(writePublicClient(dir.path, next)).rejects.toMatchObject({ code: 'EEXIST' });
+    expect(readFileSync(file, 'utf8')).toBe(original);
+  });
+  it('L16 AC 20 validates CLI arguments through a linked checkout', ({ onTestFinished }) => {
+    const dir = tempDir();
+    onTestFinished(dir.cleanup);
+    const link = join(dir.path, 'checkout');
+    symlinkSync(process.cwd(), link, 'junction');
+    const result = spawnSync(
+      process.execPath,
+      ['--experimental-strip-types', join(link, 'scripts/oauth-client.ts'), '--unexpected'],
+      { env: {}, encoding: 'utf8' },
+    );
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('This command accepts no arguments.');
   });
   it('rejects malformed project configuration before generating a client document', () => {
     for (const bad of [
