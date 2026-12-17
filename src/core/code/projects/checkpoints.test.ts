@@ -100,4 +100,12 @@ it('L20 AC 26: retain 200 starts and ends per session plus roots of unpruned che
   expect(old).toHaveLength(402);
   expect(old.map((r) => r.ref)).not.toContain(ref);
   expect(old.map((r) => r.ref)).not.toContain(name(now, 'end'));
+  const retained = name(now, 'end');
+  const duplicate = name(now + 1, 'end');
+  const toPrune = staleRefs(
+    [retained + ' first 0', duplicate + ' second 0'].join('\n'),
+    [{ session_id, ref, end_tree_sha: '0', end_ref: retained }],
+    now + 31 * 86400000,
+  );
+  expect(toPrune).toEqual([{ ref: duplicate, oid: 'second' }]);
 });

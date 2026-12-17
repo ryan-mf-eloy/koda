@@ -2,27 +2,14 @@ import { join } from 'node:path';
 import { rm } from 'node:fs/promises';
 import { idSchema } from '@koda/contracts/schemas/ids';
 import type { ProjectsDeps } from './ports';
-import type { Catalog, Tree } from './catalog';
+import type { Catalog } from './catalog';
 import type { ProjectService } from '../ports';
 import { publishEvent } from '../../db';
 import { KodaError } from '../../kernel';
 import { listed } from './discovery';
 import { script, transition } from './scripts';
 import { commands } from './shared';
-export function merged(d: ProjectsDeps, t: Tree) {
-  return d.db.conn
-    .prepare(
-      "select sort_at from forge_objects where kind='pull' and repo_id=? and state='merged' and json_extract(payload_json,'$.sourceBranch')=? and sort_at>=? order by sort_at desc limit 1",
-    )
-    .pluck()
-    .get(t.repo_id, t.branch, t.created_at) as number | undefined;
-}
-export function eligible(d: ProjectsDeps, t: Tree) {
-  const interval = Number.parseInt(String(d.settings.get('git.autoCleanupWorktrees')), 10);
-  if (![1, 7, 30].includes(interval) || t.origin_pull_head === 'fork') return;
-  const at = merged(d, t);
-  return at && at <= d.clock.now() - interval * 86400000 ? at : undefined;
-}
+import { eligible, merged } from './retention';
 async function clearCache(d: ProjectsDeps, id: string) {
   const cache = join(d.runTempRoot, 'cache', idSchema('wtr').parse(id));
   if ((await d.workspace.realpath(cache)) !== cache) throw new KodaError('code.path_denied');
@@ -61,11 +48,13 @@ export function removal(
         w = c.resolve(id);
       const found = (await listed(d, main.root, signal)).find((a) => a.path === w.root);
       if (!found || found.path === main.root) throw new KodaError('code.path_denied');
-      function checkCleanup() {
-        if (automatic && (found?.branch !== t.branch || !eligible(d, c.tree(id))))
+      function checkCleanup(actual: typeof found) {
+        if (!automatic) return;
+        const target = eligible(d, c.tree(id));
+        if (!target?.due || actual?.branch !== t.branch || actual.head !== target.head)
           throw new KodaError('worktree.dirty');
       }
-      checkCleanup();
+      checkCleanup(found);
       if (
         !force &&
         (
@@ -78,12 +67,13 @@ export function removal(
       )
         throw new KodaError('worktree.dirty');
       if (c.busy(id)) throw new KodaError('worktree.sessions_running');
-      const removeBranch = deleteBranch ?? !!merged(d, t);
+      const removeBranch = deleteBranch ?? (!!found.head && found.head === merged(d, t)?.head);
       transition(d, c, id, 'archiving');
       try {
         if (c.trusted(r)) await script(d, c, w, 'archive', signal);
         if (c.busy(id)) throw new KodaError('worktree.sessions_running');
-        checkCleanup();
+        if (automatic)
+          checkCleanup((await listed(d, main.root, signal)).find((a) => a.path === w.root));
         transition(d, c, id, 'removing');
         const run = commands(d, main.root, signal);
         await run([

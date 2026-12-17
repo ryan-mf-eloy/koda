@@ -95,7 +95,15 @@ export const M6_EVENT_CATALOGUE = {
   'worktree.created': code(false, tree),
   'worktree.removed': code(false, tree),
   'worktree.setup_failed': code(true, tree),
-  'worktree.cleanup_scheduled': code(true, tree),
+  'worktree.cleanup_scheduled': code(
+    true,
+    tree.extend({
+      targetDigest: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
+    }),
+  ),
   'worktree.head_changed': code(false, z.strictObject({ worktreeId, head: GitOidSchema })),
   'git.branch_created': code(true, branch.extend({ dedupKey })),
   'commit.created': code(false, branch.extend({ headSha: GitOidSchema })),

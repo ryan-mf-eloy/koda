@@ -58,11 +58,18 @@ async function snapshot(d: ProjectsDeps, w: WorkingCopy, signal: AbortSignal, in
   const treeSha = d.git.oid((await run(['write-tree'])).text, w.format);
   return { treeSha, skipped };
 }
-type LiveRow = { session_id: string; ref: string | null; end_tree_sha: string | null };
+type LiveRow = {
+  session_id: string;
+  ref: string | null;
+  end_ref?: string | null;
+  end_tree_sha: string | null;
+};
 export function staleRefs(records: string, active: LiveRow[], now: number) {
-  const live = new Set(active.map((row) => row.ref));
+  const live = new Set(active.flatMap((row) => [row.ref, row.end_ref]));
   const ends = new Set(
-    active.filter((row) => row.end_tree_sha).map((row) => row.session_id + ':' + row.end_tree_sha),
+    active
+      .filter((row) => !row.end_ref && row.end_tree_sha)
+      .map((row) => row.session_id + ':' + row.end_tree_sha),
   );
   const stale = [];
   const count = new Map<string, number>();
@@ -74,7 +81,7 @@ export function staleRefs(records: string, active: LiveRow[], now: number) {
     const key = session + ':' + match[2];
     const n = (count.get(key) ?? 0) + 1;
     count.set(key, n);
-    // The engine stores the end tree but only names the starting ref.
+    // Older checkpoints retained only an end tree. Preserve one ref for each such tree.
     if (match[2] === 'end' && ends.delete(session + ':' + tree)) continue;
     if (live.has(ref) || (n <= 200 && Number(match[1]) >= now - 30 * day)) continue;
     stale.push({ ref, oid });
@@ -90,7 +97,7 @@ export async function prune(d: ProjectsDeps, w: WorkingCopy, signal: AbortSignal
   ]);
   const rows = d.db.conn
     .prepare(
-      "select session_id,ref,end_tree_sha from checkpoints where kind='git' and pruned_at is null",
+      "select session_id,ref,end_ref,end_tree_sha from checkpoints where kind='git' and pruned_at is null",
     )
     .all() as LiveRow[];
   for (const { ref, oid } of staleRefs(refs.text, rows, d.clock.now())) {

@@ -39,6 +39,8 @@ export type Tree = {
   repo_id: RepoView['id'];
   base_branch: string;
   is_primary: number;
+  keep_after_merge: number;
+  cleanup_resumed_at: number | null;
   added: number;
   removed: number;
   state: WorktreeView['state'];
@@ -106,6 +108,7 @@ export function catalog(d: ProjectsDeps) {
       branch: t.branch,
       baseBranch: t.base_branch,
       primary: !!t.is_primary,
+      keepAfterMerge: !!t.keep_after_merge,
       added: t.added,
       removed: t.removed,
       ...activity(d, t),

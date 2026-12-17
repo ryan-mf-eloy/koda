@@ -3,10 +3,10 @@ import type { ProjectsDeps } from './ports';
 import type { Catalog, Tree } from './catalog';
 import type { ProjectService } from '../ports';
 import { prune } from './checkpoints';
-import { eligible } from './removal';
+import { eligible, day } from './retention';
+import { listed } from './discovery';
 import { commands } from './shared';
 import { transition } from './scripts';
-const day = 86400000;
 const minute = 60000;
 
 export function recover(d: ProjectsDeps, c: Catalog) {
@@ -40,8 +40,7 @@ async function clean(
     return;
   }
   if (t.state !== 'ready') return;
-  const at = eligible(d, t);
-  if (!at) return;
+  if (!eligible(d, t)) return;
   const w = c.resolve(t.id);
   const checked = await commands(
     d,
@@ -49,18 +48,19 @@ async function clean(
     signal,
   )(['status', '--porcelain=v2', '-z', '--untracked-files=all']);
   if (checked.data || c.busy(t.id)) return;
-  const due = d.db.conn
-    .prepare(
-      "select max(at) from events where name='worktree.cleanup_scheduled' and json_extract(payload,'$.worktreeId')=? and at>=?",
-    )
-    .pluck()
-    .get(t.id, at) as number | null;
-  if (!due)
+  const actual = (await listed(d, w.mainRoot, signal)).find((a) => a.path === w.root);
+  const target = eligible(d, c.tree(t.id));
+  if (!target || actual?.branch !== t.branch || actual.head !== target.head || c.busy(t.id)) return;
+  if (target.notice === null)
     d.db.write((tx) => {
-      publishEvent(d, tx, 'worktree.cleanup_scheduled', 'system', { repoId, worktreeId });
+      publishEvent(d, tx, 'worktree.cleanup_scheduled', 'system', {
+        repoId,
+        worktreeId,
+        targetDigest: target.targetDigest,
+      });
       c.feed(tx, repoId, worktreeId);
     });
-  else if (due <= d.clock.now() - day)
+  else if (target.due)
     await api.removeWorktree({ worktreeId }, { principal: 'system', clientId: 'cleanup', signal });
 }
 export async function maintenance(

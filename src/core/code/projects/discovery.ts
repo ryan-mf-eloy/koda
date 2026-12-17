@@ -120,7 +120,8 @@ export async function listed(d: ProjectsDeps, root: string, signal?: AbortSignal
       !(await d.workspace.lstat(full))
     )
       continue;
-    trees.push({ path: full, branch });
+    const head = lines.find((v) => v.startsWith('HEAD '))?.slice(5);
+    trees.push({ path: full, branch, head });
   }
   if (trees[0]?.path !== root) throw new KodaError('git.not_a_repository');
   return trees;

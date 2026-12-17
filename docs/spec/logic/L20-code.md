@@ -657,6 +657,12 @@ reviewable from its diff only.
   for a non-primary checkout of that repository. A checkout marked
   `keepAfterMerge` stays out of automatic cleanup without changing
   workspace settings. Its owner can still remove it explicitly.
+  Only a merged pull cached for the active forge identity, with the same
+  source branch and exact checkout head, can trigger cleanup or default
+  branch deletion. Never infer it for a fork. Bind each notice to a
+  `targetDigest` of that scoped pull, head and last update. Verify again
+  after the archive script. Resuming cleanup, a new merge or a change of
+  account requires a new 24-hour notice (R2362).
   Creation may report `offline` and `copy_limit` warnings alongside the
   resulting worktree so the client can explain what was skipped (R2358).
 
@@ -1096,7 +1102,7 @@ tree to retained records in the same checkout. They may belong to
 different runs in a multi-turn rewind. A moved start ref, expired record
 or missing endpoint yields `rewind.no_checkpoint`. Preserve a ref to each
 retained session's end tree, even when older rows name only the start
-ref (R2448).
+ref (R2448). Keep the exact recorded end ref when available (R2362).
 
 ### 5.22 Git child environment
 

@@ -72,10 +72,115 @@ describe.each(['sha1', 'sha256'] as const)('%s recovery', (format) => {
       await reopened.close();
     }
   });
-  it('L20 §5.4: cleanup warns before deleting and the final check protects a busy terminal', async ({
+  it('L20 §5.4: keep survives maintenance and resuming requires a fresh day of notice', async ({
+    onTestFinished,
+  }) => {
+    const { p, t, deps, api, repoId, git } = await setup(migratedTestDb(), format, onTestFinished);
+    const { value } = await api.createWorktree({ repoId, from: { ref: 'main' } }, caller);
+    const worktreeId = value.id;
+    const dir = p.access.resolve(worktreeId).root;
+    const primary = p.access.primary(repoId).worktreeId;
+    await p.close();
+    await expect(
+      api.updateProject({ repoId, cleanup: { worktreeId: primary, keep: true } }, caller),
+    ).rejects.toMatchObject({ code: 'worktree.primary' });
+    const day = 86400000;
+    const notices = () =>
+      t.db.conn
+        .prepare("select count(*) from events where name='worktree.cleanup_scheduled'")
+        .pluck()
+        .get();
+    const cycle = () => maintenance(deps, catalog(deps), api, new AbortController().signal, false);
+    deps.settings.get = (key) => (key === 'git.autoCleanupWorktrees' ? '1d' : 'off');
+    const headSha = await git('rev-parse', 'HEAD');
+    t.db.write((tx) =>
+      tx.conn
+        .prepare(
+          "insert into forge_objects(repo_id,kind,key,state,sort_at,payload_json,fetched_at) values(?,'pull','current:2','merged',?,?,?)",
+        )
+        .run(
+          repoId,
+          t.clock.now(),
+          JSON.stringify({ sourceBranch: value.branch, headSha }),
+          t.clock.now(),
+        ),
+    );
+    t.clock.advance(day);
+    deps.forge.cacheScope = () => undefined;
+    await cycle();
+    deps.forge.cacheScope = () => 'other';
+    await cycle();
+    expect(notices()).toBe(0);
+    deps.forge.cacheScope = () => 'current';
+    await cycle();
+    expect(notices()).toBe(1);
+    const keep = async (flag: boolean) => {
+      const { value } = await api.updateProject(
+        { repoId, cleanup: { worktreeId, keep: flag } },
+        caller,
+      );
+      expect(value.worktrees.find((w) => w.id === worktreeId)?.keepAfterMerge).toBe(flag);
+    };
+    await keep(true);
+    t.clock.advance(2 * day);
+    await cycle();
+    expect(p.access.resolve(worktreeId).root).toBe(dir);
+    await keep(false);
+    t.clock.advance(1);
+    await cycle();
+    expect(notices()).toBe(2);
+    t.db.write((tx) =>
+      tx.conn.prepare("update forge_objects set key='other:2' where repo_id=?").run(repoId),
+    );
+    deps.forge.cacheScope = () => 'other';
+    t.clock.advance(day);
+    await cycle();
+    expect(notices()).toBe(3);
+    t.clock.advance(day - 1);
+    await cycle();
+    expect(p.access.resolve(worktreeId).root).toBe(dir);
+    t.clock.advance(1);
+    await cycle();
+    await expect(lstat(dir)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+  it('L20 §5.4: a merged branch with a different local head is not a cleanup target', async ({
     onTestFinished,
   }) => {
     const { p, t, deps, api, repoId } = await setup(migratedTestDb(), format, onTestFinished);
+    const { value } = await api.createWorktree({ repoId, from: { ref: 'main' } }, caller);
+    const dir = p.access.resolve(value.id).root;
+    await p.close();
+    deps.settings.get = (key) => (key === 'git.autoCleanupWorktrees' ? '1d' : 'off');
+    const headSha = '1'.repeat(format === 'sha1' ? 40 : 64);
+    t.db.write((tx) =>
+      tx.conn
+        .prepare(
+          "insert into forge_objects(repo_id,kind,key,state,sort_at,payload_json,fetched_at) values(?,'pull','current:1','merged',?,?,?)",
+        )
+        .run(
+          repoId,
+          t.clock.now(),
+          JSON.stringify({ sourceBranch: value.branch, headSha }),
+          t.clock.now(),
+        ),
+    );
+    for (let i = 0; i < 2; i++) {
+      t.clock.advance(86400000);
+      await maintenance(deps, catalog(deps), api, new AbortController().signal, false);
+    }
+    expect(p.access.resolve(value.id).root).toBe(dir);
+    expect(
+      t.db.conn
+        .prepare("select count(*) from events where name='worktree.cleanup_scheduled'")
+        .pluck()
+        .get(),
+    ).toBe(0);
+  });
+  it('L20 §5.4: cleanup warns before deleting and the final check protects a busy terminal', async ({
+    onTestFinished,
+  }) => {
+    const { p, t, deps, api, repoId, git } = await setup(migratedTestDb(), format, onTestFinished);
+    const headSha = await git('rev-parse', 'HEAD');
     const { value } = await api.createWorktree({ repoId, from: { ref: 'main' } }, caller);
     const worktreeId = value.id;
     const dir = p.access.resolve(worktreeId).root;
@@ -84,9 +189,14 @@ describe.each(['sha1', 'sha256'] as const)('%s recovery', (format) => {
     t.db.write((tx) =>
       tx.conn
         .prepare(
-          "insert into forge_objects(repo_id,kind,key,state,sort_at,payload_json,fetched_at) values(?,'pull','1','merged',?,?,?)",
+          "insert into forge_objects(repo_id,kind,key,state,sort_at,payload_json,fetched_at) values(?,'pull','current:1','merged',?,?,?)",
         )
-        .run(repoId, t.clock.now(), JSON.stringify({ sourceBranch: value.branch }), t.clock.now()),
+        .run(
+          repoId,
+          t.clock.now(),
+          JSON.stringify({ sourceBranch: value.branch, headSha }),
+          t.clock.now(),
+        ),
     );
     const cycle = () => maintenance(deps, catalog(deps), api, new AbortController().signal, false);
     t.clock.advance(86400000);

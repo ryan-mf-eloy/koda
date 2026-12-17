@@ -139,6 +139,7 @@ export async function fixture(
     },
     forge: {
       status: () => ({ state: 'no-account' }),
+      cacheScope: () => 'current',
       issueTitle: async () => 'Fix this case',
       pullSource: async () => {
         throw new KodaError('forge.not_found');

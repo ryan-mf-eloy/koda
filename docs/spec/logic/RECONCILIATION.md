@@ -1075,6 +1075,12 @@ separately in the M3 exit gate.
 | R2448 | Retained trees     | Resolve the start ref and check both tree ids against retained records of the same checkout. Preserve an end ref by session and tree when only the start ref was stored.                                                                      | L20 §§5.6, 5.21               |
 | R2449 | Git child policy   | The Git consumer allows Core's private alternate index and explicit LFS smudge control. Real checkpoint fixtures enforce the same environment allowlist as production.                                                                        | L20 §§5.1, 5.6                |
 
+### M6 retention checks
+
+| #     | Topic                             | Decision                                                                                                                                                              | Documents       |
+| ----- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| R2362 | Worktree and checkpoint retention | Require a live forge identity and the exact merged head for cleanup. Bind the notice to that target and restart it after Keep. Preserve recorded checkpoint end refs. | L20 §§5.4, 5.21 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

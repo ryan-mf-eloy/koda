@@ -4,6 +4,7 @@ import { publishEvent, type WriteTx } from '../../db';
 import type { ProjectService } from '../ports';
 import type { ProjectsDeps } from './ports';
 import { grant, type Catalog } from './catalog';
+import { setRetention } from './retention';
 import { identity } from './profiles';
 import { approvals, preview } from './review';
 import { discovery, location, listed, slug, remoteInfo } from './discovery';
@@ -190,6 +191,9 @@ export function registry(
         const host = input.remoteName ? (info?.forge ?? 'local') : r.forge;
         if (profile) identity(d, profile, host);
         return d.db.write((tx) => {
+          const { cleanup } = input;
+          if (cleanup)
+            setRetention(tx, c.tree(cleanup.worktreeId), id, cleanup.keep, d.clock.now());
           for (const agent of [input.ciAgentId, input.reviewerAgentId])
             if (agent && !tx.conn.prepare('select 1 from agents where id=?').get(agent))
               throw new KodaError('agent.not_found');
@@ -218,7 +222,7 @@ export function registry(
               d.clock.now(),
               id,
             );
-          return { value: c.repo(id), changeSeq: c.feed(tx, id) };
+          return { value: c.repo(id), changeSeq: c.feed(tx, id, cleanup?.worktreeId) };
         });
       });
     },
