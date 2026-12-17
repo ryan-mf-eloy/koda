@@ -298,6 +298,8 @@ bridge request and Core behavior, leaving the actual OS trash to the platform ch
   values) and the same error codes; change-feed topics fire for the same commands.
 - **Procedure coverage.** Run
   `pnpm test:contract:real --reporter=default --reporter=./test/contract/matrix-reporter.ts`.
+  The reporter runs outside the Vitest projects. Load procedure metadata directly from
+  the contract source so the report works without project aliases (R2258).
   The reporter emits one `RPC` JSON row per registered path, then a summary. Each leg identifies
   the test files that exercised the path. Calls through helpers count under the test that made
   them. Suite setup, skipped cases and failed cases are listed separately and grant no coverage.

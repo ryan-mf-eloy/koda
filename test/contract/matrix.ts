@@ -1,4 +1,4 @@
-import { connectionMeta } from '@koda/contracts/connection-meta';
+import { connectionMeta } from '../../src/contracts/connection-meta';
 import type { TaskMeta } from 'vitest';
 import type { KodaErrorCode } from '@koda/contracts/errors';
 
