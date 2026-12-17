@@ -37,6 +37,13 @@ function failure(error: unknown, signal: AbortSignal, timedOut: boolean) {
   if (signal.aborted) return new KodaError('rpc.cancelled');
   if (error instanceof UnsupportedProtocolVersionError)
     return new KodaError('mcp.protocol_version_unsupported');
+  if (
+    error instanceof SdkError &&
+    error.code === SdkErrorCode.EraNegotiationFailed &&
+    error.cause instanceof KodaError &&
+    (error.cause.code === 'net.timeout' || error.cause.code === 'net.unreachable')
+  )
+    return new KodaError(error.cause.code);
   return new KodaError(isKodaError(error) ? error.code : 'mcp.not_running');
 }
 

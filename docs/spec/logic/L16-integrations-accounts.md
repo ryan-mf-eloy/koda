@@ -361,6 +361,10 @@ permission loaders use the current stored row and the permission overlay (R576).
 | `expired` / `error`     | `checkAccount` succeeds (e.g. SSO authorised in browser)                 | `connected`                                        | any allowed principal                             |
 | any                     | disconnect                                                               | removed (revocation §5.7)                          | local-desktop / device after desktop confirmation |
 
+Count consecutive transport failures within one committed connection. A successful
+reconnect or duplicate adoption starts a fresh count even with the same account ID.
+A failed replacement leaves the existing count intact (R2282).
+
 ### 4.2 Connect flow
 
 A superseded flow loses publication rights immediately, including while its probe is pending. Keep the final stream state for late subscribers for ten minutes. Bind regional identities to their selected endpoint (R841).
@@ -801,6 +805,9 @@ On first use of a native OAuth grant generation, including after restart, requir
 
 Discard probe results if the connection or credential changed during the request. Coalesce concurrent checks and publish a notice only on a reason transition (R842).
 
+A returned MCP `isError` breaks the transport failure streak but cannot clear
+`unreachable` or move the successful-use deadline (R2281).
+
 Start background checks only outside safe mode and while the vault is unlocked (R1900).
 Use the most recent connection, check or successful use as the idle baseline. Dispatch
 simultaneous idle probes in account ID order at least one second apart. A due GitLab
@@ -900,6 +907,10 @@ grant only. `ask`: the success step asks for a name and handle (prefilled with t
 and the host). Avatars are fetched once by the Core, size ≤ 256 KiB, stored as a blob.
 
 ### 5.9 Activity log
+
+After the approval and input checks, start activity before acquiring the MCP
+session. A failed acquisition ends that same row. Count transport failures during
+acquisition toward the three consecutive failures in §4.1 (R2280).
 
 A peer's `isError` result is a failed activity even if it arrived on a valid
 transport. The result still reaches the caller for review (R755).
