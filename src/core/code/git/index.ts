@@ -1,0 +1,54 @@
+import { KodaError } from '../../kernel';
+import type { GitInvocation, ProjectGit } from '../ports';
+import { checkInvocation, command, oid, validate } from './arguments';
+import { executor, type ProjectGitDeps } from './process';
+import { policy } from './registry';
+import { configuration, review } from './review';
+import { transfer } from './transfer';
+
+export type { ProjectGitDeps } from './process';
+
+export function createProjectGit(d: ProjectGitDeps): ProjectGit {
+  let ready = false;
+  async function prepare(i: GitInvocation) {
+    if (d.workspace.target.kind !== 'local')
+      throw new KodaError('code.path_denied', { params: { reason: 'host' } });
+    const exec = executor(d, i);
+    if (!ready) {
+      const { stdout } = await exec(['version']);
+      const match = /^git version (\d+)\.(\d+)(?:\.|\s|$)/.exec(stdout.toString());
+      if (!match || Number(match[1]) < 2 || (Number(match[1]) === 2 && Number(match[2]) < 39))
+        throw new KodaError('git.version_too_old');
+      ready = true;
+    }
+    return exec;
+  }
+  return {
+    oid,
+    validate,
+    async inspect(cwd, signal) {
+      const exec = await prepare({ cwd, signal, argv: ['version'] });
+      const { gitConfigHash, entries } = await review(cwd, await configuration(exec));
+      return { gitConfigHash, entries };
+    },
+    async run(i) {
+      checkInvocation(i);
+      const exec = await prepare(i);
+      const settings = await configuration(exec);
+      const cmd = i.argv[0];
+      if (settings.some((s) => s.local && /^core\.(worktree|unsetenvvars)$/i.test(s.key)))
+        throw new KodaError('code.path_denied');
+      let hooksPath;
+      if (i.trustedHash && (i.transfer || cmd === 'commit' || cmd === 'stash')) {
+        const snapshot = await review(i.cwd, settings);
+        if (i.trustedHash !== snapshot.gitConfigHash)
+          throw new KodaError('code.git_config_changed');
+        hooksPath = snapshot.hooksPath;
+      }
+      const { args, sandboxed } = policy(settings, i, hooksPath);
+      if (i.transfer) return transfer(d, i, i.transfer, exec, settings, args, sandboxed);
+      return exec(command(i.argv), { primary: true, overrides: args, sandboxed });
+    },
+  };
+}
+export { matchesGitCredential } from './credential';

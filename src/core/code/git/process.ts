@@ -1,0 +1,146 @@
+import { dirname } from 'node:path';
+import { KodaError } from '../../kernel';
+import { buildChildEnv, gitEnv, GIT_HARDENING_ARGS } from '../../secrets';
+import type { GitAuthorization, GitInvocation, KnowledgeGitDeps } from '../ports';
+import { fixed } from './fixed';
+
+export interface ProjectGitDeps extends Pick<KnowledgeGitDeps, 'workspace' | 'env'> {
+  authorize(input: {
+    url: string;
+    accountId?: string;
+    repoId?: string;
+    direction: 'clone' | 'fetch' | 'push';
+    signal: AbortSignal;
+  }): Promise<GitAuthorization>;
+}
+interface Execution {
+  overrides?: readonly string[];
+  protocol?: 'https' | 'ssh';
+  sandboxed?: boolean;
+  primary?: boolean;
+  exit?: readonly number[];
+}
+function environment(
+  { workspace, env }: ProjectGitDeps,
+  i: GitInvocation,
+  { protocol, primary }: Execution,
+) {
+  const signing = primary && i.argv[0] === 'commit' ? i.identity?.signing.kind : undefined;
+  const ssh = protocol === 'ssh';
+  const set: Record<string, string> = {
+    ...gitEnv(ssh),
+    GIT_OPTIONAL_LOCKS: '0',
+    GIT_NO_LAZY_FETCH: '1',
+    GIT_ALLOW_PROTOCOL: protocol ?? '',
+    GIT_CEILING_DIRECTORIES: dirname(i.cwd),
+    GIT_LFS_SKIP_SMUDGE: '1',
+  };
+  if ((ssh || signing === 'ssh') && env.SSH_AUTH_SOCK && workspace.target.kind === 'local')
+    set.SSH_AUTH_SOCK = env.SSH_AUTH_SOCK;
+  if (signing === 'gpg') {
+    for (const key of ['GNUPGHOME', 'GPG_TTY']) if (env[key]) set[key] = env[key];
+  }
+  if (primary && i.indexFile) set.GIT_INDEX_FILE = i.indexFile;
+  if (primary && i.identity) {
+    for (const role of ['AUTHOR', 'COMMITTER']) {
+      set['GIT_' + role + '_NAME'] = i.identity.authorName;
+      set['GIT_' + role + '_EMAIL'] = i.identity.authorEmail;
+    }
+  }
+  const source = { ...env };
+  for (const name of Object.keys(source))
+    if (/^(?:https?|no)_proxy$/i.test(name)) delete source[name];
+  source.LC_ALL = 'C';
+  return buildChildEnv({ consumer: 'git', platform: workspace.platform, source, set });
+}
+const TIMEOUTS: Readonly<Record<string, number>> = {
+  status: 15000,
+  diff: 15000,
+  log: 15000,
+  fetch: 120000,
+  push: 120000,
+  pull: 120000,
+  clone: 1800000,
+};
+const OUTPUT_BYTES = 32 * 1024 * 1024;
+function failure(i: GitInvocation, cmd: string, options: Execution) {
+  if (cmd === 'lfs') return new KodaError('git.lfs_missing');
+  if (options.protocol === 'ssh') return new KodaError('git.ssh_auth_failed');
+  if (cmd === 'clone') return new KodaError('git.clone_failed');
+  if (options.protocol) return new KodaError('git.network');
+  if (cmd === 'commit') {
+    if (i.identity && i.identity.signing.kind !== 'none')
+      return new KodaError('git.signing_failed');
+    return new KodaError(options.sandboxed ? 'git.hook_failed' : 'git.nothing_staged');
+  }
+  if (cmd === 'stash' && i.argv[1] === 'pop') return new KodaError('git.stash_conflict');
+  if (['rev-parse', 'show-ref', 'show', 'rev-list', 'remote'].includes(cmd))
+    return new KodaError('git.ref_not_found');
+  return new KodaError('git.not_a_repository');
+}
+export type Execute = ReturnType<typeof executor>;
+export function executor(d: ProjectGitDeps, i: GitInvocation) {
+  return async (argv: readonly string[], options: Execution = {}) => {
+    i.signal.throwIfAborted();
+    const cmd = argv[0]!;
+    const { primary, protocol } = options;
+    const extra = [
+      ...fixed,
+      ...(protocol ? ['protocol.' + protocol + '.allow=always'] : []),
+      ...(options.overrides ?? []),
+    ];
+    const args = [
+      '--no-pager',
+      '--no-replace-objects',
+      '--literal-pathspecs',
+      ...GIT_HARDENING_ARGS,
+      ...extra.flatMap((v) => ['-c', v]),
+      ...argv,
+    ];
+    const limit = protocol === 'ssh' ? 7000 : (TIMEOUTS[cmd] ?? 60000);
+    const timeoutMs = Math.max(1, Math.min(i.timeoutMs ?? limit, limit));
+    const proc = await d.workspace
+      .exec('git', args, {
+        owner: 'git',
+        cwd: i.cwd,
+        env: environment(d, i, options),
+        signal: i.signal,
+        stdoutOnly: true,
+        timeoutMs,
+        sandboxed: options.sandboxed ?? false,
+        ...(primary && i.stdin ? { stdin: i.stdin } : {}),
+      })
+      .catch((error: unknown) => {
+        if (error instanceof KodaError) throw error;
+        throw failure(i, cmd, options);
+      });
+    const chunks: Uint8Array[] = [];
+    const cap = Math.min(OUTPUT_BYTES, primary ? (i.maxBytes ?? OUTPUT_BYTES) : OUTPUT_BYTES);
+    let size = 0;
+    let finished = false;
+    try {
+      for await (const chunk of proc.output) {
+        i.signal.throwIfAborted();
+        size += chunk.byteLength;
+        if (size > cap) throw new KodaError('rpc.payload_too_large');
+        chunks.push(chunk);
+      }
+      const { exitCode, signal } = await proc.exited;
+      finished = true;
+      i.signal.throwIfAborted();
+      if (
+        signal ||
+        exitCode === null ||
+        !(options.exit ?? (primary ? i.acceptExit : undefined) ?? [0]).includes(exitCode)
+      )
+        throw failure(i, cmd, options);
+      return { stdout: Buffer.concat(chunks, size), exitCode };
+    } catch (error) {
+      if (!finished) proc.kill('SIGKILL');
+      await proc.exited.catch(() => undefined);
+      i.signal.throwIfAborted();
+      if (error instanceof KodaError) throw error;
+      throw failure(i, cmd, options);
+    }
+  };
+}

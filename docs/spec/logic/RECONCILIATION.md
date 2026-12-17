@@ -959,6 +959,15 @@ separately in the M3 exit gate.
 | R2352 | Selected CLI                       | Use ACP SDK 2.15.0 and Microsoft Copilot SDK 2.0.15 with an explicit checked CLI and no optional Copilot runtime packages. Ship the existing MCP server for the bridge. Feature flags stay off by default.                              | L05 §5, ADR 0136      |
 | R2353 | Terminal and worktree dependencies | Use node-pty 1.1.0 with headless and renderer xterm 6.0.0. Prepare an executable Darwin helper on a private inode on install and before signing. Use ignore 7.0.17 for gitignore syntax while independently enforcing filesystem scope. | L20 §5, L29, ADR 0136 |
 
+### M6 project Git execution
+
+| ID    | Decision                  | Resolution                                                                                                                                                                                                | References                    |
+| ----- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| R2400 | Project command policy    | Share fixed controls with knowledge import. Classify names independently of the 261-row reference and keep file transport disabled.                                                                       | L08 §5.12, L28 §5.3, ADR 0137 |
+| R2401 | Git trust                 | Re-read scoped configuration including origins. Hash effective local settings and hook files. Only explicitly approved commit hooks or trusted merge drivers enter the sandbox.                           | L20 §4.1, L08 §5.12           |
+| R2402 | Git grants                | Validate the effective fetch and all push URLs. Reject ambiguous destinations. Bind helper requests to the exact HTTPS authority and repository, recheck configuration and release grants on failure too. | L20 §§5.1 and 5.6             |
+| R2403 | Project child environment | Limit the alternate index to the checkpoint command. Use SSH batch mode only for SSH transfers. Avoid implicit LFS downloads and upload objects before pushing a ref.                                     | L03 §5.5, L08 §5.12, L20 §5.6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
