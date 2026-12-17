@@ -950,6 +950,20 @@ provide a path around a tool's sandbox.
   orphaned on the host.
 - Limits: 20 terminals per worktree, 64 in total; input ≤ 64 KiB per write.
 
+#### 5.13.1 Session lifetime (R2482–2484)
+
+A terminal row reserves a tab until close. Metadata publishes on the collection
+and its entity topic together. Keep byte delivery on the attach stream.
+An identified reader acknowledges numeric cursors per L01. Subscribe before
+reading the screen so a racing write belongs to either the snapshot or the
+next batch. A client keeping its screen can request incremental replay using
+the last consumed sequence. Other readers omit the cursor.
+
+Save a bounded, redacted checkpoint after output and on exit. A hard crash can
+lose output after the last checkpoint. A sign-in tab has only live output,
+never a durable screen. No device can read a CLI sign-in. Reject a prefill
+containing control characters. Remote execution requires a matching Workspace.
+
 ### 5.14 Port detection
 
 - Listening TCP ports owned by processes in each terminal's process tree (and by agent shell

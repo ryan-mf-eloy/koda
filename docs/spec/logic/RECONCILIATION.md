@@ -966,6 +966,14 @@ separately in the M3 exit gate.
 | R2480 | Desktop and standalone PTYs | Main owns a private utility per Core generation. Standalone Node forks on demand. Discard stale ports, reject pending starts on disconnect and keep tool confinement independent. See ADR 0139. |
 | R2481 | Host flow                   | Bound parser and unconsumed bytes at the producer, acknowledge consumption over the private channel, and keep the screen available through exit until released.                                 |
 
+### M6 terminal sessions
+
+| ID    | Area                 | Decision                                                                                                                                                                                                                   |
+| ----- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2482 | Replay and transport | Register the reader before requesting a screen, then drop only records already reflected in that screen. Respect L01 credit for identified streams. Pause the PTY on queued output until all slow readers drain or detach. |
+| R2483 | Lifecycle            | Reserve the tab in SQLite before spawn. On boot end local rows without a handle. Save redacted bounded snapshots through blob ownership. Login terminals never write scrollback and only accept local readers.             |
+| R2484 | Command authority    | Use explicit L03 environment rows. Resolve script targets through project authorization. Reject control characters in installer prefill. No local fallback for a missing host.                                             |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
