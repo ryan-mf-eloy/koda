@@ -14,6 +14,17 @@ function context(integrationId: string, type: string): AccountContext {
   expect(methodIndex).toBeGreaterThanOrEqual(0);
   return { integrationId, methodIndex, accountId: 'account', token: 'synthetic-only' };
 }
+it('L16 AC 1: a regional MCP binding never falls back across regions', () => {
+  const ctx = context('intercom', 'oauth-mcp');
+  const us = accountBinding(fixture(), { ...ctx, region: 'us' });
+  expect(us.draft.url).toBe('https://mcp.intercom.com/mcp');
+  expect(accountBinding(fixture(), ctx).draft.url).toBe(us.draft.url);
+  for (const region of ['eu', 'au']) {
+    expect(() => accountBinding(fixture(), { ...ctx, region })).toThrow(
+      expect.objectContaining({ code: 'integrations.method_unavailable' }),
+    );
+  }
+});
 it('L16 §5.2 binds the token header and region without putting either credential in the draft', () => {
   const sentry = accountBinding(fixture(), context('sentry', 'token'));
   expect(sentry.headers.get('Authorization')).toBe('Sentry-Bearer synthetic-only');

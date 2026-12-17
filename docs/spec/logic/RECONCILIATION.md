@@ -1352,6 +1352,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
 | R3244 | Use native paths at the Git policy boundary | Match the project planner in the test double. Compare the absolute path with the canonical result using the platform path separator. Keep strict checks on rejected spellings. | L08 §5.10, L20 §5.4 |
 
+### M6 regional method selection
+
+| #     | Topic                                       | Decision                                                                                                                                 | Documents          |
+| ----- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R3241 | Respect regional endpoints before discovery | Reject an explicitly selected region without an MCP URL. Keep REST in the selected region and verify the stored choice during reconnect. | L16 §5.2, AC 1, 27 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

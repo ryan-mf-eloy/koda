@@ -31,7 +31,10 @@ function resourceFor(
   region: Region | undefined,
   configuredOrigin: string | undefined,
 ) {
-  if (isMcp(entry, method)) return region?.mcpUrl ?? entry.mcp?.url;
+  if (isMcp(entry, method)) {
+    if (region && !region.mcpUrl) throw unavailable();
+    return region?.mcpUrl ?? entry.mcp?.url;
+  }
   if (configuredOrigin) return configuredOrigin;
   if (region) return region.apiBase;
   const host = entry.native?.apiHosts[0];

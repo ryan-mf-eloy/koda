@@ -1100,7 +1100,9 @@ rest. Every native connector has the same shape:
   and control character exclusions without relying on a regex flag that the
   schema cannot carry (R2169).
 - **Mixed connectors (R892).** Resolve Intercom strictly in its approved region and use separate
-  REST methods on Bitbucket and Vercel. Return only confirmed item IDs, never identifiers inferred
+  REST methods on Bitbucket and Vercel. Reject an explicit region without an MCP endpoint
+  before discovery or login. Only a request without a region can use the default endpoint
+  (R3241). Return only confirmed item IDs, never identifiers inferred
   from a prior search.
 - **Native file snapshots (R893).** Bind cursors to the account and selection. On changes that may
   affect membership, re-enumerate the selection before replacing the snapshot. Reject incomplete
