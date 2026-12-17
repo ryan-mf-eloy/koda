@@ -1,6 +1,6 @@
 # M5 connection contract evidence
 
-## Integrated run
+## First integrated peer run
 
 The merge of `0ce25637` into `53554146` was tested on macOS arm64 using the
 [procedure reporter](../../test/contract/matrix-reporter.ts). Of 369 tests,
@@ -32,7 +32,7 @@ pnpm test:contract:real --reporter=default --reporter=./test/contract/matrix-rep
 ## Permitted paths in the headless matrix and complementary tests
 
 The [manifest](../../src/contracts/connection-meta.ts#L47) lists 34 MCP and 20
-integration procedures. In a focused run of [M5 connections](../../test/contract/m5-connections.contract.ts#L9)
+integration procedures. In a focused run of [M5 connections](../../test/contract/m5-connections.contract.ts#L10)
 at `0ce25637`, all 11 tests passed. Each leg answered **54 of 54**. The
 [validating client](../../test/contract/validating-client.ts#L96) recorded outputs
 or frames on 49 mock paths and 36 Core paths, including **36 on both**. The
@@ -48,13 +48,15 @@ the application. **Module** calls a service directly with fixture dependencies.
 These complementary tests are source references outside the focused counts.
 All external peers here are local or simulated.
 
-### Five procedures with refusals on both legs
+### Five original refusals and the two new mock scenarios
 
-The [contract](../../test/contract/m5-connections.contract.ts#L13) expects exactly
-these five mock procedures without validated output. The mock
-[frame](../../src/renderer/src/services/mock-core/connections/tools.ts#L135) and
-[host](../../src/renderer/src/services/mock-core/connections/accounts.ts#L205)
-handlers only reject these calls.
+At `d348bfd3` all five paths had only typed refusals on both legs.
+The new [mock cases](../../test/contract/m5-simulation.ts) answer a pending
+question and read through an active frame. Both use the originating window.
+The [connection contract](../../test/contract/m5-connections.contract.ts) still
+requires an exact list of [three host procedures](../../src/renderer/src/services/mock-core/connections/accounts.ts#L205)
+with refusals only. A host with installed autonomy depends on M10. The
+corresponding Core paths have the following complementary evidence.
 
 | Procedure                              | Permitted case                                                                                                                                                                                                                                                           | Boundary                                                                                                                                                                                             |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -83,9 +85,9 @@ corresponding Core tests.
 
 ### 11 additional Core paths with validated outputs or frames
 
-The [real-only case](../../test/contract/m5-connections.contract.ts#L78) runs an
+The [real-only case](../../test/contract/m5-connections.contract.ts#L79) runs an
 [SDK stdio peer](../../test/fixtures/mcp-launch/contract-peer.mjs#L7) under the
-headless Core. Without that case, the other ten tests in the same report have
+headless Core. Without that case, the other ten tests at `0ce25637` had
 25 paths validated on both legs. The added case recorded 18 outputs, one log
 frame and two typed refusals across 18 distinct procedures. Seven already
 had validated Core data. The [mock](../../test/contract/m5-servers.ts#L159)

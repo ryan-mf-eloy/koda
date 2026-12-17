@@ -1,6 +1,7 @@
 import type { MockContext } from '../handlers/types';
 import { fail, result } from '../kernel';
 import { hashOf } from './config';
+import { documentText } from './document-read';
 import { descriptors, change, requireConsent, stop, ready, type Server } from './server';
 import { page, ttl, type Handlers } from './shared';
 
@@ -130,9 +131,8 @@ export const toolHandlers = {
   'mcp.readResource': ({ serverId, uri }, ctx) => {
     active(ctx, serverId);
     if (uri !== document.uri) fail('mcp.not_found');
-    return result({ mimeType: document.mimeType, text: 'Fixture document' }, ctx.kernel.head);
+    return result({ mimeType: document.mimeType, text: documentText }, ctx.kernel.head);
   },
-  'mcp.respondElicitation': () => fail('mcp.elicitation_expired'),
-  'mcp.appToolCall': (_, ctx) =>
-    fail(ctx.state.setting('labs.mcpApps') ? 'mcp.app_tool_foreign' : 'mcp.app_disabled'),
+  'mcp.respondElicitation': (input, ctx) => ctx.sim.runs.documents.respond(input, ctx.clientId),
+  'mcp.appToolCall': (input, ctx) => ctx.sim.runs.apps.call(input, ctx.clientId),
 } satisfies Handlers;

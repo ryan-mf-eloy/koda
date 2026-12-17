@@ -3,6 +3,13 @@ import type { DecisionExplain } from '@koda/contracts/entities/guardrails';
 import type { RunView, StepView } from '@koda/contracts/entities/session';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
 import type { KeyText } from '@koda/contracts/text';
+import type { ToolClass } from '@koda/contracts/entities/tool';
+import {
+  currentRead,
+  documentRead,
+  documentText,
+  type DocumentRead,
+} from '../connections/document-read';
 import { memoryDecision } from './directives';
 import { explain, recordDecision } from '../decisions';
 import type { MessageDraft } from './draft';
@@ -19,6 +26,7 @@ interface Context {
   runs: MockRuns;
   log: ConversationLog;
   runId: RunView['id'];
+  clientId: string | undefined;
   draft: MessageDraft;
   memoryDirective: boolean;
   event(type: SessionEventType, payload: object): void;
@@ -28,6 +36,7 @@ interface Context {
 
 /** One tool step. Approval gates execution, an agent question waits for input after it starts. */
 export class ToolPlayback {
+  private read: DocumentRead | undefined;
   private approval: Approval | undefined;
   private closed = false;
   private queued: 'allow' | 'deny' | undefined;
@@ -44,23 +53,37 @@ export class ToolPlayback {
     return this.approval !== undefined || this.queued !== undefined;
   }
 
+  private classes(): ToolClass[] {
+    return this.read ? ['read'] : this.ctx.deps.state.tools.classes(this.action.name);
+  }
+
+  private policy(run: RunView): DecisionExplain {
+    const { state } = this.ctx.deps;
+    if (this.action.name.startsWith('mcp__')) {
+      this.read = documentRead(state, run, this.step, this.ctx.clientId);
+      if (!this.read || !currentRead(this.ctx.deps, this.read))
+        return { decision: 'deny', reasons: ['not_exposed'], alwaysOffered: false };
+    }
+    return explain(state, { ...this.action, agentId: run.agentId }, this.ctx.runs.killSwitch);
+  }
+
   request(granted: boolean): Advance {
-    const { deps, runs, runId, event } = this.ctx;
+    const { deps, runId, event } = this.ctx;
     const { state } = deps;
     const { action, step } = this;
     const run = deps.sessions.run(runId).run;
-    const base = explain(state, { ...action, agentId: run.agentId }, runs.killSwitch);
+    const base = this.policy(run);
     const check = this.ctx.memoryDirective ? memoryDecision(state, run, base) : base;
     // A Retry grant only replaces an ask. A fresh denial always wins.
     const decision: DecisionExplain =
       granted && check.decision === 'ask' ? { ...check, decision: 'allow' } : check;
     const ids = { stepId: step.id, runId };
-    const classes = state.tools.classes(action.name);
+    const classes = this.classes();
     event('tool.requested', { ...ids, toolName: action.name, classes });
     if (decision.decision !== 'ask' || this.ctx.memoryDirective) {
       // The pending memory owns the nonblocking approval, even for a tool ask rule.
       if (decision.decision === 'ask') this.memoryReasons = decision.reasons;
-      recordDecision(state, run, step, action, decision, null);
+      recordDecision(state, run, step, action, decision, null, classes);
       event('tool.decided', { ...ids, decision: decision.decision, reasonCodes: decision.reasons });
       return decision.decision === 'deny' ? this.deny() : this.start();
     }
@@ -71,7 +94,7 @@ export class ToolPlayback {
   private ask(run: RunView, decision: DecisionExplain): Approval {
     const { deps, runs, log, runId, draft, event, live } = this.ctx;
     const { action, step } = this;
-    const classes = deps.state.tools.classes(action.name);
+    const classes = this.classes();
     const approval = deps.approvals.create(
       {
         run,
@@ -86,7 +109,7 @@ export class ToolPlayback {
     );
     this.approval = approval;
     if (!this.closed) {
-      recordDecision(deps.state, run, step, action, decision, approval.id);
+      recordDecision(deps.state, run, step, action, decision, approval.id, classes);
       event('tool.decided', {
         stepId: step.id,
         runId,
@@ -189,7 +212,10 @@ export class ToolPlayback {
       activityKey: activity.key,
     });
     live('working', activity);
-    const card = question(deps.kernel, action.name, action.args);
+    if (this.read && !currentRead(deps, this.read)) return this.fail('mcp.not_running');
+    const card = this.read
+      ? runs.documents.ask(this.read)
+      : question(deps.kernel, action.name, action.args);
     if (card) {
       if ('errorCode' in card) return this.fail(card.errorCode);
       draft.ask(card);
@@ -219,7 +245,12 @@ export class ToolPlayback {
 
   finish(): void {
     const { deps, draft, runId, event } = this.ctx;
-    this.update('done');
+    if (this.read && (this.read.outcome === 'expired' || !currentRead(deps, this.read))) {
+      this.fail('mcp.elicitation_expired');
+      return;
+    }
+    const read = this.read?.outcome === 'accept' ? this.read : undefined;
+    this.update('done', null, read ? documentText : undefined);
     event('tool.finished', {
       stepId: this.step.id,
       runId,
@@ -227,13 +258,18 @@ export class ToolPlayback {
       truncated: false,
     });
     draft.setRow('done');
+    if (read) draft.addBlock(this.ctx.runs.apps.mount(read));
   }
 
   cancel(): void {
     if (!this.closed) this.update('cancelled');
   }
 
-  private update(status: StepView['status'], errorCode: string | null = null): void {
+  private update(
+    status: StepView['status'],
+    errorCode: string | null = null,
+    output?: string,
+  ): void {
     const { deps, runs, log, runId } = this.ctx;
     this.closed = status !== 'running' && status !== 'awaiting_approval';
     const step = {
@@ -242,7 +278,7 @@ export class ToolPlayback {
       errorCode,
       endedAt: this.closed ? deps.kernel.iso() : null,
     };
-    deps.state.tools.update(step);
+    deps.state.tools.update(step, output);
     runs.putStep(log, runId, step);
   }
 }

@@ -33,6 +33,7 @@ function answered(block: Question, input: Record<string, unknown>): Question {
 /** Only scripted requests have a waiting run. Fixture transcripts have answerable cards too. */
 function answer(input: Record<string, unknown>, ctx: MockContext) {
   const requestId = str(input, 'requestId');
+  if (requestId.startsWith('eli_')) fail('tool.input_not_pending', requestId);
   const found = ctx.sim.sessions.findBlock(requestId);
   if (!found) fail('tool.input_not_pending', requestId);
   const { log, stored, index, block } = found;

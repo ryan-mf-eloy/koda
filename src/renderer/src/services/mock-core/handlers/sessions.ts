@@ -82,7 +82,11 @@ export function send(input: Record<string, unknown>, ctx: MockContext, rewindTo?
     lastMessageAt: message.createdAt,
   });
   const busy = log.runs.some((run) => !isTerminal(run));
-  const run = ctx.sim.runs.enqueue(log, reply, { inputMessageId: message.id });
+  const run = ctx.sim.runs.enqueue(
+    log,
+    { ...reply, clientId: ctx.clientId },
+    { inputMessageId: message.id },
+  );
   const disposition =
     run.state !== 'queued' || !busy
       ? 'started'

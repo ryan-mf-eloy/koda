@@ -21,7 +21,8 @@ export class MessageDraft {
   private textIndex: number | undefined;
   private text = '';
   private workIndex: number | undefined;
-  private pending: { requestId: string; kind: 'ask_user' | 'request_decision' } | undefined;
+  private pending:
+    { requestId: string; kind: 'ask_user' | 'request_decision' | 'elicitation' } | undefined;
 
   constructor(
     private readonly sessions: MockSessions,
@@ -145,17 +146,21 @@ export class MessageDraft {
   ask(card: Question): void {
     this.pending = {
       requestId: card.id,
-      kind: card.type === 'form' ? 'ask_user' : 'request_decision',
+      kind: card.id.startsWith('eli_')
+        ? 'elicitation'
+        : card.type === 'form'
+          ? 'ask_user'
+          : 'request_decision',
     };
     this.emit('input.requested', this.pending);
     this.addBlock(card);
   }
 
   // Keep the draft in sync with the transcript so later deltas cannot undo an answer.
-  answer(index: number, block: Question): void {
+  answer(index: number, block: Question, expired = false): void {
     if (this.pending?.requestId !== block.id) fail('tool.input_not_pending', block.id);
     this.blocks[index] = block;
-    this.emit('input.answered', this.pending);
+    this.emit(expired ? 'input.expired' : 'input.answered', this.pending);
     this.pending = undefined;
   }
 

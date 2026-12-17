@@ -5,6 +5,7 @@ import { realPeer } from './m5-peer';
 import { accountCases, mockAccount } from './m5-accounts';
 import { answered, coverageRows, m5, type ContractMeta, type RunCase } from './matrix';
 import { ContractViolation } from './validating-client';
+import { mockApp, mockQuestion } from './m5-simulation';
 
 for (const leg of LEGS) {
   describe.skipIf(!leg.enabled)('M5 connections on ' + leg.name, () => {
@@ -20,8 +21,6 @@ for (const leg of LEGS) {
           'integrations.authorizeHost',
           'integrations.confirmHostGrantRevoked',
           'integrations.revokeHostGrant',
-          'mcp.appToolCall',
-          'mcp.respondElicitation',
         ]);
       }
     });
@@ -66,6 +65,8 @@ for (const leg of LEGS) {
       },
     );
     if (leg.name === 'mock') {
+      scenario('L15 AC 16 waits for one valid answer to a live MCP form', mockQuestion);
+      scenario('L15 AC 17 reads only through an active reviewed frame and one gesture', mockApp);
       scenario(
         'L15 AC 22 approves only the held fixture preview and exercises offline reads',
         mockServer,

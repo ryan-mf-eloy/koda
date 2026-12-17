@@ -116,6 +116,7 @@ export function stop(row: Server) {
 }
 export function change(ctx: MockContext, row: Server) {
   const { view, logs } = row;
+  ctx.sim.runs.documents.expire((read) => read.serverId === view.id);
   view.tools = row.tools.filter((t) => t.state === 'approved' && t.enabled).map((t) => t.name);
   view.toolCount = view.tools.length;
   logs.append({

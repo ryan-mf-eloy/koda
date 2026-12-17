@@ -212,8 +212,9 @@ export const uploadHandlers = {
     visible(state.files, blobId, derivative);
     return { url: 'koda-blob://' + blobId + (derivative ? '?d=' + derivative : '') };
   },
-  'blobs.read': ({ blobId, offset, length, derivative }, { state }) => {
-    const { bytes, mime } = visible(state.files, blobId, derivative);
+  'blobs.read': ({ blobId, offset, length, derivative }, { state, sim, clientId }) => {
+    const app = derivative ? undefined : sim.runs.apps.blob(blobId, clientId);
+    const { bytes, mime } = app ?? visible(state.files, blobId, derivative);
     if (
       length < 1 ||
       length > 262_144 ||

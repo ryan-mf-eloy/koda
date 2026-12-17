@@ -10,6 +10,7 @@ import { MOCK_RUN_SCRIPTS, isScriptName, type RunScript } from './scripts';
  * answer in the same script shape.
  */
 export interface SimReply {
+  clientId?: string;
   agentId: Agent['id'];
   script: RunScript;
   plan?: boolean;

@@ -24,7 +24,6 @@ export class RunPlayer {
   private timer: unknown;
   private halted = false;
   private readonly draft: MessageDraft;
-  private stepOrd = 0;
   private modelStep: StepView | undefined;
   private tool: ToolPlayback | undefined;
   private readonly title: string;
@@ -72,8 +71,8 @@ export class RunPlayer {
     else this.schedule();
   }
 
-  inputAnswered(index: number, block: Question): void {
-    this.draft.answer(index, block);
+  inputAnswered(index: number, block: Question, expired = false): void {
+    this.draft.answer(index, block, expired);
     if (!this.halted) this.proceed();
   }
 
@@ -89,6 +88,7 @@ export class RunPlayer {
   /** `runs.stop`: the message ends `stopped`, the run `cancelled`, the agent rests. */
   stop(): void {
     this.halt();
+    this.runs.documents.expire((read) => read.runId === this.runId);
     const at = this.deps.kernel.iso();
     this.draft.complete('stopped');
     this.tool?.cancel();
@@ -165,6 +165,7 @@ export class RunPlayer {
             runs: this.runs,
             log: this.log,
             runId: this.runId,
+            clientId: this.reply.clientId,
             draft: this.draft,
             memoryDirective: this.directive?.kind === 'remember',
             event: (type, payload) => this.event(type, payload),
@@ -260,10 +261,9 @@ export class RunPlayer {
   }
 
   private openStep(kind: StepView['kind'], toolName: string | null): StepView {
-    this.stepOrd += 1;
     const step: StepView = {
       id: this.deps.kernel.newId('stp'),
-      ord: this.stepOrd,
+      ord: this.deps.sessions.run(this.runId).run.stepsCount + 1,
       kind,
       status: kind === 'model' ? 'running' : 'pending',
       toolName,

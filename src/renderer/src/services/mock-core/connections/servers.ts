@@ -109,6 +109,7 @@ export const serverHandlers = {
     connections.cancelAuth(id);
     row.logs.finish('entity-deleted');
     connections.servers.delete(id);
+    ctx.sim.runs.documents.expire((read) => read.serverId === id);
     return result(ok, ctx.kernel.change('mcp', id, 'delete'));
   },
   'mcp.consent': ({ id, configHash }, ctx) => {
