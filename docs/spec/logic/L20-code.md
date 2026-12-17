@@ -255,6 +255,22 @@ and the separately paged detail requests during migration.
 | `code.addNote` / `code.deleteNote` | `{ scope, path, line, side, body }` / `{ id }`                                                                                               | `DiffNote` / `{ ok }`                                                                                                                                                                               | R                                  |                                                                                                                                                                                                                                                    |
 | `code.sendNotes`                   | `{ scope, noteIds[] }`                                                                                                                       | `{ sessionId }`                                                                                                                                                                                     | R (scope `chat`)                   | `code.no_session` (none to send to and no agent)                                                                                                                                                                                                   |
 
+Optional display fields (R2376) never grant permission for an action.
+
+- `TrustPreview.changedKeys` lists changed, added or removed configuration
+  keys and hook names. Omit it without a verified prior comparison.
+- `FileStat.revealOnly` reports the observed file policy. Check the file
+  again when the user requests an open.
+- `IssueSummary.url` and `PipelineSummary.workflowUrl` link to the
+  corresponding HTTPS resource on the configured forge. Never send an
+  authenticated download URL to the renderer.
+- Issue and pull summaries may include a measured `commentCount`. Unknown
+  totals stay null or absent even when a page contains comments.
+  `PullSummary.fixAgentId` describes the current suggestion. Resolve it
+  again before dispatch unless the user chose an agent.
+- Jobs may include bounded `steps` with a name and status while logs
+  are unavailable.
+
 Core-internal ports (not RPC procedures):
 
 Project and forge services split the typed Code namespace with the terminal service.

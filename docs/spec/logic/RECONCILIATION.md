@@ -1087,6 +1087,12 @@ separately in the M3 exit gate.
 | ----- | -------------------- | ---------------------------------------------------------------------------------------------------------------- | --------- |
 | R2375 | Inspect one redirect | Only opted-in forge GETs can inspect a single redirect for a guarded download. Never follow it in the transport. | L20 §5.9  |
 
+### M6 verified code views
+
+| #     | Topic                  | Decision                                                                                                                                                            | Documents    |
+| ----- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| R2376 | Observed Code metadata | Add optional review changes, file policy, canonical forge links, comment totals, a suggested repair agent and live job steps. Keep unavailable observations absent. | L20 §§3–5, 9 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

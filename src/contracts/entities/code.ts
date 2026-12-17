@@ -109,6 +109,7 @@ export const TrustPreviewSchema = z.strictObject({
   realpath: CodePathSchema,
   gitConfigHash: Sha256Schema,
   reviewHash: Sha256Schema,
+  changedKeys: z.array(CodePathSchema).max(10000).optional(),
   entries: z
     .array(
       z.strictObject({
@@ -155,6 +156,7 @@ export const GitCommitSchema = z.strictObject({
   at: z.iso.datetime(),
 });
 export const FileStatSchema = z.strictObject({
+  revealOnly: z.boolean().optional(),
   path: CodePathSchema,
   previousPath: CodePathSchema.optional(),
   status: z.enum(['modified', 'added', 'deleted', 'renamed']),

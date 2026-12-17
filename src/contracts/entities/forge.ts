@@ -2,7 +2,20 @@ import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import { CodeLabelSchema as label, CodePathSchema as path, GitOidSchema } from './code';
 
+import { HttpsUrlSchema } from './settings';
+
 const count = z.int().nonnegative();
+const browserLink = HttpsUrlSchema.refine((raw) => {
+  const url = URL.parse(raw);
+  return (
+    !!url &&
+    !url.username &&
+    !url.password &&
+    !url.search &&
+    !url.hash &&
+    !/[\p{Cc}\s\\?#]/u.test(raw)
+  );
+}).optional();
 const at = z.iso.datetime();
 const agentId = idSchema('agt').optional();
 const repoId = idSchema('rep');
@@ -18,6 +31,10 @@ const job = z.strictObject({
   name: label,
   status,
   durationSeconds: z.number().nonnegative().optional(),
+  steps: z
+    .array(z.strictObject({ name: label, status }))
+    .max(1000)
+    .optional(),
 });
 export const CheckSchema = job.extend({
   detail: z.string().max(8192).optional(),
@@ -47,6 +64,8 @@ export const PullSummarySchema = z.strictObject({
   title: z.string().max(1024),
   body,
   state: PullStateSchema,
+  commentCount: count.nullable().optional(),
+  fixAgentId: agentId,
   author,
   sourceBranch: label,
   targetBranch: label,
@@ -89,6 +108,8 @@ export const IssueSummarySchema = z.strictObject({
   title: z.string().max(1024),
   body,
   state: IssueStateSchema,
+  url: browserLink,
+  commentCount: count.nullable().optional(),
   author: label,
   labels: z.array(z.strictObject({ name: label, hue: z.number().min(0).max(360) })).max(500),
   assigneeAgentId: agentId,
@@ -105,6 +126,7 @@ export const PipelineSummarySchema = z.strictObject({
   name: label,
   branch: label,
   commitSha: GitOidSchema,
+  workflowUrl: browserLink,
   commitMessage: z.string().max(65536),
   trigger: z.enum(['push', 'pull-request', 'schedule', 'manual', 'other']),
   status,
