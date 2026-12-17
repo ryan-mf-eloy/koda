@@ -58,6 +58,7 @@ const L03_SENSITIVE = [
   'code.restoreGitProfiles',
   'code.dispatchWorkflow',
   'code.createTerminal',
+  'code.restartTerminal',
   'code.writeTerminal',
   'code.attachTerminal',
   'code.jobLog',

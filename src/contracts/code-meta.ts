@@ -99,6 +99,7 @@ export const codeMeta = {
   'code.assignIssue': approval,
   'code.refreshForge': manage,
   'code.createTerminal': desktop,
+  'code.restartTerminal': desktop,
   'code.writeTerminal': desktop,
   'code.resizeTerminal': manage,
   'code.renameTerminal': manage,

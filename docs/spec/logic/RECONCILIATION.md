@@ -1172,6 +1172,12 @@ separately in the M3 exit gate.
 | R2602 | Child transports  | Use supervised stdio for Claude, Codex and ACP. Start the checked Copilot executable under the same supervisor and connect the pinned SDK to its authenticated loopback port. Forward that port through the selected host only. |
 | R2603 | Role isolation    | Reject any attempt to attach a role call to an existing session. Supply a fresh working directory, remove MCP servers, deny approvals and terminate the invocation after one turn or its deadline.                              |
 
+### M6 terminal restart
+
+| #     | Topic                              | Decision                                                                                                                                                                                              | Documents                      |
+| ----- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| R2384 | Reopen an exited terminal in place | Require desktop confirmation for each remote restart. Launch a new user shell only after checking its original workspace and canonical directory. Resume bytes only from the same running generation. | L20 §§3.5, 4.3, 5.13, L24 §3.4 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

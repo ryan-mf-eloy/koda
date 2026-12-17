@@ -108,6 +108,9 @@ export function codeRoutes(os: Implementer, service?: Partial<CodeService>) {
     assignIssue: p.assignIssue.handler(call('code.assignIssue', service?.assignIssue)),
     refreshForge: p.refreshForge.handler(call('code.refreshForge', service?.refreshForge)),
     createTerminal: p.createTerminal.handler(call('code.createTerminal', service?.createTerminal)),
+    restartTerminal: p.restartTerminal.handler(
+      call('code.restartTerminal', service?.restartTerminal),
+    ),
     writeTerminal: p.writeTerminal.handler(call('code.writeTerminal', service?.writeTerminal)),
     resizeTerminal: p.resizeTerminal.handler(call('code.resizeTerminal', service?.resizeTerminal)),
     renameTerminal: p.renameTerminal.handler(call('code.renameTerminal', service?.renameTerminal)),

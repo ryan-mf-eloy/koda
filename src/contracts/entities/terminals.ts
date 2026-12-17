@@ -15,6 +15,7 @@ export const TerminalViewSchema = z.strictObject({
   kind: z.enum(['user', 'setup', 'archive', 'signin']),
   state: TerminalStateSchema,
   exitCode: z.int().nullable(),
+  generation: z.int().nonnegative().optional(),
   ...TerminalSizeShape,
   remoteInput: z
     .array(

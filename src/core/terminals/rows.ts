@@ -68,12 +68,33 @@ export function terminalRows(d: TerminalDeps) {
       changed(tx, v.id);
     });
   }
+  function restart(v: TerminalView) {
+    db.write((tx) => {
+      const updated = tx.conn
+        .prepare(
+          `update terminals set state='starting',exit_code=null,shell=?,kind='user'
+      where id=? and state='exited' and cwd=? and repo_id is ? and worktree_id is ? and host_id is ?`,
+        )
+        .run(v.shell, v.id, v.cwd, v.repoId ?? null, v.worktreeId ?? null, v.hostId ?? null);
+      if (!updated.changes) throw new KodaError('terminal.exited');
+      changed(tx, v.id);
+    });
+  }
   function transition(id: string, state: 'running' | 'exited', code: number | null = null) {
     return db.write((tx) => {
       const updated = tx.conn
         .prepare('update terminals set state=?,exit_code=? where id=?')
         .run(state, code, id);
       if (!updated.changes) return feed.head();
+      if (state === 'running') {
+        const old = blobId(id);
+        if (old) {
+          tx.conn
+            .prepare('update terminals set scrollback_blob_id=null,last_output_at=null where id=?')
+            .run(id);
+          blobs.removeRef(tx, old, owner(id));
+        }
+      }
       tx.afterCommit(() =>
         state === 'running'
           ? domainBus.emit('terminal.opened', { terminalId: terminalId.parse(id) })
@@ -125,5 +146,5 @@ export function terminalRows(d: TerminalDeps) {
     return d.redactor.redact(await readFile(blob.path, 'utf8')).text;
   }
   for (const row of list()) if (row.state !== 'exited') transition(row.id, 'exited');
-  return { list, current, requireRow, reserve, transition, update, remove, save, read };
+  return { list, current, requireRow, reserve, restart, transition, update, remove, save, read };
 }

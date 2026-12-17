@@ -20,7 +20,7 @@ for (const leg of LEGS) {
           contractVersion: CONTRACT_VERSION,
           client: { kind: 'dev', version: '1' },
         });
-        expect(Object.keys(meta)).toHaveLength(447);
+        expect(Object.keys(meta)).toHaveLength(448);
         expect(expected).toHaveLength(361);
         expect(connections.size).toBe(55);
         expect(

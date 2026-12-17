@@ -41,6 +41,7 @@ function fixture(testEcho = false) {
     },
   );
   const children: { output: PassThrough; finish(code: number): void }[] = [];
+  const realpath = vi.fn(async (p: string) => p);
   const workspace = createLocalWorkspace({
     clock: t.clock,
     token: t.ids.ulid,
@@ -62,7 +63,7 @@ function fixture(testEcho = false) {
       ...workspace,
       target: hostId ? { kind: 'host', hostId } : { kind: 'local' },
       spawn,
-      realpath: async (p) => p,
+      realpath,
       lstat: async () => ({ kind: 'dir', size: 0, dev: 0, ino: 0, mtimeMs: 0, mode: 0, nlink: 1 }),
       listListeningPorts: async () => [],
     }),
@@ -79,6 +80,7 @@ function fixture(testEcho = false) {
     ...t,
     redactor,
     sessions,
+    realpath,
     service: sessions.service,
     children,
     spawn,
@@ -127,6 +129,92 @@ it('L20 AC 33, L20 AC 38: keeps the fake host login private, only types a review
   expect(f.spawn.mock.calls[1]?.[0]).toEqual(['/bin/sh', '-l']);
   expect(f.write.mock.calls.map((c) => Buffer.from(c[0]).toString())).toEqual(['install codex']);
   expect(JSON.stringify(f.db.conn.prepare('select * from terminals').all())).not.toContain('codex');
+});
+it('L20 AC 17: Restart preserves one tab and denies replay from an earlier process', async () => {
+  const f = fixture();
+  const size = { cols: 95, rows: 32 };
+  const {
+    value: { id },
+  } = await f.service.createTerminal({ ...size, cwd: '/fixture/repo' }, owner);
+  await expect(f.service.restartTerminal({ id }, owner)).rejects.toMatchObject({
+    code: 'rpc.invalid_input',
+  });
+  await f.service.renameTerminal({ id, title: 'shell A' }, owner);
+  await f.service.killTerminal({ id }, owner);
+  expect(f.sessions.current(id)?.state).toBe('exited');
+  await expect(
+    f.service.restartTerminal({ id }, { ...owner, principal: 'agent:agent' }),
+  ).rejects.toMatchObject({ code: 'rpc.forbidden' });
+  const one = f.service.restartTerminal({ id }, owner);
+  await expect(f.service.restartTerminal({ id }, owner)).rejects.toMatchObject({
+    code: 'rpc.invalid_input',
+  });
+  const { value, changeSeq } = await one;
+  expect(value).toMatchObject({
+    ...size,
+    id,
+    cwd: '/fixture/repo',
+    title: 'shell A',
+    state: 'running',
+    exitCode: null,
+    generation: changeSeq,
+  });
+  expect(await f.service.listTerminals({}, owner)).toEqual([value]);
+  expect(f.sessions.current(id)).toEqual(value);
+  expect(f.spawn).toHaveBeenCalledTimes(2);
+  expect(f.spawn.mock.calls[1]?.[1]).toMatchObject({ cwd: '/fixture/repo', pty: size });
+  f.children[1]?.output.write('new');
+  const stale = await f.service.attachTerminal({ id, after: 0 }, owner);
+  expect((await stale.next()).value).toMatchObject({ type: 'snapshot' });
+  await stale.return?.();
+  const live = await f.service.attachTerminal({ id, after: 0, generation: changeSeq }, owner);
+  expect((await live.next()).value).toMatchObject({
+    type: 'items',
+    items: [{ kind: 'output', data: 'new' }],
+  });
+  await live.return?.();
+});
+it('L20 AC 17: Restart rejects cwd drift and does not revive a tab closed during preparation', async () => {
+  const f = fixture();
+  const {
+    value: { id },
+  } = await f.service.createTerminal({ cols: 100, rows: 22 }, owner);
+  await f.service.killTerminal({ id }, owner);
+  f.realpath.mockResolvedValueOnce('/different');
+  await expect(f.service.restartTerminal({ id }, owner)).rejects.toMatchObject({
+    code: 'code.path_denied',
+  });
+  expect(f.sessions.current(id)?.state).toBe('exited');
+  const starting = f.service.restartTerminal({ id }, owner);
+  const denied = expect(starting).rejects.toMatchObject({
+    code: expect.stringMatching(/^(rpc.not_found|terminal.exited|terminal.spawn_failed)$/),
+  });
+  await f.service.closeTerminal({ id }, owner);
+  await denied;
+  expect(f.sessions.current(id)).toBeUndefined();
+  expect(f.spawn).toHaveBeenCalledTimes(1);
+});
+it('L20 AC 33: Restart never reuses a sign-in invocation, environment or remote input', async () => {
+  const f = fixture();
+  const { id, exited } = await f.sessions.spawnForSignIn({
+    argv: ['cli', 'login'],
+    cwd: '/fixture',
+    env: { CODEX_HOME: '/fixture/private' },
+  });
+  f.children[0]?.finish(0);
+  await exited;
+  await expect(
+    f.service.restartTerminal(
+      { id },
+      { ...owner, principal: 'device:dev_01JF0000000000000000000000' },
+    ),
+  ).rejects.toMatchObject({ code: 'rpc.forbidden' });
+  const { value } = await f.service.restartTerminal({ id }, owner);
+  expect(value).toMatchObject({ id, kind: 'user', state: 'running' });
+  expect(value.remoteInput).toBeUndefined();
+  expect(f.spawn.mock.calls[1]?.[0]).toEqual(['/bin/sh', '-l']);
+  expect(f.spawn.mock.calls[1]?.[1].env).not.toHaveProperty('CODEX_HOME');
+  expect(f.write).not.toHaveBeenCalled();
 });
 it('L20 AC 17: replays missed bytes, snapshots stale cursors, pauses on lag, resumes on cancellation and persists state', async () => {
   const f = fixture();

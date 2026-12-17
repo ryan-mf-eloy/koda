@@ -58,7 +58,7 @@ const groups: [ProcedureKind, ProcedureAccess, string][] = [
     A,
     `createWorktree removeWorktree runWorktreeScript discard commit stash stashPop push createPull updatePull submitReview
  addReviewComment replyThread resolveThread requestReview merge setAutoMerge rerunChecks cancelPipeline dispatchWorkflow
- fixChecks assignIssue killTerminal updateProject createTerminal writeTerminal`,
+ fixChecks assignIssue killTerminal updateProject createTerminal restartTerminal writeTerminal`,
   ],
   [
     'command',
@@ -104,7 +104,7 @@ describe('Code and external runtimes at the RPC boundary', () => {
       expect(parse?.safeParse(invalid).success).toBe(false);
     }
   });
-  it('keeps L20 §3 and L05 §3.3 access explicit on all 86 paths', () => {
+  it('keeps L20 §3 and L05 §3.3 access explicit on all 87 paths', () => {
     const seen = new Set<string>();
     for (const [kind, access, names] of groups)
       for (const name of names.split(/\s+/)) {
@@ -112,10 +112,10 @@ describe('Code and external runtimes at the RPC boundary', () => {
         seen.add(path);
         expect(all[path], path).toMatchObject({ since: '0.7', kind, access });
         expect(all[path]?.desktopApprovalOnly === true, path).toBe(
-          ['createTerminal', 'writeTerminal'].includes(name),
+          ['createTerminal', 'restartTerminal', 'writeTerminal'].includes(name),
         );
       }
-    expect(seen.size).toBe(86);
+    expect(seen.size).toBe(87);
     expect(rules('attachTerminal').scope).toBe('observe');
     for (const name of ['sendNotes', 'sendCommentsToAgent', 'explainFailure'])
       expect(rules(name).scope).toBe('chat');
@@ -213,6 +213,19 @@ describe('Code and external runtimes at the RPC boundary', () => {
     expect(result('copy_limit')).toBe(true);
     expect(result('offline')).toBe(true);
     expect(result('unconfirmed')).toBe(false);
+  });
+  it('takes only an existing terminal id for restart, never a replacement command or path', () => {
+    const schema = contract.code.restartTerminal['~orpc'].inputSchema;
+    const id = 'trm_' + ulid;
+    expect(schema?.safeParse({ id }).success).toBe(true);
+    for (const i of [
+      {},
+      { id: repoId },
+      { id, argv: ['echo'] },
+      { id, cwd: '/other' },
+      { id, title: 'other' },
+    ])
+      expect(schema?.safeParse(i).success).toBe(false);
   });
   it('accepts both complete object IDs and rejects abbreviated or malformed merge heads', () => {
     const merge = contract.code.merge['~orpc'].inputSchema;

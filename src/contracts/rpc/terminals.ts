@@ -35,12 +35,20 @@ export const terminalContract = {
       }),
     )
     .output(commandResult(TerminalViewSchema)),
+  restartTerminal: oc.input(byId).output(commandResult(TerminalViewSchema)),
   writeTerminal: oc.input(commandInput({ id, data: TerminalChunkSchema })).output(OkResultSchema),
   resizeTerminal: oc.input(commandInput({ id, ...TerminalSizeShape })).output(OkResultSchema),
   renameTerminal: oc.input(commandInput({ id, title: CodeLabelSchema })).output(OkResultSchema),
   killTerminal: oc.input(byId).output(OkResultSchema),
   closeTerminal: oc.input(byId).output(OkResultSchema),
   attachTerminal: oc
-    .input(z.strictObject({ id, after: seq.optional(), streamId: StreamIdSchema.optional() }))
+    .input(
+      z.strictObject({
+        id,
+        after: seq.optional(),
+        generation: seq.optional(),
+        streamId: StreamIdSchema.optional(),
+      }),
+    )
     .output(eventIterator(snapshotStreamFrame(TerminalEventSchema, seq, TerminalSnapshotSchema))),
 };

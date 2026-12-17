@@ -24,7 +24,7 @@ async function failure(call: Promise<unknown>) {
 }
 
 describe('system procedures', () => {
-  it('advertises exactly the attached Code and runtime methods and excludes 83 absent handlers', async () => {
+  it('advertises exactly the attached Code and runtime methods and excludes absent handlers', async () => {
     t.close();
     const calls: string[] = [];
     t = openTestCore({}, undefined, {
@@ -62,6 +62,8 @@ describe('system procedures', () => {
       'rpc.forbidden',
     );
     expect((await failure(remote.providers.subscriptionOptions({}))).code).toBe('rpc.forbidden');
+    const id = 'trm_01JF0000000000000000000000';
+    expect((await failure(remote.code.restartTerminal({ id }))).code).toBe('rpc.forbidden');
     expect((await failure(remote.code.createTerminal({ cols: 80, rows: 24 }))).code).toBe(
       'rpc.forbidden',
     );

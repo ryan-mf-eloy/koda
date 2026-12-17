@@ -8,13 +8,18 @@ import { launchPlan, type Intent } from './launch';
 import { runPty } from './lifetime';
 import type { TerminalDeps, TerminalSessions } from './ports';
 
-type Live = ReturnType<typeof runPty>;
+type Live = ReturnType<typeof runPty> & { generation?: number };
 export function createTerminals(d: TerminalDeps): TerminalSessions {
   const rows = terminalRows(d);
   const monitor = monitorPorts(d);
   const running = new Map<string, Live>();
   const pending = new Map<string, { controller: AbortController; started: Promise<void> }>();
+  const preparing = new Map<string, AbortController>();
   let closed = false;
+  function projected(row: TerminalView) {
+    const generation = running.get(row.id)?.generation;
+    return generation === undefined ? row : { ...row, generation };
+  }
   function allowed(row: TerminalView, caller: ConnectionCaller) {
     return (
       !caller.principal.startsWith('agent:') &&
@@ -38,6 +43,7 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
   async function launch(intent: Intent) {
     const plan = await launchPlan(d, intent);
     if (closed) throw new KodaError('core.shutting_down');
+    if (plan.restart && plan.signal?.aborted) throw new KodaError('terminal.exited');
     plan.signal?.throwIfAborted();
     const { view, env, ws, argv, scrollback, timeoutMs, prefill } = plan;
     const { id, cols, rows: height, cwd } = view;
@@ -45,7 +51,8 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
     const signal = plan.signal
       ? AbortSignal.any([controller.signal, plan.signal])
       : controller.signal;
-    rows.reserve(view);
+    if (plan.restart) rows.restart(view);
+    else rows.reserve(view);
     let resolve: () => void = () => {};
     const started = new Promise<void>((done) => {
       resolve = done;
@@ -67,14 +74,19 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
       if (prefill) proc.write(Buffer.from(prefill));
       const changeSeq = rows.transition(id, 'running');
       const listener = monitor.add(id, proc.pid, view);
-      const item = runPty(d, rows, view, proc, proc.pty, listener.hint);
+      const item: Live = runPty(d, rows, view, proc, proc.pty, listener.hint);
+      if (plan.restart) item.generation = changeSeq;
       running.set(id, item);
       const remove = () => {
         running.delete(id);
         listener.remove();
       };
       void item.exited.then(remove, remove);
-      return { id, exited: item.exited, result: { value: rows.requireRow(id), changeSeq } };
+      return {
+        id,
+        exited: item.exited,
+        result: { value: projected(rows.requireRow(id)), changeSeq },
+      };
     } catch {
       proc?.kill('SIGKILL');
       proc?.pty?.dispose?.();
@@ -85,7 +97,20 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
       resolve();
     }
   }
+  async function restart(id: string, caller: ConnectionCaller) {
+    const user = get(id, caller);
+    if (user.state !== 'exited' || preparing.has(id) || pending.has(id))
+      throw new KodaError('rpc.invalid_input');
+    const controller = new AbortController();
+    preparing.set(id, controller);
+    try {
+      return (await launch({ user, restart: user, signal: controller.signal })).result;
+    } finally {
+      preparing.delete(id);
+    }
+  }
   async function kill(id: string) {
+    preparing.get(id)?.abort();
     const waiting = pending.get(id);
     if (waiting) {
       waiting.controller.abort();
@@ -108,7 +133,10 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
     yield { type: 'end', reason: 'completed' } as const;
   }
   return {
-    current: rows.current,
+    current(id) {
+      const row = rows.current(id);
+      return row && projected(row);
+    },
     async spawnForSignIn(login) {
       const { id, exited } = await launch({ login });
       return { id, exited };
@@ -123,6 +151,7 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
     activeCount: () => running.size,
     async close() {
       closed = true;
+      for (const controller of preparing.values()) controller.abort();
       await monitor.close();
       for (const [id, { controller }] of pending) {
         controller.abort();
@@ -136,11 +165,15 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
     },
     service: {
       listTerminals: ({ worktreeId }, caller) =>
-        rows.list(worktreeId).filter((row) => allowed(row, caller)),
+        rows
+          .list(worktreeId)
+          .filter((row) => allowed(row, caller))
+          .map(projected),
       async createTerminal(user, caller) {
         if (caller.principal.startsWith('agent:')) throw new KodaError('rpc.forbidden');
         return (await launch({ user })).result;
       },
+      restartTerminal: ({ id }, caller) => restart(id, caller),
       writeTerminal({ id, data }, caller) {
         active(id, caller).proc.write(Buffer.from(data));
         return ok();
@@ -164,14 +197,16 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
         await kill(id);
         return ok(rows.remove(id));
       },
-      async attachTerminal({ id, after }, caller) {
+      async attachTerminal({ id, after, generation }, caller) {
         await pending.get(id)?.started;
         const row = get(id, caller);
         const cancel = new AbortController();
         const signal = caller.signal
           ? AbortSignal.any([caller.signal, cancel.signal])
           : cancel.signal;
-        const reader = running.get(id)?.output.attach(after, { ...caller, signal }) ?? stored(row);
+        const live = running.get(id);
+        const resume = generation === live?.generation ? after : undefined;
+        const reader = live?.output.attach(resume, { ...caller, signal }) ?? stored(row);
         return new AsyncIteratorClass(
           () => reader.next(),
           async () => {

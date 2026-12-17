@@ -6,7 +6,10 @@ import type { TerminalDeps, ScriptCommand, SignInCommand } from './ports';
 import type { KodaInputs } from '@koda/contracts/rpc';
 
 type User = KodaInputs['code']['createTerminal'];
-export type Intent = { user: User } | { login: SignInCommand } | { script: ScriptCommand };
+export type Intent =
+  | { user: User; restart?: TerminalView; signal?: AbortSignal }
+  | { login: SignInCommand }
+  | { script: ScriptCommand };
 const invalid = () => new KodaError('rpc.invalid_input');
 function target(d: TerminalDeps, user?: User, script?: ScriptCommand) {
   if (script) {
@@ -33,7 +36,15 @@ export async function launchPlan(d: TerminalDeps, intent: Intent) {
   const user = 'user' in intent ? intent.user : undefined;
   const script = 'script' in intent ? intent.script : undefined;
   const tree = target(d, user, script);
-  const hostId = login?.hostId ?? tree?.hostId ?? undefined;
+  const restart = 'user' in intent ? intent.restart : undefined;
+  const hostId = login?.hostId ?? tree?.hostId ?? (tree ? undefined : restart?.hostId);
+  if (
+    restart &&
+    (restart.hostId !== hostId ||
+      restart.worktreeId !== tree?.worktreeId ||
+      restart.repoId !== tree?.repoId)
+  )
+    throw new KodaError('code.path_denied');
   const ws = d.workspace(hostId);
   if (
     hostId ? ws.target.kind !== 'host' || ws.target.hostId !== hostId : ws.target.kind !== 'local'
@@ -45,7 +56,8 @@ export async function launchPlan(d: TerminalDeps, intent: Intent) {
   if (!path.isAbsolute(dir) || d.redactor.containsSecret(dir))
     throw new KodaError('code.path_denied');
   const cwd = await ws.realpath(dir);
-  if (d.redactor.containsSecret(cwd)) throw new KodaError('code.path_denied');
+  if ((restart && cwd !== restart.cwd) || d.redactor.containsSecret(cwd))
+    throw new KodaError('code.path_denied');
   if (tree) {
     const relative = path.relative(tree.root, cwd);
     if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
@@ -86,10 +98,10 @@ export async function launchPlan(d: TerminalDeps, intent: Intent) {
   const program = login ? 'signin' : (argv[0] ?? '');
   const kind: TerminalView['kind'] = login ? 'signin' : (script?.kind ?? 'user');
   const view = TerminalViewSchema.parse({
-    id: d.ids.next('trm'),
+    id: restart?.id ?? d.ids.next('trm'),
     ...(tree ? { repoId: tree.repoId, worktreeId: tree.worktreeId } : {}),
     ...(hostId ? { hostId } : {}),
-    title: d.redactor.redact(path.basename(program)).text.slice(0, 256),
+    title: restart?.title ?? d.redactor.redact(path.basename(program)).text.slice(0, 256),
     kind,
     cwd,
     shell: d.redactor.redact(program).text,
@@ -106,7 +118,8 @@ export async function launchPlan(d: TerminalDeps, intent: Intent) {
     argv,
     env,
     prefill,
-    signal: script?.signal,
+    signal: 'user' in intent ? intent.signal : script?.signal,
+    restart: !!restart,
     timeoutMs,
     scrollback: typeof lines === 'number' ? lines : 10000,
   };
