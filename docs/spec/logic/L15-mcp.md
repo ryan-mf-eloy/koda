@@ -595,6 +595,11 @@ workspace runtime preference on each decision.
 
 ### 5.4 Sandbox
 
+When a reviewed Python environment uses a managed interpreter, resolve
+the interpreter before spawning. Grant read access only to the selected
+installation under `runtime/python/`. Do not grant the shared parent, another
+version, the uv cache or a new write root (R2181).
+
 `sandbox=1` wraps the launch with the same sandbox runtime L09 §5.10 uses for the shell (Seatbelt
 on macOS, bubblewrap on Linux): writes allowed only to the server's data and temp dirs in the MCP
 root; reads allowed to its package dir and the toolchain paths, denied for the L09 §5.9 denylist

@@ -1,71 +1,17 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { it, expect } from 'vitest';
-import { createMcpLauncher } from './index';
+import { confined } from '../../../../test/fixtures/mcp-launch/confined';
 import { desktop } from '../../../../test/fixtures/mcp-launch/testing';
 import { harness } from '../../../../test/fixtures/mcp-launch/harness';
-import { createProcesses } from '../../processes';
-import { createSandbox, createSrtBackend } from '../../sandbox';
-import { createEgressProxy, randomToken } from '../../egress-proxy';
-import { realClock } from '../../kernel';
-import { sandboxOrSkip } from '../../kernel/testing';
-import { isListedEnvName, isNeverPassed } from '../../secrets';
 
 it.skipIf(process.platform === 'win32')(
   'L15 AC 31 confines a supervised server to its own data directory',
   async (ctx) => {
-    const h = await harness();
-    const processes = createProcesses({
-      ...h,
-      clock: realClock,
-      bootId: h.ids.ulid(),
-      envPolicy: { isAllowedName: (name) => isListedEnvName(name) && !isNeverPassed(name) },
-    });
-    const backend = createSrtBackend();
-    const sandbox = createSandbox({
-      platform: process.platform,
-      probe: processes.probe,
-      backend,
-      logger: h.logger,
-      context: () => ({ home: h.home, dataDirs: [join(h.home, 'denied')], denylist: [] }),
-      listDir: (path) => (existsSync(path) ? readdirSync(path) : []),
-      osRelease: () => null,
-      ripgrep: () => import('@vscode/ripgrep').then((m) => m.rgPath),
-    });
-    const status = await sandbox.probe();
-    if (status !== 'active') {
-      await h.cleanup();
-      sandboxOrSkip(false, ctx, sandbox.reason() ?? status);
-      return;
-    }
-    processes.setConfiner(sandbox);
-    const proxy = createEgressProxy({
-      policy: {
-        decide: () => ({ allow: false, reason: 'not_allowed', hostClass: 'write-capable' }),
-      },
-      approvals: { raise: () => {} },
-      events: { blocked: () => {} },
-      token: randomToken,
-      logger: h.logger,
-      dialer: {
-        connect: async () => {
-          throw new Error('network not expected');
-        },
-      },
-    });
-    const m = createMcpLauncher({
-      ...h,
-      sandbox,
-      mcpSpawner: processes.spawner,
-      openEgress: (id) => proxy.open({ runId: id, agentId: id }),
-    });
-    ctx.onTestFinished(async () => {
-      await m.close();
-      await proxy.close();
-      await backend.reset();
-      await h.cleanup();
-    });
+    const fixture = await confined(ctx);
+    if (!fixture) return;
+    const { h, m } = fixture;
     const forbidden = join(h.home, 'other.txt');
     const source = `
       const fs = require('node:fs');
