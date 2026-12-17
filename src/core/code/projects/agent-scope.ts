@@ -30,7 +30,7 @@ export interface Operation {
   paths?: string[];
   options?: Pick<GitInvocation, 'identity' | 'transfer' | 'runHooks' | 'stdin'>;
   evidence?: unknown;
-  stage?: string[];
+  stage?: { paths: string[]; work: string };
   branch?: string;
   head?: string;
   lease?: string;

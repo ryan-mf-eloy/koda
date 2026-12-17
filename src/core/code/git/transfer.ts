@@ -30,7 +30,7 @@ function restrictions(settings: Setting[]) {
     if (/^remote\..+\.mirror$/i.test(key) && !/^(false|off|no|0)$/i.test(value)) throw refused();
   }
 }
-async function effective(exec: Execute, t: Transfer, overrides: string[]) {
+async function effective(exec: Execute, t: Transfer, overrides: string[], single: boolean) {
   const fetch = await exec(['ls-remote', '--get-url', '--end-of-options', t.remote], { overrides });
   const raw = fetch.stdout.toString().replace(/\r?\n$/, '');
   const fetched = destination(raw);
@@ -50,9 +50,10 @@ async function effective(exec: Execute, t: Transfer, overrides: string[]) {
   if (!result.success) throw refused();
   const urls = result.data.map(destination);
   const url = urls[0]!;
-  if (urls.some((u) => u.href !== url.href)) throw mismatch();
+  // Git sends once per configured push URL, even when two entries name the same target.
+  if ((single && urls.length !== 1) || urls.some((u) => u.href !== url.href)) throw mismatch();
   if (t.accountId && url.protocol === 'https:' && fetched.origin !== url.origin) throw mismatch();
-  return { url, raw: result.data[0]! };
+  return { url, raw: result.data[0]!, separatePushUrl: fetched.href !== url.href };
 }
 function describe(url: URL): GitEndpoint {
   const protocol = url.protocol === 'ssh:' ? 'ssh' : 'https';
@@ -65,7 +66,11 @@ function describe(url: URL): GitEndpoint {
 }
 export async function endpoint(exec: Execute, t: Transfer, settings: Setting[]) {
   restrictions(settings);
-  return describe((await effective(exec, t, [])).url);
+  const target = await effective(exec, t, [], true);
+  return {
+    ...describe(target.url),
+    ...(target.separatePushUrl ? { separatePushUrl: true as const } : {}),
+  };
 }
 function assertTarget(i: GitInvocation, url: URL) {
   if (!i.agent) return;
@@ -91,7 +96,7 @@ export async function transfer(
   sandboxed: boolean,
 ) {
   restrictions(settings);
-  const { url, raw } = await effective(exec, t, args);
+  const { url, raw } = await effective(exec, t, args, !!i.agent);
   assertTarget(i, url);
   if (url.protocol === 'https:') {
     const help = await exec(['help', '--config'], { overrides: args });
@@ -110,7 +115,7 @@ export async function transfer(
       (i.trustedHash && (await review(i.cwd, current)).gitConfigHash !== i.trustedHash)
     )
       throw new KodaError('code.git_config_changed');
-    if ((await effective(exec, t, args)).raw !== raw) throw mismatch();
+    if ((await effective(exec, t, args, !!i.agent)).raw !== raw) throw mismatch();
     if (i.agent?.pushHead) {
       const head = await exec(['rev-parse', '--verify', '--quiet', '--end-of-options', 'HEAD']);
       if (head.stdout.toString().trim() !== i.agent.pushHead)

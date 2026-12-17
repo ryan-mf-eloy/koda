@@ -2,7 +2,7 @@ import { idSchema } from '@koda/contracts/schemas/ids';
 import { publishEvent } from '../../db';
 import { KodaError } from '../../kernel';
 import type { GitInvocation, GitToolAction, GitToolContext, ProjectGitTools } from '../ports';
-import { absolute, branchOf, localPlan } from './agent-local';
+import { absolute, branchOf, filesState, localPlan } from './agent-local';
 import { push, remotePlan } from './agent-remote';
 import { checkout, selection, type AgentCheckout, type Operation } from './agent-scope';
 import type { Catalog } from './catalog';
@@ -17,6 +17,14 @@ async function operation(a: AgentCheckout, action: GitToolAction) {
   return localPlan(a, action);
 }
 
+// An empty repository has no HEAD yet.
+async function headState(a: AgentCheckout) {
+  const result = await a.run(['rev-parse', '--verify', '--quiet', '--end-of-options', 'HEAD'], {
+    acceptExit: [0, 1],
+  });
+  return result.text;
+}
+
 async function plan(
   d: ProjectsDeps,
   c: Catalog,
@@ -28,14 +36,7 @@ async function plan(
   const op = await operation(a, action);
   const paths = absolute(a, op);
   const read = reading.has(action.kind);
-  // Include HEAD even for a detached checkout. An empty repository has no HEAD yet.
-  const state = read
-    ? undefined
-    : (
-        await a.run(['rev-parse', '--verify', '--quiet', '--end-of-options', 'HEAD'], {
-          acceptExit: [0, 1],
-        })
-      ).text;
+  const state = read ? undefined : await headState(a);
   // Two branches may point at the same object but have different upstreams.
   const source = read || action.kind === 'commit' ? undefined : await branchOf(a);
   a.check();
@@ -44,6 +45,7 @@ async function plan(
     op,
     read,
     paths,
+    state,
     binding: hash([
       scope.runId,
       scope.sessionId,
@@ -93,13 +95,31 @@ function refresh(a: AgentCheckout, c: Catalog, op: Operation, success: boolean) 
   });
   if (success && op.argv[0] === 'push') d.forge.refresh(r.id);
 }
-async function execute(
-  a: AgentCheckout,
-  c: Catalog,
-  op: Operation,
-  check: () => void,
-  retry: boolean,
+type PreparedGit = Awaited<ReturnType<typeof plan>>;
+
+async function stageSelection(
+  { a, op, state }: PreparedGit,
+  stage: NonNullable<Operation['stage']>,
+  agent: NonNullable<GitInvocation['agent']>,
 ) {
+  const { paths: selected, work } = stage;
+  await a.run(['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], {
+    agent: { ...agent, execute: false },
+    trustedHash: a.trustedHash,
+    ...paths(selected),
+  });
+  // commit --only opens the worktree files again. An editor can save during add.
+  agent.check();
+  if (
+    (await filesState(a, selected)) !== work ||
+    (await branchOf(a)) !== op.branch ||
+    (await headState(a)) !== state
+  )
+    throw new KodaError('code.hash_stale');
+}
+
+async function execute(fresh: PreparedGit, c: Catalog, check: () => void, retry: boolean) {
+  const { a, op } = fresh;
   const { scope, trustedHash, run } = a;
   const agent: NonNullable<GitInvocation['agent']> = {
     runId: scope.runId,
@@ -118,12 +138,7 @@ async function execute(
     publish(a, c, op, op.head!);
     return op.target;
   }
-  if (op.stage)
-    await run(['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], {
-      agent: { ...agent, execute: false },
-      trustedHash,
-      ...paths(op.stage),
-    });
+  if (op.stage) await stageSelection(fresh, op.stage, agent);
   const result = await run(op.argv, { trustedHash, agent, ...op.options });
   if (op.argv[0] === 'commit') {
     const sha = await resolveRef(a.d, a.w, 'HEAD', a.signal);
@@ -147,7 +162,10 @@ export function agentGitTools(d: ProjectsDeps, c: Catalog): ProjectGitTools {
     async prepare(action, scope, initialSignal) {
       const first = await plan(d, c, action, scope, initialSignal);
       const { op, read, paths, binding } = first;
+      const accountId =
+        op.endpoint?.protocol === 'https' ? op.options?.transfer?.accountId : undefined;
       return {
+        ...(accountId ? { accountId } : {}),
         target: op.target,
         binding,
         paths,
@@ -164,7 +182,7 @@ export function agentGitTools(d: ProjectsDeps, c: Catalog): ProjectGitTools {
             if (fresh.binding !== binding) throw new KodaError('code.hash_stale');
             let success = false;
             try {
-              const result = await execute(fresh.a, c, fresh.op, check, retry);
+              const result = await execute(fresh, c, check, retry);
               success = true;
               return d.redact(result);
             } finally {

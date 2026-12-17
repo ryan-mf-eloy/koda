@@ -55,6 +55,7 @@ export interface GitToolContext extends Required<GitToolOwner> {
   allowHost(input: { host: string; port: number }): boolean;
 }
 export interface GitToolPlan {
+  accountId?: string;
   target: string;
   binding: string;
   paths: readonly string[];
@@ -73,6 +74,7 @@ export interface GitEndpoint {
   port: number;
   protocol: 'ssh' | 'https';
   digest: string;
+  separatePushUrl?: true;
 }
 
 export type GitInvocation = {

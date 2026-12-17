@@ -10,7 +10,9 @@ type Transfer = NonNullable<GitInvocation['transfer']>;
 async function protection(a: AgentCheckout, endpoint: GitEndpoint, remote: string, branch: string) {
   a.check();
   if (branch === a.r.default_branch) return true;
-  if (!a.scope.allowHost(endpoint)) return;
+  // The cached project observation is meaningless for another push repository.
+  if (remote !== a.r.remote_name || endpoint.separatePushUrl || !a.scope.allowHost(endpoint))
+    return;
   // Reads only the verified local cache. A failed or expired lookup cannot lower risk.
   const protectedBranch = await a.d
     .protectedBranch?.({

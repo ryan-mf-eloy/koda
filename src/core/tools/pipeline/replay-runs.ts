@@ -5,7 +5,13 @@ import type { ReplayArgs, ToolCallOutcome, ToolCallRequest, ToolScope } from '..
 import { event, readCall, setStatus, type CallRow } from './calls';
 import type { InFlight } from './execute';
 import type { PipelineDeps } from './pipeline';
-import { decisionInput, prepareCall, proposalCall, type PreparedCall } from './prepare';
+import {
+  bindingError,
+  decisionInput,
+  prepareCall,
+  proposalCall,
+  type PreparedCall,
+} from './prepare';
 import type { ReplayStore } from './replay';
 import { denialCode } from './record';
 import { resolveUnknown } from './resolve';
@@ -74,7 +80,8 @@ export function createReplayRuns(r: ReplayRunDeps) {
     const row = readCall(deps.db, again.stepId);
     assertReplayIdentity(row, again);
     if (row.view_kind === 'mcp-app' && !call.app) throw new KodaError('mcp.app_disabled');
-    if (exact.binding !== prepared.dynamic?.binding) throw new KodaError('mcp.tool_changed');
+    const mismatch = bindingError(prepared, exact.binding);
+    if (mismatch) throw new KodaError(mismatch);
     if (row.args_digest !== prepared.argsDigest) {
       throw new KodaError('run.invalid_transition', { detail: 'replay with other arguments' });
     }

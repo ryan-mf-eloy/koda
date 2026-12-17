@@ -52,6 +52,7 @@ export function approvalDetails(
   const rows: ApprovalDetails['rows'] = [
     { labelKey: detailKey('tool'), value: cut(call.toolName) },
   ];
+  if (call.git) rows.push({ labelKey: detailKey('target'), value: cut(call.git.target) });
   if (call.command) rows.push({ labelKey: detailKey('command'), value: cut(call.command.line) });
   for (const url of call.urls) rows.push({ labelKey: detailKey('url'), value: cut(url) });
   if (call.recipient)

@@ -10,9 +10,10 @@ const REMOTE_EFFECT: readonly ToolClass[] = ['send', 'spend', 'publish', 'delete
 
 export function unknownSetOf(
   classes: readonly ToolClass[],
-  executor: { processSet: boolean; homeCall?: boolean },
+  executor: { processSet: boolean; remoteEffect?: boolean; homeCall?: boolean },
 ): UnknownSet | null {
-  if (classes.some((c) => REMOTE_EFFECT.includes(c))) return 'remote-effect';
+  if (executor.remoteEffect || classes.some((c) => REMOTE_EFFECT.includes(c)))
+    return 'remote-effect';
   if (executor.processSet) return 'process';
   if (executor.homeCall) return 'home-effect';
   return null;

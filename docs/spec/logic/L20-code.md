@@ -725,6 +725,9 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   repository, the repository-local configuration and hooks hash is compared with `git_config_hash`
   (§4.1). `--no-verify` is never used by the panel; an agent tool may pass it
   only with an approval (L09).
+- The native tool confirms a hook skip with a one-use decision even when no active hook
+  is found. A reviewed active hook or merge driver requires `execute` and a sandbox.
+  A force push also needs a one-use decision (R2836).
 - **Push and fetch credentials** (edge#14). HTTPS remotes use the profile's account (or, without a
   profile account, the repo forge's default account). Git runs with `-c credential.helper=` (clears
   every configured helper) followed by `-c credential.helper=<koda-git-credential> <call dir>`
@@ -791,8 +794,11 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   or a protected branch, matching `canPublish`; force adds `delete`); L09 decides them.
 - Treat unknown protection as requiring `publish`. A force push uses the full object id
   from the reviewed remote-tracking ref. A changed lease requires a fresh decision.
-  A named alternate remote gets no implicit project account. Recheck its host with
-  the run's egress policy just like the project remote (R2834).
+  A separate push URL or named alternate remote never inherits the project's branch
+  protection observation, even on the same host and port. Refuse multiple push URLs,
+  including repeated entries, before acquiring a grant. A named alternate remote gets
+  no implicit project account. Recheck its host with the run's egress policy just like
+  the project remote (R2834, R2840).
 - Idempotency: `commit` and `push` take `idempotencyKey`; a repeated key returns the first result.
   After a crash, an interrupted push is "outcome unknown" (L06) and is checked with
   `ls-remote` before anything is retried.

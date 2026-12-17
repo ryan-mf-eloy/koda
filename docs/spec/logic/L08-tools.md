@@ -271,6 +271,10 @@ L09 §5.8.1 and L24b §5.19 reference them):
 - **Remote-effect set**: the classes intersect `{send, spend, publish, delete}`. Such a call is
   `unknown` whenever it ended without a result after its executor had started, whatever the cause
   (abort or Core death), because the effect may already have happened somewhere Koda cannot see.
+  Every native `git_push` also belongs to this set, including a feature branch with only
+  `write` and `network`. A lost response follows the same recovery path. An explicit
+  rejection is a known failure. A user-requested retry checks the exact remote ref
+  before any new push (R2837, L20 §5.6).
 - **Process set** (core6#10): defined by the executor, not the class — calls (none of the
   remote-effect set) whose executor is a process or driver Koda started for that call and kills on
   abort: `shell` (foreground), `git_commit` with hooks (and a merge under a repository merge driver,
@@ -571,6 +575,7 @@ What taints:
 | Source                                                                      | Taints                                                                                                                                                                                                                   |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | web, browser, MCP, integrations, forge reads, CI logs                       | always                                                                                                                                                                                                                   |
+| `git_log`, `git_show`, `git_fetch`, `git_pull`                              | commit messages, author data and remote output can contain third-party text (R2838)                                                                                                                                      |
 | `computer` observations (`screenshot`, `zoom`)                              | always: a desktop screenshot can show any third-party page or message; source `{ kind: 'computer', ref: cus_… }` (L09 §5.15; integrations6#3)                                                                            |
 | `shell` (foreground or job)                                                 | when the egress proxy saw a connection from its process group (L09 §5.11; the session is tainted as the command ends, so it is never restricted by its own connections), or it ran without an active sandbox (L09 §5.10) |
 | `read_tool_output`, `job_output`                                            | when the source call or job was `untrusted`: the page is re-wrapped with the source's `source`/`origin`                                                                                                                  |
@@ -1137,12 +1142,27 @@ L19 §5.4 (R57); a model the caller cannot reach without crossing providers or b
 `request_secret`: the form shows `host`, the requesting agent and the run; the saved secret is
 usable only by this agent and only toward `host` (L03 §5.4; secret references in §5.1).
 
+**Native operation binding (R2839).** A Git or forge definition may resolve a
+`NativeOperation` from validated inputs. The owner supplies a digest, target,
+declared classes, decision facts, optional account id and executor. The pipeline
+binds these facts, the effective classes and the effect classification before
+admission. Owners determine availability and receive a live check and the retry
+choice. Record the selected HTTPS account on the call and its completion event.
+
+**Git decisions (R2835–R2837).** Offer the eleven native definitions together in an
+active local coding session with a signed checkout. Read calls may run in parallel.
+Each write is serial. The approved plan identifies the exact repository, operation,
+effective classes, paths and destination. Store a digest alongside sealed replay
+arguments and rebuild the plan from live state on every answer. A change invalidates
+the grant. Only the same session, run, agent and tool may read a step's receipt.
+Concurrent delivery of the same arguments shares one pending approval and result.
+
 **Agent Git operations (R2832–R2834).** Calls use the active session checkout. Branch
 creation takes an optional starting ref and does not switch. Switch selects an existing
 local branch. Stash actions are `push` (including untracked files), `pop` and `apply` on
-the latest stash. Commit takes the current index by default. With `all`, include tracked
-changes. With `paths`, stage and commit just those files, including new files, leaving
-other staged content outside the commit. The two selectors are mutually exclusive.
+the latest stash. Commit the index by default, tracked changes with `all`, or named
+files (including new ones) with `paths`. The selectors are mutually exclusive. After
+staging selected files check their bytes, branch and HEAD again before committing.
 Fetch, fast-forward-only pull and push resolve a named remote. Pull and push default to
 the checked-out branch. Explicit remote and branch are both mandatory on a fork push.
 A missing protection decision requires the publish permission. A force request uses an

@@ -12,7 +12,7 @@ import type { GitToolAction, ObjectFormat } from '../ports';
 async function project(
   format: ObjectFormat,
   onTestFinished: (cb: () => Promise<void>) => void,
-  programs = false,
+  options: { programs?: boolean; separatePushUrl?: boolean } = {},
 ) {
   const t = migratedTestDb();
   const f = await fixture(t, format);
@@ -69,13 +69,15 @@ async function project(
   const { deps, root } = f;
   const config = join(root, '.git/config');
   await appendFile(config, '\n[user]\nname=Test\nemail=test@example.invalid\n');
-  if (programs) {
+  if (options.programs) {
     await appendFile(config, '\n[merge "custom"]\n driver=fixture-driver\n');
     await writeFile(join(root, '.git/hooks/pre-commit'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   }
   await f.git('remote', 'add', 'origin', 'https://forge.invalid/org/repo.git');
   await f.git('remote', 'add', 'another', 'git@other.invalid:org/next.git');
   await f.git('remote', 'add', 'public', 'https://forge.invalid/public/other.git');
+  if (options.separatePushUrl)
+    await f.git('remote', 'set-url', '--push', 'origin', 'https://forge.invalid/org/different.git');
   deps.git = createProjectGit(d);
   deps.protectedBranch = async () => {
     peer.lookups++;
@@ -238,6 +240,27 @@ describe.each(['sha1', 'sha256'] as const)('%s agent tools', (format) => {
       code: 'git.stash_not_found',
     });
   });
+  it('L08 AC 23 / L20 AC 8: an editor save after staging never becomes part of the approved commit', async ({
+    onTestFinished,
+  }) => {
+    const { deps, run, git, root, calls } = await project(format, onTestFinished);
+    const head = await git('rev-parse', 'HEAD');
+    const path = join(root, 'a.md');
+    await writeFile(path, 'reviewed\n');
+    const actual = deps.git.run;
+    deps.git.run = async (invocation) => {
+      const result = await actual(invocation);
+      if (invocation.argv[0] === 'add') await writeFile(path, 'later edit\n');
+      return result;
+    };
+    await expect(
+      run({ kind: 'commit', message: 'selected', paths: ['a.md'], runHooks: true }),
+    ).rejects.toMatchObject({ code: 'code.hash_stale' });
+    expect(calls.some((args) => args.includes('commit'))).toBe(false);
+    expect(await git('rev-parse', 'HEAD')).toBe(head);
+    expect(await git('show', ':a.md')).toBe('reviewed');
+    expect(await git('diff', '--', 'a.md')).toContain('+later edit');
+  });
   it('L08 AC 23 / L20 AC 25: recheck staged content, trust and session before any mutation', async ({
     onTestFinished,
   }) => {
@@ -273,6 +296,7 @@ describe.each(['sha1', 'sha256'] as const)('%s agent tools', (format) => {
     });
     peer.protected = false;
     expect((await plan(push)).publish).toBe(false);
+    expect((await plan({ ...push, remote: 'public' })).publish).toBe(true);
     await git('update-ref', 'refs/remotes/origin/topic', 'HEAD');
     await run({ ...push, force: true, setUpstream: true });
     expect(transfers[0]).toEqual(
@@ -336,7 +360,9 @@ describe.each(['sha1', 'sha256'] as const)('%s agent tools', (format) => {
   it('L08 AC 23, 42: reviewed programs require the sandbox and cannot fall back to an ordinary process', async ({
     onTestFinished,
   }) => {
-    const { plan, git, root, signal, sandboxed } = await project(format, onTestFinished, true);
+    const { plan, git, root, signal, sandboxed } = await project(format, onTestFinished, {
+      programs: true,
+    });
     await writeFile(join(root, 'a.md'), 'new text\n');
     await git('add', '--', 'a.md');
     const commit = await plan({ kind: 'commit', message: 'with hooks', runHooks: true });
@@ -419,6 +445,20 @@ describe.each(['sha1', 'sha256'] as const)('%s agent tools', (format) => {
     expect(calls.some((a) => a.includes('add') || a.includes('commit'))).toBe(false);
   });
 
+  it('L20 AC 8: cached protection for the fetch URL cannot lower risk at a separate push URL', async ({
+    onTestFinished,
+  }) => {
+    const { plan, peer, transfers } = await project(format, onTestFinished, {
+      separatePushUrl: true,
+    });
+    peer.protected = false;
+    const operation = await plan({ kind: 'push', branch: 'topic', force: false });
+    expect(operation.endpoint).toMatchObject({ host: 'forge.invalid', separatePushUrl: true });
+    expect(operation.publish).toBe(true);
+    expect(peer.lookups).toBe(0);
+    expect(transfers).toHaveLength(0);
+  });
+
   it('L20 AC 7, 45: the project account does not follow a named alternate remote on the same host', async ({
     onTestFinished,
   }) => {
@@ -436,6 +476,9 @@ describe.each(['sha1', 'sha256'] as const)('%s agent tools', (format) => {
     await expect(run({ kind: 'fetch' })).rejects.toMatchObject({ code: 'git.auth_failed' });
     expect(accounts).toEqual([undefined, id]);
     const before = await plan({ kind: 'fetch' });
+    expect(before.accountId).toBe(id);
+    expect((await plan({ kind: 'fetch', remote: 'public' })).accountId).toBeUndefined();
+    expect((await plan({ kind: 'fetch', remote: 'another' })).accountId).toBeUndefined();
     deps.forge.status = () => ({ state: 'no-account' });
     await expect(before.perform(signal, () => {}, false)).rejects.toMatchObject({
       code: 'code.hash_stale',

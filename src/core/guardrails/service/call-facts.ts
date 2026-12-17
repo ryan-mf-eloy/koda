@@ -79,6 +79,18 @@ function resolveLoose(text: string, o: DeriveOptions): string {
 const persistenceOf = (value: ToolFacts['persistence']): Persistence | null =>
   value === 'instructions' ? 'routine' : (value ?? null);
 
+function gitRetry({ toolName, args }: DeriveOptions): Pick<CallFacts, 'git'> {
+  if (toolName !== 'git_commit' && toolName !== 'git_push') return {};
+  const skipHooks = toolName === 'git_commit' && args.run_hooks === false;
+  const force = toolName === 'git_push' && args.force === true;
+  return {
+    git: {
+      target: toolName + (skipHooks ? ' (skip hooks)' : force ? ' (force with lease)' : ''),
+      skipHooks,
+      force,
+    },
+  };
+}
 export function deriveCallFacts(o: DeriveOptions): CallFacts {
   const parsed = ArgsSchema.safeParse(o.args);
   const args = parsed.success ? parsed.data : {};
@@ -89,7 +101,7 @@ export function deriveCallFacts(o: DeriveOptions): CallFacts {
   };
   add(args.path, access);
   for (const p of args.paths ?? []) add(p, access);
-  add(args.from, o.classes.includes('write') ? 'write' : 'read');
+  if (o.toolName !== 'git_branch') add(args.from, o.classes.includes('write') ? 'write' : 'read');
   add(args.to, 'write');
   const urls = [...(args.url ? [args.url] : []), ...(args.urls ?? [])];
   const f = o.facts ?? {};
@@ -118,6 +130,7 @@ export function deriveCallFacts(o: DeriveOptions): CallFacts {
       : null);
   const inexact = inexactLine || (o.facts === undefined && looksRedacted(o.args));
   return {
+    ...(f.git ? { git: f.git } : gitRetry(o)),
     toolName: o.toolName,
     classes: o.classes,
     persistence: f.persistence ?? persistenceOf(o.tool?.persistence),

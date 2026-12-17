@@ -96,3 +96,50 @@ describe('facts from redacted or truncated args never allow (adv-m3 round 2 N1)'
     expect(evaluate(shell, full, opts).reasons).toContain('dangerous_command');
   });
 });
+describe('L09 AC 27 / L08 AC 23: native Git decisions', () => {
+  const opts = { agentId: null, dynamicClasses: true };
+  const full = policyContext({ mode: 'full-access' });
+  it('requires one-use decisions for an explicit hook skip and force, including a retry', () => {
+    for (const call of [
+      derive('git_commit', ['write'], { run_hooks: false, message: 'changes' }),
+      derive('git_push', ['write', 'delete'], { force: true, branch: 'branch' }),
+    ]) {
+      expect(evaluate(call, full, opts)).toMatchObject({
+        decision: 'ask',
+        alwaysOffered: false,
+        reasons: expect.arrayContaining(['dangerous_command']),
+      });
+    }
+    expect(
+      evaluate(derive('git_commit', ['write'], { message: 'changes' }), full, opts).reasons,
+    ).not.toContain('dangerous_command');
+    expect(derive('git_branch', ['write'], { from: 'HEAD' }).paths).toEqual([]);
+  });
+  it('checks the validated target and never accepts a host rule as permission to push', () => {
+    const input = deriveCallFacts({
+      toolName: 'git_push',
+      args: {},
+      classes: ['write', 'network'],
+      facts: {
+        git: { target: 'origin HEAD:refs/heads/topic', skipHooks: false, force: false },
+        urls: ['https://example.org:8443/'],
+      },
+      cwd: OUT,
+      shellTarget: 'posix',
+    });
+    const policy = policyContext({ mode: 'ask' });
+    policy.rules = [
+      {
+        id: 'host',
+        effect: 'allow',
+        matcher: { kind: 'host', host: 'example.org' },
+        toolName: null,
+        appliesUnattended: true,
+      },
+    ];
+    expect(evaluate(input, policy, opts)).toMatchObject({ decision: 'ask', alwaysOffered: false });
+    expect(
+      evaluate(input, policyContext({ mode: 'full-access', taint: 'tainted' }), opts).reasons,
+    ).toContain('tainted_sensitive');
+  });
+});

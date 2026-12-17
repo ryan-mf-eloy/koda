@@ -257,6 +257,16 @@ it('L20 AC 7, 23, 45: credential protocol binds exact host, port and repository 
 });
 
 describe.each(['sha1', 'sha256'] as const)('%s agent authority', (format) => {
+  it('L20 AC 8, 23: a repeated push URL cannot dispatch twice under one approval', async () => {
+    const { client, cwd, signal, config, inspect, state, operations } = await network(format);
+    await appendFile(config, ('pushurl = ' + url + '\n').repeat(2));
+    const trustedHash = (await inspect()).gitConfigHash;
+    await expect(client.endpoint!({ cwd, signal, transfer, trustedHash })).rejects.toMatchObject({
+      code: 'git.credential_host_mismatch',
+    });
+    expect(state.authorized).toBe(0);
+    expect(operations).toHaveLength(0);
+  });
   it('L08 AC 42, L20 AC 8: recheck the actual push endpoint without repeating a push or an LFS upload', async () => {
     const { client, cwd, signal, config, commit, run, operations, inspect } = await network(format);
     await commit('.gitattributes', '*.dat filter=lfs\n');

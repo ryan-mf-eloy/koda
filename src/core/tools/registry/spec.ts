@@ -12,6 +12,7 @@ export type ViewKind = ToolCallKind | 'block' | 'none';
 
 /** Per-call context handed to `execute` (and to dynamic classes and taint functions). */
 export interface ToolCtx {
+  operation?: () => Promise<ToolResult>;
   runId: string;
   stepId: string;
   sessionId: string;
@@ -69,7 +70,23 @@ export interface AvailabilityCtx {
   tainted: boolean;
 }
 
+/**
+ * A native owner resolves data-dependent authority and the exact operation together.
+ * Its binding is an opaque digest. No captured account or raw input enters the card.
+ */
+export interface NativeOperation {
+  binding: string;
+  target: string;
+  declared: ToolClass[];
+  facts: DecisionFacts;
+  accountId?: string;
+  processSet?: boolean;
+  remoteEffect?: boolean;
+  perform(ctx: ToolCtx, check: () => void, retry: boolean): Promise<ToolResult>;
+}
+
 export interface ToolSpec<I = unknown, O = unknown> {
+  operation?: (input: I, ctx: ToolCtx) => Promise<NativeOperation>;
   connectedSearch?: ConnectedSearch;
   name: string;
   group: ToolGroup;
@@ -129,6 +146,7 @@ export function defineTool<I, O>(spec: ToolSpec<I, O>): AnyToolSpec {
 
 /** L08 §5.6 timeouts per group. */
 export const GROUP_TIMEOUTS = {
+  git: { defaultMs: 60_000, maxMs: 300_000 },
   files: { defaultMs: 30_000, maxMs: 120_000 },
   shell: { defaultMs: 120_000, maxMs: 600_000 },
   meta: { defaultMs: 30_000, maxMs: 120_000 },

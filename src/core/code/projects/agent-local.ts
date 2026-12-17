@@ -86,7 +86,7 @@ async function changed(a: AgentCheckout, includeUntracked: boolean) {
   return names(staged.data + work.data);
 }
 
-async function filesState(a: AgentCheckout, files: readonly string[]) {
+export async function filesState(a: AgentCheckout, files: readonly string[]) {
   const state = [];
   const regular = [];
   for (const path of files) {
@@ -163,7 +163,7 @@ async function commitPlan(
     target: 'git commit ' + branch + (action.runHooks ? '' : ' (skip hooks)'),
     branch,
     paths: selected,
-    ...(stage ? { stage } : {}),
+    ...(stage && work ? { stage: { paths: stage, work } } : {}),
     options: {
       runHooks: action.runHooks,
       stdin: Buffer.from(messageFor(a, action.message)),
