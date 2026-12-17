@@ -1042,6 +1042,12 @@ separately in the M3 exit gate.
 | ----- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
 | R2365 | Git account selection | Use one private helper channel per transfer. Bind the native account, exact authority and repository path. Validate the live identity, grant, expiry, repository configuration and disclosed read or push permissions on each lookup. Preserve knowledge source checks. | L13 §5.2, L16 §3.5, L20 §§5.6, 5.7 |
 
+### M6 isolated CLI homes
+
+| #     | Topic                     | Decision                                                                                                                                                                                           | Documents                     |
+| ----- | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| R2367 | Interactive CLI isolation | Sign-in and runtime children can select the same credential-specific home and configuration paths. Windows profile paths apply to Windows only. Ordinary terminals do not receive login overrides. | L03 §5.5, L05 §5.5, L20 §5.13 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

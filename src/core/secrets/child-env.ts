@@ -4,6 +4,19 @@ import type { SecretRedactor } from './ports';
 
 export { BASE_ENV, PLATFORM_ENV };
 
+const windowsHomeNames: readonly string[] = ['USERPROFILE', 'APPDATA', 'LOCALAPPDATA'];
+const runtimeHomeNames = [
+  'CLAUDE_CONFIG_DIR',
+  'CODEX_HOME',
+  'COPILOT_HOME',
+  'HOME',
+  'XDG_CONFIG_HOME',
+  'XDG_DATA_HOME',
+  'XDG_STATE_HOME',
+  'XDG_CACHE_HOME',
+  ...windowsHomeNames,
+] as const;
+
 /** Names each consumer row of §5.5 may add (the static test of AC 53 checks spawns against it). */
 export const CONSUMER_ENV = {
   'agent-shell': [
@@ -27,7 +40,7 @@ export const CONSUMER_ENV = {
     'MAVEN_OPTS',
   ],
   'user-terminal': ['TERM'],
-  'sign-in-terminal': ['TERM', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME'],
+  'sign-in-terminal': ['TERM', ...runtimeHomeNames],
   git: [
     'GIT_TERMINAL_PROMPT',
     'GIT_CONFIG_NOSYSTEM',
@@ -53,7 +66,7 @@ export const CONSUMER_ENV = {
     'GPG_TTY',
   ],
   'mcp-stdio': ['TMPDIR', 'TMP', 'TEMP', 'UV_PYTHON_INSTALL_DIR', 'UV_CACHE_DIR'],
-  'agent-cli': ['CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'COPILOT_HOME'],
+  'agent-cli': runtimeHomeNames,
   'browser-driver': ['PLAYWRIGHT_BROWSERS_PATH'],
 } as const satisfies Record<string, readonly string[]>;
 
@@ -133,7 +146,11 @@ export function buildChildEnv(options: ChildEnvOptions): Record<string, string> 
   const env = inheritedEnvironment(options);
   const allowed = CONSUMER_ENV[options.consumer] as readonly string[];
   for (const [name, value] of Object.entries(options.set ?? {})) {
-    if (!allowed.includes(name) || isNeverPassed(name)) {
+    if (
+      !allowed.includes(name) ||
+      isNeverPassed(name) ||
+      (options.platform !== 'win32' && windowsHomeNames.includes(name))
+    ) {
       throw new KodaError('core.internal', {
         detail: `env ${name} not in the ${options.consumer} row`,
       });

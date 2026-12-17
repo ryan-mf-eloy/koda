@@ -135,6 +135,47 @@ describe('child environment (L03 §5.5)', () => {
     ).toThrow(KodaError);
   });
 
+  it.each(['agent-cli', 'sign-in-terminal'] as const)(
+    'L03 AC 53: %s can select a private login home without admitting environment credentials',
+    (consumer) => {
+      const dir = '/koda/runtimes/acp/crd_one';
+      const set = {
+        HOME: dir,
+        XDG_CONFIG_HOME: dir,
+        XDG_DATA_HOME: dir,
+        XDG_CACHE_HOME: dir,
+        XDG_STATE_HOME: dir,
+      };
+      const source = {
+        HOME: '/user',
+        SESSION_TOKEN: 'untrusted',
+        NODE_OPTIONS: 'untrusted',
+        KODA_RUN: 'untrusted',
+      };
+      const linux = { source, platform: 'linux', consumer };
+      expect(buildChildEnv({ ...linux, set })).toEqual(set);
+      const windows = {
+        ...set,
+        USERPROFILE: dir,
+        APPDATA: dir,
+        LOCALAPPDATA: dir,
+        COPILOT_HOME: dir,
+      };
+      expect(buildChildEnv({ ...linux, platform: 'win32', set: windows })).toEqual(windows);
+      for (const name of [
+        'SESSION_TOKEN',
+        'UNKNOWN',
+        'ELECTRON_RUN_AS_NODE',
+        'KODA_RUN',
+        'APPDATA',
+      ]) {
+        expect(() => buildChildEnv({ ...linux, set: { [name]: dir } })).toThrow(KodaError);
+      }
+      expect(() => buildChildEnv({ ...linux, consumer: 'user-terminal', set })).toThrow(KodaError);
+      expect(buildChildEnv({ ...linux, consumer: 'user-terminal' })).toEqual({ HOME: source.HOME });
+    },
+  );
+
   it('admits Git source restrictions only from the Git consumer', () => {
     const restricted = {
       GIT_ALLOW_PROTOCOL: 'https',
