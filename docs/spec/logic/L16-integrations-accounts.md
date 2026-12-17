@@ -259,6 +259,13 @@ Connect flows are in memory only (`flowId`, mode, method, state, PKCE verifier, 
 
 ## 3. Contract
 
+Only `startConnect` with `id: 'postgres'` and `method: 'connection-string'` accepts
+`input.postgres`. The optional fields are `tls`, `timeoutSeconds` and
+`risk: { host, port, tls }`. An acknowledgement names the exact weaker TLS mode.
+Core compares the canonical destination from the secure form with the acknowledgement
+before connecting. The public account may show `postgres: { tls, timeoutSeconds,
+roleCanWrite }`. A null role probe means unknown (R2351).
+
 The 0.6.0 boundary uses the L01 command envelope and sequenced flow frames. Catalogue rows
 identify connector kind, delivery milestone, availability and verification independently.
 An optional needs-client step delegates client provision to the referenced MCP flow. A completed

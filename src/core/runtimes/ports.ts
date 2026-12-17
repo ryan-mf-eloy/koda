@@ -1,3 +1,4 @@
+export type * from './external-ports';
 export type { RuntimesService, SubscriptionService } from '@koda/contracts/rpc/connection-service';
 import type { EffortLevel } from '@koda/contracts/entities/common';
 import type {

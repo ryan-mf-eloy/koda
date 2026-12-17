@@ -1,3 +1,4 @@
+export type * from './project-ports';
 export type { CodeService } from '@koda/contracts/rpc/connection-service';
 import type { Db } from '../db';
 import type { Clock, IdGenerator } from '../kernel';

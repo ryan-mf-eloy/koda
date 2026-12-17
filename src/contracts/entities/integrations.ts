@@ -26,7 +26,29 @@ export const ConnectModeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('reconnect'), accountId: AccountIdSchema }),
 ]);
 const label = z.string().min(1).max(256);
+const postgresTls = z.enum(['verify-full', 'require', 'disable']);
+const postgresTimeout = z.int().min(1).max(300);
+export const PostgresOptionsSchema = z
+  .strictObject({
+    tls: postgresTls.optional(),
+    timeoutSeconds: postgresTimeout.optional(),
+    /** Rechecked against the canonical destination in the private form before any connection. */
+    risk: z
+      .strictObject({
+        host: z
+          .string()
+          .min(1)
+          .max(253)
+          .regex(/^[a-zA-Z0-9.:[\]_-]+$/),
+        port: z.int().min(1).max(65535),
+        tls: z.enum(['require', 'disable']),
+      })
+      .optional(),
+  })
+  .refine((value) => value.risk === undefined || value.tls === value.risk.tls);
+export type PostgresOptions = z.infer<typeof PostgresOptionsSchema>;
 export const ConnectionOptionsSchema = z.strictObject({
+  postgres: PostgresOptionsSchema.optional(),
   clientId: z.string().min(1).max(2048).optional(),
   baseUrl: z.string().min(1).max(4096).optional(),
   region: label.optional(),
@@ -92,6 +114,13 @@ export const IntegrationAccountViewSchema = z.strictObject({
   site: z.string().optional(),
   region: z.string().optional(),
   uncoveredTools: z.array(z.string()).optional(),
+  postgres: z
+    .strictObject({
+      tls: postgresTls,
+      timeoutSeconds: postgresTimeout,
+      roleCanWrite: z.boolean().nullable(),
+    })
+    .optional(),
 });
 export const IntegrationActivityViewSchema = z.strictObject({
   id: idSchema('iac'),

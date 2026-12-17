@@ -58,7 +58,10 @@ export const integrationsContract = {
         mode,
         method: ConnectMethodTypeSchema,
         input: ConnectionOptionsSchema.optional(),
-      }),
+      }).refine(
+        ({ id, method, input }) =>
+          input?.postgres === undefined || (id === 'postgres' && method === 'connection-string'),
+      ),
     )
     .output(flow),
   cancelConnect: oc.input(commandInput({ flowId })).output(OkResultSchema),

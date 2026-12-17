@@ -297,6 +297,10 @@ main returns; in headless mode it fails with `core.no_host` (core6#14). The Core
 binds its own loopback listeners (OAuth redirects on `127.0.0.1:47613`–`47615`, L15/L16; dev attach)
 with Node; no bridge call is involved.
 
+The notification for a terminal host carries exactly the type and a positive integer
+`ptyEpoch`. The endpoint travels as a transferred port. Reject a stale generation or a
+missing port. The notification conveys no command or environment (R2350).
+
 Besides the Core, main forks and supervises two other utility processes with the same backoff
 (§4.1): `pty-host` (local PTYs and their `@xterm/headless` parsers, L20 §5.13; R46), connected to
 the Core by the port of `ptyHost.port`, and the computer-use input driver (`computer.startDriver`,

@@ -24,6 +24,15 @@ const activity = {
 };
 
 describe('HostBridge protocol (L01 §3.6)', () => {
+  it('accepts a PTY port generation only from main and with a positive epoch', () => {
+    const port = { type: 'ptyHost.port', ptyEpoch: 1 };
+    expect(MainToCoreMessageSchema.safeParse(port).success).toBe(true);
+    expect(CoreToMainMessageSchema.safeParse(port).success).toBe(false);
+    expect(MainToCoreMessageSchema.safeParse({ ...port, argv: ['sh'] }).success).toBe(false);
+    for (const ptyEpoch of [0, -1, 1.5, '1']) {
+      expect(MainToCoreMessageSchema.safeParse({ ...port, ptyEpoch }).success).toBe(false);
+    }
+  });
   it('keeps the M0 messages valid', () => {
     const attach = {
       type: 'attachClient',

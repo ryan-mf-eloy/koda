@@ -1,0 +1,90 @@
+import type {
+  GitOid,
+  GitProfileView,
+  TrustPreview,
+  WorktreeView,
+} from '@koda/contracts/entities/code';
+import type { CodeService } from '@koda/contracts/rpc/connection-service';
+import type { forgeContract } from '@koda/contracts/rpc/forge';
+import type { terminalContract } from '@koda/contracts/rpc/terminals';
+
+export type ProjectService = Omit<
+  CodeService,
+  keyof typeof forgeContract | keyof typeof terminalContract
+>;
+export type ObjectFormat = 'sha1' | 'sha256';
+export interface WorkingCopy {
+  repoId: string;
+  worktreeId: string;
+  root: string;
+  mainRoot: string;
+  format: ObjectFormat;
+  hostId: string | null;
+}
+
+export type GitInvocation = {
+  cwd: string;
+  signal: AbortSignal;
+  /** Core-built arguments starting at the subcommand. No shell, environment or user options. */
+  argv: readonly [string, ...string[]];
+  stdin?: Uint8Array;
+  timeoutMs?: number;
+  maxBytes?: number;
+  acceptExit?: readonly number[];
+  /** Private temporary index owned by the checkpoint operation. */
+  indexFile?: string;
+  identity?: GitProfileView;
+  transfer?: {
+    repoId?: string;
+    accountId?: string;
+    remote: string;
+    direction: 'fetch' | 'push' | 'clone';
+  };
+  /** The approved digest, obtained from the signed folder decision. Never an RPC field. */
+  trustedHash?: string;
+};
+
+export interface ProjectGit {
+  run(input: GitInvocation): Promise<{ stdout: Buffer; exitCode: number }>;
+  inspect(
+    cwd: string,
+    signal: AbortSignal,
+  ): Promise<Pick<TrustPreview, 'gitConfigHash' | 'entries'>>;
+  validate(value: string, kind: 'branch' | 'ref' | 'remote' | 'path' | 'url'): void;
+  oid(value: string, format: ObjectFormat): GitOid;
+}
+
+export interface GitCheckpoint {
+  ref: string;
+  treeSha: GitOid;
+  skipped: { path: string; size: number }[];
+}
+export interface GitCheckpoints {
+  createCheckpoint(
+    worktreeId: string,
+    input: {
+      sessionId: string;
+      label: 'run-start' | 'run-end';
+      deadlineMs?: number;
+      signal?: AbortSignal;
+    },
+  ): Promise<GitCheckpoint>;
+  changedPaths(worktreeId: string, fromTreeSha: GitOid, toTreeSha: GitOid): Promise<string[]>;
+  restoreCheckpoint(
+    worktreeId: string,
+    ref: string,
+    input: {
+      paths: readonly string[];
+      endTreeSha: GitOid;
+      force: boolean;
+    },
+  ): Promise<void>;
+}
+export interface ProjectAccess extends GitCheckpoints {
+  resolve(worktreeId: string): WorkingCopy;
+  primary(repoId: string): WorkingCopy;
+  createBranch(repoId: string, name: string, startRef: string): Promise<void>;
+  forkCheckpoint(worktreeId: string, ref: string, signal: AbortSignal): Promise<WorktreeView>;
+  /** Exclusive across the worktree, independent of the alternate-index lock. */
+  withWriter<T>(worktreeId: string, write: () => Promise<T>): Promise<T>;
+}

@@ -166,6 +166,12 @@ only.
 
 ### 3.1 Internal port (Core, `src/core/runtimes/ports.ts`)
 
+The native step interface stays synchronous for capabilities and owns one model
+call per step. `ExternalRuntime` owns the asynchronous handles below. Bind each start
+to an installation, target, effective mode, agent and session. A turn has a run id,
+turn id, message and cancellation signal. Each handle reports the current external id.
+The engine consumes one normalized event vocabulary for both paths (R2350).
+
 ```ts
 type RuntimeKind = 'native' | 'claude-cli' | 'codex' | 'copilot' | 'acp';
 

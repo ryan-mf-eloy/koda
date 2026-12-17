@@ -945,6 +945,13 @@ separately in the M3 exit gate.
 | R2348 | PostgreSQL transport  | Sign the per-account credential reference, host and port, TLS decision, acceptance time, timeout and nullable role probe. Reset the grant on replacement and check write authority separately.                                     | L03 §5.14, L16 §§2, 5.12 |
 | R2349 | Project lifetime      | Preserve conversation history and attribution after checkout removal. Keep the pipeline-wide explanation unique with a partial index. Exclude sign-in scrollback and defer foreign keys to their owning milestones.                | L20 §2, L06 §2.1         |
 
+### M6 module interfaces
+
+| #     | Topic              | Decision                                                                                                                                                                                                                            | Documents                    |
+| ----- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| R2350 | Service boundaries | Split the Code service by typed method ownership. Pass worktree and tree identities to restore. Keep native steps and external session handles separate. Announce a PTY endpoint with a positive host epoch and a transferred port. | L01 §3.6, L05 §3.1, L20 §3.2 |
+| R2351 | Database options   | Allow bounded TLS, explicit host and port acknowledgement and statement timeout only with the PostgreSQL connection form. Separate the nullable role observation from authorization.                                                | L16 §§3, 5.12                |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

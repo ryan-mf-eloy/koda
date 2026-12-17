@@ -51,6 +51,32 @@ const device = 'device:dev_01JF0000000000000000000000' as const;
 const rules = (name: string) =>
   resolveMeta(all['code.' + name] ?? { kind: 'query', since: '', access: L });
 describe('Code and external runtimes at the RPC boundary', () => {
+  it('bounds PostgreSQL settings, separates consent from secrets and refuses a different connector', () => {
+    const parse = contract.integrations.startConnect['~orpc'].inputSchema;
+    const pg = (postgres: unknown) => ({
+      id: 'postgres',
+      mode: { kind: 'add' },
+      method: 'connection-string',
+      input: { postgres },
+    });
+    for (const timeoutSeconds of [1, 300])
+      expect(parse?.safeParse(pg({ timeoutSeconds })).success).toBe(true);
+    const risk = { host: 'db.test', port: 5432, tls: 'require' };
+    const approved = pg({ tls: 'require', risk });
+    expect(parse?.safeParse(approved).success).toBe(true);
+    for (const invalid of [
+      pg({ timeoutSeconds: 0 }),
+      pg({ timeoutSeconds: 301 }),
+      pg({ timeoutSeconds: 1.3 }),
+      pg({ url: 'private' }),
+      pg({ tls: 'disable', risk }),
+      pg({ tls: 'require', risk: { ...risk, host: 'user@db.test' } }),
+      { ...approved, id: 'github' },
+      { ...approved, method: 'token' },
+    ]) {
+      expect(parse?.safeParse(invalid).success).toBe(false);
+    }
+  });
   it('keeps L20 §3 and L05 §3.3 access explicit on all 86 paths', () => {
     const seen = new Set<string>();
     for (const [kind, access, names] of groups)

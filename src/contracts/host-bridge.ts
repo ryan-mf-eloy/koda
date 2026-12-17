@@ -540,6 +540,7 @@ export const MainToCoreMessageSchema = z.discriminatedUnion('type', [
       message: 'windowId is null exactly for the system client',
     }),
   z.object({ type: z.literal('detachClient'), clientId: ClientId }),
+  z.strictObject({ type: z.literal('ptyHost.port'), ptyEpoch: z.int().positive() }),
   z.object({
     type: z.literal('prepareShutdown'),
     reason: ShutdownReasonSchema,
@@ -651,7 +652,6 @@ export const DEFERRED_BRIDGE_MESSAGES = {
   presence: 'M7',
   'notify.clicked': 'M7',
   'computer.stopped': 'M9',
-  'ptyHost.port': 'M6',
   'update.state': 'M11',
   // Core → main
   'os.idleTime': 'M7',
