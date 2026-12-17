@@ -581,6 +581,19 @@ exclusive handles and check the directory and file identities before writes and 
 A changed path never authorizes cleanup of its replacement. After a process exits, wait for
 private file cleanup before resuming the session or confirming disposal (R3137).
 
+The local bridge accepts the configured transport for the installed version. An unavailable
+verified helper or an incompatible hook fails before launch. A one-shot launch carries no
+bridge. Bind every operation to the engine's original session and turn objects, the live
+process and the persisted run. On loss of authority, stop pending work and close only its
+own requests. Keep mediated call identifiers in memory until the engine drains the turn,
+so reported tool events do not create a second execution record (R3134).
+
+Route ACP file requests to the scoped file tools and terminal requests to the shell and
+job tools. Only a terminal created by this turn is addressable. Preserve argument
+boundaries and the untrusted envelope when limiting output. Release outstanding jobs at
+turn close. Route supported client questions through the session's input service. Decline
+sensitive or invalid questions and bind answers to the original request (R3135).
+
 **Mediation path** (`runtime_sessions.mediation`). How Koda sees each tool call before it runs:
 
 | Runtime      | Mediation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |

@@ -15,9 +15,11 @@ export {
 } from './adapters';
 export {
   createRuntimeMediation,
+  createRuntimeScratch,
   openRuntimeBridge,
   runRuntimeHelper,
   riskClasses,
+  runtimeKindOf,
   type RuntimeMediation,
   type MediationDeps,
 } from './policy';
