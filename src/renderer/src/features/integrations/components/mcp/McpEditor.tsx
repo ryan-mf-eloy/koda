@@ -55,7 +55,11 @@ export function McpEditor({ initial, serverId, onClose }: Props) {
         );
         return;
       }
-      if (serverId) await runCommand('mcp.updateServer', { id: serverId, patch: payload });
+      if (serverId)
+        await runCommand('mcp.updateServer', {
+          id: serverId,
+          patch: payload.transport === 'stdio' ? { ...payload, cwd: payload.cwd ?? null } : payload,
+        });
       else await runCommand('mcp.createServer', payload);
       if (node.isConnected) onClose();
       if (!serverId) toast({ tone: 'success', title: t('toast.mcpAdded', { name: payload.name }) });

@@ -116,7 +116,7 @@ export function stop(row: Server) {
 }
 export function change(ctx: MockContext, row: Server) {
   const { view, logs } = row;
-  view.tools = row.tools.filter((t) => t.state !== 'removed').map((t) => t.name);
+  view.tools = row.tools.filter((t) => t.state === 'approved' && t.enabled).map((t) => t.name);
   view.toolCount = view.tools.length;
   logs.append({
     seq: logs.head + 1,

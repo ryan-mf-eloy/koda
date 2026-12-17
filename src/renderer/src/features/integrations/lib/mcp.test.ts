@@ -45,3 +45,29 @@ describe('MCP draft helpers', () => {
     expect(JSON.stringify(toDraft(draft, {}))).not.toContain('•••');
   });
 });
+
+it('L15 AC 37: dropped private slots are empty and only stored slots can be replaced', () => {
+  const config = {
+    name: 'atlas',
+    scope: { kind: 'workspace' as const },
+    transport: 'stdio' as const,
+    args: ['•••', '•••'],
+    secretArgs: [0, 1],
+    missingArgs: [1],
+    env: [],
+    headers: [],
+    secretUrl: false,
+  };
+  const draft = draftFromConfig(config);
+  const remote = {
+    ...config,
+    transport: 'http' as const,
+    args: [],
+    secretArgs: [],
+    missingArgs: [],
+    secretUrl: true,
+    missingUrl: true,
+  };
+  expect(draft.args.map((a) => a.set)).toEqual([true, false]);
+  expect(draftFromConfig(remote).urlSet).toBe(false);
+});

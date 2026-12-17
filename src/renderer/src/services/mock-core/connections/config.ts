@@ -1,6 +1,12 @@
 import { isId } from '@koda/contracts/ids';
 import type { InputOf } from '../../procedures';
-import type { McpConfig, McpConsentSummary, McpServerDraft } from '@koda/contracts/entities/mcp';
+import { mcpEditBase, missingMcpValues } from '@koda/contracts/mcp-settings';
+import type {
+  McpConfig,
+  McpConsentSummary,
+  McpServerDraft,
+  McpServerPatch,
+} from '@koda/contracts/entities/mcp';
 import { stableJson } from '../../data/keys';
 import { sha256 } from '../../binary';
 import type { MockContext } from '../handlers/types';
@@ -64,8 +70,7 @@ function summary(config: McpConfig): McpConsentSummary {
   if (config.transport === 'stdio' && !sandboxed)
     statements.push({ key: 'mcp.consent.unsandboxed' });
   if (config.runInstallScripts) statements.push({ key: 'mcp.consent.install_scripts' });
-  if ([...config.env, ...config.headers].some((v) => !v.set))
-    statements.push({ key: 'mcp.consent.missing_value' });
+  if (missingMcpValues(config)) statements.push({ key: 'mcp.consent.missing_value' });
   return {
     endpoint: [endpoint(config), ...config.args.map((arg) => JSON.stringify(arg))].join(' '),
     envKeys: config.env.map((e) => e.key),
@@ -136,15 +141,17 @@ function validate(config: McpConfig) {
 type Bind = (handle?: string) => boolean;
 function argumentsFor(args: McpServerDraft['args'], base: McpConfig | undefined, bind: Bind) {
   const secretArgs: number[] = args ? [] : (base?.secretArgs ?? []);
+  const missingArgs: number[] = args ? [] : (base?.missingArgs ?? []);
   const safeArgs = args?.map((item, index) => {
     if (typeof item === 'string') return item;
-    if (item.secret !== true || (!bind(item.secretFormId) && !base?.secretArgs.includes(index)))
-      invalid();
+    if (item.secret !== true) invalid();
+    const stored = base?.secretArgs.includes(index) && !base?.missingArgs?.includes(index);
+    if (!bind(item.secretFormId) && !stored) missingArgs.push(index);
     secretArgs.push(index);
     return mask;
   });
 
-  return { args: safeArgs ?? base?.args ?? [], secretArgs };
+  return { args: safeArgs ?? base?.args ?? [], secretArgs, missingArgs };
 }
 function valuesFor(
   { env, headers }: Partial<McpServerDraft>,
@@ -169,7 +176,7 @@ function valuesFor(
   };
 }
 function settings(
-  { args, env, headers, urlFormId, ...fields }: Partial<McpServerDraft>,
+  { args, env, headers, urlFormId, cwd, ...fields }: McpServerPatch,
   base: McpConfig | undefined,
   bind: Bind,
 ) {
@@ -181,6 +188,8 @@ function settings(
     name: merged.name,
     transport: merged.transport,
     scope: merged.scope,
+    cwd: cwd === null ? undefined : (cwd ?? base?.cwd),
+    missingUrl: !urlFormId && !fields.url && !!base?.missingUrl,
     ...argumentsFor(args, base, bind),
     ...valuesFor({ env, headers }, base, bind),
     secretUrl: bind(urlFormId) || (!fields.url && !!base?.secretUrl),
@@ -190,7 +199,7 @@ function settings(
   return config;
 }
 type Patch = InputOf<'mcp.updateServer'>['patch'];
-function checkIds(patch: Patch): asserts patch is Partial<McpServerDraft> {
+function checkIds(patch: Patch): asserts patch is McpServerPatch {
   const { scope, hostId } = patch;
   if (scope?.kind === 'agent' && !isId('agt', scope.id)) invalid();
   if (scope?.kind === 'project' && !isId('rep', scope.id)) invalid();
@@ -219,12 +228,13 @@ export async function prepare(ctx: MockContext, patch: Patch, id?: string, base?
     handles.add(handle);
     return true;
   }
-  const config = settings(patch, base, bind);
+  const config = settings(patch, base ? mcpEditBase(base, patch.transport) : undefined, bind);
   validate(config);
   const consentSummary = summary(config);
   const configHash = await hashOf({
     ...config,
     name: undefined,
+    missingArgs: undefined,
     callTimeoutMs: undefined,
     idleStopMs: undefined,
     concurrency: undefined,

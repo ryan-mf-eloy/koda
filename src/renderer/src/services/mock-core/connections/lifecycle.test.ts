@@ -73,3 +73,53 @@ it('L15 AC 19 binds import decisions to the latest scan and consumes them once',
     core.dispose();
   }
 });
+
+const reviewed = {
+  name: 'coastal',
+  transport: 'stdio',
+  scope: { kind: 'workspace' },
+  launch: { kind: 'binary', command: 'atlas' },
+  cwd: '/atlas',
+} as const;
+
+it('L15 AC 4: the mock treats transport changes and cwd resets like the desktop', async ({
+  onTestFinished,
+}) => {
+  const core = createMockCore({ params: new URLSearchParams('seed=empty') });
+  onTestFinished(core.dispose);
+  const m = core.client.mcp;
+  const {
+    value: { id },
+  } = await m.createServer(reviewed);
+  const clear = await m.updateServer({ id, patch: { cwd: null } }).catch(() => null);
+  const swapped = await m
+    .updateServer({ id, patch: { transport: 'http', url: 'https://example.invalid/mcp' } })
+    .catch(() => null);
+  expect(clear?.value.consentSummary?.cwd).toBeUndefined();
+  expect(clear).not.toBeNull();
+  expect(swapped?.value.transport).toBe('http');
+  expect((await m.getServer({ id })).config.launch).toBeUndefined();
+  await m.updateServer({ id, patch: reviewed });
+  expect((await m.getServer({ id })).config.url).toBeUndefined();
+});
+it('L15 §9: the mock shows only approved enabled tools in server summaries', async ({
+  onTestFinished,
+}) => {
+  const core = createMockCore({ params: new URLSearchParams('seed=empty') });
+  onTestFinished(core.dispose);
+  const m = core.client.mcp;
+  const {
+    value: { id, configHash },
+  } = await m.createServer(reviewed);
+  await m.consent({ id, configHash });
+  const {
+    value: { tools, toolsHash },
+  } = await m.previewTools({ id });
+  await m.setEnabled({ id, enabled: true, toolsHash });
+  const name = tools[0]!.name;
+  await m.setToolEnabled({ serverId: id, name, enabled: false });
+  const view = await m.getServer({ id });
+  expect(view.tools).not.toContain(name);
+  expect(view.toolCount).toBe(tools.length - 1);
+  expect((await m.listTools({ serverId: id })).tools).toHaveLength(tools.length);
+});

@@ -23,8 +23,8 @@ beforeEach(() => {
     .mockResolvedValueOnce({ flowId });
   vi.mocked(useStream).mockClear();
 });
-async function begin(item: unknown) {
-  const ui = render(<McpAuth id={serverId} />);
+async function begin(item: unknown, onCompleted = vi.fn()) {
+  const ui = render(<McpAuth id={serverId} onCompleted={onCompleted} />);
   fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
   await waitFor(() =>
     expect(useStream).toHaveBeenCalledWith('mcp.authFlow', { flowId }, expect.any(Function)),
@@ -80,4 +80,18 @@ it('L15 §9: closing before start returns still cancels the flow', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
   ui.unmount();
   await waitFor(() => expect(runCommand).toHaveBeenCalledWith('mcp.cancelAuth', { flowId }));
+});
+
+it('L15 AC 43: finishing sign-in refreshes review once even when the stream replays', async () => {
+  const refresh = vi.fn();
+  const item = { state: 'completed' };
+  const ui = await begin(item, refresh);
+  act(() => {
+    void vi
+      .mocked(useStream)
+      .mock.calls.at(-1)?.[2]({ type: 'items', items: [item], cursor: 2 });
+  });
+  ui.unmount();
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(runCommand).toHaveBeenCalledTimes(1);
 });

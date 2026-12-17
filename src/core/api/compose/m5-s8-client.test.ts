@@ -1,3 +1,4 @@
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it, onTestFinished } from 'vitest';
 import { toKodaError } from '@koda/contracts/errors';
@@ -104,7 +105,7 @@ async function open(hasConfig = true) {
     expect(JSON.stringify(calls)).not.toContain(marker);
     if (expected) expect(JSON.stringify(calls.at(-1))).toContain(expected);
   }
-  return { client, children, run, core };
+  return { client, children, run, core, home: join(root, 'test-home') };
 }
 
 type Fixture = Awaited<ReturnType<typeof open>>;
@@ -227,4 +228,34 @@ it('L15 §5.5: renaming a reviewed SDK server moves its active tool and releases
     "SELECT name FROM tool_definitions WHERE origin='mcp' AND origin_ref=?",
   );
   expect(refs.all(id)).toEqual([]);
+});
+
+it('L15 AC 37: a dropped private field is identifiable without exposing its value', async () => {
+  const t = await open(false);
+  await mkdir(t.home, { recursive: true });
+  const m = t.client.mcp;
+  const config = {
+    mcpServers: {
+      sample: { command: process.execPath, args: ['first', 'second'] },
+      endpoint: { url: 'https://example.test/?key=fixture' },
+    },
+  };
+  await writeFile(join(t.home, '.claude.json'), JSON.stringify(config));
+  const candidates = (await m.scanImports({})).map((row) => ({
+    id: row.id,
+    include: true,
+    importSecrets: false,
+    ...(row.name === 'sample' ? { secretArgs: [1] } : {}),
+  }));
+  const { value } = await m.applyImport({ candidates });
+  expect(value).toHaveLength(2);
+  const details = await Promise.all(value.map(({ id }) => m.getServer({ id })));
+  expect(details.find((s) => s.name === 'sample')?.config).toMatchObject({
+    missingArgs: [1],
+    secretArgs: [1],
+  });
+  expect(details.find((s) => s.name === 'endpoint')?.config).toMatchObject({
+    missingUrl: true,
+    secretUrl: true,
+  });
 });

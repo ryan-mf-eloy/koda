@@ -85,14 +85,18 @@ export const McpDraftSchema = z.strictObject({
   url: url.optional(),
   urlFormId: secretFormId,
 });
+export const McpPatchSchema = McpDraftSchema.partial().extend({ cwd: command.nullish() });
+const positions = z.array(z.int().nonnegative()).max(512);
 export const McpConfigSchema = z.strictObject({
   ...settings,
   args: z.array(arg).max(512),
   env: z.array(z.strictObject({ key, set })).max(128),
   headers: z.array(z.strictObject({ name: headerName, set })).max(64),
   url: url.optional(),
-  secretArgs: z.array(z.int().nonnegative()).max(512),
+  secretArgs: positions,
   secretUrl: set,
+  missingArgs: positions.optional(),
+  missingUrl: set.optional(),
 });
 export const McpConsentSummarySchema = z.strictObject({
   endpoint: z.string(),
@@ -187,6 +191,7 @@ export const McpRegistryEntrySchema = z.strictObject({
 export type McpScope = z.infer<typeof McpScopeSchema>;
 export type McpLaunch = z.infer<typeof McpLaunchSchema>;
 export type McpServerDraft = z.infer<typeof McpDraftSchema>;
+export type McpServerPatch = z.infer<typeof McpPatchSchema>;
 export type McpConfig = z.infer<typeof McpConfigSchema>;
 export type McpServerView = z.infer<typeof McpServerViewSchema>;
 export type McpServerDetails = z.infer<typeof McpServerDetailsSchema>;

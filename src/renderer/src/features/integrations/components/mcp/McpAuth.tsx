@@ -12,7 +12,7 @@ function finished(event: AuthEvent) {
 
 interface FlowProps {
   flowId: string;
-  finish: () => void;
+  finish: (completed?: boolean) => void;
 }
 function AuthFlow({ flowId, finish }: FlowProps) {
   const { t } = useTranslation('integrations');
@@ -26,7 +26,7 @@ function AuthFlow({ flowId, finish }: FlowProps) {
       if (!last) return;
       setIssue('');
       setEvent(last);
-      if (finished(last)) finish();
+      if (finished(last)) finish(last.state === 'completed');
     }
     if (frame.type === 'end' && frame.reason !== 'shutdown') {
       setEnded(true);
@@ -86,7 +86,7 @@ function AuthFlow({ flowId, finish }: FlowProps) {
   );
 }
 
-export function McpAuth({ id }: { id: string }) {
+export function McpAuth({ id, onCompleted }: { id: string; onCompleted?: () => void }) {
   const { t } = useTranslation('integrations');
   const { state, capabilities } = useConnection();
   const active = useRef<string | undefined>(undefined);
@@ -94,9 +94,14 @@ export function McpAuth({ id }: { id: string }) {
   const [flowId, setFlowId] = useState('');
   const [busy, setBusy] = useState(false);
   const [issue, setIssue] = useState('');
-  const finish = useCallback(() => {
-    active.current = undefined;
-  }, []);
+  const finish = useCallback(
+    (completed = false) => {
+      if (!active.current) return;
+      active.current = undefined;
+      if (completed) onCompleted?.();
+    },
+    [onCompleted],
+  );
   useEffect(() => {
     mounted.current = true;
     return () => {

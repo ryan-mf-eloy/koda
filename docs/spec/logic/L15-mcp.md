@@ -531,6 +531,12 @@ install, and the flag is part of the consent hash.
 
 ### 5.2 Consent
 
+On an explicit transport change, keep shared settings such as name and scope.
+Discard the previous transport's executable, directory, arguments, host,
+sandbox, URL and credentials. Validate the replacement and renew review.
+For an update on the same transport, omission retains the current setting
+and `cwd: null` restores the per-server data directory (R2182).
+
 An L16 sign-in stages one catalogue connection with an ephemeral credential
 before adoption. The candidate peer closes before the transaction publishes
 a server. Commit the reviewed server, package lock and tool rows with the
@@ -978,6 +984,11 @@ untrusted text, never translation keys (R743).
 
 ### 5.12 Import
 
+In a masked configuration, `secretArgs` and `secretUrl` identify private
+fields. `missingArgs` and `missingUrl` identify the subset for which the
+Core has no value. The editor offers replacement only for a stored value.
+Never send a placeholder as a credential (R2182).
+
 Keep at most one ten-minute scan per client. Use opaque single-use ids and never expose raw sensitive candidate fields. Keep cached pages indexed by search text and cursor to replay their actual age offline. (R595).
 
 Sources read (never written): Claude Code `~/.claude.json` (`mcpServers`, `projects[*].mcpServers`),
@@ -1340,6 +1351,12 @@ UI changes required:
 **MCP draft review (R1100).** Bind each masked input to its own secure form. Clear the field on submission, retaining only its form id through preflight, confirmation and save. Changing the draft discards the test result and confirmation hash. A project uses its repository id until the project picker is served.
 
 **MCP server actions (R1101).** Open a read-only review from the inbox link. Require separate gestures for config consent, tool preview and enabling. Show previous and current definitions, send decisions with the displayed hash and reload on stale responses. Render the last 500 streamed log rows by sequence.
+
+**Review in the agent editor (R2183).** A disabled standalone OAuth
+server awaiting authentication offers sign-in after consent. Refresh
+its authorization state before preview. Server counts and names include
+only enabled tools whose approved digest matches the current definition.
+The review dialog still lists tools awaiting a decision or turned off.
 
 **MCP sign-in (R1102).** Subscribe to the active flow until a terminal state or dismissal. Require confirmation of the two displayed origins, including the private issuer warning, before continuing. Bind optional client secrets to the exact flow. Closing a pending dialog requests cancellation even if start has yet to return.
 

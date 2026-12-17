@@ -1,6 +1,7 @@
 import { isAbsolute, join } from 'node:path';
 import { mkdir, realpath, rm } from 'node:fs/promises';
-import { McpDraftSchema, type McpServerDraft } from '@koda/contracts/entities/mcp';
+import { mcpEditBase } from '@koda/contracts/mcp-settings';
+import { McpDraftSchema, McpPatchSchema, type McpServerDraft } from '@koda/contracts/entities/mcp';
 import { sha256Hex } from '../../workspace';
 import type { createInstallations } from './installation';
 import { KodaError } from '../../kernel';
@@ -27,13 +28,25 @@ export function sandboxAvailable(d: McpLauncherDeps, sandbox?: boolean) {
     });
 }
 export function patchDraft(row: Server, patch: unknown) {
-  const { secretUrl: _url, secretArgs, args, headers, env, url: _masked, ...config } = masked(row);
+  const changes = McpPatchSchema.parse(patch);
+  const {
+    secretUrl: _url,
+    secretArgs,
+    missingArgs: _missingArgs,
+    missingUrl: _missingUrl,
+    args,
+    headers,
+    env,
+    url: _masked,
+    ...config
+  } = mcpEditBase(masked(row), changes.transport);
   return McpDraftSchema.parse({
     ...config,
     args: args.map((a, i) => (secretArgs.includes(i) ? { secret: true } : a)),
     headers: headers.map(({ name }) => ({ name })),
     env: env.map(({ key }) => ({ key })),
-    ...McpDraftSchema.partial().parse(patch),
+    ...changes,
+    cwd: changes.cwd === null ? undefined : (changes.cwd ?? config.cwd),
   });
 }
 interface Review {
@@ -145,11 +158,12 @@ export async function prepare(
   const preview = review.preview;
 
   try {
+    const previous = prior?.config.transport === draft.transport ? prior.config : undefined;
     const fields = await prepareFields(
       d,
       draft,
       importedValues(input, draft, options.values),
-      prior?.config,
+      previous,
     );
     const c = fields.config;
     const pins: Pins = await localPins(d, c, data, review.pins);
