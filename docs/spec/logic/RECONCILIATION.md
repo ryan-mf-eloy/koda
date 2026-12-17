@@ -1306,6 +1306,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
 | R3234 | Keep the handoff tail within its recorded snapshots | Follow inherited and transferred sessions of the same conversation. Apply each sequence bound and visibility rule before counting up to six predecessor messages. Recover tools only for visible rows. | L06 §5.8, L07 §5.13 |
 
+### M6 post-merge branch cleanup
+
+| #     | Topic                                                      | Decision                                                                                                                                                                                  | Documents      |
+| ----- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| R2383 | Bind post-merge cleanup to the displayed branch and object | Require explicit local confirmation of non-atomic deletion. Recheck repository, protection, source and head. Accept only confirmed deletion and retain the receipt of an uncertain write. | L20 §§3.4, 5.8 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

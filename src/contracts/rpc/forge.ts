@@ -128,6 +128,16 @@ export const forgeContract = {
       }),
     )
     .output(pull),
+  deleteMergedBranch: oc
+    .input(
+      commandInput({
+        ...subject,
+        expectedSourceBranch: label,
+        expectedHeadSha: GitOidSchema,
+        acceptNonAtomicHead: z.literal(true),
+      }),
+    )
+    .output(OkResultSchema),
   setAutoMerge: oc.input(commandInput({ ...subject, enabled: z.boolean(), method })).output(pull),
   rerunChecks: oc
     .input(commandInput({ repoId, ids, failedOnly: z.boolean().optional() }))

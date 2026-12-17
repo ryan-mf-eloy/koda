@@ -90,6 +90,7 @@ export const codeMeta = {
   'code.sendCommentsToAgent': chat,
   'code.requestReview': approval,
   'code.merge': network,
+  'code.deleteMergedBranch': { ...local, timeoutMs: 125000 },
   'code.setAutoMerge': approval,
   'code.rerunChecks': approval,
   'code.cancelPipeline': approval,

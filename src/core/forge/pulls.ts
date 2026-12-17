@@ -41,27 +41,17 @@ export function branches(c: Client, v: Row) {
     targetBranch: text(c.bb ? row(dest.branch).name : dest.ref),
   };
 }
+export function sameRepository(c: Client, v: Row) {
+  if (c.gl) return id(v.source_project_id) === id(v.target_project_id);
+  if (c.gh) return text(row(row(v.head).repo).full_name).toLowerCase() === c.t.path.toLowerCase();
+  return id(row(row(v.source).repository).uuid) === id(row(row(v.destination).repository).uuid);
+}
 export async function source(c: Client, n: number): Promise<PullSource> {
   const v = await rawPull(c, n);
   const { headSha, sourceBranch: branch } = branches(c, v);
-  if (c.gl)
-    return {
-      headSha,
-      branch,
-      source: id(v.source_project_id) === id(v.target_project_id) ? 'same-repo' : 'fork',
-    };
-  if (c.gh)
-    return {
-      headSha,
-      branch,
-      source:
-        text(row(row(v.head).repo).full_name).toLowerCase() === c.t.path.toLowerCase()
-          ? 'same-repo'
-          : 'fork',
-    };
-  const repo = row(row(v.source).repository),
-    dest = row(row(v.destination).repository);
-  if (id(repo.uuid) === id(dest.uuid)) return { headSha, branch, source: 'same-repo' };
+  if (sameRepository(c, v)) return { headSha, branch, source: 'same-repo' };
+  if (!c.bb) return { headSha, branch, source: 'fork' };
+  const repo = row(row(v.source).repository);
   const name = text(repo.full_name);
   if (
     !/^[-\w.]+\/[-\w.]+$/.test(name) ||
@@ -80,7 +70,7 @@ export async function source(c: Client, n: number): Promise<PullSource> {
     fail('git.url_refused');
   return { headSha, branch, source: 'fork', cloneUrl };
 }
-function state(v: Row) {
+export function state(v: Row) {
   switch (v.state) {
     case 'OPEN':
     case 'open':

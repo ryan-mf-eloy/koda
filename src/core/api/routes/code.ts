@@ -96,6 +96,9 @@ export function codeRoutes(os: Implementer, service?: Partial<CodeService>) {
       call('code.sendCommentsToAgent', service?.sendCommentsToAgent),
     ),
     requestReview: p.requestReview.handler(call('code.requestReview', service?.requestReview)),
+    deleteMergedBranch: p.deleteMergedBranch.handler(
+      call('code.deleteMergedBranch', service?.deleteMergedBranch),
+    ),
     merge: p.merge.handler(call('code.merge', service?.merge)),
     setAutoMerge: p.setAutoMerge.handler(call('code.setAutoMerge', service?.setAutoMerge)),
     rerunChecks: p.rerunChecks.handler(call('code.rerunChecks', service?.rerunChecks)),

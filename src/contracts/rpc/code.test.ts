@@ -69,7 +69,7 @@ const groups: [ProcedureKind, ProcedureAccess, string][] = [
     'command',
     L,
     `addProject trustProject confirmGitConfig removeProject approveScripts openInEditor createGitProfile updateGitProfile
- setDefaultGitProfile removeGitProfile restoreGitProfiles runtimes.detect runtimes.setPath runtimes.setFlag runtimes.addLogin
+ setDefaultGitProfile removeGitProfile deleteMergedBranch restoreGitProfiles runtimes.detect runtimes.setPath runtimes.setFlag runtimes.addLogin
  runtimes.signIn runtimes.openInstaller runtimes.acknowledgeFullAccess runtimes.addAcpAgent runtimes.trustAcpAgent`,
   ],
   ['stream', R, 'attachTerminal jobLog explanation'],
@@ -109,7 +109,7 @@ describe('Code and external runtimes at the RPC boundary', () => {
       expect(parse?.safeParse(invalid).success).toBe(false);
     }
   });
-  it('keeps L20 §3 and L05 §3.3 access explicit on all 87 paths', () => {
+  it('keeps L20 §3 and L05 §3.3 access explicit on all 88 paths', () => {
     const seen = new Set<string>();
     for (const [kind, access, names] of groups)
       for (const name of names.split(/\s+/)) {
@@ -120,7 +120,7 @@ describe('Code and external runtimes at the RPC boundary', () => {
           ['createTerminal', 'restartTerminal', 'writeTerminal'].includes(name),
         );
       }
-    expect(seen.size).toBe(87);
+    expect(seen.size).toBe(88);
     expect(rules('attachTerminal').scope).toBe('observe');
     for (const name of ['sendNotes', 'sendCommentsToAgent', 'explainFailure'])
       expect(rules(name).scope).toBe('chat');
@@ -231,6 +231,25 @@ describe('Code and external runtimes at the RPC boundary', () => {
       { id, title: 'other' },
     ])
       expect(schema?.safeParse(i).success).toBe(false);
+  });
+  it('requires explicit acceptance of the non-atomic deletion of one named merge head', () => {
+    const schema = contract.code.deleteMergedBranch['~orpc'].inputSchema;
+    const i = {
+      repoId,
+      number: 3,
+      expectedHeadSha: 'a'.repeat(64),
+      expectedSourceBranch: 'topic/feature',
+    };
+    expect(schema?.safeParse(i).success).toBe(false);
+    const accepted = { ...i, acceptNonAtomicHead: true };
+    expect(schema?.safeParse(accepted).success).toBe(true);
+    for (const overrides of [
+      { acceptNonAtomicHead: false },
+      { expectedHeadSha: 'bad' },
+      { expectedSourceBranch: '' },
+      { branch: 'other' },
+    ])
+      expect(schema?.safeParse({ ...accepted, ...overrides }).success).toBe(false);
   });
   it('accepts both complete object IDs and rejects abbreviated or malformed merge heads', () => {
     const merge = contract.code.merge['~orpc'].inputSchema;

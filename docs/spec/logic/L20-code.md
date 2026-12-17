@@ -328,6 +328,7 @@ Its caller also supplies the reviewed configuration digest (R2358).
 | `code.sendCommentsToAgent` | `{ repoId, number, commentIds[] }`                                                                              | `{ sessionId }`          | R (scope `chat`) | `code.no_session`                                                       |
 | `code.requestReview`       | `{ repoId, number, reviewer: {login} \| {agentId} }`                                                            | `PullRequest`            | A                |                                                                         |
 | `code.merge`               | `{ repoId, number, method: 'squash'\|'merge'\|'rebase', expectedHeadSha, deleteBranch?, acceptNonAtomicHead? }` | `PullRequest`            | A                | `forge.not_mergeable`, `forge.method_not_allowed`, `forge.head_changed` |
+| `code.deleteMergedBranch`  | `{ repoId, number, expectedSourceBranch, expectedHeadSha, acceptNonAtomicHead: true }`                          | `{ ok }`                 | L                | `forge.not_mergeable`, `forge.head_changed`, `forge.action_unsupported` |
 | `code.setAutoMerge`        | `{ repoId, number, enabled, method }`                                                                           | `PullRequest`            | A                | `forge.auto_merge_disabled`                                             |
 | `code.rerunChecks`         | `{ repoId, ids: string[], failedOnly? }` (check, job or pipeline ids)                                           | `{ ok }`                 | A                | `forge.action_unsupported`                                              |
 | `code.cancelPipeline`      | `{ repoId, pipelineId }`                                                                                        | `{ ok }`                 | A                |                                                                         |
@@ -935,6 +936,20 @@ A response that only marks a review as read cannot establish a change request.
   Require `acceptNonAtomicHead: true` for this head and method, recheck immediately before
   submission and refuse drift. Follow a validated 202 task link and refresh the PR. Only a
   verified merge permits cleanup. Reconcile an uncertain result before retrying.
+
+- Post-merge branch cleanup (R2383). Show the exact source branch and object id on
+  the desktop. The confirmation must explain the race between the final read and
+  deletion by name. Check the merged state, account and project, branch name,
+  object id, default and target branches. Never remove a fork. Check protection
+  through [GitHub branches](https://docs.github.com/en/rest/branches/branches)
+  and [GitLab branches](https://docs.gitlab.com/api/branches/). Bitbucket
+  enforces deletion restrictions server-side. Listing those
+  [restrictions](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-branch-restrictions/)
+  would require administrator scope. Re-read the exact reference immediately
+  before deleting it. [GitHub](https://docs.github.com/en/rest/git/refs),
+  GitLab and [Bitbucket](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-refs/)
+  document deletion by name with HTTP 204. Never report a missing branch or
+  pending response as a confirmed deletion. Block repeats of an uncertain write.
 
 ### 5.9 Checks and pipelines
 

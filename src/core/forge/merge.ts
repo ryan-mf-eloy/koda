@@ -2,6 +2,7 @@ import type { KodaInputs } from '@koda/contracts/rpc';
 import { cachedPull, savePull, attribution } from './cache';
 import type { Client } from './client';
 import { fail, row, text, wait, type Row } from './protocol';
+import { removable, removeMerged } from './branches';
 import { rawPull, project, present } from './pulls';
 
 type Merge = KodaInputs['code']['merge'];
@@ -64,11 +65,18 @@ export async function merge(c: Client, input: Merge) {
     config.merge_strategies = target.merge_strategies;
   }
   if (!methodAllowed(c, config, v, method)) fail('forge.method_not_allowed');
-  const remove = input.deleteBranch ?? !!attribution(c, n);
+  const remove = (input.deleteBranch ?? !!attribution(c, n)) && removable(c, config, v);
   const path = c.pulls + '/' + n + '/merge';
   if (c.bb) {
-    const latest = present(c, await rawPull(c, n));
-    if (latest.headSha !== sha || latest.state !== 'open' || latest.targetBranch !== p.targetBranch)
+    const next = await rawPull(c, n);
+    const latest = present(c, next);
+    if (
+      latest.headSha !== sha ||
+      latest.state !== 'open' ||
+      latest.targetBranch !== p.targetBranch ||
+      latest.sourceBranch !== p.sourceBranch ||
+      (remove && !removable(c, config, next))
+    )
       fail('forge.head_changed');
     const result = await c.request(path, {
       method: 'POST',
@@ -87,24 +95,11 @@ export async function merge(c: Client, input: Merge) {
     );
     if (c.gh && result.merged !== true) fail('forge.not_mergeable');
   }
-  const confirmed = present(c, await rawPull(c, n));
+  const merged = await rawPull(c, n);
+  const confirmed = present(c, merged);
   if (confirmed.state !== 'merged' || confirmed.headSha !== sha) fail();
   savePull(c, confirmed);
-  if (
-    c.gh &&
-    remove &&
-    row(row(v.head).repo).full_name === c.t.path &&
-    p.sourceBranch !== config.default_branch &&
-    p.sourceBranch !== p.targetBranch
-  ) {
-    const ref = p.sourceBranch
-      .split('/')
-      .map((s) => encodeURIComponent(s))
-      .join('/');
-    const latest = row(await c.get('/git/ref/heads/' + ref));
-    if (row(latest.object).sha === sha)
-      await c.write('/git/refs/heads/' + ref, undefined, 'DELETE');
-  }
+  if (c.gh && remove) await removeMerged(c, merged, p.sourceBranch, sha);
   return confirmed;
 }
 export async function auto(c: Client, i: Auto) {

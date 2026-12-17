@@ -14,6 +14,7 @@ import { slice } from './pages';
 import { files } from './diff';
 import { issue, issues } from './issues';
 import { pipeline, pipelines, dispatch, retry, cancel } from './pipelines';
+import { deleteMergedBranch } from './branches';
 import { merge, auto } from './merge';
 import { create, request, update } from './changes';
 import { submit, inlineNote, thread } from './notes';
@@ -159,6 +160,10 @@ export function createForge(d: ForgeDeps) {
     },
     async merge(i, a) {
       return result(await write(client(i, a), (c) => merge(c, i)));
+    },
+    async deleteMergedBranch(i, a) {
+      await write(client(i, a), (c) => deleteMergedBranch(c, i));
+      return ok();
     },
     async setAutoMerge(i, a) {
       return result(await write(client(i, a), (c) => auto(c, i)));

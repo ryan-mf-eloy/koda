@@ -75,7 +75,7 @@ describe('contract', () => {
       jobs: 1,
       providers: 29,
       runtimes: 13,
-      code: 73,
+      code: 74,
       // M3 (contract 0.4): 75 new = the breakdown's 73 + `needsYou.list`/`count` (Q5, R110)
       messages: 6,
       sessions: 6,
@@ -107,8 +107,8 @@ describe('contract', () => {
       mcp: 35,
       integrations: 20,
     });
-    expect(paths).toHaveLength(448);
-    expect(Object.values(all).filter((entry) => entry.since === '0.7')).toHaveLength(87);
+    expect(paths).toHaveLength(449);
+    expect(Object.values(all).filter((entry) => entry.since === '0.7')).toHaveLength(88);
     expect(Object.values(all).filter((entry) => entry.since === '0.6')).toHaveLength(55);
     expect(Object.values(all).filter((entry) => entry.since === '0.5')).toHaveLength(90);
   });
