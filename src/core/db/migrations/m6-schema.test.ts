@@ -40,10 +40,30 @@ const tree = `insert into worktrees(id,repo_id,name,path,branch,base_branch,orig
    values(?,'r',?,'/project','main','main',?,?,?,0,0)`;
 
 describe('M5 to M6 schema', () => {
+  it('L12 §5.6: old observations and lease counts never turn into signed ownership on upgrade', () => {
+    upgrade([...old, ...additions.slice(0, 10)]);
+    exec(`insert into skills(id,name,scope,source,created_at,updated_at) values ('s','skill','global','custom',1,1);
+     insert into skill_materializations values ('/root','s','/dir',1,lower(hex(zeroblob(32))),2,0);
+     insert into skill_external_edits values ('/root','s','/dir',lower(hex(zeroblob(32))),1,2);`);
+    expect(upgrade().applied).toEqual(['20261224001000_skill_proofs']);
+    expect(scalar('select ref_count from skill_materializations')).toBe(2);
+    for (const table of ['skill_materializations', 'skill_external_edits']) {
+      expect(scalar(`select proof from ${table}`)).toBeNull();
+      exec(`update ${table} set proof='signed'`);
+      expect(scalar(`select proof from ${table}`)).toBe('signed');
+      expect(() => exec(`update ${table} set proof=zeroblob(32)`)).toThrow();
+    }
+    expect(upgrade().applied).toEqual([]);
+    expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
+  });
+
   it('L20 §§5.9, 5.11: code purposes preserve existing calls and require a plan run', () => {
     upgrade([...old, ...additions.slice(0, 9)]);
     seedToolRun(t);
-    expect(upgrade().applied).toEqual(['20261224000900_code_purpose']);
+    expect(upgrade().applied).toEqual([
+      '20261224000900_code_purpose',
+      '20261224001000_skill_proofs',
+    ]);
     expect(scalar('select code_purpose from runs')).toBeNull();
     exec("update runs set permission_mode='ask'");
     expect(() => exec("update runs set code_purpose='review'")).toThrow(/CHECK/);
@@ -59,6 +79,7 @@ describe('M5 to M6 schema', () => {
     expect(upgrade().applied).toEqual([
       '20261224000800_code_review',
       '20261224000900_code_purpose',
+      '20261224001000_skill_proofs',
     ]);
     expect(scalar('select git_config_hash from repos')).toBe('0'.repeat(64));
     expect(scalar('select git_review from repos')).toBeNull();
@@ -80,6 +101,7 @@ describe('M5 to M6 schema', () => {
       '20261224000700_runtime_authority',
       '20261224000800_code_review',
       '20261224000900_code_purpose',
+      '20261224001000_skill_proofs',
     ]);
     expect(
       t.db.conn.prepare('select keep_after_merge,cleanup_resumed_at from worktrees').get(),
@@ -100,6 +122,7 @@ describe('M5 to M6 schema', () => {
       '20261224000700_runtime_authority',
       '20261224000800_code_review',
       '20261224000900_code_purpose',
+      '20261224001000_skill_proofs',
     ]);
     expect(scalar("select host_id from provider_credentials where id='local'")).toBeNull();
     expect(() => t.db.conn.prepare(login).run('second', 'Local', null)).toThrow(/unique/i);
@@ -119,7 +142,7 @@ describe('M5 to M6 schema', () => {
   it('upgrades a populated workspace exactly once, backs up and keeps every table strict', () => {
     const { sessionId } = seedSession(t.db, t.ids);
     exec(provider);
-    expect(additions).toHaveLength(10);
+    expect(additions).toHaveLength(11);
     const result = upgrade();
     expect(result.applied).toEqual(additions.map((m) => m.id));
     expect(result.backupPath && existsSync(result.backupPath)).toBe(true);

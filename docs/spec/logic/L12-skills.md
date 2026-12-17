@@ -76,6 +76,10 @@ materialised folder), `version`, `tree_hash`, `ref_count` INTEGER (live CLI proc
 root), `written_at`. PK (`root`, `skill_id`). One folder per root is shared by every session that
 works in that root (work#17); the reference count, not a session, decides its lifetime (§5.6).
 
+Both CLI tables carry a nullable `proof` (R3230, ADR 0158). Retain legacy rows without
+a signature. Never infer ownership from a row, reference count or matching bytes.
+An external observation records the identity of a change and cannot authorize deletion.
+
 File bytes live in the blob store (L02 §5.6), referenced by `skill_versions.files[].blobId` with
 `blob_refs.owner_kind = 'skill_file'` (L14 §2).
 

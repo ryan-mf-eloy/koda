@@ -1272,6 +1272,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
 | R2398 | Select the mediator supported by the installed version | Use a verified helper with file-based bridge authentication. Preserve HTTP for compatible environment transport and keep unavailable prompts disabled. Resolve transport from the same entry at detection and launch. Login capabilities report machine coverage without inventing an agent. | L05 §§5.3, 5.6 |
 
+### M6 CLI skill ownership
+
+| #     | Topic                                       | Decision                                                                                                                                                                | Documents               |
+| ----- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| R3230 | Preserve proof of ownership across restarts | Store nullable signatures beside materializations and external observations. Leave every legacy row unsigned. Existing paths and hashes confer no filesystem authority. | L02, L12 §5.6, ADR 0158 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

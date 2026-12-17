@@ -250,7 +250,7 @@ describe('M3 to M4 context data', () => {
     expect(() => exec(write)).toThrow();
     expect(() => exec(write.replace("'c'", "'d'").replace("'{}'", "'bad'"))).toThrow();
     exec(`INSERT INTO skills(id,name,scope,source,created_at,updated_at) VALUES ('s','one','global','custom',1,1);
-    INSERT INTO skill_external_edits VALUES ('root','s','dir',lower(hex(zeroblob(32))),1,2);
+    INSERT INTO skill_external_edits(root,skill_id,dir,tree_hash,version,detected_at) VALUES ('root','s','dir',lower(hex(zeroblob(32))),1,2);
     DELETE FROM skills WHERE id='s';`);
     expect(scalar('select count(*) from skill_external_edits')).toBe(0);
     expect(scalar('select count(*) from skill_writes')).toBe(1);
