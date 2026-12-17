@@ -255,7 +255,9 @@ dispatch. Both MCP tools must be enabled, approved and read-only on the same
 consented integration server. Call the internal dispatcher with the account
 ID and page arguments only. Reject failed calls, unsafe output and invalid
 pages before writing the index. A disconnected account cancels work for that
-account alone. The Core retains previously published documents.
+account alone. Bind the complete Notion REST traversal to that account's
+lifetime before its first request. Discard a late page even while revocation
+is pending (R2193). The Core retains previously published documents.
 On restart, a source with a missing owner is detached even if the removal
 event was lost. An unchanged Drive selection with its owner still connected
 resumes from the saved cursor (R2140).

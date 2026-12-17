@@ -1,3 +1,4 @@
+import type { Principal } from '@koda/contracts/principal';
 import type { IndexSigning } from '../tools/projection';
 import type { WriteTx } from '../../db';
 import type { McpServerDraft } from '@koda/contracts/entities/mcp';
@@ -31,6 +32,7 @@ export interface LaunchManager extends McpLauncher {
     commit(tx: WriteTx, accountId: string): { serverId: string; created: boolean };
     close(): Promise<void>;
   }>;
+  removeAgentServers(agentId: string, actor: Principal): Promise<void>;
   stopAccount(accountId: string): Promise<void>;
   removeAccount(tx: WriteTx, accountId: string): void;
   oauthServer(

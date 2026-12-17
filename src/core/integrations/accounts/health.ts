@@ -73,6 +73,7 @@ export function health(
   }
   function success(row: Account, actor: Principal, expiresAt?: number) {
     failures.delete(row.id);
+    if (actor === 'system' && row.status_reason === 'sso_required') return;
     if (row.status_reason === 'vendor_auth_changed' || row.status_reason === 'missing_scope')
       return;
     const soon = !row.grant_id && expiring(d.clock.now(), expiresAt ?? row.expires_at);
@@ -81,6 +82,7 @@ export function health(
   }
   async function check(row: Account, actor: Principal, signal?: AbortSignal) {
     if (lifetime.blocked(row.id)) return;
+    if (row.status === 'expired' && row.status_reason === 'secrets_unreadable') return;
     const parent = lifetime.signal(row.id, signal);
     let expiry: number | undefined;
     try {
@@ -118,6 +120,16 @@ export function health(
     );
     if (result.action) transition(d, row, 'vendor_auth_changed', 'system');
   }
+  async function callFailure(row: Account, error: KodaError) {
+    if (!['integrations.account_expired', 'integrations.scope_missing'].includes(error.code))
+      return failed(row, error, 'system');
+    if (
+      error.code === 'integrations.account_expired' &&
+      error.messageRef.params?.reason === 'sso_required'
+    )
+      failed(row, error, 'system');
+    await once(row, 'system');
+  }
   async function withActivity<T>(
     input: ActivityInput,
     run: () => Promise<T>,
@@ -147,11 +159,7 @@ export function health(
       }
       return result;
     } catch (error) {
-      if (isKodaError(error) && !signal.aborted) {
-        if (['integrations.account_expired', 'integrations.scope_missing'].includes(error.code))
-          await once(row, 'system');
-        else failed(row, error, 'system');
-      }
+      if (isKodaError(error) && !signal.aborted) await callFailure(row, error);
       throw error;
     }
   }

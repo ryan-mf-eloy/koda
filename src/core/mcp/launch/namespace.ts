@@ -1,3 +1,4 @@
+import type { Principal } from '@koda/contracts/principal';
 import { retainRestrictions } from '../tools/restrictions';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
@@ -21,7 +22,12 @@ function invalidate(d: Deps, tx: WriteTx) {
   d.feed.append(tx, [{ topic: 'tools', entityId: null, op: 'invalidate' }]);
 }
 
-export function removeNamespace<T>(d: Deps, prior: Server, commit: (tx: WriteTx) => T) {
+export function removeNamespace<T>(
+  d: Deps,
+  prior: Server,
+  actor: Principal,
+  commit: (tx: WriteTx) => T,
+) {
   const owner = { id: prior.id, integration_id: null };
   const write = (tx: WriteTx) => {
     const server = readServer(tx, prior.id);
@@ -30,7 +36,7 @@ export function removeNamespace<T>(d: Deps, prior: Server, commit: (tx: WriteTx)
     return commit(tx);
   };
   if (!d.signing) return withoutIndex(d, prior.id, write);
-  return updateIndex(d.db, d.signing, owner, new Map(), d.clock.now(), 'local-desktop', write);
+  return updateIndex(d.db, d.signing, owner, new Map(), d.clock.now(), actor, write);
 }
 
 function withoutIndex<T>(d: Deps, id: string, commit: (tx: WriteTx) => T) {

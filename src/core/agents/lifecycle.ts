@@ -130,6 +130,7 @@ export async function finishDelete(
   const row = ctx.store.getAny(id);
   if (!row || row.state !== 'deleting') return ctx.feed.head();
   ctx.runs.cancelRuns(id);
+  await ctx.removeAgentServers?.(id, principal);
   await ctx.conversations.deleteDms(id);
   await ctx.skills.deleteForAgent(id);
   await ctx.artifacts?.trashAgent(id);

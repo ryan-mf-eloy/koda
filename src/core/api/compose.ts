@@ -386,6 +386,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const agents = buildAgents(k, {
     grants: connections.policy.agentGrants,
     owners: {
+      removeAgentServers: connections.removeAgentServers,
       skills: libraries.skills.agents,
       memory: libraries.memory,
       knowledge: libraries.knowledge,

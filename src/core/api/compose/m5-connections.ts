@@ -237,6 +237,7 @@ export function buildConnections(k: Kernel, { storage, content, secrets, signing
     knowledge,
     dynamic,
     connectedSearch,
+    removeAgentServers: servers.removeAgentServers,
     frames,
     storage: {
       stopMcp: servers.stopAll,

@@ -17,6 +17,7 @@ export function parse<T>(schema: z.ZodType<T>, data: unknown): T {
   return result.success ? result.data : invalid();
 }
 const name = label.nullish();
+const avatarUrl = z.string().max(8192).optional().catch(undefined);
 function githubExpiry(headers: Headers) {
   const value = headers.get('github-authentication-token-expiration');
   if (!value) return {};
@@ -56,7 +57,7 @@ async function githubIdentity(c: Client) {
   const call = github(c);
   const { data, headers } = await call('GET /user');
   const user = parse(
-    z.object({ id: identifier, login: label, name, email: label.nullish() }),
+    z.object({ id: identifier, login: label, name, email: label.nullish(), avatar_url: avatarUrl }),
     data,
   );
   let primary = user.email;
@@ -78,17 +79,29 @@ async function githubIdentity(c: Client) {
     externalId: user.id,
     name: user.name ?? primary ?? user.login,
     handle: user.login,
+    avatarUrl: user.avatar_url,
     scopes: parse(z.array(label).max(256), scopes),
     ...githubExpiry(headers),
   };
 }
 async function gitlabIdentity(c: Client) {
   const user = parse(
-    z.object({ id: identifier, username: label, name, state: label.optional() }),
+    z.object({
+      id: identifier,
+      username: label,
+      name,
+      state: label.optional(),
+      avatar_url: avatarUrl,
+    }),
     await gitlabUser(c),
   );
   if (user.state === 'blocked') throw new HealthError('suspended');
-  return { externalId: user.id, name: user.name ?? user.username, handle: user.username };
+  return {
+    externalId: user.id,
+    name: user.name ?? user.username,
+    handle: user.username,
+    avatarUrl: user.avatar_url,
+  };
 }
 async function driveIdentity(c: Client) {
   const { user } = parse(

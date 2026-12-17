@@ -98,6 +98,7 @@ async function request(
     });
     const response = await d.transport.send(req, { kind: 'integration', origins: [origin] });
     const result = await read(response, token);
+    req.signal.throwIfAborted();
     if (
       credential(d, accountId) !== token ||
       d.secrets.redactor.containsSecret(JSON.stringify(result))
@@ -113,7 +114,8 @@ export function notionRest(
   accountId: string,
   check: () => void,
 ): ConnectorAccount {
-  async function* pages(signal: AbortSignal, id?: string) {
+  async function* pages(caller: AbortSignal, id?: string) {
+    const signal = d.accounts.activeSignal(accountId, caller);
     const cursors = new Set<string>();
     let cursor: string | undefined;
     let count = 0;
