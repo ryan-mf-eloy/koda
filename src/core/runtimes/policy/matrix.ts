@@ -46,7 +46,7 @@ export function runtimeRows(f: PolicyFacts, mode = f.mode): EnforcementRow[] {
     return {
       guardrail,
       level,
-      noteKey: own ? 'own_config' : `guardrails.enforcement.${f.runtime}.${guardrail}`,
+      noteKey: own ? 'own_config' : `runtime.guarantee.${guardrail}.${level}`,
     };
   });
 }

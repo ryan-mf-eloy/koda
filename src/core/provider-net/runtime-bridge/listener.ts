@@ -68,6 +68,15 @@ export async function listenRuntimeBridge(d: ListenerDeps) {
       rejected();
     });
   }
+  function checkOtherSessions(pair: Challenge, proofC: string) {
+    for (const [other, scope] of live) {
+      if (other === identity || scope !== namespace) continue;
+      if (same(proof({ ...identity, key: other.key }, pair, 'client'), proofC)) {
+        d.crossSession();
+        return;
+      }
+    }
+  }
   function challenge(req: IncomingMessage, res: ServerResponse, c: Channel, body: Buffer) {
     if (c.proved || req.headers.authorization !== undefined) throw reject();
     const value: unknown = JSON.parse(body.toString());
@@ -84,16 +93,7 @@ export async function listenRuntimeBridge(d: ListenerDeps) {
     } else if (req.url === '/proof' && c.challenge) {
       const { proofC } = response.parse(value);
       if (!same(proof(identity, c.challenge, 'client'), proofC)) {
-        for (const [other, scope] of live) {
-          if (
-            other !== identity &&
-            scope === namespace &&
-            same(proof({ ...identity, key: other.key }, c.challenge, 'client'), proofC)
-          ) {
-            d.crossSession();
-            break;
-          }
-        }
+        checkOtherSessions(c.challenge, proofC);
         throw reject();
       }
       c.proved = true;
@@ -101,7 +101,7 @@ export async function listenRuntimeBridge(d: ListenerDeps) {
     } else throw reject();
     deadline(req.socket, c);
   }
-  async function receive(req: IncomingMessage, res: ServerResponse) {
+  function admit(req: IncomingMessage) {
     const c = channels.get(req.socket);
     if (
       !c ||
@@ -113,6 +113,19 @@ export async function listenRuntimeBridge(d: ListenerDeps) {
     )
       throw reject();
     c.busy = true;
+    return c;
+  }
+  function authenticate(req: IncomingMessage, c: Channel, path: string, body: Buffer) {
+    const pair = c.challenge;
+    if (pair) {
+      if (!c.proved || !same(mac(identity, pair, 'req', path, body), req.headers['x-koda-auth']))
+        throw reject();
+    } else if (d.helper || d.socket || !same('Bearer ' + token, req.headers.authorization))
+      throw reject();
+    return pair;
+  }
+  async function receive(req: IncomingMessage, res: ServerResponse) {
+    const c = admit(req);
     const path = req.url;
     const isHandshake = path === '/challenge' || path === '/proof';
     const body = await readBounded(req, isHandshake ? 1024 : 1_048_576);
@@ -124,12 +137,7 @@ export async function listenRuntimeBridge(d: ListenerDeps) {
     }
     if (path !== '/mcp' && path !== '/pre-tool-use') throw reject();
     c.used = true;
-    const pair = c.challenge;
-    if (pair) {
-      if (!c.proved || !same(mac(identity, pair, 'req', path, body), req.headers['x-koda-auth']))
-        throw reject();
-    } else if (d.helper || d.socket || !same('Bearer ' + token, req.headers.authorization))
-      throw reject();
+    const pair = authenticate(req, c, path, body);
     const value: unknown = JSON.parse(body.toString('utf8'));
     c.cancel();
     pending.delete(req.socket);

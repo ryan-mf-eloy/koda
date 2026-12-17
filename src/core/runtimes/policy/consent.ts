@@ -19,7 +19,9 @@ function targetKey(id?: string) {
   return id;
 }
 function union(accepted: FullAccessRow[], fresh: FullAccessRow[]) {
-  return [...accepted.filter((a) => !fresh.some((b) => b.key === a.key)), ...fresh];
+  return [...accepted.filter((a) => !fresh.some((b) => b.key === a.key)), ...fresh].sort((a, b) =>
+    a.key < b.key ? -1 : a.key > b.key ? 1 : 0,
+  );
 }
 
 export function createRuntimePolicy(d: PolicyDeps) {

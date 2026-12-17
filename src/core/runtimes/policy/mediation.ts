@@ -107,34 +107,43 @@ export function createRuntimeMediation(d: MediationDeps) {
         d.audit({ ...safe, args: {} }, decision);
       }
       if (decision.decision === 'deny') return false;
-      if (decision.decision === 'ask') {
+      if (decision.decision === 'ask' && !(await approved())) return false;
+      assertActive(start, turn, pid, signal);
+      return trackWrite(turn, callId, {
+        start,
+        pid,
+        paths: facts.paths?.filter((p) => p.access === 'write').map((p) => p.path) ?? [],
+        tainted: decision.taint === 'tainted',
+      });
+
+      async function approved() {
+        const reviewed = digest({ request, decision });
         if (!(await untilAborted(d.ask(request, decision, signal), signal))) return false;
         assertActive(start, turn, pid, signal);
         const latest = await untilAborted(requestFacts(start, tool, input, classes), signal);
-        if (digest(latest) !== digest(facts) || digest(input) !== request.argsDigest) return false;
+        if (reviewed !== digest({ request, decision }) || digest(latest) !== digest(facts))
+          return false;
         assertActive(start, turn, pid, signal);
         const check = d.guardrails.decide({ ...request, dispatchRecheck: true });
-        if (
-          check.decision === 'deny' ||
-          (check.decision === 'ask' && digest(check) !== digest(decision))
-        )
-          return false;
+        return (
+          check.decision === 'allow' ||
+          (check.decision === 'ask' && digest(check) === digest(decision))
+        );
       }
-      assertActive(start, turn, pid, signal);
-      const paths = facts.paths?.filter((p) => p.access === 'write').map((p) => p.path) ?? [];
-      if (paths.length) {
-        const pending = writes.get(turn) ?? new Map<string, Write>();
-        if (pending.has(callId) || pending.size >= 256) return false;
-        pending.set(callId, { start, pid, paths, tainted: decision.taint === 'tainted' });
-        writes.set(turn, pending);
-      }
-      return true;
     } catch {
       return false;
     } finally {
       cancel();
     }
   };
+  function trackWrite(turn: ExternalTurn, callId: string, write: Write) {
+    if (!write.paths.length) return true;
+    const pending = writes.get(turn) ?? new Map<string, Write>();
+    if (pending.has(callId) || pending.size >= 256) return false;
+    pending.set(callId, write);
+    writes.set(turn, pending);
+    return true;
+  }
   async function finished(start: ExternalStart, turn: ExternalTurn, callId: string) {
     const pending = writes.get(turn);
     const write = pending?.get(callId);

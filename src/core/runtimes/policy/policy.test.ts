@@ -226,3 +226,24 @@ it('L05 AC 31 carries the selected session through enforcement and rejects confl
     /runtime.ack_stale/,
   );
 });
+it('L05 AC 31 signs sorted keys independently of input and previous coverage order', async () => {
+  facts = { ...facts, runtime: 'claude-cli', mediation: 'helper' };
+  const first = command();
+  await policy.service.acknowledgeFullAccess({ ...first, rows: [...first.rows].reverse() }, local);
+  facts = { ...facts, mediation: 'none', bridge: false };
+  await policy.service.acknowledgeFullAccess(command(), local);
+  const grants = t.db.conn.prepare('select rows_json from runtime_full_access_acks').all() as {
+    rows_json: string;
+  }[];
+  expect(grants).toHaveLength(2);
+  for (const { rows_json } of grants) {
+    const rows = JSON.parse(rows_json) as { key: string }[];
+    const keys = rows.map((r) => r.key);
+    expect(keys).toEqual([...keys].sort());
+  }
+});
+it('L05 AC 38 uses the disclosure keys of the letters table', () => {
+  for (const { guardrail, level, noteKey } of runtimeRows(facts))
+    expect(noteKey).toBe(`runtime.guarantee.${guardrail}.${level}`);
+  expect(runtimeRows({ ...facts, systemLogin: true })[0]?.noteKey).toBe('own_config');
+});

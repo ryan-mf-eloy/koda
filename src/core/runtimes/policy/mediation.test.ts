@@ -184,3 +184,11 @@ it('L05 AC 24 never treats an unregistered CLI tool as a same-name native grant'
   expect(actual?.toolName).not.toBe('read_file');
   expect(actual?.classes).toEqual(['execute', 'write', 'network']);
 });
+it('L05 AC 41 binds approval to the original decision even when the same object changes', async () => {
+  const { m, start, turn, request, abort, ask, decision } = fixture();
+  ask.mockImplementationOnce(async () => {
+    decision.effectiveMode = 'plan';
+    return true;
+  });
+  expect(await m.permission(start, turn, request, abort.signal)).toBe(false);
+});

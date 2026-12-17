@@ -98,6 +98,24 @@ async function target(start: ExternalStart, value: string) {
   const absolute = resolvePath(value, { flavour, cwd, realpath: (p) => p });
   return workspace.realpath(absolute);
 }
+function assertSandbox(a: Record<string, unknown>) {
+  if (
+    a.requestSandboxBypass ||
+    a.requestSandboxPermissive ||
+    a.sandboxPathGrant ||
+    a.managedApprovalRequired
+  )
+    throw new KodaError('runtime.blocked_by_policy');
+}
+async function commandFacts(start: ExternalStart, kind: ExternalKind, a: Record<string, unknown>) {
+  const line = z
+    .string()
+    .min(1)
+    .max(1_048_576)
+    .parse(kind === 'copilot' ? a.fullCommandText : a.command);
+  const cwd = await target(start, text.parse(a.resolvedWorkingDirectory ?? a.cwd ?? start.cwd));
+  return { shell: { line, cwd, env: Object.keys(args.parse(a.env ?? {})) } };
+}
 export async function requestFacts(
   start: ExternalStart,
   tool: string,
@@ -106,13 +124,7 @@ export async function requestFacts(
 ): Promise<DecisionFacts> {
   const kind = kindOf(start);
   const a = kind === 'acp' ? args.parse(input.rawInput ?? input) : input;
-  if (
-    a.requestSandboxBypass ||
-    a.requestSandboxPermissive ||
-    a.sandboxPathGrant ||
-    a.managedApprovalRequired
-  )
-    throw new KodaError('runtime.blocked_by_policy');
+  assertSandbox(a);
   if (classes.length !== 1 || !knownTool(kind, tool)) return {};
   const access = classes[0];
   if (access === 'read' || access === 'write' || access === 'delete') {
@@ -122,15 +134,7 @@ export async function requestFacts(
     );
     return { paths, fileTool: true };
   }
-  if (access === 'execute') {
-    const line = z
-      .string()
-      .min(1)
-      .max(1_048_576)
-      .parse(kind === 'copilot' ? a.fullCommandText : a.command);
-    const cwd = await target(start, text.parse(a.resolvedWorkingDirectory ?? a.cwd ?? start.cwd));
-    return { shell: { line, cwd, env: Object.keys(args.parse(a.env ?? {})) } };
-  }
+  if (access === 'execute') return commandFacts(start, kind, a);
   if (access === 'network' && tool !== 'WebSearch') return { urls: [z.url().parse(a.url)] };
   return {};
 }
