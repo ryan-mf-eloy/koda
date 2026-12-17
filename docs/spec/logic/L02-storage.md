@@ -758,8 +758,8 @@ message tables of L06 arrive with their milestones' features (M7, M3), not under
 Storage recount includes local artifact versions only. A blob cached for a mirrored version
 belongs to the host for per-agent accounting. Local disk usage still includes the file (R295).
 
-The twelve M6 migrations start at `20261224000000_runtimes_init` and end at
-`20261224001100_channel_members`. The seventh preserves the existing
+The thirteen M6 migrations start at `20261224000000_runtimes_init` and end at
+`20261224001200_cli_copies`. The seventh preserves the existing
 checkout policy on upgrade. It adds a per-checkout exemption and records
 when automatic cleanup resumes. Both Git refs can remain reachable
 until their checkpoint is pruned (R2360, ADR 0135).
@@ -776,6 +776,9 @@ The eleventh adds nullable ownership proofs to CLI skill materializations
 and external observations. The migration signs nothing (R3230, ADR 0158).
 The twelfth establishes the channel membership table for per-agent runtime access
 and records the known leaders of existing channels (R3231, ADR 0159).
+The thirteenth records private CLI attachment copies in `cli_attachment_copies`.
+Backups, exports and sealed replacements exclude these records, skill
+materializations and external edit observations (R3233, ADR 0160).
 
 The ten M4 migrations start at `20261222000000_storage_agents` and end at
 `20261222000900_tool_result_images`. They add 25 ordinary STRICT tables plus three FTS5

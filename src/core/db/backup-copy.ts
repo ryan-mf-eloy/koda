@@ -4,7 +4,14 @@ import Database from 'better-sqlite3';
 
 export function clearRuntimeInstalls(conn: Database.Database) {
   const present = conn.prepare("select 1 from sqlite_schema where type='table' and name=?");
-  for (const name of ['mcp_runtimes', 'mcp_runtime_failures', 'runtime_installs']) {
+  for (const name of [
+    'mcp_runtimes',
+    'mcp_runtime_failures',
+    'runtime_installs',
+    'skill_materializations',
+    'skill_external_edits',
+    'cli_attachment_copies',
+  ]) {
     if (present.get(name)) conn.prepare('delete from ' + name).run();
   }
 }

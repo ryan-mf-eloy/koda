@@ -281,6 +281,11 @@ or resolve a frame. Shutdown clears the registry of windows and stops the profil
 and media workers. The headless Core uses the same file and voice routes without OS dialogs
 (R354).
 
+CLI attachment copies have a local receipt in `cli_attachment_copies` with the
+directory as primary key, approved root and a nonempty sealed proof. Revalidate the
+current directory and authority before cleanup. Never transfer a cleanup receipt
+across data replacement (R3233, ADR 0160).
+
 Use the same verified handles as the local workspace for attachments and artifacts. An
 external read must pass the current machine denylist and instruction quarantine. Open a
 regular single-link file without following symlinks or waiting for a pipe. A directory handle

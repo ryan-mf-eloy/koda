@@ -1284,6 +1284,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
 | R3231 | Use L19 membership for channel runtime access | Introduce the L19 table for L05 AC 23. Import only existing channel leaders. Keep public routing and membership commands in M7. | L02, L05 AC 23, L19 §2.1, ADR 0159 |
 
+### M6 temporary attachment copies
+
+| #     | Topic                                                   | Decision                                                                                                                                                   | Documents                            |
+| ----- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| R3233 | Retain cleanup authority only in the original workspace | Store a sealed proof for each temporary CLI attachment directory. Strip cleanup receipts and observations from backups, exports and replacement databases. | L02 §4.4, L12 §5.6, L14 §5, ADR 0160 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

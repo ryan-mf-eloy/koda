@@ -179,6 +179,7 @@ const M1_TABLES: Record<string, readonly string[]> = {
   '20261224000900_code_purpose': [],
   '20261224001000_skill_proofs': [],
   '20261224001100_channel_members': ['conversation_members'],
+  '20261224001200_cli_copies': ['cli_attachment_copies'],
 };
 
 const M3_FIRST = '20261221000000_engine_sessions';
@@ -214,8 +215,8 @@ describe('M1 schema', () => {
   it('registers the migrations through M6 and applies them in id order', () => {
     const ids = MIGRATIONS.map((m) => m.id).sort();
     expect(ids).toEqual(Object.keys(M1_TABLES).sort());
-    expect(ids).toHaveLength(58);
-    expect(SCHEMA_HEAD).toBe('20261224001100_channel_members');
+    expect(ids).toHaveLength(59);
+    expect(SCHEMA_HEAD).toBe('20261224001200_cli_copies');
     expect(t.db.conn.prepare('select id from schema_migrations order by id').pluck().all()).toEqual(
       ids,
     );

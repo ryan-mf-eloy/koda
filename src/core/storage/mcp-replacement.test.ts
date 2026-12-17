@@ -13,8 +13,15 @@ import { sealNext } from './seal';
 let t: MigratedTestDb;
 const marker = '/fixture/mcp-install/runtime/node';
 const cli = '/fixture/user-install/cli';
+const privateRoot = '/fixture/temporary-session-folders';
+const cleanupRecords = ['skill_materializations', 'skill_external_edits', 'cli_attachment_copies'];
 beforeEach(() => {
   t = migratedTestDb();
+  t.db.conn
+    .exec(`insert into skills(id,name,scope,source,created_at,updated_at) values ('s','skill','global','custom',1,1);
+   insert into skill_materializations values ('${privateRoot}','s','/dir',1,lower(hex(zeroblob(32))),2,0,'lease');
+   insert into skill_external_edits values ('${privateRoot}','s','/dir',lower(hex(zeroblob(32))),1,2,'revision');`);
+  t.db.conn.prepare("insert into cli_attachment_copies values('/copy',?,'copy')").run(privateRoot);
   t.db.conn
     .prepare(
       "insert into runtime_installs(host_id,kind,path,path_source,platform,detected_at) values ('hst_local','codex',?,'user','linux-x64',0)",
@@ -46,6 +53,7 @@ it('L02 AC 32: backup and export exclude runtime paths and pins without touching
   ]) {
     expect(readFileSync(file).includes(marker)).toBe(false);
     expect(readFileSync(file).includes(cli)).toBe(false);
+    expect(readFileSync(file).includes(privateRoot)).toBe(false);
     const copy = new Database(file, { readonly: true });
     try {
       expect(copy.prepare('select count(*) from mcp_runtime_failures').pluck().get()).toBe(0);
@@ -54,6 +62,13 @@ it('L02 AC 32: backup and export exclude runtime paths and pins without touching
       copy.close();
     }
   }
+  for (const table of cleanupRecords)
+    expect(
+      t.db.conn
+        .prepare('select count(*) from ' + table)
+        .pluck()
+        .get(),
+    ).toBe(1);
   expect(t.db.conn.prepare('select path from mcp_runtimes').pluck().get()).toBe(marker);
   expect(t.db.conn.prepare('select path from runtime_installs').pluck().get()).toBe(cli);
 });
@@ -119,6 +134,14 @@ it.each(['import', 'restore'] as const)(
           .pluck()
           .get(),
       ).toBe(0);
+      for (const table of cleanupRecords)
+        expect(
+          staged
+            .prepare('select count(*) from ' + table)
+            .pluck()
+            .get(),
+        ).toBe(0);
+      expect(staged.prepare('select count(*) from skills').pluck().get()).toBe(1);
       expect(staged.prepare('select count(*) from forge_sync').pluck().get()).toBe(0);
       expect(staged.pragma('foreign_key_check')).toEqual([]);
       expect(staged.prepare('select count(*) from mcp_runtime_failures').pluck().get()).toBe(0);
