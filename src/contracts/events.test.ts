@@ -192,3 +192,47 @@ describe('M5 connections', () => {
     );
   });
 });
+
+describe('M6 event boundaries', () => {
+  it('distinguishes audit and durable forge events from local process state', () => {
+    const introduced = EVENT_NAMES.filter((name) =>
+      ['L20 §3.6', 'L05 §3.3'].includes(EVENT_CATALOGUE[name].producer),
+    );
+    expect(introduced).toHaveLength(39);
+    expect(introduced.filter((name) => isAuditEvent(name, 'system')).sort()).toEqual([
+      'runtime.bridge_rejected',
+      'runtime.full_access_acknowledged',
+      'runtime.full_access_revoked',
+    ]);
+    expect(introduced.filter((name) => EVENT_CATALOGUE[name].stored)).toHaveLength(23);
+    expect(EVENT_CATALOGUE['runtime.process_started'].stored).toBe(false);
+    expect(EVENT_CATALOGUE['terminal.exited'].stored).toBe(false);
+    const terminal = { terminalId: AGT.replace('agt_', 'trm_'), state: null };
+    expect(parseEventPayload('terminal.exited', terminal).success).toBe(true);
+    expect(parseEventPayload('terminal.exited', { ...terminal, data: 'content' }).success).toBe(
+      false,
+    );
+  });
+  it('requires forge attribution, complete object IDs and a deduplication key', () => {
+    const event = {
+      repoId: AGT.replace('agt_', 'rep_'),
+      number: 2,
+      createdByKoda: false,
+      authorLogin: 'a',
+      draft: false,
+      headSha: 'b'.repeat(64),
+      additions: null,
+      deletions: 3,
+      dedupKey: 'object:pr.opened:2:created',
+    };
+    expect(parseEventPayload('pr.opened', event).success).toBe(true);
+    for (const invalid of [
+      { headSha: 'b'.repeat(7) },
+      { authorLogin: '' },
+      { dedupKey: undefined },
+      { body: 'untrusted' },
+    ]) {
+      expect(parseEventPayload('pr.opened', { ...event, ...invalid }).success).toBe(false);
+    }
+  });
+});

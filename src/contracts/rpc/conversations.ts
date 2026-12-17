@@ -53,8 +53,7 @@ export const list = oc.input(ListInputSchema).output(ConversationPageSchema);
 export const get = oc.input(z.strictObject(ById)).output(ConversationDetailSchema);
 
 /**
- * L06 §3.2 `conversations.create`. `worktreeId` (M6) and `hostId` (M10) join later. Only `dm` is
- * served in M1 — errors: `conversation.kind_unsupported` (kind `channel`/`session`),
+ * L06 §3.2. Only coding sessions can bind to an L20 worktree. Errors include `conversation.kind_unsupported`,
  * `agent.not_found`.
  */
 export const CreateInputSchema = commandInput({
@@ -62,7 +61,8 @@ export const CreateInputSchema = commandInput({
   agentIds: z.array(AgentId).min(1).max(CONVERSATION_LIMITS.maxMembers),
   leadAgentId: AgentId.optional(),
   title: ConversationTitleSchema.optional(),
-});
+  worktreeId: idSchema('wtr').optional(),
+}).refine((input) => input.worktreeId === undefined || input.kind === 'session');
 
 export const create = oc.input(CreateInputSchema).output(commandResult(ConversationSchema));
 

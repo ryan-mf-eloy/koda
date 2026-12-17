@@ -35,3 +35,7 @@ export * from './agent-import';
 export * from './connection-flows';
 export * from './integrations';
 export * from './mcp';
+export * from './code';
+export * from './runtime-access';
+export * from './forge';
+export * from './terminals';

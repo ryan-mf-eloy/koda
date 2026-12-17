@@ -247,6 +247,10 @@ describe('sensitive procedures are never stored (L01 §5.10, R92)', () => {
   const CANARY = 'canary-correct-horse-battery-staple-1234567890';
   const FIXTURES: Record<string, Record<string, unknown>> = {
     'secrets.reveal': { secretId: 'sec_01JF0000000000000000000000' },
+    'code.getRepo': { repoId: 'rep_01JF0000000000000000000000' },
+    'code.attachTerminal': { id: 'trm_01JF0000000000000000000000' },
+    'code.jobLog': { repoId: 'rep_01JF0000000000000000000000', jobId: 'job-1' },
+    'code.explanation': { explanationId: 'pxp_01JF0000000000000000000000' },
     'mcp.authFlow': { flowId: 'auth-selector-1' },
     'integrations.connectFlow': { flowId: 'connect-selector-1' },
     'vault.setup': { passphrase: CANARY },

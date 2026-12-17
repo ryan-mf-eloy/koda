@@ -1,3 +1,6 @@
+import type { CodeService } from '../code';
+import type { RuntimesService, SubscriptionService } from '../runtimes';
+import { codeRoutes, runtimesRoutes, subscriptionRoutes } from './routes/code';
 import type { McpService } from '../mcp';
 import type { IntegrationsService } from '../integrations';
 import { mcpRoutes } from './routes/mcp';
@@ -34,6 +37,9 @@ import { toolsRoutes, type ToolInputsFacade, type ToolsFacade } from './routes/t
 
 /** The module facades; a module that has not landed yet is `undefined` and its routes are stubs. */
 export interface ModuleFacades {
+  code?: Partial<CodeService> | undefined;
+  runtimes?: Partial<RuntimesService> | undefined;
+  subscription?: SubscriptionService | undefined;
   contextServices?: ContextServices;
   mcp?: McpService | undefined;
   integrations?: IntegrationsService | undefined;
@@ -99,6 +105,7 @@ export function createRouter(deps: RouterDeps) {
   const conversations = conversationsRoutes(os, deps.conversations);
   const search = searchRoutes(os, deps.search);
   const providers = {
+    ...subscriptionRoutes(os, deps.subscription),
     ...catalogueRoutes(os, deps.catalogue),
     ...providersRoutes(os, deps.providers),
     ...modelPolicyRoutes(os, deps.modelPolicy),
@@ -126,6 +133,8 @@ export function createRouter(deps: RouterDeps) {
     runs: sessions.runs,
     queue: sessions.queue,
     ...contextRoutes(os, deps.context),
+    code: codeRoutes(os, deps.code),
+    runtimes: runtimesRoutes(os, deps.runtimes),
     mcp: mcpRoutes(os, deps.mcp, deps.secrets),
     integrations: integrationsRoutes(os, deps.integrations, deps.secrets),
     ...toolsRoutes(os, deps.tools, deps.toolInputs),

@@ -69,6 +69,31 @@ export const RuntimeCapabilitiesSchema = z.object({
 const BlockId = z.string().min(1).max(64);
 const CallId = z.string().min(1).max(128);
 
+export const RuntimeUsageSchema = z.object({
+  type: z.literal('usage.reported'),
+  modelSlug: z.string().max(256),
+  usage: z.record(z.string().max(64), z.number()),
+  costMicro: z.number().int().min(0).optional(),
+  estimated: z.boolean(),
+  reportKind: z.enum(['per-call', 'per-turn', 'cumulative']),
+  threadRef: z.string().max(128).optional(),
+  calls: z.number().int().min(0).optional(),
+  reportSeq: z.number().int().min(0),
+});
+
+export const RuntimeRateLimitSchema = z.object({
+  type: z.literal('rate_limit.reported'),
+  windows: z
+    .array(
+      z.object({
+        key: z.string().max(32),
+        used: z.number(),
+        resetsAt: z.string().max(64).nullable(),
+      }),
+    )
+    .max(16),
+});
+
 /** L05 §3.2: the 18 normalised events every runtime emits (`compaction.*` counts as two). */
 export const RuntimeEventSchema = z.discriminatedUnion('type', [
   z.object({
@@ -105,29 +130,8 @@ export const RuntimeEventSchema = z.discriminatedUnion('type', [
     requestId: z.string().max(64),
     schema: z.unknown(),
   }),
-  z.object({
-    type: z.literal('usage.reported'),
-    modelSlug: z.string().max(256),
-    usage: z.record(z.string().max(64), z.number()),
-    costMicro: z.number().int().min(0).optional(),
-    estimated: z.boolean(),
-    reportKind: z.enum(['per-call', 'per-turn', 'cumulative']),
-    threadRef: z.string().max(128).optional(),
-    calls: z.number().int().min(0).optional(),
-    reportSeq: z.number().int().min(0),
-  }),
-  z.object({
-    type: z.literal('rate_limit.reported'),
-    windows: z
-      .array(
-        z.object({
-          key: z.string().max(32),
-          used: z.number(),
-          resetsAt: z.string().max(64).nullable(),
-        }),
-      )
-      .max(16),
-  }),
+  RuntimeUsageSchema,
+  RuntimeRateLimitSchema,
   z.object({
     type: z.literal('context.reported'),
     usedTokens: z.number().int().min(0),

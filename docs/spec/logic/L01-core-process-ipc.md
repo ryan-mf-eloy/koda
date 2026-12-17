@@ -69,6 +69,13 @@ the supervisor state in main.
 
 ## 3. Contract
 
+Version 0.7.0 freezes 86 additions, 72 in `code`, 13 in `runtimes` and the
+local `providers.subscriptionOptions` query. The 447 paths include three test
+hooks. Advertise only installed handlers. A 0.6 client requires a matching Core.
+The `desktopApprovalOnly` marker on a remote approval requires the local desktop
+to answer, even on a device with biometric opt-in. This does not create an OS
+confirmation for a direct local call.
+
 Version 0.6.0 adds 55 procedures (35 in `mcp`, 20 in `integrations`). Of 361 paths, three are
 test hooks. Until the owning service is attached a path fails with `rpc.not_found` and is absent
 from capabilities. A 0.5 client must renegotiate with a matching Core. See R575–R576.

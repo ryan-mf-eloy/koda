@@ -49,6 +49,7 @@ export const ID_PREFIXES = [
   'use',
   'bud',
   'rul',
+  'fac',
   // Integrations
   'acc',
   'iac',

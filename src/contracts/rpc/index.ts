@@ -13,6 +13,8 @@ import { artifactsContract, framesContract } from './artifacts';
 import { uploadsContract, blobsContract, voiceContract, pickGrants, setAvatar } from './uploads';
 import { agentsContract, onboardingTeamContract } from './agents';
 import { approvalsContract } from './approvals';
+import { codeContract } from './code';
+import { runtimesContract } from './runtimes';
 import { mcpContract } from './mcp';
 import { integrationsContract } from './integrations';
 import { contextContract } from './context';
@@ -70,6 +72,8 @@ export const applicationContract = {
   ...sessionsContract,
   ...runsContract,
   ...contextContract,
+  code: codeContract,
+  runtimes: runtimesContract,
   mcp: mcpContract,
   integrations: integrationsContract,
   ...toolsContract,

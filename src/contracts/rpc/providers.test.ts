@@ -19,6 +19,7 @@ const providerPaths = Object.keys(meta).filter((p) => p.startsWith('providers.')
 
 /** L04 §3 principal column, as frozen in breakdown §2.2. */
 const LOCAL_ONLY = [
+  'subscriptionOptions',
   'addConnection',
   'updateConnection',
   'removeConnection',
@@ -37,12 +38,12 @@ const LOCAL_ONLY = [
 ];
 
 describe('providers.* contract (L04 §3, breakdown §2.2)', () => {
-  it('has the 28 procedures (27 at the freeze + cancelPull closing M2), every one at since 0.3, none sensitive', () => {
-    expect(Object.keys(providersContract)).toHaveLength(28);
-    expect(providerPaths).toHaveLength(28);
+  it('keeps 28 procedures at 0.3 and adds subscription discovery at 0.7', () => {
+    expect(Object.keys(providersContract)).toHaveLength(29);
+    expect(providerPaths).toHaveLength(29);
     for (const path of providerPaths) {
       const m = resolveMeta(meta[path as keyof typeof meta]);
-      expect(m.since, path).toBe('0.3');
+      expect(m.since, path).toBe(path === 'providers.subscriptionOptions' ? '0.7' : '0.3');
       expect(m.sensitive, path).toBe(false);
     }
     expect(capabilities()).toContain('providers.list@0.3');

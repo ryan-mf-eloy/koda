@@ -98,7 +98,9 @@
   "profile": {
     "invalid_email": "Enter a valid email address.",
     "invalid_name": "Enter a name.",
-    "avatar_invalid": "Choose a valid image for your profile."
+    "avatar_invalid": "Choose a valid image for your profile.",
+    "invalid": "Check the Git profile details.",
+    "undo_expired": "The time to restore these Git profiles has expired."
   },
   "provider": {
     "rate_limited": "{{provider}} is limiting requests right now. Koda will try again.",
@@ -129,7 +131,8 @@
     "override_invalid": "Some of the edited values are not valid.",
     "not_local": "Only local servers can download models.",
     "key_origin_changed": "This provider has a saved API key for its current address. Remove the key, change the address, then enter the key again.",
-    "limit_reached": "You have reached the maximum number for this ({{limit}})."
+    "limit_reached": "You have reached the maximum number for this ({{limit}}).",
+    "cli_signed_out": "Sign in again using the command-line tool."
   },
   "rpc": {
     "cancelled": "Cancelled.",
@@ -344,7 +347,31 @@
     "unavailable": "Vector search is unavailable. Use text search for now."
   },
   "git": {
-    "invalid_ref": "Choose a valid branch, tag or commit."
+    "invalid_ref": "Choose a valid branch, tag or commit.",
+    "auth_failed": "Git could not authenticate. Reconnect the project account.",
+    "clone_failed": "Git could not clone this repository. Check the address and destination.",
+    "credential_host_mismatch": "The Git destination differs from the authorized account destination.",
+    "empty_message": "Enter a commit message.",
+    "hook_failed": "A Git hook failed. Review its output before trying again.",
+    "identity_missing": "Set the author name and email in a Git profile.",
+    "index_locked": "Another Git operation is using the index. Wait for it to finish.",
+    "lfs_missing": "Install Git LFS before pushing this branch.",
+    "network": "Git could not reach the remote repository.",
+    "not_a_repository": "Choose a Git repository.",
+    "not_pushed": "Push this branch before opening a pull request.",
+    "nothing_staged": "Stage at least one change before committing.",
+    "path_not_changed": "This file has no changes in the selected comparison.",
+    "pr_from_fork": "This review branch comes from a fork. Choose an explicit push destination.",
+    "profile_incompatible": "Choose a Git profile for this host or use a local profile.",
+    "protected_branch": "The repository protects this branch. Open a pull request instead.",
+    "ref_not_found": "This branch, tag or commit could not be found.",
+    "rejected_non_fast_forward": "The remote branch changed. Pull and review its changes before pushing again.",
+    "signing_failed": "Git could not sign the commit. Check your signing key and agent.",
+    "ssh_auth_failed": "Load the project key into your SSH agent and try again.",
+    "stash_conflict": "Resolve the conflicts in the worktree. Your stash is still available.",
+    "stash_not_found": "The selected stash is no longer available.",
+    "url_refused": "Choose a supported Git address without embedded credentials.",
+    "version_too_old": "Install Git 2.39 or later to open this project."
   },
   "integrations": {
     "account_expired": "Reconnect the account to continue.",
@@ -460,5 +487,68 @@
     "tool_timeout": "The tool took too long to respond. Check the result before retrying.",
     "transport_unsupported": "This MCP transport is unsupported.",
     "unpinned": "Choose an exact package version or image digest."
+  },
+  "code": {
+    "checkpoint_timeout": "The project snapshot took too long. This run has no restore point.",
+    "git_config_changed": "The Git configuration or hooks have changed. Review the changes before continuing.",
+    "hash_stale": "The reviewed files have changed. Check them again.",
+    "no_agent": "Choose an agent for this project first.",
+    "no_session": "Start a coding session or assign a reviewer to receive these notes.",
+    "path_denied": "Choose an accessible path inside the approved folder.",
+    "repo_not_found": "This project is no longer available.",
+    "script_not_approved": "Review and approve the current scripts for this project.",
+    "untrusted": "Review this project before running its code.",
+    "worktree_not_found": "This worktree is no longer available.",
+    "worktrees_active": "Close active sessions and remove linked worktrees before forgetting this project."
+  },
+  "forge": {
+    "action_unsupported": "This service or account cannot perform that action.",
+    "auto_merge_disabled": "Enable automatic merging in the repository settings first.",
+    "auto_merge_unavailable": "This repository does not support automatic merging.",
+    "cannot_review_own": "You cannot approve your own pull request.",
+    "head_changed": "New commits arrived. Review the latest changes before merging.",
+    "hook_permission": "This account cannot manage webhooks. Set up the webhook manually.",
+    "line_outdated": "The selected line has changed. Refresh the comparison.",
+    "log_unavailable": "The job log is unavailable.",
+    "method_not_allowed": "Choose a merge method allowed by this repository.",
+    "not_found": "This item is unavailable to the selected account.",
+    "not_mergeable": "Resolve the merge requirements and try again.",
+    "object_format_mismatch": "The local and remote repositories use different object formats.",
+    "pr_head_mismatch": "The source branch changed during the fetch. Refresh the pull request.",
+    "unavailable": "Check the connection and the account for this project."
+  },
+  "runtime": {
+    "ack_stale": "Permissions have changed. Review the current guarantees.",
+    "blocked_by_policy": "This runtime is unavailable under the current policy.",
+    "bridge_cross_session": "A request came from another session. Restart the affected runtime.",
+    "bridge_forward_refused": "The host refused to forward the approval connection.",
+    "disclosure_required": "Review how this runtime handles requests before enabling it.",
+    "helper_unavailable": "The approval helper is unavailable on this platform.",
+    "hook_unreachable": "The runtime could not reach the approval service. The action was refused.",
+    "host_login_missing": "Sign in to this command-line tool on the selected host.",
+    "killed": "The runtime was stopped.",
+    "no_installer": "Install this command-line tool from its official website.",
+    "not_executable": "Choose an executable file.",
+    "not_installed": "Install the command-line tool to use this agent.",
+    "one_shot_unsupported": "Choose a runtime that supports single requests.",
+    "process_exited": "The command-line tool stopped unexpectedly.",
+    "protocol_error": "The command-line tool sent an invalid response.",
+    "sign_in_port_busy": "The sign-in port is in use. Free it or use a device code.",
+    "start_timeout": "The command-line tool took too long to start.",
+    "system_login_exists": "This computer already has a system login for that runtime.",
+    "version_unsupported": "Update the command-line tool to a supported version."
+  },
+  "terminal": {
+    "exited": "This terminal has exited. Restart it to continue.",
+    "limit": "Close a terminal before opening another one.",
+    "lost": "Reconnect to this terminal before typing.",
+    "spawn_failed": "Check the shell and working directory, then restart the terminal."
+  },
+  "worktree": {
+    "dirty": "Save or stash the changes before removing this worktree.",
+    "limit": "This project has reached its worktree limit.",
+    "name_taken": "Choose a different worktree name.",
+    "primary": "The main worktree must stay with the project.",
+    "sessions_running": "Stop active sessions before removing this worktree."
   }
 }

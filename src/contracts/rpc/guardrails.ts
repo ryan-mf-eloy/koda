@@ -63,7 +63,13 @@ export const budgets = oc
 
 /** `guardrails.enforcement` (L05 §5.9 rows for the agent's runtime) — errors: `agent.not_found`. */
 export const enforcement = oc
-  .input(z.strictObject({ agentId: AgentId, hostId: HostId.optional() }))
+  .input(
+    z.strictObject({
+      agentId: AgentId,
+      hostId: HostId.optional(),
+      sessionId: idSchema('ses').optional(),
+    }),
+  )
   .output(EnforcementViewSchema);
 
 /** `guardrails.explain` (dry run of `decide`) — errors: `tool.not_found`, `session.not_found`. */

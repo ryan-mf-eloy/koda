@@ -1,7 +1,7 @@
 import type { ID, ISODate } from './common';
 import type { DiffFile } from './chat';
 
-export type GitHost = 'github' | 'gitlab' | 'local';
+export type GitHost = GitProvider;
 
 export interface Host {
   id: ID;
@@ -37,6 +37,9 @@ export interface Repo {
   worktrees: Worktree[];
   /** The Git profile agents work under in this project. Absent means the default profile. */
   gitProfileId?: ID;
+  reviewerAgentId?: ID;
+  ciAgentId?: ID;
+  trust?: 'trusted' | 'untrusted';
 }
 
 /** Where a Git profile's account lives. `local` is an identity with no hosted account. */
@@ -179,6 +182,7 @@ export interface Pipeline {
   startedAt: ISODate;
   durationSeconds?: number;
   stages: { name: string; jobs: PipelineJob[] }[];
+  stagesInferred?: boolean;
   /** CI agent's plain-language explanation of a failure ("Explain failure"). */
   failureSummary?: string;
 }

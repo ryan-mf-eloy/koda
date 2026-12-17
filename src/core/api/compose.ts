@@ -524,6 +524,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const fakeHost = __KODA_TEST_HOOKS__ ? (ports.fakeModel ?? providerNet.scripted) : undefined;
   const api = buildApi(k, {
     facades: {
+      code: f.code,
+      runtimes: f.runtimes,
+      subscription: f.subscription,
       mcp: f.mcp ?? connections.mcp,
       integrations: f.integrations ?? connections.integrations,
       secrets: f.secrets ?? secrets.api,

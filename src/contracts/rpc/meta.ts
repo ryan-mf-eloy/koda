@@ -1,3 +1,4 @@
+import { codeMeta } from '../code-meta';
 import { connectionMeta } from '../connection-meta';
 import { contextDataMeta } from '../context-data-meta';
 import type { ProcedureMeta } from '../procedure-meta';
@@ -113,6 +114,7 @@ const applicationMeta = {
   ...liveMeta,
   ...mediaMeta,
   ...connectionMeta,
+  ...codeMeta,
   ...contextDataMeta,
 } as const satisfies Record<string, ProcedureMeta>;
 

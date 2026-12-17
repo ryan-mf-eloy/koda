@@ -1,5 +1,6 @@
 import { eventIterator, oc } from '@orpc/contract';
 import * as z from 'zod';
+import { SubscriptionOptionSchema } from '../entities/runtime-access';
 import { AgentIdSchema } from '../entities/agent';
 import { EffortLevelSchema } from '../entities/common';
 import {
@@ -37,8 +38,7 @@ import { KodaErrorSchema } from '../schemas/error';
 import { StreamIdSchema, commandInput, commandResult, snapshotStreamFrame } from './common';
 
 /**
- * `providers.*`, the 27 M2 procedures of L04 §3 (breakdown §2.2). Deferred: `providers.
- * subscriptionOptions` (L05 detection, M6). Every command publishes `providers`. No input carries a
+ * `providers.*` (L04 §3), including subscription detection (L05, M6). Every command publishes `providers`. No input carries a
  * secret value: keys travel through the Secure Form (`secretFormId`, L03) and come back `masked`.
  * Error codes in the comments are L04 §6's; every procedure may also fail with the L01 transport
  * codes (`rpc.invalid_input`, `rpc.forbidden`, …).
@@ -325,6 +325,7 @@ export const refreshCatalogue = oc
   .output(commandResult(z.strictObject({ changedModels: Count, newPriceVersions: Count })));
 
 export const providersContract = {
+  subscriptionOptions: oc.input(NoInput).output(z.array(SubscriptionOptionSchema).max(500)),
   list,
   models,
   catalogue,

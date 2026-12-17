@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import {
+  resolveMeta,
+  type ProcedureAccess,
+  type ProcedureKind,
+  type ProcedureMeta,
+} from '../procedure-meta';
+import { contract } from './index';
+import { meta } from './meta';
+
+const all: Record<string, ProcedureMeta> = meta;
+const L = 'local-only';
+const A = 'remote-with-approval';
+const R = 'remote-allowed';
+const groups: [ProcedureKind, ProcedureAccess, string][] = [
+  [
+    'query',
+    R,
+    `listHosts listRepos getRepo sourceControl diff log stashList listNotes listPulls getPull pullFiles pullDiff pullTimeline listIssues
+ getIssue listPipelines getPipeline listTerminals listGitProfiles forgeStatus runtimes.list runtimes.capabilities`,
+  ],
+  ['query', L, 'providers.subscriptionOptions'],
+  [
+    'command',
+    R,
+    `fetch stage unstage addNote deleteNote sendNotes sendCommentsToAgent explainFailure refreshForge resizeTerminal
+ renameTerminal closeTerminal runtimes.probe runtimes.revokeFullAccess`,
+  ],
+  [
+    'command',
+    A,
+    `createWorktree removeWorktree runWorktreeScript discard commit stash stashPop push createPull updatePull submitReview
+ addReviewComment replyThread resolveThread requestReview merge setAutoMerge rerunChecks cancelPipeline dispatchWorkflow
+ fixChecks assignIssue killTerminal updateProject createTerminal writeTerminal`,
+  ],
+  [
+    'command',
+    L,
+    `addProject trustProject confirmGitConfig removeProject approveScripts openInEditor createGitProfile updateGitProfile
+ setDefaultGitProfile removeGitProfile restoreGitProfiles runtimes.detect runtimes.setPath runtimes.setFlag runtimes.addLogin
+ runtimes.signIn runtimes.openInstaller runtimes.acknowledgeFullAccess runtimes.addAcpAgent runtimes.trustAcpAgent`,
+  ],
+  ['stream', R, 'attachTerminal jobLog explanation'],
+];
+
+const ulid = '01JF0000000000000000000000';
+const id = 'trm_' + ulid;
+const worktreeId = 'wtr_' + ulid;
+const repoId = 'rep_' + ulid;
+const device = 'device:dev_01JF0000000000000000000000' as const;
+const rules = (name: string) =>
+  resolveMeta(all['code.' + name] ?? { kind: 'query', since: '', access: L });
+describe('Code and external runtimes at the RPC boundary', () => {
+  it('keeps L20 §3 and L05 §3.3 access explicit on all 86 paths', () => {
+    const seen = new Set<string>();
+    for (const [kind, access, names] of groups)
+      for (const name of names.split(/\s+/)) {
+        const path = name.includes('.') ? name : 'code.' + name;
+        seen.add(path);
+        expect(all[path], path).toMatchObject({ since: '0.7', kind, access });
+        expect(all[path]?.desktopApprovalOnly === true, path).toBe(
+          ['createTerminal', 'writeTerminal'].includes(name),
+        );
+      }
+    expect(seen.size).toBe(86);
+    expect(rules('attachTerminal').scope).toBe('observe');
+    for (const name of ['sendNotes', 'sendCommentsToAgent', 'explainFailure'])
+      expect(rules(name).scope).toBe('chat');
+  });
+  it('checks stored terminal identity and escalates preview and mixed project edits', () => {
+    const close = rules('closeTerminal').accessFor;
+    for (const stored of [undefined, { id, state: 'running' }, { id: 'other', state: 'exited' }])
+      expect(close?.({ id }, stored, device)).toBe(A);
+    expect(close?.({ id }, { id, state: 'exited' }, device)).toBe(R);
+    const change = rules('updateProject').accessFor;
+    expect(change?.({ repoId, gitProfileId: null }, undefined, device)).toBe(A);
+    expect(change?.({ repoId, gitProfileId: null, remoteName: 'origin' }, undefined, device)).toBe(
+      L,
+    );
+    const query = rules('getRepo').accessFor;
+    expect(query?.({ repoId, preview: true }, undefined, device)).toBe(L);
+    expect(query?.({ repoId }, undefined, device)).toBe(R);
+  });
+  it('rejects arbitrary local paths, stale shapes and missing write keys', () => {
+    const api = contract.code;
+    const add = api.addProject['~orpc'].inputSchema;
+    expect(add?.safeParse({ path: '/some/path' }).success).toBe(false);
+    expect(add?.safeParse({ path: 'a'.repeat(22) }).success).toBe(true);
+    expect(api.trustProject['~orpc'].inputSchema?.safeParse({ repoId }).success).toBe(false);
+    for (const [schema, input] of [
+      [api.commit['~orpc'].inputSchema, { worktreeId, message: 'test' }],
+      [api.push['~orpc'].inputSchema, { worktreeId }],
+    ] as const) {
+      expect(schema?.safeParse(input).success).toBe(false);
+      expect(schema?.safeParse({ ...input, idempotencyKey: ulid }).success).toBe(true);
+    }
+    const stage = api.stage['~orpc'].inputSchema;
+    expect(stage?.safeParse({ worktreeId, paths: Array<string>(5000).fill('x') }).success).toBe(
+      true,
+    );
+    expect(stage?.safeParse({ worktreeId, paths: Array<string>(5001).fill('x') }).success).toBe(
+      false,
+    );
+  });
+  it('counts UTF-8 bytes and forbids an executable or environment in terminal creation', () => {
+    const api = contract.code;
+    const input = api.writeTerminal['~orpc'].inputSchema;
+    const limit = 'á'.repeat(32768);
+    expect(input?.safeParse({ id, data: limit }).success).toBe(true);
+    expect(input?.safeParse({ id, data: limit + 'a' }).success).toBe(false);
+    const create = api.createTerminal['~orpc'].inputSchema;
+    expect(create?.safeParse({ cols: 2, rows: 500 }).success).toBe(true);
+    for (const change of [{ cols: 1001 }, { rows: 0 }, { env: {} }, { argv: [] }, { shell: 'sh' }])
+      expect(create?.safeParse({ cols: 80, rows: 20, ...change }).success).toBe(false);
+  });
+  it('accepts both complete object IDs and rejects abbreviated or malformed merge heads', () => {
+    const merge = contract.code.merge['~orpc'].inputSchema;
+    for (const length of [7, 39, 40, 41, 63, 64, 65]) {
+      const value = { repoId, number: 1, method: 'squash', expectedHeadSha: 'a'.repeat(length) };
+      expect(merge?.safeParse(value).success).toBe(length === 40 || length === 64);
+    }
+  });
+  it('separates ACP installs and checks acknowledgement rows, targets and form references', () => {
+    const api = contract.runtimes;
+    const detect = api.detect['~orpc'].inputSchema;
+    for (const kind of ['grok', 'copilot', 'acp:acp_' + ulid])
+      expect(detect?.safeParse({ kind }).success, kind).toBe(true);
+    for (const kind of ['acp', 'acp:' + ulid, 'acp:acp_bad'])
+      expect(detect?.safeParse({ kind }).success, kind).toBe(false);
+    const ack = api.acknowledgeFullAccess['~orpc'].inputSchema;
+    const row = { key: 'scope', letter: 'N' };
+    const input = { target: { agentId: 'agt_' + ulid }, rows: [row], ackVersion: 1 };
+    expect(ack?.safeParse(input).success).toBe(true);
+    expect(ack?.safeParse({ ...input, rows: [row, row] }).success).toBe(false);
+    expect(ack?.safeParse({ ...input, target: { hostId: 'hst_local' } }).success).toBe(false);
+    const add = api.addAcpAgent['~orpc'].inputSchema;
+    const agent = { command: 'sample', args: [], name: 'Example' };
+    expect(add?.safeParse({ ...agent, env: [{ key: 'VAR', value: 'raw' }] }).success).toBe(false);
+    expect(
+      add?.safeParse({ ...agent, env: [{ key: 'VAR', secretFormId: 'sfm_' + ulid }] }).success,
+    ).toBe(true);
+  });
+});

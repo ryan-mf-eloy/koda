@@ -71,6 +71,10 @@ async function script(client: KodaClient, step: Step, hooks: Hooks): Promise<voi
       client.secrets.cancelRequested({ requestId: cancelled.value.requestId }),
     );
 
+  // Version 0.7 reserves this local query before the detection service attaches (L05 §3).
+  await expect(client.providers.subscriptionOptions({})).rejects.toMatchObject({
+    code: 'rpc.not_found',
+  });
   const rows = (await step('providers.list', () => client.providers.list({}))) ?? [];
   const anthropic = rows.find((row) => row.brand === 'anthropic');
   const ollama = rows.find((row) => row.brand === 'ollama');

@@ -73,6 +73,8 @@ export interface DiffHunk {
 }
 
 export interface DiffFile {
+  binary?: boolean;
+  truncated?: boolean;
   path: string;
   previousPath?: string;
   status: 'modified' | 'added' | 'deleted' | 'renamed';

@@ -50,6 +50,22 @@ const L03_SENSITIVE = [
   'skills.importStage',
   'uploads.append',
   'uploads.fromPaths',
+  'code.getRepo',
+  'code.addProject',
+  'code.createGitProfile',
+  'code.updateGitProfile',
+  'code.removeGitProfile',
+  'code.restoreGitProfiles',
+  'code.dispatchWorkflow',
+  'code.createTerminal',
+  'code.writeTerminal',
+  'code.attachTerminal',
+  'code.jobLog',
+  'code.explanation',
+  'runtimes.setPath',
+  'runtimes.addAcpAgent',
+  'runtimes.trustAcpAgent',
+  'runtimes.signIn',
 ];
 
 function procedures(router: object, prefix = ''): [string, AnyContractProcedure][] {

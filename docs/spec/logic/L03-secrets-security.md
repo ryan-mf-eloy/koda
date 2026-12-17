@@ -171,6 +171,13 @@ content, application calls, challenges and authorization events. The additional 
 `mcp.respondElicitation`, `mcp.appAvailable`, `mcp.appToolCall`, `mcp.authFlow`,
 `integrations.startConnect`, `integrations.setApiCredential`, `integrations.setAllowOnHosts`,
 `integrations.connectFlow`.
+M6 protects path grants, trust previews, identity and undo payloads, terminal input and
+streams, private workflow inputs, log streams, and ACP setup and sign-in. The sensitive
+calls are `code.getRepo`, `code.addProject`, `code.createGitProfile`,
+`code.updateGitProfile`, `code.removeGitProfile`, `code.restoreGitProfiles`,
+`code.dispatchWorkflow`, `code.createTerminal`, `code.writeTerminal`,
+`code.attachTerminal`, `code.jobLog`, `code.explanation`, `runtimes.setPath`,
+`runtimes.addAcpAgent`, `runtimes.trustAcpAgent` and `runtimes.signIn`.
 A UI form stores its originating client, target kind and optional target id alongside its
 purpose. Check these before submit, cancel, probe or claim. A different client or an
 unrelated owner sees `secure_form.not_found`. Legacy UI requests without provenance

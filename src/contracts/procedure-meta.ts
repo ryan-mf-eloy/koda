@@ -112,6 +112,8 @@ interface ProcedureMetaFields {
    * L03 §3) and proceeds only on Yes, so its `timeoutMs` covers the user's answer. Commands only.
    */
   nativeConfirm?: boolean;
+  /** L24 §3.4. Never accept approval on the requesting device, even if opted in. */
+  desktopApprovalOnly?: boolean;
   /** Default `META_DEFAULTS.maxInputBytes` (1 MiB); above it the call fails `rpc.payload_too_large`. */
   maxInputBytes?: number;
   /** Server-side deadline. Default: queries 30 000, commands 60 000, streams none. */
@@ -158,6 +160,7 @@ export interface ResolvedProcedureMeta {
   allowedWhileDraining: boolean;
   allowedAtCriticalDisk: boolean;
   nativeConfirm: boolean;
+  desktopApprovalOnly: boolean;
   maxInputBytes: number;
   timeoutMs: number | null;
   frozen: 'system.v1' | null;
@@ -182,6 +185,7 @@ export function resolveMeta(m: ProcedureMeta): ResolvedProcedureMeta {
     allowedWhileDraining: m.allowedWhileDraining ?? false,
     allowedAtCriticalDisk: m.allowedAtCriticalDisk ?? false,
     nativeConfirm: m.nativeConfirm ?? false,
+    desktopApprovalOnly: m.desktopApprovalOnly ?? false,
     maxInputBytes: m.maxInputBytes ?? META_DEFAULTS.maxInputBytes,
     timeoutMs: m.timeoutMs ?? META_DEFAULTS.timeoutMs[m.kind],
     frozen: m.frozen ?? null,

@@ -3,6 +3,7 @@ import { PrincipalSchema } from '../schemas/principal';
 import { idSchema } from '../schemas/ids';
 import { KeyTextSchema } from '../text';
 import { PermissionModeSchema } from './common';
+import { RuntimeAckRowsSchema } from './runtime-access';
 import { EnforcementRowSchema } from './runtime';
 import { ToolClassSchema } from './tool';
 
@@ -215,8 +216,10 @@ export const EnforcementViewSchema = z.object({
   runtime: z.string().min(1).max(32),
   target: z.string().min(1).max(64),
   rows: z.array(EnforcementRowSchema).max(13),
-  guarantee: z.enum(['full', 'partial', 'none']),
+  guarantee: z.enum(['full', 'partial', 'minimal', 'none']),
   fullAccess: z.object({
+    ackVersion: z.int().positive().optional(),
+    uncovered: RuntimeAckRowsSchema.optional(),
     ackRequired: z.boolean(),
     unenforced: z.array(EnforcementRowSchema).max(13),
   }),

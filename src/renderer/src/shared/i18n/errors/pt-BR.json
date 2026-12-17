@@ -98,7 +98,9 @@
   "profile": {
     "invalid_email": "Digite um endereço de e-mail válido.",
     "invalid_name": "Digite um nome.",
-    "avatar_invalid": "Escolha uma imagem válida para o perfil."
+    "avatar_invalid": "Escolha uma imagem válida para o perfil.",
+    "invalid": "Confira os dados do perfil Git.",
+    "undo_expired": "O prazo para restaurar os perfis Git expirou."
   },
   "provider": {
     "rate_limited": "{{provider}} está limitando as requisições agora. O Koda vai tentar de novo.",
@@ -129,7 +131,8 @@
     "override_invalid": "Alguns dos valores editados não são válidos.",
     "not_local": "Só servidores locais podem baixar modelos.",
     "key_origin_changed": "Este provedor tem uma chave de API salva para o endereço atual. Remova a chave, mude o endereço e digite a chave de novo.",
-    "limit_reached": "Você atingiu o número máximo para isto ({{limit}})."
+    "limit_reached": "Você atingiu o número máximo para isto ({{limit}}).",
+    "cli_signed_out": "Entre de novo pela ferramenta de linha de comando."
   },
   "rpc": {
     "cancelled": "Cancelado.",
@@ -344,7 +347,31 @@
     "unavailable": "A busca vetorial está indisponível. Use a busca por texto por enquanto."
   },
   "git": {
-    "invalid_ref": "Escolha um branch, uma tag ou um commit válido."
+    "invalid_ref": "Escolha um branch, uma tag ou um commit válido.",
+    "auth_failed": "O Git não conseguiu autenticar. Reconecte a conta do projeto.",
+    "clone_failed": "O Git não conseguiu clonar o repositório. Confira o endereço e o destino.",
+    "credential_host_mismatch": "O destino do Git é diferente do autorizado para a conta.",
+    "empty_message": "Digite uma mensagem de commit.",
+    "hook_failed": "Um hook do Git falhou. Revise a saída antes de tentar de novo.",
+    "identity_missing": "Defina o nome e o e-mail do autor em um perfil Git.",
+    "index_locked": "Outra operação do Git está usando o índice. Aguarde a conclusão.",
+    "lfs_missing": "Instale o Git LFS antes de enviar esta branch.",
+    "network": "O Git não conseguiu acessar o repositório remoto.",
+    "not_a_repository": "Escolha um repositório Git.",
+    "not_pushed": "Envie esta branch antes de abrir uma pull request.",
+    "nothing_staged": "Prepare pelo menos uma alteração antes de fazer o commit.",
+    "path_not_changed": "Este arquivo não tem alterações na comparação selecionada.",
+    "pr_from_fork": "Esta branch de revisão veio de um fork. Escolha um destino explícito para o envio.",
+    "profile_incompatible": "Escolha um perfil Git deste servidor ou use um perfil local.",
+    "protected_branch": "O repositório protege esta branch. Abra uma pull request.",
+    "ref_not_found": "Não foi possível encontrar esta branch, tag ou commit.",
+    "rejected_non_fast_forward": "A branch remota mudou. Baixe e revise as alterações antes de tentar enviar de novo.",
+    "signing_failed": "O Git não conseguiu assinar o commit. Confira a chave e o agente de assinatura.",
+    "ssh_auth_failed": "Carregue a chave do projeto no agente SSH e tente de novo.",
+    "stash_conflict": "Resolva os conflitos na árvore de trabalho. O stash foi mantido.",
+    "stash_not_found": "O stash selecionado não está mais disponível.",
+    "url_refused": "Escolha um endereço Git aceito e sem credenciais embutidas.",
+    "version_too_old": "Instale o Git 2.39 ou posterior para abrir este projeto."
   },
   "integrations": {
     "account_expired": "Reconecte a conta para continuar.",
@@ -460,5 +487,68 @@
     "tool_timeout": "A ferramenta demorou demais para responder. Confira o resultado antes de repetir a ação.",
     "transport_unsupported": "Transporte MCP incompatível.",
     "unpinned": "Escolha uma versão exata do pacote ou o resumo criptográfico da imagem."
+  },
+  "code": {
+    "checkpoint_timeout": "O projeto demorou para gerar o instantâneo. Esta execução ficou sem ponto de restauração.",
+    "git_config_changed": "A configuração ou os hooks do Git mudaram. Revise as alterações para continuar.",
+    "hash_stale": "Os arquivos revisados mudaram. Confira de novo.",
+    "no_agent": "Escolha um agente para o projeto primeiro.",
+    "no_session": "Inicie uma sessão de código ou escolha um revisor para receber as notas.",
+    "path_denied": "Escolha um caminho acessível dentro da pasta aprovada.",
+    "repo_not_found": "Este projeto não está mais disponível.",
+    "script_not_approved": "Revise e aprove os scripts atuais do projeto.",
+    "untrusted": "Revise o projeto antes de executar o código dele.",
+    "worktree_not_found": "Esta árvore de trabalho não está mais disponível.",
+    "worktrees_active": "Encerre as sessões ativas e remova as árvores de trabalho vinculadas antes de esquecer o projeto."
+  },
+  "forge": {
+    "action_unsupported": "Este serviço ou esta conta não permite essa ação.",
+    "auto_merge_disabled": "Ative a mesclagem automática nas configurações do repositório primeiro.",
+    "auto_merge_unavailable": "Este repositório não oferece mesclagem automática.",
+    "cannot_review_own": "Você não pode aprovar a própria pull request.",
+    "head_changed": "Há novos commits. Revise as alterações antes de mesclar.",
+    "hook_permission": "Esta conta não pode gerenciar webhooks. Configure o webhook manualmente.",
+    "line_outdated": "A linha selecionada mudou. Atualize a comparação.",
+    "log_unavailable": "O registro do job está indisponível.",
+    "method_not_allowed": "Escolha um método de mesclagem permitido pelo repositório.",
+    "not_found": "Este item não está disponível para a conta selecionada.",
+    "not_mergeable": "Atenda aos requisitos de mesclagem e tente de novo.",
+    "object_format_mismatch": "Os repositórios local e remoto usam formatos de objeto diferentes.",
+    "pr_head_mismatch": "A branch de origem mudou durante a busca. Atualize a pull request.",
+    "unavailable": "Verifique a conexão e a conta deste projeto."
+  },
+  "runtime": {
+    "ack_stale": "As permissões mudaram. Revise as garantias atuais.",
+    "blocked_by_policy": "A política atual não permite este ambiente de execução.",
+    "bridge_cross_session": "Uma solicitação veio de outra sessão. Reinicie o ambiente de execução afetado.",
+    "bridge_forward_refused": "O servidor recusou o encaminhamento da conexão de aprovação.",
+    "disclosure_required": "Antes de ativar o ambiente de execução, revise como ele trata as solicitações.",
+    "helper_unavailable": "O auxiliar de aprovações está indisponível nesta plataforma.",
+    "hook_unreachable": "O ambiente de execução não conseguiu acessar o serviço de aprovação. A ação foi recusada.",
+    "host_login_missing": "Entre na ferramenta de linha de comando no servidor selecionado.",
+    "killed": "O ambiente de execução foi interrompido.",
+    "no_installer": "Instale a ferramenta de linha de comando pelo site oficial.",
+    "not_executable": "Escolha um arquivo executável.",
+    "not_installed": "Instale a ferramenta de linha de comando para usar este agente.",
+    "one_shot_unsupported": "Escolha um ambiente de execução que aceite solicitações avulsas.",
+    "process_exited": "A ferramenta de linha de comando parou de forma inesperada.",
+    "protocol_error": "A ferramenta de linha de comando enviou uma resposta inválida.",
+    "sign_in_port_busy": "A porta de login está em uso. Libere a porta ou use um código de dispositivo.",
+    "start_timeout": "A ferramenta de linha de comando demorou para iniciar.",
+    "system_login_exists": "Este computador já tem um login do sistema para este ambiente de execução.",
+    "version_unsupported": "Atualize a ferramenta de linha de comando para uma versão compatível."
+  },
+  "terminal": {
+    "exited": "Este terminal foi encerrado. Reinicie para continuar.",
+    "limit": "Feche um terminal antes de abrir outro.",
+    "lost": "Reconecte ao terminal antes de digitar.",
+    "spawn_failed": "Confira o shell e o diretório de trabalho e reinicie o terminal."
+  },
+  "worktree": {
+    "dirty": "Salve as alterações ou faça um stash antes de remover esta árvore de trabalho.",
+    "limit": "O projeto atingiu o limite de árvores de trabalho.",
+    "name_taken": "Escolha outro nome para a árvore de trabalho.",
+    "primary": "Mantenha a árvore de trabalho principal junto ao projeto.",
+    "sessions_running": "Interrompa as sessões ativas antes de remover a árvore de trabalho."
   }
 }

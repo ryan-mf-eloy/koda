@@ -334,7 +334,7 @@ describe('M3 wave-1 wiring (composed Core)', () => {
     const state = await client.guardrails.state({});
     expect(state.sandbox.map((row) => row.target)).toContain('local');
     const hello = await client.system.hello({
-      contractVersion: '0.6.0',
+      contractVersion: '0.7.0',
       client: { kind: 'dev', version: '1' },
     });
     for (const path of [

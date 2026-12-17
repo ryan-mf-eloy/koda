@@ -8,6 +8,7 @@ import { LEGS } from './transport';
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)
+    .filter(([, entry]) => entry.since !== '0.7')
     .map(([path, { since }]) => `${path}@${since}`)
     .sort();
 
@@ -19,6 +20,7 @@ for (const leg of LEGS) {
           contractVersion: CONTRACT_VERSION,
           client: { kind: 'dev', version: '1' },
         });
+        expect(Object.keys(meta)).toHaveLength(447);
         expect(expected).toHaveLength(361);
         expect(connections.size).toBe(55);
         expect(
