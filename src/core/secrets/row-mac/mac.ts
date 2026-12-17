@@ -1,5 +1,12 @@
 import { Buffer } from 'node:buffer';
-import { createHash, createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
+import {
+  createHash,
+  createHmac,
+  createSecretKey,
+  hkdfSync,
+  timingSafeEqual,
+  type KeyObject,
+} from 'node:crypto';
 
 /**
  * The row MAC format (L03 §5.14 "MAC"): `mac = <vk_id>:<ver>:base64(HMAC-SHA256(rowMacKey, table ‖
@@ -11,21 +18,33 @@ import { createHash, createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 export const UNSIGNED = 'unsigned';
 const INFO = 'koda-row-mac-v1';
 
-const derived = new WeakMap<Buffer, Buffer>();
+const derived = new WeakMap<Buffer, KeyObject>();
 
 /**
  * The row-MAC key of one data key (never stored, never leaves the Core). Memoised per key buffer:
  * every decision verifies the rows it reads (adv-m3 tools #2), so HKDF must not run per read.
  */
-export function rowMacKey(dataKey: Buffer): Buffer {
+export function rowMacKey(dataKey: Buffer): KeyObject {
   const known = derived.get(dataKey);
   if (known) return known;
-  const key = Buffer.from(hkdfSync('sha256', dataKey, Buffer.alloc(0), INFO, 32));
-  derived.set(dataKey, key);
-  return key;
+  const bytes = Buffer.from(hkdfSync('sha256', dataKey, Buffer.alloc(0), INFO, 32));
+  try {
+    // Reimporting the same bytes for every HMAC dominates a signed inventory read.
+    const key = createSecretKey(bytes);
+    derived.set(dataKey, key);
+    return key;
+  } finally {
+    bytes.fill(0);
+  }
 }
 
-function digest(key: Buffer, table: string, rowKey: string, ver: number, canonical: Buffer) {
+function digest(
+  key: Buffer | KeyObject,
+  table: string,
+  rowKey: string,
+  ver: number,
+  canonical: Buffer,
+) {
   return createHmac('sha256', key)
     .update(`${table}\0${rowKey}\0${ver}\0`, 'utf8')
     .update(canonical)
@@ -34,7 +53,7 @@ function digest(key: Buffer, table: string, rowKey: string, ver: number, canonic
 
 export function signRow(
   keyId: string,
-  key: Buffer,
+  key: Buffer | KeyObject,
   table: string,
   rowKey: string,
   ver: number,
