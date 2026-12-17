@@ -205,3 +205,46 @@ it('L20 §5.7: an outdated selection cannot submit via keyboard and can be clear
   await waitFor(() => expect(calls).toMatchObject([{ body: 'Retain comment' }]));
   expect(calls[0]).not.toHaveProperty('notes');
 });
+
+it('L20 §5.9: a new branch at the same head requires a fresh deletion confirmation', async () => {
+  const remove = vi.fn(async () => ({ ok: true as const }));
+  vi.spyOn(deleteHook, 'useDeleteMergedBranch').mockReturnValue({
+    run: remove,
+    state: 'idle',
+    error: undefined,
+  });
+  peer = codePeer({});
+  function tree(sourceBranch: string) {
+    return (
+      <MemoryRouter>
+        <DataLayerProvider layer={peer.layer}>
+          <MergeBox pr={{ ...pr, state: 'merged', sourceBranch }} host="github" />
+        </DataLayerProvider>
+      </MemoryRouter>
+    );
+  }
+  const page = render(tree(pr.sourceBranch));
+  fireEvent.click(screen.getByRole('button', { name: 'merge.deleteBranch' }));
+  await screen.findByRole('dialog');
+  page.rerender(tree('other-branch'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(remove).not.toHaveBeenCalled();
+});
+
+it('L20 §5.9: retargeting a merge invalidates the non-atomic choice even at the same head', () => {
+  peer = codePeer({});
+  function tree(targetBranch: string) {
+    return (
+      <MemoryRouter>
+        <DataLayerProvider layer={peer.layer}>
+          <MergeBox pr={{ ...pr, targetBranch }} host="bitbucket" />
+        </DataLayerProvider>
+      </MemoryRouter>
+    );
+  }
+  const page = render(tree(pr.targetBranch));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'merge.accept' }));
+  expect(screen.getByRole('button', { name: 'merge.action.squash' })).toBeEnabled();
+  page.rerender(tree('release'));
+  expect(screen.getByRole('button', { name: 'merge.action.squash' })).toBeDisabled();
+});

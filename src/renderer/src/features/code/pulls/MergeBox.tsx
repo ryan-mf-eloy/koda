@@ -37,7 +37,14 @@ const METHODS: MergeMethod[] = ['squash', 'merge', 'rebase'];
 
 /** Whether the PR can merge, why not, and the Merge action. */
 export function MergeBox({ pr, host }: MergeBoxProps) {
-  return <MergeDecision key={prKey(pr.repoId, pr.number) + pr.headSha} pr={pr} host={host} />;
+  const identity = JSON.stringify([
+    pr.repoId,
+    pr.number,
+    pr.headSha,
+    pr.sourceBranch,
+    pr.targetBranch,
+  ]);
+  return <MergeDecision key={identity} pr={pr} host={host} />;
 }
 function MergeDecision({ pr, host }: MergeBoxProps) {
   const { t } = useTranslation('code');
