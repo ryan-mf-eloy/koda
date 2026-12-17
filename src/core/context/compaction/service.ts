@@ -5,7 +5,8 @@ import type { ContextService } from '@koda/contracts/rpc/context-service';
 import { inspection } from './usage';
 import { KodaError, isKodaError } from '../../kernel';
 import type { CompactionBoundary, CompactionInput, HistoryEntry } from '../ports';
-import type { CompactionDeps } from './deps';
+import { runtimeConfirmed } from './confirmation';
+import type { CompactionDeps, RuntimeCounts } from './deps';
 import { begin, fail, type Job } from './persist';
 import { active, hasTools, owner, running, session, windowOf, type Session } from './session';
 import { effective, projection } from './project';
@@ -45,7 +46,12 @@ export function createCompactions(d: CompactionDeps) {
       runId,
       focus,
     };
-    const changeSeq = d.db.write((tx) => begin(d, tx, j));
+    // A runtime may not have reported a baseline. Reserve the job in memory until confirmation.
+    const changeSeq = d.db.write((tx) =>
+      s.runtime !== 'native' && s.used_tokens === null
+        ? d.engine.ctx.touch(tx, s.conversation_id)
+        : begin(d, tx, j),
+    );
     jobs.set(s.id, j);
     return { j, changeSeq };
   }
@@ -88,7 +94,7 @@ export function createCompactions(d: CompactionDeps) {
     const runId = owner(d, id),
       s = session(d, id, runId);
     if (s.origin === 'import') throw new KodaError('conversation.read_only');
-    if (s.runtime !== 'native' && !d.runtime?.supports(s.runtime))
+    if (s.runtime !== 'native' && !d.runtime?.supports(s.runtime, s.id))
       throw new KodaError('context.unsupported_by_runtime');
     if (s.runtime === 'native' && (s.setting === 'off' || !hasRange(s)))
       throw new KodaError('context.nothing_to_compact');
@@ -246,6 +252,21 @@ export function createCompactions(d: CompactionDeps) {
       d.blobs.removeRef(tx, row.blob_id, { kind: 'compaction_summary', id: row.owner_id });
   }
   const hooks = {
+    runtimeCompleted(id: string, report: RuntimeCounts) {
+      const s = session(d, id);
+      if (s.runtime === 'native' || active(d, s.conversation_id) !== id || d.killed()) return;
+      runtimeConfirmed(
+        d,
+        {
+          id: d.ids.next('cmp'),
+          session: s,
+          trigger: 'auto',
+          before: s.used_tokens ?? 0,
+          stop: new AbortController(),
+        },
+        report,
+      );
+    },
     purge,
     prepareSwitch,
     switched(tx: WriteTx, id: string) {

@@ -83,7 +83,8 @@ export function sequence(tx: WriteTx, id: string, message: string | undefined, e
   return value.session_id === id ? (end ? value.last_seq : value.first_seq) : 0;
 }
 export function record(d: CompactionDeps, tx: WriteTx, j: Job, result: Result, blobId?: string) {
-  check(d, j);
+  // Automatic CLI compaction has already happened. It may arrive alongside an open CLI item.
+  if (result.strategy !== 'runtime' || j.trigger !== 'auto') check(d, j);
   const { strategy, prunes } = result,
     s = j.session;
   const end = sequence(tx, s.id, result.through, true),

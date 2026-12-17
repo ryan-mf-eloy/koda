@@ -96,10 +96,14 @@ export interface EngineCtx extends EngineRunsDeps {
     tx: WriteTx,
     sessionId: string,
     conversationId: string,
-    id: string,
+    id: string | null,
     strategy: string,
   ): void;
   compactions?: {
+    runtimeCompleted?(
+      sessionId: string,
+      report: { beforeTokens: number | undefined; afterTokens: number | undefined },
+    ): void;
     pause(sessionId: string): void;
     busy(sessionId: string): boolean;
     endRun(sessionId: string, runId: string, cancelled: boolean): void;
@@ -155,7 +159,12 @@ export function createEngineCtx(
           ord: nextOrd(tx, conversationId),
           author: { kind: 'system' },
           blocks: [],
-          notice: { kind: 'run', key, compactionId: id },
+          notice: {
+            kind: 'run',
+            key,
+            ...(id ? { compactionId: id } : {}),
+            ...(strategy === 'runtime' ? { params: { strategy } } : {}),
+          },
         },
         'system',
       );

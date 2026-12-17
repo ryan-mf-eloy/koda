@@ -7,7 +7,7 @@ import {
   type ContextUsageEntity,
 } from '@koda/contracts/entities/context';
 import type { AutoCompact } from '@koda/contracts/entities/conversation';
-import type { Db } from '../../db';
+import type { Db, WriteTx } from '../../db';
 import type { Clock } from '../../kernel';
 
 /**
@@ -71,12 +71,15 @@ export function categoriesList(
 }
 
 export function writeSnapshot(deps: { db: Db; clock: Clock }, row: SnapshotWrite): void {
+  deps.db.write((tx) => writeSnapshotIn(tx, deps.clock, row));
+}
+
+export function writeSnapshotIn(tx: WriteTx, clock: Clock, row: SnapshotWrite) {
   const categories = categoriesList(row.categories);
   const used = categories.reduce((acc, c) => acc + c.tokens, 0);
-  deps.db.write((tx) =>
-    tx.conn
-      .prepare(
-        `insert into context_snapshots (session_id, model_id, limit_tokens, auto_compact,
+  tx.conn
+    .prepare(
+      `insert into context_snapshots (session_id, model_id, limit_tokens, auto_compact,
            buffer_tokens, categories, deferred, dropped, used_tokens, source, as_of_seq, updated_at)
          values (@sessionId, @modelId, @limit, @autoCompact, @buffer, @categories, @deferred, @dropped,
            @used, @source, @asOfSeq, @now)
@@ -87,22 +90,21 @@ export function writeSnapshot(deps: { db: Db; clock: Clock }, row: SnapshotWrite
  dropped=case when excluded.source='provider' then context_snapshots.dropped else excluded.dropped end,
            used_tokens = excluded.used_tokens, source = excluded.source,
            as_of_seq = excluded.as_of_seq, updated_at = excluded.updated_at`,
-      )
-      .run({
-        sessionId: row.sessionId,
-        modelId: row.modelId,
-        limit: row.limitTokens > 0 ? row.limitTokens : null,
-        autoCompact: autoCompactColumn(row.autoCompact),
-        buffer: row.bufferTokens,
-        categories: JSON.stringify(categories),
-        deferred: JSON.stringify(row.deferred),
-        dropped: JSON.stringify(row.dropped?.count ? [{ id: 'memory', ...row.dropped }] : []),
-        used: row.source === 'unknown' ? null : used,
-        source: row.source,
-        asOfSeq: row.asOfSeq,
-        now: deps.clock.now(),
-      }),
-  );
+    )
+    .run({
+      sessionId: row.sessionId,
+      modelId: row.modelId,
+      limit: row.limitTokens > 0 ? row.limitTokens : null,
+      autoCompact: autoCompactColumn(row.autoCompact),
+      buffer: row.bufferTokens,
+      categories: JSON.stringify(categories),
+      deferred: JSON.stringify(row.deferred),
+      dropped: JSON.stringify(row.dropped?.count ? [{ id: 'memory', ...row.dropped }] : []),
+      used: row.source === 'unknown' ? null : used,
+      source: row.source,
+      asOfSeq: row.asOfSeq,
+      now: clock.now(),
+    });
 }
 
 export function readSnapshot(db: Db, sessionId: string): ContextUsageEntity | null {

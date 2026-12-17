@@ -13,6 +13,10 @@ import type {
   ProviderOptions,
 } from '../ports';
 
+export interface RuntimeCounts {
+  beforeTokens?: number | undefined;
+  afterTokens?: number | undefined;
+}
 export interface CompactionDeps extends EventPublisher {
   db: Db;
   feed: ChangeFeed;
@@ -39,7 +43,11 @@ export interface CompactionDeps extends EventPublisher {
     apply(modelId: string, item: Uint8Array): ProviderOptions;
   };
   runtime?: {
-    supports(runtime: string): boolean;
-    compact(sessionId: string, signal: AbortSignal, focus?: string): Promise<number>;
+    supports(runtime: string, sessionId?: string): boolean;
+    compact(
+      sessionId: string,
+      signal: AbortSignal,
+      focus?: string,
+    ): Promise<number | RuntimeCounts>;
   };
 }

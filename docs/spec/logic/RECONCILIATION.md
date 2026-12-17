@@ -1206,6 +1206,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | R2392 | Restrict runtime variables to a single launch | Keep the Copilot connection name in a dedicated row. Pass reviewed key names to the spawner with the individual runtime request. Reject them on unapproved launches and MCP servers. Test input remains separate from the actual child environment. | L03 §5.5, L05 §§3, 5.7 |
 
+### M6 runtime compaction
+
+| #     | Topic              | Decision                                                                                                                                                                    | Documents |
+| ----- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R3082 | Runtime compaction | Confirm against the exact session. Preserve an acknowledgement of completed compaction with strategy `runtime` when the token counts needed to compute savings are missing. | L07 §5.11 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

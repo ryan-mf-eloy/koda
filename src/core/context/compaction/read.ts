@@ -30,7 +30,8 @@ export function snapshot(d: CompactionDeps, id: string, pending: boolean) {
       "select id,finished_at,tokens_before,tokens_after from compactions where status='applied' and session_id=? order by rowid desc limit 1",
     )
     .get(id) as
-    { id: string; finished_at: number; tokens_before: number; tokens_after: number } | undefined;
+    | { id: string; finished_at: number; tokens_before: number; tokens_after: number | null }
+    | undefined;
   const native = s.runtime === 'native';
   const { limitTokens, bufferTokens } = limitsOf(d, s, usage);
   const threshold = compactionThreshold(limitTokens, bufferTokens, s.setting);
@@ -44,7 +45,8 @@ export function snapshot(d: CompactionDeps, id: string, pending: boolean) {
     usedTokens: s.used_tokens,
     ...(!native ? { managedBy: s.runtime } : {}),
     canCompact:
-      s.origin !== 'import' && (native ? s.setting !== 'off' : !!d.runtime?.supports(s.runtime)),
+      s.origin !== 'import' &&
+      (native ? s.setting !== 'off' : !!d.runtime?.supports(s.runtime, s.id)),
     pendingCompaction:
       pending ||
       (native &&
@@ -53,7 +55,7 @@ export function snapshot(d: CompactionDeps, id: string, pending: boolean) {
         s.used_tokens >= threshold &&
         !running(d, id)),
     ...(row && row.dropped !== '[]' ? { dropped: JSON.parse(row.dropped) } : {}),
-    ...(last
+    ...(last && last.tokens_after !== null
       ? {
           lastCompaction: {
             id: last.id,

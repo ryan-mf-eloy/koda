@@ -52,7 +52,7 @@ export function createContext(deps: {
   db: Db;
   clock: Clock;
   conversations: ConversationsRead;
-  supportsCompact?(runtime: string): boolean;
+  supportsCompact?(runtime: string, sessionId?: string): boolean;
 }): ContextModule {
   const { db, clock } = deps;
   const calibration = calibrationStore({ db, clock });
