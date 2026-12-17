@@ -1,0 +1,146 @@
+import { visibility } from './visibility';
+import type { ForgeResource } from '@koda/contracts/entities/forge';
+import { KodaError } from '../kernel';
+import { Client } from './client';
+import type { Pool } from './quota';
+import type { Sync } from './sync';
+import { fail, row, id, scope } from './protocol';
+import { pulls, detail, rawPull, present } from './pulls';
+import { issues, issue } from './issues';
+import { pipeline, pipelines } from './pipelines';
+import { savePull } from './cache';
+
+export function eventsFor(pool: Pool, sync: Sync) {
+  const d = pool.deps;
+  const active = new Map<string, Promise<void>>();
+  async function refresh(c: Client, resource: string) {
+    if (resource === 'pulls') await pulls(c, 'all');
+    else if (resource === 'issues') await issues(c);
+    else if (resource === 'pipelines') await pipelines(c);
+    else if (resource === 'checks') {
+      const keys = d.db.conn
+        .prepare(
+          "select key from forge_objects where kind='pull' and repo_id=? and state in ('open','draft')",
+        )
+        .pluck()
+        .all(c.t.repoId);
+      for (const key of keys)
+        if (typeof key === 'string' && key.startsWith(scope(c.t) + ':'))
+          await detail(c, Number(key.split(':')[1]));
+    } else if (resource.startsWith('pull:')) await detail(c, Number(resource.slice(5)));
+    else if (resource.startsWith('pipeline:')) await pipeline(c, resource.slice(9));
+    else fail('forge.action_unsupported');
+  }
+  async function one(c: Client, resource: string) {
+    const key = scope(c.t) + resource;
+    const running = active.get(key);
+    if (running) return running;
+    const promise = sync.poll(c, resource, () => refresh(c, resource));
+    active.set(key, promise);
+    try {
+      await promise;
+    } finally {
+      active.delete(key);
+    }
+  }
+  async function poll(repoId: string, resource?: ForgeResource, signal?: AbortSignal) {
+    const c = new Client(pool, repoId, signal);
+    for (const kind of resource ? [resource] : ['pulls', 'issues', 'pipelines', 'checks'])
+      await one(c, kind);
+  }
+  const { visible, due, watching } = visibility(d);
+  async function tick() {
+    for (const { repo, resource, interval } of due()) {
+      if (pool.closed.signal.aborted) return;
+      try {
+        const t = d.resolve(repo);
+        if (!t || t.expired || pool.until(t) || (pool.low(t) && interval < 60000)) continue;
+        await one(new Client(pool, repo), resource);
+      } catch {
+        // A disconnected or untrusted project must not stop other subscriptions.
+      }
+    }
+  }
+  let started = false;
+  function start() {
+    if (started) return;
+    started = true;
+    d.db.write(({ conn }) =>
+      conn.prepare("update pipeline_explanations set state='failed' where state='running'").run(),
+    );
+    function schedule() {
+      if (pool.closed.signal.aborted) return;
+      const stop = d.clock.setTimer(10000, () => {
+        pool.closed.signal.removeEventListener('abort', stop);
+        pool.background(tick().finally(schedule));
+      });
+      pool.closed.signal.addEventListener('abort', stop, { once: true });
+    }
+    schedule();
+  }
+  async function ingest(
+    repoId: string,
+    input: { accountId: string; kind: 'pull' | 'issue' | 'pipeline'; number: number },
+  ) {
+    const c = new Client(pool, repoId);
+    if (c.t.accountId !== input.accountId) fail('integrations.account_expired');
+    if (input.kind === 'issue') await issue(c, input.number);
+    else if (input.kind === 'pipeline') await pipeline(c, id(input.number));
+    else savePull(c, present(c, await rawPull(c, input.number)));
+  }
+  async function registerHook(
+    repoId: string,
+    input: { url: string; secret: string; accountId: string },
+  ) {
+    const c = new Client(pool, repoId);
+    if (c.t.accountId !== input.accountId || !input.secret || !input.url.startsWith('https://'))
+      fail('forge.hook_permission');
+    const { url, secret } = input;
+    try {
+      const hook = row(
+        await c.write(
+          '/hooks',
+          c.gh
+            ? {
+                name: 'web',
+                active: true,
+                events: [
+                  'pull_request',
+                  'pull_request_review',
+                  'issues',
+                  'workflow_run',
+                  'release',
+                ],
+                config: { url, secret, content_type: 'json' },
+              }
+            : c.gl
+              ? {
+                  url,
+                  token: secret,
+                  merge_requests_events: true,
+                  issues_events: true,
+                  pipeline_events: true,
+                }
+              : {
+                  url,
+                  secret,
+                  description: 'Koda',
+                  active: true,
+                  events: [
+                    'pullrequest:created',
+                    'pullrequest:updated',
+                    'pullrequest:fulfilled',
+                    'pullrequest:rejected',
+                  ],
+                },
+        ),
+      );
+      return id(hook.id ?? hook.uuid);
+    } catch (e) {
+      if (e instanceof KodaError && e.code === 'integrations.scope_missing')
+        fail('forge.hook_permission');
+      throw e;
+    }
+  }
+  return { watching, visible, start, poll, ingest, registerHook };
+}

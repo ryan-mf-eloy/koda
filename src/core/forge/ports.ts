@@ -32,3 +32,58 @@ export interface IssueImport {
     signal: AbortSignal,
   ): Promise<{ taskId: string; worktreeId: string }>;
 }
+
+import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
+import type { Db, EventPublisher, ChangeFeed } from '../db';
+import type { Clock, IdGenerator } from '../kernel';
+import type { OAuthTransport } from '../provider-net';
+
+export interface ForgeTarget {
+  repoId: string;
+  provider: 'github' | 'gitlab' | 'bitbucket';
+  host: string;
+  path: string;
+  accountId: string;
+  handle: string;
+  userId?: string;
+  format: 'sha1' | 'sha256';
+  expired?: boolean;
+}
+export interface ForgeRun {
+  repoId: string;
+  number?: number;
+  worktreeId?: string;
+  agentId: string;
+  purpose: 'comments' | 'fix' | 'review' | 'explain-failure';
+  untrusted: string;
+  readOnly: boolean;
+  ephemeral: boolean;
+  caller: ConnectionCaller;
+}
+export interface ForgeDeps extends EventPublisher {
+  db: Db;
+  feed: ChangeFeed;
+  clock: Clock;
+  ids: IdGenerator;
+  transport: OAuthTransport;
+  /** Signed project, selected account and canonical remote. Never inferred from vendor data. */
+  resolve(repoId: string, worktreeId?: string): ForgeTarget | null;
+  authorize(
+    target: ForgeTarget,
+    signal: AbortSignal,
+  ): Promise<{
+    origin: string;
+    headers: Record<string, string>;
+    clean<T>(v: T): T;
+    signal: AbortSignal;
+  }>;
+  pushed(worktreeId: string, signal: AbortSignal): Promise<{ branch: string; headSha: string }>;
+  draftPrs(): boolean;
+  run(
+    input: ForgeRun,
+    signal: AbortSignal,
+  ): Promise<{ sessionId: string; runId: string; answer?: string }>;
+  issues?: IssueImport;
+  linked?(repoId: string, number: number): { kind: 'issue' | 'task'; id: string; title: string }[];
+  assignee?(repoId: string, number: number): string | undefined;
+}

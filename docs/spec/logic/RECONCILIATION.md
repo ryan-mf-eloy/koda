@@ -1252,6 +1252,20 @@ separately in the M3 exit gate.
 | R2839 | Bound native operations | Share preparation and the replay digest for Git and forge owners. Each owner resolves its own permissions, account and executor. Record the selected account on the call and completion event.                                                 | L08 §5.3            |
 | R2840 | Push destination        | Require one push URL. Alternate remotes or push URLs have unknown protection, including on the same host and port.                                                                                                                             | L20 §5.6            |
 
+### M6 Code forge operations
+
+| ID    | Decision         | Resolution                                                                                                                                                                   |
+| ----- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2680 | Transport        | Use the account authorizer and guarded integration transport with Code-specific status, redirect and validator handling. See ADR 0146.                                       |
+| R2681 | Scope            | Bind validators, projections and page cursors to the authorized account, repository, host, representation and format. A scope change cancels the response.                   |
+| R2682 | Review           | Anchor selected notes to a verified diff. Keep independent publication receipts. A GitLab review-state change needs selective publication support and explicit confirmation. |
+| R2683 | Merge            | Verify method and current head. For Bitbucket require explicit consent and confirm a queued result by its scoped task and PR.                                                |
+| R2684 | Sessions         | Pass quoted comment context, capped logs and the requested usage purpose to the session owner. Require the task producer before assignment.                                  |
+| R2685 | CI               | Distinguish runs, jobs, checks and statuses. Verify an Actions job before using a check as a log source. Bound YAML and infer stages asynchronously.                         |
+| R2686 | Events           | Use provider occurrence keys across polls and verified hook refreshes, scoped pull search documents and reference-counted visibility.                                        |
+| R2687 | Uncertain writes | Keep a durable operation fingerprint across transport failure. Reconcile uniquely identifiable creates and notes. Block ambiguous repeats.                                   |
+| R2688 | Project cleanup  | Resolve the worktree account again before matching cached pulls. Missing and expired accounts provide no scope.                                                              |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

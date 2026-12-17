@@ -1,0 +1,96 @@
+import { CheckSchema } from '@koda/contracts/entities/forge';
+import { all } from './pages';
+import { fail, id, parse, row, stamp, text, type Row } from './protocol';
+import type { Client } from './client';
+export function status(v: Row) {
+  const state = typeof v.state === 'object' && v.state ? row(v.state) : null;
+  const name = state
+    ? state.result
+      ? row(state.result).name
+      : state.name
+    : (v.conclusion ?? v.status ?? v.state);
+  switch (text(name).toLowerCase()) {
+    case 'success':
+    case 'successful':
+    case 'passed':
+      return 'success';
+    case 'in_progress':
+    case 'running':
+    case 'inprogress':
+    case 'canceling':
+      return 'running';
+    case 'cancelled':
+    case 'canceled':
+    case 'stopped':
+      return 'cancelled';
+    case 'neutral':
+    case 'skipped':
+    case 'not_run':
+      return 'skipped';
+    case 'pending':
+    case 'created':
+    case 'queued':
+    case 'waiting':
+    case 'requested':
+    case 'preparing':
+    case 'scheduled':
+    case 'manual':
+    case 'waiting_for_resource':
+    case 'paused':
+      return 'queued';
+    case 'failure':
+    case 'failed':
+    case 'error':
+    case 'timed_out':
+    case 'stale':
+    case 'startup_failure':
+    case 'action_required':
+    case 'expired':
+      return 'failure';
+    default:
+      return fail();
+  }
+}
+export function duration(v: Row) {
+  const start = v.started_at ?? v.started_on,
+    end = v.completed_at ?? v.finished_at ?? v.completed_on;
+  if (start && end)
+    return { durationSeconds: (Date.parse(stamp(end)) - Date.parse(stamp(start))) / 1000 };
+  const duration = v.duration ?? v.duration_in_seconds;
+  return typeof duration === 'number' ? { durationSeconds: duration } : {};
+}
+export function job(v: Row, prefix = '') {
+  return parse(CheckSchema, {
+    id: prefix + id(v.id ?? v.uuid ?? v.key),
+    name: v.name ?? v.context ?? v.key ?? v.uuid,
+    status: status(v),
+    ...duration(v),
+  });
+}
+export async function checks(c: Client, p: Row, sha: string) {
+  let list: Row[] = [];
+  if (c.gh) {
+    const path = '/commits/' + sha;
+    list = await all(c, path + '/check-runs', 'check_runs');
+    const statuses = await all(c, path + '/statuses');
+    const seen = new Set<string>();
+    for (const s of statuses) {
+      const key = text(s.context);
+      if (!seen.has(key)) list.push(s);
+      seen.add(key);
+    }
+  } else if (c.gl && p.head_pipeline) {
+    const pipeline = row(p.head_pipeline);
+    if (pipeline.sha !== sha) fail('forge.head_changed');
+    list = await all(c, '/pipelines/' + id(pipeline.id) + '/jobs');
+  } else if (c.bb) list = await all(c, '/commit/' + sha + '/statuses');
+  const times = list
+    .map((v) => v.completed_at ?? v.finished_at ?? v.updated_at ?? v.updated_on)
+    .filter(Boolean)
+    .map(stamp)
+    .sort();
+  return {
+    items: list.map((v) => job(v, c.gh ? (v.context ? 'status:' : 'check:') : '')),
+    finished: times.at(-1),
+  };
+}

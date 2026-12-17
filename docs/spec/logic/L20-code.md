@@ -860,10 +860,10 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
 
 ### 5.7 Forges and accounts
 
-- GitHub: `octokit` (REST + GraphQL), base URL from the account (`api.github.com` or GHES
-  `/api/v3`). GitLab: `@gitbeaker/rest` with the account's base URL. Bitbucket Cloud: a thin
-  client over `api.bitbucket.org/2.0` (Zod-validated responses, `pagelen`/`next` paging), with the
-  L16 Bitbucket account (OAuth or API token). One client instance per account (L16 §5.4).
+- Code uses a guarded adapter with the L16 account authorizer (ADR 0146). GitHub.com REST
+  uses `api.github.com`, GraphQL uses `/graphql`. GHES uses the selected origin with
+  `/api/v3` and `/api/graphql`. GitLab uses the selected instance's `/api/v4` and encoded
+  project path. Bitbucket Cloud uses only `api.bitbucket.org/2.0`.
 - Bitbucket → views: PR states `OPEN`/`MERGED`/`DECLINED`/`SUPERSEDED` → `open`/`merged`/`closed`;
   draft from the PR's `draft` flag (m6-verify); `reviewDecision` from participants' `approved` and
   `changes_requested` states; `mergeable` from the merge-check result (no checks → `checking`);
@@ -874,6 +874,12 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   and rebase have different effects. No verified reversible per-PR auto-merge API is
   available (`forge.auto_merge_unavailable`). Use `getForgeCredential` for `bitbucket.org`,
   with `x-token-auth` for OAuth and `x-bitbucket-api-token-auth` for API tokens (m6-verify).
+- Native tool clients keep their SDK adapters. Code handles validators, 202, 304 and log redirects directly.
+- Counts for additions, deletions, changed files and commits are nullable. The
+  [GitHub list](https://docs.github.com/en/rest/pulls/pulls#list-pull-requests) lacks
+  the detail counts. [GitLab](https://docs.gitlab.com/api/merge_requests/) reports a
+  string change count that can be capped. [Bitbucket](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-pullrequests/)
+  has separate diffstat and commit collections. Missing counts stay unknown.
 - Account for a repo: the profile's account when it is on the repo's forge host, else the
   integration's default account on that host, else none (`forgeStatus.state = 'no-account'`, the
   tabs show "Connect GitHub/GitLab/Bitbucket" empty states).
@@ -890,6 +896,16 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
 - A pull summary or detail returns `null` for any of `added`, `removed`, `filesChanged` and
   `commits` that the forge has not reported and Koda cannot compute from complete data.
   Preserve a measured zero. The UI displays unknown counts as a dash (R2372).
+
+Code stores account-bound projection keys and conditional GET representations in
+`forge_objects`. A cursor names a position in one representation. If the account or page
+changes, restart pagination. A pending write stores only its fingerprint and dispatch time.
+An unconfirmed write is never automatically replayed. Reconcile a lost create or inline
+comment only against one matching current provider object. For GitLab, use individual
+discussions and separate approval. To request changes require the documented
+[selective publication](https://docs.gitlab.com/api/draft_notes/#publish-all-pending-draft-notes)
+support in 19.7 or later, send an empty draft ID list and verify the returned state.
+A response that only marks a review as read cannot establish a change request.
 
 - Create: from the worktree's branch after it is pushed (`git.not_pushed` otherwise); writes a
   `koda_pulls` row; `draft` default = setting `git.draftPrs`; title/body as typed; linked
@@ -921,6 +937,15 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   verified merge permits cleanup. Reconcile an uncertain result before retrying.
 
 ### 5.9 Checks and pipelines
+
+The Code API uses `check:<id>` and `status:<id>` for GitHub checks and statuses,
+`run:<id>` for a workflow retry and bare numeric IDs for jobs. An Actions log linked
+from a check requires the same repository, check URL, run and head. A running GitHub
+job has no downloadable log. A [log redirect](https://docs.github.com/en/rest/actions/workflow-jobs#download-job-logs-for-a-workflow-run)
+is downloaded without account headers or cookies. The log cursor counts source bytes.
+Use `other` for triggers outside the four named categories. GitLab dispatch uses the
+authenticated project pipeline endpoint with variables. Unsupported Bitbucket retries
+cannot be converted to a fresh dispatch.
 
 - PR checks (GitHub): check runs + commit statuses for the head SHA, mapped to `Check.status`
   (`queued`, `in_progress` → `running`, conclusions `success`, `failure`/`timed_out`/
@@ -997,6 +1022,11 @@ The local window's status subscription identifies a visible repository
 and optionally its selected pull or pipeline (L22 §5.2, R2374). This is a
 scheduling hint. Every request still needs the current account, project
 and network authority.
+
+Each visible client holds a separate subscription. Releasing the last one drops its
+foreground demand. Start the timer only after Core composition. Verified deliveries
+trigger a canonical reread to populate the cache. Search
+documents use `pull`, topic `pulls`, key `<repoId>#<number>` and the repo as parent.
 
 | Resource                                                    | Interval when visible | Background                                             |
 | ----------------------------------------------------------- | --------------------- | ------------------------------------------------------ |
