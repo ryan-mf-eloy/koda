@@ -22,7 +22,9 @@ export type {
   ReviewCommentView,
   PipelineView,
 } from '@koda/contracts/entities/forge';
-export type { TerminalView, TerminalEvent, TerminalSize } from '@koda/contracts/entities/terminals';
+import type { TerminalView as TerminalRecord } from '@koda/contracts/entities/terminals';
+export type TerminalView = TerminalRecord & { generation?: number };
+export type { TerminalEvent, TerminalSize } from '@koda/contracts/entities/terminals';
 
 /** URL aliases are a web presentation detail. Only contract ids cross the transport. */
 export const projectInput = (repoId: string) => ({ repoId: coreEntityId('rep', repoId) });

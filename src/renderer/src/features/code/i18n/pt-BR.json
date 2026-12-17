@@ -123,7 +123,8 @@
     "reveal": "Mostrar na pasta",
     "revealed": "Exibido na pasta",
     "truncated": "O diff foi truncado. Abra o arquivo para ver o restante.",
-    "binary": "Arquivo binário sem diff de linhas."
+    "binary": "Arquivo binário sem diff de linhas.",
+    "copyFailed": "Não foi possível copiar o caminho do arquivo."
   },
   "notes": {
     "placeholder": "Deixe uma nota para o agente… Aceita Markdown.",
@@ -390,7 +391,7 @@
     },
     "assignedTo": "Atribuída a {{name}}",
     "empty": "Nenhuma issue aqui",
-    "emptyHint": "Issues do GitHub, GitLab, Linear e Jira aparecem numa lista só.",
+    "emptyHint": "As issues de repositórios conectados e tarefas vinculadas aparecem aqui.",
     "openedBy": "Aberta por {{name}}",
     "state": "Estado",
     "comments": "Comentários",
@@ -464,7 +465,30 @@
     "split": "Dividir",
     "clear": "Limpar",
     "close": "Fechar {{name}}",
-    "empty": "Nenhum terminal. Clique para abrir um."
+    "empty": "Nenhum terminal. Clique para abrir um.",
+    "failed": "Falha na conexão com o terminal. Verifique o último comando antes de digitar novamente.",
+    "tooLarge": "Entrada interrompida. Cole partes menores e confira a linha atual antes de continuar.",
+    "resize": "Não foi possível redimensionar o terminal.",
+    "unavailable": "Saída do terminal indisponível.",
+    "disconnected": "Sem conexão. Entrada pausada.",
+    "reconnectHost": "Reconectando a {{name}}…",
+    "waiting": "Conectando ao terminal…",
+    "exit": "Processo encerrado com código {{code}}",
+    "remote": "Entrada remota ativada para {{devices}}",
+    "stop": "Parar entrada remota",
+    "rename": "Renomear terminal",
+    "kill": "Encerrar processo",
+    "endWarning": "Encerrar {{name}} também interromperá os comandos em execução neste terminal.",
+    "restart": "Reiniciar terminal",
+    "signin": "Terminal de autenticação",
+    "missing": "Terminal não encontrado. Recarregar sessões",
+    "state": {
+      "starting": "Iniciando",
+      "running": "Em execução",
+      "lost": "Conexão perdida",
+      "reattaching": "Reconectando",
+      "exited": "Encerrado"
+    }
   },
   "loading": "Lendo o repositório…",
   "load": {

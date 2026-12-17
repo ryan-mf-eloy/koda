@@ -52,10 +52,14 @@ export function DiffHeader({
         duration: 2500,
       });
   }
-  const copy = () => {
-    void navigator.clipboard?.writeText(file.path).catch(() => undefined);
-    toast({ title: t('diff.copied'), description: file.path, tone: 'success', duration: 2000 });
-  };
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(file.path);
+      toast({ title: t('diff.copied'), description: file.path, tone: 'success', duration: 2000 });
+    } catch {
+      toast({ title: t('diff.copyFailed'), tone: 'danger' });
+    }
+  }
   return (
     <div className="flex h-11 shrink-0 items-center gap-2 border-b border-line bg-canvas px-3">
       <FileStatusLetter status={file.status} />
@@ -73,7 +77,7 @@ export function DiffHeader({
       <IconButton
         size="sm"
         label={t('diff.copyPath')}
-        onClick={copy}
+        onClick={() => void copy()}
         className="hidden shrink-0 @xl:inline-flex"
       >
         <Copy strokeWidth={1.75} />

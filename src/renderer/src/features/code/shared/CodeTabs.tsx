@@ -1,4 +1,5 @@
 import { CircleDot, FileDiff, GitPullRequest, SquareTerminal, CirclePlay } from 'lucide-react';
+import { pageCount } from '../lib/page-count';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Tabs } from '@/design-system/primitives';
@@ -23,11 +24,6 @@ export function CodeTabs({ repoId, worktreeId, value }: CodeTabsProps) {
   const issues = usePagedQuery('code.listIssues', { ...projectInput(repoId), state: 'open' });
   const pipelines = usePipelines(repoId);
 
-  const openPulls =
-    pulls.open.status === 'ready' && pulls.draft.status === 'ready'
-      ? pulls.items.length
-      : undefined;
-  const openIssues = issues.status === 'ready' ? issues.items.length : undefined;
   const latest = pipelines.items[0];
 
   const paths: Record<CodeTab, string> = {
@@ -35,7 +31,9 @@ export function CodeTabs({ repoId, worktreeId, value }: CodeTabsProps) {
     pulls: `/code/${repoId}/pulls`,
     issues: `/code/${repoId}/issues`,
     pipelines: `/code/${repoId}/pipelines`,
-    terminal: `/code/${repoId}/terminal`,
+    terminal: worktreeId
+      ? `/code/${repoId}/terminal?worktree=${encodeURIComponent(worktreeId)}`
+      : `/code/${repoId}/terminal`,
   };
 
   return (
@@ -47,15 +45,13 @@ export function CodeTabs({ repoId, worktreeId, value }: CodeTabsProps) {
         { value: 'changes', label: t('tabs.changes'), icon: <FileDiff strokeWidth={1.75} /> },
         {
           value: 'pulls',
-          label: t('tabs.pulls'),
+          ...pageCount(t('tabs.pulls'), pulls.items.length, pulls.open, pulls.draft),
           icon: <GitPullRequest strokeWidth={1.75} />,
-          count: openPulls,
         },
         {
           value: 'issues',
-          label: t('tabs.issues'),
+          ...pageCount(t('tabs.issues'), issues.items.length, issues),
           icon: <CircleDot strokeWidth={1.75} />,
-          count: openIssues,
         },
         {
           value: 'pipelines',

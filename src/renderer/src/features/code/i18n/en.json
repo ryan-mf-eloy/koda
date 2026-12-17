@@ -123,7 +123,8 @@
     "reveal": "Show in folder",
     "revealed": "Shown in folder",
     "truncated": "The diff was truncated. Open the file to see the rest.",
-    "binary": "Binary file. No line diff is available."
+    "binary": "Binary file. No line diff is available.",
+    "copyFailed": "Could not copy the file path."
   },
   "notes": {
     "placeholder": "Leave a note for the agent… Markdown works.",
@@ -390,7 +391,7 @@
     },
     "assignedTo": "Assigned to {{name}}",
     "empty": "No issues here",
-    "emptyHint": "Issues from GitHub, GitLab, Linear and Jira show up in one list.",
+    "emptyHint": "Issues from connected repositories and linked tasks appear here.",
     "openedBy": "Opened by {{name}}",
     "state": "State",
     "comments": "Comments",
@@ -464,7 +465,30 @@
     "split": "Split",
     "clear": "Clear",
     "close": "Close {{name}}",
-    "empty": "No terminals. Click to open one."
+    "empty": "No terminals. Click to open one.",
+    "failed": "The terminal connection failed. Check the last command before typing again.",
+    "tooLarge": "Input interrupted. Paste smaller pieces and check the current line before continuing.",
+    "resize": "The shell could not resize.",
+    "unavailable": "Terminal output unavailable.",
+    "disconnected": "Disconnected. Input paused.",
+    "reconnectHost": "Reconnecting to {{name}}…",
+    "waiting": "Connecting to the terminal…",
+    "exit": "Exited with code {{code}}",
+    "remote": "Remote input enabled for {{devices}}",
+    "stop": "Stop remote input",
+    "rename": "Rename terminal",
+    "kill": "End process",
+    "endWarning": "Ending {{name}} will also stop commands running in this terminal.",
+    "restart": "Restart terminal",
+    "signin": "Sign-in terminal",
+    "missing": "Terminal not found. Reload sessions",
+    "state": {
+      "starting": "Starting",
+      "running": "Running",
+      "lost": "Connection lost",
+      "reattaching": "Reconnecting",
+      "exited": "Exited"
+    }
   },
   "loading": "Reading the repository…",
   "load": {

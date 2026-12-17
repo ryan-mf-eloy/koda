@@ -12,6 +12,7 @@ import ptBR from './i18n/pt-BR.json';
 import { routes } from './routes';
 
 export { ProjectDialogs, ProjectMenuItems, type ProjectDialog } from './projects/ProjectControls';
+export { RuntimeTerminal, type RuntimeTerminalProps } from './terminal/RuntimeTerminal';
 export { FixChecks } from './shared/FixChecks';
 export { AddProjectDialog } from './projects/AddProjectDialog';
 export { GitProfileSubmenu } from './shared/GitProfileSubmenu';

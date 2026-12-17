@@ -1338,7 +1338,7 @@ Read the exact project member before requesting source control. Keep staged and 
 entries separate by path and index, including the diff and syntax tokens. A new snapshot,
 even for the same path, replaces its line tokens. Show binary, truncated and polling states.
 The editor action needs a confirmed local host. A reveal-only path uses Show in folder,
-and the completion message follows the actual result.
+and the completion message follows the actual result. Report copying a path only after the clipboard confirms the write (R2897).
 
 Use the acknowledged worktree state for the primary action. Preserve a failed draft and
 any edits made while saving. Fork checkouts never offer Push or Commit and push. The stash
@@ -1375,6 +1375,22 @@ non-atomic check. A head change resets that consent and blocks resubmission of t
 request. The pre-merge delete option is explicit. A separate post-merge delete is disabled
 until supported and must confirm the branch, head and risk of concurrent changes
 (R2890–R2892).
+
+### 9.7 Terminal rendering
+
+Project tabs retain the selected checkout and show lower bounds for partial counts (R2896).
+Attach only to a session of the selected worktree or to the requested sign-in terminal.
+Each pane has its own xterm screen. A restart changes the stream generation. A new pane
+starts with a snapshot, a reconnect resumes its cursor and a resync resets the parser.
+Acknowledge a frame after the parser callback, including each output chunk in a batch.
+Typing and resizing are disabled or suspended when the connection cannot accept commands.
+Serialize input writes at UTF-8 boundaries and stop on refusal without replaying pasted
+text. Keep terminal contents outside React and the query cache.
+
+Closing a live session asks before stopping the process. Leaving a tab only detaches the
+viewer. Show remote grants in each pane. The Stop remote input control requires the
+desktop command in L24 §3.4. The runtime dialog attaches to the Core's sign-in session
+and does not submit prefilled installer commands (R2893–R2895).
 
 ## 10. Acceptance criteria
 

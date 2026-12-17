@@ -1,68 +1,120 @@
-import { useEffect, useRef } from 'react';
-import type { TerminalSession } from '@/domain';
-import { Caret } from '@/design-system/motion';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '@/design-system/primitives';
+import { useCommand, useConnection, useDataLayer, useQuery, type InputOf } from '@/services';
+import type { TerminalView } from '@/services/code';
 import { cn } from '@/shared/lib/cn';
+import type { ScreenState } from './terminal-io';
+import type { ScreenHandle, ScreenConfig } from './xterm-screen';
 
-export interface TerminalViewportProps {
-  session: TerminalSession;
-  branch: string;
+interface Props {
+  session: TerminalView;
   active: boolean;
-  className?: string;
+  clear: number;
+  refresh: () => Promise<void>;
 }
 
-const tones = {
-  output: 'text-fg-secondary',
-  error: 'text-danger',
-  success: 'text-success',
-} as const;
-
-/** A read-only terminal: colored prompts and output, blinking cursor when active. */
-export function TerminalViewport({ session, branch, active, className }: TerminalViewportProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const last = session.lines[session.lines.length - 1];
-  const endsWithPrompt = last?.kind === 'prompt' && last.text === '';
-
+export function TerminalViewport({ session, active, clear, refresh }: Props) {
+  const { t } = useTranslation('code');
+  const [attempt, retry] = useState(0);
+  const [state, setState] = useState<ScreenState>('waiting');
+  const [exit, setExit] = useState<number | null>();
+  const [failure, setFailure] = useState<'tooLarge' | 'failed' | 'resize'>();
+  const { run: write } = useCommand('code.writeTerminal');
+  const { run: resize } = useCommand('code.resizeTerminal');
+  const layer = useDataLayer();
+  const ready = useConnection().state === 'ready';
+  const setting = useQuery('settings.all', {}).data?.workspace['terminal.scrollback'];
+  const scrollback = typeof setting === 'number' ? setting : 10000;
+  const { id, generation } = session;
+  const host = useRef<HTMLDivElement>(null);
+  const screen = useRef<ScreenHandle | undefined>(undefined);
+  const resizable = ready && session.state === 'running';
+  const writable = state === 'attached' && ready && session.state === 'running' && !failure;
+  const latest = useRef<ScreenConfig>({ active, writable, resizable, scrollback });
+  const initial = useRef({ cols: session.cols, rows: session.rows });
   useEffect(() => {
-    if (ref.current) ref.current.scrollTop = ref.current.scrollHeight;
-  }, [session.lines.length]);
-
-  const prompt = (
-    <>
-      <span className="text-success">➜</span> <span className="text-info">{session.cwd}</span>{' '}
-      <span className="text-ai">({branch})</span> <span className="text-fg-muted">$</span>{' '}
-    </>
-  );
-
+    latest.current = { active, writable, resizable, scrollback };
+    screen.current?.update(latest.current);
+  }, [active, writable, resizable, scrollback]);
+  useEffect(() => {
+    screen.current?.clear();
+  }, [clear]);
+  useEffect(() => {
+    let cancelled = false;
+    const target = host.current;
+    if (!target) return;
+    const input: InputOf<'code.attachTerminal'> = {
+      id,
+      ...(generation !== undefined ? { generation } : {}),
+    };
+    void import('./xterm-screen')
+      .then(({ openScreen }) => {
+        if (cancelled) return;
+        screen.current = openScreen(target, initial.current, latest.current, {
+          attach: (handler) => layer.subscribeStream('code.attachTerminal', input, handler),
+          write: async (data) => !!(await write({ id, data }))?.ok,
+          resize: async (size) => !!(await resize({ id, ...size }))?.ok,
+          fail: setFailure,
+          status: (next, code) => {
+            setState(next);
+            if (next === 'exited') {
+              setExit(code);
+              void refresh();
+            }
+          },
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setState('failed');
+      });
+    return () => {
+      cancelled = true;
+      screen.current?.dispose();
+      screen.current = undefined;
+    };
+  }, [layer, id, generation, attempt, refresh, write, resize]);
+  function reconnect() {
+    setState('waiting');
+    setFailure(undefined);
+    setExit(undefined);
+    retry((n) => n + 1);
+    void refresh();
+  }
+  const canRetry =
+    failure || state === 'unavailable' || (state === 'failed' && session.state !== 'exited');
+  const code = exit === undefined ? session.exitCode : exit;
+  const exited = state === 'exited' || session.state === 'exited';
   return (
-    <div
-      ref={ref}
-      role="log"
-      aria-label={session.title}
-      // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- scrollable logs must be keyboard-scrollable
-      tabIndex={0}
-      className={cn('overflow-auto bg-inset p-4 font-mono text-xs leading-5', className)}
-    >
-      {session.lines.map((line, index) =>
-        line.kind === 'prompt' ? (
-          index === session.lines.length - 1 && endsWithPrompt ? null : (
-            <div key={index} className="whitespace-pre-wrap">
-              {prompt}
-              <span className="text-fg">{line.text}</span>
-            </div>
-          )
-        ) : (
-          <div key={index} className={cn('whitespace-pre-wrap', tones[line.kind])}>
-            {line.text || ' '}
-          </div>
-        ),
-      )}
-      {session.running ? null : (
-        <div className="whitespace-pre-wrap">
-          {prompt}
-          {active ? <Caret className="text-fg" /> : null}
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col bg-inset">
+      <div
+        ref={host}
+        role="group"
+        aria-label={session.title}
+        className="m-3 min-h-0 flex-1 overflow-hidden font-mono text-xs"
+      />
+      {canRetry || !ready || state === 'waiting' || exited ? (
+        <div
+          className={cn(
+            'flex items-center justify-between gap-2 px-3 py-2 text-xs',
+            canRetry ? 'text-danger' : 'text-fg-muted',
+          )}
+          role={canRetry ? 'alert' : 'status'}
+        >
+          {canRetry
+            ? t(`terminal.${failure ?? state}`)
+            : !ready
+              ? t('terminal.disconnected')
+              : exited
+                ? t('terminal.exit', { code: code ?? '—' })
+                : t('terminal.waiting')}
+          {canRetry && (
+            <Button size="sm" onClick={reconnect}>
+              {t('common:actions.retry')}
+            </Button>
+          )}
         </div>
-      )}
-      {session.running && active ? <Caret className="text-fg-muted" /> : null}
+      ) : null}
     </div>
   );
 }

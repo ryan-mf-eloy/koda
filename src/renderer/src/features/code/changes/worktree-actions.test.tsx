@@ -1,6 +1,8 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
+import * as primitives from '@/design-system/primitives';
+import { DiffHeader } from '../diff/DiffHeader';
 import { TooltipProvider } from '@/design-system/primitives';
 import { DataLayerProvider } from '@/services';
 import { KodaError } from '@/services/integrations';
@@ -16,6 +18,7 @@ import { useIndexActions } from '../hooks/use-index-actions';
 
 let peer: Harness;
 afterEach(() => {
+  vi.restoreAllMocks();
   peer?.layer.dispose();
   peer?.core.dispose();
   useChangesStore.setState({ messages: {} });
@@ -134,4 +137,44 @@ it('L20 §9: a refused note keeps the draft available to retry', async () => {
   });
   expect(submit).toHaveBeenCalledOnce();
   expect(text).toHaveValue('Keep this note');
+});
+
+it('L20 §9.3: a refused clipboard operation never reports success and the editor receipt determines the result', async () => {
+  const receipt = vi.spyOn(primitives, 'toast');
+  const calls: unknown[] = [];
+  peer = codePeer({
+    openInEditor: async (input) => {
+      calls.push(input);
+      return { value: { ok: true, revealed: true }, changeSeq: 1 };
+    },
+  });
+  const props = {
+    file: { ...file, language: 'typescript', hunks: [] },
+    mode: 'unified' as const,
+    wrap: false,
+    onModeChange: vi.fn(),
+    onToggleWrap: vi.fn(),
+  };
+  const page = render(<DiffHeader {...props} />, { wrapper: Wrapper });
+  expect(screen.queryByRole('button', { name: 'diff.openFile' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'diff.reveal' })).toBeNull();
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  try {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    fireEvent.click(screen.getByRole('button', { name: 'diff.copyPath' }));
+    expect(receipt).not.toHaveBeenCalledWith(expect.objectContaining({ tone: 'success' }));
+    await waitFor(() =>
+      expect(receipt).toHaveBeenCalledWith(expect.objectContaining({ tone: 'danger' })),
+    );
+  } finally {
+    if (original) Object.defineProperty(navigator, 'clipboard', original);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+  }
+  page.rerender(<DiffHeader {...props} editor={{ worktreeId, revealOnly: true }} />);
+  expect(screen.queryByRole('button', { name: 'diff.openFile' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'diff.reveal' }));
+  await waitFor(() =>
+    expect(receipt).toHaveBeenCalledWith(expect.objectContaining({ title: 'diff.revealed' })),
+  );
+  expect(calls).toMatchObject([{ worktreeId, path }]);
 });

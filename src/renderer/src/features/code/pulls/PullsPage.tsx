@@ -1,5 +1,6 @@
 import { GitPullRequest } from 'lucide-react';
 import { useState } from 'react';
+import { pageCount } from '../lib/page-count';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import type { PullRequestView as PullRequest } from '@/services/code';
@@ -50,8 +51,7 @@ export function PullsPage() {
           onValueChange={(value) => setFilter(value as Filter)}
           items={FILTERS.map((value) => ({
             value,
-            label: t(`pullState.${value}`),
-            count: pulls[value].status === 'ready' ? pulls[value].items.length : undefined,
+            ...pageCount(t(`pullState.${value}`), pulls[value].items.length, pulls[value]),
           }))}
         />
         <span className="flex-1" />

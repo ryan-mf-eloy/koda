@@ -1,5 +1,6 @@
 import { CircleDot } from 'lucide-react';
 import { useState } from 'react';
+import { pageCount } from '../lib/page-count';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router';
 import type { Issue } from '@/domain';
@@ -57,14 +58,13 @@ export function IssuesPage() {
           label={t('issues.filter')}
           value={filter}
           onValueChange={(value) => setFilter(value as Filter)}
-          items={(['open', 'closed'] as const).map((value) => ({
-            value,
-            label: t(`issues.stateValue.${value}`),
-            count:
-              (value === 'open' ? openIssues : closedIssues).status === 'ready'
-                ? (value === 'open' ? openIssues : closedIssues).items.length
-                : undefined,
-          }))}
+          items={(['open', 'closed'] as const).map((value) => {
+            const page = value === 'open' ? openIssues : closedIssues;
+            return {
+              value,
+              ...pageCount(t(`issues.stateValue.${value}`), page.items.length, page),
+            };
+          })}
         />
         <span className="flex-1" />
         <SearchInput
