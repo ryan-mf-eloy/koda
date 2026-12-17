@@ -22,7 +22,7 @@ export interface RetryGrants {
   grant(runId: string, grant: RetryGrant, tx: WriteTx): void;
   takeLostRetries(tx: WriteTx): string[];
   /**
-   * Whether the CLI's repeat is allowed by the grant. `decide` ran in full: the grant is used
+   * The expired approval id if the CLI's repeat is allowed by the grant. `decide` ran in full: the grant is used
    * only when that call is the same tool and input and `decide` asked for no reason outside the
    * grant's set (and denied nothing). A matching call with any new reason lapses the grant; any
    * other call leaves it untouched.
@@ -31,7 +31,7 @@ export interface RetryGrants {
     runId: string,
     call: { toolName: string; inputHash: string },
     decision: Decision,
-  ): boolean;
+  ): string | null;
   /** The approval to raise again before the run's next turn starts (`limit`, `budget`). */
   markReraise(runId: string, approvalId: string, tx: WriteTx): void;
   takeReraise(runId: string, tx: WriteTx): string | undefined;
@@ -70,12 +70,12 @@ export function createRetryGrants(db: Db): RetryGrants {
     consume(runId, call, decision) {
       const grant = grants.get(runId);
       if (!grant || grant.toolName !== call.toolName || grant.inputHash !== call.inputHash) {
-        return false;
+        return null;
       }
       endTurn(runId);
-      if (decision.decision !== 'ask') return false;
+      if (decision.decision !== 'ask') return null;
       const allowed = new Set<string>(grant.reasons);
-      return decision.reasonCodes.every((code) => allowed.has(code));
+      return decision.reasonCodes.every((code) => allowed.has(code)) ? grant.approvalId : null;
     },
     markReraise(runId, approvalId, tx) {
       record.run(runId);

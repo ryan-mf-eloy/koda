@@ -339,3 +339,62 @@ it('L15 AC 17: an abandoned approval leaves no volatile frame binding', async ()
   await expect(h.pipeline.run(frame, signal())).rejects.toMatchObject({ code: 'mcp.app_disabled' });
   expect(execute).not.toHaveBeenCalled();
 });
+
+it.each(['same', 'account', 'config', 'input', 'classes', 'revoked'])(
+  'L09 AC 47: an external one-turn grant cannot outlive its %s binding',
+  async (change) => {
+    ask = true;
+    let grant: string | null = null;
+    let active = true;
+    const authority = {
+      scope: 'local',
+      active: () => active,
+      retry: () => {
+        const id = grant;
+        grant = null;
+        return id;
+      },
+    };
+    const first = h.pipeline.runRuntime(h.call(name, input), signal(), authority);
+    await vi.waitFor(() => expect(h.approvals.raised).toHaveLength(1));
+    const approval = h.approvals.raised[0]?.approvalId ?? '';
+    h.approvals.answer(approval, 'expired');
+    expect((await first).status).toBe('denied');
+    grant = approval;
+    if (change === 'account') target.accountId = t.ids.next('acc');
+    if (change === 'config') target.configHash = 'v2';
+    if (change === 'classes' && live) live = { ...live, declared: ['send', 'spend'] };
+    const repeat = h.call(name, change === 'input' ? { message: 'different' } : input);
+    if (change === 'revoked') active = false;
+    const again = h.pipeline.runRuntime(repeat, signal(), authority);
+    if (change === 'same') {
+      expect((await again).status).toBe('done');
+      expect(h.row(repeat.stepId)).toMatchObject({ decision: 'allow', approval_id: approval });
+      expect(h.approvals.raised).toHaveLength(1);
+      expect(execute).toHaveBeenCalledTimes(1);
+      return;
+    }
+    if (change === 'revoked') {
+      await expect(again).rejects.toMatchObject({ code: 'runtime.blocked_by_policy' });
+    } else {
+      await vi.waitFor(() => expect(h.approvals.raised).toHaveLength(2));
+      h.approvals.answer(h.approvals.raised[1]?.approvalId ?? '', 'deny');
+      expect((await again).status).toBe('denied');
+    }
+    expect(execute).not.toHaveBeenCalled();
+  },
+);
+it('L05 AC 24: a revoked external turn cannot spend a pending answer', async () => {
+  ask = true;
+  let active = true;
+  const pending = h.pipeline.runRuntime(h.call(name, input), signal(), {
+    scope: 'local',
+    active: () => active,
+    retry: () => null,
+  });
+  await vi.waitFor(() => expect(h.approvals.raised).toHaveLength(1));
+  active = false;
+  h.approvals.answer(h.approvals.raised[0]?.approvalId ?? '', 'allow-once');
+  expect((await pending).status).toBe('denied');
+  expect(execute).not.toHaveBeenCalled();
+});

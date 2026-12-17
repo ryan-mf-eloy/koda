@@ -5,13 +5,14 @@ import { KodaError } from '../../kernel';
 import type { Decision } from '../ports';
 import { answerApproval, type AnswerInput, type AnswerOutcome } from './answer';
 import { createApprovalsContext, type ApprovalsDeps } from './context';
-import { createRetryGrants } from './grants';
+import { createRetryGrants, type RetryGrants } from './grants';
 import { listApprovals, type ListApprovalsInput } from './list';
 import type { ApprovalRequest, CancelReason } from './ports';
 import { raiseApproval } from './raise';
 import {
   cancelApp,
   cancelPending,
+  cancelRuntime,
   createExpiryTimer,
   expireDue,
   supersede,
@@ -34,6 +35,7 @@ export interface ApprovalsService {
   answer(input: AnswerInput, principal: Principal): Promise<AnswerOutcome>;
   retry(approvalId: string, principal: Principal): { value: RetryValue; changeSeq: number };
   continueWithout(approvalId: string): { value: { ok: true }; changeSeq: number };
+  cancelRuntime(tx: WriteTx, id: string, stepId: string): boolean;
   cancelApp(tx: WriteTx, approvalId: string): boolean;
   supersedeProposal(tx: WriteTx, approvalId: string): boolean;
   /** S on a steer (L06 rows 16, 16a): supersede the run's blocking approvals. */
@@ -50,6 +52,7 @@ export interface ApprovalsService {
   /** At boot there is no in-memory permission to go with an outstanding wait. */
   takeLostRetries(tx: WriteTx): string[];
   /** External runtimes: the CLI's repeat of a timed-out call (§5.8.2 item 7). */
+  consumeRuntimeRetry: RetryGrants['consume'];
   consumeRetryGrant(
     runId: string,
     call: { toolName: string; inputHash: string },
@@ -89,6 +92,7 @@ export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
       return result;
     },
     continueWithout: (approvalId) => continueWithout(ctx, approvalId),
+    cancelRuntime: (tx, id, stepId) => cancelRuntime(ctx, tx, id, stepId),
     cancelApp: (tx, id) => cancelApp(ctx, tx, id),
     supersedeProposal: (tx, id) => supersedeProposal(ctx, tx, id),
     supersede: (runId, tx) => supersede(ctx, runId, tx),
@@ -103,7 +107,8 @@ export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
       return expired;
     },
     stop: timer.stop,
-    consumeRetryGrant: (runId, call, decision) => grants.consume(runId, call, decision),
+    consumeRuntimeRetry: grants.consume,
+    consumeRetryGrant: (runId, call, decision) => grants.consume(runId, call, decision) !== null,
     endTurn: (runId) => grants.endTurn(runId),
     reraiseBeforeTurn(runId, tx) {
       const id = reraiseBeforeTurn(ctx, grants, runId, tx);

@@ -330,6 +330,12 @@ the same states from the runtime's events; their `unknown` resolution offers onl
 `skip`, because Koda cannot re-execute a CLI's tool, and Koda's idempotency keys are not forwarded to
 runtime tools. On resume the adapter sends a fixed notice describing the interrupted call (L06 §6.2).
 
+For a CLI permission callback, write the decision and any approval before replying. Persist the
+input digest and a redacted card only. Record the durable start after verifying authority again.
+The process owns execution and only its matching completion can confirm success. Koda tools
+invoked through the runtime bridge keep their regular pipeline and executor. Before dispatch,
+recheck turn ownership and any decision that authorized their prepared operation (R3131).
+
 ### 4.2 Shell job (`shell_jobs.status`)
 
 | State     | Event                                                                             | Next     | Triggered by        |

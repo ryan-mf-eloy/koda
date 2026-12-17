@@ -77,6 +77,25 @@ export function cancelApp(ctx: ApprovalsContext, tx: WriteTx, id: string) {
   return cancelRow(ctx, row, 'superseded', tx);
 }
 
+/** A lost CLI request cannot consume a late answer or cancel a sibling's wait. */
+export function cancelRuntime(ctx: ApprovalsContext, tx: WriteTx, id: string, stepId: string) {
+  const row = ctx.store.get(id);
+  if (
+    !row ||
+    !row.blocking ||
+    row.step_id !== stepId ||
+    !row.run_id ||
+    (row.kind !== 'tool' && row.kind !== 'instructions.write')
+  )
+    return false;
+  const run = ctx.runs.facts(row.run_id);
+  if (run?.runtime !== 'external' || !cancelRow(ctx, row, 'superseded', tx)) return false;
+  if (run.status === 'waiting_approval' && ctx.store.pendingCount(run.id) === 0) {
+    ctx.runs.answered(run.id, { id, kind: kindOf(row), answer: 'deny' }, 'resume', tx);
+  }
+  return true;
+}
+
 /** Cancels one pending row with `reason`, denying its waiting call. */
 function cancelRow(
   ctx: ApprovalsContext,

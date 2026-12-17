@@ -548,8 +548,8 @@ describe('retry and continue without it', () => {
       approvals.consumeRetryGrant(RUN1, { toolName: 'send_email', inputHash: 'b'.repeat(64) }, ask),
     ).toBe(false);
     expect(
-      approvals.consumeRetryGrant(RUN1, { toolName: 'send_email', inputHash: digest }, ask),
-    ).toBe(true);
+      approvals.consumeRuntimeRetry(RUN1, { toolName: 'send_email', inputHash: digest }, ask),
+    ).toBe(id);
     expect(waits()).toEqual([]);
     // Allowed once only.
     expect(
@@ -617,6 +617,47 @@ describe('retry and continue without it', () => {
 });
 
 describe('cancel passes', () => {
+  const cancelRuntime = (id: string, stepId: string) =>
+    t.db.write((tx) => approvals.cancelRuntime(tx, id, stepId));
+
+  it('L05 AC 24: disconnect denies just its step and releases only the last blocker', () => {
+    addRun(RUN1, [STP1, STP2], { runtime: 'external' });
+    const first = raise('tool', RUN1, STP1);
+    const second = raise('instructions.write', RUN1, STP2);
+    expect(cancelRuntime(first, STP2)).toBe(false);
+    expect(cancelRuntime(first, STP1)).toBe(true);
+    expect(cancelRuntime(first, STP1)).toBe(false);
+    expect(approvals.get(first)).toMatchObject({
+      state: 'cancelled',
+      resolutionReason: 'superseded',
+    });
+    expect(approvals.get(second).state).toBe('pending');
+    expect(runs.log).toEqual([]);
+    expect(calls.log).toEqual([{ stepId: STP1, kind: 'deny', reason: 'superseded' }]);
+    expect(cancelRuntime(second, STP2)).toBe(true);
+    expect(runs.log).toEqual([
+      { type: 'answered', runId: RUN1, approvalId: second, answer: 'deny', effect: 'resume' },
+    ]);
+    expect(events('approval.resolved')).toHaveLength(2);
+  });
+
+  it('L09 §5.8: disconnect leaves native, already answered and stopped calls alone', async () => {
+    addRun(RUN1, [STP1]);
+    const native = raise('tool', RUN1, STP1);
+    expect(cancelRuntime(native, STP1)).toBe(false);
+    addRun(RUN2, [STP2], { runtime: 'external' });
+    const id = raise('tool', RUN2, STP2);
+    await approvals.answer({ approvalId: id, answer: 'allow-once' }, 'local-desktop');
+    expect(cancelRuntime(id, STP2)).toBe(false);
+    expect(calls.log).toEqual([{ stepId: STP2, kind: 'allow' }]);
+    expect(approvals.get(native).state).toBe('pending');
+    const stopped = raise('tool', RUN2, STP2);
+    t.db.write((tx) => approvals.cancel({ runId: RUN2 }, 'run_stopped', tx));
+    expect(cancelRuntime(stopped, STP2)).toBe(false);
+    expect(approvals.get(stopped).resolutionReason).toBe('run_stopped');
+    expect(runs.log).toHaveLength(1);
+  });
+
   it('L09 AC 17: a new user message supersedes pending blocking approvals and denies their calls', () => {
     addRun(RUN1, [STP1, STP2]);
     const a = raise('tool', RUN1, STP1);

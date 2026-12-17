@@ -34,6 +34,7 @@ import { assertReplayIdentity, createReplayRuns } from './replay-runs';
 import { touchLoaded } from '../meta/tool-search';
 import { recoverInterrupted, resolveUnknown, type Resolution } from './resolve';
 import { runStep } from './step';
+import { runtimeCalls } from './runtime';
 import { storedModelResult } from './stored-result';
 
 /** The call pipeline of L08 §5.3 (steps 1–8) and the call state machine of §4.1. */
@@ -78,7 +79,11 @@ export interface RunGate {
   untilRunning(runId: string, signal: AbortSignal): Promise<'running' | 'ended' | 'aborted'>;
 }
 
+type RuntimeCalls = ReturnType<typeof runtimeCalls>;
 export interface Pipeline extends ToolPipeline {
+  runRuntime: RuntimeCalls['runRuntime'];
+  runtimePermission: RuntimeCalls['permission'];
+  runtimeStatus: RuntimeCalls['transition'];
   search: NativeSearch;
   /** One step's calls in emission order (parallel reads, at most 16 calls; core6#8). */
   runStep(calls: readonly ToolCallRequest[], signal: AbortSignal): Promise<ToolCallOutcome[]>;
@@ -112,15 +117,18 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     emitOutput: () => undefined,
   });
 
+  const runtime = runtimeCalls(deps, (call, signal) => runOne(call, signal));
   const runStatus = deps.db.conn.prepare('select status from runs where id = ?').pluck();
 
   function beforeDispatch(call: ToolCallRequest, prepared: PreparedCall) {
-    if (!prepared.dynamic) return null;
+    if (!prepared.dynamic && !runtime.owner(call.stepId)) return null;
     const current = deps.guardrails.decide({
       ...decisionInput(call, prepared),
       dispatchRecheck: true,
     });
     if (current.decision === 'deny') return current.reasonCodes;
+    if (!runtime.valid(decisionInput(call, prepared), prepared, current))
+      return ['not_exposed'] as const;
     if (current.decision === 'ask' && !call.retry && !readCall(deps.db, call.stepId)?.approval_id)
       return current.reasonCodes;
     return null;
@@ -389,13 +397,15 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       return fail(errorCode, text);
     }
     const input = decisionInput(call, prepared);
-    const decision = admitRoute(call, prepared, deps.guardrails.decide(input));
+    const route = admitRoute(call, prepared, deps.guardrails.decide(input));
+    const retryOf = runtime.retry(input, route, prepared);
+    const decision: Decision = retryOf ? { ...route, decision: 'allow' } : route;
     // A provider result cannot be deferred to an approval or retried as a local action.
     if (search && decision.decision === 'ask') throw new KodaError('guardrail.denied');
     const dispatch = search ? attachSearch(prepared, search) : proposalCall(prepared, decision);
     const approvalId = deps.db.write((tx) => {
-      const id = recordDecision(deps, tx, call, dispatch, decision, now);
-      deps.guardrails.recordDecision(tx, input, decision, id);
+      const id = recordDecision(deps, tx, call, dispatch, decision, now, retryOf);
+      deps.guardrails.recordDecision(tx, input, decision, id ?? retryOf);
       // A call that may be replayed keeps its exact args sealed (L08 §5.6 "Replay", N7).
       if (
         id !== null ||
@@ -416,6 +426,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       admitted?.();
       return denial(call.toolName, decision.reasonCodes);
     }
+    runtime.raised(call.stepId, approvalId);
     if (approvalId !== null) return afterApproval(call, approvalId, signal, admitted);
     return start(call, dispatch, scope, signal, admitted);
   }
@@ -430,6 +441,9 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
   });
 
   return {
+    runRuntime: runtime.runRuntime,
+    runtimePermission: runtime.permission,
+    runtimeStatus: runtime.transition,
     search: nativeSearch(deps, (call, signal, delivery) =>
       runOne(call, signal, undefined, delivery),
     ),

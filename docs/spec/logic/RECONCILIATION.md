@@ -1188,6 +1188,13 @@ separately in the M3 exit gate.
 | R2643 | CLI permission lifecycle  | Limit the initial check to ten seconds. Keep user approval pending until its owner answers or interrupts. Re-evaluate scope, arguments and guardrails before a one-call answer. Audit CLI decisions separately from Koda tool execution. |
 | R2644 | Local bridge              | Keep listener and helper sockets within provider-net. Bind a helper connection to one challenge and one signed request and response. Use the MCP SDK to serve the current Koda tool inventory and forward only the model-facing result.  |
 
+### External runtime bridge
+
+| ID    | Area                        | Decision                                                                                                                                                                                                                                         |
+| ----- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R3130 | Disconnected tool approvals | Cancel the external request's pending approval by step and approval id. Release the wait after the last blocking approval. Preserve answers, terminal states, other requests and native waits.                                                   |
+| R3131 | External tool authority     | CLI permissions record a redacted decision under the runtime executor. Koda tools retain the normal pipeline. A next-turn grant is consumed once and requires a matching prepared operation and account. Link the audit to the expired approval. |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
