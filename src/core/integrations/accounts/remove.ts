@@ -1,13 +1,14 @@
 import type { AccountLifetime } from './lifetime';
 import { isMcp } from './destination';
 import * as z from 'zod';
+import { WipeStepResultSchema } from '@koda/contracts/entities/storage';
 import type { Principal } from '@koda/contracts/principal';
 import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import { publishEvent, type WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { IntegrationAccountDeps as Deps } from './ports';
 import { changed, activity } from './activity';
-import { context, stored } from './credentials';
+import { context, stored, revokeMcpToken } from './credentials';
 import { load, type Account } from './views';
 import { bounded } from './adoption';
 
@@ -61,14 +62,41 @@ async function attemptHosts(d: Deps, accountId: string, signal: AbortSignal) {
 async function own(d: Deps, row: Account, signal: AbortSignal, disconnect: boolean) {
   if (row.grant_id) {
     if (!disconnect) return d.auth.revokeOnly({ accountId: row.id }, signal);
-    await d.auth.revoke({ accountId: row.id });
-    return true;
+    return d.auth.revoke({ accountId: row.id });
   }
-  const { entry, method } = stored(d, row);
+  const details = stored(d, row);
+  const { entry, method } = details;
   if (method.type === 'none' || method.type === 'cli') return true;
-  if (isMcp(entry, method)) return false;
+  if (isMcp(entry, method)) return revokeMcpToken(d, row, details, signal);
   const result = await d.native.revoke(await context(d, row, signal));
   return result !== 'manual';
+}
+function githubLink(row: Account) {
+  const method = row.auth_method;
+  if (method === 'token')
+    return row.base_url
+      ? 'https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens'
+      : 'https://github.com/settings/tokens';
+  return row.base_url
+    ? 'https://docs.github.com/en/apps/oauth-apps/using-oauth-apps/reviewing-your-authorized-oauth-apps'
+    : 'https://github.com/settings/applications';
+}
+function manualGuidance(d: Deps, row: Account) {
+  // Only the bundled catalogue may identify a vendor after a wipe.
+  try {
+    const entry = d.catalogue.get(row.integration_id);
+    const guide = entry.auth.find((item) => item.type === row.auth_method)?.guideUrl;
+    return {
+      integrationId: entry.id,
+      revokeUrl:
+        entry.id === 'github'
+          ? githubLink(row)
+          : WipeStepResultSchema.shape.revokeUrl.safeParse(guide).data,
+    };
+  } catch (error) {
+    if (error instanceof KodaError && error.code === 'integrations.not_found') return {};
+    throw error;
+  }
 }
 async function revoke(d: Deps, row: Account, disconnect: boolean) {
   const parent = new AbortController();
@@ -139,6 +167,13 @@ export function removals(d: Deps, lifetime: AccountLifetime, cancel: (id: string
       await d.policy.removeAccount(id, accountId, actor, (tx) => {
         if (actor !== caller.principal) throw new KodaError('rpc.forbidden');
         erase(d, tx, row, actor, revoked);
+        if (!ok)
+          d.notify(tx, {
+            integrationId: id,
+            accountId,
+            reason: 'revoke_failed',
+            revokeUrl: manualGuidance(d, row).revokeUrl,
+          });
       });
       await d.reindex?.(id);
     } finally {
@@ -158,7 +193,12 @@ export function removals(d: Deps, lifetime: AccountLifetime, cancel: (id: string
         step: 'integrations',
         target: id,
         ok: success,
-        ...(success ? {} : { errorKey: 'integrations.account_expired' }),
+        ...(success
+          ? {}
+          : {
+              errorKey: 'integrations.revoke_manually',
+              ...manualGuidance(d, row),
+            }),
       });
     }
     return results;

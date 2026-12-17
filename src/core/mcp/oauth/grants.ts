@@ -2,6 +2,7 @@ import * as z from 'zod';
 import type { WriteTx } from '../../db';
 import type { AuthOwner, McpAuthTarget } from '../ports';
 import type { WipeOutcome } from '../../storage';
+import { revokeSlackUserToken, slackApi, slackUserToken } from './slack';
 import { required } from './flow';
 import { custody, match, type Binding } from './custody';
 import { formRequest, readTokens } from './protocol';
@@ -119,7 +120,20 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
     return code === 403 || status(binding, 'expired');
   }
   async function revokeTokens(b: Binding, signal: AbortSignal) {
-    let ok = true;
+    if (slackUserToken(b.integration, b.resource)) {
+      try {
+        const confirmed = await revokeSlackUserToken(
+          net,
+          store.resolve(b.access, slackApi),
+          signal,
+        );
+        // auth.revoke confirms only the user token. A rotating grant still needs review.
+        return confirmed && !b.refresh;
+      } catch {
+        return false;
+      }
+    }
+    let ok = !!b.revoke || 'serverId' in b.owner;
     if (b.revoke) {
       for (const ref of [b.refresh, b.access]) {
         if (!ref) continue;
@@ -174,7 +188,6 @@ export function grants(deps: McpAuthorizationDeps, registry: ReturnType<typeof c
       if (pending) await pending;
       signal.throwIfAborted();
       const b = store.load(owner);
-      if (!b.revoke) return false;
       return await revokeTokens(b, signal);
     } catch {
       return false;

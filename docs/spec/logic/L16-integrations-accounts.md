@@ -796,6 +796,19 @@ cancel pending work on shutdown and resume overdue work on unlock.
 
 Finish the account revocation attempt before host calls. After a failed remote attempt, detach only the original grant in the local removal transaction (R845).
 
+Slack user credentials from the secure form and the non-rotating BYO flow
+authorize the fixed Slack Web API origin at adoption as well as the MCP resource.
+Call GET `https://slack.com/api/auth.revoke` once with only the access bearer,
+through the guarded integration sender. Require HTTP success and both `ok` and
+`revoked` true. Never rebind older secrets on removal (R2200).
+
+An unavailable endpoint or unsuccessful account revocation leaves a failed
+inbox item scoped to the integration when removal commits. Its public guidance
+survives the account activity cascade without an account name, identifier or
+credential. Wipe failures carry the same vendor and link. Select GitHub token
+or OAuth application settings by method, or a bundled public vendor guide.
+Never use the configured host or the grant endpoint as guidance (R2201).
+
 Per account, in order:
 
 1. Stop its MCP connections and client instance.
@@ -1192,7 +1205,7 @@ m5-verify record must hold.
 | Entry failed verification at release                             | listed with `verification: 'failed'`; connect shows `integrations.unverified_notice` first, then proceeds on the row's next verified path or the user's choice                                                                                              | next release                           |
 | Vendor changed auth after release                                | discovery, registration or token exchange no longer matches the entry's path (e.g. DCR/CIMD gone, PRM missing, endpoint 404): account `error` with `vendor_auth_changed`; the connect dialog offers "Add as MCP server" (L15 user-added server, BYO client) | next release with a corrected entry    |
 | Vendor MCP down                                                  | account stays `connected`; tool calls fail with `mcp.*`; row shows nothing until 3 consecutive failures, then `error` (`unreachable`, §4.1, no inbox item)                                                                                                  | automatic recovery on the next success |
-| Revocation fails on disconnect                                   | account removed anyway; activity row `revoke_failed` with the link to revoke manually                                                                                                                                                                       | —                                      |
+| Revocation fails on disconnect                                   | account removed anyway; failed activity and a surviving `inbox.revoke_failed` with manual guidance                                                                                                                                                          | —                                      |
 | Second agent on a bridge account                                 | `integrations.bridge_single_agent`; the drawer offers a second bot account instead (the bridge talks to one agent per bot, L18 §5.14)                                                                                                                       | —                                      |
 | Vault unreadable (L03)                                           | every account `error` with `secrets_unreadable`; recovery flow is L03's                                                                                                                                                                                     | —                                      |
 | API credential for another account                               | `integrations.api_credential_wrong_account`; nothing stored                                                                                                                                                                                                 | user pastes the right one              |

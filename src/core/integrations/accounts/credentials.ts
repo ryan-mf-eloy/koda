@@ -11,6 +11,7 @@ import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { IntegrationAccountDeps as Deps, AccountContext } from './ports';
 import { load, type Account } from './views';
+import { revokeSlackUserToken, slackApi, slackUserToken } from '../../mcp';
 import { bearer } from './oauth';
 import { invalid, unavailable, type Start, type Connection } from './flow';
 
@@ -126,11 +127,14 @@ export function claim(d: Deps, tx: WriteTx, draft: Draft, accountId: string) {
     throw invalid();
   d.secrets.store.deleteOwned(tx, 'account', accountId, 'local-desktop');
   if (!input.secretFormId || method.type === 'byo-oauth') return {};
+  const allowedOrigins = target.origin ? [target.origin] : [];
+  if (method.type === 'token' && slackUserToken(draft.entry.id, target.resource))
+    allowedOrigins.push(slackApi);
   const bound = d.secrets.store.claimForm(
     tx,
     input.secretFormId,
     { ownerKind: 'account', ownerId: accountId },
-    target.origin ? { allowedOrigins: [target.origin] } : {},
+    allowedOrigins.length ? { allowedOrigins } : {},
   );
   if (JSON.stringify(bound) !== JSON.stringify(refs)) throw invalid();
   return bound;
@@ -166,6 +170,17 @@ export function stored(d: Deps, row: Account) {
     d.policy,
   );
   return { target, refs, methodIndex: found.method_index, entry, method };
+}
+export function revokeMcpToken(
+  d: Deps,
+  row: Account,
+  details: ReturnType<typeof stored>,
+  signal: AbortSignal,
+) {
+  const { entry, method, target, refs } = details;
+  if (method.type !== 'token' || !slackUserToken(entry.id, target.resource)) return false;
+  const { token } = resolve(d, refs, slackApi, row.id);
+  return token ? revokeSlackUserToken(d.net, token, signal) : false;
 }
 export async function context(
   d: Deps,

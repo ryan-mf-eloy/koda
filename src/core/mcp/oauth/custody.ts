@@ -5,6 +5,7 @@ import type { WriteTx } from '../../db';
 import type { OAuthPolicy } from '../../provider-net';
 import type { AuthOwner } from '../ports';
 import { endpoint, resourceMatches, type Discovery } from './discovery';
+import { slackApi, slackUserToken } from './slack';
 import { required, sameOwner } from './flow';
 import type { Client } from './clients';
 import type { Tokens } from './protocol';
@@ -120,7 +121,10 @@ export function custody(deps: McpAuthorizationDeps) {
   ) {
     const id = deps.ids.next('ogr');
     const revoke = input.revoke ? [endpoint(input.revoke).origin] : [];
+    const slack = slackUserToken(input.integration, input.resource);
     async function put(value: string, kind: 'oauth-token' | 'oauth-refresh', url: string) {
+      const origins = [endpoint(url).origin, ...revoke];
+      if (slack && kind === 'oauth-token') origins.push(slackApi);
       return (
         await secrets.api.setSecret(
           {
@@ -129,7 +133,7 @@ export function custody(deps: McpAuthorizationDeps) {
             ownerId: id,
             value,
             label: 'OAuth',
-            allowedOrigins: [endpoint(url).origin, ...revoke],
+            allowedOrigins: origins,
           },
           'system',
         )
