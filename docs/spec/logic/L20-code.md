@@ -967,6 +967,11 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
 
 ### 5.12 Polling, ETags and rate limits
 
+The local window's status subscription identifies a visible repository
+and optionally its selected pull or pipeline (L22 §5.2, R2374). This is a
+scheduling hint. Every request still needs the current account, project
+and network authority.
+
 | Resource                                                    | Interval when visible | Background                                             |
 | ----------------------------------------------------------- | --------------------- | ------------------------------------------------------ |
 | Checks / pipeline of the shown PR or pipeline while running | 10 s                  | 60 s while a session's worktree has a running pipeline |

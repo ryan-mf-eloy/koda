@@ -1151,6 +1151,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 | R2381 | Exercise a disposable checkout and a real PTY | Require an opted-in headless test process and a live attach socket for the fixed repository picker. Use a fixed echo program for local user terminals and verify absence from release builds. | L28 §§3, 5.4 |
 
+### M6 visible forge resources
+
+| #     | Topic                           | Decision                                                                                                                                   | Documents           |
+| ----- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
+| R2374 | Track visibility per connection | Keep the selected repository and pull or pipeline in local window focus. Hold one polling interest until hidden, replaced or disconnected. | L20 §5.12, L22 §5.2 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

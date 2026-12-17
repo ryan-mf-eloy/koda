@@ -1,5 +1,6 @@
 import { eventIterator, oc } from '@orpc/contract';
 import * as z from 'zod';
+import { CodeLabelSchema } from '../entities/code';
 import { NeedsYouCountSchema, NeedsYouItemSchema } from '../entities/inbox';
 import {
   AgentLiveItemSchema,
@@ -25,7 +26,16 @@ import {
  */
 
 const ClientId = z.string().min(1).max(64);
+const ProjectFocusSchema = z
+  .strictObject({
+    repoId: idSchema('rep'),
+    number: z.int().positive().optional(),
+    pipelineId: CodeLabelSchema.regex(/^[^\p{Cc}]+$/u).optional(),
+  })
+  .refine((target) => target.number === undefined || target.pipelineId === undefined);
+export type ProjectFocus = z.infer<typeof ProjectFocusSchema>;
 const Focus = z.strictObject({
+  project: ProjectFocusSchema.optional(),
   conversationId: idSchema('cnv').optional(),
   worktreeId: z.string().max(64).optional(),
 });

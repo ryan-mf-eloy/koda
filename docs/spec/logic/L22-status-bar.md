@@ -164,7 +164,7 @@ L24 `remote.status`. L22 copies them and defines no values of its own.
 | ---------------------- | ------- | ----------------------------------------------------------- | -------------------------------------------------------------------------- | -------------- | ----------------------------- |
 | `status.snapshot`      | query   | `{ focus? }`                                                | `StatusSnapshot`                                                           | remote-allowed | —                             |
 | `status.watch`         | stream  | `{ clientId, focus?, visible, focused, after?: seq }`       | `{ seq, full: StatusSnapshot } \| { seq, patch: Partial<StatusSnapshot> }` | remote-allowed | `status.too_many_subscribers` |
-| `status.setFocus`      | command | `{ clientId, conversationId?, worktreeId? }`                | `{ ok }`                                                                   | remote-allowed | —                             |
+| `status.setFocus`      | command | `{ clientId, conversationId?, worktreeId?, project? }`      | `{ ok }`                                                                   | remote-allowed | —                             |
 | `status.setVisibility` | command | `{ clientId, visible, focused, detail?: 'memory' \| null }` | `{ ok }`                                                                   | remote-allowed | —                             |
 | `status.syncNow`       | command | `{ kinds? }`                                                | `{ started: number }`                                                      | remote-allowed | —                             |
 | `status.openPort`      | command | `{ port }`                                                  | `{ ok }`                                                                   | local-only     | `status.port_not_listed`      |
@@ -261,6 +261,14 @@ worktree, if a code session) or the open worktree route (`/code/:repo/changes/:w
 precedence: worktree route > conversation's worktree > none. With no focus the Branch item is hidden.
 Focus is per client, so two windows can show different branches; the Core computes only the
 focus-dependent fields per client.
+
+Code navigation may also supply `project: {repoId, number?, pipelineId?}`
+on watch and focus. A pull number and pipeline ID are mutually exclusive.
+Isolate the state by principal, transport connection and window. One or
+more visible desktop subscribers for that window hold one interest in
+L20 polling. Reuse it on duplicate focus, release it when hidden, when
+leaving the route, on final disconnect and at shutdown. Remote focus
+cannot change local polling (R2374).
 
 ### 5.3 Process-tree CPU and memory
 

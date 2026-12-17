@@ -10,7 +10,7 @@ import type { CancelTimer } from '../../kernel';
 import type { ContextModule } from '../../context';
 import type { EngineRuns } from '../../engine';
 import type { InboxService } from '../../inbox';
-import { createStatus, type Status } from '../../status';
+import { createStatus, type Status, type VisibleProject } from '../../status';
 import { createToday, type TodaySource } from '../../usage';
 import type { LiveFacade } from '../routes/live';
 import type { Late } from './late';
@@ -44,6 +44,7 @@ export function buildLive(
     inbox: InboxService;
     killSwitch: { isEngaged(): boolean };
     sandboxStatus: () => string;
+    visibleProject?: VisibleProject;
     /** L01 §5.5 counts from the run table (`core/status`). */
     activity: () => Activity;
     /** L21 §5.9.9: both the budget timer and status readers observe the same boundary. */
@@ -111,6 +112,7 @@ export function buildLive(
     },
   });
   const status = createStatus({
+    visibleProject: deps.visibleProject,
     clock: k.clock,
     feed: k.feed,
     bus: k.bus,
@@ -166,7 +168,7 @@ export function buildLive(
     usageToday: () => today.today(),
     statusSnapshot: (principal) => status.view(principal),
     statusWatch: (options) => status.watch(options),
-    statusSetFocus: (clientId, focus) => status.setFocus(clientId, focus),
+    statusSetFocus: (clientId, focus, principal) => status.setFocus(clientId, focus, principal),
     statusSetVisibility: (clientId, principal, state) =>
       status.setVisibility(clientId, principal, state),
     head: () => k.feed.head(),

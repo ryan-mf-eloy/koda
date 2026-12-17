@@ -54,6 +54,7 @@ let unread: number;
 let today: TodayUsage;
 let killed: boolean;
 let todayReads: number;
+let focusChanges: string[];
 const open: { ctrl: AbortController; pump: Promise<void> }[] = [];
 
 const flush = async () => {
@@ -114,7 +115,16 @@ beforeEach(() => {
   today = emptyToday();
   killed = false;
   todayReads = 0;
+  focusChanges = [];
   status = createStatus({
+    visibleProject(subject) {
+      if (subject.number === 91) throw new Error('stale');
+      const label = subject.repoId + '/' + (subject.number ?? subject.pipelineId ?? 'list');
+      focusChanges.push('+' + label);
+      return () => {
+        focusChanges.push('-' + label);
+      };
+    },
     clock: t.clock,
     feed: t.feed,
     bus: t.bus,
@@ -191,6 +201,47 @@ describe('status snapshot', () => {
 });
 
 describe('status.watch', () => {
+  it('L20 §5.12: polling follows a visible desktop window and closes at its last subscriber', async () => {
+    const clientId = 'desk';
+    const repoId = t.ids.next('rep');
+    const first = { project: { repoId, number: 17 } };
+    status.setFocus(clientId, first, 'local-desktop');
+    const one = watch({ clientId, visible: false });
+    await flush();
+    expect(focusChanges).toEqual([]);
+    status.setVisibility(clientId, 'local-desktop', { visible: true, focused: true });
+    const two = watch({ clientId });
+    const remote = watch({ clientId, principal: 'device:remote' });
+    status.setFocus(clientId, { project: { repoId, number: 32 } }, 'device:remote');
+    status.setVisibility(clientId, 'device:remote', { visible: false, focused: false });
+    status.setFocus(clientId, first, 'local-desktop');
+    await flush();
+    expect(focusChanges).toEqual(['+' + repoId + '/17']);
+    await one.stop();
+    expect(focusChanges).toHaveLength(1);
+    status.setFocus(clientId, { project: { repoId, pipelineId: 'run:42' } }, 'local-desktop');
+    expect(focusChanges.slice(-2)).toEqual(['-' + repoId + '/17', '+' + repoId + '/run:42']);
+    status.setVisibility(clientId, 'local-desktop', { visible: false, focused: false });
+    expect(focusChanges.at(-1)).toBe('-' + repoId + '/run:42');
+    status.setVisibility(clientId, 'local-desktop', { visible: true, focused: true });
+    await two.stop();
+    await remote.stop();
+    expect(focusChanges.slice(-2)).toEqual(['+' + repoId + '/run:42', '-' + repoId + '/run:42']);
+    expect(focusChanges).toHaveLength(6);
+  });
+  it('L20 §5.12: a stale project does not leak subscriptions and shutdown releases active interest once', async () => {
+    const clientId = 'test-client';
+    const repoId = t.ids.next('rep');
+    status.setFocus(clientId, { project: { repoId, number: 91 } }, 'local-desktop');
+    const stream = watch({ clientId });
+    await flush();
+    expect(status.subscribers()).toBe(1);
+    status.setFocus(clientId, { project: { repoId } }, 'local-desktop');
+    status.stop();
+    await stream.stop();
+    expect(focusChanges).toEqual(['+' + repoId + '/list', '-' + repoId + '/list']);
+  });
+
   it('L22 AC 1: a run starting moves runningAgents within 250 ms; startedAt is the run`s', async () => {
     const w = watch();
     await flush();

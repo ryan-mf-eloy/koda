@@ -1,5 +1,6 @@
 /** Status (L22): the status bar snapshot and watch stream. */
 export type * from './ports';
+export type { Focus, VisibleProject } from './clients';
 export { createStatus, type Status, type StatusDeps } from './service';
 export {
   STATUS_COALESCE_MS,

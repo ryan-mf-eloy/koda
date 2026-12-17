@@ -14,6 +14,7 @@ import {
 } from '../kernel';
 import { assembleSnapshot, forPrincipal, type SnapshotSources } from './snapshot';
 import type { StatusStream } from './ports';
+import { clientStates, type Focus, type Visibility, type VisibleProject } from './clients';
 
 /**
  * The status stream (L22 §3.2, §5.7): `status.snapshot`, `status.watch`, `setFocus` and
@@ -35,21 +36,10 @@ export const MAX_PER_PRINCIPAL = 8;
 /** Slots only this computer's windows (and the tray) can take. */
 export const LOCAL_RESERVED = 4;
 const TODAY_MAX_AGE_MS = 1_000;
-const MAX_CLIENT_STATES = 64;
+
 const URGENT: readonly (keyof StatusSnapshotEntity)[] = ['needsYou', 'guardrails'];
 
-export interface Focus {
-  conversationId?: string | undefined;
-  worktreeId?: string | undefined;
-}
-
-interface ClientState {
-  visible: boolean;
-  focused: boolean;
-  focus: Focus;
-  /** The Memory popover (local clients only); the process sampler that reads it is M8's. */
-  detail: 'memory' | null;
-}
+export type { Focus } from './clients';
 
 interface Sub {
   clientId: string;
@@ -62,6 +52,7 @@ interface Sub {
 }
 
 export interface StatusDeps extends SnapshotSources {
+  visibleProject?: VisibleProject | undefined;
   feed: ChangeFeed;
   bus: EventBus<KernelEvents>;
   domainBus: DomainBus;
@@ -82,7 +73,7 @@ export interface Status extends StatusStream {
     focused: boolean;
     signal: AbortSignal;
   }): AsyncGenerator<StatusWatchItem>;
-  setFocus(clientId: string, focus: Focus): void;
+  setFocus(clientId: string, focus: Focus, principal: Principal): void;
   setVisibility(
     clientId: string,
     principal: Principal,
@@ -95,7 +86,7 @@ export interface Status extends StatusStream {
 export function createStatus(deps: StatusDeps): Status {
   const { clock } = deps;
   const subs = new Set<Sub>();
-  const clients = new Map<string, ClientState>();
+  const clients = clientStates(deps.visibleProject);
   let offHandlers: (() => void)[] = [];
   let timer: CancelTimer | undefined;
   /** The 5 s flush of a hidden client's held changes; separate so a new change is not blocked. */
@@ -107,19 +98,6 @@ export function createStatus(deps: StatusDeps): Status {
   let usageDirty = true;
   let cached: { at: number; value: TodayUsage } | undefined;
   let internal = 0;
-
-  const state = (clientId: string): ClientState => {
-    let found = clients.get(clientId);
-    if (!found) {
-      if (clients.size >= MAX_CLIENT_STATES) {
-        const oldest = clients.keys().next();
-        if (!oldest.done) clients.delete(oldest.value);
-      }
-      found = { visible: true, focused: true, focus: {}, detail: null };
-      clients.set(clientId, found);
-    }
-    return found;
-  };
 
   // `usage.today` at most once per second (L22 §8), and at once after `usage.recorded`.
   const sources: SnapshotSources = {
@@ -162,7 +140,7 @@ export function createStatus(deps: StatusDeps): Status {
       );
       if (changed.length === 0) continue;
       let send = changed;
-      if (!state(sub.clientId).visible) {
+      if (!clients.visible(sub)) {
         const due = sub.hiddenSentAt + HIDDEN_PATCH_MS;
         if (now < due) {
           send = changed.filter((key) => URGENT.includes(key));
@@ -257,15 +235,21 @@ export function createStatus(deps: StatusDeps): Status {
     if (full) throw new KodaError('status.too_many_subscribers');
   }
 
-  function open(sub: Sub): () => void {
+  function open(sub: Sub, input?: Visibility & { focus?: Focus | undefined }): () => void {
     admit(sub.principal);
+    const release = clients.watch(sub, input);
     if (subs.size === 0) attach();
     subs.add(sub);
-    dispatch();
-    return () => {
-      subs.delete(sub);
-      // A client's window state goes with its last stream (adv-m3 renderer #20).
-      if (![...subs].some((s) => s.clientId === sub.clientId)) clients.delete(sub.clientId);
+    try {
+      dispatch();
+    } catch (error) {
+      close();
+      throw error;
+    }
+    return close;
+    function close() {
+      if (!subs.delete(sub)) return;
+      release();
       if (subs.size > 0) return;
       dayTimer?.();
       dayTimer = undefined;
@@ -278,7 +262,7 @@ export function createStatus(deps: StatusDeps): Status {
       heldTimer = undefined;
       cached = undefined;
       usageDirty = true;
-    };
+    }
   }
 
   return {
@@ -300,10 +284,6 @@ export function createStatus(deps: StatusDeps): Status {
     },
     async *watch(options) {
       if (options.signal.aborted) return;
-      const known = state(options.clientId);
-      known.visible = options.visible;
-      known.focused = options.focused;
-      if (options.focus) known.focus = options.focus;
       const waker = new Waker<'item'>(clock);
       let mailbox: { seq: number; full?: StatusSnapshotEntity; patch: Record<string, unknown> } = {
         seq: 0,
@@ -325,7 +305,7 @@ export function createStatus(deps: StatusDeps): Status {
         seq: 0,
         hiddenSentAt: clock.now(),
       };
-      const close = open(sub);
+      const close = open(sub, options);
       try {
         while (!options.signal.aborted) {
           if (!ready) {
@@ -342,17 +322,11 @@ export function createStatus(deps: StatusDeps): Status {
         close();
       }
     },
-    setFocus(clientId, focus) {
-      state(clientId).focus = focus;
+    setFocus(clientId, focus, principal) {
+      clients.focus({ clientId, principal }, focus);
     },
     setVisibility(clientId, principal, next) {
-      const known = state(clientId);
-      const becameVisible = next.visible && !known.visible;
-      known.visible = next.visible;
-      known.focused = next.focused;
-      // `detail` is honoured for local clients only (L22 §3.2).
-      if (next.detail !== undefined && principal === 'local-desktop') known.detail = next.detail;
-      if (becameVisible) dirty();
+      if (clients.visibility({ clientId, principal }, next)) dirty();
     },
     subscribers: () => subs.size,
     stop() {
@@ -365,6 +339,7 @@ export function createStatus(deps: StatusDeps): Status {
       timer = undefined;
       heldTimer?.();
       heldTimer = undefined;
+      clients.close();
       subs.clear();
     },
   };
