@@ -6,7 +6,7 @@ import type { CommandResult, WriteTx } from '../db';
 import { KodaError } from '../kernel';
 import { effectiveBaseUrl, requireConnection } from './connections';
 import { emitAfterCommit, providersChange, type ProvidersContext } from './context';
-import type { ListedModel, NetTarget } from './ports';
+import type { CliListing, ListedModel, NetTarget } from './ports';
 import { inferredProfile, localServerProfile } from './profiles';
 import { statusOf } from './status';
 import { refOfSecret, type ConnectionRow, type ModelRow } from './store';
@@ -187,6 +187,13 @@ export async function syncModels(
   principal: Principal,
 ): Promise<CommandResult<SyncCounts>> {
   const row = requireConnection(ctx, connectionId);
+  const id = row.default_credential_id;
+  if (id && ctx.store.credential(id)?.kind === 'cli') {
+    if (!ctx.cli) throw new KodaError('provider.subscription_unsupported');
+    const result = await ctx.cli.probe(id, false);
+    if (!result.signedIn) throw new KodaError('provider.cli_signed_out');
+    return syncCli(ctx, row, id, result.listing, principal);
+  }
   const target = targetOf(ctx, row);
   const local = target.credentialKind === 'local';
   const listing = await ctx.net.listModels(target, { timeoutMs: LIST_TIMEOUT_MS });
@@ -194,9 +201,63 @@ export async function syncModels(
   const seen = new Set<string>();
   const unique = listing.filter((l) => !seen.has(l.slug) && seen.add(l.slug));
   const capped = unique.slice(0, PROVIDER_LIMITS.listedModelsPerConnection);
+  return project(
+    ctx,
+    connectionId,
+    principal,
+    local,
+    capped.map((l) => plan(ctx, row, local, l)),
+  );
+}
+export function syncCli(
+  ctx: ProvidersContext,
+  row: ConnectionRow,
+  id: string,
+  listing: CliListing[],
+  principal: Principal,
+) {
+  const runtime = ctx.store.credential(id)?.runtime;
+  if (runtime !== 'codex' && runtime !== 'claude-cli' && runtime !== 'copilot' && runtime !== 'acp')
+    throw new KodaError('provider.subscription_unsupported');
+  const fresh = requireConnection(ctx, row.id);
+  if (
+    fresh.default_credential_id !== id ||
+    !fresh.enabled ||
+    ctx.store.credential(id)?.status !== 'ok'
+  )
+    throw new KodaError('db.conflict');
+  const planned = [...new Map(listing.map((l) => [l.slug, l])).values()]
+    .slice(0, PROVIDER_LIMITS.listedModelsPerConnection)
+    .map((l) => {
+      const p = plan(ctx, row, false, { slug: l.slug, tools: true });
+      const profile = {
+        ...p.profile,
+        runtime,
+        efforts: l.efforts,
+        defaultEffort: l.defaultEffort,
+        effortMap: {},
+        webSearch: false,
+      } satisfies ModelProfile;
+      return {
+        ...p,
+        profile,
+        profileJson: JSON.stringify(profile),
+        found: true,
+        source: 'runtime' as const,
+        priceRuleId: null,
+      };
+    });
+  return project(ctx, row.id, principal, false, planned);
+}
+function project(
+  ctx: ProvidersContext,
+  connectionId: string,
+  principal: Principal,
+  local: boolean,
+  planned: Planned[],
+) {
   return ctx.db.write((tx) => {
     const fresh = requireConnection(ctx, connectionId);
-    const planned = capped.map((l) => plan(ctx, fresh, local, l));
     // "First connect" is the first sync while connected: a sync of a connection without a
     // working credential (OpenRouter lists keyless, Ollama answers before it is added) lists
     // models but leaves `models_synced_at` null, so the first connect is still to come.

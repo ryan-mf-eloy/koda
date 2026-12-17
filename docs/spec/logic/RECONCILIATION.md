@@ -1036,6 +1036,13 @@ separately in the M3 exit gate.
 | ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | R2366 | CLI login binding | Separate system logins by runtime and machine. Null identifies the local computer. Bind reviewed choices in a dedicated MAC-covered digest row, commit disclosure and settings atomically, and discard grants on replacement. The host foreign key follows the registry in M10. | L02 §5.4, L03 §5.14, L04 §2.2, L05 §2.4, ADR 0135 |
 
+### Runtime installations and subscription authority
+
+| ID    | Topic               | Decision                                                                                                                                                                                                          | Source                       |
+| ----- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| R2562 | Subscription probes | Use the vendor's own status protocol without inference or access to login files. Project the default login's reported models through provider sync and leave missing usage unknown.                               | L04 §5.4, L05 §5.4           |
+| R2564 | Subscription usage  | Convert the CLI percentage to a stored fraction once. Archive the peak before reset, then show unknown until another report arrives.                                                                              | L04 §5.11                    |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

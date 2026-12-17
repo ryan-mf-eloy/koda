@@ -243,9 +243,17 @@ export function removeConnection(
     ctx.agents.unpinCredentials(tx, credIds, principal);
     const now = ctx.clock.now();
     for (const cred of creds) {
+      if (cred.kind === 'cli') ctx.cli?.remove(tx, cred.id);
       closePlanPeriod(tx, cred.id, now);
       ctx.secrets.deleteOwned(tx, 'provider', cred.id, principal);
     }
+    if (row.brand === 'acp')
+      for (const id of tx.conn
+        .prepare('select id from acp_agents where connection_id=?')
+        .pluck()
+        .all(row.id)) {
+        if (typeof id === 'string') ctx.secrets.deleteOwned(tx, 'provider', id, principal);
+      }
     ctx.removeConsents?.(tx, credIds, principal);
     ctx.defaults.onConnectionRemoved(tx, row.id, principal);
     tx.conn.prepare('delete from provider_connections where id = ?').run(row.id);

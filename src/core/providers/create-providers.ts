@@ -1,5 +1,7 @@
 import type { ChangeFeed, Db, EventStore } from '../db';
 import type { Clock, DomainBus, IdGenerator, Logger } from '../kernel';
+import { cliUsage, type CliWindows } from './usage-windows';
+import { attachCli } from './cli';
 import { createCooldowns } from './cooldowns';
 import { recordAuthFailure } from './connection-test';
 import { startBackground } from './background';
@@ -10,6 +12,7 @@ import { providersImportSanitizer } from './import-sanitizer';
 import { createModelTargets } from './model-targets';
 import type { ModelTargets } from '../provider-net';
 import type {
+  CliAccess,
   AgentModelRefs,
   CatalogueLookup,
   CredentialSelection,
@@ -53,11 +56,13 @@ export interface ProvidersDeps {
 
 export interface Providers {
   facade: ProvidersModuleFacade;
+  attachCli(cli: CliAccess): ReturnType<typeof attachCli>;
   directory: ProviderDirectory;
   selection: CredentialSelection;
   /** provider-net's `ModelTargets`: a model id → its row, connection and selected credential. */
   targets: ModelTargets;
   cooldowns: ReturnType<typeof createCooldowns>;
+  cliUsage(credentialId: string, windows: CliWindows): void;
   recordAuthFailure(credentialId: string): void;
   onUserTestPassed(listener: (credentialId: string) => void): () => void;
   /** Hosts of user-configured base URLs, for provider-net's egress allow-list (§4.1 rule 4). */
@@ -101,12 +106,15 @@ export function createProviders(deps: ProvidersDeps): Providers {
   const pulls = registerPullJob(ctx);
   const selection = createSelection(ctx);
   let background: ReturnType<typeof startBackground> | undefined;
+  const facade = createFacade(ctx, pulls);
   return {
-    facade: createFacade(ctx, pulls),
+    facade,
+    attachCli: (cli) => attachCli(ctx, facade, cli),
     directory: createDirectory(ctx),
     selection,
     targets: createModelTargets(ctx, selection),
     cooldowns: createCooldowns(ctx),
+    cliUsage: (id, windows) => cliUsage(ctx, id, windows),
     recordAuthFailure: (id) => recordAuthFailure(ctx, id),
     onUserTestPassed(listener) {
       tested.add(listener);

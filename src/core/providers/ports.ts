@@ -317,3 +317,29 @@ export interface CredentialSelection {
   /** Earliest known `resets_at` (ms) of an exhausted window of the credential, or `null`. */
   limitResetAt(credentialId: string): number | null;
 }
+
+/** Subscription probes never go through the native network adapter. */
+export interface CliAccess {
+  login(
+    connectionId: string,
+    label: string,
+  ): Promise<{ value: { credentialId: string }; changeSeq: number }>;
+  addAgent(
+    name: string,
+    command: string,
+    args: string[],
+  ): Promise<{ value: { connectionId: string }; changeSeq: number }>;
+  probe(
+    id: string,
+    project?: boolean,
+  ): Promise<{ signedIn: boolean; models: number; listing: CliListing[] }>;
+  quota(id: string): Promise<{ key: string; used: number; resetsAt: string | null }[]>;
+  expired(id: string): void;
+  remove(tx: WriteTx, id: string): void;
+  bind(apply: (connectionId: string, credentialId: string, models: CliListing[]) => void): void;
+}
+export interface CliListing {
+  slug: string;
+  efforts: ModelProfile['efforts'];
+  defaultEffort: ModelProfile['defaultEffort'];
+}

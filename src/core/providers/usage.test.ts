@@ -173,3 +173,67 @@ describe('OpenRouter credits window (L04 §5.11)', () => {
     expect(nextReset('monthly', START)).toBe(Date.UTC(2027, 0, 1));
   });
 });
+
+describe('subscription windows', () => {
+  function insert(runtime: 'codex' | 'claude-cli') {
+    const provider = f()
+      .list({}, LOCAL)
+      .find((row) => row.brand === (runtime === 'codex' ? 'openai' : 'anthropic'));
+    if (!provider) throw new Error('missing seed');
+    const id = db.ids.next('crd');
+    db.db.conn
+      .prepare(
+        "insert into provider_credentials (id,connection_id,kind,label,runtime,status,created_at,updated_at) values(?,?,'cli','Login',?,'ok',0,0)",
+      )
+      .run(id, provider.id, runtime);
+    db.db.conn
+      .prepare('update provider_connections set default_credential_id=? where id=?')
+      .run(id, provider.id);
+    const read = () =>
+      f()
+        .list({}, LOCAL)
+        .find((row) => row.id === provider.id);
+    return { id, read };
+  }
+  it('L04 AC 19 L04 AC 20 no synthetic zero, CLI percentages converted once and attributed to their own credential', () => {
+    const a = insert('codex'),
+      b = insert('claude-cli');
+    expect(a.read()).toMatchObject({ usage: [], usageState: 'unknown' });
+    const window = { key: 'primary', used: 0.5, resetsAt: null };
+    h.providers.cliUsage(a.id, [window]);
+    h.providers.cliUsage(b.id, [{ ...window, used: 0 }]);
+    expect(windows()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ source: 'cli-request', used: 0.005 }),
+        expect.objectContaining({ source: 'cli-event', used: 0 }),
+      ]),
+    );
+    h.providers.cliUsage(a.id, [{ ...window, used: -1 }]);
+    expect(a.read()?.usage[0]?.used).toBe(0.005);
+  });
+  it.each(['live', 'restart'])(
+    'L04 AC 21 stale CLI peak archived on %s reset and usage becomes unknown',
+    async (mode) => {
+      const { id, read } = insert('claude-cli');
+      const end = START + 30 * MIN;
+      for (const used of [30, 70, 50])
+        h.providers.cliUsage(id, [{ key: 'monthly', used, resetsAt: new Date(end).toISOString() }]);
+      db.clock.advance(15 * MIN);
+      expect(read()?.usageState).toBe('stale');
+      if (mode === 'restart') {
+        h.providers.stop();
+        await h.providers.settled();
+      }
+      db.clock.advance(15 * MIN);
+      if (mode === 'restart') {
+        h = providersHarness(db);
+        h.providers.start({ safeMode: false });
+      }
+      expect(windows()).toMatchObject([{ used: null, resets_at: null }]);
+      expect(read()?.usageState).toBe('unknown');
+      expect(
+        db.db.conn.prepare('select peak_used from usage_window_history').pluck().all(),
+      ).toEqual([0.7]);
+    },
+  );
+});

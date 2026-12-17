@@ -197,6 +197,7 @@ export function removeCredential(
   const status = watchStatus(ctx, row.connection_id);
   return ctx.db.write((tx) => {
     const unpinned = ctx.agents.unpinCredentials(tx, [row.id], principal);
+    if (row.kind === 'cli') ctx.cli?.remove(tx, row.id);
     closePlanPeriod(tx, row.id, ctx.clock.now());
     ctx.secrets.deleteOwned(tx, 'provider', row.id, principal);
     ctx.removeConsents?.(tx, [row.id], principal);
