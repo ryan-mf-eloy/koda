@@ -1,3 +1,4 @@
+import type Database from 'better-sqlite3';
 import type { Buffer } from 'node:buffer';
 import type { VaultState } from '@koda/contracts/entities/vault';
 import type { Db } from '../../db';
@@ -5,7 +6,7 @@ import type { CoveredRows } from '../covered-rows';
 import { canonicalRow, keyOf, macColumnOf, narrowerOf, readCoveredRows } from '../covered-rows';
 import { narrowRow, resetRow } from './entries/helpers';
 import type { Integrity } from './integrity';
-import { applyOverlay, isRevoked, readOverlay } from './overlay';
+import { applyOverlay, createOverlayLookup, isRevoked, readOverlay } from './overlay';
 import { stateMacValid, readState } from './state';
 import type { Trusted } from './trusted';
 import type { CoveredEntry, Row } from './types';
@@ -55,16 +56,24 @@ export function createCoveredReader(deps: {
 }): CoveredReader {
   const loaded = () => deps.vaultState() === 'unlocked' && deps.integrity.status() !== 'pending';
 
+  const overlayFor = createOverlayLookup(deps.db.conn);
+  // Owners register entries after reader construction. Keep only the compiled query per entry.
+  const macQueries = new Map<CoveredEntry, Database.Statement<[string]>>();
+
   function storedMac(entry: CoveredEntry, key: string): string | undefined {
-    const keyColumn = entry.key[0] ?? 'id';
-    const mac: unknown = deps.db.conn
-      .prepare(
-        `select ${macColumnOf(entry)} from ${entry.table} where ${keyColumn} = ?${
-          entry.where ? ` and (${entry.where})` : ''
-        }`,
-      )
-      .pluck()
-      .get(key);
+    let query = macQueries.get(entry);
+    if (!query) {
+      const keyColumn = entry.key[0] ?? 'id';
+      query = deps.db.conn
+        .prepare<[string]>(
+          `select ${macColumnOf(entry)} from ${entry.table} where ${keyColumn} = ?${
+            entry.where ? ` and (${entry.where})` : ''
+          }`,
+        )
+        .pluck();
+      macQueries.set(entry, query);
+    }
+    const mac = query.get(key);
     return typeof mac === 'string' ? mac : undefined;
   }
 
@@ -112,7 +121,7 @@ export function createCoveredReader(deps: {
       const entry = deps.registry.get(table);
       if (!entry) return row;
       const key = keyOf(entry, row);
-      const narrowed = applyOverlay(deps.registry, readOverlay(deps.db.conn), table, key, row);
+      const narrowed = applyOverlay(deps.registry, overlayFor(table, key), table, key, row);
       if (narrowed === null) return null;
       const reset = () => resetRow(entry, narrowed, deps.trusted.known(table, key)).row;
       if (!loaded()) return reset();
@@ -130,7 +139,7 @@ export function createCoveredReader(deps: {
       const entry = deps.registry.get(table);
       if (!entry) return row;
       const key = keyOf(entry, row);
-      const overlay = readOverlay(deps.db.conn);
+      const overlay = overlayFor(table, key);
       const narrowed = applyOverlay(deps.registry, overlay, table, key, row);
       // A row this process verified or signed and that is gone now was deleted after the load
       // (N9): read as the narrower of the default and its last verified values, and reload.

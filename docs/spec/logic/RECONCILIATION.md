@@ -743,6 +743,7 @@ separately in the M3 exit gate.
 | R777  | Live dynamic tool selection         | Use the same scoped and approved definitions for discovery, grant decisions, target resolution and dispatch. Reject a changed binding and remove the account selector before execution.                                                         | L08 §5.1 and §5.3, L16 §5.5 |
 | R778  | Frame tool audience                 | Carry the producing server through lookup, policy evaluation, queued dispatch and replay. An action is confined to that server and its account. A frame cannot select the model audience or switch accounts.                                    | L08 §5.3, L15 §5.13         |
 | R780  | Search only authorized descriptions | Rank active dynamic names and approved text in a short-lived memory FTS5 index for the requesting scope. One server sharing a name cannot load a sibling through a private description term. Keep the persistent index for native-only lookups. | L08 §5.8, L15 §5.7          |
+| R1980 | Signed permission reads             | Reuse the prepared lookups on the reader connection. Read the current narrowings and MAC on every verification and retain the same replay and deletion checks.                                                                                  | L03 §5.14, L15 §8           |
 
 ## How to apply
 

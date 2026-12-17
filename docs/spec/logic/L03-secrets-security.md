@@ -1262,6 +1262,11 @@ that guardrail_state> }` goes in as `pending` of the current anchor (write-proto
   (`uninitialized`, `unavailable`), the `guardrails.*` settings and the R102 consents are read as
   stored, as before M3 (nothing can be signed or verified; the first load treats them).
 
+  A reader may reuse prepared SQL statements for the lifetime of its connection (R1980).
+  Each lookup reads the current overlay for its table and key in insertion order. Every
+  verification reads the stored MAC again, even on consecutive reads of the same key.
+  Neither the query results nor a successful decision can authorize a later read.
+
   With `guardrail_state` verified, every covered row's MAC verifies and its `(key, ver)` equals the
   entry in `row_versions`. A key in `row_versions` with no row is a **deleted** row, unless a
   revocation overlay row (item 1) names it, which makes it an expected delete that the merge
