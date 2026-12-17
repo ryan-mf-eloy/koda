@@ -1370,6 +1370,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | R3237 | Start maintenance after boot and revalidate project imports | Only normal startup performs recovery or schedules Git tasks. Project-scoped MCP discovery checks the signed project and current tracked digest on every enumeration. | L20 §§4.2, 5.4, L15 §5 |
 
+### M6 coding sessions for reviews and repairs
+
+| #     | Topic                                             | Decision                                                                                                                                                             | Documents                      |
+| ----- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| R2395 | Attach forge input to the selected coding session | Quote and taint the entire payload with the message. Only read-only review and explanation work gets its own hidden plan session, tracked through a terminal result. | L20 §§5.8–5.11, L06 §§2.3, 3.2 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

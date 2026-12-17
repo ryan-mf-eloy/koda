@@ -17,6 +17,7 @@ export interface RunWatch {
    * r2 N1).
    */
   untilRunning(runId: string, signal: AbortSignal): Promise<'running' | 'ended' | 'aborted'>;
+  untilEnded(runId: string, signal: AbortSignal): Promise<RunState | 'aborted'>;
   /** Calls `onSteer` for each `run.steered` of the run appended after now; returns the stop. */
   steers(runId: string, onSteer: () => void): () => void;
   /** Last `run.steered` seq of the run (0 when none). */
@@ -81,6 +82,8 @@ export function createRunWatch(ctx: EngineCtx, commits: RunnerCommits): RunWatch
 
   return {
     settled: (runId, signal) => waitFor(runId, signal, (state) => !WAITING.has(state)),
+    untilEnded: (runId, signal) =>
+      waitFor(runId, signal, (s) => TERMINAL.has(s) || s === 'interrupted'),
     async untilRunning(runId, signal) {
       const state = await waitFor(runId, signal, (s) => s === 'running' || TERMINAL.has(s));
       return state === 'aborted' ? 'aborted' : state === 'running' ? 'running' : 'ended';

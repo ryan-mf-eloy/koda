@@ -1040,6 +1040,13 @@ ledger purpose `review` (L21, R22). `ci_agent_id` feeds "Explain
 failure" and is the fallback for "Fix checks". Both default to null; the UI hides the action until
 one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Code screens.
 
+Use one transaction to attach the user message, mark the session tainted
+and queue the run. Quote the forge payload with the L08 envelope before
+writing it. Reuse only the selected agent's active, visible coding session
+on that worktree. Review and explanation each create a hidden plan session.
+Only the final completed text for that run can be posted or stored. An
+aborted caller cancels the pending hidden run (R2395).
+
 ### 5.12 Polling, ETags and rate limits
 
 The local window's status subscription identifies a visible repository
