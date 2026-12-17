@@ -141,9 +141,28 @@ export function buildM3(
   const tools = createTools(k, { secrets, storage: deps.storage, signing });
   const toolInputs = buildToolInputs(k, secrets.agentForms);
   const toolClasses: ToolClassesSource = {
-    lookup(name, owner) {
+    lookup(name, owner, appServerId) {
       const spec = tools.registry.spec(name);
-      if (!spec) return null;
+      if (!spec) {
+        const live = tools.registry.dynamic(
+          name,
+          owner
+            ? {
+                agentId: owner.agentId,
+                sessionId: owner.sessionId,
+                ...(owner.runId ? { runId: owner.runId } : {}),
+                ...(appServerId ? { appServerId } : {}),
+              }
+            : undefined,
+        );
+        return live
+          ? {
+              classes: live.effectiveClasses,
+              dynamicClasses: false,
+              ...(live.integration ? { integration: live.integration } : {}),
+            }
+          : null;
+      }
       const dynamic = typeof spec.classes === 'function';
       return {
         classes: dynamic ? (spec.listedClasses ?? []) : (spec.classes as never),

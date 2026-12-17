@@ -100,6 +100,19 @@ it('L16 AC 6 exposes safe labels and strips selectors without mutating the input
   expect(api.expose(collision)?.accountIds).toEqual([a]);
   expect(api.route(collision, args, false)).toMatchObject({ accountId: a, args });
 });
+it('L15 AC 17, L16 AC 7: frame actions cannot change accounts, including when their owner is removed', () => {
+  const pinned = { ...tool, pinnedAccountId: b };
+  expect(api.expose(pinned)?.accountIds).toEqual([b]);
+  expect(api.route(pinned, {}, true).accountId).toBe(b);
+  expect(() => api.route(pinned, { koda_account: a }, true)).toThrow(
+    expect.objectContaining({ code: 'guardrail.denied' }),
+  );
+  t.db.conn.prepare('delete from integration_account_agents where account_id=?').run(b);
+  expect(api.expose(pinned)).toBeNull();
+  expect(() => api.route(pinned, {}, true)).toThrow(
+    expect.objectContaining({ code: 'guardrail.denied' }),
+  );
+});
 it('L16 AC 7 rejects a revoked selector and hides a disabled account immediately', () => {
   expect(api.expose(tool)?.accountIds).toEqual([a, b]);
   t.db.conn.prepare('delete from integration_account_agents where account_id=?').run(b);

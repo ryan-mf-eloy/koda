@@ -415,6 +415,16 @@ with `tools.setOverride` (§3.2).
 **Live discovery (R1230).** For a model step, skill load or search, join indexed
 MCP and integration names to the approved source for this agent and session.
 Recompute risk, timeout, token count, description and schema from the source.
+Rebuild the account selector from live grants. Bind dispatch to the
+selected account, approved tool and server configuration across queues
+and approvals. Remove the selector before contacting a provider. Only a
+matching delivery may lend its account to an external run (R777).
+
+R778. For an authenticated MCP App action the producing server selects the app
+audience through name resolution, policy evaluation, approval replay and actual
+dispatch. Its account pins the route even when another account is the default.
+Frame parameters cannot set the audience, server or account. Forced taint also
+applies when suppressing link previews. An action has no native fallback.
 Use the index only for lookup, ranking and user preferences. A missing source,
 origin mismatch or revoked grant withdraws the entry even if it is still loaded.
 Settings use the same projection without the run-specific account selector.
@@ -806,7 +816,10 @@ checks on writes and restores are independent of the watcher.
   deferred and `tool_search` is exposed. This is the only threshold; L15 does not define another.
 - `tool_search` is the single search surface over native, integration and MCP tools (there is no
   `mcp_tool_search`). It runs FTS5 BM25 over `tool_definitions_fts` (which L15 and L16 keep filled,
-  §2.1), returns names and one-line descriptions (top `limit`), and loads the matches into
+  §2.1). If an authorized dynamic tool is present, rank the scoped projection in a
+  temporary, in-memory FTS5 index with the same tokenizer (R780). A global index
+  could otherwise select a tool by matching words in an inaccessible account's
+  description. Search returns names and one-line descriptions (top `limit`) and loads the matches into
   `session_tools` from the next step; it emits `tools.loaded`. Loading a skill (`load_skill`) loads
   the tools its `tools` list names.
 - A tool's deferral is `deferred_override` when set, else `deferred_default` (§2.1).

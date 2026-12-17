@@ -25,6 +25,7 @@ import type { GrantFacts, CallFacts } from './decide/types';
 
 /** One tool call as the pipeline (T) presents it to `decide` (L09 §5.3). */
 export interface DecisionInput {
+  appServerId?: string;
   mcpApp?: true;
   runId: string;
   stepId: string;
@@ -215,6 +216,7 @@ export interface ToolClassesSource {
   lookup(
     toolName: string,
     owner?: RunPolicyFacts,
+    appServerId?: string,
   ):
     | (ToolFacts & {
         classes: readonly ToolClass[];

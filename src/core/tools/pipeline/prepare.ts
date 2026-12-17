@@ -41,6 +41,7 @@ export interface PreparedCall {
 export function decisionInput(call: ToolCallRequest, prepared: PreparedCall): DecisionInput {
   return {
     ...(call.app ? { mcpApp: true as const } : {}),
+    ...(call.app?.target.serverId ? { appServerId: call.app.target.serverId } : {}),
     runId: call.runId,
     stepId: call.stepId,
     agentId: call.agentId,

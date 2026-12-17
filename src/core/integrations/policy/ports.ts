@@ -55,6 +55,7 @@ export interface PolicyTool {
   definitionHash?: string;
   classes?: readonly ToolClass[];
   deliveringAccountId?: string;
+  pinnedAccountId?: string;
 }
 export interface IntegrationClassification {
   classes: ToolClass[];

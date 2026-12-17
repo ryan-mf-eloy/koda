@@ -110,7 +110,12 @@ export function createRegistry(deps: RegistryDeps): Registry {
   }
   const context = (ctx: DynamicToolContext) => {
     const { agentId, sessionId, runId } = ctx;
-    return { agentId, ...(sessionId ? { sessionId } : {}), ...(runId ? { runId } : {}) };
+    return {
+      agentId,
+      ...(ctx.appServerId ? { appServerId: ctx.appServerId } : {}),
+      ...(sessionId ? { sessionId } : {}),
+      ...(runId ? { runId } : {}),
+    };
   };
   function visibility(ctx: DynamicToolContext) {
     return source?.visible?.(context(ctx)) ?? TOOL_CLASSES;

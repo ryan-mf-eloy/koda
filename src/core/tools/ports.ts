@@ -40,6 +40,8 @@ export interface ToolCallRequest {
 
 /** No context is the local settings inventory. A session may have no active run. */
 export interface DynamicToolContext {
+  /** Supplied only by the authorized MCP frame path. */
+  appServerId?: string;
   agentId: string;
   sessionId?: string;
   runId?: string;

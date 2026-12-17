@@ -1,3 +1,5 @@
+import Database from 'better-sqlite3';
+import type { ToolDefinitionView } from '@koda/contracts/entities/tool';
 import { toolDescription } from '../registry/dynamic';
 import * as z from 'zod';
 import type { Db, WriteTx } from '../../db';
@@ -87,6 +89,41 @@ export function loadToolNames(deps: LoadDeps, ctx: ToolCtx, requested: readonly 
   );
 }
 
+const rankedRows = z.array(z.object({ name: z.string() }));
+function ranked(conn: Db['conn'], query: string) {
+  return rankedRows.parse(
+    conn
+      .prepare(
+        'select name from tool_definitions_fts where tool_definitions_fts match ? order by bm25(tool_definitions_fts),name',
+      )
+      .all(query),
+  );
+}
+
+function matches(db: Db, views: ToolDefinitionView[], query: string | null) {
+  if (query === null) return [];
+  if (views.every((v) => v.origin === 'native')) return ranked(db.conn, query);
+  // The global index may contain a different account's description for the same exposed name.
+  const index = new Database(':memory:');
+  try {
+    index.exec(`CREATE VIRTUAL TABLE tool_definitions_fts USING fts5(
+     name, description, tokenize='unicode61 remove_diacritics 2')`);
+    const insert = index.prepare('insert into tool_definitions_fts(name,description) values (?,?)');
+    index.transaction(() => {
+      for (const { name, description } of views) {
+        const lines = description.split('\n');
+        const body = description.startsWith('<untrusted_content ')
+          ? lines.slice(1, -1).join('\n')
+          : description;
+        insert.run(name, body);
+      }
+    })();
+    return ranked(index, query);
+  } finally {
+    index.close();
+  }
+}
+
 export function toolSearchTool(deps: ToolSearchDeps) {
   return defineTool<z.infer<typeof Input>, { tools: { name: string; description: string }[] }>({
     name: TOOL_SEARCH,
@@ -120,20 +157,9 @@ export function toolSearchTool(deps: ToolSearchDeps) {
           )
           .map((r) => r.tool_name),
       );
-      const rows =
-        match === null
-          ? []
-          : z.array(z.object({ name: z.string() })).parse(
-              deps.db.conn
-                .prepare(
-                  `select name from tool_definitions_fts where tool_definitions_fts match ?
-                   order by bm25(tool_definitions_fts), name`,
-                )
-                .all(match),
-            );
-      const available = new Map(
-        deps.registry.discover(availability(deps.db, ctx)).map((v) => [v.name, v]),
-      );
+      const views = deps.registry.discover(availability(deps.db, ctx));
+      const rows = matches(deps.db, views, match);
+      const available = new Map(views.map((v) => [v.name, v]));
       const tools = rows
         .flatMap(({ name }) => {
           const view = available.get(name);

@@ -96,6 +96,18 @@ it('L08 AC 18 recomputes declared risk for both origins and only removes transpo
     expect(h.registry.effectiveFor(d.name, [])).toEqual(d.declared);
   }
 });
+it('L15 AC 14 and L16 AC 6: search cannot use description terms from an inaccessible sibling', async () => {
+  const find = (query: string) =>
+    h.pipeline.run(h.call('tool_search', { query }), new AbortController().signal);
+  const hidden = await find('unreviewed');
+  expect(hidden.status).toBe('done');
+  expect(hidden.modelResult).not.toContain(name);
+  expect(hidden.modelResult).not.toContain(remote.name);
+  expect(t.db.conn.prepare('select count(*) from session_tools').pluck().get()).toBe(0);
+  const granted = await find('send');
+  expect(granted.modelResult).toContain('Send email');
+  expect(granted.modelResult).not.toContain(remote.name);
+});
 it('L15 AC 14 and L16 AC 6 load only live definitions and preserve scoped schema without starting a server', async () => {
   const defs = () => h.registry.definitionsFor(h.runId, TOOL_CLASSES);
   expect(defs().map((d) => d.name)).toEqual(['tool_search']);
