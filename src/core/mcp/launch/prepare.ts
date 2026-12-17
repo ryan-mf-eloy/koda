@@ -119,6 +119,18 @@ async function localPins(d: Deps, c: Config, data: string, fallback: Pins) {
   }
   return fallback;
 }
+function importedValues(input: McpServerDraft, reviewed: McpServerDraft, values?: ImportedValues) {
+  if (
+    input.launch?.kind !== 'binary' ||
+    reviewed.launch?.kind !== 'binary' ||
+    !values?.secretArgs?.length
+  )
+    return values;
+  // Resolving an npm shim prepends its script to the selected import arguments.
+  const prefix = (reviewed.args?.length ?? 0) - (input.args?.length ?? 0);
+  if (prefix <= 0) return values;
+  return { ...values, secretArgs: values.secretArgs.map((i) => i + prefix) };
+}
 export async function prepare(
   d: Deps,
   input: McpServerDraft,
@@ -133,7 +145,12 @@ export async function prepare(
   const preview = review.preview;
 
   try {
-    const fields = await prepareFields(d, draft, options.values, prior?.config);
+    const fields = await prepareFields(
+      d,
+      draft,
+      importedValues(input, draft, options.values),
+      prior?.config,
+    );
     const c = fields.config;
     const pins: Pins = await localPins(d, c, data, review.pins);
     if (preview && !options.test) pins.lockId = await d.locks.put(preview.lock, id);

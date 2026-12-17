@@ -578,6 +578,10 @@ into the redactor for that child); it never enters the database, a view, a log, 
 a run bundle. Env values never enter argv (for `oci` see §5.1). Stderr is passed through the L03
 redactor, which knows the exact secret values of that server.
 
+Installer helpers run with the private install directory as `HOME`. On Windows
+use that same directory as `USERPROFILE`. Keep the normal platform allow-list
+on every invocation, including lock replay (R2180).
+
 **Platform binding (R1422).** Build a dedicated MCP spawner over the normal
 process registry. Permit reviewed keys and the base and MCP consumer rows
 only. Reject forbidden names without regard to case. Windows argument slots
@@ -987,6 +991,9 @@ shows "set this value"); in the Add dialog it always goes to the vault. The stor
 only the ref: an `args_json` `{ ref }` entry, `url` = origin with `url_ref`, an `env_json` or
 `headers_json` ref. The review screen and every view show such a value as `•••`. The detection
 result is shown per field, and the user can mark any other arg as secret in the same step.
+The review positions refer to the source argument list. When Windows resolves
+an npm shim, prepend the reviewed public script and shift every private position
+by the same amount before dropping or storing the original values (R2180).
 
 ### 5.13 MCP Apps
 

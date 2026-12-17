@@ -128,7 +128,8 @@ export async function installPackage(
     path = await mkdtemp(join(root, id + '-'));
     const cwd = path;
     const env = childEnv(d, cwd, {}, dirname(runtime.command));
-    env.HOME = env.USERPROFILE = cwd;
+    env.HOME = cwd;
+    if (process.platform === 'win32') env.USERPROFILE = cwd;
     if (pkg.kind === 'pypi') {
       env.UV_PYTHON_INSTALL_DIR = join(d.root, 'runtime', 'python');
       env.UV_CACHE_DIR = join(d.root, 'cache', 'uv');
