@@ -1278,6 +1278,7 @@ separately in the M3 exit gate.
 | R3035 | Native grants     | Apply the integration grant and effective classes to the native tools. Recheck any prior step against its original agent, run, session, tool and account. | L08 §5.10, L09 §5.6, L16 §3 |
 | R3036 | Scoped results    | Validate referenced cards against their tool, project and producing step. Record them only with the finished call and its untrusted result.               | L08 §5.10                   |
 | R3037 | GitLab jobs       | Check each selected job against its current pipeline, SHA and failed status. Refuse a changed selection before dispatch.                                  | L20 §5.9                    |
+| R3038 | Forge reconnect   | Only the running step with the same grant and account may request sign-in or hold for the vault. Return the original failure after reconnect.             | L16 §5.6, R1840             |
 
 ## How to apply
 

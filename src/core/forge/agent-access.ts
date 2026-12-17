@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import type { GitToolOwner, ProjectGitTools } from '../code';
-import type { ForgeToolName, ForgePolicy } from './agent-ports';
+import { KodaError } from '../kernel';
+import type { ForgeAccountWait, ForgeToolContext, ForgeToolName, ForgePolicy } from './agent-ports';
 import type { ForgeTarget } from './ports';
 import { digest, fail, parse, route, scope } from './protocol';
 import type { Pool } from './quota';
@@ -71,15 +72,22 @@ function checkMethod(t: ForgeTarget, row: z.infer<typeof account>) {
     fail('integrations.account_expired');
 }
 
-function principal(pool: Pool, t: ForgeTarget, name: ForgeToolName, agentId: string) {
+type AccountStatus = 'connected' | 'expired';
+function principal(
+  pool: Pool,
+  t: ForgeTarget,
+  name: ForgeToolName,
+  agentId: string,
+  status: AccountStatus,
+) {
   const d = pool.deps;
   const raw = d.db.conn
     .prepare(
       `select a.external_id,a.handle,a.base_url,a.auth_method,a.granted_scopes,a.connected_at,a.grant_id
  from integration_accounts a join agents g on g.id=? and g.state not in ('archived','deleting')
- where a.id=? and a.integration_id=? and a.status='connected' and (a.expires_at is null or a.expires_at>?)`,
+ where a.id=? and a.integration_id=? and a.status=? and (a.status='expired' or a.expires_at is null or a.expires_at>?)`,
     )
-    .get(agentId, t.accountId, t.provider, d.clock.now());
+    .get(agentId, t.accountId, t.provider, status, d.clock.now());
   if (!raw) fail('integrations.account_expired');
   const row = parse(account, raw);
   checkMethod(t, row);
@@ -105,14 +113,16 @@ function priorStep(
 ) {
   // Initial admission precedes insertion. A prior step, including an expired approval,
   // can be evaluated only for its original owner, definition and selected account.
-  const same = pool.deps.db.conn
+  const state = pool.deps.db.conn
     .prepare(
-      `select (run_id=? and session_id=? and agent_id=? and tool_name=?
-    and integration_account_id is ? and executor='koda') from tool_calls where step_id=?`,
+      `select case when run_id=? and session_id=? and agent_id=? and tool_name=?
+    and integration_account_id is ? and executor='koda' then status else null end
+    from tool_calls where step_id=?`,
     )
     .pluck()
     .get(owner.runId ?? null, owner.sessionId, owner.agentId, name, accountId, stepId);
-  if (same !== undefined && same !== 1) fail('guardrail.denied');
+  if (state === null) fail('guardrail.denied');
+  return state === 'running';
 }
 
 function activeGrant(policy: ForgePolicy, t: ForgeTarget, name: ForgeToolName, agentId: string) {
@@ -137,19 +147,38 @@ export function authority(
   owner: GitToolOwner,
   stepId?: string,
 ) {
+  return selected(pool, git, policy, name, owner, 'connected', stepId);
+}
+
+function selectedTarget(pool: Pool, repoId: string, worktreeId: string, status: AccountStatus) {
+  const t = pool.deps.resolve(repoId, worktreeId) ?? fail('forge.unavailable');
+  if (
+    t.repoId !== repoId ||
+    (status === 'connected' && (t.expired || pool.cacheScope(repoId, worktreeId) !== scope(t)))
+  )
+    fail('integrations.account_expired');
+  return t;
+}
+function selected(
+  pool: Pool,
+  git: ProjectGitTools,
+  policy: ForgePolicy,
+  name: ForgeToolName,
+  owner: GitToolOwner,
+  status: AccountStatus,
+  stepId?: string,
+) {
   const checkout = git.forge?.(owner) ?? fail('tool.unavailable');
   const { repoId, worktreeId } = checkout;
-  const t = pool.deps.resolve(repoId, worktreeId) ?? fail('forge.unavailable');
-  if (pool.cacheScope(repoId, worktreeId) !== scope(t) || t.repoId !== repoId || t.expired)
-    fail('integrations.account_expired');
+  const t = selectedTarget(pool, repoId, worktreeId, status);
   const { origin } = route(t);
   const { provider: integrationId, accountId } = t;
   const { agentId } = owner;
-  if (stepId) priorStep(pool, owner, stepId, name, accountId);
+  const running = stepId && priorStep(pool, owner, stepId, name, accountId);
   const permission = required(name, t.provider);
   const granted = activeGrant(policy, t, name, agentId);
   if (!policy.scopeEnabled(integrationId, permission)) fail('integrations.scope_missing');
-  const row = principal(pool, t, name, agentId);
+  const row = principal(pool, t, name, agentId, status);
   const grant = {
     ...granted,
     askFirst: granted.askFirst || (name === 'pr_merge' && t.provider === 'bitbucket'),
@@ -158,7 +187,37 @@ export function authority(
   return {
     checkout,
     access,
-    target: t,
+    target: { ...t },
+    running,
     binding: digest(checkout, scope(t), row, granted, permission),
   };
+}
+interface PendingCall {
+  pool: Pool;
+  git: ProjectGitTools;
+  policy: ForgePolicy;
+  name: ForgeToolName;
+  ctx: ForgeToolContext;
+  binding: string;
+  wait: ForgeAccountWait;
+}
+
+export async function awaitAccount(pending: PendingCall, error: unknown, signal: AbortSignal) {
+  if (signal.aborted || !(error instanceof KodaError)) return;
+  const locked = error.code === 'vault.locked';
+  if (!locked && error.code !== 'integrations.account_expired') return;
+  const { pool, git, policy, ctx, name, wait } = pending;
+  // Sign-in is a separate decision about the original account. It can never dispatch the action.
+  let current;
+  try {
+    current = selected(pool, git, policy, name, ctx, locked ? 'connected' : 'expired', ctx.stepId);
+  } catch {
+    return;
+  }
+  if (!current.running || current.binding !== pending.binding) return;
+  const { accountId, integrationId } = current.access;
+  const { runId, sessionId, agentId } = ctx;
+  const call = { accountId, integrationId, runId, sessionId, agentId };
+  if (locked) wait.hold(call, signal);
+  else await wait.request(call, signal);
 }

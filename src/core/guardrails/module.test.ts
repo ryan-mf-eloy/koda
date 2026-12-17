@@ -1,11 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRedactor } from '../secrets';
 import { createEventStore } from '../db';
 import { migratedTestDb, type MigratedTestDb } from '../db/testing';
 import { createGuardrailsPolicy, type GuardrailsPolicy } from './module';
 import { deliverMessage } from './external';
 import { realpathAll } from './paths/resolve';
-import type { IntegrationDecision, DecisionInput } from './ports';
+import type { IntegrationDecision, DecisionInput, ToolFacts } from './ports';
 import {
   DATA_DIR,
   FakeCoveredRows,
@@ -34,6 +34,7 @@ describe('guardrails policy over the database (L09)', () => {
   let runs: FakeRunFacts;
   let g: GuardrailsPolicy;
   let integration: IntegrationDecision | null;
+  const lookupIntegration = vi.fn<NonNullable<ToolFacts['integration']>>(() => integration);
 
   beforeEach(() => {
     t = migratedTestDb();
@@ -64,7 +65,7 @@ describe('guardrails policy over the database (L09)', () => {
       tools: {
         lookup(name, owner) {
           if (name === 'bridge__call')
-            return { classes: [], dynamicClasses: false, integration: () => integration };
+            return { classes: [], dynamicClasses: false, integration: lookupIntegration };
           return TOOLS.lookup(name, owner);
         },
       },
@@ -105,12 +106,21 @@ describe('guardrails policy over the database (L09)', () => {
   it('L09 AC 7 a live grant limits classes and overrides an allow rule on every decision', async () => {
     const grant = { access: 'write' as const, askFirst: true, replyInPlace: false };
     integration = { grant, classes: ['write'] };
-    const call = input('bridge__call');
+    const call = input('bridge__call', { koda_account: 'acc_current' });
     await g.rules.create(
       { effect: 'allow', matcher: { kind: 'tool' }, toolName: call.toolName },
       'local-desktop',
     );
     expect(g.guardrails.decide(call).reasonCodes).toContain('grant_ask_first');
+    expect(lookupIntegration).toHaveBeenLastCalledWith(
+      call.args,
+      expect.objectContaining({
+        agentId: call.agentId,
+        sessionId: call.sessionId,
+        runId: call.runId,
+      }),
+      call.stepId,
+    );
     integration = { grant: { ...grant, access: 'read' }, classes: ['write'] };
     expect(g.guardrails.decide(call).reasonCodes).toContain('grant_read_only');
     integration = null;

@@ -17,7 +17,11 @@ remote. Keep a digest of the selected checkout and profile in the tool
 operation. Rebuild that digest before dispatch, including the current
 branch even if it points to the same commit. Forge owns the protocol
 operations and the cache for the chosen remote and account. Tools owns
-the policy decision, replay and session result.
+the policy decision, replay and session result. When an authorized call
+discovers expiry, route it to the existing integration sign-in service
+after rechecking the running step and account. The service owns the
+deadline and reconnect decision. Keep the original tool failure after a
+reconnect. Do not automatically retry an external effect.
 
 ## Consequences
 

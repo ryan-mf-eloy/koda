@@ -4,7 +4,7 @@ import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { IntegrationGrantView } from '@koda/contracts/entities/integrations';
 import type { ProjectGitTools } from '../../code';
 import { migratedTestDb } from '../../db/testing';
-import { createDomainBus, seededRandom } from '../../kernel';
+import { createDomainBus, seededRandom, KodaError } from '../../kernel';
 import { createForge, type ForgeTarget } from '../../forge';
 import { createToolsModule } from '../module';
 import { toolHarness } from '../testing/harness';
@@ -53,6 +53,8 @@ function setup() {
     stale: false,
     member: true,
     killAfterRead: false,
+    challenge: undefined as (() => void) | undefined,
+    afterWrite: undefined as (() => void) | undefined,
   };
   const h = toolHarness(t, {
     decide: () =>
@@ -155,6 +157,7 @@ function setup() {
       return Response.json({ default_branch: 'main' });
     }
     writes.push(await r.json());
+    options.afterWrite?.();
     if (options.lost) throw new TypeError('response lost');
     return Response.json(pull);
   });
@@ -163,12 +166,10 @@ function setup() {
     events: h.events,
     domainBus: createDomainBus(),
     resolve: () => (options.connected ? target : null),
-    authorize: async (_t, signal) => ({
-      origin: 'https://api.github.com',
-      signal,
-      headers: {},
-      clean: (v) => v,
-    }),
+    authorize: async (_t, signal) => {
+      options.challenge?.();
+      return { origin: 'https://api.github.com', signal, headers: {}, clean: (v) => v };
+    },
     transport: { send, checkOAuth: async () => {} },
     pushed: async () => ({ branch: 'topic', headSha: sha }),
     draftPrs: () => false,
@@ -191,11 +192,17 @@ function setup() {
     await forge.close();
     t.close();
   };
-  mod.registerForge(forge.agentTools, git, {
-    grant: () => (options.grant ? grant : undefined),
-    membership: () => ({ agentIds: options.member ? [agentId] : [] }),
-    scopeEnabled: () => true,
-  });
+  const wait = { hold: vi.fn(), request: vi.fn(async () => {}) };
+  mod.registerForge(
+    forge.agentTools,
+    git,
+    {
+      grant: () => (options.grant ? grant : undefined),
+      membership: () => ({ agentIds: options.member ? [agentId] : [] }),
+      scopeEnabled: () => true,
+    },
+    wait,
+  );
   const record = vi.fn<NonNullable<ToolSessionLog['recordBlocks']>>();
   const pipeline = mod.pipeline({
     log: { ...h.session.log, recordBlocks: record },
@@ -216,6 +223,7 @@ function setup() {
     run,
     definitions,
     record,
+    wait,
     git,
     grant,
     pipeline,
@@ -419,4 +427,86 @@ it('L16 AC 7 / R3035: policy lookup allows a first call and rechecks the exact p
   expect(lookup({}, { ...run, runId: h.t.ids.next('run') }, call.stepId)).toBeNull();
   expect(h.registry.spec('issue_list')!.integration!({}, run, call.stepId)).toBeNull();
   expect(lookup({}, run, call.stepId)?.grant).toMatchObject({ access: 'write' });
+});
+
+it.each(['vault.locked', 'integrations.account_expired'] as const)(
+  'L16 AC 24 / R1840: suspend the selected owner on %s and preserve the failure after returning',
+  async (code) => {
+    const h = setup();
+    const call = h.call('pr_create', creation);
+    const { agentId, sessionId, runId } = call;
+    const { accountId } = h.target;
+    const expected = { agentId, sessionId, runId, accountId, integrationId: 'github' };
+    const statuses = h.t.db.conn.prepare('update integration_accounts set status=? where id=?');
+    h.options.challenge = () => {
+      if (code === 'integrations.account_expired') {
+        h.target.expired = true;
+        statuses.run('expired', accountId);
+      }
+      throw new KodaError(code);
+    };
+    h.wait.request.mockImplementation(async () => {
+      h.target.expired = false;
+      statuses.run('connected', accountId);
+    });
+    const result = await h.pipeline.run(call, signal);
+    expect(result.errorCode).toBe(code);
+    if (code === 'vault.locked') {
+      expect(h.wait.hold).toHaveBeenCalledWith(expected, expect.any(AbortSignal));
+      expect(h.wait.request).not.toHaveBeenCalled();
+    } else {
+      expect(h.wait.request).toHaveBeenCalledWith(expected, expect.any(AbortSignal));
+      expect(h.wait.hold).not.toHaveBeenCalled();
+    }
+    expect(h.send).not.toHaveBeenCalled();
+    h.options.challenge = undefined;
+    expect((await h.pipeline.run(call, signal)).status).toBe('failed');
+    expect(h.send).not.toHaveBeenCalled();
+    expect((await h.run('pr_create', creation)).status).toBe('done');
+    expect(h.writes).toHaveLength(1);
+  },
+);
+it.each(['profile', 'grant', 'step', 'identity', 'connected'] as const)(
+  'L16 AC 7 / R1840: skip reconnection when the original %s does not match an expired account',
+  async (changed) => {
+    const h = setup();
+    const call = h.call('pr_list', {});
+    const { accountId } = h.target;
+    h.options.challenge = () => {
+      if (changed !== 'connected')
+        h.t.db.conn
+          .prepare("update integration_accounts set status='expired' where id=?")
+          .run(accountId);
+      if (changed === 'profile') h.target.accountId = h.another;
+      if (changed === 'grant') h.options.member = false;
+      if (changed === 'step')
+        h.t.db.conn
+          .prepare('update tool_calls set integration_account_id=? where step_id=?')
+          .run(h.another, call.stepId);
+      if (changed === 'identity')
+        h.t.db.conn
+          .prepare("update integration_accounts set external_id='3' where id=?")
+          .run(accountId);
+      throw new KodaError('integrations.account_expired');
+    };
+    expect((await h.pipeline.run(call, signal)).status).toBe('failed');
+    expect(h.wait.request).not.toHaveBeenCalled();
+    expect(h.wait.hold).not.toHaveBeenCalled();
+    expect(h.send).not.toHaveBeenCalled();
+  },
+);
+it('R3038: account expiry after a remote effect cannot start a reconnect or dispatch twice', async () => {
+  const h = setup();
+  const call = h.call('ci_dispatch', { workflow: 'build.yml', ref: 'topic' });
+  const status = h.t.db.conn.prepare('update integration_accounts set status=? where id=?');
+  h.options.afterWrite = () => {
+    status.run('expired', h.target.accountId);
+  };
+  expect((await h.pipeline.run(call, signal)).status).toBe('unknown');
+  status.run('connected', h.target.accountId);
+  h.options.afterWrite = undefined;
+  expect((await h.pipeline.runAgain(call, signal)).status).toBe('unknown');
+  expect(h.writes).toHaveLength(1);
+  expect(h.wait.request).not.toHaveBeenCalled();
+  expect(h.wait.hold).not.toHaveBeenCalled();
 });

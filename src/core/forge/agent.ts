@@ -1,5 +1,5 @@
 import type { ForgeCheckoutPlan, ForgeOperands, ProjectGitTools } from '../code';
-import { authority, reads } from './agent-access';
+import { authority, reads, awaitAccount } from './agent-access';
 import type {
   ForgeAgentTools,
   ForgeToolContext,
@@ -63,7 +63,7 @@ async function execute(
   }
 }
 export function agentTools(pool: Pool): ForgeAgentTools {
-  return (git, policy) => ({
+  return (git, policy, wait) => ({
     access(name, owner, stepId) {
       try {
         return authority(pool, git, policy, name, owner, stepId).access;
@@ -114,19 +114,29 @@ export function agentTools(pool: Pool): ForgeAgentTools {
             if (next.binding !== w.binding) fail('code.hash_stale');
             live();
           }
-          await checkout();
-          const c = new Client(pool, repoId, signal, worktreeId, {
-            check: live,
-            checkout,
-            async refresh(client) {
-              live();
-              // A retry may reconcile an existing receipt, but cannot issue another remote mutation.
-              if (retry) fail('run.outcome_unknown');
-              await refresh(client, s);
-            },
-          });
-          if (scope(c.t) !== scope(initial.target)) fail('code.hash_stale');
-          return execute(c, a, s, w, ctx.agentId);
+          try {
+            await checkout();
+            const c = new Client(pool, repoId, signal, worktreeId, {
+              check: live,
+              checkout,
+              async refresh(client) {
+                live();
+                // A retry may reconcile an existing receipt, but cannot issue another remote mutation.
+                if (retry) fail('run.outcome_unknown');
+                await refresh(client, s);
+              },
+            });
+            if (scope(c.t) !== scope(initial.target)) fail('code.hash_stale');
+            return await execute(c, a, s, w, ctx.agentId);
+          } catch (error) {
+            if (wait)
+              await awaitAccount(
+                { wait, pool, git, policy, name: a.kind, ctx, binding: initial.binding },
+                error,
+                signal,
+              );
+            throw error;
+          }
         },
       };
     },

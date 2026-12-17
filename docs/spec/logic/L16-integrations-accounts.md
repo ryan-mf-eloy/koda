@@ -856,13 +856,13 @@ cancel pending work on shutdown and resume overdue work on unlock.
   `waiting_input` with a sign-in request linked to the reconnect flow (R5); an account whose
   secrets cannot be read because the vault is locked holds the run with reason `credentials`
   (L00 §5.1) until `vault.unlocked`.
-- **Run-time expiry (R1840).** When an authorized call discovers expiry, release its
-  running slot and link the sign-in decision to the selected account in Integrations.
-  Only a local desktop reconnect committed for that account, external identity, region
-  and site answers the request. Recheck the signed grant, membership and live run.
-  Expire on cancellation, pause, removal, loss of access or the earlier of the tool
-  deadline and ten minutes. A health probe alone cannot answer. Preserve the original
-  tool failure after reconnect. Never replay the operation automatically.
+- **Run-time expiry (R1840, R3038).** Release the running slot on expiry and link sign-in to
+  the selected account in Integrations. Native Forge also checks the active checkout, step and
+  account identity before requesting sign-in or vault unlock. Only a local desktop reconnect
+  committed for that account, external identity, region and site answers the request. Recheck
+  the signed grant, membership and live run. A health probe alone cannot answer. Expire on
+  cancellation, pause, removal, loss of access or the earlier of the tool deadline and ten
+  minutes. Preserve the original failure after reconnect. Never replay the operation automatically.
 
 ### 5.7 Disconnect
 

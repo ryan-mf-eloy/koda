@@ -60,4 +60,14 @@ export interface AgentForge {
   access(name: ForgeToolName, owner: GitToolOwner, stepId?: string): ForgeAccess | null;
   prepare(action: ForgeAction, ctx: ForgeToolContext, signal: AbortSignal): Promise<ForgePlan>;
 }
-export type ForgeAgentTools = (git: ProjectGitTools, policy: ForgePolicy) => AgentForge;
+type WaitCall = Pick<ForgeToolContext, 'runId' | 'agentId' | 'sessionId'> &
+  Pick<ForgeAccess, 'integrationId' | 'accountId'>;
+export interface ForgeAccountWait {
+  hold(call: WaitCall, signal: AbortSignal): void;
+  request(call: WaitCall, signal: AbortSignal): Promise<void>;
+}
+export type ForgeAgentTools = (
+  git: ProjectGitTools,
+  policy: ForgePolicy,
+  wait?: ForgeAccountWait,
+) => AgentForge;
