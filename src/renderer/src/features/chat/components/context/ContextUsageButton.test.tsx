@@ -125,6 +125,19 @@ describe('ContextUsageButton', () => {
     expect(screen.getByText('Managed by CLI')).toBeVisible();
     expect(screen.queryByText(/of context used/)).toBeNull();
   });
+  it('L07 AC 20: runtime compaction can be available without counters, categories or an auto threshold', async () => {
+    await start({
+      source: 'unknown',
+      usedTokens: null,
+      managedBy: 'codex',
+      canCompact: true,
+      categories: [],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Context usage unavailable' }));
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.queryByText(/of context used/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Compact now' })).toBeEnabled();
+  });
   it('L07 §9: labels estimates and pending work, respects the Core capability and hides the threshold when off', async () => {
     await start({
       source: 'estimate',

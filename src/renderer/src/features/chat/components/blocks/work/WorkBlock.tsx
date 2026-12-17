@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import type { MascotSpec } from '@/domain';
 import { MascotLoader } from '@/design-system/mascots';
 import { Collapse, Shimmer } from '@/design-system/motion';
@@ -12,6 +12,7 @@ import { useElapsed } from './use-elapsed';
 
 export interface WorkBlockProps {
   block: BlockOf<'work'>;
+  warning?: ReactNode;
   /** The working agent's mascot, for the live row. */
   mascot?: MascotSpec;
 }
@@ -20,7 +21,7 @@ export interface WorkBlockProps {
  * Reasoning and tool calls folded into one quiet line: "Worked for 38s · 8 steps ›". While running
  * the agent's mascot reads along beside "Working for 6s · Reading checkout.ts".
  */
-export function WorkBlock({ block, mascot }: WorkBlockProps) {
+export function WorkBlock({ block, mascot, warning }: WorkBlockProps) {
   const { t } = useBlocksT();
   const running = block.status === 'running';
   const [open, setOpen] = useState(false);
@@ -76,6 +77,7 @@ export function WorkBlock({ block, mascot }: WorkBlockProps) {
         />
       </button>
       <Collapse open={open}>
+        {warning}
         <ol className="mt-1 mb-1 ml-1 flex flex-col border-l border-line pl-2">
           {block.calls.map((call) => (
             <ToolCallRow key={call.id} call={call} mascot={mascot} />

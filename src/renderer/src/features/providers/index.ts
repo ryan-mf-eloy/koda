@@ -49,3 +49,10 @@ export {
 export { RuntimeGuarantee, GuaranteeRows, RuntimeIdentity } from './runtimes/RuntimeGuarantee';
 
 export { ModelCredential } from './runtimes/ModelCredential';
+
+export {
+  messageSession,
+  SessionWarning,
+  ApprovalWarning,
+  SidebarWarning,
+} from './runtimes/SessionWarning';

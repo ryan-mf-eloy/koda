@@ -85,6 +85,7 @@ export function usePendingRequests(): PendingRequest[] {
       const noSandbox = unsandboxed && approval.classes.includes('execute');
       return {
         ...card,
+        source: { conversationId: approval.conversationId, sessionId: approval.sessionId },
         details: noSandbox
           ? [
               ...card.details,

@@ -1,7 +1,8 @@
 import type { Agent, Message } from '@/domain';
+import { messageSession } from '@/features/providers';
 import { approvalFacts } from '@/shared/lib/approval-facts';
 import { cn } from '@/shared/lib/cn';
-import { answerDecision, canAnswer, canUndo, submitForm } from '../model';
+import { useChatStore, answerDecision, canAnswer, canUndo, submitForm } from '../model';
 import { BlockRenderer, type BlockAnswers } from '../blocks';
 import { useChat } from '../chat-context';
 import { StreamingText } from './StreamingText';
@@ -25,10 +26,12 @@ export interface AgentBlocksProps {
 /** An agent message's blocks as open content (no bubble); streaming text gets a caret. */
 export function AgentBlocks({ message, agent, streaming, className }: AgentBlocksProps) {
   const { conversation, readOnly } = useChat();
+  const active = useChatStore((state) => state.chats[conversation.id]?.asOf?.sessionId);
   const lastIndex = message.blocks.length - 1;
   const context = {
     conversationId: conversation.id,
     messageId: message.id,
+    sessionId: messageSession(message) ?? (!readOnly && streaming ? active : undefined),
     agentId: agent?.id,
     mascot: agent?.mascot,
     answers: readOnly ? undefined : answers,

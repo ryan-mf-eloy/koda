@@ -429,6 +429,14 @@
     "warning": "Not enforced by Koda",
     "defaultTitle": "Set full access as the default?",
     "defaultHint": "This changes the default mode. Each CLI still needs your approval for its own limits on each computer.",
-    "noCompact": "This runtime does not support compaction."
+    "noCompact": "This runtime does not support compaction.",
+    "resume": "The runtime can resume the session.",
+    "newSession": "This runtime starts a new session after a restart.",
+    "steer": "You can steer a running reply.",
+    "queue": "Messages wait for the current reply to finish.",
+    "compact": "You can compact the conversation.",
+    "assignment": "Assigned model and account",
+    "modelMissing": "This agent’s model is unavailable. Check the provider before starting.",
+    "manage": "Manage {{name}} accounts"
   }
 }

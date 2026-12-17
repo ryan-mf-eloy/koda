@@ -429,6 +429,14 @@
     "warning": "Sem garantia do Koda",
     "defaultTitle": "Usar acesso total por padrão?",
     "defaultHint": "Esta opção muda o modo padrão. Cada CLI ainda precisa da sua aprovação para os próprios limites em cada computador.",
-    "noCompact": "Este ambiente não oferece compactação."
+    "noCompact": "Este ambiente não oferece compactação.",
+    "resume": "O ambiente pode retomar a sessão.",
+    "newSession": "Este ambiente inicia outra sessão após reiniciar.",
+    "steer": "Você pode redirecionar uma resposta em andamento.",
+    "queue": "As mensagens aguardam o fim da resposta atual.",
+    "compact": "Você pode compactar a conversa.",
+    "assignment": "Modelo e conta atribuídos",
+    "modelMissing": "O modelo do agente está indisponível. Verifique o provedor antes de começar.",
+    "manage": "Gerenciar contas de {{name}}"
   }
 }

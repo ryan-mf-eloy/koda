@@ -1636,6 +1636,10 @@ What the run does (§4.1):
 
 ## 9. UI mapping
 
+After a successful model handoff, reload the transcript and active session
+even if the switch event has not arrived. Keep any draft typed during
+the command. A refused switch leaves the selection and draft intact.
+
 | UI piece                                | Fed by                                                           | Change required                                                                                                                                                                                                                                                                                                                                           |
 | --------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `features/chat/store/chat-store.ts`     | `messages.list`, `sessions.events`, commands                     | scripted replies, timers and `ReplyScript` removed; `phase` derived from the head run: model step without text → `thinking`, tool step → `working`, text streaming → `streaming`, else `idle`; `queue` = queued runs; `send/sendQueued/removeQueued/retry/stop/clear/toggleReaction/deleteMessage/setComposer/setAutoCompact` call commands (L30 pattern) |

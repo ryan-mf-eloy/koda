@@ -1213,6 +1213,11 @@ Restart and recovery:
 
 ## 9. UI mapping
 
+Use the active conversation projection for the sidebar warning and the
+specific session for persisted work or approvals. Display the Core's row
+keys in the header popover. A later session must never stamp its warning
+on an inherited message.
+
 The composer reads the lead agent and active session together. Before
 accepting full access, send only the uncovered rows and the version the
 user reviewed for that target. If the Core refuses stale rows, reload

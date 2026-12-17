@@ -8,6 +8,7 @@ import { resolveModelEffort } from '@/features/providers';
 import { useChat } from '../chat-context';
 import { compactConversation, forkFrom, switchChatModel, useChatStore } from '../model';
 import { useExportConversation } from '../use-export-conversation';
+import { useConversationContext } from '../context/use-conversation-context';
 import { ClearConversationDialog } from '../context/ClearConversationDialog';
 
 const BUILT_INS = new Set([
@@ -87,6 +88,7 @@ export function useChatCommands() {
   const [panel, setPanel] = useState<ActionPanel>();
   const [pending, setPending] = useState(false);
   const { switching, switchTo } = useChatModel();
+  const usage = useConversationContext();
   const reject = (title: string) => {
     toast({ title, tone: 'warning' });
     return false;
@@ -101,6 +103,11 @@ export function useChatCommands() {
         return true;
       }
       case 'compact':
+        if (
+          usage.data?.managedBy &&
+          (!usage.data.canCompact || usage.data.compacting || usage.data.pendingCompaction)
+        )
+          return reject(t('composer.commandUnavailable'));
         if (argument.length > MAX_FOCUS)
           return reject(t('composer.focusTooLong', { max: MAX_FOCUS }));
         return !!(await compactConversation(id, argument));

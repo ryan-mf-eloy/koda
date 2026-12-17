@@ -71,6 +71,15 @@ export function RuntimeGuarantee({
     >
       <div className="flex max-h-96 flex-col gap-3 overflow-y-auto text-sm">
         <RuntimeIdentity view={view} />
+        {policy.caps && !reason && (
+          <p className="text-xs text-fg-secondary">
+            {[
+              t(policy.caps.resume ? 'policy.resume' : 'policy.newSession'),
+              t(policy.caps.steer === 'native' ? 'policy.steer' : 'policy.queue'),
+              t(policy.caps.compact ? 'policy.compact' : 'policy.noCompact'),
+            ].join(' ')}
+          </p>
+        )}
         <p className="text-xs text-fg-secondary">{t('policy.legend')}</p>
         <GuaranteeRows rows={view.rows.map((row) => ({ key: row.guardrail, letter: row.level }))} />
         {view.rows.some((row) => row.noteKey?.includes('own_config')) && (

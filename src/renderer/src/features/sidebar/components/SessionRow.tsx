@@ -1,3 +1,4 @@
+import { SidebarWarning } from '@/features/providers';
 import { useTranslation } from 'react-i18next';
 import type { AgentMood, Conversation } from '@/domain';
 import { StatusGlyph, type AgentStatus } from '@/design-system/primitives';
@@ -47,6 +48,7 @@ export function SessionRow({ session }: SessionRowProps) {
     >
       <StatusGlyph status={status} size={12} label={t(`status.${status}`)} />
       <span className="min-w-0 flex-1 truncate">{session.title}</span>
+      <SidebarWarning row={session} />
       {session.modelId ? (
         <span className="hidden max-w-20 shrink truncate font-mono text-2xs text-fg-muted @[17rem]:inline">
           {session.modelId}

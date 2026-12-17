@@ -1,3 +1,5 @@
+import { KodaError } from '@koda/contracts/errors';
+import type { OutputOf } from '@/services';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -626,20 +628,61 @@ describe('L07 §9: action routing from the chat', () => {
     expect(harness.callsTo('sessions.clear')).toHaveLength(0);
     expect(harness.callsTo('sessions.send')).toHaveLength(0);
   });
-  it('L07 AC 20: a CLI connection does not submit a typed compact command as a chat message', async () => {
-    const box = await open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Context usage unavailable' }));
-    expect(await screen.findByText('Managed by claude-cli')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Compact now' })).toBeNull();
-    fireEvent.keyDown(document, { key: 'Escape' });
-    await advance(300);
-    fireEvent.change(box, { target: { value: '/compact' } });
-    fireEvent.keyDown(box, { key: 'Enter' });
-    await advance(300);
-    expect(box).toHaveValue('/compact');
-    expect(harness.callsTo('sessions.send')).toHaveLength(0);
-    expect(harness.callsTo('context.compact')).toHaveLength(0);
-  });
+  it.each([
+    ['copilot', false],
+    ['claude-cli', true],
+    ['codex', true],
+  ] as const)(
+    'L07 AC 20: %s offers only supported compaction, never posts the command to chat',
+    async (runtime, supported) => {
+      const compact = vi.fn().mockRejectedValue(new KodaError('context.nothing_to_compact'));
+      harness = createHarness({
+        target: 'web',
+        params: 'live=off',
+        client: ({ client }) =>
+          wrapClient(client, (path, call) => {
+            if (path === 'chat.slashCommands')
+              return async () =>
+                supported
+                  ? [{ id: 'compact', name: '/compact', description: 'chat.slash.compact' }]
+                  : [];
+            if (path === 'context.usage')
+              return async () => ({
+                source: 'unknown',
+                usedTokens: null,
+                managedBy: runtime,
+                canCompact: supported,
+                limitTokens: 200000,
+                pendingCompaction: false,
+                bufferTokens: 0,
+                autoCompactAt: 'off',
+                categories: [],
+              });
+            if (path === 'context.compact') return compact;
+            return call;
+          }),
+      });
+      setDataLayerForTests(harness.layer);
+      const box = await open();
+      fireEvent.click(await screen.findByRole('button', { name: 'Context usage unavailable' }));
+      expect(await screen.findByText('Managed by ' + runtime)).toBeVisible();
+      const button = screen.queryByRole('button', { name: 'Compact now' });
+      if (supported) expect(button).toBeEnabled();
+      else expect(button).toBeNull();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await advance(300);
+      fireEvent.change(box, { target: { value: '/compact' } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      await advance(300);
+      expect(box).toHaveValue('/compact');
+      expect(harness.callsTo('sessions.send')).toHaveLength(0);
+      expect(compact).toHaveBeenCalledTimes(supported ? 1 : 0);
+      if (supported)
+        expect(compact.mock.calls[0]?.[0]).toMatchObject({
+          conversationId: fixtureId('cnv', 'dm-nova'),
+        });
+    },
+  );
   it('arms plan for one message, lets the person cancel and keeps the stored permission setting', async () => {
     const box = await open();
     const plan = async () => {
@@ -691,7 +734,7 @@ describe('L07 §9: action routing from the chat', () => {
     expect(harness.callsTo('conversations.export')).toHaveLength(2);
     expect(box).toHaveValue('');
   });
-  it('keeps a concurrent draft and locks sends during a smaller-window handoff', async () => {
+  it('L06 AC 25: keeps a concurrent draft and refreshes the transcript after a smaller-window handoff', async () => {
     let release!: () => void;
     const waiting = new Promise<void>((resolve) => {
       release = resolve;
@@ -705,7 +748,11 @@ describe('L07 §9: action routing from the chat', () => {
             ? call
             : async (input, options) => {
                 await waiting;
-                return call(input, options);
+                const response = (await call(
+                  input,
+                  options,
+                )) as OutputOf<'conversations.switchModel'>;
+                return { ...response, value: { ...response.value, handoff: true } };
               },
         ),
     });
@@ -718,8 +765,10 @@ describe('L07 §9: action routing from the chat', () => {
     fireEvent.change(box, { target: { value: 'keep this draft' } });
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(harness.callsTo('sessions.send')).toHaveLength(0);
+    const before = harness.callsTo('messages.list').length;
     release();
     await advance(1000);
+    expect(harness.callsTo('messages.list').length).toBeGreaterThan(before);
     expect(screen.queryByText('Summarising before switching…')).toBeNull();
     expect(box).toHaveValue('keep this draft');
     expect(await screen.findByRole('button', { name: /of context used/ })).toBeVisible();

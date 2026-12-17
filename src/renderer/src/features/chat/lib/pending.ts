@@ -1,10 +1,11 @@
 import type { Message, MessageBlock } from '@/domain';
-import type { ApprovalCardView } from '@/services';
+import type { ApprovalCardView, OutputOf } from '@/services';
 
 export type PendingBlock = Extract<MessageBlock, { type: 'decision' } | { type: 'form' }>;
 
 /** An approval the card shows, with where it came from. */
 export type PendingApproval = ApprovalCardView & {
+  source?: Pick<OutputOf<'approvals.get'>, 'conversationId' | 'sessionId'>;
   messageId: string | null;
   /** The screens' id of the asking agent (a fixture slug on the web). */
   agentId: string | null;

@@ -3,6 +3,7 @@ import type { MascotSpec, MessageBlock, MessageBlockType } from '@/domain';
 /** Where a block is rendered: lets cards link back to their conversation and agent. */
 export interface BlockContext {
   conversationId: string;
+  sessionId?: string;
   /** A durable owner for local preview images when this block belongs to a transcript. */
   messageId?: string;
   agentId?: string;

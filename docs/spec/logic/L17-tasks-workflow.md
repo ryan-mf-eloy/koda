@@ -964,6 +964,10 @@ change feed instead of polling.
 
 ## 9. UI mapping
 
+In a task draft, a chosen assignee exposes its saved model, runtime,
+safeguards and account controls. The draft holds the assignment. It
+does not create a separate model or credential override.
+
 | Screen / store                               | Fed by                                                       | Change required                                                                                                                                                                                                                                                            |
 | -------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `useTasksStore` (`tasks-store.ts`)           | `tasks.list/get`, commands, change feed `tasks`, `task:<id>` | actions become optimistic commands with rollback (L30); `applyTrigger` is removed: rules run in the Core                                                                                                                                                                   |

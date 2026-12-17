@@ -1,4 +1,9 @@
-import { RuntimeGuarantee, useRuntimePolicy, type RuntimeTarget } from '@/features/providers';
+import {
+  SessionWarning,
+  RuntimeGuarantee,
+  useRuntimePolicy,
+  type RuntimeTarget,
+} from '@/features/providers';
 import { useChatTarget } from '../use-chat-target';
 import { useChat } from '../chat-context';
 import { ChannelTitle } from './ChannelTitle';
@@ -17,6 +22,11 @@ export function ChatHeader() {
         {conversation.kind === 'channel' ? <ChannelTitle /> : null}
         {conversation.kind === 'session' ? <SessionTitle /> : null}
         {target && <ChatGuarantee target={target} />}
+        <SessionWarning
+          conversationId={conversation.id}
+          sessionId={target?.sessionId}
+          header={conversation}
+        />
       </div>
       <HeaderActions />
     </header>
