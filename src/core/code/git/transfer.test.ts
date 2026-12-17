@@ -32,9 +32,17 @@ async function network(format: ObjectFormat, remote = url) {
   const orig = t.deps.workspace.exec;
   const helperPath = join(t.root, 'synthetic-helper');
   await writeFile(helperPath, '');
-  const state = { disposed: 0, port: 8443, fail: false, missing: false, authorized: 0 };
+  const state = {
+    nativeHelp: false,
+    disposed: 0,
+    port: 8443,
+    fail: false,
+    missing: false,
+    authorized: 0,
+  };
   t.deps.workspace.exec = async (...args) => {
     const [, argv, opts] = args;
+    if (!state.nativeHelp && argv.includes('help')) return reply(0, 'http.curloptResolve\n');
     if (!opts.env.GIT_ALLOW_PROTOCOL && !argv.includes('lfs')) return orig(...args);
     operations.push(args);
     return reply(argv.includes('lfs') && state.missing ? 1 : state.fail ? 128 : 0);
@@ -55,6 +63,33 @@ async function network(format: ObjectFormat, remote = url) {
   return { ...t, operations, state, helperPath };
 }
 describe.each(['sha1', 'sha256'] as const)('%s', (format) => {
+  it('L20 AC 7: gate the account operation on the actual installed Git config inventory', async () => {
+    const { state, run, git, calls } = await network(format);
+    const actual = (await git.run(['help', '--config'], 1024 * 1024)).toString();
+    state.nativeHelp = true;
+    const request = run(fetch, { transfer: { ...transfer, direction: 'fetch' } });
+    if (/^http\.curloptresolve\r?$/im.test(actual)) {
+      expect((await request).exitCode).toBe(0);
+      expect(state.authorized).toBe(1);
+    } else {
+      await expect(request).rejects.toMatchObject({ code: 'git.version_too_old' });
+      expect(state.authorized).toBe(0);
+    }
+    expect(calls.some(([, args]) => args.at(-2) === 'help' && args.at(-1) === '--config')).toBe(
+      true,
+    );
+  });
+  it('L20 AC 7: an HTTPS transfer requires resolution pinning before acquiring a credential', async () => {
+    const { deps, state, run, operations } = await network(format);
+    const invoke = deps.workspace.exec;
+    deps.workspace.exec = async (...args) =>
+      args[1].includes('help') ? reply(0, 'http.followRedirects\n') : invoke(...args);
+    await expect(
+      run(fetch, { transfer: { ...transfer, direction: 'fetch' } }),
+    ).rejects.toMatchObject({ code: 'git.version_too_old' });
+    expect(state.authorized).toBe(0);
+    expect(operations).toHaveLength(0);
+  });
   it('L20 AC 7, 23, 45: bind authority, reset all helpers and release the grant after success, mismatch and failure', async () => {
     const { run, state, operations, config, inspect } = await network(format);
     await appendFile(config, '[credential "https://forge.invalid:8443"]\nhelper = untrusted\n');
@@ -131,6 +166,29 @@ describe.each(['sha1', 'sha256'] as const)('%s', (format) => {
     ).rejects.toMatchObject({ code: 'code.git_config_changed' });
     expect(state.disposed).toBe(1);
     expect(operations).toHaveLength(0);
+  });
+  it('L20 AC 25, 44: a new push destination during LFS upload invalidates the pending publication', async () => {
+    const { run, state, config, commit, deps, operations } = await network(format);
+    await commit('.gitattributes', '*.dat filter=lfs\n');
+    const dispatch = deps.workspace.exec;
+    deps.workspace.exec = async (...args) => {
+      if (args[1].includes('lfs'))
+        await appendFile(config, 'pushurl = https://other.invalid/repo\n');
+      return dispatch(...args);
+    };
+    await expect(run(push, { transfer })).rejects.toMatchObject({
+      code: 'code.git_config_changed',
+    });
+    expect(operations).toHaveLength(1);
+    expect(state.disposed).toBe(1);
+  });
+  it('L20 AC 44: local Git LFS metadata and a same-repository configuration are accepted', async () => {
+    const { run, config, commit, operations } = await network(format);
+    await appendFile(config, '[lfs]\nrepositoryformatversion = 0\n');
+    await commit('.lfsconfig', '[lfs]\nurl = ' + url + '/info/lfs\n');
+    await commit('.gitattributes', '*.dat filter=lfs\n');
+    await run(push, { transfer });
+    expect(operations).toHaveLength(2);
   });
   it('L08 AC 42, L20 AC 44: global LFS clean filter stages a pointer; upload before ref dispatch, fail closed without LFS', async () => {
     const { run, state, operations, commit, root, cwd } = await network(format);

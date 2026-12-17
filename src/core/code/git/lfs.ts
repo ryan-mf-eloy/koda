@@ -31,6 +31,36 @@ async function tracked(exec: Execute, ref: string, overrides: string[]) {
   }
   return false;
 }
+function checkValue(url: URL, key: string, value: string) {
+  if (key === 'lfs.repositoryformatversion' && value === '0') return;
+  const base = url.href.replace(/\/$/, '').replace(/\.git$/, '');
+  const endpoints = [base + '.git/info/lfs', base + '/info/lfs'];
+  for (const endpoint of endpoints) {
+    if (key === 'lfs.' + endpoint + '.access' && /^(?:basic|none)$/i.test(value)) return;
+    if (key === 'lfs.' + endpoint + '.locksverify' && /^(?:true|false)$/i.test(value)) return;
+  }
+  if (
+    !/^(?:lfs\.(?:push)?url|remote\..+\.lfs(?:push)?url)$/i.test(key) ||
+    !endpoints.includes(value)
+  )
+    throw refused();
+}
+async function checkFile(exec: Execute, url: URL, args: string[], overrides: string[]) {
+  const { stdout } = await exec(['config', '--no-includes', '-z', '--list', ...args], {
+    overrides,
+  });
+  const entries = stdout.toString().split('\0');
+  if (entries.pop() !== '' || entries.length > 128) throw refused();
+  for (const item of entries) {
+    const field = z
+      .string()
+      .regex(/^[^\n]+\n[^\n]*$/)
+      .safeParse(item);
+    if (!field.success) throw refused();
+    const [key, value] = field.data.split('\n');
+    checkValue(url, key!, value!);
+  }
+}
 async function checkEndpoint(
   exec: Execute,
   settings: Setting[],
@@ -42,20 +72,20 @@ async function checkEndpoint(
   const config = await lstat(join(cwd, '.lfsconfig')).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw refused();
   });
-  if (config) throw refused();
+  if (config) {
+    if (!config.isFile() || config.size > 65536) throw refused();
+    await checkFile(exec, url, ['--file', '.lfsconfig'], overrides);
+  }
   for (const source of new Set([':', 'HEAD:', ref + ':'])) {
     const { exitCode } = await exec(['cat-file', '-e', source + '.lfsconfig'], {
       exit: [0, 1, 128],
       overrides,
     });
-    if (exitCode === 0) throw refused();
+    if (exitCode === 0) await checkFile(exec, url, ['--blob', source + '.lfsconfig'], overrides);
   }
   for (const { key, value } of settings) {
-    if (/^(?:lfs\.|remote\..+\.lfs|git-lfs\.)/i.test(key)) {
-      if (!/^(?:lfs\.(?:push)?url|remote\..+\.lfs(?:push)?url)$/i.test(key)) throw refused();
-      const base = url.href.replace(/\/$/, '').replace(/\.git$/, '');
-      if (value !== base + '.git/info/lfs' && value !== base + '/info/lfs') throw refused();
-    }
+    if (/^alias\.lfs$/i.test(key)) throw refused();
+    if (/^(?:lfs\.|remote\..+\.lfs|git-lfs\.)/i.test(key)) checkValue(url, key, value);
   }
 }
 export async function lfsUpload(
@@ -67,10 +97,11 @@ export async function lfsUpload(
   refspec: string,
   overrides: string[],
 ) {
-  const ref = await sourceRef(exec, refspec, overrides);
-  if (!(await tracked(exec, ref || refspec.split(':')[0]!, overrides))) return;
+  const probe = overrides.filter((v) => !v.startsWith('credential.helper='));
+  const ref = await sourceRef(exec, refspec, probe);
+  if (!(await tracked(exec, ref || refspec.split(':')[0]!, probe))) return;
   if (!branch.safeParse(ref).success) throw refused();
-  await checkEndpoint(exec, settings, cwd, url, ref, overrides);
+  await checkEndpoint(exec, settings, cwd, url, ref, probe);
   await exec(['lfs', 'push', '--', remote, ref], {
     overrides,
     protocol: url.protocol === 'https:' ? 'https' : 'ssh',

@@ -64,6 +64,11 @@ export async function transfer(
 ) {
   restrictions(settings);
   const { url, raw } = await effective(exec, t, args);
+  if (url.protocol === 'https:') {
+    const help = await exec(['help', '--config'], { overrides: args });
+    if (!/^http\.curloptresolve\r?$/im.test(help.stdout.toString()))
+      throw new KodaError('git.version_too_old');
+  }
   const accountId =
     !i.trustedHash && settings.some((s) => s.local && networkKey.test(s.key))
       ? undefined
@@ -84,15 +89,20 @@ export async function transfer(
       throw mismatch();
     const overrides = [...args, ...(grant ? await authorized(url, accountId, grant) : [])];
     const protocol = grant ? 'https' : 'ssh';
-    const current = await configuration(exec);
-    if (
-      JSON.stringify(current) !== JSON.stringify(settings) ||
-      (i.trustedHash && (await review(i.cwd, current)).gitConfigHash !== i.trustedHash)
-    )
-      throw new KodaError('code.git_config_changed');
-    if ((await effective(exec, t, args)).raw !== raw) throw mismatch();
-    if (t.direction === 'push')
-      await lfsUpload(exec, current, i.cwd, url, t.remote, i.argv.at(-1)!, overrides);
+    async function recheck() {
+      const current = await configuration(exec);
+      if (
+        JSON.stringify(current) !== JSON.stringify(settings) ||
+        (i.trustedHash && (await review(i.cwd, current)).gitConfigHash !== i.trustedHash)
+      )
+        throw new KodaError('code.git_config_changed');
+      if ((await effective(exec, t, args)).raw !== raw) throw mismatch();
+    }
+    await recheck();
+    if (t.direction === 'push') {
+      await lfsUpload(exec, settings, i.cwd, url, t.remote, i.argv.at(-1)!, overrides);
+      await recheck();
+    }
     return await exec(command(i.argv), { overrides, sandboxed, protocol, primary: true });
   } finally {
     await grant?.credential?.dispose();

@@ -52,5 +52,5 @@ export async function setup(
     await run(['add', '--', name]);
     await run(['commit', '-m', 'fixture']);
   }
-  return { cwd, config, root, calls, deps, client, run, inspect, commit, signal, kernel };
+  return { cwd, config, root, calls, deps, client, run, inspect, commit, signal, kernel, git };
 }

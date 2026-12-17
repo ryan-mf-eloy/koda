@@ -1357,15 +1357,10 @@ control, and a test asserts it (criterion 41).
 | `difftool.*`, `mergetool.*`, `sendemail.*`, `web.browser`, `browser.<tool>.*`, `alias.*`                                   | tool, mail and browser programs; aliases                       | not reachable: Koda never runs `difftool`, `mergetool`, `send-email`, `help --web`, `instaweb`, and only runs built-in subcommands (an alias cannot replace a built-in)                                                                                                                                                                           |
 | `uploadpack.packObjectsHook`                                                                                               | a program on the serving side                                  | not reachable: git reads it only from protected (non-repository) configuration                                                                                                                                                                                                                                                                    |
 
-The [independent inventory](../../../test/fixtures/git-config/README.md) extends the
-table to 261 settings and templates, including transport, hooks, implicit maintenance,
-partial clone and submodule settings. The runtime registry classifies these independently
-(criterion 41). See [Git verification](../../research/git/verification.md) for version coverage.
-A private index belongs only to the requested checkpoint operation. Disable implicit lazy
-fetch and LFS smudge transfers. Explicit LFS upload and the user's global clean filter
-remain separate. Reject repository transport programs, ambiguous push destinations and
-unsupported endpoint overrides before dispatch. Recheck effective configuration after
-acquiring a grant. A disabled hook target must not be writable as a directory (R2400–R2403).
+The runtime registry covers the 261 [reference entries](../../../test/fixtures/git-config/README.md).
+Criterion 41 checks the independent [m6-verify evidence](../../research/git/verification.md).
+Require address pinning for project HTTPS transfers. Recheck configuration after acquiring
+the grant. Disable lazy fetch and implicit LFS downloads (R2400–R2405).
 
 **Invocation.**
 
@@ -1413,12 +1408,12 @@ the repository's program never runs.
 runs. When the repository's `.gitattributes` uses `filter=lfs` (in the tree being pushed), a push
 (`code.push`, `git_push`) is preceded by `git lfs push -- <remote>
 refs/heads/<branch>` under this same invocation and credential helper; when `git lfs` is not
-installed the push is refused with `git.lfs_missing` and install guidance. The user's global
-`filter.lfs.*` drivers stay in force (enumeration above), so status, stage, discard and checkpoints
-see pointers as git does for the user. Before transfer check the effective LFS endpoint,
-including `.lfsconfig`, against the same account and destination policy. A failed transfer
-prevents the ref update. A writable hooks directory is unsafe here. An LFS clean filter can
-repopulate it and trigger a duplicate transfer (R2327).
+installed, refuse with `git.lfs_missing` and install guidance. Preserve the global clean
+filter so stage and status see pointers. Check the working tree, index, HEAD and source ref
+copies of `.lfsconfig` against the account and repository without following includes.
+Recheck settings and URLs between upload and ref publication. A failure stops publication.
+An LFS filter can repopulate a writable hooks directory and cause a duplicate upload.
+Use a protected non-directory and disable named hooks (R2327, R2404).
 
 **Hooks.** Include Git's configured `hook.<name>.command`, event and enabled settings in
 the enumeration, review and hash. Disable both named and event dispatch for these hooks

@@ -411,12 +411,9 @@ Trust decides only whether the repository's **own code** may run (hooks, setup/a
 repository merge drivers, agent sessions) and whether Koda's credential may be used under
 repository-local transport keys. It never relaxes how Koda calls git: every Koda-initiated git
 call, in trusted and untrusted repos alike, uses L08 §5.12's hardened invocation, driven by its
-single git program-key list (§5.1). This document does not keep a list of its own: the trust
-dialog shows the matching local names and redacted values. The digest covers ordered effective
-local settings, their origins and hook filenames, modes and contents. A hook or merge driver
-that requires execution fails closed when the sandbox cannot be established. A transfer
-must have a single unambiguous destination. Bound credentials match the exact HTTPS authority
-and decoded repository path. See [ADR 0137](../../adr/0137-project-git.md). Hooks
+single git program-key list (§5.1). Show matching local names with redacted values. Hash
+ordered local settings and origins plus hook names, modes and contents. Bind credentials
+to one HTTPS authority and path ([ADR 0137](../../adr/0137-project-git.md)). Hooks
 and repository merge drivers run only through an explicit `execute`-class call inside the L09
 §5.10 sandbox (the panel's commit, pull or stash pop, or an agent's `git_commit`, `git_pull` or `git_stash`
 approved as `execute`, L09). In an

@@ -138,3 +138,50 @@ describe.each(['sha1', 'sha256'] as const)('worktree %s', (format) => {
     }
   });
 });
+
+it.skipIf(process.platform === 'win32').each(['sha1', 'sha256'] as const)(
+  'L20 AC 6: verify a signed %s commit with an isolated SSH signer',
+  async (format) => {
+    const { root, cwd, config, run, kernel, deps, git, signal } = await setup(
+      format,
+      migratedTestDb(),
+    );
+    const key = join(root, 'signer');
+    const allowed = join(root, 'allowed');
+    const env = { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: root, GIT_ALLOW_PROTOCOL: '' };
+    const generated = await deps.workspace.exec(
+      'ssh-keygen',
+      ['-q', '-t', 'ed25519', '-C', 'fixture', '-N', '', '-f', key],
+      { owner: 'git', cwd: root, signal, timeoutMs: 5000, env },
+    );
+    expect((await generated.exited).exitCode).toBe(0);
+    await writeFile(allowed, 'user@local.invalid ' + (await readFile(key + '.pub', 'utf8')));
+    await appendFile(config, '[gpg "ssh"]\nprogram = untrusted\n');
+    const before = await readFile(config);
+    const identity = {
+      id: kernel.ids.next('gpr'),
+      provider: 'local' as const,
+      label: 'fixture',
+      authorName: 'User',
+      authorEmail: 'user@local.invalid',
+      isDefault: false,
+      accountState: 'local' as const,
+      signing: { kind: 'ssh' as const, key },
+    };
+    await run(['commit', '--allow-empty', '-m', 'signed'], { identity });
+    expect((await run(['log', '-1', '--format=%an <%ae>'])).stdout.toString().trim()).toBe(
+      'User <user@local.invalid>',
+    );
+    expect(await readFile(config)).toEqual(before);
+    await git.run(
+      [
+        '--git-dir=' + join(cwd, '.git'),
+        '-c',
+        'gpg.ssh.allowedSignersFile=' + allowed,
+        'verify-commit',
+        'HEAD',
+      ],
+      1024,
+    );
+  },
+);
