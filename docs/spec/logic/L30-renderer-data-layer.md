@@ -645,6 +645,11 @@ device and UI stores (R389).
 
 M5 row 17 reads catalogue, server inventory, grants, activity and account details through
 queries. The store holds only drawer, account focus, connection mode, log and dialog state.
+For a new server edit, wait for any invalidated detail to refresh before binding
+the draft. When a change arrives during an outstanding server read, discard that
+reply and fetch the updated detail. A later invalidation preserves an open draft
+if the hash stays the same. A different hash requires reopening the editor (R2257).
+
 This accounts for 24 of 32 rows (R1141). Command failures leave the last confirmed grant
 in place. Sign-in completion refreshes the account list before offering an agent picker.
 

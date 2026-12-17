@@ -90,7 +90,13 @@ async function current(app: ElectronApplication) {
   return server;
 }
 
-async function approvedServer(desktop: DesktopScenario) {
+async function openManager(page: Page) {
+  await page.evaluate(() => {
+    location.hash = '#/integrations';
+  });
+}
+
+async function launchManager(desktop: DesktopScenario) {
   const app = await desktop.launch();
   const page = await mainWindow(app);
   const session = await page.context().newCDPSession(page);
@@ -101,9 +107,12 @@ async function approvedServer(desktop: DesktopScenario) {
     skipped: true,
     idempotencyKey: '01JM0CK00000000000000E2E01',
   });
-  await page.evaluate(() => {
-    location.hash = '#/integrations';
-  });
+  return { app, page };
+}
+
+async function approvedServer(desktop: DesktopScenario) {
+  const { app, page } = await launchManager(desktop);
+  await openManager(page);
   await draft(page, desktop);
   const saved = await current(app);
   expect(saved.enabled).toBe(false);
@@ -139,6 +148,17 @@ test('L15 AC 4, L15 AC 22, L15 AC 43, L28 I2: test, consent, preview and rotate 
   await button(page, 'Start ' + name).click();
   await expect.poll(() => trace(desktop), timeout).toContain('start\nrotated\nlist\n');
   await expect.poll(async () => (await current(app)).status, timeout).toBe('running');
+  const beforeRestart = trace(desktop);
+  await menu(page, 'Restart');
+  await expect.poll(() => trace(desktop), timeout).toBe(beforeRestart + 'start\nrotated\nlist\n');
+  await expect
+    .poll(() => current(app), timeout)
+    .toMatchObject({
+      id: saved.id,
+      status: 'running',
+      enabled: true,
+      tools: ['inspect'],
+    });
   await menu(page, 'Stop');
   await expect(button(page, 'Start ' + name)).toBeVisible();
   await page.reload();
@@ -202,4 +222,42 @@ test('L15 §8: reopening an approved server stays idle until requested', async (
   expect(trace(desktop)).toBe(before);
   await rpc(next, 'mcp.start', { id: server.id });
   await expect.poll(() => trace(desktop), timeout).toBe(before + first);
+});
+
+test('L15 AC 4: immediately reopening a cleared directory accepts it and still detects a later edit', async ({
+  desktop,
+}) => {
+  const { app, page } = await launchManager(desktop);
+  const {
+    value: { id, configHash },
+  } = await rpc<Awaited<ReturnType<KodaClient['mcp']['createServer']>>>(app, 'mcp.createServer', {
+    name,
+    scope: { kind: 'workspace' },
+    transport: 'stdio',
+    launch: { kind: 'binary', command: process.execPath },
+    cwd: desktop.homeDir,
+  });
+  await rpc(app, 'mcp.consent', { id, configHash });
+  await openManager(page);
+  await page.getByLabel('Search apps and MCP servers').fill(name);
+  await menu(page, 'Edit server');
+  const input = field(page, 'Working directory');
+  await expect(input).toHaveValue(desktop.homeDir);
+  await input.fill('');
+  await button(page, 'Save').click();
+  await expect(dialog(page)).toBeHidden();
+  const get = () =>
+    rpc<Awaited<ReturnType<KodaClient['mcp']['getServer']>>>(app, 'mcp.getServer', { id });
+  const cleared = await get();
+  expect(cleared.config.cwd).toBeUndefined();
+  await menu(page, 'Edit server');
+  await expect(input).toHaveValue('');
+  await input.fill('in progress');
+  await rpc(app, 'mcp.consent', { id, configHash: cleared.configHash });
+  await expect.poll(async () => (await current(app)).attention).not.toBe('consent');
+  await expect(input).toHaveValue('in progress');
+  await rpc(app, 'mcp.updateServer', { id, patch: { cwd: desktop.homeDir } });
+  await expect(dialog(page).getByRole('alert')).toContainText('Configuration changed');
+  await expect(button(page, 'Save')).toHaveCount(0);
+  expect((await get()).config.cwd).toBe(desktop.homeDir);
 });

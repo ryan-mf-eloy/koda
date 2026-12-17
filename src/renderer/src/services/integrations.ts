@@ -1,8 +1,9 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { IntegrationView } from '@koda/contracts/entities/integrations';
 import type { McpServerView } from '@koda/contracts/entities/mcp';
 import type { McpServer } from '@/domain';
-import { useQuery, usePagedQuery } from './data/hooks';
+import { useDataLayer, useQuery, usePagedQuery } from './data/hooks';
+import { queryKey } from './data/keys';
 import { legacyEntityId } from './legacy/fixture-ids';
 
 export type CatalogueItem = Omit<IntegrationView, 'agentIds' | 'accounts'> & {
@@ -87,6 +88,20 @@ function serverView(server: McpServerView) {
       starting: boolean;
       errorRef?: McpServerView['error'];
     };
+}
+
+export function useMcpEditQuery(id: string) {
+  const { cache } = useDataLayer();
+  const query = useQuery('mcp.getServer', { id });
+  // A new form must not bind to the prior value shown during refresh. Once open,
+  // it keeps its inputs when a status change invalidates the same query.
+  const [opened, setOpened] = useState(false);
+  if (!opened && query.status === 'ready') {
+    if (query.refetching || cache.peek(queryKey('mcp.getServer', { id }))?.stale)
+      return { ...query, status: 'loading' as const, data: undefined };
+    setOpened(true);
+  }
+  return query;
 }
 
 export function useMcpServers() {

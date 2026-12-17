@@ -79,7 +79,11 @@ export async function serverCases({ client: { mcp, feed } }: ContractBackend) {
   expect(missing.config.url).toBeUndefined();
   expect(missing.config).toMatchObject({ missingArgs: [0], secretArgs: [0] });
   await refusal(mcp.consent({ id, configHash: missing.configHash }), 'secret.not_found');
-  await mcp.updateServer({ id, patch: { cwd: null } });
+  await mcp.updateServer({ id, expectedConfigHash: missing.configHash, patch: { cwd: null } });
+  await refusal(
+    mcp.updateServer({ id, expectedConfigHash: missing.configHash, patch: draft }),
+    'mcp.hash_stale',
+  );
   const reset = await mcp.getServer({ id });
   expect(reset.config.cwd).toBeUndefined();
   expect(reset.config.missingArgs).toEqual([0]);

@@ -9,18 +9,20 @@ import { McpServerForm } from '../McpServerForm';
 import { McpTestResultView } from '../McpTestResultView';
 import { McpConsent } from './McpConsent';
 
-interface Props {
+type Props = {
   initial: McpDraft;
-  serverId?: string;
   onClose: () => void;
-}
+} & (
+  | { serverId?: never; expectedConfigHash?: never }
+  | { serverId: string; expectedConfigHash: string }
+);
 function testState(result?: McpTestResult) {
   return {
     review: result && 'needsConsent' in result ? result : undefined,
     completed: result && 'ok' in result ? result : null,
   };
 }
-export function McpEditor({ initial, serverId, onClose }: Props) {
+export function McpEditor({ initial, serverId, expectedConfigHash, onClose }: Props) {
   const { t } = useTranslation('integrations');
   const { state, capabilities } = useConnection();
   const [draft, setDraft] = useState(initial);
@@ -58,6 +60,7 @@ export function McpEditor({ initial, serverId, onClose }: Props) {
       if (serverId)
         await runCommand('mcp.updateServer', {
           id: serverId,
+          expectedConfigHash,
           patch: payload.transport === 'stdio' ? { ...payload, cwd: payload.cwd ?? null } : payload,
         });
       else await runCommand('mcp.createServer', payload);

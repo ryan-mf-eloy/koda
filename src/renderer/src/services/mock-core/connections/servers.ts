@@ -70,10 +70,12 @@ export const serverHandlers = {
   'mcp.getServer': ({ id }, ctx) => details(ctx.state.connections.server(id)),
   'mcp.createServer': ({ idempotencyKey: _, ...draft }, ctx) =>
     add(ctx, draft, draft.registryRef ? 'registry' : 'user'),
-  'mcp.updateServer': async ({ id, patch }, ctx) => {
+  'mcp.updateServer': async ({ id, patch, expectedConfigHash }, ctx) => {
     const { connections } = ctx.state;
     const row = connections.server(id),
       before = row.config;
+    if (expectedConfigHash !== undefined && expectedConfigHash !== row.view.configHash)
+      fail('mcp.hash_stale');
     const { config, configHash, consentSummary, claim } = await prepare(ctx, patch, id, before);
     if (connections.server(id).config !== before) fail('mcp.hash_stale');
     checkName(ctx, config, id);

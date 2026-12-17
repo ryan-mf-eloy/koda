@@ -115,9 +115,11 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
       const { idempotencyKey: _key, ...draft } = input;
       return create(McpDraftSchema.parse(draft), {}, undefined, signal(caller.signal));
     },
-    updateServer: ({ id, patch }, caller) =>
+    updateServer: ({ id, patch, expectedConfigHash }, caller) =>
       lock.run(id, async () => {
         const current = managed(id);
+        if (expectedConfigHash !== undefined && expectedConfigHash !== current.hash)
+          throw new KodaError('mcp.hash_stale');
         const draft = patchDraft(current, patch);
         requireOwner(db, current.config.scope);
         requireOwner(db, draft.scope);
