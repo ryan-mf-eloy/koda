@@ -1,0 +1,181 @@
+import { idSchema } from '@koda/contracts/schemas/ids';
+import type { Principal } from '@koda/contracts/principal';
+import { summaryInstructions, validSummary } from '../../context';
+import type { WriteTx } from '../../db';
+import { KodaError, isKodaError } from '../../kernel';
+import { activeSession, openSession } from '../sessions/sessions';
+import type { RunFacts } from '../runner/model-step';
+import { requireRun } from '../runs/rows';
+import { saved } from './state';
+import { verifyRun } from './authority';
+import type { CliHost } from './host';
+
+type Transfer = {
+  sessionId: string;
+  agentId: string;
+  conversationId: string;
+  modelId: string;
+  principal: Principal;
+  runId?: string;
+  signal?: AbortSignal;
+};
+const MAX_SUMMARY = 8000;
+const TIMEOUT = 60_000;
+function ready(host: CliHost, from: Transfer) {
+  if (host.ctx.killSwitch.isEngaged()) throw new KodaError('guardrail.killed');
+  const prior = activeSession(host.ctx.db, from.conversationId);
+  if (
+    from.signal?.aborted ||
+    !prior ||
+    prior.id !== from.sessionId ||
+    host.ctx.compactions?.busy(prior.id)
+  )
+    throw new KodaError('handoff.failed');
+  return prior;
+}
+async function visibleHistory({ ctx, deps }: CliHost, { sessionId, modelId }: Transfer) {
+  const visible = await deps.context.messages.history(sessionId);
+  const current = ctx.compactions?.forHandoff?.(sessionId, visible, modelId);
+  const entries = (current?.entries ?? visible).filter(
+    (m) =>
+      m.branch === 'current' &&
+      m.status !== 'streaming' &&
+      m.status !== 'superseded' &&
+      m.status !== 'deleted',
+  );
+
+  return { current, entries };
+}
+async function summary(host: CliHost, from: Transfer, signal: AbortSignal) {
+  const { deps } = host;
+  const { sessionId, agentId, conversationId, modelId } = from;
+  const { current, entries } = await visibleHistory(host, from);
+  const clean = (value: string) => deps.context.redactor.redact(value).text;
+  const last = entries.at(-1);
+  const previous = current?.preamble ?? deps.context.messages.handoffSummary(sessionId);
+  const tail = clean(last?.text ?? previous ?? '').slice(0, MAX_SUMMARY);
+  if (!last && !previous) return tail;
+  const options = { forModelId: modelId, agentId };
+  const role = deps.role.resolveRole('title', options);
+  if (!role) return tail;
+  const prompt = [previous, ...entries.map((m) => '[' + m.kind + '] ' + m.text)]
+    .filter(Boolean)
+    .join('\n');
+  ready(host, from);
+  if (signal.aborted) throw new KodaError('handoff.failed');
+  const result = await deps.oneShot({
+    modelId: role.modelId,
+    purpose: 'handoff',
+    system: summaryInstructions() + '\nUse at most 8000 characters.',
+    prompt: deps.context.envelope.wrap('session:' + sessionId, clean(prompt.slice(-64_000))),
+    maxOutputTokens: 2400,
+    signal,
+    attribution: {
+      sessionId,
+      conversationId,
+      agentId: idSchema('agt').parse(agentId),
+      ...(from.runId ? { runId: from.runId } : {}),
+    },
+  });
+  if (deps.role.resolveRole('title', options)?.modelId !== role.modelId)
+    throw new KodaError('handoff.failed');
+  const text = clean(result.text).trim().slice(0, MAX_SUMMARY);
+  if (!validSummary(text, false)) throw new KodaError('handoff.failed');
+  return text;
+}
+export function handoffs(host: CliHost) {
+  const jobs = new Set<AbortController>();
+  async function transfer<T>(from: Transfer, commit: (tx: WriteTx, sessionId: string) => T) {
+    const { ctx, deps } = host;
+    const prior = ready(host, from);
+    const ctl = new AbortController();
+    jobs.add(ctl);
+    const stop = ctx.clock.setTimer(TIMEOUT, () => ctl.abort());
+    const signal = from.signal ? AbortSignal.any([from.signal, ctl.signal]) : ctl.signal;
+    const aborted = new Promise<never>((_, reject) =>
+      signal.addEventListener('abort', () => reject(new KodaError('handoff.failed')), {
+        once: true,
+      }),
+    );
+    try {
+      const text = await Promise.race([summary(host, from, signal), aborted]);
+      const id = ctx.ids.next('ses');
+      const bind = (tx: WriteTx, blob?: string) => {
+        const latest = ready(host, from);
+        if (signal.aborted || latest.last_seq !== prior.last_seq)
+          throw new KodaError('handoff.failed');
+        openSession(ctx, tx, {
+          conversationId: from.conversationId,
+          reason: 'handoff',
+          seed: 'handoff',
+          id,
+          parentSeq: prior.last_seq,
+          principal: from.principal,
+        });
+        if (blob)
+          tx.conn.prepare('update sessions set handoff_summary_blob=? where id=?').run(blob, id);
+        return commit(tx, id);
+      };
+      if (!text) return ctx.db.write((tx) => bind(tx));
+      let saved: { value: T } | undefined;
+      await deps.blobs.put(
+        Buffer.from(text),
+        { kind: 'compaction_summary', id },
+        {
+          bind(tx, blob) {
+            saved = { value: bind(tx, blob) };
+          },
+        },
+      );
+      if (!saved) throw new KodaError('handoff.failed');
+      return saved.value;
+    } catch (error) {
+      if (ctx.killSwitch.isEngaged()) throw new KodaError('guardrail.killed');
+      if (isKodaError(error) && error.code === 'guardrail.killed') throw error;
+      throw new KodaError('handoff.failed');
+    } finally {
+      stop();
+      jobs.delete(ctl);
+    }
+  }
+  async function boundary(run: RunFacts, signal: AbortSignal) {
+    const { ctx } = host;
+    const row = requireRun(ctx.db, run.runId);
+    const source = ctx.db.conn
+      .prepare(
+        `select runtime,model_id as modelId,provider_connection_id as connection from runs
+      where agent_id=? and session_id=? and queue_ord<? and started_at is not null order by queue_ord desc limit 1`,
+      )
+      .get(run.agentId, run.sessionId, row.queue_ord) as
+      { runtime: string; modelId: string; connection: string } | undefined;
+    const pin = saved(ctx, run);
+    const lost =
+      pin && (pin.state === 'lost' || (pin.external_id && pin.state === 'idle' && !pin.resumable));
+    if (
+      !lost &&
+      (!source ||
+        (source.runtime === row.runtime &&
+          (row.runtime === 'native' || source.connection === row.provider_connection_id)))
+    )
+      return run;
+    const sessionId = await transfer(
+      { ...run, principal: 'system', signal, modelId: source?.modelId ?? row.model_id },
+      (tx, id) => {
+        if (requireRun(tx, run.runId).status !== 'running') throw new KodaError('handoff.failed');
+        tx.conn
+          .prepare('update runs set session_id=? where session_id=? and queue_ord>=?')
+          .run(id, run.sessionId, row.queue_ord);
+        verifyRun(host, run.runId);
+        return id;
+      },
+    );
+    return { ...run, sessionId };
+  }
+  return {
+    transfer,
+    boundary,
+    stop() {
+      for (const job of jobs) job.abort();
+    },
+  };
+}

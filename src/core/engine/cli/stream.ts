@@ -1,0 +1,256 @@
+import * as z from 'zod';
+import { isKnownErrorCode } from '@koda/contracts/errors';
+import { RuntimeEventSchema, type RuntimeEvent } from '@koda/contracts/entities/runtime';
+import type { ContextRun } from '../../context';
+import { KodaError, isKodaError } from '../../kernel';
+import type { ExternalTurn, RuntimeHandle } from '../../runtimes';
+import { stripAnsi, UpdatePlanInputSchema } from '../../tools';
+import type { RunFacts, StepOutcome } from '../runner/model-step';
+import { openModelStep, finishModelStep } from '../runner/step-rows';
+import type { RunnerPorts } from '../runner/ports';
+import type { Attempt, CliHost, Instance } from './host';
+import { reporting } from './usage';
+import { notifications } from './tools';
+
+type End = Extract<RuntimeEvent, { type: 'turn.completed' }>;
+type StreamSpec = {
+  host: CliHost;
+  s: Instance;
+  a: Attempt;
+  handle: RuntimeHandle;
+  turn: ExternalTurn;
+  run: RunFacts;
+  input: ContextRun;
+  ports: RunnerPorts;
+  systemTokens: number;
+  started(): void;
+};
+const plan = z.array(
+  z.object({
+    label: z.string().optional(),
+    step: z.string().optional(),
+    content: z.string().optional(),
+    status: z.string(),
+  }),
+);
+function planStatus(status: string) {
+  if (status === 'in_progress' || status === 'inProgress') return 'active';
+  return status === 'completed' ? 'done' : status;
+}
+function output({ host, a }: StreamSpec) {
+  const { deps, writer } = host;
+  const streams = { text: deps.streamRedactor(), reasoning: deps.streamRedactor() };
+  let index: number | null = null;
+  const append = (c: keyof typeof streams, text: string) => {
+    if (text && !a.stop.signal.aborted)
+      writer.delta(a.messageId, c, deps.context.redactor.redact(stripAnsi(text)).text);
+  };
+  const flush = () => {
+    append('reasoning', streams.reasoning.end());
+    append('text', streams.text.end());
+  };
+  a.flush = () => {
+    flush();
+    index = null;
+  };
+  return {
+    flush,
+    delta(c: keyof typeof streams, text: string) {
+      append(c, streams[c].push(stripAnsi(text)));
+    },
+    plan(items: unknown[]) {
+      const parsed = plan.safeParse(items);
+      if (!parsed.success) return;
+      const value = UpdatePlanInputSchema.safeParse({
+        title: 'Plan',
+        steps: parsed.data.map((item) => ({
+          label: deps.context.redactor
+            .redact(stripAnsi(item.label ?? item.step ?? item.content ?? ''))
+            .text.slice(0, 500),
+          status: planStatus(item.status),
+        })),
+      });
+      if (!value.success) return;
+      flush();
+      const block = { type: 'plan' as const, ...value.data };
+      if (index === null) index = writer.appendBlock(a.messageId, block);
+      else writer.updateBlock(a.messageId, index, block, 'runtime');
+    },
+  };
+}
+function ended(end: End | undefined, error: KodaError | undefined, cut: boolean): StepOutcome {
+  if (cut) return { kind: 'cut' };
+  if (error) return { kind: 'failed', error, resetAt: null };
+  if (!end) throw new KodaError('runtime.process_exited');
+  if (end.stopReason === 'end') return { kind: 'final' };
+  if (end.stopReason === 'refusal') throw new KodaError('provider.content_filtered');
+  if (end.stopReason === 'interrupted' || end.stopReason === 'max-steps')
+    throw new KodaError('limit.reached', {
+      params: { limit: end.stopReason === 'interrupted' ? 'wall_time' : 'max_steps' },
+    });
+  throw new KodaError('runtime.protocol_error');
+}
+function checkEvent({ a, turn }: StreamSpec, event: RuntimeEvent, end: End | undefined) {
+  if (end || ('turnId' in event && event.turnId !== turn.turnId))
+    throw new KodaError('runtime.protocol_error');
+  if (
+    !a.started &&
+    !a.stop.signal.aborted &&
+    !['turn.started', 'turn.completed', 'runtime.error'].includes(event.type)
+  )
+    throw new KodaError('runtime.protocol_error');
+}
+
+function presenter(
+  { host, run }: StreamSpec,
+  usage: ReturnType<typeof reporting>,
+  out: ReturnType<typeof output>,
+) {
+  let beforeTokens: number | undefined;
+  return (event: RuntimeEvent) => {
+    switch (event.type) {
+      case 'text.delta':
+        out.delta('text', event.text);
+        break;
+      case 'reasoning.delta':
+        out.delta('reasoning', event.text);
+        break;
+      case 'plan.updated':
+        out.plan(event.items);
+        break;
+      case 'context.reported':
+        usage.context(event);
+        break;
+      case 'rate_limit.reported':
+        usage.limit(event);
+        break;
+      case 'model.changed':
+        usage.model(event.slug);
+        break;
+      case 'compaction.started':
+        beforeTokens = event.beforeTokens;
+        break;
+      case 'compaction.completed':
+        usage.compacted();
+        host.ctx.compactions?.runtimeCompleted?.(run.sessionId, {
+          beforeTokens: event.beforeTokens ?? beforeTokens,
+          afterTokens: event.afterTokens,
+        });
+        beforeTokens = undefined;
+        break;
+      // The bridge owns input.requested. Only a scan of the leased root can attest file changes.
+      case 'input.requested':
+      case 'file.changed':
+        break;
+    }
+  };
+}
+async function consume(
+  spec: StreamSpec,
+  usage: ReturnType<typeof reporting>,
+  tools: ReturnType<typeof notifications>,
+): Promise<StepOutcome> {
+  const { s, a, host, handle, run, ports } = spec;
+  const out = output(spec);
+  let error: KodaError | undefined;
+  let end: End | undefined;
+  const present = presenter(spec, usage, out);
+  try {
+    for await (const raw of s.runtime.events(handle)) {
+      const event = RuntimeEventSchema.parse(raw);
+      checkEvent(spec, event, end);
+      if ('callId' in event) {
+        tools.accept(event);
+        continue;
+      }
+      if (event.type === 'runtime.error') {
+        error = new KodaError(
+          isKnownErrorCode(event.error.code) ? event.error.code : 'runtime.protocol_error',
+        );
+        continue;
+      }
+      if (event.type === 'turn.completed') {
+        end = event;
+        continue;
+      }
+      if (event.type === 'usage.reported') {
+        usage.report(event);
+        if (ports.budgets.check({ ...run, inputTokens: 0, maxOutputTokens: 0 }).kind !== 'ok')
+          host.transitions.apply(run.runId, 'condition', 'system', { holdReason: 'budget' });
+        continue;
+      }
+      if (a.stop.signal.aborted) continue;
+      if (event.type === 'turn.started') {
+        if (a.started) throw new KodaError('runtime.protocol_error');
+        a.started = true;
+        spec.started();
+        usage.model(event.model);
+        continue;
+      }
+      present(event);
+    }
+    await a.steer;
+    if (!a.started && end?.stopReason === 'end') throw new KodaError('runtime.protocol_error');
+    return ended(end, error, a.stop.signal.aborted);
+  } finally {
+    out.flush();
+  }
+}
+export async function stream(spec: StreamSpec): Promise<StepOutcome> {
+  const { host, s, a, turn, handle, run, input, systemTokens } = spec;
+  const { ctx, deps } = host;
+  const stepId = turn.turnId;
+  const step = { runId: run.runId, sessionId: run.sessionId, stepId };
+  const tools = notifications(host, a, run.sessionId, run.agentId);
+  const usage = reporting(host, s, stepId, run, input, systemTokens);
+  const startMessageId = a.messageId;
+  const first = ctx.db.write((tx) => {
+    openModelStep(ctx, tx, { ...step, messageId: startMessageId, effort: s.start.model.effort });
+    return host.writer.endStep(tx, startMessageId) ?? 0;
+  });
+  let result: StepOutcome = { kind: 'cut' };
+  try {
+    await s.runtime.send(handle, turn);
+    result = await consume(spec, usage, tools);
+  } catch (cause) {
+    if (!a.stop.signal.aborted)
+      result = {
+        kind: 'failed',
+        error: isKodaError(cause) ? cause : new KodaError('runtime.protocol_error'),
+        resetAt: null,
+      };
+  } finally {
+    try {
+      if (tools.drain() && result.kind === 'final') result = { kind: 'gated' };
+    } finally {
+      delete a.turn;
+      deps.runtimes.releaseMediated(turn);
+      // Row 12a already cleared the old grant. A user can grant a retry while the interrupted stream drains.
+      if (a.interrupt !== 'approval-expired') deps.approvals.endTurn(run.runId);
+    }
+    const status =
+      result.kind === 'final' ? 'done' : result.kind === 'failed' ? 'failed' : 'cancelled';
+    const errorCode = result.kind === 'failed' ? result.error.code : undefined;
+    const usageEventId = usage.end(
+      status === 'done' ? 'ok' : status === 'failed' ? 'error' : 'aborted',
+      a.started,
+      errorCode,
+    );
+    ctx.db.write((tx) =>
+      finishModelStep(ctx, tx, {
+        ...step,
+        status,
+        usageEventId,
+        ...(errorCode ? { errorCode } : {}),
+        blocksEnd: host.writer.endStep(tx, a.messageId),
+      }),
+    );
+  }
+  if (result.kind === 'failed')
+    result.discardPartial = (tx) => {
+      const from = a.messageId === startMessageId ? first : 0;
+      host.writer.discardAttempt(tx, a.messageId, from);
+      tx.conn.prepare('update steps set blocks_end=? where id=?').run(from, stepId);
+    };
+  return result;
+}

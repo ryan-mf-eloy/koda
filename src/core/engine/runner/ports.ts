@@ -1,3 +1,4 @@
+import type { RuntimeKind } from '@koda/contracts/entities/runtime';
 import type { ApprovalDetails } from '@koda/contracts/entities/approval';
 import type { EffortLevel } from '@koda/contracts/entities/common';
 import type { UsageCounts } from '@koda/contracts/entities/usage';
@@ -172,6 +173,7 @@ export interface RunnerCommits {
 }
 
 export interface RoutedModel {
+  runtime?: RuntimeKind;
   modelId: string;
   credentialId: string;
   cooldownUntil: number | null;

@@ -1,0 +1,143 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { RuntimeEvent } from '@koda/contracts/entities/runtime';
+import { migratedTestDb } from '../../db/testing';
+import { fixture } from './testing';
+let h: ReturnType<typeof fixture>;
+beforeEach(() => {
+  h = fixture(migratedTestDb());
+});
+afterEach(async () => {
+  await h.close();
+});
+const rows = () => h.db.conn.prepare('select * from usage_events order by rowid').all();
+const count = (value: number, seq = 0): RuntimeEvent => ({
+  type: 'usage.reported',
+  usage: { inputTokens: value },
+  threadRef: 'thread-100',
+  reportKind: 'cumulative',
+  reportSeq: seq,
+  estimated: false,
+  modelSlug: 'model-a',
+});
+async function send(...events: RuntimeEvent[]) {
+  h.script.events = async function* (turn) {
+    yield { type: 'turn.started', model: 'model-a', turnId: turn.turnId, effort: null };
+    yield* events;
+    yield { type: 'turn.completed', turnId: turn.turnId, stopReason: 'end' };
+  };
+  const id = h.send(h.conversationId, 'test').runId;
+  await h.driver.start(id);
+  return id;
+}
+it('L21 AC 10: persists cumulative deltas, ignores a replay, counts a reset as partial, keeps null calls', async () => {
+  const listener = vi.fn();
+  h.domainBus.on('runtime.usage_reported', listener);
+  const id = await send(count(100), count(250, 1), count(100), count(400, 2));
+  expect(h.run(id)).toMatchObject({ status: 'completed' });
+  await send(count(12));
+  expect(rows()).toMatchObject([
+    {
+      input_tokens: 100,
+      calls: null,
+      runtime: 'codex',
+      source: 'subscription',
+      purpose: 'chat',
+      run_id: id,
+    },
+    { input_tokens: 150 },
+    { input_tokens: 150 },
+    { input_tokens: 12, estimated: 1, estimate_reason: 'partial' },
+  ]);
+  expect(listener).toHaveBeenCalledTimes(4);
+  const stored = h.db.conn.prepare('select * from usage_cumulative').all();
+  expect(stored).toHaveLength(1);
+  expect(stored).toMatchObject([{ model_slug: 'model-a', totals_json: '{"inputTokens":12}' }]);
+  expect(JSON.stringify(stored)).not.toContain('thread-100');
+});
+it('L07 AC 21: unknown and explicit zero stay distinct across turns and expose session context and rate limits', async () => {
+  await send();
+  expect(h.deps.runtimeReport).toHaveBeenLastCalledWith(expect.objectContaining({ usage: null }));
+  await send(count(0));
+  expect(h.deps.runtimeReport).toHaveBeenLastCalledWith(
+    expect.objectContaining({ usage: { inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 } }),
+  );
+  const windows = [{ key: 'weekly', used: 0.4, resetsAt: null }];
+  await send(
+    { type: 'model.changed', slug: 'model-b', effort: null },
+    { type: 'context.reported', usedTokens: 88, limitTokens: 500 },
+    { type: 'rate_limit.reported', windows },
+  );
+  expect(h.deps.runtimeReport).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      limit: 500,
+      usage: { inputTokens: 88, cacheReadTokens: 0, cacheWriteTokens: 0 },
+    }),
+  );
+  expect(h.deps.cliUsage).toHaveBeenCalledWith(h.credentialId, windows);
+  expect(rows()).toMatchObject([
+    { estimated: 1, estimate_reason: 'no-usage' },
+    { estimated: 0, input_tokens: 0 },
+    { model_slug: 'model-b' },
+  ]);
+});
+it('L05 AC 15, L21 §5.2: separates reported models and keeps the subscription cost estimate in micro-USD', async () => {
+  const usage = {
+    type: 'usage.reported' as const,
+    usage: { inputTokens: 9, outputTokens: 12 },
+    reportSeq: 0,
+    estimated: false,
+    reportKind: 'per-turn' as const,
+  };
+  await send(
+    { ...usage, modelSlug: 'model-a', costMicro: 123 },
+    { ...usage, modelSlug: 'model-b' },
+  );
+  expect(rows()).toMatchObject([
+    { model_slug: 'model-a', input_tokens: 9, output_tokens: 12, cost_source: 'runtime' },
+    { model_slug: 'model-b' },
+  ]);
+});
+it('L05 AC 11: checks spending after a live report and interrupts before the budget hold', async () => {
+  h.ports.budgets.check = vi
+    .fn()
+    .mockReturnValueOnce({ kind: 'ok' })
+    .mockReturnValue({ kind: 'hold' });
+  const id = await send(count(9));
+  expect(h.run(id)).toMatchObject({ status: 'held', hold_reason: 'budget' });
+  expect(h.peer.interrupt).toHaveBeenCalledWith(expect.anything(), 'budget');
+  expect(rows()).toMatchObject([{ input_tokens: 9 }]);
+});
+
+it('L21 §5.2: uses an explicit ACP call count and keeps a missing one unknown', async () => {
+  h.state.acpAgent = h.agentId;
+  const usage = {
+    type: 'usage.reported' as const,
+    usage: { inputTokens: 12 },
+    modelSlug: 'model-a',
+    reportSeq: 0,
+    estimated: false,
+    reportKind: 'per-call' as const,
+  };
+  await send({ ...usage, calls: 3 }, { ...usage, reportSeq: 1 });
+  expect(rows()).toMatchObject([{ calls: 3 }, { calls: null }]);
+});
+
+it('R3082: compaction counts are not replaced by the no-usage fallback', async () => {
+  const report = vi.fn();
+  h.ctx.compactions = {
+    busy: () => false,
+    pause: vi.fn(),
+    endRun: vi.fn(),
+    prepareSwitch: async () => {},
+    purge: vi.fn(),
+    inherit: vi.fn(),
+    runtimeCompleted: report,
+  };
+  const id = await send(
+    { type: 'compaction.started', beforeTokens: 15 },
+    { type: 'compaction.completed', afterTokens: 2 },
+  );
+  expect(report).toHaveBeenCalledWith(h.run(id).session_id, { beforeTokens: 15, afterTokens: 2 });
+  expect(h.deps.runtimeReport).not.toHaveBeenCalled();
+  expect(rows()).toMatchObject([{ estimated: 1, estimate_reason: 'no-usage' }]);
+});

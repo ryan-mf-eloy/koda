@@ -226,3 +226,63 @@ describe('call approvals: replay uses the exact args (adv-m3 round 2 tools N7)',
     ).not.toThrow();
   });
 });
+
+it('L06 AC 41: a released runtime permission cannot turn into a replay on a late answer', () => {
+  const { conversationId } = h.addAgent('Ada');
+  const { runId } = h.send(conversationId, 'write it');
+  const stepId = waitingCall(runId);
+  h.db.write(({ conn }) =>
+    conn.prepare("update tool_calls set executor='runtime' where step_id=?").run(stepId),
+  );
+  let reads = 0;
+  const calls = createCallApprovals({
+    ctx: h.ctx,
+    transitions: h.core.transitions,
+    approvals: {} as Approvals,
+    decide: () => ({ decision: 'ask', reasonCodes: [] }) as never,
+    unknown: () => ({
+      replayArgs: () => {
+        reads++;
+        return { kind: 'ok', args: {} };
+      },
+      resolveUnknown: () => undefined,
+      runAgain: () => Promise.reject(new Error('must never replay')),
+    }),
+  });
+  h.db.write((tx) => calls.calls.settle(stepId, { kind: 'allow' }, tx));
+  expect(calls.takeGrants(runId)).toEqual([]);
+  expect(() =>
+    h.db.write((tx) => calls.calls.resolveUnknown(stepId, 'run_again', tx)),
+  ).toThrowError(expect.objectContaining({ code: 'approval.invalid_answer' }));
+  expect(reads).toBe(0);
+});
+
+it('L06 AC 52: two concurrent CLI approvals keep one wait until both are answered', () => {
+  const { conversationId } = h.addAgent('Ada');
+  const { runId } = h.send(conversationId, 'test');
+  const apply = (event: 'approval_requested' | 'answered') =>
+    h.core.transitions.apply(runId, event, 'system');
+  h.db.write((tx) => {
+    tx.conn.prepare("update runs set runtime='acp' where id=?").run(runId);
+    for (let i = 0; i < 2; i++)
+      tx.conn
+        .prepare(
+          "insert into approvals(id,kind,blocking,run_id,reason_codes,details,options,requested_at) values(?,'tool',1,?,'[]','[]','[]',0)",
+        )
+        .run(h.ids.next('apr'), runId);
+  });
+  expect(apply('approval_requested').to).toBe('waiting_approval');
+  expect(apply('approval_requested').to).toBe('waiting_approval');
+  const answer = () =>
+    h.db.write((tx) =>
+      tx.conn
+        .prepare(
+          "update approvals set state='answered',answer='deny' where rowid=(select min(rowid) from approvals where state='pending')",
+        )
+        .run(),
+    );
+  answer();
+  expect(apply('answered').to).toBe('waiting_approval');
+  answer();
+  expect(apply('answered').to).toBe('running');
+});

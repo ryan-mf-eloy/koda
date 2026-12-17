@@ -11,15 +11,20 @@ import { estimateCaches } from './tokens/estimates';
 import { stepEstimates, usageEstimator } from './tokens/step-estimates';
 
 export { isSkillCommand } from './slash-commands';
-export { summaryInputTokens } from './compaction/summary';
+export {
+  summaryInputTokens,
+  system as summaryInstructions,
+  validSummary,
+} from './compaction/summary';
 export { createCompactions } from './compaction/service';
 export type { CompactionDeps } from './compaction/deps';
 export type * from './ports';
+export { buildPreamble } from './assembly/turn-context';
 export { runtimeRoot, catchUp, type RuntimeMessage } from './compaction/runtime';
 export type { ContextResources } from './assembly/resources';
 export type { TokenAccountingModule } from './tokens/accounting';
 export { KODA_PROMPT_VERSION } from './prompts/version';
-export { RESULT_PREVIEW_ONLY } from './prompts/templates';
+export { RESULT_PREVIEW_ONLY, OUTCOME_UNKNOWN_RESULT, RESOLVED_RESULT } from './prompts/templates';
 export type { SentResults } from './assembly/sent-results';
 export { truncateToTokens, o200kCount } from './tokens/tokenizer';
 export { familyOfBrand } from './tokens/calibration';

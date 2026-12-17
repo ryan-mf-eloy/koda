@@ -269,6 +269,10 @@ counted as one request each" whenever `cliTurns > 0`.
 | codex `tokenUsage`      | `inputTokens − cachedInputTokens`                                               | `cachedInputTokens`                 | 0                                                                                                                                  | `outputTokens` | `reasoningOutputTokens`              |
 | Copilot / ACP           | as reported; missing fields 0                                                   |                                     |                                                                                                                                    |                |                                      |
 
+For a CLI thread, derive the stored thread reference from the credential, session, agent and
+runtime thread id (R3083). An id reused by a different account or agent cannot inherit another
+thread's baseline. Replaying the same ledger key leaves the baseline unchanged.
+
 Every report is Zod-validated at the boundary; negative or non-integer values are clamped to 0 and
 logged (field names only). The same holds for tool-fee call counts; `<kind>_seconds` may be
 fractional and is dropped (logged the same way) above 10⁹ s. `startedAt` and `at` are refused past

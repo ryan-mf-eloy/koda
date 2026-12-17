@@ -94,7 +94,11 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
       return null;
     const runtime = requireRun(tx, head.id).runtime;
     const mode = head.permission_mode as PermissionMode;
-    if (runtime !== 'native' || capForPrincipal(mode, principal) !== mode) return null;
+    if (
+      (runtime !== 'native' && !ctx.cli?.canSteer(head.id)) ||
+      capForPrincipal(mode, principal) !== mode
+    )
+      return null;
     transitions.apply(
       head.id,
       'steer',

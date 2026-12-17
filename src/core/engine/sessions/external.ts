@@ -1,3 +1,4 @@
+import type { CliRequest } from '../cli/ports';
 import type { Id } from '@koda/contracts/ids';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
@@ -35,22 +36,41 @@ export function createExternalDelivery(ctx: EngineCtx) {
 
   function deliver(raw: ExternalDelivery, authority: ExternalAuthority) {
     const input = parseDelivery(raw);
-    return ctx.db.write((tx) => {
-      if (ctx.killSwitch.isEngaged()) throw new KodaError('guardrail.killed');
-      const binding = authority.resolve(input);
-      if (input.kind === 'bridge') requireAccount(tx, input.accountId, binding?.agentId);
-      if (!binding) {
-        if (input.kind === 'bridge') group.receive(tx, input);
-        return { status: 'dropped', reason: 'unpaired' } as const;
-      }
-      if (binding.allowed !== true) return { status: 'dropped', reason: 'audience' } as const;
-      const agent = ctx.agents.get(binding.agentId);
-      if (!agent || agent.state !== 'active') refuseThread();
-      return accept(tx, input, agent, binding.owner);
-    });
+    let rejected: CliRequest | undefined;
+    try {
+      return ctx.db.write((tx) => {
+        if (ctx.killSwitch.isEngaged()) throw new KodaError('guardrail.killed');
+        const binding = authority.resolve(input);
+        if (input.kind === 'bridge') requireAccount(tx, input.accountId, binding?.agentId);
+        if (!binding) {
+          if (input.kind === 'bridge') group.receive(tx, input);
+          return { status: 'dropped', reason: 'unpaired' } as const;
+        }
+        if (binding.allowed !== true) return { status: 'dropped', reason: 'audience' } as const;
+        const agent = ctx.agents.get(binding.agentId);
+        if (!agent || agent.state !== 'active') refuseThread();
+        return accept(tx, input, agent, binding.owner, (request) => {
+          rejected = request;
+          throw new KodaError('runtime.blocked_by_policy');
+        });
+      });
+    } catch (error) {
+      if (!rejected || !(error instanceof KodaError) || error.code !== 'runtime.blocked_by_policy')
+        throw error;
+      // Denial rolls back the hidden conversation, user text, receipt and queue entry together.
+      const request = rejected;
+      ctx.db.write((tx) => ctx.cli?.dropped(request, tx));
+      return { status: 'dropped', reason: 'audience' } as const;
+    }
   }
 
-  function accept(tx: WriteTx, input: ExternalDelivery, agent: RunAgent, owner: boolean) {
+  function accept(
+    tx: WriteTx,
+    input: ExternalDelivery,
+    agent: RunAgent,
+    owner: boolean,
+    deny: (request: CliRequest) => never,
+  ) {
     const source = input.kind === 'bridge' && owner === true ? 'owner' : 'external';
     const key = threadKey(input);
     const conversationId = bindThread(ctx, tx, input, key, agent, source);
@@ -81,7 +101,7 @@ export function createExternalDelivery(ctx: EngineCtx) {
       trigger: input.kind === 'bridge' ? 'channel' : 'automation',
       inputMessageId: messageId,
       unattended: true,
-      delivery: { key, source },
+      delivery: { key, source, deny },
     });
     tx.conn
       .prepare(

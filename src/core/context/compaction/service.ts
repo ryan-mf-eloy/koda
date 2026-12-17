@@ -252,6 +252,8 @@ export function createCompactions(d: CompactionDeps) {
       d.blobs.removeRef(tx, row.blob_id, { kind: 'compaction_summary', id: row.owner_id });
   }
   const hooks = {
+    forHandoff: (id: string, entries: readonly HistoryEntry[], modelId: string) =>
+      projection(d, id, entries, modelId, true),
     runtimeCompleted(id: string, report: RuntimeCounts) {
       const s = session(d, id);
       if (s.runtime === 'native' || active(d, s.conversation_id) !== id || d.killed()) return;

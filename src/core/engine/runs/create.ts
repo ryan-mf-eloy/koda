@@ -36,6 +36,7 @@ export function createEngineRuns(deps: EngineRunsDeps & { readConversation(id: s
     conversationRuns: {
       purge(tx: WriteTx, conversationId: string) {
         core.ctx.compactions?.purge(tx, conversationId);
+        core.ctx.cli?.purge(tx, conversationId);
         const attachments = core.ctx.attachments;
         if (attachments?.release) {
           const messages = tx.conn

@@ -1063,7 +1063,14 @@ clears that authorization. Use L14 policy on every context assembly.
 - A switch while a run is non-terminal applies to the next run. Effort applies to the next run.
   Permission mode: tightening (`→ plan`, `→ ask`) applies at the next step boundary, loosening at
   the next run.
-- Fallback (L04) records `model.fallback` and a `fallback` notice; it does not open a session.
+- Fallback (L04, R2311) preserves `model.fallback` and its notice. A fallback within one runtime
+  keeps the session. A permitted crossing to another runtime opens a handoff and continues the run
+  there. Check consent before the handoff and again when committing the selected target.
+  Queued runs keep their original triggering message. A directive or attachment on that message
+  remains eligible only along the same conversation's handoff chain, within each predecessor's
+  `parent_seq` cutoff, while the message is complete and on the current branch (R3084).
+- A CLI may ask more than one question during a turn. Answering one keeps the run waiting until
+  its last blocking request closes. A released permission never becomes a Koda retry (R3081).
 
 ### 5.9 Writes and projection
 
