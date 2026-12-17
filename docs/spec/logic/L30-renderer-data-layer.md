@@ -221,6 +221,16 @@ M5 adds the 34 MCP and 20 integration procedures through one complete typed hand
 
 Location `src/renderer/src/services/mock-core/` (layer `services`, may import `mocks`).
 
+**MCP questions (R2270).** A loaded model script can call the exposed name of an approved
+`read_document` fixture on a running, user-configured server. The simulator requires one
+unambiguous read-only match in the workspace or the lead agent's scope. Managed accounts and
+remote hosts have no such fixture. The tool publishes a form and enters `waiting_input`.
+Only the sending window can answer through `mcp.respondElicitation`. A missing section,
+an unexpected field or a wrong type leaves the question pending. A valid answer, decline or
+cancellation closes it once. The transcript and audit retain no submitted values. Changing
+the server, stopping the run, engaging the kill switch or reaching ten minutes expires the
+question. A stopped run stays stopped and a parked run still needs manual resume.
+
 The simulator reads the argument of a fresh `/remember` from the triggering user message at tool
 execution. The queue stores only the directive kind. A retry or rewind does not issue a second
 write. The simulator applies the stricter permission mode and the memory limits in L11 §5.2.

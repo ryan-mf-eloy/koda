@@ -84,7 +84,7 @@ function retry(input: Record<string, unknown>, ctx: MockContext) {
   if (!reply) fail('message.not_retryable', run.id);
   const next = ctx.sim.runs.enqueue(
     log,
-    { ...reply, agentId: run.agentId },
+    { ...reply, agentId: run.agentId, clientId: ctx.clientId },
     { inputMessageId: inputId, retryOf: run.id },
   );
   return result({ runId: next.id, rewound: false }, ctx.kernel.head);

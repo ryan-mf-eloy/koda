@@ -132,7 +132,7 @@ export const toolHandlers = {
     if (uri !== document.uri) fail('mcp.not_found');
     return result({ mimeType: document.mimeType, text: 'Fixture document' }, ctx.kernel.head);
   },
-  'mcp.respondElicitation': () => fail('mcp.elicitation_expired'),
+  'mcp.respondElicitation': (input, ctx) => ctx.sim.runs.documents.respond(input, ctx.clientId),
   'mcp.appToolCall': (_, ctx) =>
     fail(ctx.state.setting('labs.mcpApps') ? 'mcp.app_tool_foreign' : 'mcp.app_disabled'),
 } satisfies Handlers;

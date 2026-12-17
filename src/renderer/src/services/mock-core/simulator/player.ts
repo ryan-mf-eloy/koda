@@ -72,8 +72,8 @@ export class RunPlayer {
     else this.schedule();
   }
 
-  inputAnswered(index: number, block: Question): void {
-    this.draft.answer(index, block);
+  inputAnswered(index: number, block: Question, expired = false): void {
+    this.draft.answer(index, block, expired);
     if (!this.halted) this.proceed();
   }
 
@@ -89,6 +89,7 @@ export class RunPlayer {
   /** `runs.stop`: the message ends `stopped`, the run `cancelled`, the agent rests. */
   stop(): void {
     this.halt();
+    this.runs.documents.expire((read) => read.runId === this.runId);
     const at = this.deps.kernel.iso();
     this.draft.complete('stopped');
     this.tool?.cancel();
@@ -165,6 +166,7 @@ export class RunPlayer {
             runs: this.runs,
             log: this.log,
             runId: this.runId,
+            clientId: this.reply.clientId,
             draft: this.draft,
             memoryDirective: this.directive?.kind === 'remember',
             event: (type, payload) => this.event(type, payload),

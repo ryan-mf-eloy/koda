@@ -1,6 +1,7 @@
 import type { RunView, StepView } from '@koda/contracts/entities/session';
 import { fail, type MockKernel } from '../kernel';
 import type { MockState } from '../state';
+import { DocumentQuestions } from '../connections/document-read';
 import type { MockApprovals } from './approvals';
 import type { MockLive } from './live';
 import { CredentialHolds } from './credential-holds';
@@ -41,8 +42,10 @@ export class MockRuns {
   killSwitchAt: string | null = null;
 
   readonly credentials: CredentialHolds;
+  readonly documents: DocumentQuestions;
   constructor(private readonly deps: RunSimDeps) {
     this.credentials = new CredentialHolds(this, deps);
+    this.documents = new DocumentQuestions(deps, this);
   }
 
   /** The head: the oldest non-terminal run that is not `queued`, else the oldest queued one. */
@@ -266,6 +269,7 @@ export class MockRuns {
         this.transition(log, run, 'paused', { resumeTo: run.state });
       }
     }
+    this.documents.expire(() => true);
   }
 
   releaseKillSwitch(): void {
@@ -283,6 +287,7 @@ export class MockRuns {
 
   dispose(): void {
     for (const player of this.players.values()) player.halt();
+    this.documents.expire(() => true);
     this.deps.state.tools.killJobs('all');
   }
 }
