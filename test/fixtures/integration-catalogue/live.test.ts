@@ -54,3 +54,36 @@ it('L16 AC 14 pins TLS to a public address without forwarding credentials or fol
   respond(200, 'a'.repeat(8 * 1024 * 1024 + 1));
   await expect(live(url)).rejects.toThrow('response too large');
 });
+
+function failConnection(code: string) {
+  fake.get.mockImplementationOnce(() => {
+    const request = new EventEmitter();
+    queueMicrotask(() => request.emit('error', Object.assign(new Error('fixture'), { code })));
+    return request;
+  });
+}
+const dualStack = [{ address: '2606:4700:4700::1111', family: 6 }, publicAnswer];
+it('L16 AC 14 uses the other checked family after an unreachable route without a second lookup', async () => {
+  failConnection('EHOSTUNREACH');
+  respond(200, JSON.stringify({ current_user_url: 'https://api.github.com/user' }));
+  fake.lookup.mockResolvedValue(dualStack);
+  await expect(live(url)).resolves.toMatchObject({ status: 200 });
+  expect(fake.lookup).toHaveBeenCalledTimes(1);
+  expect(fake.get.mock.calls.map(([o]) => o.hostname)).toEqual(dualStack.map((a) => a.address));
+  expect(fake.get.mock.calls[1]?.[0]).toMatchObject({
+    servername: 'api.github.com',
+    agent: false,
+    signal: fake.get.mock.calls[0]?.[0].signal,
+  });
+});
+
+it('L16 AC 14 keeps certificate errors and HTTP failures final even with a second address', async () => {
+  fake.get.mockReset();
+  failConnection('ERR_TLS_CERT_ALTNAME_INVALID');
+  respond(403, '');
+  fake.lookup.mockResolvedValue(dualStack);
+  await expect(live(url)).rejects.toMatchObject({ code: 'ERR_TLS_CERT_ALTNAME_INVALID' });
+  expect(fake.get).toHaveBeenCalledTimes(1);
+  await expect(live(url)).resolves.toEqual({ status: 403 });
+  expect(fake.get).toHaveBeenCalledTimes(2);
+});

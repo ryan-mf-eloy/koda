@@ -155,15 +155,16 @@ export const connectHandlers = {
       events.finish();
       return result({ flowId }, ctx.kernel.head);
     }
-    const chosen = methods.find((m) => m.type === method && m.available);
-    if (!chosen || (manual && !form) || (mode.kind === 'add' && !view.multiAccount))
-      return failed('integrations.method_unavailable');
-    const required = chosen.fields?.filter((f) => f.secret) ?? [];
-    if (
-      form &&
-      (required.length !== form.fieldNames.length ||
-        required.some((f) => !form.secretFields.includes(f.name)))
-    )
+    const chosen = methods.find((m) => {
+      if (m.type !== method || !m.available) return false;
+      if (!form) return !manual;
+      const required = m.fields?.filter((f) => f.secret) ?? [];
+      return (
+        required.length === form.fieldNames.length &&
+        required.every((f) => form.secretFields.includes(f.name))
+      );
+    });
+    if (!chosen || (mode.kind === 'add' && !view.multiAccount))
       return failed('integrations.method_unavailable');
     if (!original && view.accounts.length >= (view.multiAccount ? 10 : 1))
       return failed('integrations.limit_reached');

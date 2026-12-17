@@ -31,6 +31,21 @@ and issuers. Replaying a recorded failure can be a successful comparison.
   authorization and run evidence. M11 must repeat the network check before
   release. The project metadata domain and app registrations remain external.
 
+### Public recheck on December 17, 2026
+
+At 12:48 UTC the live command found one unreachable record among 39. Dropbox
+discovery returned a global IPv6 address before a global IPv4 address. The IPv6
+route failed with `EHOSTUNREACH` on the macOS arm64 runner. An IPv4-first control
+returned HTTP 200 with the same projected fields as the snapshot. R2241 keeps
+the original host and address checks under one deadline and permits a second
+family only on a missing route.
+
+At 12:53 UTC `pnpm check:integrations --live` returned zero differences across
+39 records. All six required public paths matched. GitHub and GitLab selected
+token index 2, Linear, Notion and Sentry selected MCP OAuth index 0, and Hugging
+Face selected token index 0. This run used public HTTPS, no credentials and no
+redirects. It establishes no account acceptance, weekly schedule or publication.
+
 ## Knowledge reads
 
 The documented pairs are [Notion](notion.md) `notion-search` and `notion-fetch`,

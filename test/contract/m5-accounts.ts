@@ -10,6 +10,12 @@ export async function accountCases({ client: { integrations: api, agents } }: Co
   expect((await api.list({})).some((row) => row.id === id)).toBe(true);
   expect((await api.get({ id })).accounts).toEqual([]);
   expect((await api.connectMethods({ id, mode: { kind: 'new' } })).length).toBeGreaterThan(0);
+  const datadog = await api.connectMethods({ id: 'datadog', mode: { kind: 'new' } });
+  expect(datadog.map((m) => m.fields?.map((field) => field.name))).toEqual([
+    [],
+    ['token'],
+    ['token', 'applicationKey'],
+  ]);
   expect((await api.listActivity({ integrationId: id })).items).toEqual([]);
   const refused = await api.startConnect({
     id,

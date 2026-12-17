@@ -3,6 +3,7 @@ import {
   checkIntegrations,
   baseline,
   releaseChoice,
+  releaseCatalogue,
   renderIssue,
 } from '../../../scripts/check-integrations-report.ts';
 import {
@@ -89,4 +90,17 @@ it('L16 AC 14 proposes only independently supported release choices and preserve
   expect(report.entries.find((r) => r.id === 'docker')?.publicPath).toEqual({
     verification: 'unverified',
   });
+  const source = releaseCatalogue(report);
+  const current = createIntegrationCatalogue();
+  const reviewed = createIntegrationCatalogue({ source });
+  expect(reviewed.entries().map((item) => item.id)).toEqual(
+    current.entries().map((item) => item.id),
+  );
+  for (const item of reviewed.entries()) expect(item.auth).toEqual(current.get(item.id).auth);
+  expect(reviewed.get('linear')).toMatchObject({ verification: 'verified', verifiedMethod: 1 });
+  expect(reviewed.get('notion').verification).toBe('failed');
+  expect(reviewed.get('notion')).not.toHaveProperty('verifiedMethod');
+  expect(reviewed.get('webhook')).toEqual(current.get('webhook'));
+  expect(reviewed.get('docker').verification).toBe('unverified');
+  expect(createIntegrationCatalogue().get('linear')).toEqual(current.get('linear'));
 });

@@ -95,7 +95,8 @@ for an owner-installed binary (R730). Schema (abridged):
     multiAccount: boolean;                  // false for "this computer" entries
     gate?: 'm5-verify';                     // see §5.2
     delivery: 'm5' | 'm6' | 'm7';           // milestone the entry ships in (§5.2); never 'cut'
-    verification?: 'failed';                // set by the release job when no path verified (§5.2)
+    verification?: 'verified' | 'failed' | 'unverified';
+    verifiedMethod?: number;               // zero-based index into the original auth array, §5.2
     evidence?: string;                      // path under docs/research/ of the verification record (§5.2)
   }[] }
 ```
@@ -430,6 +431,14 @@ Retain the rest of that entry's ordered methods and guides. If none verifies, ke
 entry and show the §5.2 notice before an explicit attempt. A missing required parameter
 never becomes a placeholder on the wire (R553, R559).
 
+**Reviewed selection (R2240).** A reviewed release may set `verifiedMethod` only on a
+verified entry and within its own ordered list. Expose `preferred: true` on that method
+only when available. A different available method keeps the unverified notice. Select the
+preferred usable option first unless the user already chose one. Keep separate radio
+choices and clear private inputs on every variant change, including the two Datadog token
+variants and the two Trello key owners. Resolve each submitted variant against the exact
+secure field names before dispatch. A selection does not change an existing account.
+
 **Bundled policy (R690).** Validate the ordered methods, release targets, evidence references,
 native risk floors, grant coverage and region keys when constructing the catalogue. Use the
 same validated snapshot for method selection and for projecting all summaries. M5 exposes the
@@ -576,10 +585,17 @@ does not meet the six-path gate.
 **Public drift checks (R691).** Run `pnpm check:integrations` to replay the dated public
 record offline. Use `--weekly --live` or `--release --live` for an explicit network run.
 Use fixed HTTPS GET targets, no redirects, no authentication and no response text in the
-report. A change in a required public capability fails the check. Report release choices
+report. Validate every address in one DNS answer before a connection. If a route is
+unreachable, try the other approved address family once under the original deadline.
+Do not repeat certificate errors, HTTP responses or invalid metadata (R2241).
+A change in a required public capability fails the check. Report release choices
 by original method index, preserving R64 order. Missing evidence and a network outage
 cannot count as a verified fallback. The report includes a proposed issue for the
-release operator. Publishing, scheduling and authenticated smoke are separate steps.
+release operator. With `--release --live --candidate=<new-file.json>`, create a separate
+catalogue for review (R2242). Preserve all original methods, links and endpoints. Set
+`verifiedMethod` only for a supported public path, clear stale selections and mark failed
+entries. Never overwrite a file. Retain the failing exit code on drift. Publishing,
+scheduling, inclusion in a signed build and authenticated smoke are separate steps.
 On discovery for an existing grant, compare the actual registration method against
 the expected issuer and capabilities. A failed registration binding requires the
 account error and add-server recovery of §6.

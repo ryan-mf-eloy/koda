@@ -9,6 +9,7 @@ import ptBR from '../i18n/pt-BR.json';
 import type { FrameHandler } from '@/services/data/streams';
 
 const api = vi.hoisted(() => ({
+  overrides: vi.fn(),
   run: vi.fn(),
   open: vi.fn(),
   listen: vi.fn(),
@@ -21,7 +22,7 @@ vi.mock('@/services/data/hooks', () => ({
   useCommand: () => ({ run: api.run }),
   useQuery: () => ({
     status: 'ready',
-    data: [
+    data: api.overrides() ?? [
       { type: 'device', available: true },
       {
         type: 'token',
@@ -52,12 +53,13 @@ vi.mock('@/services/integrations', () => ({
 vi.mock('@/services/agents', () => ({ useAgentViews: () => ({ status: 'ready', data: [] }) }));
 vi.mock('../lib/connection', () => ({
   openConnection: api.open,
-  supported: () => true,
+  supported: (method: { available: boolean }) => method.available,
   httpsLink: () => undefined,
 }));
 vi.mock('../lib/commands', () => ({ refreshIntegrations: api.refresh, setMembers: vi.fn() }));
 beforeEach(() => {
   vi.clearAllMocks();
+  api.overrides.mockReset();
   initI18n({ integrations: { en, 'pt-BR': ptBR } }, 'en');
   api.run.mockResolvedValue({ ok: true });
   api.listen.mockReturnValue(api.unsubscribe);
@@ -107,4 +109,48 @@ it('L16 AC 3: duplicate notice comes from the completed stream and never trigger
   expect(api.refresh).toHaveBeenCalledOnce();
   expect(api.open).toHaveBeenCalledOnce();
   expect(screen.queryByDisplayValue('canary')).toBeNull();
+});
+
+it('L16 AC 14: a reviewed fallback is selected and the user can still choose another method', async () => {
+  api.overrides.mockReturnValue([
+    { type: 'device', available: true },
+    { type: 'token', available: true, preferred: true },
+  ]);
+  const user = userEvent.setup();
+  render(<ConnectDialog />);
+  const token = screen.getByRole<HTMLInputElement>('radio', { name: 'API token' });
+  expect(token.checked).toBe(true);
+  await user.click(screen.getByRole('radio', { name: 'Device code' }));
+  expect(token.checked).toBe(false);
+});
+
+it('L16 AC 1: switching token variants replaces the fields and submits the exact reviewed option', async () => {
+  const fields = ['token', 'applicationKey'].map((name) => ({
+    name,
+    secret: true,
+    required: true,
+    label: { key: 'integrations.field', params: { name } },
+  }));
+  const methods = [
+    { type: 'token', available: true, fields: fields.slice(0, 1) },
+    { type: 'token', available: true, fields },
+  ];
+  api.overrides.mockReturnValue(methods);
+  api.open.mockResolvedValueOnce({ flowId: 'variant' });
+  const user = userEvent.setup();
+  render(<ConnectDialog />);
+  const radios = screen.getAllByRole<HTMLInputElement>('radio');
+  const first = document.querySelector<HTMLInputElement>('input[name=token]');
+  if (!first || !radios[1]) throw new Error('missing form');
+  await user.type(first, 'fixture');
+  await user.click(radios[1]);
+  expect(radios[1].checked).toBe(true);
+  expect(first.isConnected).toBe(false);
+  expect(screen.queryByDisplayValue('fixture')).toBeNull();
+  const inputs = document.querySelectorAll<HTMLInputElement>('input[type=password]');
+  expect(inputs.length).toBe(2);
+  for (const input of inputs) await user.type(input, 'example');
+  await user.click(screen.getByRole('button', { name: 'Continue with GitHub' }));
+  await waitFor(() => expect(api.open).toHaveBeenCalledOnce());
+  expect(api.open.mock.calls[0]?.[2]).toEqual(methods[1]);
 });

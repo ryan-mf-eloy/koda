@@ -98,7 +98,7 @@ export function methodsFor(
   caller: ConnectionCaller,
 ): Promise<ConnectMethod[]> {
   return Promise.all(
-    row.auth.map(async (auth) => {
+    row.auth.map(async (auth, index) => {
       const reason = await unavailable(row, auth, deps, mode, caller);
       const method: ConnectMethod = {
         type: auth.type,
@@ -107,7 +107,8 @@ export function methodsFor(
         fields: fields(row.id, auth),
       };
       if (reason) method.reason = { key: reason };
-      else if (row.verification !== 'verified')
+      else if (row.verifiedMethod === index) method.preferred = true;
+      else if (row.verifiedMethod !== undefined || row.verification !== 'verified')
         method.reason = { key: 'integrations.unverified_notice' };
       if ('manifest' in auth && auth.manifest) method.manifest = auth.manifest;
       if ('scopes' in auth && auth.scopes) method.scopes = [...auth.scopes];

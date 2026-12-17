@@ -17,6 +17,12 @@ when its reviewed resource and issuer still agree on registration, or a document
 token route still advertises header support. Preserve array order and report the
 original index. Disclose the evidence level in the report.
 
+The optional release candidate is a new file composed from the bundled entries.
+It carries only public verification status and a zero-based preferred index from
+the check. No provider payload can supply a URL or a method. Runtime selection
+still requires local availability. Exclude offline replay from candidate creation.
+A failed check still produces its issue draft and nonzero status.
+
 ## Consequences
 
 A changed or inaccessible endpoint produces a nonzero result and proposed issue.

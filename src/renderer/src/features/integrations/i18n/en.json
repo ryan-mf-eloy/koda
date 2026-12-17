@@ -46,6 +46,8 @@
       "revoke_owed": "Revocation pending",
       "revoked": "Revoked"
     },
+    "applicationKey": "with application key",
+    "ownApiKey": "with your own API key",
     "methods": {
       "oauth-mcp": "MCP sign-in",
       "device": "Device code",

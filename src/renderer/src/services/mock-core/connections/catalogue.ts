@@ -76,7 +76,9 @@ function deliveryOf(id: string, kind: IntegrationView['kind']) {
 function field(name: string, secret = true) {
   return { name, secret, required: true, label: { key: 'integrations.field', params: { name } } };
 }
-function fields(type: ConnectMethodType) {
+function fields(id: string, type: ConnectMethodType, alternative: boolean) {
+  if (id === 'datadog' && alternative) return [field('token'), field('applicationKey')];
+  if (id === 'trello' && alternative) return [field('apiKey'), field('token')];
   switch (type) {
     case 'byo-oauth':
     case 'client-credentials':
@@ -167,9 +169,9 @@ export function seedCatalogue(demo: boolean) {
     entries.set(id, {
       view,
       activity,
-      methods: types.map((type) => ({
+      methods: types.map((type, index) => ({
         type,
-        fields: fields(type),
+        fields: fields(id, type, types.indexOf(type) !== index),
         available,
         ...(available ? {} : { reason: { key: 'integrations.delivery_pending' } }),
       })),

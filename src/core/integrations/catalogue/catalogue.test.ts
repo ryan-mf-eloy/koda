@@ -217,3 +217,17 @@ it('L16 AC 3 requests only the identity and read scopes by default for each Drop
       'files.content.read',
     ]);
 });
+
+it('L16 AC 14 rejects stale method indexes and never recommends an unavailable method', async () => {
+  const source = structuredClone(bundled);
+  const github = source.entries.find((e) => e.id === 'github');
+  if (!github) throw new Error('missing GitHub fixture');
+  Object.assign(github, { verifiedMethod: 0 });
+  expect(() => createIntegrationCatalogue({ source })).toThrow();
+  Object.assign(github, { verification: 'verified', verifiedMethod: 3 });
+  expect(() => createIntegrationCatalogue({ source })).toThrow();
+  Object.assign(github, { verifiedMethod: 0 });
+  const methods = await createIntegrationCatalogue({ source }).methods('github', fresh, local);
+  expect(methods.some((m) => 'preferred' in m && m.preferred)).toBe(false);
+  expect(methods[2]?.reason?.key).toBe('integrations.unverified_notice');
+});
