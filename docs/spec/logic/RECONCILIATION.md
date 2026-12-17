@@ -959,6 +959,12 @@ separately in the M3 exit gate.
 | R2352 | Selected CLI                       | Use ACP SDK 2.15.0 and Microsoft Copilot SDK 2.0.15 with an explicit checked CLI and no optional Copilot runtime packages. Ship the existing MCP server for the bridge. Feature flags stay off by default.                              | L05 §5, ADR 0136      |
 | R2353 | Terminal and worktree dependencies | Use node-pty 1.1.0 with headless and renderer xterm 6.0.0. Prepare an executable Darwin helper on a private inode on install and before signing. Use ignore 7.0.17 for gitignore syntax while independently enforcing filesystem scope. | L20 §5, L29, ADR 0136 |
 
+### M6 project operations
+
+| ID    | Topic      | Decision                                                                                                                                                                                                                               | Affected sections             |
+| ----- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| R2440 | Git rewind | Keep separate worktree and index queues. Check the current content digest twice and restore only literal paths in the selected delta using a private index. Keep 200 pairs per session for up to 30 days and preserve live references. | L06 §5.13, L20 §5.6, ADR 0138 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

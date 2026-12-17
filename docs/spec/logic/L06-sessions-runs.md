@@ -1229,9 +1229,12 @@ write roots, git repository or not; `git` checkpoints arrive with L20 worktrees 
    `end_tree_sha` of the latest run of the session that has one. Affected paths =
    `changedPaths(C.tree_sha, E)` (L20). Conflict = any affected path whose current content differs from E
    (`rewind.conflict` listing them, unless `force`). Restore calls `restoreCheckpoint(C.ref, {
-paths, force })`, which sets each affected path to its content in C, deleting it when absent
+paths, endTreeSha, force, expectedConflictDigest })`, which sets each affected path to its content in C, deleting it when absent
    from C. Paths unknown to both C and E are never touched, so files
    the user created since are kept; ignored files are never touched.
+   Git restore binds confirmation to the worktree, both tree ids, ref, selected
+   paths and current file content and mode. It rechecks the digest under the
+   writer reservation and uses a private index loaded from E (R2440).
    **Preimage case** (`kind = 'preimage'`): let K be the start checkpoints of the target run and of
    every later run of the session that has one. Affected paths = the union of `file_preimages.path`
    over K. Each path is set to the preimage of the **earliest** checkpoint in K that has a row for it

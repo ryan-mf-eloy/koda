@@ -1,0 +1,44 @@
+import type { DiffNoteView, GitProfileView, RepoView } from '@koda/contracts/entities/code';
+import type { Principal } from '@koda/contracts/principal';
+import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
+import type { Db, ChangeFeed, WriteTx, EventPublisher, SettingsRepository } from '../../db';
+import type { ProjectForge } from '../../forge';
+import type { Clock, IdGenerator } from '../../kernel';
+import type { PathGrants } from '../../secrets';
+import type { TerminalSessions } from '../../terminals';
+import type { Workspace } from '../../workspace';
+import type { ProjectGit } from '../ports';
+
+export interface ProjectsDeps extends EventPublisher {
+  db: Db;
+  clock: Clock;
+  ids: IdGenerator;
+  feed: ChangeFeed;
+  settings: Pick<SettingsRepository, 'get'>;
+  git: ProjectGit;
+  workspace: Workspace;
+  forge: ProjectForge;
+  terminals: Pick<TerminalSessions, 'runScript'>;
+  grants: Pick<PathGrants, 'redeem'>;
+  trust: {
+    current(path: string): string | undefined;
+    sign<T>(
+      path: string,
+      digest: string,
+      principal: Principal,
+      write: (tx: WriteTx) => T,
+    ): Promise<T>;
+    revoke<T>(path: string, principal: Principal, write: (tx: WriteTx) => T): Promise<T>;
+  };
+  allowed(realPath: string): boolean;
+  redact(text: string): string;
+  runTempRoot: string;
+  worktreePath: string;
+  localName: string;
+  account(
+    id: string,
+  ): Pick<GitProfileView, 'accountState' | 'handle' | 'integrationId' | 'provider'> | undefined;
+  provider(host: string): RepoView['host'] | undefined;
+  open(path: string, reveal: boolean): Promise<void>;
+  sendNotes(scope: string, notes: DiffNoteView[], caller: ConnectionCaller): Promise<string>;
+}

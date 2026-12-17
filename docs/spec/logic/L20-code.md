@@ -756,8 +756,11 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   `write-tree`, `commit-tree` on HEAD, and `update-ref refs/koda/checkpoints/<session>/<n>`. It
   never touches the branch, the user's index or the stash. Deadline 2 s (L27 budget: ≤ 2 s p95 on a
   100 000-file repo with a warm index); past it the git child is killed and
-  `code.checkpoint_timeout` is returned. Refs older than 30 days or beyond 200 per session are
-  deleted. The `checkpoints` rows that point at these refs belong to L06. Restore is
+  `code.checkpoint_timeout` is returned. The ref suffix combines the clock, a ULID
+  and the start or end label. Pruning removes refs older than 30 days or
+  beyond 200 starts and 200 ends per session, preserving live checkpoint
+  references. Capture and restore serialize separately from the worktree
+  writer reservation (R2440). The `checkpoints` rows that point at these refs belong to L06. Restore is
   `restoreCheckpoint` (§3.2 ports): only the paths L06 passes, never others.
 
 ### 5.7 Forges and accounts
