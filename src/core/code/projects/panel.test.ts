@@ -104,6 +104,20 @@ describe.each(['sha1', 'sha256'] as const)('%s panel', (format) => {
     await writeFile(join(root, 'x.command'), 'echo');
     await writeFile(join(root, 'script'), '#!/bin/sh');
     await chmod(join(root, 'script'), 0o755);
+    await writeFile(join(root, 'text.md'), '#!/usr/bin/env fixture');
+    const list = (await api.sourceControl({ worktreeId }, caller)).changes;
+    for (const path of ['x.command', 'script', 'text.md'])
+      expect(list.find((row) => row.path === path)?.revealOnly).toBe(true);
+    expect(
+      (await api.diff({ worktreeId, path: 'text.md', staged: false }, caller)).revealOnly,
+    ).toBe(true);
+    expect((await api.diff({ worktreeId, path: 'a.md', staged: false }, caller)).revealOnly).toBe(
+      false,
+    );
+    await writeFile(join(root, 'text.md'), 'plain text');
+    expect((await api.openInEditor({ worktreeId, path: 'text.md' }, caller)).value.revealed).toBe(
+      false,
+    );
     for (const path of ['x.app', 'x.command', 'script', 'a.md']) {
       const { value } = await api.openInEditor({ worktreeId, path }, caller);
       expect(value.revealed).toBe(path !== 'a.md');
@@ -118,7 +132,7 @@ describe.each(['sha1', 'sha256'] as const)('%s panel', (format) => {
       code: 'code.path_denied',
       messageRef: { params: { reason: 'host' } },
     });
-    expect(open).toHaveBeenCalledTimes(4);
+    expect(open).toHaveBeenCalledTimes(5);
   });
 });
 

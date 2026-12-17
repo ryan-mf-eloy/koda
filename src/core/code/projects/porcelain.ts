@@ -20,7 +20,17 @@ function change(line: string, previousPath: string | undefined) {
   const path = fields.slice(offset).join(' ');
   if (!path) throw new Error('Missing path');
   const changes: Change[] = [];
-  const basic = { path, added: 0, removed: 0, ...(previousPath ? { previousPath } : {}) };
+  const mode = fields[kind === 'u' ? 6 : 5];
+  const reveal =
+    restrictedName(path) ||
+    (kind !== '?' && (mode === '100755' || mode === '120000' || mode === '160000'));
+  const basic = {
+    path,
+    added: 0,
+    removed: 0,
+    ...(previousPath ? { previousPath } : {}),
+    ...(reveal ? { revealOnly: true } : {}),
+  };
   if (kind === '?' || kind === 'u') {
     changes.push({ ...basic, staged: false, status: kind === '?' ? 'untracked' : 'conflicted' });
     return changes;
@@ -36,6 +46,13 @@ function change(line: string, previousPath: string | undefined) {
   }
 
   return changes;
+}
+export function restrictedName(path: string) {
+  return (
+    !/\.(md|txt|csv|tsv|json|toml|yaml|yml|xml|pdf|png|jpg|jpeg|gif|webp|ts|tsx|jsx|css|rs|go|java|cpp|c|h)$/i.test(
+      path,
+    ) || /\.app\//i.test(path)
+  );
 }
 export function porcelain(data: string) {
   const changes: Change[] = [],

@@ -7,6 +7,7 @@ import { toIso, KodaError } from '../../kernel';
 import type { WorkingCopy } from '../ports';
 import type { ProjectsDeps } from './ports';
 import { commands, contained } from './shared';
+import { executableHeader } from './reveal';
 import { listNotes } from './notes';
 import type { Catalog } from './catalog';
 
@@ -137,10 +138,13 @@ export async function status(
         try {
           const file = await contained(d, w.root, change.path);
           const st = await d.workspace.lstat(file);
-          if (!st || st.kind !== 'file' || st.size > 1048576 || st.nlink > 1) return;
+          if (!st) return;
+          if (st.kind !== 'file' || (st.mode & 0o111) !== 0) change.revealOnly = true;
+          if (st.kind !== 'file' || st.size > 1048576 || st.nlink > 1) return;
           const bytes = Buffer.from(
             await d.workspace.readFile(file, { offset: 0, length: 1048577 }),
           );
+          if (executableHeader(bytes)) change.revealOnly = true;
           if (bytes.length > 1048576 || bytes.includes(0)) return;
           let lines = Number(bytes.length > 0 && bytes.at(-1) !== 10);
           for (const byte of bytes) if (byte === 10) lines++;

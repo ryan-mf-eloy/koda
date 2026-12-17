@@ -1105,6 +1105,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | R2377 | Restore the registered checkout | Reuse the missing checkout ID and its original branch. Preserve links, verify the destination again and never overwrite local files. Expose only an abbreviated display path. | L20 §§3, 4.2, 5.4 |
 
+### M6 file actions
+
+| #     | Topic                    | Decision                                                                                           | Documents    |
+| ----- | ------------------------ | -------------------------------------------------------------------------------------------------- | ------------ |
+| R2378 | Reveal-only observations | Use known paths, mode and bytes for listing. Recheck the target independently when opening a file. | L20 §§3, 5.5 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

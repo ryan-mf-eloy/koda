@@ -1,3 +1,4 @@
+import { revealOnly } from './reveal';
 import { extname } from 'node:path';
 import { DiffFileSchema, StashSchema, type SourceControlView } from '@koda/contracts/entities/code';
 import { KodaError, toIso } from '../../kernel';
@@ -116,7 +117,10 @@ export function details(
             { maxBytes: 32 * 1024 * 1024 },
           )
         ).data;
-      return parseDiff(change, d.redact(data));
+      const parsed = parseDiff(change, d.redact(data));
+      if (change.status !== 'deleted' && (await d.workspace.lstat(file)))
+        parsed.revealOnly = await revealOnly(d, file, path);
+      return parsed;
     },
     stashList({ worktreeId }, { signal }) {
       return stashes(d, c.resolve(worktreeId), signal);
@@ -124,22 +128,8 @@ export function details(
     async openInEditor({ worktreeId, path }) {
       const w = c.resolve(worktreeId);
       if (w.hostId) throw new KodaError('code.path_denied', { params: { reason: 'host' } });
-      const file = await contained(d, w.root, path),
-        st = await d.workspace.lstat(file);
-      if (!st) throw new KodaError('code.path_denied');
-      let reveal =
-        st.kind !== 'file' ||
-        !!(st.mode & 0o111) ||
-        !/\.(md|txt|csv|tsv|json|toml|yaml|yml|xml|pdf|png|jpg|jpeg|gif|webp|ts|tsx|jsx|css|rs|go|java|cpp|c|h)$/i.test(
-          path,
-        ) ||
-        /\.app\//i.test(path);
-      if (!reveal) {
-        const header = Buffer.from(
-          await d.workspace.readFile(file, { offset: 0, length: 256 }),
-        ).toString('hex');
-        reveal = /^(2321|4d5a|7f454c46|feedfa(c[ef])|c[ef]faedfe|cafebabe)/.test(header);
-      }
+      const file = await contained(d, w.root, path);
+      const reveal = await revealOnly(d, file, path);
       await d.open(await contained(d, w.root, path), reveal);
       return { value: { ok: true, revealed: reveal }, changeSeq: d.feed.head() };
     },

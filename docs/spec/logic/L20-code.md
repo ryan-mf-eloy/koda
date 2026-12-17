@@ -260,7 +260,9 @@ Optional display fields (R2376) never grant permission for an action.
 - `TrustPreview.changedKeys` lists changed, added or removed configuration
   keys and hook names. Omit it without a verified prior comparison.
 - `FileStat.revealOnly` reports the observed file policy. Check the file
-  again when the user requests an open.
+  again when the user requests an open. The list uses available status
+  metadata, filename and already-read bytes. The local diff inspects the
+  current file header too. An absent hint never authorizes execution (R2378).
 - `IssueSummary.url` and `PipelineSummary.workflowUrl` link to the
   corresponding HTTPS resource on the configured forge. Never send an
   authenticated download URL to the renderer.
