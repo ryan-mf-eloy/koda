@@ -32,6 +32,7 @@ describe('DecisionBlock', () => {
     (compact) => {
       const warning = 'Bitbucket may merge a newer commit if the branch changes.';
       const value = 'squash · ' + 'a'.repeat(64) + ' · org/project #3';
+      const target = 'bitbucket.org/org/project #3 → main @ ' + 'a'.repeat(64) + ' (squash)';
       renderDecision({
         compact,
         block: {
@@ -40,6 +41,7 @@ describe('DecisionBlock', () => {
           title: compact ? 'Allow pr_merge?' : 'pending.approval.tool',
           details: [
             { label: 'guardrails.detail.tool', value: 'pr_merge' },
+            { label: 'guardrails.detail.target', value: target },
             { label: compact ? warning : 'guardrails.detail.nonAtomicHead', value },
           ],
         },
@@ -48,6 +50,7 @@ describe('DecisionBlock', () => {
       expect(screen.getByText(value)).toHaveClass('break-all');
       expect(screen.getByText(value).closest('[class*="line-clamp"]')).toBeNull();
       if (compact) expect(screen.queryByText('pr_merge')).toBeNull();
+      else expect(screen.getByText(target)).toHaveClass('wrap-anywhere');
     },
   );
 

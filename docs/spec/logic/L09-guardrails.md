@@ -671,9 +671,9 @@ attachment provenance and both reply counters. See
 
 A Bitbucket merge needs a fresh decision for the selected revision (R3034).
 Display its method and full head alongside the risk that a new push could
-change what the provider merges. Keep this warning visible in the compact
-card as well. If a Retry must rebuild the decision without its in-memory
-facts, carry the warning from the original approval. The current policy
+change what the provider merges. Keep the warning on the compact card and
+wrap the complete target on narrow transcripts (R3041). A Retry that
+lacks in-memory facts carries the original warning. The current policy
 can still deny the call. A new decision creates no reusable permission.
 
 A native forge definition supplies its signed integration policy on the

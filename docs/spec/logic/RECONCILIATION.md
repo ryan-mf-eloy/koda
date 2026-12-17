@@ -1281,6 +1281,7 @@ separately in the M3 exit gate.
 | R3038 | Forge reconnect   | Only the running step with the same grant and account may request sign-in or hold for the vault. Return the original failure after reconnect.             | L16 §5.6, R1840             |
 | R3039 | Request identity  | Bind the same ordered workflow inputs and label sets used on the wire. Reordering those arguments cannot duplicate a pending write.                       | L08 §4.1, L20 §5.7          |
 | R3040 | GitLab traces     | Require the selected job's own pipeline id and commit to match the run before reading its trace.                                                          | L20 §5.9                    |
+| R3041 | Approval target   | Wrap the repeated target of a Bitbucket merge on narrow transcripts so the full head remains readable in both places.                                     | L09 §5.6                    |
 
 ## How to apply
 
