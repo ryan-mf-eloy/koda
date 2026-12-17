@@ -697,7 +697,7 @@ R790. Removing an agent from its last account resets access to off. Subsequent
 membership starts at read with approval required and without a reply exception.
 An import or foreign restore clears host grants and connection credentials.
 Accounts retain their identities for reconnect and start expired with reason
-`secrets_unreadable` (R1313). An explicit off resets both switches. A device cannot restore a missing link.
+`secrets_unreadable` (R1313). A check returns that expired identity without probing until reconnect restores its connection details (R2191). An explicit off resets both switches. A device cannot restore a missing link.
 Recheck membership, the grant and its version in the transaction that commits
 a change. Only the effective signed grant may authorize a call. While locked,
 a stored value can bound an overlay reduction but cannot authorize a call.
@@ -779,7 +779,7 @@ cancel pending work on shutdown and resume overdue work on unlock.
 - `gh`/`glab` accounts read the token on each client creation without caching it (R890); a non-zero
   exit marks the account `expired` with `cli_logged_out`.
 - GitHub `X-GitHub-SSO: required` → `error` + `sso_required`, with a reviewed static sign-in
-  action. Never display the header URL (R896). `checkAccount` clears the state.
+  action. Never display the header URL (R896). A successful automatic identity probe cannot disprove a repository-specific denial. A later successful `checkAccount` clears the state (R2192).
 - A run that calls a tool through an account that is `expired` (needs a sign-in) enters
   `waiting_input` with a sign-in request linked to the reconnect flow (R5); an account whose
   secrets cannot be read because the vault is locked holds the run with reason `credentials`
@@ -837,7 +837,7 @@ Normalize UUID punctuation and case on both paths. If a session lacks the
 tool, retain the naming flow but never infer a REST identity from a label.
 Malformed or ambiguous self responses cannot prove account identity.
 
-Fetch a forge avatar through the media allow-list after adoption. Remove query parameters and fragments and store at most 256 KiB as a raster image. A failed download leaves a usable account without a picture (R843).
+Read the optional GitHub or GitLab `avatar_url` as untrusted metadata. Ignore malformed values (R2194). Fetch a forge avatar through the media allow-list after adoption. Remove query parameters and fragments and store at most 256 KiB as a raster image. A failed download leaves a usable account without a picture (R843).
 
 Both Dropbox OAuth client methods request `account_info.read` to verify the connected
 account before committing a grant. File read and write scopes do not imply access to
