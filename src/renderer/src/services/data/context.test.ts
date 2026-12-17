@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { commandEntity } from '../procedures';
-import { createHarness, delayReplies, fixtureId, wrapClient } from './test-harness';
+import { createHarness, delayReplies, fixtureId, installCrypto, wrapClient } from './test-harness';
+installCrypto();
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 const agentId = fixtureId('agt', 'nova'),
@@ -103,4 +104,39 @@ it('L26 §5.3: a late profile reply cannot erase a newer change from another win
   expect(cache.entry('profile.get', {}).data).toMatchObject({ name: 'Final edit' });
   h.layer.dispose();
   h.core.dispose();
+});
+
+it('L30 AC 6 and L15 AC 4: an in-flight server detail cannot discard a change from another window', async ({
+  onTestFinished,
+}) => {
+  const h = createHarness({ client: ({ client }) => delayReplies(client, ['mcp.getServer'], 175) });
+  onTestFinished(() => {
+    h.layer.dispose();
+    h.core.dispose();
+  });
+  const remote = h.core.connect().mcp;
+  await vi.advanceTimersByTimeAsync(0);
+  const {
+    value: { id, configHash },
+  } = await remote.createServer({
+    name: 'coastal',
+    transport: 'stdio',
+    scope: { kind: 'workspace' },
+    launch: { kind: 'binary', command: 'atlas' },
+    cwd: '/atlas',
+  });
+  await vi.advanceTimersByTimeAsync(100);
+  const { cache } = h.layer;
+  cache.subscribe('mcp.getServer', { id }, () => {});
+  await vi.advanceTimersByTimeAsync(25);
+  expect(h.callsTo('mcp.getServer')).toHaveLength(1);
+  const { value: changed } = await remote.updateServer({ id, patch: { cwd: null } });
+  expect(changed.configHash).not.toBe(configHash);
+  await vi.advanceTimersByTimeAsync(500);
+  const cached = cache.entry('mcp.getServer', { id });
+  expect(cached.snapshot.data).toMatchObject({ configHash: changed.configHash });
+  expect(h.callsTo('mcp.getServer')).toHaveLength(2);
+  const confirmed = await remote.getServer({ id });
+  expect(confirmed.config.cwd).toBeUndefined();
+  expect(cached.snapshot.data).toEqual(confirmed);
 });

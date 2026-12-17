@@ -91,7 +91,12 @@ it('L15 AC 4: the mock treats transport changes and cwd resets like the desktop'
   const {
     value: { id },
   } = await m.createServer(reviewed);
+  const previous = await m.getServer({ id });
   const clear = await m.updateServer({ id, patch: { cwd: null } }).catch(() => null);
+  await expect(
+    m.updateServer({ id, expectedConfigHash: previous.configHash, patch: { cwd: reviewed.cwd } }),
+  ).rejects.toMatchObject({ code: 'mcp.hash_stale' });
+  expect((await m.getServer({ id })).config.cwd).toBeUndefined();
   const swapped = await m
     .updateServer({ id, patch: { transport: 'http', url: 'https://example.invalid/mcp' } })
     .catch(() => null);

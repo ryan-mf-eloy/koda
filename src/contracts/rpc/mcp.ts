@@ -114,7 +114,9 @@ export const mcpContract = {
   scanImports: oc.input(z.strictObject({})).output(z.array(McpImportCandidateSchema).max(200)),
   listRuntimes: oc.input(z.strictObject({})).output(z.array(McpRuntimeViewSchema).max(2)),
   createServer: oc.input(commandInput(McpDraftSchema.shape)).output(server),
-  updateServer: oc.input(commandInput({ id, patch: McpPatchSchema })).output(server),
+  updateServer: oc
+    .input(commandInput({ id, patch: McpPatchSchema, expectedConfigHash: Sha256Schema.optional() }))
+    .output(server),
   removeServer: oc.input(commandInput({ id })).output(OkResultSchema),
   consent: oc.input(commandInput({ id, configHash: Sha256Schema })).output(server),
   previewTools: oc.input(commandInput({ id })).output(commandResult(McpToolListSchema)),

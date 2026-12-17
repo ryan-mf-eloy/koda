@@ -145,6 +145,7 @@ it('L15 AC 4, 37: leaves set values masked until Replace and binds replacement t
         command: 'db',
         env: [{ id: 0, key: 'LOGIN', set: true }],
       }}
+      expectedConfigHash={hash}
       serverId={id}
       onClose={close}
     />,
@@ -159,7 +160,11 @@ it('L15 AC 4, 37: leaves set values masked until Replace and binds replacement t
   expect(run.mock.calls[0]?.[1]).toMatchObject({ target: { kind: 'mcp', id } });
   expect(run.mock.calls[2]).toEqual([
     'mcp.updateServer',
-    { id, patch: expect.objectContaining({ env: [{ key: 'LOGIN', secretFormId: formId }] }) },
+    {
+      id,
+      expectedConfigHash: hash,
+      patch: expect.objectContaining({ env: [{ key: 'LOGIN', secretFormId: formId }] }),
+    },
   ]);
   expect(field).toHaveValue('');
 });
@@ -171,6 +176,7 @@ it('L15 AC 4: clearing the working directory saves the default', async () => {
   render(
     <McpEditor
       initial={{ ...emptyDraft(), name: 'db', command: 'db', cwd: '/previous' }}
+      expectedConfigHash={hash}
       serverId={id}
       onClose={close}
     />,
@@ -180,6 +186,7 @@ it('L15 AC 4: clearing the working directory saves the default', async () => {
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
   expect(run).toHaveBeenCalledWith('mcp.updateServer', {
     id,
+    expectedConfigHash: hash,
     patch: expect.objectContaining({ cwd: null }),
   });
 });

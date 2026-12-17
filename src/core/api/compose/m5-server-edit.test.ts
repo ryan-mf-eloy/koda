@@ -77,3 +77,26 @@ it('L15 §9: server inventory follows enabled approved tools, leaving the review
   expect((await m.listTools({ serverId: id })).tools).toHaveLength(2);
   await m.removeServer({ id });
 });
+
+it('L15 AC 4: a stale editor cannot overwrite a newer launch configuration', async () => {
+  const t = await desktop();
+  const m = t.client.mcp;
+  const {
+    value: { id, configHash },
+  } = await m.createServer({ ...base, ...remote });
+  const { value: changed } = await m.updateServer({
+    id,
+    patch: { url: 'https://example.test/new' },
+  });
+  expect(changed.configHash).not.toBe(configHash);
+  await m.consent({ id, configHash: changed.configHash });
+  await expect(
+    m.updateServer({ id, expectedConfigHash: configHash, patch: { url: remote.url } }),
+  ).rejects.toMatchObject({ code: 'mcp.hash_stale' });
+  const current = await m.getServer({ id });
+  expect(current.configHash).toBe(changed.configHash);
+  expect(current.config.url).toBe('https://example.test/new');
+  expect(current.attention).not.toBe('consent');
+  await m.updateServer({ id, expectedConfigHash: changed.configHash, patch: { url: remote.url } });
+  expect((await m.getServer({ id })).config.url).toBe(remote.url);
+});
