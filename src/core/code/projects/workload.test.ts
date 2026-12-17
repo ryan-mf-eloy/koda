@@ -1,4 +1,4 @@
-import { truncate, writeFile } from 'node:fs/promises';
+import { readdir, readFile, truncate, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, it, describe } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
@@ -48,15 +48,39 @@ describe.each(['sha1', 'sha256'] as const)('%s W-repo', (format) => {
       }
       await git('status', '--short');
       const cp = checkpoints({ ...deps, clock: realClock }, () => copy);
-      const started = realClock.now();
-      const result = await cp.createCheckpoint(copy.worktreeId, {
-        sessionId: t.ids.next('ses'),
-        label: 'run-start',
-        deadlineMs: 30000,
-      });
-      await annotate(JSON.stringify({ format, milliseconds: realClock.now() - started }));
-      expect(result.skipped.map((v) => v.path)).toEqual(['x', 'y', 'z']);
-      expect(await git('ls-tree', result.treeSha, '--', 'x', 'y', 'z')).toBe('');
+      const index = join(root, '.git', 'index');
+      const before = await readFile(index);
+      const head = await git('rev-parse', 'HEAD');
+      const sessionId = t.ids.next('ses');
+      const samples: number[] = [];
+      for (let i = 0; i <= 20; i++) {
+        const started = performance.now();
+        const result = await cp.createCheckpoint(copy.worktreeId, {
+          sessionId,
+          label: 'run-start',
+        });
+        samples.push(performance.now() - started);
+        expect(result.skipped).toEqual(
+          ['x', 'y', 'z'].map((path) => ({ path, size: 20 * 1024 * 1024 })),
+        );
+        expect(await git('ls-tree', result.treeSha, '--', 'x', 'y', 'z')).toBe('');
+        const changed = await git(
+          'diff-tree',
+          '-r',
+          '--no-commit-id',
+          '--name-only',
+          head,
+          result.treeSha,
+        );
+        expect(changed.split('\n')).toHaveLength(2200);
+      }
+      const warm = samples.slice(1).sort((a, b) => a - b);
+      const p95 = warm[Math.ceil(warm.length * 0.95) - 1];
+      await annotate(JSON.stringify({ format, first: samples[0], p95, warm }));
+      expect(p95).toBeLessThanOrEqual(2000);
+      expect(await git('rev-parse', 'HEAD')).toBe(head);
+      expect((await readFile(index)).equals(before)).toBe(true);
+      expect(await readdir(join(deps.runTempRoot, 'checkpoints'))).toEqual([]);
     },
   );
 });

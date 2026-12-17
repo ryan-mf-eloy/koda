@@ -167,12 +167,19 @@ export function checkpoints(
               d.ids.ulid() +
               '-' +
               label.slice(4);
-            await run([
-              'update-ref',
-              ref,
-              d.git.oid(commit.text, w.format),
-              '0'.repeat(treeSha.length),
-            ]);
+            const oid = d.git.oid(commit.text, w.format);
+            try {
+              await run(['update-ref', '--no-deref', ref, oid, '0'.repeat(treeSha.length)]);
+            } catch (error) {
+              // A timeout can race the child's acknowledgement of a successful ref update.
+              if (combined.aborted) {
+                await commands(d, w.root)(['update-ref', '--no-deref', '-d', ref, oid], {
+                  acceptExit: [0, 1, 128],
+                  timeoutMs: 1000,
+                });
+              }
+              throw error;
+            }
             return { ref, treeSha, skipped };
           }),
         );

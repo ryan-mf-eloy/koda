@@ -1,10 +1,46 @@
-import { readFile, writeFile, truncate } from 'node:fs/promises';
+import { readFile, readdir, writeFile, truncate } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, onTestFinished as finish } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../../db/testing';
 import { fixture } from './fixture';
 import { checkpoints } from './checkpoints';
 describe.each(['sha1', 'sha256'] as const)('%s private index', (format) => {
+  it.each([false, true])(
+    'L20 AC 26: expiry after publishing only cleans up the still-owned ref (replaced %s)',
+    async (replaced) => {
+      const t = migratedTestDb();
+      finish(() => t.close());
+      const { deps, copy, git, root } = await fixture(t, format);
+      const head = await git('rev-parse', 'HEAD');
+      const index = join(root, '.git', 'index');
+      const before = await readFile(index);
+      const run = deps.git.run;
+      let published = '';
+      deps.git.run = async (input) => {
+        const result = await run(input);
+        if (input.argv[0] === 'update-ref' && !input.argv.includes('-d')) {
+          const ref = input.argv.find((arg) => arg.startsWith('refs/koda/checkpoints/'));
+          if (!ref) throw new Error('missing checkpoint ref');
+          published = ref;
+          if (replaced) await git('update-ref', ref, head);
+          t.clock.advance(2001);
+        }
+        return result;
+      };
+      const cp = checkpoints(deps, () => copy);
+      await expect(
+        cp.createCheckpoint(copy.worktreeId, { sessionId: t.ids.next('ses'), label: 'run-start' }),
+      ).rejects.toMatchObject({ code: 'code.checkpoint_timeout' });
+      expect(published).not.toBe('');
+      expect(await git('for-each-ref', '--format=%(objectname)', published)).toBe(
+        replaced ? head : '',
+      );
+      expect(await readdir(join(deps.runTempRoot, 'checkpoints'))).toEqual([]);
+      expect((await readFile(index)).equals(before)).toBe(true);
+      expect(await git('rev-parse', 'HEAD')).toBe(head);
+    },
+  );
+
   it('L20 AC 26 / L06 AC 21 / L06 AC 22: captures dirty work, reviews current bytes and restores only requested paths', async ({
     onTestFinished,
   }) => {

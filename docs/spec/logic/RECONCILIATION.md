@@ -1424,6 +1424,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 | R3252 | Limit queued work from native watchers | Collapse elapsed debounce windows behind a slow read to one trailing refresh. Keep explicit queries serialized and cancel pending work on expiry or replacement. | L20 §§5.5, 8 |
 
+### M6 checkpoint deadlines
+
+| #     | Topic                                                          | Decision                                                                                                                                                                | Documents                   |
+| ----- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| R3251 | Check ownership when interrupted during checkpoint publication | Use a separate bounded conditional delete on the private ref after cancellation. Validate the two-second limit over twenty warm W-repo runs in both Git object formats. | L20 §5.6, L06 §5.6, L27 B25 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
