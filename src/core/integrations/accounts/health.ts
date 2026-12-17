@@ -139,6 +139,7 @@ export function health(
     if (row.status === 'expired') throw new KodaError('integrations.account_expired');
     const signal = lifetime.signal(row.id);
     try {
+      let successful = false;
       const result = await activity(d).withActivity(
         input,
         async () => {
@@ -146,15 +147,19 @@ export function health(
           signal.throwIfAborted();
           return value;
         },
-        succeeded,
+        (value) => {
+          successful = succeeded?.(value) ?? true;
+          return successful;
+        },
       );
       if (!lifetime.blocked(row.id) && same(row, load(d.db, row.id))) {
+        failures.delete(row.id);
+        if (!successful) return result;
         d.db.write((tx) =>
           tx.conn
             .prepare('UPDATE integration_accounts SET last_used_at=? WHERE id=?')
             .run(d.clock.now(), row.id),
         );
-        failures.delete(row.id);
         if (row.status_reason === 'unreachable') success(row, 'system');
       }
       return result;

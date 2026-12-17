@@ -212,3 +212,44 @@ it('L16 AC 37: unchecked accounts wait six hours from the latest connection or u
   await accounts.checkIdle();
   expect(identity).toHaveBeenCalledTimes(2);
 });
+
+it('L16 AC 37: a failed result one millisecond before the idle deadline does not defer the probe', async () => {
+  const { accounts, identity } = fixture();
+  const accountId = await add(accounts);
+  f.t.clock.advance(6 * 3600000 - 1);
+  const successful = vi.fn(() => false);
+  await accounts.withActivity(
+    { integrationId: id, accountId, tool: 'find' },
+    async () => ({ isError: true }),
+    successful,
+  );
+  expect(successful).toHaveBeenCalledOnce();
+  await accounts.checkIdle();
+  expect(identity).toHaveBeenCalledOnce();
+  f.t.clock.advance(1);
+  await accounts.checkIdle();
+  expect(identity).toHaveBeenCalledTimes(2);
+});
+
+it('L16 AC 37: an error reply breaks a network streak but cannot clear unreachable', async () => {
+  const { accounts, identity } = fixture();
+  const accountId = await add(accounts);
+  const check = async () => (await accounts.checkAccount({ id, accountId }, caller)).value;
+  const call = (isError: boolean) =>
+    accounts.withActivity(
+      { integrationId: id, accountId, tool: 'find' },
+      async () => ({ isError }),
+      (reply) => !reply.isError,
+    );
+  identity.mockRejectedValue(new KodaError('net.unreachable'));
+  await check();
+  await check();
+  await call(true);
+  expect((await check()).status).toBe('connected');
+  await check();
+  expect((await check()).statusReason?.key).toBe('integrations.unreachable');
+  await call(true);
+  expect(accounts.account(id, accountId).statusReason?.key).toBe('integrations.unreachable');
+  await call(false);
+  expect(accounts.account(id, accountId).status).toBe('connected');
+});

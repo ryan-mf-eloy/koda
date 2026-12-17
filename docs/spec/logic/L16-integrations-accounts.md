@@ -798,6 +798,9 @@ On first use of a native OAuth grant generation, including after restart, requir
 
 Discard probe results if the connection or credential changed during the request. Coalesce concurrent checks and publish a notice only on a reason transition (R842).
 
+A returned MCP `isError` breaks the transport failure streak but cannot clear
+`unreachable` or move the successful-use deadline (R2281).
+
 Start background checks only outside safe mode and while the vault is unlocked (R1900).
 Use the most recent connection, check or successful use as the idle baseline. Dispatch
 simultaneous idle probes in account ID order at least one second apart. A due GitLab

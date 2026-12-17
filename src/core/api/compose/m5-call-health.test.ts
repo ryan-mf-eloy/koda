@@ -1,3 +1,4 @@
+import { Client } from '@modelcontextprotocol/client';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import * as mcp from '../../mcp';
 import { KodaError } from '../../kernel';
@@ -53,4 +54,26 @@ it('L16 AC 13 and L16 AC 37: approved reads count transport failures during sess
   await search();
   expect(vendor.data.searches).toBe(1);
   expect(await results()).toContain('success');
+});
+
+it('L16 AC 13 and L16 AC 37: an MCP error result is returned without advancing successful use', async () => {
+  const { search, results, db, clock, account } = await desktop();
+  const last = () =>
+    db
+      .prepare('SELECT last_used_at FROM integration_accounts WHERE id=?')
+      .pluck()
+      .get(account.accountId);
+  await search();
+  const before = clock.now();
+  expect(last()).toBe(before);
+  clock.advance(1000);
+  const peer = vi
+    .spyOn(Client.prototype, 'callTool')
+    .mockResolvedValueOnce({ content: [], isError: true });
+  onTestFinished(() => peer.mockRestore());
+  await expect(search()).resolves.toMatchObject({ isError: true });
+  expect(await results()).toEqual(['failure', 'success']);
+  expect(last()).toBe(before);
+  await search();
+  expect(last()).toBe(clock.now());
 });
