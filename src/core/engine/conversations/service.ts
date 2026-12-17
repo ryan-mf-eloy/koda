@@ -46,8 +46,7 @@ export function createConversations(deps: ConversationsDeps): ConversationsModul
       runs: ctx.runs.port?.nonTerminal(id) ?? [],
     }),
     createFromRpc(input, principal) {
-      // M1 serves `dm` only through the RPC (L06 §3.5); channels are L19's (M7), sessions L20's.
-      if (input.kind !== 'dm') {
+      if (input.kind === 'channel') {
         throw new KodaError('conversation.kind_unsupported', { params: { kind: input.kind } });
       }
       const value = createConversation(
@@ -57,6 +56,7 @@ export function createConversations(deps: ConversationsDeps): ConversationsModul
           agentIds: input.agentIds,
           ...(input.leadAgentId === undefined ? {} : { leadAgentId: input.leadAgentId }),
           ...(input.title === undefined ? {} : { title: input.title }),
+          ...(input.worktreeId === undefined ? {} : { worktreeId: input.worktreeId }),
         },
         undefined,
         principal,

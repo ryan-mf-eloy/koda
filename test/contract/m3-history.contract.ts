@@ -46,6 +46,24 @@ async function open(factory: TransportFactory, ...answers: string[]) {
 
 for (const leg of LEGS) {
   describe.skipIf(!leg.enabled)(`version history on the ${leg.name} Core`, () => {
+    it('L06 §3.2: a session is independent of its agent DM and never accepts an unknown checkout', async () => {
+      const backend = await leg.factory('team');
+      onTestFinished(() => backend.close());
+      const { client } = backend;
+      const [agent] = (await client.agents.list({})).items;
+      if (!agent) throw new Error('expected a team');
+      const body = { kind: 'session' as const, agentIds: [agent.id] };
+      const { value: one } = await client.conversations.create(body);
+      const { value: two } = await client.conversations.create({ ...body, title: 'Review' });
+      expect(one).toMatchObject({ kind: 'session', title: '', titleSource: 'derived' });
+      expect(two).toMatchObject({ kind: 'session', title: 'Review', titleSource: 'user' });
+      expect(one.id).not.toBe(two.id);
+      expect((await client.conversations.get({ id: two.id })).conversation).toEqual(two);
+      await expect(
+        client.conversations.create({ ...body, worktreeId: 'wtr_01JH0000000000000000000000' }),
+      ).rejects.toMatchObject({ code: 'code.worktree_not_found' });
+      expect((await client.conversations.finish({ id: one.id })).value.status).toBe('finished');
+    });
     it('L06 §5.7: retry by message and by run keeps one version chain with one visible reply', async () => {
       const { client, conversationId, send, list, completed } = await open(
         leg.factory,

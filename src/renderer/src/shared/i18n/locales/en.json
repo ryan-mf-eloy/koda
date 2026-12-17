@@ -3,6 +3,7 @@
     "name": "Koda",
     "tagline": "Your team of AI agents"
   },
+  "newSession": "New session",
   "actions": {
     "save": "Save",
     "cancel": "Cancel",

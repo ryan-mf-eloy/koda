@@ -312,6 +312,14 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
   through `approvals.answer` (L09 §3.2); an unknown outcome is answered through the
   `outcome_unknown` approval (§6.2); approval retry and continue-without are L09's
   `approvals.retry` and `approvals.continueWithout`; their effect on the run is §4.1.
+- M6 enables `session` creation for one lead (R2355). Only a session can
+  supply `worktreeId`. Resolve a ready checkout by id in the creation transaction
+  and reject an unavailable checkout with `code.worktree_not_found`. A
+  conversation records no caller-supplied directory or new file permission.
+  Publish the worktree and conversation changes atomically. Each new session
+  conversation has its own identity even when the lead already has a DM.
+  An omitted title is a derived empty value. Render the localized placeholder
+  until the first reply sets an automatic title or the user chooses one.
 - Internal callers (L17, L18, L19, L20) create conversations through the `Conversations.create` port,
   which also takes `origin`, `parentConversationId`, `taskId`, `automationId`, `hidden`,
   `permissionMode` and `instructionSource`. The RPC does not expose these. L20 uses the same port

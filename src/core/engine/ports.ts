@@ -33,6 +33,7 @@ export interface CreateConversationInput {
   agentIds: readonly string[];
   leadAgentId?: string;
   title?: string;
+  worktreeId?: string;
   /** Internal callers only (L17–L20); the RPC always creates `user`. */
   origin?: ConversationOrigin;
   parentConversationId?: string;

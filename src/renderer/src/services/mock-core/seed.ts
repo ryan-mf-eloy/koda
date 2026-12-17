@@ -9,7 +9,8 @@ import type { User } from '@koda/contracts/entities/profile';
 import { agents as legacyAgents } from '../../mocks/agents';
 import { savedTemplates } from '../../mocks/templates';
 import { currentUser } from '../../mocks/user';
-import { conversations as legacyConversations } from '../../mocks/workspace';
+import { conversations as legacyConversations, repos as legacyRepos } from '../../mocks/workspace';
+import { providers as legacyProviders } from '../../mocks/providers';
 import { fixtureId } from './kernel';
 import { buildProvidersSeed, localServersOf, seededModelId } from './providers-seed';
 import type { MockLocalServer, MockProvidersSeed } from './providers-state';
@@ -22,6 +23,7 @@ export interface MockSeed {
   agents: Agent[];
   templates: AgentTemplate[];
   conversations: Conversation[];
+  worktrees: `wtr_${string}`[];
   profile: User;
   providers: MockProvidersSeed;
   localServers: MockLocalServer[];
@@ -190,8 +192,19 @@ export function newConversation(
 
 function fromLegacyConversation(conversation: LegacyConversation): Conversation {
   const agentIds = conversation.agentIds.map((id) => fixtureId('agt', id));
+  const provider = legacyProviders.find((p) =>
+    p.models.some((model) => model.id === conversation.modelId),
+  );
+  const chosen = provider?.models.find((model) => model.id === conversation.modelId);
   return newConversation(fixtureId('cnv', conversation.id), conversation.updatedAt, {
     kind: conversation.kind,
+    ...(conversation.worktreeId ? { worktreeId: fixtureId('wtr', conversation.worktreeId) } : {}),
+    ...(provider && chosen
+      ? {
+          modelId: seededModelId(provider.id, chosen.slug),
+          providerConnectionId: fixtureId('prv', provider.id),
+        }
+      : {}),
     title: clip(conversation.title, 120),
     titleSource: 'user',
     tag: conversation.tag === undefined ? null : clip(conversation.tag, 64),
@@ -218,11 +231,22 @@ export function buildSeed(name: MockSeedName): MockSeed {
   const providers = buildProvidersSeed(name);
   const localServers = localServersOf(name);
   if (name === 'empty')
-    return { agents: [], templates: [], conversations: [], profile, providers, localServers };
+    return {
+      agents: [],
+      templates: [],
+      conversations: [],
+      worktrees: [],
+      profile,
+      providers,
+      localServers,
+    };
   return {
     agents: legacyAgents.map(fromLegacyAgent),
     templates: savedTemplates.map(fromLegacyTemplate),
     conversations: legacyConversations.map(fromLegacyConversation),
+    worktrees: legacyRepos.flatMap((repo) =>
+      repo.worktrees.map((tree) => fixtureId('wtr', tree.id)),
+    ),
     profile,
     providers,
     localServers,

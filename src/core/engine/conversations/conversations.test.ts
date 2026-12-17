@@ -76,16 +76,14 @@ describe('create and openDm (L06 §3.2, §5.10)', () => {
     expect(engine.list(LIST, 'local-desktop').items).toEqual([]);
   });
 
-  it('refuses unknown agents and kinds the RPC does not serve in M1', () => {
+  it('refuses unknown agents and channels awaiting L19', () => {
     const ada = directory.add('Ada');
     expect(() => engine.openDm('agt_01JZZZZZZZZZZZZZZZZZZZZZZZ')).toThrow(
       expect.objectContaining({ code: 'agent.not_found' }),
     );
-    for (const kind of ['channel', 'session'] as const) {
-      expect(() => engine.createFromRpc({ kind, agentIds: [ada] }, 'local-desktop')).toThrow(
-        expect.objectContaining({ code: 'conversation.kind_unsupported' }),
-      );
-    }
+    expect(() =>
+      engine.createFromRpc({ kind: 'channel', agentIds: [ada] }, 'local-desktop'),
+    ).toThrow(expect.objectContaining({ code: 'conversation.kind_unsupported' }));
   });
 
   it('takes a user title and appends a conversations feed row', () => {

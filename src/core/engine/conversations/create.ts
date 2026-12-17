@@ -30,13 +30,17 @@ function insertRow(
   titleSource: 'user' | 'derived',
   principal: Principal,
 ): Conversation {
+  if (input.worktreeId !== undefined) {
+    if (!ctx.requireWorktree) throw new KodaError('code.worktree_not_found');
+    ctx.requireWorktree(input.worktreeId);
+  }
   const id = ctx.ids.next('cnv');
   const now = ctx.clock.now();
   tx.conn
     .prepare(
       `insert into conversations (id, kind, title, title_source, lead_agent_id, origin,
-         parent_conversation_id, hidden, permission_mode, created_at, updated_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         parent_conversation_id, hidden, permission_mode, created_at, updated_at,worktree_id)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
@@ -50,12 +54,15 @@ function insertRow(
       input.permissionMode ?? null,
       now,
       now,
+      input.worktreeId ?? null,
     );
   const row = tx.conn
     .prepare(`select ${CONVERSATION_COLUMNS} from conversations where id = ?`)
     .get(id) as ConversationRow;
   ctx.record(tx, 'conversation.created', row, principal);
   ctx.touch(tx, id);
+  if (input.worktreeId)
+    ctx.feed.append(tx, [{ topic: 'worktrees', entityId: input.worktreeId, op: 'upsert' }]);
   return toConversation(row);
 }
 
@@ -83,10 +90,8 @@ export function openDm(
 }
 
 /**
- * The internal `Conversations.create` (L06 §3.2). M1 stores one member, the lead
- * (`conversation_members` is L19's, M7), so `agentIds` must be exactly the lead. Channels and
- * sessions need a title from their caller: the "New session" default and the auto title are M3/M7
- * behaviour (L06 §5.10), and the Core stores no prose (L00 §4.5).
+ * The lead is the sole member until L19. Untitled sessions keep a derived, empty
+ * title for the localized client placeholder until the first reply (L06 §5.10).
  */
 export function createConversation(
   ctx: ConversationsContext,
@@ -94,6 +99,8 @@ export function createConversation(
   tx: WriteTx | undefined,
   principal: Principal = 'system',
 ): Conversation {
+  if (input.worktreeId !== undefined && input.kind !== 'session')
+    throw new KodaError('rpc.invalid_input', { detail: 'worktreeId' });
   const lead = input.leadAgentId ?? input.agentIds[0];
   if (lead === undefined || !input.agentIds.includes(lead)) {
     throw new KodaError('rpc.invalid_input', { detail: 'leadAgentId' });
@@ -109,10 +116,12 @@ export function createConversation(
   }
   return ctx.inTx(tx, (inner) => {
     const agent = agentOrFail(ctx, lead);
-    if (input.kind !== 'dm' && input.title === undefined) {
+    if (input.kind === 'channel' && input.title === undefined) {
       throw new KodaError('rpc.invalid_input', { detail: 'title' });
     }
-    const title = input.title ?? agent.name.slice(0, CONVERSATION_LIMITS.titleMax);
+    const title =
+      input.title ??
+      (input.kind === 'session' ? '' : agent.name.slice(0, CONVERSATION_LIMITS.titleMax));
     return insertRow(
       ctx,
       inner,

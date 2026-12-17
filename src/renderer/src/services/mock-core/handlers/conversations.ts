@@ -36,12 +36,32 @@ export function openDm(ctx: MockContext, agent: Agent, title?: string): Conversa
 }
 
 function create(input: Record<string, unknown>, ctx: MockContext) {
-  if (input.kind !== 'dm') fail('conversation.kind_unsupported', String(input.kind));
+  if (input.kind !== 'dm' && input.kind !== 'session')
+    fail('conversation.kind_unsupported', String(input.kind));
   const agentIds = Array.isArray(input.agentIds) ? input.agentIds.map(String) : [];
   const [agentId] = agentIds;
-  if (agentIds.length !== 1 || agentId === undefined)
-    fail('rpc.invalid_input', 'a dm has one agent');
+  if (agentIds.length !== 1 || agentId === undefined) fail('rpc.invalid_input', 'agentIds');
+  if (input.leadAgentId !== undefined && input.leadAgentId !== agentId)
+    fail('rpc.invalid_input', 'leadAgentId');
   const agent = ctx.state.agent(agentId);
+  if (input.kind === 'session') {
+    const worktreeId =
+      typeof input.worktreeId === 'string' ? ctx.state.worktrees.get(input.worktreeId) : undefined;
+    if (input.worktreeId !== undefined && !worktreeId) fail('code.worktree_not_found');
+    const id = ctx.kernel.newId('cnv');
+    const title = typeof input.title === 'string' ? input.title : undefined;
+    const conversation = newConversation(id, ctx.kernel.iso(), {
+      kind: 'session',
+      ...(worktreeId ? { worktreeId } : {}),
+      title: title ?? '',
+      titleSource: title === undefined ? 'derived' : 'user',
+      leadAgentId: agent.id,
+      agentIds: [agent.id],
+    });
+    ctx.state.putConversation(conversation, true);
+    if (worktreeId) ctx.kernel.change('worktrees', worktreeId);
+    return result(ctx.state.conversation(id), ctx.kernel.head);
+  }
   const conversation = openDm(
     ctx,
     agent,

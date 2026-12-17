@@ -19,6 +19,8 @@ export interface ConversationsDeps {
   bus: EngineEvents;
   /** L04's availability check of a chosen model; absent = not checked (before M2's wiring). */
   models?: ModelCheck;
+  /** Synchronous membership check against a ready checkout in the creating transaction. */
+  requireWorktree?(id: string): void;
 }
 
 /** The run side (package S), attached after both halves of the engine are built. */

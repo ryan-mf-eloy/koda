@@ -36,6 +36,7 @@ export class MockState {
   /** Sidebar order is the array order (`agents.reorder`). */
   agents: Agent[];
   readonly conversations = new Map<string, Conversation>();
+  readonly worktrees = new Map<string, `wtr_${string}`>();
   readonly tools: MockTools;
   readonly connections: Connections;
   readonly files: MockFiles;
@@ -108,6 +109,7 @@ export class MockState {
     this.files = new MockFiles(kernel);
     this.skills = new MockSkills(kernel);
     this.agents = seed.agents;
+    for (const tree of seed.worktrees) this.worktrees.set(tree, tree);
     this.templates = seed.templates.map((template) => ({ ...template, deletedAt: null }));
     for (const conversation of seed.conversations)
       this.conversations.set(conversation.id, conversation);

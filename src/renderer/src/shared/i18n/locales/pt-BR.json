@@ -3,6 +3,7 @@
     "name": "Koda",
     "tagline": "Seu time de agentes de IA"
   },
+  "newSession": "Nova sessão",
   "actions": {
     "save": "Salvar",
     "cancel": "Cancelar",

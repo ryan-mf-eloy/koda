@@ -965,6 +965,12 @@ separately in the M3 exit gate.
 | ----- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | R2354 | Checkout writer | Reserve one writer per worktree before admitting the next head in a pass. A native approval can free the model slot while the ongoing run retains its write reservation. A plan run reserves no writer. | L06 §5.4, L20 §5.15 |
 
+### M6 session creation
+
+| #     | Topic           | Decision                                                                                                                                                                                                                | Documents                  |
+| ----- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| R2355 | Coding sessions | Create distinct session conversations through the same single-lead operation used internally. Bind only a resolved worktree in the same transaction as the feed change. Keep a derived untitled value language-neutral. | L06 §3.2, §5.10, L20 §5.15 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

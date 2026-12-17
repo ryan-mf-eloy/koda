@@ -421,6 +421,11 @@ turn. Only a scripted model turn records model usage.
 
 ### 5.3 `KodaServices` growth and view mappers
 
+The conversation view gets the selected model and worktree from the Core.
+Only the mock seeds fixture aliases. Localize an empty, derived session title
+as `common.newSession` in the active locale. An explicit or generated title
+takes precedence (R2355).
+
 The agent view preserves the five counts, import provenance, file flags, trust, revision
 and missing state returned by the Core (R346). Optional upload and grant handles belong
 only in an unsubmitted editor draft in memory. Omit them from preferences, telemetry,

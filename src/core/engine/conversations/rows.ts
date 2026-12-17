@@ -16,6 +16,7 @@ export interface ConversationRow {
   lead_agent_id: string | null;
   origin: string;
   parent_conversation_id: string | null;
+  worktree_id: string | null;
   hidden: number;
   model_id: string | null;
   provider_connection_id: string | null;
@@ -40,7 +41,7 @@ export interface ConversationRow {
 }
 
 export const CONVERSATION_COLUMNS = `id, kind, title, title_source, tag, lead_agent_id, origin,
-  parent_conversation_id, hidden, model_id, provider_connection_id, effort, permission_mode,
+  parent_conversation_id, worktree_id, hidden, model_id, provider_connection_id, effort, permission_mode,
   auto_compact, status, archived_at, finished_at, pinned, muted, queue_state, preview,
   last_message_id, last_message_at, last_read_ord, unread_count, rev, created_at, updated_at,
   deleted_at`;
@@ -74,6 +75,7 @@ export function toConversation(row: ConversationRow): Conversation {
     leadAgentId: row.lead_agent_id,
     origin: row.origin,
     parentConversationId: row.parent_conversation_id,
+    ...(row.worktree_id === null ? {} : { worktreeId: row.worktree_id }),
     hidden: row.hidden === 1,
     modelId: row.model_id,
     providerConnectionId: row.provider_connection_id,
