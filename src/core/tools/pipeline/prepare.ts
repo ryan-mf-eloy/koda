@@ -1,9 +1,10 @@
+import { connectedCall } from '../web/connected-call';
 import { availability } from '../registry/availability';
 import { createHash } from 'node:crypto';
 import type { ToolClass, UnknownSet } from '@koda/contracts/entities/tool';
 import type { SecretRedactor } from '../../secrets';
 import { prepareDynamic } from './dynamic';
-import type { DynamicToolSource, ToolCallRequest } from '../ports';
+import type { DynamicToolSource, ToolCallRequest, ToolGuardrails } from '../ports';
 import type { Registry } from '../registry/registry';
 import type { AnyToolSpec, ToolCtx, ViewKind } from '../registry/spec';
 import type { Db, WriteTx } from '../../db';
@@ -139,7 +140,13 @@ function unavailable(
 }
 
 export async function prepareCall(
-  deps: { db: Db; registry: Registry; redactor: SecretRedactor; dynamic?: DynamicToolSource },
+  deps: {
+    db: Db;
+    registry: Registry;
+    redactor: SecretRedactor;
+    guardrails: ToolGuardrails;
+    dynamic?: DynamicToolSource;
+  },
   call: ToolCallRequest,
   ctx: ToolCtx,
 ): Promise<PreparedCall | RejectedCall> {
@@ -195,7 +202,7 @@ export async function prepareCall(
     facts.paths = paths;
   }
   const canonical = JSON.parse(canonicalJson(deps.redactor.redactValue(parsed.data))) as unknown;
-  return {
+  const prepared: PreparedCall = {
     kind: 'ok',
     spec,
     input: parsed.data,
@@ -209,4 +216,5 @@ export async function prepareCall(
     viewKind: spec.view.kind,
     timeoutMs,
   };
+  return spec.connectedSearch ? connectedCall(deps, call, prepared, ctx.clock) : prepared;
 }

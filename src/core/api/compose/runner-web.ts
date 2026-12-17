@@ -1,3 +1,4 @@
+import { runnerSearch, type ConnectedSearchPort } from './connected-search';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import {
@@ -14,7 +15,6 @@ import {
   renderBlockTool,
   requestSecretTool,
   webFetchTool,
-  webSearchTool,
   type AnyToolSpec,
   type LinkPreviews,
   type NativeToolSpec,
@@ -52,11 +52,12 @@ export function sessionBlobs(db: Pick<Kernel['db'], 'conn'>) {
  * listener of the machine so a port shared with another process is refused. `kodaPorts` lists the
  * dev-attach port and every socket the Core and main hold themselves (adv-m3 tools #4).
  *
- * The provider alone executes `web_search`. Its registry entry supplies availability and policy facts.
+ * Prefer provider search. Only an admitted client declaration can reach the connected adapter.
  */
 export function webTools(
   k: Kernel,
   deps: {
+    connectedSearch?: ConnectedSearchPort;
     mediaWorker: UploadResources['media'];
     taint: Pick<TaintStore, 'state' | 'fileMarked'>;
     secrets: Pick<Secrets, 'agentForms'>;
@@ -159,7 +160,7 @@ export function webTools(
     previews,
     specs: (adapt) => [
       adapt(webFetchTool({ guarded, clock: k.clock, media: deps.mediaWorker })),
-      adapt(webSearchTool()),
+      runnerSearch(k.db, adapt, deps.connectedSearch),
       adapt(
         renderBlockTool({
           media,

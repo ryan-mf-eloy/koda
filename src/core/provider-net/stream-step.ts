@@ -112,20 +112,17 @@ const FINISH = new Set<StepFinishReason>([
   'other',
 ]);
 
-function toolSet(
-  tools: readonly StepTool[],
-  search: ReturnType<typeof searchExchange>['offered'],
-): ToolSet {
+function toolSet(tools: readonly StepTool[], search: ReturnType<typeof searchExchange>): ToolSet {
   const out: ToolSet = {};
   for (const t of tools) {
-    if (t.name === 'web_search') {
-      if (search) out[t.name] = search;
+    if (t.name === 'web_search' && !search.connected) {
+      if (search.offered) out[t.name] = search.offered;
       continue;
     }
     // No `execute`: the SDK reports the call and stops the step (L05 AC 3).
     out[t.name] = tool({
       description: t.description,
-      inputSchema: jsonSchema({ ...t.inputSchema }),
+      inputSchema: jsonSchema({ ...(t.name === 'web_search' ? search.connected : t.inputSchema) }),
       ...(t.providerOptions
         ? { providerOptions: OptionsSchema.parse(t.providerOptions) as SdkProviderOptions }
         : {}),
@@ -207,7 +204,7 @@ export function createStepStream(deps: StepStreamDeps) {
       return recordPreservingOutcome(() => record(row), deps.logger);
     };
     try {
-      const tools = toolSet(input.tools, search.offered);
+      const tools = toolSet(input.tools, search);
       const result = streamText({
         model: deps.languageModel(target),
         messages: search.messages,
