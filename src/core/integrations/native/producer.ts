@@ -1,7 +1,8 @@
 import * as z from 'zod';
 import { identifier, label } from './identity';
 import { operation, slug } from './operation';
-import type { Client } from './request';
+import { post } from './request';
+import { parse } from './identity';
 
 const token = z.string().min(1).max(2048).optional();
 const meeting = z.object({ id: identifier, topic: label.optional() });
@@ -17,7 +18,54 @@ function zoomList(kind: 'meetings' | 'recordings') {
     },
   );
 }
+const meetingId = z.string().regex(/^[0-9]{1,20}$/);
+const changes = {
+  topic: label,
+  start_time: z.iso.datetime(),
+  duration: z.int().min(1).max(1440),
+  invitees: z.array(z.email()).max(100).optional(),
+};
+const create = z.strictObject({ ...changes, user: slug });
+function payload({ topic, start_time, duration, invitees }: z.infer<typeof create>) {
+  return {
+    topic,
+    start_time,
+    duration,
+    type: 2,
+    settings: invitees ? { meeting_invitees: invitees.map((email) => ({ email })) } : undefined,
+  };
+}
 export const zoomTools = {
+  get_meeting: operation(
+    z.strictObject({ meetingId }),
+    meeting.extend({ start_time: label.optional(), duration: z.int().optional() }),
+    async (c, a) => (await c.json('/v2/meetings/' + a.meetingId)).data,
+  ),
+  get_transcript: operation(
+    z.strictObject({ meetingId }),
+    z.object({ text: z.string() }),
+    async (c, a) => {
+      const { download_url } = parse(
+        z.object({ download_url: z.url() }),
+        (await c.json('/v2/meetings/' + a.meetingId + '/transcript')).data,
+      );
+      return { text: (await c.download(download_url)).toString('utf8') };
+    },
+  ),
+  create_meeting: operation(
+    create,
+    meeting,
+    async (c, a) => (await c.json('/v2/users/' + a.user + '/meetings', post(payload(a)))).data,
+    (d) => d.id,
+  ),
+  update_meeting: operation(
+    z.strictObject({ ...changes, meetingId }),
+    z.strictObject({}),
+    async (c, a) =>
+      (await c.json('/v2/meetings/' + a.meetingId, post(payload({ ...a, user: 'me' }), 'PATCH')))
+        .data,
+  ),
+
   list_meetings: zoomList('meetings'),
   list_recordings: zoomList('recordings'),
 };
@@ -26,52 +74,5 @@ export const discordTools = {
     z.strictObject({ channel: z.string().regex(/^\d{1,20}$/) }),
     z.array(z.object({ id: identifier, content: z.string().max(8192) })),
     async (c, a) => (await c.json('/api/v10/channels/' + a.channel + '/messages')).data,
-  ),
-};
-const event = z.object({
-  id: label,
-  status: label,
-  summary: label.optional(),
-  updated: label.optional(),
-});
-const range = z
-  .strictObject({
-    calendar: slug,
-    timeMin: z.iso.datetime(),
-    timeMax: z.iso.datetime(),
-    pageToken: token,
-  })
-  .refine((a) => Date.parse(a.timeMin) < Date.parse(a.timeMax));
-export const calendarTools = {
-  list_events: operation(
-    range,
-    z.object({ items: z.array(event), nextPageToken: token }),
-    async (c, a) => {
-      const query = new URLSearchParams({
-        timeMin: a.timeMin,
-        timeMax: a.timeMax,
-        ...(a.pageToken ? { pageToken: a.pageToken } : {}),
-      });
-      return (await c.json('/calendar/v3/calendars/' + a.calendar + '/events?' + query)).data;
-    },
-  ),
-};
-const playlist = z.object({
-  id: label,
-  snippet: z.object({ resourceId: z.object({ videoId: label }), publishedAt: label.optional() }),
-});
-export const youtubeTools = {
-  list_playlist_items: operation(
-    z.strictObject({ playlistId: slug, pageToken: token }),
-    z.object({ items: z.array(playlist), nextPageToken: token }),
-    async (c: Client, a) => {
-      const query = new URLSearchParams({
-        part: 'snippet',
-        playlistId: a.playlistId,
-        maxResults: '50',
-        ...(a.pageToken ? { pageToken: a.pageToken } : {}),
-      });
-      return (await c.json('/youtube/v3/playlistItems?' + query)).data;
-    },
   ),
 };

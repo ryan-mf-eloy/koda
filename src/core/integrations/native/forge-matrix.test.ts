@@ -54,7 +54,7 @@ const cases: [typeof github, string, object, unknown, string, string, object?][]
     github,
     'review_pull_request',
     { ...pull, event: 'APPROVE', body: 'ok', commit_id: sha },
-    { id: 1 },
+    { id: 1, state: 'APPROVED', commit_id: sha },
     'POST',
     '/repos/a/r/pulls/3/reviews',
     { event: 'APPROVE', body: 'ok', commit_id: sha },
@@ -118,10 +118,35 @@ const cases: [typeof github, string, object, unknown, string, string, object?][]
 it.each(cases)(
   'L16 AC 27: forge fixture %# dispatches one exact request',
   async (ctx, name, args, response, method, path, body) => {
-    const { native, requests } = fixture([Response.json(response)]);
+    const approval = name === 'review_merge_request';
+    const { native, requests } = fixture([
+      ...(approval ? [Response.json({ id: 6, repository_object_format: 'sha1' })] : []),
+      ...(approval
+        ? [
+            Response.json({ id: 1, username: 'actor' }),
+            Response.json({ iid: 3, author: { id: 2 }, sha }),
+          ]
+        : []),
+      ...(name === 'review_pull_request'
+        ? [
+            Response.json({ id: 1, login: 'actor' }),
+            Response.json({ number: 3, user: { id: 2 }, head: { sha } }),
+          ]
+        : []),
+      Response.json(response),
+    ]);
     const result = await native.execute(ctx, name, args);
     const root =
       ctx.integrationId === 'github' ? 'https://api.github.com' : 'https://gitlab.com/api/v4';
+    if (approval)
+      expect(requests.shift()).toMatchObject({ url: root + '/projects/6', method: 'GET' });
+    if (approval || name === 'review_pull_request') {
+      expect(requests.shift()).toMatchObject({ method: 'GET', url: root + '/user' });
+      expect(requests.shift()).toMatchObject({
+        method: 'GET',
+        url: root + (approval ? '/projects/6/merge_requests/3' : '/repos/a/r/pulls/3'),
+      });
+    }
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({ url: root + path, method });
     expect(requests[0]?.headers.get('authorization')).toBe('Bearer synthetic-token');

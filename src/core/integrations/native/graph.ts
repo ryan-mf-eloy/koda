@@ -1,11 +1,11 @@
 import * as z from 'zod';
-import { KodaError } from '../../kernel';
+import { fileResult, deliver } from './files';
 import type { ConnectorFile, Listing } from '../../knowledge';
 import { denied } from './auth';
 import { parse } from './identity';
 import { operation } from './operation';
 import { bound, incomplete, pages } from './pages';
-import { fileLimit, type Client, CursorReset } from './request';
+import { post, type Client, CursorReset } from './request';
 import type { Selection } from './snapshot';
 
 const root = '/v1.0';
@@ -37,13 +37,20 @@ function suffix(raw: string | undefined, base: string) {
     url.username ||
     url.password ||
     url.hash ||
-    url.origin + url.pathname !== 'https://graph.microsoft.com' + base ||
+    url.origin + url.pathname !== 'https://graph.microsoft.com' + base.split('?')[0] ||
     !url.search
   )
     return denied();
   for (const key of url.searchParams.keys()) {
+    if (key === 'search' && base.endsWith('?search=*') && url.searchParams.get(key) === '*')
+      continue;
     if (!['token', '$skiptoken', '$deltatoken', '$skip'].includes(key.toLowerCase()))
       return denied();
+  }
+  if (base.includes('?')) {
+    if (url.searchParams.getAll('search').length !== 1) return denied();
+    url.searchParams.delete('search');
+    return '&' + url.search.slice(1);
   }
   return url.search;
 }
@@ -79,7 +86,18 @@ async function folderEntries(c: Client, drive: string, folder: string) {
   return (await children(c, drive, folder)).map((d) => project(drive, d));
 }
 export async function browse(c: Client, parent?: string, sharepoint = false) {
-  if (sharepoint && !parent) throw new KodaError('knowledge.source_unavailable');
+  if (sharepoint && !parent) {
+    const result = await listing(
+      c,
+      root + '/sites?search=*',
+      z.object({ id: site, displayName: name }),
+    );
+    return result.items.map((d) => ({
+      externalId: d.id,
+      kind: 'site' as const,
+      name: d.displayName,
+    }));
+  }
   if (sharepoint && parent && !parent.includes(':')) return siteDrives(c, parent);
   if (parent) {
     const ref = decode(parent);
@@ -92,7 +110,78 @@ export async function browse(c: Client, parent?: string, sharepoint = false) {
 const output = z.array(
   z.object({ externalId: z.string(), name, kind: z.enum(['folder', 'file', 'drive']) }),
 );
+const ref = { drive: id, item: id };
+const hit = z.object({
+  resource: z.object({ id, name, parentReference: z.object({ driveId: id }) }),
+});
 export const graphTools = {
+  search: operation(
+    z.strictObject({ query: name, from: z.int().nonnegative().default(0) }),
+    z.object({
+      value: z.array(
+        z.object({
+          hitsContainers: z.array(
+            z.object({ hits: z.array(hit).optional(), moreResultsAvailable: z.boolean() }),
+          ),
+        }),
+      ),
+    }),
+    async (c, a) =>
+      (
+        await c.json(
+          root + '/search/query',
+          post({
+            requests: [
+              {
+                entityTypes: ['driveItem'],
+                query: { queryString: a.query },
+                from: a.from,
+                size: 50,
+              },
+            ],
+          }),
+        )
+      ).data,
+  ),
+  read_file: operation(z.strictObject(ref), fileResult, async (c, a) => {
+    const file = await fetchItem(c, a.drive, a.item);
+    return deliver(c, file.bytes, file.name, file.mime);
+  }),
+  upload: operation(
+    z.strictObject({
+      drive: id,
+      folder: id,
+      name: name.refine((n) => !/[\\/:?#]/.test(n) && n !== '.' && n !== '..'),
+      text: z.string().max(100000),
+    }),
+    z.object({ id, name }),
+    async (c, a) =>
+      (
+        await c.json(path(a.drive, a.folder) + ':/' + encodeURIComponent(a.name) + ':/content', {
+          method: 'PUT',
+          body: a.text,
+          headers: { 'Content-Type': 'text/plain' },
+        })
+      ).data,
+    (d) => d.id,
+  ),
+  create_sharing_link: operation(
+    z.strictObject(ref),
+    z.object({ id, link: z.object({ webUrl: z.url({ protocol: /^https$/ }) }) }),
+    async (c, a) =>
+      (
+        await c.json(
+          path(a.drive, a.item) + '/createLink',
+          post({ type: 'view', scope: 'organization' }),
+        )
+      ).data,
+  ),
+  delete: operation(
+    z.strictObject(ref),
+    z.strictObject({}),
+    async (c, a) => (await c.json(path(a.drive, a.item), { method: 'DELETE' })).data,
+  ),
+
   list_drive_folder: operation(
     z.strictObject({ drive: id, folder: id.default('root') }),
     output,
@@ -143,6 +232,22 @@ export async function snapshot(c: Client, selection: Selection, tokens?: string[
 export async function readFile(c: Client, raw: string) {
   const ref = decode(raw);
   if (ref.kind !== 'file') return incomplete();
-  const { bytes } = await c.send(path(ref.drive, ref.item) + '/content', {}, fileLimit);
+  const { bytes } = await fetchItem(c, ref.drive, ref.item);
   return { bytes };
+}
+
+async function fetchItem(c: Client, drive: string, key: string) {
+  const data = parse(
+    item.extend({
+      webUrl: z.url({ protocol: /^https$/ }),
+      '@microsoft.graph.downloadUrl': z.url({ protocol: /^https$/ }),
+    }),
+    (await c.json(path(drive, key))).data,
+  );
+  if (data.id !== key || !data.file || data.parentReference?.driveId !== drive) return denied();
+  return {
+    name: data.name,
+    mime: data.file.mimeType,
+    bytes: await c.download(data['@microsoft.graph.downloadUrl'], data.webUrl),
+  };
 }

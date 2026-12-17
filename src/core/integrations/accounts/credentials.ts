@@ -51,6 +51,9 @@ function resolve(d: Deps, refs: Fields, origin: string | undefined, accountId?: 
     }),
   );
 }
+function credentialOrigin(id: string, method: string, origin: string | undefined) {
+  return id === 'zoom' && method === 'client-credentials' ? 'https://zoom.us' : origin;
+}
 function validateSecretUrl(value: string | undefined, origin: string | undefined) {
   if (value === undefined) return;
   const url = URL.parse(value);
@@ -73,6 +76,12 @@ function options(d: Deps, start: Start) {
   if (input.baseUrl && originOf(input.baseUrl) !== old.base_url)
     throw new KodaError('integrations.account_mismatch');
   if (old.region && !input.region) input.region = old.region;
+  if (old.base_url && start.id === 'shopify') {
+    const shop = new URL(old.base_url).hostname.split('.')[0];
+    if (input.account && input.account !== shop)
+      throw new KodaError('integrations.account_mismatch');
+    input.account = shop;
+  }
   if (old.base_url && forge(start.id) && !input.baseUrl) input.baseUrl = old.base_url;
   return input;
 }
@@ -105,7 +114,9 @@ export async function prepare(d: Deps, start: Start, flow: Pick<Connection, 'cal
   configureDevice(entry, method, input);
   const target = destination(entry, method, input, d.policy);
   const accountId = mode.kind === 'reconnect' ? mode.accountId : d.ids.next('acc');
-  const fields: Record<string, string> = byo ? {} : resolve(d, refs, target.origin);
+  const fields: Record<string, string> = byo
+    ? {}
+    : resolve(d, refs, credentialOrigin(id, method.type, target.origin));
   validateSecretUrl(fields.url, target.origin);
   const ctx: AccountContext = {
     integrationId: id,
@@ -130,7 +141,8 @@ export function claim(d: Deps, tx: WriteTx, draft: Draft, accountId: string) {
     throw invalid();
   d.secrets.store.deleteOwned(tx, 'account', accountId, 'local-desktop');
   if (!input.secretFormId || method.type === 'byo-oauth') return {};
-  const allowedOrigins = target.origin ? [target.origin] : [];
+  const origin = credentialOrigin(draft.entry.id, method.type, target.origin);
+  const allowedOrigins = origin ? [origin] : [];
   if (method.type === 'token' && slackUserToken(draft.entry.id, target.resource))
     allowedOrigins.push(slackApi);
   const bound = d.secrets.store.claimForm(
@@ -156,6 +168,7 @@ export function stored(d: Deps, row: Account) {
   if (method.type === 'token') {
     const names = [
       'token',
+      ...(entry.id === 'bitbucket' ? ['email'] : []),
       ...Object.values('extraHeaders' in method ? (method.extraHeaders ?? {}) : {}),
     ];
     if (names.length !== Object.keys(refs).length || names.some((key) => !refs[key]))
@@ -167,6 +180,10 @@ export function stored(d: Deps, row: Account) {
     method,
     {
       region: row.region ?? undefined,
+      account:
+        entry.id === 'shopify' && row.base_url
+          ? new URL(row.base_url).hostname.split('.')[0]
+          : undefined,
       baseUrl: forge(entry.id) ? (row.base_url ?? undefined) : undefined,
     },
     d.policy,
@@ -191,7 +208,12 @@ export async function context(
 ): Promise<AccountContext> {
   signal?.throwIfAborted();
   const { refs, target, entry, methodIndex } = stored(d, row);
-  const fields = resolve(d, refs, target.origin, row.id);
+  const fields = resolve(
+    d,
+    refs,
+    credentialOrigin(entry.id, row.auth_method, target.origin),
+    row.id,
+  );
   validateSecretUrl(fields.url, target.origin);
   const token = row.grant_id
     ? bearer(

@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import type { Client } from './request';
-import { identifier, parse } from './identity';
+import { identifier, parse } from './validation';
 import type { NativeResult } from './ports';
 
 export const positive = z.int().positive();

@@ -54,8 +54,25 @@ export function eligible(deps: RoutingDeps, tool: PolicyTool, collision: boolean
     if (tool.deliveringAccountId !== undefined && tool.deliveringAccountId !== account.id)
       return [];
     const scopes = tokens(account.granted_scopes);
-    if (oauth(account.auth_method) && !required.every((s) => scopes.has(s))) return [];
-    const extra = entry.mcp ? reviewed(deps, tool, account.id, policy) : [];
+    if ((oauth(account.auth_method) || id === 'shopify') && !required.every((s) => scopes.has(s)))
+      return [];
+    if (
+      id === 'youtube' &&
+      account.auth_method === 'token' &&
+      !policy.scopeIds.every((s) => s === 'read')
+    )
+      return [];
+    const mixed = entry.mcp && entry.native;
+    const rest = mixed && account.auth_method !== 'oauth-mcp';
+    if (
+      rest &&
+      (!entry.auth.some((a) => a.type === account.auth_method) ||
+        tool.definitionHash !== undefined ||
+        !entry.native?.tools.some((t) => t.name === name))
+    )
+      return [];
+
+    const extra = entry.mcp && !rest ? reviewed(deps, tool, account.id, policy) : [];
     if (!extra) return [];
     const classes = TOOL_CLASSES.filter((c) => policy.classes.includes(c) || extra.includes(c));
     if (!permitted(classes, grant.access, tool.deliveringAccountId !== undefined, policy.replyTool))

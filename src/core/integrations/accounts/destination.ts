@@ -53,6 +53,13 @@ export function destination(
   if (input.baseUrl && !forge(entry.id)) throw invalid();
   const region = entry.regions?.find((r) => r.id === input.region);
   if (input.region && !region) throw invalid();
+  if (entry.id === 'shopify') {
+    if (!input.account || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(input.account))
+      throw invalid();
+    const base = 'https://' + input.account + '.myshopify.com';
+    return { ...endpointFor(base), base, configuredOrigin: base };
+  }
+  if (entry.regions && !region && !isMcp(entry, method)) throw invalid();
   const configuredOrigin = input.baseUrl ? originOf(input.baseUrl) : undefined;
   if (configuredOrigin && !['cli', 'token', 'device'].includes(method.type)) throw unavailable();
   const destination = endpointFor(resourceFor(entry, method, region, configuredOrigin));

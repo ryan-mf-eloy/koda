@@ -6,12 +6,36 @@ import type { ConnectionTransport } from '../../provider-net';
 import type { IntegrationCataloguePort, IntegrationIdentity } from '../ports';
 
 export interface NativeDeps {
+  pushBranch?: (input: {
+    accountId: string;
+    origin: string;
+    project: number;
+    repoId: string;
+    branch: string;
+    sha: string;
+    signal: AbortSignal;
+  }) => Promise<void>;
   clock: Clock;
   transport: ConnectionTransport;
   catalogue: Pick<IntegrationCataloguePort, 'get'>;
   cliToken?: (binary: 'gh' | 'glab', host: string, signal: AbortSignal) => Promise<string>;
 }
 export interface NativeContext {
+  storeBlob?: (input: {
+    bytes: Uint8Array;
+    name: string;
+    mime: string;
+    signal: AbortSignal;
+  }) => Promise<string>;
+  environmentValue?: (input: {
+    accountId: string;
+    teamId: string;
+    projectId: string;
+    key: string;
+    target: 'production' | 'preview';
+    formId: string;
+    signal: AbortSignal;
+  }) => Promise<string>;
   integrationId: string;
   accountId: string;
   methodIndex: number;

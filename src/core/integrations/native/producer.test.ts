@@ -76,3 +76,36 @@ it.each(reads)(
     );
   },
 );
+it('L16 AC 27 Zoom uses only issued scopes and a separate unsigned recording request', async () => {
+  const grant = Response.json({
+    access_token: 'temporary',
+    expires_in: 3600,
+    scope: 'meeting:read:meeting:admin cloud_recording:read:meeting_transcript:admin',
+  });
+  const link = 'https://us02web.zoom.us/rec/meeting/transcript/download/issued';
+  const { native, requests } = fixture([
+    grant,
+    Response.json({ users: [{ id: 'u' }] }),
+    Response.json({ download_url: link }),
+    new Response('WEBVTT'),
+    Response.json({ download_url: 'https://wrong.invalid/rec/meeting/transcript/download/x' }),
+  ]);
+  const zoom = { ...github, integrationId: 'zoom' };
+  const identity = await native.identity({
+    ...zoom,
+    methodIndex: 2,
+    fields: { accountId: 'tenant', clientId: 'app', clientSecret: 'example-only' },
+  });
+  expect(identity.scopes).toEqual([
+    'meeting:read:meeting',
+    'cloud_recording:read:meeting_transcript',
+  ]);
+  expect((await native.execute(zoom, 'get_transcript', { meetingId: '123' })).data).toEqual({
+    text: 'WEBVTT',
+  });
+  expect(requests[3]?.headers.has('authorization')).toBe(false);
+  await expect(native.execute(zoom, 'get_transcript', { meetingId: '123' })).rejects.toMatchObject({
+    code: 'integrations.host_not_allowed',
+  });
+  expect(requests).toHaveLength(5);
+});

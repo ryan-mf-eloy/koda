@@ -9,12 +9,34 @@ import {
   RepositoryFiles,
 } from '@gitbeaker/rest';
 import { gitlab } from './forge';
-import { identifier, label } from './identity';
+import { KodaError } from '../../kernel';
+import type { Client } from './request';
+import { identifier, label, parse, identity } from './identity';
 import { content, created, message, operation, path, positive } from './operation';
+const objectId = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
+async function verifyFormat(c: Client, project: number, sha: string) {
+  const remote = parse(
+    z.object({ id: z.literal(project), repository_object_format: z.enum(['sha1', 'sha256']) }),
+    await new Projects(gitlab(c)).show(project),
+  );
+  if (sha.length !== (remote.repository_object_format === 'sha256' ? 64 : 40))
+    throw new KodaError('forge.object_format_mismatch');
+}
 const project = { project: positive };
 const item = { ...project, iid: positive };
 const issue = z.object({ iid: positive, title: z.string().max(1024), state: label });
 const pipeline = z.object({ id: identifier, status: label });
+export const pushBranch = operation(
+  z.strictObject({ ...project, repoId: label, branch: label, sha: objectId }),
+  z.object({ sha: objectId }),
+  async (c, a) => {
+    if (!c.pushBranch) throw new KodaError('tool.not_found');
+    await verifyFormat(c, a.project, a.sha);
+    c.signal.throwIfAborted();
+    await c.pushBranch({ ...a, accountId: c.accountId, origin: c.origin, signal: c.signal });
+    return { sha: a.sha };
+  },
+);
 export const gitlabTools = {
   list_repositories: operation(
     z.strictObject({}),
@@ -56,11 +78,21 @@ export const gitlabTools = {
   review_merge_request: operation(
     z.strictObject({
       ...item,
-      sha: z.string().regex(/^[a-f0-9]{40}$/),
+      sha: objectId,
       action: z.literal('approve'),
     }),
     z.object({ approved: z.boolean() }),
-    (c, a) => new MergeRequestApprovals(gitlab(c)).approve(a.project, a.iid, { sha: a.sha }),
+    async (c, a) => {
+      await verifyFormat(c, a.project, a.sha);
+      const actor = await identity(c);
+      const current = parse(
+        z.object({ iid: z.literal(a.iid), author: z.object({ id: identifier }), sha: objectId }),
+        await new MergeRequests(gitlab(c)).show(a.project, a.iid),
+      );
+      if (current.author.id === actor.externalId) throw new KodaError('forge.cannot_review_own');
+      if (current.sha !== a.sha) throw new KodaError('forge.head_changed');
+      return new MergeRequestApprovals(gitlab(c)).approve(a.project, a.iid, { sha: a.sha });
+    },
   ),
   rerun_pipeline: operation(z.strictObject({ ...project, pipeline: positive }), pipeline, (c, a) =>
     new Pipelines(gitlab(c)).retry(a.project, a.pipeline),

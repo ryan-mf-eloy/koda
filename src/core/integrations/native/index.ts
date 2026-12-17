@@ -1,35 +1,46 @@
+import { shopifyTools } from './shopify';
 import { graphTools } from './graph';
-import { calendarTools, youtubeTools, discordTools, zoomTools } from './producer';
+import { calendarTools } from './calendar';
+import { youtubeTools } from './youtube';
+import { gmailTools } from './gmail';
+import { discordTools, zoomTools } from './producer';
 import { revoke } from './revoke';
 import { dropboxTools, driveTools, trelloTools } from './vendor-tools';
 import { browse, snapshot, readFile } from './snapshot';
 import { bitbucketTools, vercelTools, intercomTools } from './mixed';
 import { KodaError } from '../../kernel';
 import { githubTools } from './github';
-import { gitlabTools } from './gitlab';
+import { gitlabTools, pushBranch } from './gitlab';
 import type { Handlers } from './operation';
 import { binding, unavailable } from './auth';
 import { identity, probe } from './identity';
 import type { NativeConnectors, NativeContext, NativeDeps } from './ports';
 import { guarded } from './request';
+export { authorize as authorizeNative } from './auth';
 export type * from './ports';
 export { nativeRequestTimeoutMs } from './request';
-const implementations = new Map<string, Handlers>([
-  ['bitbucket', bitbucketTools],
-  ['intercom', intercomTools],
-  ['vercel', vercelTools],
-  ['dropbox', dropboxTools],
-  ['google-drive', driveTools],
-  ['trello', trelloTools],
-  ['google-calendar', calendarTools],
-  ['youtube', youtubeTools],
-  ['discord', discordTools],
-  ['zoom', zoomTools],
-  ['microsoft', graphTools],
-  ['github', githubTools],
-  ['gitlab', gitlabTools],
-]);
+function implementationsFor(deps: NativeDeps) {
+  const implementations = new Map<string, Handlers>([
+    ['shopify', shopifyTools],
+    ['bitbucket', bitbucketTools],
+    ['intercom', intercomTools],
+    ['vercel', vercelTools],
+    ['dropbox', dropboxTools],
+    ['google-drive', driveTools],
+    ['trello', trelloTools],
+    ['google-calendar', calendarTools],
+    ['youtube', youtubeTools],
+    ['discord', discordTools],
+    ['gmail', gmailTools],
+    ['zoom', zoomTools],
+    ['microsoft', graphTools],
+    ['github', githubTools],
+    ['gitlab', deps.pushBranch ? { ...gitlabTools, push_branch: pushBranch } : gitlabTools],
+  ]);
+  return implementations;
+}
 export function createNativeConnectors(deps: NativeDeps): NativeConnectors {
+  const implementations = implementationsFor(deps);
   const closed = new AbortController();
   const identify = (ctx: NativeContext) =>
     guarded(deps, ctx, closed.signal, (c) => {
