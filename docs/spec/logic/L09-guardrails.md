@@ -447,6 +447,14 @@ For class `computer`, the cell of §5.3 is refined by the action sub-class table
 `system`); the escalation word list of L23 adds `send`/`spend`/`publish`/`delete` before `decide`
 runs.
 
+**Native Git (R2835–R2837).** Evaluate the tool's own operation, including its literal
+paths, reviewed hook or driver activity, host and port. The display target is for the
+approval card. No shell parses it. Explicitly skipping hooks and forcing a push ask
+at step 21 in every mode that permits the call. Offer only Allow once and Deny. A path
+or host rule cannot authorize the rest of a Git mutation. Evaluate live restrictions
+again before starting a process. A network decision also requires the session's
+egress authority at the effective destination, including a named alternate remote.
+
 ### 5.3 Base table: effective mode × class
 
 | Class (and location)                                                        | `plan` | `ask` | `auto-edit` | `full-access`                                 |

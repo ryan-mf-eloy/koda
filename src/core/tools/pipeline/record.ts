@@ -113,7 +113,7 @@ export function recordDecision(
     argsJson: prepared.argsJson,
     argsDigest: prepared.argsDigest,
     classes: prepared.classes,
-    accountId: prepared.dynamic?.accountId ?? null,
+    accountId: prepared.operation?.accountId ?? prepared.dynamic?.accountId ?? null,
     unknownClass: prepared.unknownSet !== null,
     target: prepared.target,
     viewKind: prepared.viewKind,
@@ -130,6 +130,7 @@ export function recordDecision(
     const card = shown(deps.redactor, decision);
     const always =
       kind === 'tool' &&
+      (!prepared.operation || decision.alwaysOffered === true) &&
       !prepared.classes.includes('spend') &&
       decision.taint !== 'tainted' &&
       card.clean;

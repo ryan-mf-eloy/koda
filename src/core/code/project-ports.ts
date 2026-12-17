@@ -22,7 +22,72 @@ export interface WorkingCopy {
   hostId: string | null;
 }
 
+type RemoteTarget = { remote?: string | undefined; branch?: string | undefined };
+export type GitToolAction =
+  | { kind: 'status' }
+  | { kind: 'diff'; staged: boolean; path?: string | undefined }
+  | { kind: 'log'; limit: number; path?: string | undefined }
+  | { kind: 'show'; rev: string }
+  | { kind: 'branch'; name: string; from?: string | undefined }
+  | { kind: 'switch'; name: string }
+  | { kind: 'stash'; action: 'push' | 'pop' | 'apply' }
+  | {
+      kind: 'commit';
+      message: string;
+      paths?: string[] | undefined;
+      all?: boolean | undefined;
+      runHooks: boolean;
+    }
+  | { kind: 'fetch'; remote?: string | undefined }
+  | ({ kind: 'pull' } & RemoteTarget)
+  | ({ kind: 'push'; force: boolean; setUpstream?: boolean | undefined } & RemoteTarget);
+
+export interface GitToolOwner {
+  sessionId: string;
+  agentId: string;
+  runId?: string | undefined;
+}
+export interface GitToolContext extends Required<GitToolOwner> {
+  runId: string;
+  stepId: string;
+  root: string;
+  hostId: string | null;
+  allowHost(input: { host: string; port: number }): boolean;
+}
+export interface GitToolPlan {
+  accountId?: string;
+  target: string;
+  binding: string;
+  paths: readonly string[];
+  runsCode: boolean;
+  publish: boolean;
+  endpoint?: GitEndpoint;
+  perform(signal: AbortSignal, check: () => void, retry: boolean): Promise<string>;
+}
+export interface ProjectGitTools {
+  available(owner: GitToolOwner): boolean;
+  prepare(action: GitToolAction, ctx: GitToolContext, signal: AbortSignal): Promise<GitToolPlan>;
+}
+
+export interface GitEndpoint {
+  host: string;
+  port: number;
+  protocol: 'ssh' | 'https';
+  digest: string;
+  separatePushUrl?: true;
+}
+
 export type GitInvocation = {
+  /** Only the agent executor attaches its reviewed destination and current policy check. */
+  agent?: {
+    runId: string;
+    stepId: string;
+    execute: boolean;
+    target?: GitEndpoint;
+    pushHead?: string;
+    check(): void;
+    dispatched?(): void;
+  };
   cwd: string;
   signal: AbortSignal;
   /** Core-built arguments starting at the subcommand. No shell, environment or user options. */
@@ -47,6 +112,12 @@ export type GitInvocation = {
 };
 
 export interface ProjectGit {
+  endpoint?(
+    input: Pick<GitInvocation, 'cwd' | 'signal'> & {
+      trustedHash: string;
+      transfer: NonNullable<GitInvocation['transfer']>;
+    },
+  ): Promise<GitEndpoint>;
   run(input: GitInvocation): Promise<{ stdout: Buffer; exitCode: number }>;
   inspect(
     cwd: string,
@@ -55,6 +126,7 @@ export interface ProjectGit {
     Pick<TrustPreview, 'gitConfigHash' | 'entries'> & {
       remoteHosts?: string[];
       observations?: [string, string][];
+      programs?: { commitHooks: boolean; mergeDriver: boolean };
     }
   >;
   validate(value: string, kind: 'branch' | 'ref' | 'remote' | 'path' | 'url'): void;

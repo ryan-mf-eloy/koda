@@ -126,6 +126,8 @@ export function matchingAllowRule(
   if (a.line) return lineAllowed(rules, a, ctx);
   const byTool = rules.find((r) => r.matcher.kind === 'tool' && r.toolName === call.toolName);
   if (byTool) return byTool;
+  // A host or path allow-list cannot grant a Git ref write or permission to run hooks.
+  if (call.git && a.classes.some((c) => c !== 'read')) return null;
   // Every kind of target the call has must be covered by a rule (adv-m3 guardrails #19): a
   // recipient or host rule says nothing about the paths of the same call.
   if (!call.recipient && call.urls.length === 0 && a.paths.length === 0) return null;

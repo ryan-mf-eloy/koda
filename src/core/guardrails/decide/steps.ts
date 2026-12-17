@@ -156,7 +156,7 @@ function offer(
   dynamicClasses: boolean,
 ): { alwaysOffered: boolean; proposedRule: RuleFields | null } {
   const none = { alwaysOffered: false, proposedRule: null };
-  if (ctx.unattended) return none;
+  if (ctx.unattended || (call.git && a.classes.some((c) => c !== 'read'))) return none;
   const proposed = proposeRule(
     call,
     a,

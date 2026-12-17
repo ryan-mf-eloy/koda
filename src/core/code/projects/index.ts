@@ -1,3 +1,4 @@
+import { agentGitTools } from './agent-tools';
 import { schedule } from './maintenance';
 import { KodaError } from '../../kernel';
 import type { ProjectAccess, ProjectService, WorkingCopy } from '../ports';
@@ -90,6 +91,7 @@ export function createProjects(d: ProjectsDeps) {
   };
   return {
     access,
+    gitTools: agentGitTools(d, c),
     service,
     async close() {
       stop.abort();

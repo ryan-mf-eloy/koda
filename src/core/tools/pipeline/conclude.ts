@@ -154,7 +154,12 @@ export async function conclude(
         viewKind: result.viewKind ?? null,
       },
       ...(prepared.onFinish ? { alsoInTx: prepared.onFinish } : {}),
-      event: { type: 'tool.finished', payload: {} },
+      event: {
+        type: 'tool.finished',
+        payload: prepared.operation?.accountId
+          ? { integrationAccountId: prepared.operation.accountId }
+          : {},
+      },
     });
   }
   // Partial output is shown as the tool printed it, without terminal escapes (L08 §5.4).
@@ -162,6 +167,8 @@ export async function conclude(
   const untrusted = partialMark(prepared, partial, outcome.untrusted);
   if (outcome.kind === 'error') {
     const code = outcome.error.code;
+    if (prepared.operation?.remoteEffect && code === 'run.outcome_unknown')
+      return markUnknown(deps, call, 'koda');
     const detail = outcome.error.detail ? `: ${outcome.error.detail}` : '';
     return finishCall(deps, {
       ...base,

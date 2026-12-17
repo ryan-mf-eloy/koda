@@ -21,13 +21,21 @@ import type {
 } from '../ports';
 import type { Registry } from '../registry/registry';
 import type { ResultStore } from '../result-store/result-store';
+import { operationDeliveries, bindOperation } from './operations';
 import { event, readCall, setStatus, type CallRow } from './calls';
 import { conclude, markUnknown, type ConcludeDeps } from './conclude';
 import { createInFlight, executeCall, touchKeys } from './execute';
 import { asKodaError, KodaError } from '../../kernel';
 import { nativeSearch, attachSearch, type SearchDelivery } from './native-search';
 import type { NativeSearch } from '../../provider-net';
-import { decisionInput, prepareCall, proposalCall, type PreparedCall } from './prepare';
+import {
+  bindingError,
+  decisionInput,
+  prepareCall,
+  proposalCall,
+  replayBinding,
+  type PreparedCall,
+} from './prepare';
 import { denial, recordDecision, recordDenied, recordFailed } from './record';
 import { createReplayStore } from './replay';
 import { assertReplayIdentity, createReplayRuns } from './replay-runs';
@@ -115,7 +123,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
   const runStatus = deps.db.conn.prepare('select status from runs where id = ?').pluck();
 
   function beforeDispatch(call: ToolCallRequest, prepared: PreparedCall) {
-    if (!prepared.dynamic) return null;
+    if (!prepared.dynamic && !prepared.operation) return null;
     const current = deps.guardrails.decide({
       ...decisionInput(call, prepared),
       dispatchRecheck: true,
@@ -169,7 +177,13 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     });
     admitted();
     deps.faults.hit('tool.afterStarted');
-    const outcome = await executeCall({ ...deps, inFlight }, call, prepared, scope, signal);
+    const dispatch = bindOperation(
+      deps,
+      call,
+      prepared,
+      () => beforeDispatch(call, prepared) !== null,
+    );
+    const outcome = await executeCall({ ...deps, inFlight }, call, dispatch, scope, signal);
     deps.faults.hit('tool.beforeFinished');
     return conclude(cd, call, prepared, scope, outcome);
   }
@@ -314,6 +328,11 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       assertReplayIdentity(row, call);
       return afterApproval(call, row.approval_id, signal, admitted);
     }
+    if (
+      deps.registry.spec(row.tool_name)?.operation ||
+      deps.registry.spec(call.toolName)?.operation
+    )
+      assertReplayIdentity(row, call);
     admitted?.();
     // Rebuilt as the model first got it: truncated and enveloped (adv-m3 tools #15).
     return {
@@ -343,7 +362,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     assertReplayIdentity(original, call);
     if (call.stepId !== retry.stepId || original.args_digest !== prepared.argsDigest)
       return 'run.invalid_transition';
-    if (retry.binding !== prepared.dynamic?.binding) return 'mcp.tool_changed';
+    return bindingError(prepared, retry.binding);
   }
 
   function checkLimit(call: ToolCallRequest, prepared: PreparedCall) {
@@ -358,7 +377,18 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     }).kind;
   }
 
-  async function runOne(
+  const once = operationDeliveries(deps);
+  function runOne(
+    call: ToolCallRequest,
+    signal: AbortSignal,
+    admitted?: () => void,
+    search?: SearchDelivery,
+  ) {
+    if (!deps.registry.spec(call.toolName)?.operation) return begin(call, signal, admitted, search);
+    return once(call, () => begin(call, signal, admitted, search), admitted);
+  }
+
+  async function begin(
     call: ToolCallRequest,
     signal: AbortSignal,
     admitted?: () => void,
@@ -407,7 +437,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
           call.stepId,
           call.args,
           prepared.argsJson,
-          prepared.dynamic?.binding ?? undefined,
+          replayBinding(prepared) ?? undefined,
         );
       }
       return id;

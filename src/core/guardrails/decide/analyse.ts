@@ -69,7 +69,7 @@ export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
   const paths: PathTarget[] = [...call.paths];
   let line: CommandLine | null = null;
   let scanFound = false;
-  let dangerous = false;
+  let dangerous = !!(call.git?.skipHooks || call.git?.force);
   let gitConfigWrite = false;
   const recursiveTargets: string[] = [];
   if (call.command) {
@@ -105,7 +105,7 @@ export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
       scanFound = false;
     }
     const danger = dangerousCommand(line, judge);
-    dangerous = danger.dangerous;
+    dangerous ||= danger.dangerous;
     if (danger.publish) classes.add('publish');
     gitConfigWrite = writesGitConfig(line, judge);
     for (const command of expandedCommands(line)) {

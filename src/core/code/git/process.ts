@@ -74,7 +74,8 @@ function failure(i: GitInvocation, cmd: string, options: Execution) {
       return new KodaError('git.signing_failed');
     return new KodaError(options.sandboxed ? 'git.hook_failed' : 'git.nothing_staged');
   }
-  if (cmd === 'stash' && i.argv[1] === 'pop') return new KodaError('git.stash_conflict');
+  if (cmd === 'stash' && (i.argv[1] === 'pop' || i.argv[1] === 'apply'))
+    return new KodaError('git.stash_conflict');
   if (['rev-parse', 'show-ref', 'show', 'rev-list', 'remote'].includes(cmd))
     return new KodaError('git.ref_not_found');
   return new KodaError('git.not_a_repository');
@@ -100,9 +101,11 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
     ];
     const limit = protocol === 'ssh' ? 7000 : (TIMEOUTS[cmd] ?? 60000);
     const timeoutMs = Math.max(1, Math.min(i.timeoutMs ?? limit, limit));
+    if (primary || protocol) i.agent?.check();
     const proc = await d.workspace
       .exec('git', args, {
         owner: 'git',
+        ...(i.agent ? { runId: i.agent.runId, stepId: i.agent.stepId } : {}),
         cwd: i.cwd,
         env: environment(d, i, options),
         signal: i.signal,
@@ -115,6 +118,7 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
         if (error instanceof KodaError) throw error;
         throw failure(i, cmd, options);
       });
+    if (primary) i.agent?.dispatched?.();
     const chunks: Uint8Array[] = [];
     const cap = Math.min(OUTPUT_BYTES, primary ? (i.maxBytes ?? OUTPUT_BYTES) : OUTPUT_BYTES);
     let size = 0;

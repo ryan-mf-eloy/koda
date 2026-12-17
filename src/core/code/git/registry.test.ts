@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod';
 import { classification } from './registry';
@@ -14,6 +16,39 @@ it('L08 AC 41, L28 AC 23: every program key is classified against the independen
   const addition = { key: 'synthetic.program', classification: 'fixed' };
   expect(misses([...reference, addition])).toEqual([addition]);
 });
+function unreachableArguments(source: string) {
+  const result: string[] = [];
+  const file = ts.createSourceFile('git.ts', source, ts.ScriptTarget.Latest);
+  function visit(node: ts.Node) {
+    if (ts.isStringLiteralLike(node) || ts.isTemplateHead(node)) {
+      if (
+        /^(?:difftool|mergetool|send-email|instaweb|interpret-trailers|submodule|submodule update|--trailer(?:=.*)?)$/.test(
+          node.text,
+        )
+      )
+        result.push(node.text);
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  return result;
+}
+
+it('L08 AC 41: no Git argument builder names a command marked unreachable', () => {
+  expect(
+    unreachableArguments("run(['submodule', 'update']); run(['commit', '--trailer=x'])"),
+  ).toEqual(['submodule', '--trailer=x']);
+  const root = 'src/core/code';
+  const files = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(
+    (path) => path.endsWith('.ts') && !path.endsWith('.test.ts'),
+  );
+  expect(files).toContain(join('projects', 'agent-local.ts'));
+  for (const file of files) {
+    const source = readFileSync(join(root, file), 'utf8');
+    expect(unreachableArguments(source), file).toEqual([]);
+  }
+});
+
 describe.each(['sha1', 'sha256'] as const)('%s', (format) => {
   it('L20 AC 1, L28 AC 11: only full matching IDs', () => {
     for (const size of [40, 64]) {
