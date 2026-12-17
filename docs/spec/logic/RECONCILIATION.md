@@ -1040,8 +1040,13 @@ separately in the M3 exit gate.
 
 | ID    | Topic               | Decision                                                                                                                                                                                                          | Source                       |
 | ----- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| R2560 | Machine identity    | Sign the concrete installation and credential binding separately from the disposable detection cache. Recheck executable identity and approved paths at launch.                                                   | L04 §2.2, L05 §2.4, ADR 0142 |
+| R2561 | Separate activation | Bind each Labs flag to its disclosure version. Grok and generic ACP share no activation grant. Review the exact ACP command, arguments and vault reference set.                                                   | L05 §3.3, §5.10              |
 | R2562 | Subscription probes | Use the vendor's own status protocol without inference or access to login files. Project the default login's reported models through provider sync and leave missing usage unknown.                               | L04 §5.4, L05 §5.4           |
+| R2563 | Remote identity     | Choose an account on the execution machine before launching. Never copy local login data to a host. The host transport owns its directories and forwarding lifetime.                                              | L05 §5.14                    |
 | R2564 | Subscription usage  | Convert the CLI percentage to a stored fraction once. Archive the peak before reset, then show unknown until another report arrives.                                                                              | L04 §5.11                    |
+| R2565 | Search paths        | At boot use only inherited paths and known directories. Read the login shell's path or Windows user Path once on explicit local detection. Validate each candidate and keep a chosen user path even when missing. | L05 §5.3                     |
+| R2566 | ACP sign-in         | Use only terminal authentication offered by the trusted program. Append recognized login arguments, refuse changes to the terminal environment and keep personal Google login blocked.                            | L05 §5.5, §5.11              |
 
 ## How to apply
 

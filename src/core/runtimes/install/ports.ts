@@ -1,0 +1,93 @@
+import type { RuntimeCapabilities } from '@koda/contracts/entities/runtime';
+import type { InstallKind, RuntimeProbe } from '@koda/contracts/entities/runtime-access';
+import type { EffortLevel } from '@koda/contracts/entities/common';
+import type { ChangeFeed, Db, EventStore, SettingsRepository } from '../../db';
+import type { Clock, DomainBus, IdGenerator } from '../../kernel';
+import type { RowMac, PathGrants, SecretStore, SecretRedactor } from '../../secrets';
+import type { ProcessSpawner } from '../../processes';
+import type { TerminalSessions } from '../../terminals';
+import type { ExternalKind } from '../ports';
+import type { Entry, registry } from './registry';
+export interface InstallFacts {
+  runtime: ExternalKind;
+  installation: InstallKind;
+  credentialId: string;
+  connectionId: string;
+  hostId: string | null;
+  version: string | null;
+  systemLogin: boolean;
+  mediation: Entry['mediation'];
+  sandboxed: boolean;
+  bridge: boolean;
+  reportsUsage: boolean;
+  ackVersion: number;
+  oneShot: boolean;
+  effort: boolean;
+  steer: boolean;
+  revision: string;
+}
+export interface RuntimeModel {
+  slug: string;
+  efforts: EffortLevel[];
+  defaultEffort: EffortLevel | null;
+}
+export interface ProbeResult extends RuntimeProbe {
+  terminalArgs?: string[];
+  listing: RuntimeModel[];
+}
+export interface Command {
+  timeoutMs?: number;
+  runtimeEnvKeys?: readonly string[];
+  argv: [string, ...string[]];
+  env: Record<string, string>;
+  cwd: string;
+}
+export interface Executable {
+  path: string;
+  stamp: string;
+}
+export interface Machine {
+  platform: string;
+  env: Readonly<Record<string, string>>;
+  shell: string;
+  executable(command: string): Executable;
+  directory(id: string, runtime: ExternalKind, create: boolean): string;
+  remove(id: string, runtime: ExternalKind): void;
+  scratch(id: string): { dir: string; close(): void };
+  run(command: Command): Promise<{ stdout: string; code: number }>;
+  probe(runtime: ExternalKind, command: Command): Promise<ProbeResult>;
+  quota?(cmd: Command): Promise<{ key: string; used: number; resetsAt: string | null }[]>;
+  forward?(port: number): Promise<() => void>;
+}
+export interface InstallDeps {
+  spawner: ProcessSpawner;
+  db: Db;
+  feed: ChangeFeed;
+  events: EventStore;
+  clock: Clock;
+  ids: IdGenerator;
+  bus: DomainBus;
+  settings: Pick<SettingsRepository, 'get' | 'setIn'>;
+  rowMac: RowMac;
+  grants: PathGrants;
+  secrets: SecretStore;
+  redactor: SecretRedactor;
+  terminals: Pick<TerminalSessions, 'spawnForSignIn'>;
+  dataDir: string;
+  workspaceFolder(): string;
+  platform: string;
+  env: Readonly<Record<string, string>>;
+  shell: string;
+  enforcement(
+    facts: InstallFacts,
+    agentId?: string,
+  ): Pick<RuntimeCapabilities, 'enforcement' | 'fullAccess'>;
+  agentCredential(agentId: string): string | null;
+  remote?(hostId: string): Machine;
+  notice?(
+    key: 'runtime.blocked_by_policy' | 'provider.cli_signed_out',
+    runtime: ExternalKind,
+    credentialId: string | null,
+  ): void;
+  registry?: typeof registry;
+}
