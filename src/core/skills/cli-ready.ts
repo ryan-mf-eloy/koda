@@ -18,7 +18,7 @@ export interface Verified {
 
 // Only metadata crosses the synchronous dispatch boundary. The asynchronous refresh
 // brackets its full archive verification with this manifest and physical version.
-export function stamp(dir: string, row: Row) {
+export function manifestStamp(dir: string, paths: string[]) {
   exact(dir);
   const seen = new Set<string>();
   const entries: string[] = [];
@@ -35,20 +35,25 @@ export function stamp(dir: string, row: Row) {
     );
   }
   add(dir, true);
-  add(join(dir, 'SKILL.md'), false);
-  if (row.trusted)
-    for (const file of row.files) {
-      const pieces = file.path.split('/');
-      const leaf = pieces.pop();
-      if (!leaf) unsafe();
-      let parent = dir;
-      for (const name of pieces) {
-        parent = join(parent, name);
-        add(parent, true);
-      }
-      add(join(parent, leaf), false);
+  for (const path of paths) {
+    const pieces = path.split('/');
+    const leaf = pieces.pop();
+    if (!leaf) unsafe();
+    let parent = dir;
+    for (const name of pieces) {
+      parent = join(parent, name);
+      add(parent, true);
     }
+    add(join(parent, leaf), false);
+  }
   return hash(JSON.stringify(entries));
+}
+
+export function stamp(dir: string, row: Row) {
+  return manifestStamp(dir, [
+    'SKILL.md',
+    ...(row.trusted ? row.files.map((file) => file.path) : []),
+  ]);
 }
 
 function installed(dir: string, state: string) {

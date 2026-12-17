@@ -388,6 +388,11 @@ output folder), so materialisations belong to the root, not to a session (work#1
   the verified checkout. At boot, reset old counts to zero. Verify the current
   signed agent output or worktree and the receipt in §2 before cleanup. Retry
   after a vault unlock without resetting live holders (R3180, R3181).
+  A writer can keep a file open across a directory rename. Check the physical
+  file versions across the final read in the retirement directory. Preserve
+  a late edit for review. When the command inventory quarantines that edit,
+  require instruction approval before accepting the matching bytes as an
+  untrusted, tainted revision (R3186, L09 §5.10).
 - When a different skill already holds `koda-<name>` in that root (two agents with same-named own
   skills working in one root), the later one is not written for that process, the holder's folder
   is left unchanged, and the chat shows the `skills.materialize_failed` notice. Review cards

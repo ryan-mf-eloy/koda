@@ -2,7 +2,7 @@ import { lstatSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { KodaError } from '../kernel';
 import { authenticate } from './cli-ownership';
-import { stamp, verified, type Verified } from './cli-ready';
+import { manifestStamp, stamp, verified, type Verified } from './cli-ready';
 import { editRoot, owned } from './cli-root';
 import { checkouts, drop, retake, update, type Checkout } from './cli-store';
 import { discard, expected, inspect, publish, stage } from './cli-tree';
@@ -19,6 +19,14 @@ export function warn(ctx: Context, readers: Reader[]) {
   for (const r of readers) ctx.cli?.warn(r.sessionId, 'skills.materialize_failed');
 }
 
+function unchanged(dir: string, names: string[], expectedStamp: string) {
+  try {
+    return manifestStamp(dir, names) === expectedStamp;
+  } catch {
+    return false;
+  }
+}
+
 async function remove(ctx: Context, old: Checkout, readers: Reader[]) {
   const current = await inspect(ctx, old);
   if (current === undefined) {
@@ -33,20 +41,24 @@ async function remove(ctx: Context, old: Checkout, readers: Reader[]) {
   owned(ctx, old.root, old.dir);
   authenticate(ctx, 'checkout', old);
   if (lstatSync(safe, { throwIfNoEntry: false })) throw new KodaError('db.conflict');
+  const names = current.files.map((file) => file.name);
+  const before = manifestStamp(old.dir, names);
   renameSync(old.dir, safe);
   const restore = () => {
     authenticate(ctx, 'checkout', old, safe);
     if (lstatSync(old.dir, { throwIfNoEntry: false })) throw new KodaError('db.conflict');
     renameSync(safe, old.dir);
   };
-  // A writer could have changed bytes while the original path was still discoverable.
+  // A writer holding the old handle can still edit during the final archive read.
   const retired = await inspect(ctx, old, safe);
   if (!retired) throw new KodaError('db.conflict');
-  if (retired.digest !== old.treeHash) {
+  async function protectEdit() {
+    const latest = await inspect(ctx, old, safe);
+    if (!latest) throw new KodaError('db.conflict');
     restore();
-    preserve(ctx, old, retired.digest, readers);
-    return;
+    preserve(ctx, old, latest.digest, readers);
   }
+  if (retired.digest !== old.treeHash || !unchanged(safe, names, before)) return protectEdit();
   try {
     ctx.db.write((tx) => drop(tx, old));
   } catch (error) {
@@ -54,6 +66,7 @@ async function remove(ctx: Context, old: Checkout, readers: Reader[]) {
     throw error;
   }
   authenticate(ctx, 'checkout', old, safe);
+  if (!unchanged(safe, names, before)) return protectEdit();
   discard(safe, retired.files);
 }
 

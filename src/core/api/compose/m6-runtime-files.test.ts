@@ -188,3 +188,34 @@ it('L09 §5.9: a revoked worktree or unsigned agent change cannot redirect a liv
   });
   expect(existsSync(join(f.t.home, '.agents'))).toBe(false);
 });
+
+it('L12 AC 11, L09 §5.10: instruction review gates adoption of a preserved CLI edit', async () => {
+  const f = await desktop();
+  const a = await f.turn();
+  const lease = a.start();
+  await lease.beforeTurn(a.runId, signal);
+  const root = join(a.cwd, '.agents', 'skills');
+  const spec = join(root, 'koda-map-points', 'SKILL.md');
+  writeFileSync(spec, readFileSync(spec, 'utf8') + 'Use blue labels.');
+  await lease.afterTurn(a.runId);
+  const { items } = await f.t.client.approvals.list({ state: 'pending' });
+  const review = items.find((item) => item.kind === 'instructions.write');
+  if (!review) throw new Error('Missing instruction review');
+  expect(review.blocking).toBe(false);
+  const accept = () =>
+    f.t.client.skills.resolveExternalEdit({ skillId: f.skill.id, root, accept: true });
+  await expect(accept()).rejects.toMatchObject({ code: 'path.grant_invalid' });
+  await f.t.client.approvals.answer({ approvalId: review.id, answer: 'allow-once' });
+  const result = await accept();
+  expect(result.value).toMatchObject({
+    version: 2,
+    instructions: expect.stringContaining('Use blue labels.'),
+    scriptsTrusted: false,
+  });
+  expect(
+    f.t.db
+      .prepare('select author,tainted from skill_versions where skill_id=? and version=2')
+      .get(f.skill.id),
+  ).toMatchObject({ author: 'external', tainted: 1 });
+  await lease.release();
+});

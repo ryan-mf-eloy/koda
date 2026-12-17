@@ -1216,6 +1216,7 @@ separately in the M3 exit gate.
 | R3183 | CLI attachment copies                           | Recheck active message authority and model adaptation for one turn. Pass relative generated paths as untrusted input. Authenticate temporary copies and require current identity, scope and content before cleanup.           | L05 §3.1, L14 §5.4, ADR 0157  |
 | R3184 | CLI slash skills                                | At queue time check whether the signed local session can materialize its own effective skills without writing files. At dispatch require the same lease, checkout versions, authenticated identities and unchanged files.     | L12 §5.6                      |
 | R3185 | CLI attachment cancellation                     | Record the empty file on open. Finish one authorized buffered part before honoring cancellation so cleanup can verify its digest. Preserve files left incomplete by an interrupted write.                                     | L14 §5.4                      |
+| R3186 | Late writes to retired skills                   | Check file identities and timestamps across the last archive read. Preserve a late edit made on an open file. Require instruction review before accepting a quarantined edit.                                                 | L12 §5.6, L09 §5.10           |
 
 ## How to apply
 

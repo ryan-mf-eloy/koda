@@ -1,4 +1,13 @@
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  openSync,
+  writeSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, onTestFinished } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
@@ -88,3 +97,31 @@ it('L12 AC 17: same-size bytes changed after inspection survive the retirement s
   expect(preserved).toBeTypeOf('string');
   expect(readFileSync(join(String(preserved), 'SKILL.md'), 'utf8')).toBe(replacement);
 });
+
+it.each([2, 3])(
+  'L12 AC 17: an existing writer can change the hidden checkout during retirement at check %i',
+  async (checkpoint) => {
+    const { f, lease, spec, t } = await setup();
+    const replacement = Buffer.from(readFileSync(spec, 'utf8').slice(0, -1) + '!');
+    const issuer = f.deps.cli?.ownership;
+    if (!issuer) throw new Error('Missing test authority');
+    const accept = issuer.accepts;
+    const writer = openSync(spec, 'r+');
+    let hiddenChecks = 0;
+    try {
+      issuer.accepts = (...args) => {
+        // The writer opened the published path. Its handle survives the rename and archive read.
+        if (!existsSync(spec) && ++hiddenChecks === checkpoint)
+          writeSync(writer, replacement, 0, replacement.length, 0);
+        return accept(...args);
+      };
+      await lease.release();
+    } finally {
+      closeSync(writer);
+    }
+    expect(hiddenChecks).toBeGreaterThanOrEqual(checkpoint);
+    const preserved = t.db.conn.prepare('select dir from skill_external_edits').pluck().get();
+    expect(preserved).toBeTypeOf('string');
+    expect(readFileSync(join(String(preserved), 'SKILL.md'))).toEqual(replacement);
+  },
+);
