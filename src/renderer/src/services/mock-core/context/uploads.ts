@@ -158,6 +158,17 @@ function pngSize(files: MockFiles, id: string, ref: UploadRef, bytes: Uint8Array
     }
   }
 }
+export async function stageFile(files: MockFiles, name: string, bytes: Uint8Array) {
+  const id = files.begin(name, bytes.length);
+  try {
+    for (let offset = 0; offset < bytes.length; offset += CHUNK)
+      files.append(id, offset, bytes.subarray(offset, offset + CHUNK));
+    return await finish(files, id);
+  } catch (reason) {
+    files.cancel(id);
+    throw reason;
+  }
+}
 function fileGrant(token: string, ctx: MockContext) {
   try {
     const selection = ctx.state.files.take(token, ctx.clientId);
@@ -196,11 +207,9 @@ export const uploadHandlers = {
     try {
       for (const grant of grants) {
         const { name, bytes } = fileGrant(grant, ctx);
-        const id = files.begin(name, bytes.length);
-        ids.push(id);
-        for (let offset = 0; offset < bytes.length; offset += CHUNK)
-          files.append(id, offset, bytes.subarray(offset, offset + CHUNK));
-        results.push(await finish(files, id));
+        const receipt = await stageFile(files, name, bytes);
+        ids.push(receipt.uploadId);
+        results.push(receipt);
       }
       return result(results, ctx.kernel.head);
     } catch (error) {

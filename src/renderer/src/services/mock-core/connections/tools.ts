@@ -1,3 +1,4 @@
+import { stageFile } from '../context/uploads';
 import type { MockContext } from '../handlers/types';
 import { fail, result } from '../kernel';
 import { hashOf } from './config';
@@ -21,9 +22,28 @@ function active(ctx: MockContext, id: string) {
   const row = ctx.state.connections.server(id);
   ready(row);
   if (row.view.status !== 'running') fail('mcp.not_running');
+  return row;
+}
+function resourceServer(ctx: MockContext, serverId: string, sessionId: string) {
+  const row = active(ctx, serverId);
+  const session = ctx.sim.sessions.all().find((s) => s.sessionId === sessionId);
+  const conversation = session && ctx.state.conversations.get(session.conversationId);
+  const { scope } = row.view;
+  if (
+    conversation?.status !== 'active' ||
+    row.config.hostId ||
+    (scope.kind !== 'workspace' &&
+      (scope.kind !== 'agent' || scope.id !== conversation.leadAgentId))
+  )
+    fail('rpc.forbidden');
+  return row.logs.head;
 }
 const document = { uri: 'fixture://readme', name: 'README', mimeType: 'text/plain' };
-const prompt = { name: 'summary', title: 'Summary', arguments: [] };
+const prompt = {
+  name: 'summary',
+  title: 'Summary',
+  arguments: [{ name: 'topic', required: false }],
+};
 
 export const toolHandlers = {
   'mcp.listTools': ({ serverId }, ctx) => list(ctx.state.connections.server(serverId)),
@@ -113,7 +133,7 @@ export const toolHandlers = {
     active(ctx, serverId);
     return [prompt];
   },
-  'mcp.getPrompt': ({ serverId, name }, ctx) => {
+  'mcp.getPrompt': ({ serverId, name, args }, ctx) => {
     active(ctx, serverId);
     if (name !== prompt.name) fail('mcp.not_found');
     return result(
@@ -121,17 +141,34 @@ export const toolHandlers = {
         messages: [
           {
             role: 'user' as const,
-            content: { type: 'text', text: 'Summarize the fixture document.' },
+            content: {
+              type: 'text',
+              text: 'Summarize ' + (args.topic || 'the fixture document') + '.',
+            },
           },
         ],
       },
       ctx.kernel.head,
     );
   },
-  'mcp.readResource': ({ serverId, uri }, ctx) => {
+  'mcp.readResource': async ({ serverId, uri, sessionId }, ctx) => {
     active(ctx, serverId);
     if (uri !== document.uri) fail('mcp.not_found');
-    return result({ mimeType: document.mimeType, text: documentText }, ctx.kernel.head);
+    if (!sessionId)
+      return result({ mimeType: document.mimeType, text: documentText }, ctx.kernel.head);
+    const revision = resourceServer(ctx, serverId, sessionId);
+    const upload = await stageFile(
+      ctx.state.files,
+      'resource.txt',
+      new TextEncoder().encode(documentText),
+    );
+    try {
+      if (resourceServer(ctx, serverId, sessionId) !== revision) fail('mcp.not_running');
+      return result({ upload, blobId: upload.blobId, mimeType: upload.mime }, ctx.kernel.head);
+    } catch (reason) {
+      ctx.state.files.cancel(upload.uploadId);
+      throw reason;
+    }
   },
   'mcp.respondElicitation': (input, ctx) => ctx.sim.runs.documents.respond(input, ctx.clientId),
   'mcp.appToolCall': (input, ctx) => ctx.sim.runs.apps.call(input, ctx.clientId),
