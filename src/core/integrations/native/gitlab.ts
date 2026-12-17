@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import {
   Projects,
+  Branches,
   Issues,
   IssueNotes,
   MergeRequestApprovals,
@@ -16,11 +17,16 @@ import { content, created, message, operation, path, positive } from './operatio
 const objectId = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
 async function verifyFormat(c: Client, project: number, sha: string) {
   const remote = parse(
-    z.object({ id: z.literal(project), repository_object_format: z.enum(['sha1', 'sha256']) }),
+    z.object({
+      id: z.literal(project),
+      repository_object_format: z.enum(['sha1', 'sha256']),
+      path_with_namespace: path.optional(),
+    }),
     await new Projects(gitlab(c)).show(project),
   );
   if (sha.length !== (remote.repository_object_format === 'sha256' ? 64 : 40))
     throw new KodaError('forge.object_format_mismatch');
+  return remote.path_with_namespace;
 }
 const project = { project: positive };
 const item = { ...project, iid: positive };
@@ -31,9 +37,23 @@ export const pushBranch = operation(
   z.object({ sha: objectId }),
   async (c, a) => {
     if (!c.pushBranch) throw new KodaError('tool.not_found');
-    await verifyFormat(c, a.project, a.sha);
+    const projectPath = await verifyFormat(c, a.project, a.sha);
     c.signal.throwIfAborted();
-    await c.pushBranch({ ...a, accountId: c.accountId, origin: c.origin, signal: c.signal });
+    await c.pushBranch({
+      ...a,
+      projectPath,
+      async verifyBranch() {
+        const branch = parse(
+          z.object({ name: z.literal(a.branch), protected: z.boolean(), can_push: z.boolean() }),
+          await new Branches(gitlab(c)).show(a.project, a.branch),
+        );
+        if (branch.protected) throw new KodaError('git.protected_branch');
+        if (!branch.can_push) throw new KodaError('guardrail.denied');
+      },
+      accountId: c.accountId,
+      origin: c.origin,
+      signal: c.signal,
+    });
     return { sha: a.sha };
   },
 );

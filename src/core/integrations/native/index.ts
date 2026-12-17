@@ -18,7 +18,7 @@ import type { NativeConnectors, NativeContext, NativeDeps } from './ports';
 import { guarded } from './request';
 export { authorize as authorizeNative } from './auth';
 export type * from './ports';
-export { nativeRequestTimeoutMs } from './request';
+export { nativeRequestTimeoutMs, fileLimit as nativeFileLimit } from './request';
 function implementationsFor(deps: NativeDeps) {
   const implementations = new Map<string, Handlers>([
     ['shopify', shopifyTools],
@@ -35,7 +35,12 @@ function implementationsFor(deps: NativeDeps) {
     ['zoom', zoomTools],
     ['microsoft', graphTools],
     ['github', githubTools],
-    ['gitlab', deps.pushBranch ? { ...gitlabTools, push_branch: pushBranch } : gitlabTools],
+    [
+      'gitlab',
+      deps.scopedPush || deps.pushBranch
+        ? { ...gitlabTools, push_branch: pushBranch }
+        : gitlabTools,
+    ],
   ]);
   return implementations;
 }
@@ -52,7 +57,12 @@ export function createNativeConnectors(deps: NativeDeps): NativeConnectors {
       const handlers = implementations.get(id);
       return (deps.catalogue.get(id).native?.tools ?? []).flatMap((t) => {
         const handler = handlers?.[t.name];
-        return handler?.input ? [{ ...t, input: handler.input }] : [];
+        if (!handler?.input) return [];
+        const classes =
+          deps.scopedPush && id === 'gitlab' && t.name === 'push_branch'
+            ? [...new Set([...t.classes, 'publish' as const, 'network' as const])]
+            : t.classes;
+        return [{ ...t, classes, input: handler.input }];
       });
     },
     async execute(ctx, name, args) {
@@ -63,7 +73,13 @@ export function createNativeConnectors(deps: NativeDeps): NativeConnectors {
         !deps.catalogue.get(ctx.integrationId).native?.tools.some((t) => t.name === name)
       )
         throw new KodaError('tool.not_found');
-      return guarded(deps, ctx, closed.signal, tool.prepare(args));
+      const run = tool.prepare(args);
+      ctx.claim?.(name, args);
+      try {
+        return await guarded(deps, ctx, closed.signal, run);
+      } finally {
+        ctx.dispose?.();
+      }
     },
     browse(ctx, input) {
       return guarded(deps, ctx, closed.signal, (c) => browse(c, ctx, input));

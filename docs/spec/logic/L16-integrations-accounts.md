@@ -1684,3 +1684,14 @@ column changes.
   even for a supplied Admin token. Exclude YouTube public keys from writes
   and caption reads. Zoom transcript and detail reads require distinct
   opt-in permissions. Respect the current grant on every dispatch.
+- **Per-call native authority (R3333).** A GitLab push adds publication and
+  network risk to the declared write. Verify the requested project by its
+  numeric ID, namespace path and object format. After approval, require the
+  [GitLab Branches API](https://docs.gitlab.com/api/branches/) to return the
+  exact branch with `protected=false` and `can_push=true`. A new branch or
+  insufficient REST access denies this connector operation. The independent
+  Git push tools retain their own rules. Wait for a new Secure
+  Form on every Vercel environment write. An optional supplied form ID
+  never identifies an answer. Suspend the transport timer only for the
+  input wait. Send one request. Treat an ambiguous response as an
+  unknown outcome and return only the verified key on success.

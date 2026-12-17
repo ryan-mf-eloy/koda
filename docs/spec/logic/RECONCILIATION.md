@@ -1341,6 +1341,7 @@ separately in the M3 exit gate.
 | R3330 | Git push identity        | A prepared push exposes the repository, checkout, branch and full HEAD from the reviewed operation. Consumers compare these fields before calling the same executor. | L20 §5.6            |
 | R3331 | One-use deployment value | Mark the agent form as owned by a single invocation at creation. A submit requires its live in-memory claimant. Return no reference and create no vault entry.       | L03 §5.4, L16 AC 27 |
 | R3332 | Native file accounting   | Charge each step and digest once. Repair retention without granting display rights. Discard an in-flight measurement after a deletion invalidates its owner.         | L02 §5, L14 §5      |
+| R3333 | Native side effects      | Bind GitLab to verified project metadata and publication risk. Keep the deployment answer out of retries and retain uncertainty if a write loses its reply.          | L16 §12             |
 
 ### M6 native file retention
 
