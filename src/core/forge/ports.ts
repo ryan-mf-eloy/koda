@@ -14,6 +14,7 @@ export interface PullSource {
 
 export interface ProjectForge {
   status(repoId: string): ForgeStatus;
+  cacheScope(repoId: string, worktreeId: string): string | undefined;
   pullSource(repoId: string, number: number, signal: AbortSignal): Promise<PullSource>;
   issueTitle(repoId: string, number: number, signal: AbortSignal): Promise<string>;
   refresh(repoId: string): void;

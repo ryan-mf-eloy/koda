@@ -145,3 +145,21 @@ it('L20 AC 11, 36: visible reads use the account-bound projection while the poll
   expect(f.send.mock.calls[1]?.[0].headers.has('if-none-match')).toBe(false);
   release();
 });
+
+it('R2688 restricts cleanup to the current authorized worktree and account', async () => {
+  const f = fixture(() => new Response(null, { status: 401 }));
+  const key = () => f.projects.cacheScope(f.repoId, 'tree');
+  const before = key();
+  expect(before).toMatch(/^[a-f0-9]{64}$/);
+  expect(f.resolve).toHaveBeenCalledWith(f.repoId, 'tree');
+  f.resolve.mockReturnValueOnce(null);
+  expect(key()).toBeUndefined();
+  f.resolve.mockReturnValueOnce({ ...f.target, expired: true });
+  expect(key()).toBeUndefined();
+  f.target.accountId = f.ids.next('acc');
+  expect(key()).not.toBe(before);
+  await expect(f.service.listPulls(f.list, caller)).rejects.toMatchObject({
+    code: 'integrations.account_expired',
+  });
+  expect(key()).toBeUndefined();
+});

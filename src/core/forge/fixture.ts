@@ -61,12 +61,13 @@ export function setup<
       answer: input.purpose + ' complete',
     }));
     const domainBus = createDomainBus();
+    const resolve = vi.fn((_repo: string, _tree?: string): ForgeTarget | null => ({ ...target }));
     const forge = createForge({
       ...t,
       events: createEventStore(t),
       ...(issues ? { issues } : {}),
       domainBus,
-      resolve: () => ({ ...target }),
+      resolve,
       authorize: async (t, signal) => ({
         origin:
           'https://' +
@@ -89,6 +90,7 @@ export function setup<
     return {
       ...t,
       ...forge,
+      resolve,
       domainBus,
       agentId,
       target,

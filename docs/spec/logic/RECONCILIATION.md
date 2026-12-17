@@ -1072,6 +1072,7 @@ separately in the M3 exit gate.
 | R2685 | CI               | Distinguish runs, jobs, checks and statuses. Verify an Actions job before using a check as a log source. Bound YAML and infer stages asynchronously.                         |
 | R2686 | Events           | Use provider occurrence keys across polls and verified hook refreshes, scoped pull search documents and reference-counted visibility.                                        |
 | R2687 | Uncertain writes | Keep a durable operation fingerprint across transport failure. Reconcile uniquely identifiable creates and notes. Block ambiguous repeats.                                   |
+| R2688 | Project cleanup  | Resolve the worktree account again before matching cached pulls. Missing and expired accounts provide no scope.                                                              |
 
 ## How to apply
 

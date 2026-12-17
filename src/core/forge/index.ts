@@ -50,6 +50,7 @@ export function createForge(d: ForgeDeps) {
   const events = eventsFor(pool, sync);
   const projects: ProjectForge = {
     status: (id) => pool.status(id),
+    cacheScope: (id, tree) => pool.cacheScope(id, tree),
     pullSource: (id, n, s) => source(new Client(pool, id, s), n),
     issueTitle: async (id, n, s) => (await issue(new Client(pool, id, s), n)).item.title,
     refresh: (id) => pool.background(events.poll(id)),
