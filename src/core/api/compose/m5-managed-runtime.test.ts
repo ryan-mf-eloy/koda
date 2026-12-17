@@ -145,7 +145,7 @@ async function fixture() {
       version: pin.version,
     });
   }
-  return { mcp, runtime, downloads, install, processes, command };
+  return { mcp, runtime, downloads, install, processes, command, clock: t.clock, dialer: d.dialer };
 }
 
 it.skipIf(process.platform === 'win32')(
@@ -195,5 +195,42 @@ it.skipIf(process.platform === 'win32')(
     expect(child?.command).toBe(command);
     expect(child?.env.PATH).toBe(dirname(command));
     expect(child?.args[0]).toMatch(/\/node_modules\/example\/index\.js$/);
+  },
+);
+
+it.skipIf(process.platform === 'win32')(
+  'L15 §4.2 gives only the first package handshake 60 seconds',
+  async () => {
+    const { mcp, install, clock, dialer } = await fixture();
+    await install();
+    const {
+      value: { id, configHash },
+    } = await mcp.createServer({
+      name: 'timing',
+      scope: { kind: 'workspace' },
+      transport: 'stdio',
+      launch: { kind: 'npm', name: 'example', version },
+    });
+    await mcp.consent({ id, configHash });
+    const connect = dialer.connect.bind(dialer);
+    let elapsed = 59_999;
+    const handshake = vi.spyOn(dialer, 'connect').mockImplementation(async (...args) => {
+      const peer = await connect(...args);
+      clock.advance(elapsed);
+      return peer;
+    });
+    onTestFinished(() => handshake.mockRestore());
+    const {
+      value: { toolsHash },
+    } = await mcp.previewTools({ id });
+    await mcp.setEnabled({ id, enabled: true, toolsHash });
+    await mcp.stop({ id });
+    elapsed = 30_000;
+    expect
+      .soft(await mcp.start({ id }).catch(toKodaError))
+      .toMatchObject({ code: 'mcp.initialize_timeout' });
+    await mcp.stop({ id });
+    elapsed = 29_999;
+    expect((await mcp.start({ id })).value.status).toBe('running');
   },
 );

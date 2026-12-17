@@ -27,6 +27,7 @@ export async function discard(p?: Preview) {
   if (p) await rm(p.path, { recursive: true, force: true });
 }
 export function createInstallations() {
+  const started = new WeakSet<Preview>();
   const items = new Map<string, { preview: Preview; hash: string }>();
   async function drop(id: string) {
     const entry = items.get(id);
@@ -54,6 +55,11 @@ export function createInstallations() {
     await drop(id);
   }
   return {
+    firstStart(installation: Preview) {
+      if (started.has(installation)) return false;
+      started.add(installation);
+      return true;
+    },
     get,
     remember,
     drop,

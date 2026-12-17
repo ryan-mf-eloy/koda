@@ -167,9 +167,9 @@ export function createLifecycle(d: Deps) {
       e = fresh;
       fresh.pending = openSession(d, row, logs(row.id), fresh.controller, reason)
         .then(async (s) => {
-          if (fresh.stopping) {
+          if (fresh.stopping || s.lost) {
             await end(s);
-            throw new KodaError('rpc.cancelled');
+            throw new KodaError(fresh.stopping ? 'rpc.cancelled' : 'mcp.spawn_failed');
           }
           fresh.ready = s;
           fresh.state = { status: 'running' };

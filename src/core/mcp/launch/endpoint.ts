@@ -139,6 +139,7 @@ async function local(
   const readRoots = [data, temp];
   let args = v.args;
   let command: string;
+  let installation: Preview | undefined;
   if (l.kind === 'binary') {
     ({ command, args } = await binaryCommand(d, row, l, cwd, args, readRoots, env));
   } else if (l.kind === 'oci') {
@@ -146,6 +147,7 @@ async function local(
     args = containerInvocation(l, Object.keys(v.env), c.sandboxHosts, args, data);
   } else {
     const pkg = await replay(d, row, l, signal, preview);
+    installation = pkg;
     if (preview && pkg !== preview)
       cleanup.push(() => rm(pkg.path, { recursive: true, force: true }));
     const kind = l.kind === 'npm' ? 'node' : 'uv';
@@ -174,11 +176,12 @@ async function local(
     sandboxed: c.sandbox,
     ...sandbox,
   });
-  return child.catch((error: unknown) => {
+  const spawned = await child.catch((error: unknown) => {
     if (error instanceof KodaError && error.code === 'tool.unavailable')
       throw new KodaError('mcp.spawn_failed');
     throw error;
   });
+  return { child: spawned, firstStart: !!installation && d.installations.firstStart(installation) };
 }
 async function shutdown(d: Deps, child: SpawnedProcess) {
   child.stdin?.on('error', () => {});
@@ -221,6 +224,7 @@ export async function openEndpoint(
       ? await boundValues(d, row, row.accountId, signal)
       : privateValues(d, row);
     let endpoint: McpEndpoint;
+    let firstStart = false;
     if (row.config.transport === 'http') endpoint = await http(d, row, values, signal);
     else {
       if (row.config.hostId) {
@@ -230,14 +234,14 @@ export async function openEndpoint(
           { args: values.args, env: values.env },
           signal,
         );
-      } else child = await local(d, row, values, controller, cleanup, preview);
+      } else ({ child, firstStart } = await local(d, row, values, controller, cleanup, preview));
       logs.stderr(child.stderr, [
         ...Object.values(values.env),
         ...values.args.filter((_, i) => typeof row.config.args[i] !== 'string'),
       ]);
       endpoint = { transport: 'stdio', child };
     }
-    return { endpoint, close };
+    return { endpoint, close, firstStart };
   } catch (e) {
     await close();
     throw e;

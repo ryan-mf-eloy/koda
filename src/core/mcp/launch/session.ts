@@ -12,9 +12,23 @@ export interface Session {
   policy: McpServerPolicy;
   open: Opened;
   active: number;
+  lost?: boolean;
+  onLoss?: () => void;
   idle?: CancelTimer;
   ping?: CancelTimer;
 }
+function monitorPeer(s: Session) {
+  const closed = s.peer.client.onclose;
+  s.peer.client.onclose = () => {
+    try {
+      closed?.();
+    } finally {
+      s.lost = true;
+      s.onLoss?.();
+    }
+  };
+}
+
 export async function openSession(
   d: Deps,
   row: Server,
@@ -27,13 +41,20 @@ export async function openSession(
   const policy = launchPolicy(row);
   const { signal } = controller;
   const open = await openEndpoint(d, row, logs, controller, preview);
-  const timeout = d.clock.setTimer(row.pins.lockHash ? 60000 : 30000, () =>
-    controller.abort(new KodaError('mcp.initialize_timeout')),
-  );
-  let peer: McpPeer | undefined;
+  let s: Session | undefined;
   try {
     if (signal.aborted) throw new KodaError('rpc.cancelled');
-    peer = await d.dialer.connect(policy, open.endpoint, signal);
+    const timeout = d.clock.setTimer(open.firstStart ? 60_000 : 30_000, () =>
+      controller.abort(new KodaError('mcp.initialize_timeout')),
+    );
+    let peer: McpPeer;
+    try {
+      peer = await d.dialer.connect(policy, open.endpoint, signal);
+    } finally {
+      timeout();
+    }
+    s = { row, policy, peer, open, active: 0 };
+    monitorPeer(s);
     if (signal.aborted) throw signal.reason;
     if (reason === 'use') await d.onReady(peer, policy);
     if (signal.aborted) throw signal.reason;
@@ -41,16 +62,14 @@ export async function openSession(
       requireOwner(d.db, row.config.scope);
       if (readServer(d, row.id).hash !== row.hash) throw new KodaError('mcp.hash_stale');
     }
-    const s = { row, policy, peer, open, active: 0 };
-
     return s;
   } catch (error) {
-    await peer?.close().catch(() => {});
+    const lost = s?.lost;
+    await s?.peer.close().catch(() => {});
     await open.close();
     if (signal.reason instanceof KodaError) throw signal.reason;
+    if (lost) throw new KodaError('mcp.spawn_failed');
     throw error;
-  } finally {
-    timeout();
   }
 }
 
@@ -74,14 +93,7 @@ export function watchSession(d: Deps, s: Session, signal: AbortSignal, onLoss: (
   const lost = () => {
     if (!signal.aborted) onLoss();
   };
-  const closed = s.peer.client.onclose;
-  s.peer.client.onclose = () => {
-    try {
-      closed?.();
-    } finally {
-      lost();
-    }
-  };
+  s.onLoss = lost;
   if (s.open.endpoint.transport === 'stdio') void s.open.endpoint.child.exited.then(lost);
   ping(interval);
 }
