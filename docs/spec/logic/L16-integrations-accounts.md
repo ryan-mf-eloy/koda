@@ -641,6 +641,14 @@ an isolated fixture. Validate the generated document again before publication. A
 does not establish that an issuer accepts Koda. The following requirements apply to
 the configured deployment.
 
+After reviewing the constant, run `node --experimental-strip-types scripts/oauth-client.ts`
+at the repository root (R2259). Linked checkouts resolve to the same project root.
+It uses only the configured URL, creates a new
+`site/oauth/client.json` and never replaces an existing document. An absent or
+invalid URL stops generation before creating the directory. Review the resulting
+file and run `pnpm check` before enabling publication. Generating a local file does
+not register a client, deploy the site or establish issuer acceptance.
+
 - `KODA_CIMD_URL` = `https://<project domain>/oauth/client.json`, a constant in `src/contracts`.
   The project domain is a custom domain owned by the project (not a personal account path), set as
   the GitHub Pages domain of a repository under a GitHub **organisation**; the domain name and the

@@ -803,5 +803,7 @@ Round 8: L01 §3.6 now defines the main flag `--prepare-removal [--wipe-data]` (
 
 ### Project owner
 
-- The project domain for `client.json` (R49, blocks M5); `pages.yml` and `catalogue-verify` run
-  L16's job.
+- The project domain and organization gate publication and activation of the public
+  OAuth client (R553, R2259). Keep the URL and deployable document absent until the
+  owner supplies them. L16 §5.3 defines local generation and validation. Pages
+  publication and the scheduled catalogue check require separate deployment evidence.
