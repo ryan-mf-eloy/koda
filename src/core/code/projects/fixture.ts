@@ -1,3 +1,4 @@
+import { createProjects } from './index';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createEventStore } from '../../db';
@@ -121,8 +122,8 @@ export async function fixture(
         });
         return result;
       },
-      async revoke(path, _p, write) {
-        grants.delete(path);
+      async revoke(path, _p, write, expectedDigest) {
+        if (grants.get(path) === expectedDigest) grants.delete(path);
         return t.db.write(write);
       },
     },
@@ -155,4 +156,47 @@ export async function fixture(
     hostId: null,
   };
   return { deps, git, copy, root, grants };
+}
+
+export async function setup<T extends Parameters<typeof fixture>[0] & { close: () => void }>(
+  t: T,
+  format: ObjectFormat,
+  onTestFinished: (cb: () => Promise<void>) => void,
+) {
+  const f = await fixture(t, format);
+  const { deps, root, git } = f;
+  await git('remote', 'add', 'origin', 'https://bitbucket.org/acme/demo.git');
+  await mkdir(join(root, '.koda'));
+  await writeFile(
+    join(root, '.koda/worktree.json'),
+    JSON.stringify({
+      include: ['../outside', 'alias'],
+      link: ['modules'],
+      setup: ['echo setup'],
+      archive: ['echo archive'],
+    }),
+  );
+  const p = createProjects(deps);
+  onTestFinished(async () => {
+    await p.close();
+    t.close();
+  });
+  const api = p.service;
+  const { value } = await api.addProject({ path: 'a'.repeat(22) }, caller);
+  const repoId = value.id;
+  const { preview } = await api.getRepo({ repoId, preview: true }, caller);
+  await api.trustProject({ repoId, reviewHash: preview?.reviewHash ?? '' }, caller);
+  const scripts: string[] = [];
+  deps.terminals.runScript = async (input) => {
+    scripts.push(input.kind);
+    if (!p.access.scriptTarget(input.worktreeId).root.includes('trees'))
+      throw new Error('Wrong script target');
+    return { id: t.ids.next('trm'), exitCode: input.kind === 'setup' ? 1 : 0 };
+  };
+  const approve = () =>
+    api.approveScripts(
+      { repoId, setupHash: preview?.setup?.hash ?? '', archiveHash: preview?.archive?.hash ?? '' },
+      caller,
+    );
+  return { ...f, t, p, repoId, api, approve, scripts };
 }

@@ -96,3 +96,49 @@ describe.each(['sha1', 'sha256'] as const)('%s project', (format) => {
     expect(await api.listNotes({ scope }, caller)).toHaveLength(1);
   });
 });
+
+describe.each(['sha1', 'sha256'] as const)('%s recovery', (format) => {
+  it('L20 AC 25: forgetting an approved project while locked still revokes its grant but passive registrations leave plain grants alone', async ({
+    onTestFinished,
+  }) => {
+    const t = migratedTestDb();
+    onTestFinished(() => t.close());
+    const { deps, root, grants } = await fixture(t, format);
+    const store = catalog(deps);
+    const api = registry(deps, store);
+    const add = async () => (await api.addProject({ path: 'b'.repeat(22) }, caller)).value.id;
+    grants.set(root, 'independent-folder');
+    await api.removeProject({ repoId: await add() }, caller);
+    expect(grants.get(root)).toBe('independent-folder');
+    const repoId = await add();
+    const { preview } = await api.getRepo({ repoId, preview: true }, caller);
+    await api.trustProject({ repoId, reviewHash: preview?.reviewHash ?? '' }, caller);
+    expect(store.repo(repoId).trust).toBe('trusted');
+    deps.trust.current = () => undefined;
+    expect(store.repo(repoId).trust).toBe('untrusted');
+    await api.removeProject({ repoId }, caller);
+    expect(grants.has(root)).toBe(false);
+    deps.trust.current = (path) => grants.get(path);
+    const other = await add();
+    const replacement = (await api.getRepo({ repoId: other, preview: true }, caller)).preview;
+    await api.trustProject({ repoId: other, reviewHash: replacement?.reviewHash ?? '' }, caller);
+    grants.set(root, 'independent-folder');
+    await api.removeProject({ repoId: other }, caller);
+    expect(grants.get(root)).toBe('independent-folder');
+  });
+
+  it('L20 §4.1: a stale checkout row cannot redirect the ready cwd to another folder', async ({
+    onTestFinished,
+  }) => {
+    const t = migratedTestDb();
+    onTestFinished(() => t.close());
+    const { deps } = await fixture(t, format);
+    const store = catalog(deps);
+    const { value } = await registry(deps, store).addProject({ path: 'a'.repeat(22) }, caller);
+    const id = store.primary(value.id).worktreeId;
+    const other = join(t.dir, 'unrelated');
+    await mkdir(other);
+    t.db.write(({ conn }) => conn.prepare('update worktrees set path=? where id=?').run(other, id));
+    expect(() => store.resolve(id)).toThrow('code.path_denied');
+  });
+});

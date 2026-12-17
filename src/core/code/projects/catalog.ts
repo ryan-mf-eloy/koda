@@ -1,3 +1,4 @@
+import { verifyLocal } from './membership';
 import { activity } from './activity';
 import { realpathSync } from 'node:fs';
 import {
@@ -82,6 +83,11 @@ export function catalog(d: ProjectsDeps) {
       index.busy(id) ||
       !!conn
         .prepare(
+          "select 1 from terminals where worktree_id=? and kind='user' and state<>'exited' limit 1",
+        )
+        .get(id) ||
+      !!conn
+        .prepare(
           `select 1 from runs join conversations c on c.id=runs.conversation_id where c.worktree_id=? and runs.status in ('queued','running','waiting_approval','waiting_input','held','paused') limit 1`,
         )
         .get(id)
@@ -145,6 +151,8 @@ export function catalog(d: ProjectsDeps) {
           throw new KodaError('code.path_denied');
         }
     }
+    if (d.workspace.target.kind === 'local' && !verifyLocal(r.path, t.path, !!t.is_primary))
+      throw new KodaError('code.path_denied');
     return {
       repoId: r.id,
       root: t.path,

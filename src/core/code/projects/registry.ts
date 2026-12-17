@@ -3,7 +3,7 @@ import { KodaError } from '../../kernel';
 import { publishEvent, type WriteTx } from '../../db';
 import type { ProjectService } from '../ports';
 import type { ProjectsDeps } from './ports';
-import type { Catalog } from './catalog';
+import { grant, type Catalog } from './catalog';
 import { identity } from './profiles';
 import { approvals, preview } from './review';
 import { discovery, location, listed, slug, remoteInfo } from './discovery';
@@ -35,10 +35,14 @@ function reconcile(
   for (const a of actual) {
     const existing = known.find((t) => t.path === a.path);
     if (existing) {
-      if (existing.state === 'missing' || existing.branch !== a.branch) {
+      if (
+        existing.state === 'missing' ||
+        existing.state === 'failed' ||
+        existing.branch !== a.branch
+      ) {
         tx.conn
           .prepare(
-            "update worktrees set state=case when state='missing' then 'ready' else state end,branch=?,updated_at=? where id=?",
+            "update worktrees set state=case when state in ('missing','failed') then 'ready' else state end,branch=?,updated_at=? where id=?",
           )
           .run(a.branch, now, existing.id);
         c.feed(tx, id, existing.id);
@@ -86,6 +90,7 @@ export function registry(
   c: Catalog,
   forget: (id: string) => void = () => {},
 ): Pick<ProjectService, Methods> {
+  const opened = new Set<string>();
   return {
     ...approvals(d, c),
     listHosts() {
@@ -110,6 +115,16 @@ export function registry(
         d.allowed(row.path) &&
         (await d.workspace.realpath(row.path)) === row.path
       ) {
+        if (c.trusted(row) && !opened.has(repoId) && !c.projects.busy(repoId)) {
+          await c.projects
+            .run(repoId, async () => {
+              const w = c.primary(repoId);
+              await c.authority(w, signal);
+              await commands(d, w.root, signal)(['worktree', 'prune']);
+              opened.add(repoId);
+            })
+            .catch(() => undefined);
+        }
         const trees = (await d.workspace.lstat(row.path)) ? await listed(d, row.path, signal) : [];
         d.db.write((tx) => reconcile(d, c, tx, repoId, trees));
       }
@@ -219,10 +234,13 @@ export function registry(
           }
           tx.conn.prepare('delete from review_notes where scope glob ?').run('pr:' + repoId + '#*');
           tx.conn.prepare('delete from repos where id=?').run(repoId);
-          publishEvent(d, tx, 'repo.removed', principal, { repoId:r.id });
+          tx.afterCommit(() => opened.delete(repoId));
+          publishEvent(d, tx, 'repo.removed', principal, { repoId: r.id });
           return { value: { ok: true as const }, changeSeq: c.feed(tx, repoId, undefined, true) };
         }
-        return c.trusted(r) ? d.trust.revoke(r.path, principal, remove) : d.db.write(remove);
+        return r.trust === 'trusted'
+          ? d.trust.revoke(r.path, principal, remove, grant(r))
+          : d.db.write(remove);
       });
     },
   };

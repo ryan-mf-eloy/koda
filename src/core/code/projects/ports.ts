@@ -30,7 +30,12 @@ export interface ProjectsDeps extends EventPublisher {
       write: (tx: WriteTx) => T,
       review: { configHash: string | null; prior: string | undefined },
     ): Promise<T>;
-    revoke<T>(path: string, principal: Principal, write: (tx: WriteTx) => T): Promise<T>;
+    revoke<T>(
+      path: string,
+      principal: Principal,
+      write: (tx: WriteTx) => T,
+      expectedDigest: string,
+    ): Promise<T>;
   };
   allowed(realPath: string): boolean;
   redact(text: string): string;

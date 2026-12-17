@@ -1,4 +1,4 @@
-import {idSchema} from '@koda/contracts/schemas/ids'
+import { idSchema } from '@koda/contracts/schemas/ids';
 import { DiffNoteSchema } from '@koda/contracts/entities/code';
 import { KodaError, toIso } from '../../kernel';
 import type { ProjectService } from '../ports';

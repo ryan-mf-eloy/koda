@@ -161,12 +161,15 @@ export function profiles(d: ProjectsDeps): Pick<ProjectService, Methods> {
         const count = list(d).length;
         if (count >= 500) throw new KodaError('profile.invalid');
         return {
-          value: save(d, GitProfileSchema.parse({
-            ...input,
-            id: d.ids.next('gpr'),
-            isDefault: !count,
-            accountState: 'local',
-          })),
+          value: save(
+            d,
+            GitProfileSchema.parse({
+              ...input,
+              id: d.ids.next('gpr'),
+              isDefault: !count,
+              accountState: 'local',
+            }),
+          ),
           changeSeq: changed(tx),
         };
       });
