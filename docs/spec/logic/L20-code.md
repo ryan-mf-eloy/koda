@@ -723,7 +723,8 @@ reviewable from its diff only.
   files over 1 MiB or 5 000 changed lines return the first 5 000 lines with `truncated: true`.
 - Refresh: a watcher on the worktree (native recursive watch locally and on remote Cores; 5 s
   polling of `status` for agentless hosts) debounced 300 ms, active only while the worktree is shown
-  or has a running session. A source-control query renews a 60-second
+  or has a running session. During a slow refresh, coalesce elapsed debounce windows into one
+  trailing read. Stop it when the watch expires or is replaced (R3252). A source-control query renews a 60-second
   watch. The focused, visible client refreshes every 30 seconds and when
   opening the worktree. An active run extends the watch at expiry. A
   hidden client stops renewing it (R2445). `.git` internals other than `HEAD`, `index`

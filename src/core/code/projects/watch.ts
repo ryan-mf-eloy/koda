@@ -12,6 +12,8 @@ type Watch = {
   polling: boolean;
   head: string;
   dirty: boolean;
+  refreshing?: boolean;
+  trailing?: boolean;
 };
 export function monitor(d: ProjectsDeps, c: Catalog, stop: AbortSignal) {
   const watches = new Map<string, Watch>();
@@ -24,18 +26,31 @@ export function monitor(d: ProjectsDeps, c: Catalog, stop: AbortSignal) {
     watch?.handle?.[Symbol.dispose]();
     watches.delete(id);
   }
+  function schedule(id: string, watch: Watch) {
+    if (stop.aborted || watches.get(id) !== watch) return;
+    if (watch.refreshing) {
+      watch.trailing = true;
+      return;
+    }
+    watch.refreshing = true;
+    const task = refresh(id, stop, true)
+      .catch(() => undefined)
+      .finally(() => {
+        running.delete(task);
+        watch.refreshing = false;
+        if (watch.polling) poll(id, watch);
+        else if (watch.trailing) {
+          watch.trailing = false;
+          schedule(id, watch);
+        }
+      });
+    running.add(task);
+  }
   function poll(id: string, watch: Watch) {
     if (stop.aborted || watches.get(id) !== watch) return;
     watch.cancel?.();
-    watch.cancel = d.clock.setTimer(watch.polling ? 5000 : 300, () => {
-      const task = refresh(id, stop, true)
-        .catch(() => undefined)
-        .finally(() => {
-          running.delete(task);
-          if (watch.polling) poll(id, watch);
-        });
-      running.add(task);
-    });
+    watch.trailing = false;
+    watch.cancel = d.clock.setTimer(watch.polling ? 5000 : 300, () => schedule(id, watch));
   }
   function attach(w: WorkingCopy, ignored: string[], head: string) {
     const id = w.worktreeId;

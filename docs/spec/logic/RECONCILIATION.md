@@ -1418,6 +1418,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | R3232 | Deliver review feedback to a trusted checkout | Revalidate the selected checkout and the recorded head. Quote the current three-line context for each selected note. Prefer the active agent over the configured reviewer. | L20 §§5.8, 5.18 |
 
+### M6 status refresh scheduling
+
+| #     | Topic                                  | Decision                                                                                                                                                         | Documents    |
+| ----- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| R3252 | Limit queued work from native watchers | Collapse elapsed debounce windows behind a slow read to one trailing refresh. Keep explicit queries serialized and cancel pending work on expiry or replacement. | L20 §§5.5, 8 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

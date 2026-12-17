@@ -68,6 +68,61 @@ describe.each(['sha1', 'sha256'] as const)('%s panel', (format) => {
     expect(committed.value.state.changes).toHaveLength(0);
     expect((await api.log({ worktreeId }, caller)).items[0]?.message).toBe('one');
   });
+  it('L20 AC 27: debounce native events and keep a single trailing refresh during slow Git', async ({
+    onTestFinished,
+  }) => {
+    const { api, t, worktreeId, deps } = await panel(format, onTestFinished);
+    let change = () => {};
+    deps.workspace.watch = (_root, _opts, event) => {
+      change = () => event({ kind: 'change', path: 'a.md' });
+      return { mode: 'native', pollIntervalMs: null, [Symbol.dispose]() {} };
+    };
+    expect((await api.sourceControl({ worktreeId }, caller)).polling).toBe(false);
+    const before = t.feed.head();
+    const run = deps.git.run;
+    let count = 0,
+      concurrent = 0,
+      peak = 0,
+      release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    deps.git.run = async (input) => {
+      if (input.argv[0] !== 'status') return run(input);
+      count++;
+      peak = Math.max(peak, ++concurrent);
+      try {
+        if (count === 1) await gate;
+        return await run(input);
+      } finally {
+        concurrent--;
+      }
+    };
+    try {
+      change();
+      t.clock.advance(299);
+      change();
+      t.clock.advance(299);
+      await Promise.resolve();
+      expect(count).toBe(0);
+      t.clock.advance(1);
+      await vi.waitFor(() => expect(count).toBe(1));
+      for (let i = 0; i < 3; i++) {
+        change();
+        t.clock.advance(300);
+        await Promise.resolve();
+      }
+      expect(count).toBe(1);
+    } finally {
+      release();
+    }
+    await vi.waitFor(() => expect(t.feed.head()).toBeGreaterThanOrEqual(before + 2), {
+      timeout: 5000,
+    });
+    await api.sourceControl({ worktreeId }, caller);
+    expect(peak).toBe(1);
+    expect(count).toBe(3);
+  });
   it('L20 AC 28: stash pop conflict retains the stash', async ({ onTestFinished }) => {
     const { root, api, git, worktreeId } = await panel(format, onTestFinished);
     const file = join(root, 'a.md');
