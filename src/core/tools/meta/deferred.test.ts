@@ -134,3 +134,21 @@ it('L08 AC 6 and L08 AC 16 keep hidden documents out of BM25 statistics for visi
   expect(result.modelResult).not.toContain('bravo');
   expect((await find()).modelResult).toContain('bravo');
 });
+
+it('L08 AC 16 runs native availability after reading the session owner, threshold and loaded names', () => {
+  discovery.add('remote', { tokenEstimate: 42000 });
+  const available = vi.fn(() => {
+    expect(t.db.conn.inTransaction).toBe(false);
+    t.db.write((tx) => loadTools(tx, h.sessionId, ['remote'], 1));
+    h.settings.set('tools.deferThresholdTokens', 50000, 'local-desktop');
+    return false;
+  });
+  h.registry.register({ ...testSpecs().echo, name: 'hidden', available, deferred: true });
+  h.registry.sync();
+  expect(usage()).toEqual({
+    loaded: [],
+    deferred: [{ id: 'integrations', count: 1, tokens: 42000 }],
+  });
+  expect(available).toHaveBeenCalledOnce();
+  expect(usage()).toEqual({ loaded: ['remote'], deferred: [] });
+});

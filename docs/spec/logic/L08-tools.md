@@ -847,8 +847,8 @@ checks on writes and restores are independent of the watcher.
 - Loaded tools are appended after the always-loaded set, so the cached prompt prefix stays valid
   (L07). Max 64 loaded deferred tools per session; beyond that the least recently used is evicted.
 - `ContextUsage.deferred` reports, per category (`tools`, `integrations`), the count and token sum of
-  deferred definitions not yet loaded. Use one authorized inventory and the same
-  session load order and threshold for the loaded list and both category totals.
+  deferred definitions not yet loaded. Take one consistent read of the authorized inventory,
+  session load order and threshold for loaded names and both category totals (R2261).
 
 ### 5.9 Agent inputs
 

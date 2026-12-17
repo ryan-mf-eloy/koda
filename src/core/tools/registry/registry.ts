@@ -70,6 +70,7 @@ export interface Registry extends ToolRegistry {
     name: string,
   ): Pick<DynamicToolDefinition, 'hash' | 'declared' | 'defaults' | 'originRef'>;
   discover(ctx: AvailabilityCtx): ToolDefinitionView[];
+  sessionSelection(ctx: AvailabilityCtx): () => ToolDefinitionView[];
   dynamic(name: string, ctx?: DynamicToolContext): EffectiveToolDefinition | undefined;
   definitionsFor(runId: string, visible: readonly ToolClass[]): readonly ToolDefinitionDetail[];
   /** L07 also needs withheld entries for category totals. */
@@ -141,14 +142,27 @@ export function createRegistry(deps: RegistryDeps): Registry {
     const view = project(row, def);
     return view ? { view, def, row } : undefined;
   }
-  function liveDefinitions(ctx?: AvailabilityCtx) {
+  function liveDefinitions(ctx?: AvailabilityCtx, projection?: 'sessionTotals') {
     const live = new Map<string, DynamicToolDefinition>();
-    for (const def of source?.list(ctx ? context(ctx) : undefined) ?? []) live.set(def.name, def);
+    const input: DynamicToolContext | undefined = ctx ? context(ctx) : undefined;
+    if (input && projection) input.sessionTotals = true;
+    for (const def of source?.list(input) ?? []) live.set(def.name, def);
     return live;
   }
-  function inventory(ctx?: AvailabilityCtx, visible?: readonly ToolClass[]) {
+  function available(
+    view: ToolDefinitionView,
+    allowed: readonly ToolClass[],
+    ctx: AvailabilityCtx,
+  ) {
+    return visibleTo(view, allowed) && specs.get(view.name)?.available(ctx);
+  }
+  function inventory(
+    ctx?: AvailabilityCtx,
+    visible?: readonly ToolClass[],
+    projection?: 'sessionTotals',
+  ) {
     deps.covered.checkMissing?.();
-    const live = liveDefinitions(ctx);
+    const live = liveDefinitions(ctx, projection);
     const allowed = ctx ? visibility(ctx) : TOOL_CLASSES;
     const rows = readRows(deps.db);
     const views = new Map<string, ToolDefinitionView>();
@@ -159,7 +173,7 @@ export function createRegistry(deps: RegistryDeps): Registry {
         pending.push(dynamicCandidate(row, def));
       } else {
         const view = project(row);
-        if (view && (!ctx || (visibleTo(view, allowed) && specs.get(row.name)?.available(ctx))))
+        if (view && (!ctx || projection || available(view, allowed, ctx)))
           views.set(row.name, view);
       }
     }
@@ -194,6 +208,12 @@ export function createRegistry(deps: RegistryDeps): Registry {
       };
     },
     discover: (ctx) => inventory(ctx).map((e) => e.view),
+    sessionSelection(ctx) {
+      const views = inventory(ctx, undefined, 'sessionTotals').map((e) => e.view);
+      // Session availability callbacks run only after the caller releases its read snapshot.
+      return () =>
+        views.filter((view) => view.origin !== 'native' || specs.get(view.name)?.available(ctx));
+    },
     view(name, ctx) {
       const entry = one(name, ctx);
       if (!entry) throw missing(name);

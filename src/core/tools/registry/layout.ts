@@ -18,18 +18,22 @@ export function loadedNames(db: Db, sessionId: string) {
   return LoadedNames.parse(names);
 }
 
+export function deferThreshold(settings: SettingsRepository) {
+  const setting = settings.get('tools.deferThresholdTokens');
+  return typeof setting === 'number' ? setting : DEFER_DEFAULT;
+}
+
 export function layout<T extends ToolDefinitionView>(
   deps: { db: Db; settings: SettingsRepository },
   views: readonly T[],
   sessionId: string,
   contextWindow: number | null,
   loadedTools?: readonly string[],
+  threshold = deferThreshold(deps.settings),
 ) {
   const core = views.filter((v) => !v.deferred && v.name !== TOOL_SEARCH);
   const deferrable = views.filter((v) => v.deferred && v.name !== TOOL_SEARCH);
   const sum = deferrable.reduce((acc, v) => acc + v.tokenEstimate, 0);
-  const setting = deps.settings.get('tools.deferThresholdTokens');
-  const threshold = typeof setting === 'number' ? setting : DEFER_DEFAULT;
   const windowCap = contextWindow === null ? Infinity : contextWindow * 0.1;
   const active = sum > Math.min(threshold, windowCap);
   if (!active) return { inline: [...core, ...deferrable], pending: [], active };

@@ -1,3 +1,4 @@
+import Database from 'better-sqlite3';
 import { realpath } from 'node:fs/promises';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
@@ -48,6 +49,9 @@ async function session() {
   }
   return {
     count,
+    t,
+    sessionId,
+    id,
     signed,
     revoke: () => t.client.mcp.setEnabled({ id, enabled: false }),
     alphaCount: () =>
@@ -110,15 +114,21 @@ function observe(reader: CoveredReader) {
   };
 }
 
-metric('L15 §8 counts real covered reads during a separate tools.forSession request', async () => {
+function observeSessionReader(attach: (reader: CoveredReader) => void) {
   const { createTools } = tools;
-  let probe: ReturnType<typeof observe> | undefined;
   onTestFinished(() => {
     vi.restoreAllMocks();
   });
   vi.spyOn(tools, 'createTools').mockImplementation((kernel, deps) => {
-    probe = observe(deps.secrets.rowMac.reader);
+    attach(deps.secrets.rowMac.reader);
     return createTools(kernel, deps);
+  });
+}
+
+metric('L15 §8 counts real covered reads during a separate tools.forSession request', async () => {
+  let probe: ReturnType<typeof observe> | undefined;
+  observeSessionReader((reader) => {
+    probe = observe(reader);
   });
   const { count } = await session();
   if (!probe) throw new Error('Missing desktop covered reader');
@@ -127,4 +137,50 @@ metric('L15 §8 counts real covered reads during a separate tools.forSession req
   const reads = probe.summary();
   expect(reads).toEqual({ singleRows: 0, batchRows: 500, unique: 500 });
   console.warn('MCP session covered reads', JSON.stringify(reads));
+});
+
+it('L15 §8 never mixes a withdrawn server with a newly loaded tool in a session', async () => {
+  let change: (() => void) | undefined;
+  observeSessionReader((reader) => {
+    const batch = reader.effectiveMany;
+    if (!batch) throw new Error('Missing batch reader');
+    vi.spyOn(reader, 'effectiveMany').mockImplementation((table, rows) => {
+      if (table === 'tool_definitions') change?.();
+      return batch(table, rows);
+    });
+  });
+  const { count, t, sessionId, id } = await session();
+  const chat = await t.chat('Other');
+  const { asOf } = await t.client.messages.list({ conversationId: chat.conversationId });
+  expect(await count()).toBe(500);
+  const other = new Database(t.db.name);
+  try {
+    other.pragma('foreign_keys=ON');
+    const load = other.prepare(
+      'INSERT INTO session_tools (session_id,tool_name,loaded_at,last_used_at) VALUES (?,?,1,1)',
+    );
+    change = other.transaction(() => {
+      change = undefined;
+      other.prepare('UPDATE mcp_servers SET enabled=0 WHERE id=?').run(id);
+      load.run(sessionId, 'mcp__beta__lookup_0');
+    });
+    // Both changes become visible on the next request. A mixed read reports 499.
+    expect(await count()).toBe(500);
+    expect(change).toBeUndefined();
+    let writes = 0;
+    change = () => {
+      load.run(asOf.sessionId, 'mcp__beta__lookup_' + writes++);
+    };
+    expect(await count()).toBe(299);
+    expect(await count()).toBe(299);
+    expect(writes).toBe(2);
+    change = undefined;
+    const name = 'mcp__beta__lookup_1';
+    await t.client.tools.setOverride({ name, enabled: false });
+    expect(await count()).toBe(298);
+    await t.client.tools.setOverride({ name, enabled: true });
+    expect(await count()).toBe(299);
+  } finally {
+    other.close();
+  }
 });

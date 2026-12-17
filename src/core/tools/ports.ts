@@ -42,6 +42,8 @@ export interface ToolCallRequest {
 
 /** No context is the local settings inventory. A session may have no active run. */
 export interface DynamicToolContext {
+  /** Internal count and token projection. No model or renderer receives these definitions. */
+  sessionTotals?: boolean;
   /** Supplied only by the authorized MCP frame path. */
   appServerId?: string;
   agentId: string;
