@@ -67,6 +67,7 @@ export const CONSUMER_ENV = {
   ],
   'mcp-stdio': ['TMPDIR', 'TMP', 'TEMP', 'UV_PYTHON_INSTALL_DIR', 'UV_CACHE_DIR'],
   'agent-cli': runtimeHomeNames,
+  'copilot-rpc': ['COPILOT_CONNECTION_TOKEN'],
   'browser-driver': ['PLAYWRIGHT_BROWSERS_PATH'],
 } as const satisfies Record<string, readonly string[]>;
 

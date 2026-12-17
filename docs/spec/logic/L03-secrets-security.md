@@ -642,6 +642,13 @@ L08 §3), and only into headers, env or fields of the bound target, never into o
 
 ### 5.5 Child process environment
 
+R2392. Only the Copilot handshake uses the dedicated `copilot-rpc` row.
+The supervisor creates a fresh `COPILOT_CONNECTION_TOKEN` for the child.
+A runtime process may receive only the CLI base and home variables plus
+the keys reviewed for this particular launch. An ACP declaration cannot
+reserve a system name or supply the Copilot handshake. The declaration
+travels to the process check as names only and expires with the request.
+
 The main process and Core share the base and platform names in
 `src/contracts/security/child-env.ts`. This is the only environment list (core#16).
 L05, L08, L15, L20 and L24b reference it. Every spawn

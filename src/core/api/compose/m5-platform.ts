@@ -55,7 +55,12 @@ const field = McpDraftSchema.shape.env.unwrap().element.shape.key;
 const slot = /^KODA_ARG_[0-9]+$/;
 function forbidden(name: string) {
   const upper = name.toUpperCase();
-  return upper.startsWith('KODA_') || upper === '__PROTO__' || isNeverPassed(upper);
+  return (
+    upper.startsWith('KODA_') ||
+    upper === '__PROTO__' ||
+    isNeverPassed(upper) ||
+    CONSUMER_ENV['copilot-rpc'].some((key) => key === upper)
+  );
 }
 function allowedNames(request: SpawnRequest, platform: string) {
   const allowed = new Set<string>([

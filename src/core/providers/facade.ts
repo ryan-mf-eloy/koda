@@ -29,7 +29,7 @@ import { discoverLocal, type Found } from './discovery';
 import { listModels, setModelEnabled } from './models';
 import { pullModel, pullProgress, type PullControl, type PullFrame } from './pull';
 import { syncModels, targetOf, type SyncCounts } from './sync';
-import { applyOpenRouterKey, windowsOf } from './usage-windows';
+import { applyOpenRouterKey, cliUsage, windowsOf } from './usage-windows';
 import { credentialView, providerView } from './views';
 
 /**
@@ -203,6 +203,10 @@ export function createFacade(ctx: ProvidersContext, pulls: PullControl): Provide
       const row = requireConnection(ctx, input.connectionId);
       const credentialId = row.default_credential_id;
       if (credentialId === null) return { value: [], changeSeq: ctx.feed.head() };
+      if (ctx.cli && ctx.store.credential(credentialId)?.runtime === 'codex') {
+        const windows = await ctx.cli.quota(credentialId).catch(() => []);
+        cliUsage(ctx, credentialId, windows);
+      }
       if (row.brand === 'openrouter') {
         try {
           applyOpenRouterKey(ctx, credentialId, await ctx.net.openRouterKey(targetOf(ctx, row)));

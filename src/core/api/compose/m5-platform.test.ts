@@ -144,6 +144,7 @@ it('L15 AC 2, L15 AC 3: reserves Windows slots for the generated batch template'
   for (const name of [
     'node_options',
     'Koda_arg_0',
+    'Copilot_Connection_Token',
     'koda_run',
     'ELecTRON_TEST',
     'dyld_path',

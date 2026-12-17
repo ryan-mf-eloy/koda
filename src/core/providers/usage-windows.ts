@@ -3,7 +3,9 @@ import type { WriteTx } from '../db';
 import { toIso } from '../kernel';
 import { emitAfterCommit, emitStored, providersChange, type ProvidersContext } from './context';
 import type { OpenRouterKeyInfo } from './ports';
-import type { CrdId, WindowRow } from './store';
+import * as z from 'zod';
+import type { RuntimeEvent } from '@koda/contracts/entities/runtime';
+import type { CredentialRow, CrdId, WindowRow } from './store';
 import { windowView } from './views';
 
 /**
@@ -78,43 +80,104 @@ export function applyOpenRouterKey(
     }
     const used = Math.min(1, Math.max(0, info.usage / info.limit));
     const resetsAt = nextReset(info.limitReset, now);
-    // A report whose reset is later than the stored one starts a new period (§4.3).
-    if (old && old.resets_at !== null && resetsAt > old.resets_at) resetWindow(ctx, tx, old);
-    const peak =
-      old && old.resets_at === resetsAt && old.peak_used !== null
-        ? Math.max(old.peak_used, used)
-        : used;
-    tx.conn
-      .prepare(
-        `insert into usage_windows (credential_id, window_key, label, used, peak_used, resets_at,
-           source, observed_at) values (?, ?, 'Credits', ?, ?, ?, 'provider-api', ?)
+    applyWindow(ctx, tx, cred, old, {
+      key: CREDITS,
+      label: 'Credits',
+      source: 'provider-api',
+      used,
+      resetsAt,
+    });
+    publish(ctx, cred.connection_id);
+  });
+}
+function applyWindow(
+  ctx: ProvidersContext,
+  tx: WriteTx,
+  cred: CredentialRow,
+  old: WindowRow | undefined,
+  report: {
+    key: string;
+    label: string;
+    used: number;
+    resetsAt: number | null;
+    source: WindowRow['source'];
+  },
+) {
+  const credentialId = cred.id;
+  const { key, label, used, resetsAt, source } = report;
+  // A report whose reset is later than the stored one starts a new period (§4.3).
+  if (old && old.resets_at !== null && resetsAt !== null && resetsAt > old.resets_at)
+    resetWindow(ctx, tx, old);
+  const peak =
+    old && old.resets_at === resetsAt && old.peak_used !== null
+      ? Math.max(old.peak_used, used)
+      : used;
+  tx.conn
+    .prepare(
+      `insert into usage_windows (credential_id, window_key, label, used, peak_used, resets_at,
+           source, observed_at) values (?, ?, ?, ?, ?, ?, ?, ?)
          on conflict (credential_id, window_key) do update set used = excluded.used,
            peak_used = excluded.peak_used, resets_at = excluded.resets_at,
            source = excluded.source, observed_at = excluded.observed_at`,
+    )
+    .run(credentialId, key, label, used, peak, resetsAt, source, ctx.clock.now());
+  emitAfterCommit(ctx, tx, 'usage_window.updated', {
+    credentialId,
+    windowKey: key,
+    used,
+    resetsAt: resetsAt === null ? null : toIso(resetsAt),
+  });
+  const wasFull =
+    old !== undefined && old.used !== null && old.used >= 1 && old.resets_at === resetsAt;
+  if (used >= 1 && !wasFull) {
+    emitStored(
+      ctx,
+      tx,
+      'usage.limit_reached',
+      'system',
+      {
+        providerId: cred.connection_id,
+        credentialId,
+        windowKey: key,
+        ...(resetsAt === null ? {} : { resetsAt: toIso(resetsAt) }),
+      },
+      { kind: 'provider', id: cred.connection_id },
+    );
+  }
+}
+
+export type CliWindows = Extract<RuntimeEvent, { type: 'rate_limit.reported' }>['windows'];
+const reports = z
+  .array(
+    z.strictObject({
+      key: z.string().regex(/^[a-zA-Z0-9_-]{1,32}$/),
+      used: z.number().min(0).max(100),
+      resetsAt: z.iso.datetime({ offset: true }).nullable(),
+    }),
+  )
+  .max(16);
+export function cliUsage(ctx: ProvidersContext, id: string, windows: CliWindows) {
+  const cred = ctx.store.credential(id);
+  if (cred?.kind !== 'cli') return;
+  const parsed = reports.safeParse(windows);
+  if (!parsed.success || !parsed.data.length) return;
+  const source = cred.runtime === 'codex' ? 'cli-request' : 'cli-event';
+  ctx.db.write((tx) => {
+    for (const window of parsed.data) {
+      const old = ctx.store.windows(id).find((w) => w.window_key === window.key);
+      const resetsAt = window.resetsAt === null ? null : Date.parse(window.resetsAt);
+      if (
+        resetsAt !== null &&
+        (resetsAt <= ctx.clock.now() || (old?.resets_at != null && resetsAt < old.resets_at))
       )
-      .run(credentialId, CREDITS, used, peak, resetsAt, now);
-    emitAfterCommit(ctx, tx, 'usage_window.updated', {
-      credentialId,
-      windowKey: CREDITS,
-      used,
-      resetsAt: toIso(resetsAt),
-    });
-    const wasFull =
-      old !== undefined && old.used !== null && old.used >= 1 && old.resets_at === resetsAt;
-    if (used >= 1 && !wasFull) {
-      emitStored(
-        ctx,
-        tx,
-        'usage.limit_reached',
-        'system',
-        {
-          providerId: cred.connection_id,
-          credentialId,
-          windowKey: CREDITS,
-          resetsAt: toIso(resetsAt),
-        },
-        { kind: 'provider', id: cred.connection_id },
-      );
+        continue;
+      applyWindow(ctx, tx, cred, old, {
+        key: window.key,
+        label: window.key,
+        used: window.used / 100,
+        resetsAt,
+        source,
+      });
     }
     publish(ctx, cred.connection_id);
   });

@@ -88,6 +88,7 @@ export interface PtyControl {
 }
 
 export interface SpawnOpts extends ExecOpts {
+  runtimeEnvKeys?: readonly string[];
   pty?: { cols: number; rows: number; term: string; scrollback?: number };
   /** Long-lived bidirectional process; `LocalWorkspace` ignores it (L08 AC 32). */
   streaming?: boolean;

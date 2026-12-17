@@ -105,6 +105,19 @@ export async function testCredential(
   if (!cred)
     return { value: failure(new KodaError('provider.not_found')), changeSeq: ctx.feed.head() };
   if (cred.kind === 'cli') {
+    if (ctx.cli) {
+      const start = ctx.clock.now();
+      try {
+        const { signedIn, models } = await ctx.cli.probe(credentialId);
+        const value: TestResult = signedIn
+          ? { ok: true, latencyMs: ctx.clock.now() - start, models }
+          : failure(new KodaError('provider.cli_signed_out'));
+        if (value.ok && principal !== 'system') ctx.userTestPassed?.(credentialId);
+        return { value, changeSeq: ctx.feed.head() };
+      } catch (error) {
+        return { value: failure(error), changeSeq: ctx.feed.head() };
+      }
+    }
     return {
       value: failure(new KodaError('provider.subscription_unsupported')),
       changeSeq: ctx.feed.head(),
@@ -138,6 +151,8 @@ export async function testCredential(
 
 /** A chat's 401 invalidates only the credential actually sent (L04 §4.1, §5.9). */
 export function recordAuthFailure(ctx: ProvidersContext, credentialId: string): void {
+  if (ctx.cli && ctx.store.credential(credentialId)?.kind === 'cli')
+    return ctx.cli.expired(credentialId);
   record(
     ctx,
     credentialId,

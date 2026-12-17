@@ -14,6 +14,30 @@ import { egressEvents, sandboxFacade } from './processes';
  * (with a stand-in for G's state reader), and the stored `egress.blocked` event.
  */
 
+it('L03 AC 53 L05 AC 17 scopes special launch keys to the individual runtime child', async () => {
+  const { childEnvironment } = await import('./processes');
+  const runtime = {
+    owner: 'runtime',
+    runtimeEnvKeys: ['COPILOT_CONNECTION_TOKEN', 'GEMINI_API_KEY'],
+  } as const;
+  for (const name of runtime.runtimeEnvKeys) {
+    expect(childEnvironment.isAllowedName(name, runtime)).toBe(true);
+    expect(childEnvironment.isAllowedName(name, { owner: 'runtime' })).toBe(false);
+    expect(childEnvironment.isAllowedName(name, { ...runtime, owner: 'tool' })).toBe(false);
+    expect(childEnvironment.isAllowedName(name.toLowerCase(), runtime)).toBe(false);
+  }
+  for (const name of [
+    'NODE_OPTIONS',
+    'GIT_ASKPASS',
+    'LD_PRELOAD',
+    'COPILOT_CONNECTION_TOKEN'.toLowerCase(),
+  ]) {
+    expect(childEnvironment.isAllowedName(name, { owner: 'runtime', runtimeEnvKeys: [name] })).toBe(
+      false,
+    );
+  }
+  expect(childEnvironment.isAllowedName('CLAUDE_CONFIG_DIR', { owner: 'runtime' })).toBe(true);
+});
 const DEVICE = 'device:dev_01JF0000000000000000000000';
 const KEY = '01JM0CK00000000000000000C1';
 

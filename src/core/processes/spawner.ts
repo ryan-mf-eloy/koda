@@ -39,7 +39,7 @@ const DEFAULT_GRACE_MS = 3_000;
 export function createProcessSpawner(deps: SpawnerDeps): ProcessSpawner {
   return {
     async spawn(request) {
-      checkEnv(request.env, deps.envPolicy);
+      checkEnv(request, deps.envPolicy);
       const launch = await confineIfAsked(request, deps.confiner);
       const child = await start(launch, request, deps.platform).catch(async (error: unknown) => {
         await launch.release();
@@ -96,9 +96,13 @@ export function createProcessSpawner(deps: SpawnerDeps): ProcessSpawner {
   };
 }
 
-function checkEnv(env: Readonly<Record<string, string>>, policy: ChildEnvPolicy): void {
-  for (const name of Object.keys(env)) {
-    if (!policy.isAllowedName(name)) {
+function checkEnv(request: SpawnRequest, policy: ChildEnvPolicy): void {
+  const scope = {
+    owner: request.owner,
+    ...(request.runtimeEnvKeys ? { runtimeEnvKeys: request.runtimeEnvKeys } : {}),
+  };
+  for (const name of Object.keys(request.env)) {
+    if (!policy.isAllowedName(name, scope)) {
       // A caller bug, never user input: the env must come from secrets' `buildChildEnv`.
       throw new KodaError('core.internal', { detail: `child env name not allow-listed: ${name}` });
     }

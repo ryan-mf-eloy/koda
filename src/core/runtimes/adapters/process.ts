@@ -124,6 +124,11 @@ export class Process {
     if (this.closing) throw new KodaError('runtime.killed');
     this.spawning = start.workspace.spawn(argv, {
       env: token ? { ...launch.env, COPILOT_CONNECTION_TOKEN: token } : launch.env,
+      ...(token
+        ? { runtimeEnvKeys: ['COPILOT_CONNECTION_TOKEN'] }
+        : kind === 'acp' && launch.runtimeEnvKeys
+          ? { runtimeEnvKeys: launch.runtimeEnvKeys }
+          : {}),
       cwd: start.cwd,
       signal: new AbortController().signal,
       timeoutMs: 0,

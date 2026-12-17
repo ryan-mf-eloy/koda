@@ -31,6 +31,7 @@ export async function spawnLocal(
     args,
     cwd: opts.cwd,
     env: opts.env,
+    ...(opts.runtimeEnvKeys ? { runtimeEnvKeys: opts.runtimeEnvKeys } : {}),
     sandboxed: opts.sandboxed ?? false,
     stdin: opts.stdin === undefined ? 'null' : 'pipe',
     ...(opts.pty

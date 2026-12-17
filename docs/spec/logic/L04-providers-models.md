@@ -91,7 +91,9 @@ M6 adds `host_id` before the M10 host registry so local logins and
 logins on the test peer can coexist (R2366). Keep the existing local
 rows at null. The `hst_local` installation key has no second spelling
 in credential rows. Clear the account and installation projections on
-replacement. A replaced isolated CLI credential has an empty
+replacement. M10 adds the host foreign key. The login grant covers the credential, connection,
+installation, runtime, machine and
+configuration directory. A replaced isolated CLI credential has an empty
 `config_dir` and is signed out until freshly bound. Only null denotes a system login.
 Never use the empty string as a path or fall back to the system login (R2347). The vault secret of an `api-key` credential is owned by it
 (L03 owner `provider`, owner id the `crd_…` id; R102), so removing a credential deletes exactly its
@@ -371,8 +373,10 @@ Principal rules per L00 §4.2. Every command emits a change on topic `providers`
 crosses the RPC as a value.
 
 `addConnection` and `addCredential` also fail `provider.limit_reached` (`params.limit`) at the §5.12
-caps, as does `setModelEnabled` past 200 enabled models; `addConnection({ kind: 'acp' })` is refused
-with `provider.subscription_unsupported` until L05 lands (M6). `removeConnection` with `force`
+caps, as does `setModelEnabled` past 200 enabled models. A new ACP connection requires an explicit
+agent definition and a separate L05 trust decision. Adding a CLI credential through Providers
+creates an isolated login. Use `runtimes.addLogin` for a specific installation, system login or
+host. Testing and syncing a CLI default calls its runtime probe with no provider API key. `removeConnection` with `force`
 clears the pins of agents whose model or credential was on the connection; their model ids are
 kept and show `modelStatus: 'missing'` (L10 §6): nothing is re-pointed to another provider (§7).
 Commands that publish nothing new still return `CommandResult` (L00 §4.3); `providers.test` returns
@@ -974,6 +978,11 @@ reset without clearing the hint for other runs. For a run held before sending an
   (L00 §5.1).
 
 ### 5.11 Usage windows: where each number comes from
+
+L05 supplies a percentage on each rate-limit report. Convert it to a fraction once when writing
+the window. A missing or invalid report leaves the previous value alone. On reset, archive the
+observed peak and show unknown until the next report. A read of Codex limits starts a short-lived
+app server against the selected login. This request never sends a model prompt.
 
 | Credential                       | Windows                                                 | Source of `used` and `resets_at`                                                                                                                     | Plan name                             | Plan price                            |
 | -------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------- |

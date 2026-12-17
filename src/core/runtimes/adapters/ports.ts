@@ -12,6 +12,7 @@ import type {
 export interface AdapterLaunch {
   argv: readonly string[];
   env: Readonly<Record<string, string>>;
+  runtimeEnvKeys?: readonly string[];
   mediation: 'http-hook' | 'helper' | 'none' | 'handler' | 'acp';
   /** The verified helper and transport arguments. No bearer material. */
   helper?: { command: string; args: readonly string[] };

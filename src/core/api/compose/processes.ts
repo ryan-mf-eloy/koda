@@ -14,7 +14,8 @@ import {
   type EgressProxy,
 } from '../../egress-proxy';
 import { KodaError } from '../../kernel';
-import { createProcesses, type ProcessesModule } from '../../processes';
+import { createProcesses, type ProcessesModule, type ChildEnvPolicy } from '../../processes';
+import { runtimeEnvironment } from '../../runtimes';
 import {
   createCommandFiles,
   type CommandFileDeps,
@@ -28,7 +29,7 @@ import {
   type LocalSandbox,
   type UnsandboxedTargets,
 } from '../../sandbox';
-import { isListedEnvName, isNeverPassed } from '../../secrets';
+import { CONSUMER_ENV, isListedEnvName, isNeverPassed } from '../../secrets';
 import type { SandboxFacade } from '../routes/guardrails';
 import type { CoveredSigning } from './covered';
 import {
@@ -42,6 +43,16 @@ import { resolveBundledRipgrep } from './ripgrep';
 import { streamingSpawnerOf } from './streaming-spawner';
 import type { Kernel } from './types';
 
+export const childEnvironment: ChildEnvPolicy = {
+  isAllowedName(name, scope) {
+    if (scope.owner === 'runtime') return runtimeEnvironment.isAllowedName(name, scope);
+    return (
+      !CONSUMER_ENV['copilot-rpc'].some((key) => key === name.toUpperCase()) &&
+      isListedEnvName(name) &&
+      !isNeverPassed(name)
+    );
+  },
+};
 export interface ProcessesArea {
   files: CommandFiles;
   processes: ProcessesModule;
@@ -94,7 +105,7 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     logger,
     bootId: k.facts.bootId,
     platform,
-    envPolicy: { isAllowedName: (name) => isListedEnvName(name) && !isNeverPassed(name) },
+    envPolicy: childEnvironment,
   });
   const backend = createSrtBackend();
   const files = createCommandFiles({

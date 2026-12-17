@@ -1,5 +1,6 @@
 import { it, expect, vi } from 'vitest';
 import { realClock } from '../kernel';
+import { selectBaseEnvironment } from '@koda/contracts/security/child-env';
 import { createDesktopPtyBridge } from '../api/pty';
 import { servePty } from './pty-server';
 import { tempDir } from '../kernel/testing';
@@ -19,7 +20,14 @@ it('L20 AC 17, L20 AC 32, L20 AC 33: runs a real isolated PTY, resizes, drains a
         '-e',
         `process.stdin.once("data",()=>{console.log(["size",process.stdout.columns,process.stdout.rows,process.env.CODEX_HOME].join(" ")); process.exit(0)})`,
       ],
-      env: { CODEX_HOME: tmp.path, HOME: tmp.path, TERM: 'xterm-256color' },
+      env: {
+        ...selectBaseEnvironment(
+          { SystemRoot: process.env.SystemRoot, HOME: tmp.path },
+          process.platform,
+        ),
+        CODEX_HOME: tmp.path,
+        TERM: 'xterm-256color',
+      },
       cwd: tmp.path,
       runId: null,
       stepId: null,

@@ -1,0 +1,154 @@
+import { expect, it } from 'vitest';
+import { acpProbe, codexProbe } from './probe';
+import { isolatedEnv } from './local';
+
+it('L05 AC 14 Codex listing preserves the exact offered efforts and account', () => {
+  expect(
+    codexProbe([
+      { userAgent: 'codex' },
+      { account: { type: 'chatgpt', email: 'a@example.test' } },
+      {
+        data: [
+          {
+            id: 'gpt',
+            supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'high' }],
+            defaultReasoningEffort: 'high',
+          },
+        ],
+      },
+    ]),
+  ).toEqual({
+    signedIn: true,
+    account: 'a@example.test',
+    models: 1,
+    listing: [{ slug: 'gpt', efforts: ['low', 'high'], defaultEffort: 'high' }],
+  });
+});
+it('L05 AC 12 refuses Google personal OAuth at the protocol boundary', () => {
+  const init = { protocolVersion: 1, authMethods: [{ id: 'oauth-personal' }] };
+  expect(() => acpProbe([init, { sessionId: 'a' }], false)).toThrow(
+    expect.objectContaining({ code: 'runtime.blocked_by_policy' }),
+  );
+  expect(acpProbe([init], true).signedIn).toBe(false);
+});
+it('L05 AC 35 ACP home and Windows profile variables all point at the credential directory', () => {
+  const machine = { platform: 'win32', env: { HOME: 'old', APPDATA: 'old' } };
+  const env = isolatedEnv(machine, 'acp', 'private');
+  for (const name of [
+    'HOME',
+    'USERPROFILE',
+    'APPDATA',
+    'LOCALAPPDATA',
+    'XDG_CONFIG_HOME',
+    'XDG_DATA_HOME',
+    'XDG_CACHE_HOME',
+    'XDG_STATE_HOME',
+  ])
+    expect(env[name]).toBe('private');
+});
+
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { onTestFinished } from 'vitest';
+import { migratedTestDb } from '../../db/testing';
+import { probeSpawner } from './fixture';
+import { tempDir } from '../../kernel/testing';
+import { ProbeProcesses } from './process';
+import { probe, quota } from './probe';
+function processFixture() {
+  const dir = tempDir();
+  const t = migratedTestDb();
+  const p = new ProbeProcesses(t.clock, probeSpawner(t));
+  const script = join(dir.path, 'peer.cjs');
+  onTestFinished(() => {
+    p.close();
+    t.close();
+    dir.cleanup();
+  });
+  return {
+    p,
+    script,
+    cmd: {
+      argv: [process.execPath, script] as [string, string],
+      cwd: dir.path,
+      env: { HOME: dir.path },
+    },
+  };
+}
+it('L05 AC 14 reads Codex account and model metadata from a short-lived child with no inference', async () => {
+  const { p, cmd, script } = processFixture();
+  writeFileSync(
+    script,
+    `
+ const lines=require('node:readline').createInterface({input:process.stdin});
+ lines.on('line',line=>{
+ const {method,id}=JSON.parse(line);
+ if(method==='initialized')return;
+ const results={'account/rateLimits/read':{rateLimits:{primary:{usedPercent:70,resetsAt:1000}}},'initialize':{userAgent:'codex'},'account/read':{account:{type:'chatgpt',planType:'pro'}},'model/list':{data:[{id:'m',supportedReasoningEfforts:[{reasoningEffort:'medium'}]}]}};
+ if(!Object.hasOwn(results,method))process.exit(2);
+ console.log(JSON.stringify({id,result:results[method]}));
+ });
+ `,
+  );
+  expect(await quota(p, cmd)).toEqual([
+    { key: 'primary', used: 70, resetsAt: '1970-01-01T00:16:40.000Z' },
+  ]);
+  expect(await probe(p, 'codex', cmd)).toMatchObject({
+    signedIn: true,
+    plan: 'pro',
+    models: 1,
+    listing: [{ slug: 'm', efforts: ['medium'] }],
+  });
+});
+it('L05 AC 12 ACP authentication required is signed out without calling authenticate', async () => {
+  const { p, cmd, script } = processFixture();
+  writeFileSync(
+    script,
+    `
+ const lines=require('node:readline').createInterface({input:process.stdin});
+ lines.on('line',line=>{
+ const {method,id}=JSON.parse(line);
+ if(method==='initialize')console.log(JSON.stringify({id,result:{protocolVersion:1,authMethods:[{id:'vendor'}]}}));
+ else if(method==='session/new')console.log(JSON.stringify({id,error:{code:-32000}}));
+ else process.exit(2);
+ });
+ `,
+  );
+  expect((await probe(p, 'acp', cmd)).signedIn).toBe(false);
+});
+it('L05 AC 4 caps probe output and never returns the raw diagnostic', async () => {
+  const { p, cmd, script } = processFixture();
+  writeFileSync(script, "process.stdout.write('a'.repeat(65537))");
+  await expect(p.run(cmd)).rejects.toMatchObject({ code: 'runtime.protocol_error' });
+});
+it('L05 AC 6 probes Copilot with the SDK over supervised, authenticated loopback without creating a session', async () => {
+  const { cmd, p, script } = processFixture();
+  writeFileSync(
+    script,
+    String.raw`
+ const peer=require('node:net').createServer(socket=>{
+ let buffer='';
+ socket.on('data',chunk=>{
+ buffer+=chunk;
+ while(buffer.includes('\r\n\r\n')){
+ const start=buffer.indexOf('\r\n\r\n')+4;
+ const end=start+Number(/Content-Length: (\d+)/i.exec(buffer)[1]);
+ if(buffer.length<end)return;
+ const {method,id,params}=JSON.parse(buffer.slice(start,end));buffer=buffer.slice(end);
+ if(method==='connect'&&(!params.token||params.token!==process.env.COPILOT_CONNECTION_TOKEN||process.argv.includes(params.token)))process.exit(1);
+ const replies={connect:{protocolVersion:4},ping:{message:'pong'},'auth.getStatus':{isAuthenticated:true,login:'test'},'models.list':{models:[{id:'model'}]}};
+ if(method.startsWith('session.'))process.exit(2);
+ const reply=JSON.stringify({jsonrpc:'2.0',id,result:replies[method]??{}});
+ socket.write('Content-Length: '+Buffer.byteLength(reply)+'\r\n\r\n'+reply);
+ }
+ })
+ });
+ peer.listen(0,'127.0.0.1',()=>console.log('listening on port '+peer.address().port));
+ `,
+  );
+  expect(await probe(p, 'copilot', cmd)).toMatchObject({
+    signedIn: true,
+    models: 1,
+    account: 'test',
+  });
+});

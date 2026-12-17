@@ -22,6 +22,8 @@ export interface SpawnRequest {
   env: Readonly<Record<string, string>>;
   /** Names reviewed for this server only. Never extends an ordinary spawner's authority. */
   mcpEnvKeys?: readonly string[];
+  /** Per-child keys from a verified runtime launch, never inherited across processes. */
+  runtimeEnvKeys?: readonly string[];
   sandboxed: boolean;
   /**
    * Required when `sandboxed` (P): what the sandbox confines the command to (L09 §5.10). The
@@ -112,7 +114,7 @@ export interface Confiner {
 
 /** Secrets' child environment (L03 §5.5): whether a variable name may reach a child at all. */
 export interface ChildEnvPolicy {
-  isAllowedName(name: string): boolean;
+  isAllowedName(name: string, scope: Pick<SpawnRequest, 'owner' | 'runtimeEnvKeys'>): boolean;
 }
 
 /** OS facts about a pid (`m3-verify` per OS, docs/testing/verify-log.md). */

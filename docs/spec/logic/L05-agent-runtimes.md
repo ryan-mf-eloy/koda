@@ -127,6 +127,14 @@ The flag change, disclosure acceptance and change-feed write share one
 transaction. On workspace replacement discard these grants and the
 disclosure projections (L03 §5.14).
 
+The effective flag also requires a signed `runtime_authorizations` grant keyed by the specific
+setting and bound to the disclosure version. Disabling the flag removes that grant. Grok and
+generic ACP share the protocol, but accepting either leaves the other disabled. The same grant
+table binds a user-selected executable to the machine and installation, an ACP id to the reviewed
+command, arguments and environment references, and a credential to its L04 login identity.
+Only the hash enters the signed row. [ADR 0142](../../adr/0142-runtime-installation-authority.md)
+describes the trust boundary.
+
 ### 2.5 `runtime_full_access_acks` (R63, §5.15)
 
 | Column        | Type    | Null | Default | Notes                                                                                                               |
@@ -457,13 +465,15 @@ session still has access to the stored bytes. The text result keeps its untruste
 | `claude-cli` | `claude`                                        | `claude --version`  | pinned in `resources/runtimes.json` (M6 spike sets it) | `claude --help` → `--effort`, `--permission-prompt-tool`, `--include-partial-messages`, `auth status` |
 | `codex`      | `codex`                                         | `codex --version`   | idem                                                   | `codex app-server --help` exists                                                                      |
 | `copilot`    | `copilot` (spawned by `@microsoft/copilot-sdk`) | `copilot --version` | idem                                                   | SDK handshake                                                                                         |
-| `grok`       | `grok` (Grok Build)                             | `grok --version`    | idem                                                   | ACP launch args from the ACP registry entry                                                           |
+| `grok`       | `grok` (Grok Build)                             | `grok version`      | idem                                                   | ACP launch args from the ACP registry entry                                                           |
 | `acp:<id>`   | user command                                    | none required       | —                                                      | ACP `initialize` response (`protocolVersion`, `agentCapabilities`, `authMethods`)                     |
 
-- Search order: user path → `PATH` from the user's login shell (read once with `$SHELL -ilc 'echo
-$PATH'`, 3 s timeout; Windows: registry `Path`) → known dirs (`~/.local/bin`, `~/.claude/local`,
+- Search the selected path exclusively if set. Otherwise use the sanitized inherited `PATH`
+  and known directories at boot. Only an explicit local `runtimes.detect` also reads the login
+  shell's search path (Windows user registry `Path`) once with a three-second limit, trying
+  absolute entries before inherited paths (R2565). Known directories include `~/.local/bin`, `~/.claude/local`,
   `/opt/homebrew/bin`, `/usr/local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, `%APPDATA%\npm`,
-  `%LOCALAPPDATA%\Programs`).
+  `%LOCALAPPDATA%\Programs`.
 - Each candidate: realpath, must be a regular executable file not inside the data dir and not
   inside the workspace folder (L26 `workspaceFolder`, where imported agent files land; storage6#6);
   a candidate that fails either test is never run; run the version command with the clean env
@@ -491,12 +501,12 @@ $PATH'`, 3 s timeout; Windows: registry `Path`) → known dirs (`~/.local/bin`, 
 
 ### 5.4 Auth probe (installed ≠ signed in)
 
-| Runtime       | Probe (in order; first conclusive wins)                                                                                                             | Never                                                                                             |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `claude-cli`  | 1. `claude auth status` (if detected) exit code; 2. a one-turn session: `-p "Reply with OK"`, cheapest model alias, tools disabled, `--max-turns 1` | read `~/.claude/.credentials.json`, the keychain item, or call Anthropic endpoints with its token |
-| `codex`       | `account/read` on a short-lived `codex app-server` (no model call)                                                                                  | read `auth.json`                                                                                  |
-| `copilot`     | SDK auth status call                                                                                                                                | read the CLI's token store                                                                        |
-| `grok`, `acp` | ACP `initialize`; if `authMethods` is non-empty, `session/new` on a temp dir and observe `auth_required`                                            | invoke an auth method other than the ones in §5.11                                                |
+| Runtime       | Probe (in order; first conclusive wins)                                                                         | Never                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `claude-cli`  | `claude auth status` exit and structured login state. An inconclusive probe never initiates billable inference. | read `~/.claude/.credentials.json`, the keychain item, or call Anthropic endpoints with its token |
+| `codex`       | `account/read` on a short-lived `codex app-server` (no model call)                                              | read `auth.json`                                                                                  |
+| `copilot`     | SDK auth status call                                                                                            | read the CLI's token store                                                                        |
+| `grok`, `acp` | ACP `initialize`; if `authMethods` is non-empty, `session/new` on a temp dir and observe `auth_required`        | invoke an auth method other than the ones in §5.11                                                |
 
 - Runs on credential creation, on "Test connection", on the first session per boot per credential,
   and after any `runtime.error` with an auth code. Result cached 24 h. A model call made by a probe
@@ -526,6 +536,10 @@ $PATH'`, 3 s timeout; Windows: registry `Path`) → known dirs (`~/.local/bin`, 
   `authMethods` terminal command) with `env` = the runtime's config-home variable or isolated home
   (L03 §5.5 sign-in terminal) on the credential's machine (§5.14.6 for hosts); the user signs in in
   the vendor's UI; when the PTY exits 0, Koda probes. Koda never sees the token.
+- For generic ACP, advertise terminal authentication. Run only the reviewed executable and
+  argument prefix with a terminal method's login arguments. Reject environment changes, unknown
+  arguments, personal Google login and methods requiring the client to call `authenticate`.
+  A reviewed Gemini key remains confined to the account probe or agent process (R2566).
 - An isolated dir starts empty: no user hooks, MCP servers or settings from the user's normal CLI
   config load, which is what makes Koda's mediation in §5.9 complete. The system login loads the
   user's own CLI config (including MCP servers the user configured there), and the UI says so ("Your

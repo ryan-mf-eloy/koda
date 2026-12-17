@@ -1188,6 +1188,24 @@ separately in the M3 exit gate.
 | R2643 | CLI permission lifecycle  | Limit the initial check to ten seconds. Keep user approval pending until its owner answers or interrupts. Re-evaluate scope, arguments and guardrails before a one-call answer. Audit CLI decisions separately from Koda tool execution. |
 | R2644 | Local bridge              | Keep listener and helper sockets within provider-net. Bind a helper connection to one challenge and one signed request and response. Use the MCP SDK to serve the current Koda tool inventory and forward only the model-facing result.  |
 
+### Runtime installations and subscription authority
+
+| ID    | Topic               | Decision                                                                                                                                                                                                          | Source                       |
+| ----- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| R2560 | Machine identity    | Sign the concrete installation and credential binding separately from the disposable detection cache. Recheck executable identity and approved paths at launch.                                                   | L04 §2.2, L05 §2.4, ADR 0142 |
+| R2561 | Separate activation | Bind each Labs flag to its disclosure version. Grok and generic ACP share no activation grant. Review the exact ACP command, arguments and vault reference set.                                                   | L05 §3.3, §5.10              |
+| R2562 | Subscription probes | Use the vendor's own status protocol without inference or access to login files. Project the default login's reported models through provider sync and leave missing usage unknown.                               | L04 §5.4, L05 §5.4           |
+| R2563 | Remote identity     | Choose an account on the execution machine before launching. Never copy local login data to a host. The host transport owns its directories and forwarding lifetime.                                              | L05 §5.14                    |
+| R2564 | Subscription usage  | Convert the CLI percentage to a stored fraction once. Archive the peak before reset, then show unknown until another report arrives.                                                                              | L04 §5.11                    |
+| R2565 | Search paths        | At boot use only inherited paths and known directories. Read the login shell's path or Windows user Path once on explicit local detection. Validate each candidate and keep a chosen user path even when missing. | L05 §5.3                     |
+| R2566 | ACP sign-in         | Use only terminal authentication offered by the trusted program. Append recognized login arguments, refuse changes to the terminal environment and keep personal Google login blocked.                            | L05 §5.5, §5.11              |
+
+### M6 process-scoped runtime environment
+
+| #     | Topic                                         | Decision                                                                                                                                                                                                                                            | Documents              |
+| ----- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| R2392 | Restrict runtime variables to a single launch | Keep the Copilot connection name in a dedicated row. Pass reviewed key names to the spawner with the individual runtime request. Reject them on unapproved launches and MCP servers. Test input remains separate from the actual child environment. | L03 §5.5, L05 §§3, 5.7 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

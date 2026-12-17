@@ -176,6 +176,19 @@ describe('child environment (L03 §5.5)', () => {
     },
   );
 
+  it('L03 AC 53 never inherits a Copilot handshake or supplies it to an ordinary terminal', () => {
+    const source = { COPILOT_CONNECTION_TOKEN: 'unrelated' };
+    for (const consumer of [
+      'agent-cli',
+      'sign-in-terminal',
+      'user-terminal',
+      'mcp-stdio',
+    ] as const) {
+      const options = { source, platform: 'linux', consumer };
+      expect(buildChildEnv(options)).toEqual({});
+      expect(() => buildChildEnv({ ...options, set: source })).toThrow();
+    }
+  });
   it('admits Git source restrictions only from the Git consumer', () => {
     const restricted = {
       GIT_ALLOW_PROTOCOL: 'https',

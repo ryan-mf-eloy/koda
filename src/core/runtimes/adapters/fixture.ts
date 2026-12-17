@@ -1,6 +1,6 @@
 import { PassThrough } from 'node:stream';
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdtempSync } from 'node:fs';
+import { tempDir } from '../../kernel/testing';
 import { join } from 'node:path';
 import { afterEach, vi } from 'vitest';
 import { FakeClock } from '../../kernel';
@@ -59,8 +59,8 @@ export function peer() {
 }
 
 export function fixture() {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), 'koda-adapter-')));
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  const { path: root, cleanup } = tempDir('koda-adapter-');
+  afterEach(cleanup);
   let n = 0;
   const clock = new FakeClock();
   const workspace = createLocalWorkspace({

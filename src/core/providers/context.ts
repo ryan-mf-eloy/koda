@@ -11,6 +11,7 @@ import {
   type Logger,
 } from '../kernel';
 import type {
+  CliAccess,
   AgentModelRefs,
   CatalogueLookup,
   DefaultsHooks,
@@ -43,6 +44,7 @@ export interface ProvidersContext {
   ids: IdGenerator;
   logger: Logger;
   store: ProviderStore;
+  cli?: CliAccess;
   secrets: ProviderSecrets;
   secretInfo: SecretInfo;
   net: ProviderNet;
