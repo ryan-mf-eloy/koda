@@ -25,6 +25,7 @@ import type { GrantFacts, CallFacts } from './decide/types';
 
 /** One tool call as the pipeline (T) presents it to `decide` (L09 §5.3). */
 export interface DecisionInput {
+  dispatchRecheck?: true;
   appServerId?: string;
   mcpApp?: true;
   runId: string;
@@ -156,6 +157,7 @@ export interface CoveredRowChange {
 
 /** What `decide` needs about a run or a session's next run (owners: S, agents, L20). */
 export interface RunPolicyFacts {
+  recheckStepId?: string;
   conversationId?: string;
   runId: string | null;
   rootRunId: string | null;

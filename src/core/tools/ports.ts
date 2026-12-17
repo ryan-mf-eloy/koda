@@ -29,6 +29,8 @@ import type { Workspace } from '../workspace';
 export interface ToolCallRequest {
   /** Core-only authorization. Never accepted from a model or renderer. */
   app?: { target: DynamicToolTarget; check(): void };
+  /** Issued only by the run driver for the fresh step of an expired approval. */
+  retry?: { from: string; stepId: string; binding: string | undefined };
   runId: string;
   stepId: string;
   sessionId: string;

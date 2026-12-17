@@ -460,6 +460,12 @@ Wrap returned text, including error results, as untrusted source `mcp` after
 redaction and truncation. Return only validated app blocks for the producing
 server and step, separately from model content.
 
+Retry after expiry creates a new step. Compare its prepared destination and
+risk to the original sealed binding before dispatch. A missing dynamic binding
+or a mismatch prevents execution (R2161). An Allow once for that retry covers
+both checks of the same invocation. Re-evaluate current denials at dispatch
+and consume the grant only for that invocation (R2162).
+
 For each call the model emits in a step (`executor = koda`):
 
 1. Resolve the name. Unknown → result `tool.not_found` with up to 5 closest exposed names.

@@ -196,14 +196,21 @@ function reservations(k: Policy, run: RunPolicyFacts) {
   // The pipeline writes the reservation before yielding to another call. Audit rows
   // survive conversation deletion, so clearing history cannot reset the hourly budget.
   const since = k.clock.now() - 3_600_000;
+  const params = {
+    run: run.runId ?? '',
+    agent: run.agentId,
+    step: run.recheckStepId ?? null,
+    since,
+  };
   return k.db.conn
-    .prepare<[string, number, string, string, number], { runCount: number; hourCount: number }>(
+    .prepare<typeof params, { runCount: number; hourCount: number }>(
       `
-    select count(*) filter(where run_id=?) as runCount, count(*) filter(where at>?) as hourCount
-    from guardrail_decisions where agent_id=? and (run_id=? or at>?) and decision='allow'
+    select count(*) filter(where run_id=@run) as runCount, count(*) filter(where at>@since) as hourCount
+    from guardrail_decisions where agent_id=@agent and (run_id=@run or at>@since) and decision='allow'
+      and (@step is null or run_id<>@run or step_id is not @step)
       and json_extract(reason_codes,'$[0]')='preauthorised_send'`,
     )
-    .get(run.runId ?? '', since, run.agentId, run.runId ?? '', since);
+    .get(params);
 }
 
 function reviewedPayload({ args, integrationId, name }: Input, target: string) {

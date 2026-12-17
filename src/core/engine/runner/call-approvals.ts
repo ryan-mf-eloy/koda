@@ -38,7 +38,7 @@ export interface CallApprovals {
   tool: ToolApprovals;
   /** A's `ApprovalCalls`. */
   calls: ApprovalCalls;
-  /** A single-use Retry grant can answer an ask. A current denial takes precedence. */
+  /** Keep the prepared facts for a possible Retry. */
   decide(input: DecisionInput): Decision;
   /** The calls of a run allowed by Retry while no one waited (row 13), consumed. */
   takeGrants(runId: string): ToolCallRequest[];
@@ -84,7 +84,6 @@ export function createCallApprovals(deps: {
   const waiters = new Map<string, (result: WaitResult) => void>();
   /** Retry grants by run: the step ids whose call may run once without asking. */
   const grants = new Map<string, Set<string>>();
-  const allowed = new Map<string, { toolName: string; argsDigest: string }>();
   /**
    * The facts the pipeline prepared for each decided call (paths resolved, shell env and cwd), so a
    * Retry decides again with them (guardrails fixer's request); after a restart `decide` derives
@@ -282,12 +281,6 @@ export function createCallApprovals(deps: {
     calls,
     decide(input) {
       keepFacts(input.stepId, input.facts);
-      const grant = allowed.get(input.stepId);
-      if (grant && grant.toolName === input.toolName && grant.argsDigest === input.argsDigest) {
-        allowed.delete(input.stepId);
-        const current = deps.decide(input);
-        return current.decision === 'deny' ? current : { ...current, decision: 'allow' };
-      }
       return deps.decide(input);
     },
     settled: (runId) => runningAgain.get(runId) ?? Promise.resolve(),
@@ -311,10 +304,10 @@ export function createCallApprovals(deps: {
           continue;
         }
         const next = ctx.ids.next('stp');
-        allowed.set(next, { toolName: r.tool_name, argsDigest: r.args_digest });
         out.push({
           runId,
           stepId: next,
+          retry: { from: stepId, stepId: next, binding: exact.binding },
           sessionId: r.session_id,
           agentId: r.agent_id,
           toolName: r.tool_name,

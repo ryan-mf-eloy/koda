@@ -682,6 +682,10 @@ A **reply in place** is a pre-authorised send (§5.2 step 10a) when all hold:
   work4#7);
 - at most 10 replies per run and 60 per agent per hour (fixed).
 
+At dispatch, recheck the limits without counting the reservation just
+recorded for this step in this run. Include that reservation for every
+other call, even before the first dispatch finishes (R2164).
+
 R1652. For bridge replies the policy matches the single engine receipt to the exact run,
 current session, hidden conversation, input message, active agent and connected account.
 Use the original message alone for URL comparison. The chat buffer, search results, another
