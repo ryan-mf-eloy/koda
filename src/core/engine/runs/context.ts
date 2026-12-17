@@ -1,3 +1,4 @@
+import type { RunGitSessions } from '../checkpoints/git';
 import { appendMessage, nextOrd } from '../messages/append';
 import { parseEventPayload, type EventName } from '@koda/contracts/events';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
@@ -89,6 +90,7 @@ export type EngineDomainEvent = Extract<
 >;
 
 export interface EngineCtx extends EngineRunsDeps {
+  git?: RunGitSessions;
   appendIn: BlockEffects['appendIn'];
   compactionNotice(
     tx: WriteTx,

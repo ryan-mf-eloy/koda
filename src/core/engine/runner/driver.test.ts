@@ -310,6 +310,35 @@ function setup(
 }
 
 describe('run driver (L06 §5 with L05 §5.2)', () => {
+  it('L06 §5.13: refuses a stale checkout before dispatching a model step', async () => {
+    const s = setup([{ text: ['should not run'] }]);
+    const order: string[] = [];
+    s.h.core.ctx.git = {
+      begin() {
+        order.push('begin');
+        throw new KodaError('code.untrusted');
+      },
+      leave() {
+        order.push('leave');
+      },
+      finish() {
+        order.push('finish');
+      },
+      busy: () => false,
+      drain: async () => {},
+      restore: async () => {
+        throw new Error('unexpected restore');
+      },
+      fork: async () => {
+        throw new Error('unexpected fork');
+      },
+    };
+    const sent = s.h.send(s.conversationId, 'hi');
+    await s.driver.start(sent.runId);
+    expect(s.script.count()).toBe(0);
+    expect(s.h.run(sent.runId)).toMatchObject({ status: 'failed', error_code: 'code.untrusted' });
+    expect(order).toEqual(['begin', 'finish', 'leave']);
+  });
   it('drives a text reply to `completed`: one model step row, the ledger row on it', async () => {
     const s = setup([{ text: ['Hello ', 'there'] }]);
     const sent = s.h.send(s.conversationId, 'hi');

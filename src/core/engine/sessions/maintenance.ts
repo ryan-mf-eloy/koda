@@ -23,8 +23,10 @@ export function requireIdle(tx: Pick<WriteTx, 'conn'>, sessionId: string): void 
 
 export function requireConversation(tx: Pick<WriteTx, 'conn'>, id: string) {
   const row = tx.conn
-    .prepare('select id, origin from conversations where id = ? and deleted_at is null')
-    .get(id) as { id: string; origin: string } | undefined;
+    .prepare(
+      'select id, origin, worktree_id from conversations where id = ? and deleted_at is null',
+    )
+    .get(id) as { id: string; origin: string; worktree_id: string | null } | undefined;
   if (!row) throw new KodaError('conversation.not_found', { params: { id } });
   return row;
 }

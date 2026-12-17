@@ -31,14 +31,14 @@ it.each(['reopen', 'clear'])(
   },
 );
 
-it('stores a forked assistant reply as a completed copy, even after replay', () => {
+it('stores a forked assistant reply as a completed copy, even after replay', async () => {
   const { agentId, conversationId } = h.addAgent('Editor');
   const sent = h.send(conversationId, 'request');
   const messageId = h.core.writer.startAgentMessage(sent.runId, agentId);
   h.core.writer.delta(messageId, 'text', 'answer');
   h.core.writer.complete(messageId, 'complete');
   h.core.transitions.apply(sent.runId, 'final', 'system');
-  const fork = service.fork({ fromMessageId: messageId }, local).value;
+  const fork = (await service.fork({ fromMessageId: messageId }, local)).value;
   service.rebuildProjection(undefined);
   const row = h.db.conn
     .prepare('select status,id from messages where conversation_id=? and copied_from_id=?')

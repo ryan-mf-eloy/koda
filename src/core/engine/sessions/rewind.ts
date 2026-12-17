@@ -128,6 +128,14 @@ export async function rewind(ctx: EngineCtx, input: RewindInput, principal: Prin
   if (ctx.maintenance.has(input.conversationId)) throw new KodaError('conversation.busy');
   ctx.maintenance.add(input.conversationId);
   try {
+    if (input.files === 'restore' && conv.worktree_id) {
+      if (!ctx.git)
+        throw new KodaError('rewind.no_checkpoint', { params: { messageId: target.id } });
+      const runs = laterRuns(ctx.db, chain, target);
+      return await ctx.git.restore(conv.worktree_id, runs, input, (paths) =>
+        committed(ctx, input, principal, paths),
+      );
+    }
     return await restoreAndCommit(ctx, input, principal, target, chain);
   } finally {
     ctx.maintenance.delete(input.conversationId);
@@ -167,6 +175,15 @@ async function restoreAndCommit(
     }
     restoredPaths = plan.map((item) => item.path);
   }
+  return committed(ctx, input, principal, restoredPaths);
+}
+
+function committed(
+  ctx: EngineCtx,
+  input: RewindInput,
+  principal: Principal,
+  restoredPaths: string[],
+) {
   const done = ctx.db.write((tx) => commitRewind(ctx, tx, input, principal));
   return {
     value: { sessionId: done.sessionId, restoredPaths, composerText: done.composerText },

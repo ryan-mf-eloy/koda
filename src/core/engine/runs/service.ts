@@ -114,8 +114,8 @@ export function createSessionsService(core: EngineCore, readConversation: (id: s
       }),
     continueQueue: (conversationId: string, principal: Principal) =>
       core.commands.continueQueue(conversationId, principal),
-    fork(input: { fromMessageId: string; title?: string | undefined }, principal: Principal) {
-      const done = fork(ctx, input, principal);
+    async fork(input: { fromMessageId: string; title?: string | undefined }, principal: Principal) {
+      const done = await fork(ctx, input, principal);
       return { value: conversation(done.conversationId), changeSeq: done.changeSeq };
     },
     switchModel(input: SwitchModelInput, principal: Principal) {

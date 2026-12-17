@@ -321,6 +321,11 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       catchUp(runId, true);
       // §6.2 (adv-m3 r2 N3): a `run_again` answered while nobody drove the run (paused, held,
       // interrupted) may still execute; the model sees its result, never a placeholder.
+      const before = ctx.git?.begin(runId, st.ctl.signal);
+      if (before) {
+        await before;
+        if (st.ctl.signal.aborted || statusOf(runId) !== 'running') return;
+      }
       await ports.retries?.settled?.(runId);
       await loop(st, run);
     } catch (error) {
@@ -335,6 +340,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         transitions.apply(runId, 'step_boundary', 'system');
       if (ctx.db.conn.open) fail(st, runId, error);
     } finally {
+      ctx.git?.leave(runId);
       offSteer();
       ports.limits.leaveRunning(runId);
       if (ctx.db.conn.open) {
@@ -402,6 +408,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         if (statusOf(runId) === 'running') transitions.apply(runId, 'quit', 'system');
       }
       await Promise.allSettled([...pending, ports.retries?.drained?.()]);
+      await ctx.git?.drain();
     },
     close() {
       driver.abortAll('quit');

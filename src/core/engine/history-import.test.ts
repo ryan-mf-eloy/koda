@@ -64,7 +64,7 @@ function fixture() {
   return { request, taints, replay, transfer, question, answer, first, last, agentId };
 }
 
-it('L06 AC 61: remaps two archived sessions and their replies through the log and allows only a fork to continue', () => {
+it('L06 AC 61: remaps two archived sessions and their replies through the log and allows only a fork to continue', async () => {
   const { request, taints, replay, question, answer, first, last, agentId } = fixture();
   const service = createSessionsService(h.core, (id) => h.conversations.get(id));
   const { conversationId } = replay();
@@ -133,7 +133,7 @@ it('L06 AC 61: remaps two archived sessions and their replies through the log an
         .pluck()
         .get(),
     ).toBe(0);
-  const fork = service.fork({ fromMessageId: newer.id }, 'local-desktop').value;
+  const fork = (await service.fork({ fromMessageId: newer.id }, 'local-desktop')).value;
   expect(h.taintSeeds[0]?.[0]).toBe(taints[1]);
   expect(fork.origin).toBe('fork');
   const [q, a] = service.messagesList({ conversationId: fork.id, limit: 5 }).items;

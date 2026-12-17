@@ -34,10 +34,11 @@ const texts = (cnv: string) =>
   });
 
 describe('fork (L06 §5.6)', () => {
-  it('L06 AC 23: the fork ends at the fork point and survives purging the source', () => {
+  it('L06 AC 23: the fork ends at the fork point and survives purging the source', async () => {
     const first = reply('one');
     reply('two');
-    const forked = service.fork({ fromMessageId: first.agentMessageId }, 'local-desktop').value;
+    const forked = (await service.fork({ fromMessageId: first.agentMessageId }, 'local-desktop'))
+      .value;
     expect(forked).toMatchObject({
       origin: 'fork',
       parentConversationId: conversationId,
@@ -54,10 +55,11 @@ describe('fork (L06 §5.6)', () => {
     expect(h.run(next.runId)).toMatchObject({ status: 'running', conversation_id: forked.id });
   });
 
-  it('L06 AC 71: forking while a run is running succeeds; notices are their own message.created and rebuild byte for byte', () => {
+  it('L06 AC 71: forking while a run is running succeeds; notices are their own message.created and rebuild byte for byte', async () => {
     const done = reply('base');
     h.send(conversationId, 'still running');
-    const forked = service.fork({ fromMessageId: done.agentMessageId }, 'local-desktop').value;
+    const forked = (await service.fork({ fromMessageId: done.agentMessageId }, 'local-desktop'))
+      .value;
     expect(forked.id).toMatch(/^cnv_/);
     service.switchModel(
       { id: conversationId, modelId: MODEL_B, providerConnectionId: PRV_A },

@@ -1001,6 +1001,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
 | R2360 | Checkout and checkpoint retention | Remember the per-checkout exemption and require a fresh cleanup notice when automatic removal resumes. Add an end ref so Git can retain both trees while rewind remains available. Existing worktrees keep their policy. | L02, L06, L20, ADR 0135 |
 
+### M6 Git checkpoints
+
+| #     | Topic                           | Decision                                                                                                                                                                                                                                                                                                    | Documents                     |
+| ----- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| R2361 | Run boundaries, rewind and fork | Capture Git start and end trees for checkout writers. Keep one start on resume and retain ownership until the writer settles. Require the original retained start even when a later retry shares the input. Restore the affected paths under a writer reservation. Give a fork an independent working copy. | L06 §5.13, L20 §5.6, ADR 0141 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

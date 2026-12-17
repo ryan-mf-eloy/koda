@@ -100,6 +100,8 @@ export function writeTransition(
   const now = ctx.clock.now();
   const from = row.status;
   const terminal = TERMINAL.has(target.state);
+  if (ctx.git && (terminal || target.state === 'interrupted'))
+    tx.afterCommit(() => ctx.git?.finish(row.id));
   if (terminal) {
     tx.afterCommit(() => ctx.attachments?.endTurn?.(row.id));
     tx.afterCommit(() => ctx.onFinished?.(row.id));

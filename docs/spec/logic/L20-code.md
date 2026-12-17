@@ -988,6 +988,8 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
   Count the writer independently of model slots, including earlier moves in
   one scheduling transaction. A request for approval releases no write
   authority to another session. A plan run claims no writer (R2354).
+  A pending end snapshot or rewind restore also holds the checkout across
+  conversations through the final database write (R2361, ADR 0141).
 - `Worktree.sessionIds` = sessions with that `worktreeId`, newest first.
 - `Worktree.status` derivation, first match: any run `waiting_approval`/`waiting_input` →
   `needs-you`; any run `running`/`queued` → `working`; latest run `failed` → `failed`; latest run

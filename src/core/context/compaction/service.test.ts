@@ -270,7 +270,8 @@ it('L07 AC 28, L07 AC 29: copies the effective boundary, keeps its own blob ref 
   await f.manual();
   await f.c.idle();
   const session = createSessionsService(f.h.core, (id) => f.h.conversations.get(id));
-  const copy = session.fork({ fromMessageId: initial.at(-1)!.messageId }, 'local-desktop').value;
+  const copy = (await session.fork({ fromMessageId: initial.at(-1)!.messageId }, 'local-desktop'))
+    .value;
   const id = f.h.db.conn
     .prepare('select active_session_id from conversations where id=?')
     .pluck()

@@ -79,13 +79,13 @@ export function take(slots: Slots, row: Candidate) {
 
 /** Return the blocking limit before admitting a new run or resuming a waiting one. */
 export function limitFull(
-  ctx: Pick<EngineCtx, 'agents' | 'settings' | 'limits'>,
+  ctx: Pick<EngineCtx, 'agents' | 'settings' | 'limits' | 'git'>,
   slots: Slots,
   row: Candidate,
 ): HoldReason | null {
   const tree = slots.writeTarget.get(row.id);
   const writer = tree ? slots.writers.get(tree) : undefined;
-  if (writer && writer !== row.id) return 'worktree-busy';
+  if ((tree && ctx.git?.busy(tree)) || (writer && writer !== row.id)) return 'worktree-busy';
   const taskLimit = ctx.agents.get(row.agent_id)?.taskLimit ?? 2;
   if ((slots.agent.get(row.agent_id) ?? 0) >= taskLimit) return 'agent-busy';
   if (slots.global >= ctx.settings.globalLimit()) return 'task-limit';

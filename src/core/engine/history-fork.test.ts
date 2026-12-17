@@ -3,7 +3,7 @@ import { migratedTestDb } from '../db/testing';
 import { createSessionsService } from './runs/service';
 import { engineHarness } from './runs/testing';
 
-it('forking a full-length imported conversation title returns a valid bounded title', () => {
+it('forking a full-length imported conversation title returns a valid bounded title', async () => {
   const h = engineHarness(migratedTestDb());
   try {
     const { conversationId } = h.addAgent('Editor');
@@ -12,7 +12,7 @@ it('forking a full-length imported conversation title returns a valid bounded ti
       .prepare("update conversations set title=?,origin='import',status='archived' where id=?")
       .run('x'.repeat(120), conversationId);
     const session = createSessionsService(h.core, (id) => h.conversations.get(id));
-    const copy = session.fork({ fromMessageId: messageId }, 'local-desktop').value;
+    const copy = (await session.fork({ fromMessageId: messageId }, 'local-desktop')).value;
     expect(copy.title).toHaveLength(120);
     expect(copy.title).toMatch(/\(fork\)$/);
   } finally {
@@ -20,7 +20,7 @@ it('forking a full-length imported conversation title returns a valid bounded ti
   }
 });
 
-it('copies attachments with the new message and leaves ordinary copies unmarked', () => {
+it('copies attachments with the new message and leaves ordinary copies unmarked', async () => {
   const h = engineHarness(migratedTestDb());
   try {
     const { conversationId } = h.addAgent('Writer');
@@ -38,7 +38,7 @@ it('copies attachments with the new message and leaves ordinary copies unmarked'
       },
     };
     const session = createSessionsService(h.core, (id) => h.conversations.get(id));
-    const fork = session.fork({ fromMessageId: input.messageId }, 'local-desktop').value;
+    const fork = (await session.fork({ fromMessageId: input.messageId }, 'local-desktop')).value;
     const copy = session.messagesList({ conversationId: fork.id, limit: 5 }).items[0];
     expect(pairs).toEqual([[input.messageId, copy?.id]]);
     expect(

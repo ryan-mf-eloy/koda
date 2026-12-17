@@ -947,7 +947,10 @@ run can move, so an idle Core does no write every 5 s.
   batches of 1,000 events between other writes (`copy_state = 'copying'`); runs enqueued meanwhile
   are not dispatched until `done`. The transcript shows the copied messages above a `forked-from`
   notice. Forking a `session`-kind conversation asks L20 to create a new worktree from the checkpoint
-  tree of the run that produced the fork point (or the current tree when none exists). Title: source
+  tree of the run that produced the fork point (or the current tree when none exists).
+  Use a retained start for a user's input and a retained end for the agent's
+  reply. Bind the independent worktree to the fork after rechecking the
+  source and the new checkout (R2361). Title: source
   title + " (fork)" (`title_source = 'derived'`). Deleting or purging the source afterwards changes
   nothing in the fork. M3 copies the whole range in the fork's creating transaction (`copy_state`
   goes straight to `done`); the batched copy arrives with the first fork large enough to need it.
@@ -1232,20 +1235,27 @@ kept in renderer state, and stopping is a safety control.
 
 ### 5.13 Checkpoints for rewind
 
-At M3 only `preimage` checkpoints exist (R109, Q10): file tools take them for every write inside
-write roots, git repository or not; `git` checkpoints arrive with L20 worktrees at M6.
+At M6, select the checkpoint mechanism by the conversation's worktree
+binding (R2361, ADR 0141). File tools use preimages outside registered
+worktrees, including in directories that happen to contain a Git repository.
 
 1. **When.** At dispatch of every run whose execution target is a git worktree and whose effective
    mode is not `plan`, the engine calls L20's `createCheckpoint(worktreeId, { sessionId, label:
 'run-start' })` (L20 §3.2 ports: untracked non-ignored files included through a temporary index;
    HEAD, branches, the user's index and stash untouched). When the run reaches a terminal or
    `interrupted` state, it calls `createCheckpoint` with `label: 'run-end'` and records the returned
-   `treeSha` as `end_tree_sha` (core#30).
+   `treeSha` as `end_tree_sha` (core#30). Persist its `end_ref` too.
+   Re-entry after waiting or interruption retains the original start.
+   Record both sets of excluded paths, deduplicated by path. Reserve
+   the checkout until the driver settles and the end write completes.
+   If the final snapshot fails, mark the checkpoint skipped.
 2. **Budget.** If L20 cannot produce the checkpoint within its deadline (2 s by default, L20 §5.6,
    L27) it throws `code.checkpoint_timeout`: the run proceeds, the row is stored with
    `status = 'skipped'`, and a later `restore` to that run returns `rewind.no_checkpoint`. Untracked
    files L20 leaves out (its `skipped` list) are stored in `skipped_paths` and the rewind dialog
-   names them.
+   names them. A retry may reuse a user input. If the first checkpoint for
+   that input has expired or was pruned, return `rewind.no_checkpoint`
+   before touching files. Never substitute a later retry's start (R2361).
 3. **Outside git**, the run's start checkpoint has `kind = 'preimage'` and every Koda file tool
    records a preimage of each path before its first write in the run (`file_preimages`), and after
    each write to that path updates the row's `after_sha256`; changes made by shell commands outside

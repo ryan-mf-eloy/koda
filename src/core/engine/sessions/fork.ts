@@ -90,17 +90,32 @@ function copyHistory(
     }
   }
 }
-export function fork(
+type ForkInput = { fromMessageId: string; title?: string | undefined };
+
+export async function fork(ctx: EngineCtx, input: ForkInput, principal: Principal) {
+  const point = requireMessage(ctx.db, input.fromMessageId);
+  const source = requireConversation(ctx.db, point.conversation_id);
+  if (!source.worktree_id) return copyFork(ctx, input, principal, null, null);
+  if (!ctx.git) throw new KodaError('code.worktree_not_found');
+  return ctx.git.fork(source.worktree_id, point.id, (id) =>
+    copyFork(ctx, input, principal, source.worktree_id, id),
+  );
+}
+
+function copyFork(
   ctx: EngineCtx,
-  input: { fromMessageId: string; title?: string | undefined },
+  input: ForkInput,
   principal: Principal,
+  original: string | null,
+  worktreeId: string | null,
 ) {
   return ctx.db.write((tx) => {
     const point = requireMessage(tx, input.fromMessageId);
     if (point.status !== 'complete' || point.branch !== 'current') {
       throw new KodaError('fork.invalid_point', { params: { messageId: input.fromMessageId } });
     }
-    requireConversation(tx, point.conversation_id);
+    if (requireConversation(tx, point.conversation_id).worktree_id !== original)
+      throw new KodaError('fork.invalid_point', { params: { messageId: point.id } });
     const source = tx.conn
       .prepare('select * from conversations where id = ?')
       .get(point.conversation_id) as Record<string, string | number | null>;
@@ -116,8 +131,8 @@ export function fork(
       .prepare(
         `insert into conversations (id, kind, title, title_source, tag, lead_agent_id, origin,
            parent_conversation_id, forked_from_message_id, model_id, provider_connection_id,
-           effort, permission_mode, auto_compact, created_at, updated_at)
-         values (?, ?, ?, ?, ?, ?, 'fork', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+           effort, permission_mode, auto_compact, created_at, updated_at,worktree_id)
+         values (?, ?, ?, ?, ?, ?, 'fork', ?, ?, ?, ?, ?, ?, ?, ?, ?,?)`,
       )
       .run(
         id,
@@ -135,6 +150,7 @@ export function fork(
         source['auto_compact'],
         now,
         now,
+        worktreeId,
       );
     ctx.record(
       tx,
@@ -194,6 +210,8 @@ export function fork(
       principal,
     );
     tx.conn.prepare("update sessions set copy_state = 'done' where id = ?").run(sessionId);
+    if (worktreeId)
+      ctx.feed.append(tx, [{ topic: 'worktrees', entityId: worktreeId, op: 'upsert' }]);
     tx.afterCommit(() => ctx.poke());
     return { conversationId: id, changeSeq: ctx.touch(tx, id) };
   });
