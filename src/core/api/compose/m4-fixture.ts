@@ -16,6 +16,7 @@ import {
   openTestCoreWithRestore,
   testKeyWrapper,
 } from '../testing';
+import { terminalRun } from './testing-run';
 import { BOOT_STABLE_AFTER_MS } from './types';
 
 export const POLL = { timeout: 15_000 };
@@ -243,6 +244,12 @@ async function desktop(
     chat,
     load,
     calls,
+    terminalRun(runId: string) {
+      const controller = new AbortController();
+      onTestFinished(() => controller.abort());
+      current.clock.advance(0);
+      return terminalRun(current.core, runId, controller.signal);
+    },
     waitForRun,
     waitForJob,
   };

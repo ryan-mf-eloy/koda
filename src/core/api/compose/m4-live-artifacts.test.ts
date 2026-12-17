@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
-import { tempDir } from '../../kernel/testing';
+import { settleOnClock, tempDir } from '../../kernel/testing';
 import { committed } from './testing-run';
 import { openCoreWithRestore } from '../compose';
 import {
@@ -112,21 +112,22 @@ async function live() {
   };
 }
 
-it('L14 AC 11: creation and signed output changes switch live discovery without opening the gallery', async () => {
+it('L14 AC 11: creation and signed output changes switch live discovery without opening the gallery', async ({
+  signal,
+}) => {
   const t = await live();
   const observe = async (root: string) => {
     await expect.poll(() => handles.has(root)).toBe(true);
     const path = join(root, 'notice.md');
+    const watcher = handles.get(root);
+    if (!watcher) throw new Error('The output watcher closed before the write');
+    const changed = once(watcher, 'change', { signal });
     writeFileSync(path, 'first');
-    await expect
-      .poll(
-        () => {
-          t.clock.advance(500);
-          return t.state(path);
-        },
-        { timeout: 2000 },
-      )
-      .toBe('present');
+    await changed;
+    const publication = t.published(path, 'present', signal);
+    expect(await settleOnClock(t.clock, publication, { stepMs: 500, horizonMs: 500 })).toBe(
+      'present',
+    );
   };
   await observe(t.root);
   const next = await t.change();

@@ -197,6 +197,17 @@ notifications. Check immediately too, since the final write may predate the list
 An elapsed polling interval says nothing about whether I/O finished. Fail on an unexpected
 terminal state and keep the suite's existing test deadline as the hang guard (R492).
 
+A pending skill revision can appear before the model finishes its reply. In the
+proposal fixture, observe the producing run through the commit feed and require
+`completed` and one chat usage record per scripted turn before restarting to
+review the draft. Keep the test deadline as the hang guard (R2275).
+
+For discovery under a newly signed output root, subscribe to the native watcher's
+change event before writing the file. Advance the injected clock only for near
+timers so the 500 ms debounce can run. Observe the committed artifact row through
+the feed without opening the gallery. A periodic rescan must not supply the proof
+(R2274).
+
 In the L06 §4.2 dwell scenarios, stop the offline run before replacing its connection's
 script. A successful probe can otherwise resume it on the next send. The first tool
 can wait for an agent storage recount. Observe its committed input request and verify
