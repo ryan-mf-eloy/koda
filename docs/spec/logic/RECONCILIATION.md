@@ -1336,9 +1336,10 @@ separately in the M3 exit gate.
 
 ### M6 native invocation authority
 
-| ID    | Topic             | Decision                                                                                                                                                             | Applies to |
-| ----- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| R3330 | Git push identity | A prepared push exposes the repository, checkout, branch and full HEAD from the reviewed operation. Consumers compare these fields before calling the same executor. | L20 §5.6   |
+| ID    | Topic                    | Decision                                                                                                                                                             | Applies to          |
+| ----- | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R3330 | Git push identity        | A prepared push exposes the repository, checkout, branch and full HEAD from the reviewed operation. Consumers compare these fields before calling the same executor. | L20 §5.6            |
+| R3331 | One-use deployment value | Mark the agent form as owned by a single invocation at creation. A submit requires its live in-memory claimant. Return no reference and create no vault entry.       | L03 §5.4, L16 AC 27 |
 
 ### M6 native file retention
 

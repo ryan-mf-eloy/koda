@@ -632,6 +632,13 @@ Two kinds of form share the table, the block and `secrets.submitRequested`.
    about to send to: the request URL for HTTP tools, the field's frame origin for browser fill (L23).
    A mismatch fails `secret.origin_mismatch` and writes an audit event; nothing is sent.
 
+A one-use deployment value is an exception to steps 4 and 5 (R3331,
+ADR 0163). Core asks again for each Vercel environment change and shows
+the exact destination and requester. Only the active invocation can take
+the answer. The desktop receives an empty reference map. The vault and
+transcript never receive the value. Dismissal, expiry, revocation and
+restart leave no reusable answer.
+
 **UI forms** (`origin = 'ui'`): owner screens that need a credential (Providers add/test key, L04
 `secretFormId`; Integrations connect, L16 `startConnect`; host passphrase or password, L24b;
 webhook secret, L18) call `secrets.createForm`, render the same Secure Form, submit with
