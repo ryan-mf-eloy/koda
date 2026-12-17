@@ -77,12 +77,10 @@ export async function base(
   if ('ref' in from) d.git.validate(from.ref, 'ref');
   if ('checkpoint' in from && !checkpointRef.test(from.checkpoint))
     throw new KodaError('git.invalid_ref');
-  let offline = false;
-  let branch: string, name: string, sha: string, source: 'fork' | 'same-repo' | undefined;
-  if ('pull' in from) {
-    const head = await d.forge.pullSource(r.id, from.pull, signal);
+  async function pull(number: number) {
+    const head = await d.forge.pullSource(r.id, number, signal);
     d.git.validate(head.branch, 'branch');
-    source = head.source;
+    const source = head.source;
     const expected =
       r.forge === 'bitbucket' && /^[a-f0-9]{12,39}$/.test(head.headSha)
         ? head.headSha
@@ -101,23 +99,28 @@ export async function base(
       : source === 'same-repo'
         ? head.branch
         : r.forge === 'gitlab'
-          ? 'refs/merge-requests/' + from.pull + '/head'
-          : 'refs/pull/' + from.pull + '/head';
+          ? 'refs/merge-requests/' + number + '/head'
+          : 'refs/pull/' + number + '/head';
     await fetchRemote(d, c, w, signal, ref, head.cloneUrl);
-    sha = await resolveRef(d, w, 'FETCH_HEAD', signal);
+    const sha = await resolveRef(d, w, 'FETCH_HEAD', signal);
     if (!sha.startsWith(expected)) throw new KodaError('forge.pr_head_mismatch');
-    name = 'pr-' + from.pull;
+    const name = 'pr-' + number;
     const existing = await run(['show-ref', '--verify', '--quiet', 'refs/heads/' + head.branch], {
       acceptExit: [0, 1],
     });
-    branch = source === 'same-repo' && existing.exitCode ? head.branch : prefix + name;
-  } else {
+    const branch = source === 'same-repo' && existing.exitCode ? head.branch : prefix + name;
+
+    return { name, branch, source, sha, offline: false };
+  }
+  async function ordinary(from: Exclude<Create['from'], { pull: number }>) {
+    let offline = false;
+    let name: string;
     if ('issue' in from) {
       const title = slug(await d.forge.issueTitle(r.id, from.issue, signal));
       name = from.issue + (title ? '-' + title : '');
     } else if ('checkpoint' in from) name = 'fork-' + d.ids.ulid().toLowerCase();
     else name = input.name || slug(from.ref) || d.ids.ulid().toLowerCase();
-    branch = prefix + name;
+    const branch = prefix + name;
     let ref = 'checkpoint' in from ? from.checkpoint : 'ref' in from ? from.ref : r.default_branch;
     if (
       !('checkpoint' in from) &&
@@ -135,8 +138,11 @@ export async function base(
         offline = e.code === 'git.network';
       }
     }
-    sha = await resolveRef(d, w, ref, signal);
+    const sha = await resolveRef(d, w, ref, signal);
+
+    return { name, branch, source: undefined, sha, offline };
   }
-  d.git.validate(branch, 'branch');
-  return { branch, name: input.name ?? name, sha, source, offline };
+  const target = 'pull' in from ? await pull(from.pull) : await ordinary(from);
+  d.git.validate(target.branch, 'branch');
+  return { ...target, name: input.name ?? target.name };
 }

@@ -1014,6 +1014,8 @@ precedes recording the session id and sent time (R2443).
 
 ### 5.19 Checkout and panel operations
 
+Only branch and issue creation can fall back to a local ref after a
+network failure. A checkpoint uses its local ref without fetching.
 For a pull, validate the remote and head before fetching. Compare the
 fetched commit with the forge result before creating the branch. A mismatch
 therefore leaves no local branch to roll back. Use the full resolved object
