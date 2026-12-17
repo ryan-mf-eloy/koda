@@ -138,6 +138,25 @@ it('L20 AC 13: a single message includes the selected quoted inline body and thr
     { path: 'a', line: 2, side: 'new', body: 'review', codeContext: ['one', 'two', 'three'] },
   ]);
 });
+it('L20 AC 13: local PR notes require the original head and carry the current context', async () => {
+  const f = fixture((_, path) =>
+    path.endsWith('/files')
+      ? Response.json([
+          { filename: 'a', status: 'modified', patch: '@@ -1,2 +1,3 @@\n one\n+two\n three' },
+        ])
+      : Response.json(pull),
+  );
+  const note = { path: 'a', line: 2, side: 'new', body: 'local', commitSha: sha };
+  await expect(
+    f.sendNotes(f.repoId, 3, [{ ...note, commitSha: '2'.repeat(40) }], caller),
+  ).rejects.toMatchObject({ code: 'forge.head_changed' });
+  expect(f.run).not.toHaveBeenCalled();
+  await f.sendNotes(f.repoId, 3, [note], caller);
+  expect(f.run).toHaveBeenCalledOnce();
+  expect(JSON.parse(f.run.mock.calls[0]![0].untrusted)).toEqual([
+    { path: 'a', line: 2, side: 'new', body: 'local', codeContext: ['one', 'two', 'three'] },
+  ]);
+});
 it('L20 AC 14: GitLab trace resumes in raw bytes, strips ANSI, stops after terminal state', async () => {
   const f = fixture(
     (_, path) =>

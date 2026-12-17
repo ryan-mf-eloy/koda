@@ -1376,6 +1376,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | R2395 | Attach forge input to the selected coding session | Quote and taint the entire payload with the message. Only read-only review and explanation work gets its own hidden plan session, tracked through a terminal result. | L20 §§5.8–5.11, L06 §§2.3, 3.2 |
 
+### M6 local review comments
+
+| #     | Topic                                | Decision                                                                                                                                                                  | Documents      |
+| ----- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| R2396 | Pin local review notes to their head | Check the saved commit before quoting a local PR note. Attach up to three lines from the matching side, using the same worktree and agent selection as remote discussion. | L20 §§2.4, 5.8 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

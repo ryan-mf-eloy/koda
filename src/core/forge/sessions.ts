@@ -32,10 +32,47 @@ export async function comments(
       codeContext: context(list, note),
     };
   });
+  return sendFeedback(c, caller, i.number, p.sourceBranch, selected);
+}
+
+type Feedback = {
+  path?: string | undefined;
+  line?: number | undefined;
+  side?: string | undefined;
+  body: string;
+};
+
+export async function pullNotes(
+  c: Client,
+  number: number,
+  notes: readonly (Feedback & { commitSha?: string | undefined })[],
+  caller: ConnectionCaller,
+) {
+  const p = present(c, await rawPull(c, number));
+  if (notes.some((n) => n.commitSha !== undefined && n.commitSha !== p.headSha))
+    fail('forge.head_changed');
+  const list = await files(c, number);
+  const selected = notes.map(({ path, line, side, body }) => ({
+    path,
+    line,
+    side,
+    body,
+    codeContext: context(list, { path, line, side }),
+  }));
+  return sendFeedback(c, caller, number, p.sourceBranch, selected);
+}
+
+async function sendFeedback(
+  c: Client,
+  caller: ConnectionCaller,
+  number: number,
+  branch: string,
+  selected: readonly (Feedback & { codeContext: string[] })[],
+) {
   c.check();
   const result = await c.d.run(
     {
-      ...target(c, i.number, p.sourceBranch, true),
+      ...target(c, number, branch, true),
       caller,
       purpose: 'comments',
       ephemeral: false,

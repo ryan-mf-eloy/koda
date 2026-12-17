@@ -18,7 +18,7 @@ import { deleteMergedBranch } from './branches';
 import { merge, auto } from './merge';
 import { create, request, update } from './changes';
 import { submit, inlineNote, thread } from './notes';
-import { comments, explain, fix, review, stream } from './sessions';
+import { pullNotes, comments, explain, fix, review, stream } from './sessions';
 import { log } from './logs';
 import { fail, parse } from './protocol';
 import { eventsFor } from './events';
@@ -230,6 +230,14 @@ export function createForge(d: ForgeDeps) {
   return {
     service,
     projects,
+    sendNotes(
+      repoId: string,
+      number: number,
+      notes: Parameters<typeof pullNotes>[2],
+      caller: Parameters<typeof pullNotes>[3],
+    ) {
+      return pullNotes(client({ repoId }, caller), number, notes, caller);
+    },
     search: search(d),
     events,
     start: events.start,
