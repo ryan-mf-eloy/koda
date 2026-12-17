@@ -24,6 +24,9 @@ export interface TerminalSessions {
   current(id: string): TerminalView | undefined;
   /** Sampled from process ownership. Null means the sampler is unavailable. */
   ports(): readonly number[] | null;
+  activeCount(): number;
+  listeners(): readonly DomainEvents['ports.changed'][] | null;
+  onPortsChanged(fn: () => void): () => void;
   close(): Promise<void>;
 }
 export type { PtyControl } from '../workspace';
@@ -40,7 +43,14 @@ export interface PtyPort {
   close(): void;
 }
 
-import type { Clock, DomainBus, IdGenerator, EventBus, KernelEvents } from '../kernel';
+import type {
+  Clock,
+  DomainBus,
+  DomainEvents,
+  IdGenerator,
+  EventBus,
+  KernelEvents,
+} from '../kernel';
 import type { Db, ChangeFeed, SettingsRepository } from '../db';
 import type { ProjectAccess, WorkingCopy } from '../code';
 import type { Blobs } from '../storage';
@@ -61,6 +71,7 @@ export interface TerminalDeps {
   redactor: SecretRedactor;
   env: Readonly<NodeJS.ProcessEnv>;
   home: string;
+  excluded?: () => Promise<readonly number[]>;
   testEcho?: boolean;
   windowsShell?(): string;
   workspace(hostId?: string): Workspace;

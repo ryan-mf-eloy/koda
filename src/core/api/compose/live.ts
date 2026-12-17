@@ -10,7 +10,7 @@ import type { CancelTimer } from '../../kernel';
 import type { ContextModule } from '../../context';
 import type { EngineRuns } from '../../engine';
 import type { InboxService } from '../../inbox';
-import { createStatus, type Status, type VisibleProject } from '../../status';
+import { createStatus, type Status, type SnapshotSources, type VisibleProject } from '../../status';
 import { createToday, type TodaySource } from '../../usage';
 import type { LiveFacade } from '../routes/live';
 import type { Late } from './late';
@@ -44,6 +44,7 @@ export function buildLive(
     inbox: InboxService;
     killSwitch: { isEngaged(): boolean };
     sandboxStatus: () => string;
+    terminals?: SnapshotSources['terminals'];
     visibleProject?: VisibleProject;
     /** L01 §5.5 counts from the run table (`core/status`). */
     activity: () => Activity;
@@ -121,6 +122,7 @@ export function buildLive(
     version: k.opened.appVersion,
     today,
     killSwitch: deps.killSwitch,
+    terminals: deps.terminals,
     onDayChanged: deps.onDayChanged,
     sandbox: { local: () => ({ target: 'local', status: deps.sandboxStatus() }) },
     // A's `needsYou.count` replaces this read of the projection when the producers land.

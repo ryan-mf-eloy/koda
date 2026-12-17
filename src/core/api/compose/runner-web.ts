@@ -34,6 +34,18 @@ import type { TaintStore } from '../../guardrails';
 import { visibleToolImages, sessionImage, type UploadResources } from '../../uploads';
 import type { Kernel } from './types';
 
+// Koda's own listeners (adv-m3 tools #4): the dev-attach default port, and every socket the Core
+// and its parent (main) hold themselves — dev attach, the egress proxy, OAuth redirects.
+export const kodaPorts = {
+  async list(): Promise<number[]> {
+    const own =
+      process.platform === 'linux'
+        ? await listeningSockets('/proc', [process.pid, process.ppid], { descendants: false })
+        : [];
+    return [DEFAULT_LISTEN.port, ...own.map((s) => s.port)];
+  },
+};
+
 export function sessionBlobs(db: Pick<Kernel['db'], 'conn'>) {
   const tool = db.conn.prepare(
     `select 1 from (${visibleToolImages}) where blob_id=? and session_id=? and agent_id=? limit 1`,
@@ -101,16 +113,6 @@ export function webTools(
       return probe.listeningSockets(pids);
     },
     all: () => (linux ? allListeners('/proc') : Promise.resolve([])),
-  };
-  // Koda's own listeners (adv-m3 tools #4): the dev-attach default port, and every socket the Core
-  // and its parent (main) hold themselves — dev attach, the egress proxy, OAuth redirects.
-  const kodaPorts = {
-    async list(): Promise<number[]> {
-      const own = linux
-        ? await listeningSockets('/proc', [process.pid, process.ppid], { descendants: false })
-        : [];
-      return [DEFAULT_LISTEN.port, ...own.map((s) => s.port)];
-    },
   };
   const scopeOf = (stepId: string): ToolScope => {
     const scope = deps.workspaces.get(stepId);

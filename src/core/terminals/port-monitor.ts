@@ -8,6 +8,7 @@ type Group = { scope: Scope; pids: number[] };
 type Sample = DomainEvents['ports.changed'];
 type Deps = Pick<TerminalDeps, 'db' | 'bus' | 'clock' | 'domainBus' | 'workspace' | 'redactor'> & {
   pty?: TerminalDeps['pty'];
+  excluded?: TerminalDeps['excluded'];
 };
 const port = z.int().positive().max(65535);
 const jobs = z.array(z.strictObject({ pid: z.int().positive() }));
@@ -55,22 +56,31 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
   let samples = new Map<string, Sample>(),
     background: { pid: number }[] = [];
   let current: number[] | null = [];
+  const subscribers = new Set<() => void>();
   let cancel: CancelTimer | undefined, busy: Promise<void> | undefined;
   let dirty = false,
     closed = false,
     revision = 0;
   function publish(next: Map<string, Sample>, available: boolean) {
+    const previous = samples;
+    let changed = (current !== null) !== available;
+    samples = next;
     current = available
       ? [...new Set([...next.values()].flatMap((s) => s.ports.map((item) => item.port)))].sort(
           (a, b) => a - b,
         )
       : null;
-    for (const [key, sample] of samples)
-      if (!next.has(key)) d.domainBus.emit('ports.changed', { ...sample, ports: [] });
-    for (const [key, sample] of next)
-      if (JSON.stringify(sample) !== JSON.stringify(samples.get(key)))
-        d.domainBus.emit('ports.changed', sample);
-    samples = next;
+    for (const [key, sample] of previous) {
+      if (next.has(key)) continue;
+      changed = true;
+      d.domainBus.emit('ports.changed', { ...sample, ports: [] });
+    }
+    for (const [key, sample] of next) {
+      if (JSON.stringify(sample) === JSON.stringify(previous.get(key))) continue;
+      changed = true;
+      d.domainBus.emit('ports.changed', sample);
+    }
+    if (changed) for (const subscriber of subscribers) subscriber();
   }
   async function read() {
     const version = revision;
@@ -86,6 +96,16 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
       if (closed || revision !== version) return;
     }
     if (!groups.size) await d.workspace().closePortSampler?.();
+    else if (d.excluded && [...next.values()].some((s) => !s.hostId && s.ports.length)) {
+      try {
+        const own = new Set(await d.excluded());
+        for (const sample of next.values())
+          if (!sample.hostId) sample.ports = sample.ports.filter((p) => !own.has(p.port));
+      } catch {
+        available = false;
+        next.clear();
+      }
+    }
     if (!closed && version === revision) publish(next, available);
   }
   function request(changed = false) {
@@ -159,8 +179,16 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
       };
     },
     ports: () => current,
+    listeners: () => (current === null ? null : [...samples.values()]),
+    onPortsChanged(fn: () => void) {
+      subscribers.add(fn);
+      return () => {
+        subscribers.delete(fn);
+      };
+    },
     async close() {
       closed = true;
+      subscribers.clear();
       off();
       retry?.();
       cancel?.();

@@ -18,6 +18,7 @@ it('L20 AC 18: hints cause a scoped resample, idle timers stop, unavailability i
     platform: 'linux',
   });
   const monitor = monitorPorts({
+    excluded: async () => [7317],
     ...f,
     domainBus,
     workspace: () => ({ ...workspace, listListeningPorts: sample }),
@@ -27,10 +28,18 @@ it('L20 AC 18: hints cause a scoped resample, idle timers stop, unavailability i
     const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
     f.clock.advance(30000);
     expect(sample).not.toHaveBeenCalled();
+    const changed = vi.fn();
+    const off = monitor.onPortsChanged(changed);
+    expect(monitor.listeners()).toEqual([]);
+    sample.mockResolvedValueOnce([7317, 4321, 4321]);
     const handle = monitor.add('one', 123, {});
     await tick();
     expect(sample.mock.calls[0]?.[0]).toEqual([123]);
     expect(monitor.ports()).toEqual([4321]);
+    expect(monitor.listeners()).toEqual([
+      { ports: [{ label: '4321', port: 4321, state: 'listening' }] },
+    ]);
+    expect(changed).toHaveBeenCalledTimes(1);
     sample.mockResolvedValueOnce([]);
     handle.hint('http://local');
     handle.hint('host:8080');
@@ -40,9 +49,13 @@ it('L20 AC 18: hints cause a scoped resample, idle timers stop, unavailability i
     f.clock.advance(3000);
     await tick();
     expect(monitor.ports()).toBeNull();
+    expect(monitor.listeners()).toBeNull();
+    expect(changed).toHaveBeenCalledTimes(3);
     handle.remove();
     await tick();
     expect(monitor.ports()).toEqual([]);
+    expect(changed).toHaveBeenCalledTimes(4);
+    off();
     const count = sample.mock.calls.length;
     f.clock.advance(30000);
     expect(sample).toHaveBeenCalledTimes(count);

@@ -1072,7 +1072,10 @@ containing control characters. Remote execution requires a matching Workspace.
 
 A terminal sample carries a process label and PID when available. Port
 observations never grant network access. Return null on probe failure, and
-an empty list after the last owner exits. Job roots require a matching open
+an empty list after the last owner exits. Count live PTYs for the status
+bar and quit decision. Exclude Koda listeners and notify status subscribers
+when availability changes even without an output event (R2382).
+Job roots require a matching open
 process row. Do not poll an idle workspace (R2485–2486).
 
 ### 5.15 Coding sessions tied to worktrees

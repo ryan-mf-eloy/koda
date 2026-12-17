@@ -118,6 +118,9 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
       return { id, exitCode: await exited };
     },
     ports: monitor.ports,
+    listeners: monitor.listeners,
+    onPortsChanged: monitor.onPortsChanged,
+    activeCount: () => running.size,
     async close() {
       closed = true;
       await monitor.close();

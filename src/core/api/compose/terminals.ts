@@ -7,6 +7,7 @@ import type { Blobs } from '../../storage';
 import { createNodePtyBridge, createTerminals, type TerminalProjects } from '../../terminals';
 import { createLocalWorkspace } from '../../workspace';
 import { streamingSpawnerOf } from './streaming-spawner';
+import { kodaPorts } from './runner-web';
 import { localShell } from './tools';
 import type { Kernel } from './types';
 
@@ -42,6 +43,7 @@ export function composeTerminals(
     env,
     home,
     projects,
+    excluded: kodaPorts.list,
     testEcho: __KODA_TEST_HOOKS__ && !!k.ports.testCodeHome,
     pty,
     windowsShell: () =>

@@ -1157,6 +1157,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
 | R2374 | Track visibility per connection | Keep the selected repository and pull or pipeline in local window focus. Hold one polling interest until hidden, replaced or disconnected. | L20 §5.12, L22 §5.2 |
 
+### M6 terminal activity and port projections
+
+| #     | Topic                                      | Decision                                                                                                                                                       | Documents                           |
+| ----- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| R2382 | Measure live terminals and owned listeners | Publish measured local listeners to status observers. Keep unavailable observations null, omit device details and use live terminal counts for quit decisions. | L01 §5.5, L20 §§5.13–5.14, L22 §5.4 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

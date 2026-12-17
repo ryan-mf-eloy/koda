@@ -319,6 +319,12 @@ the next success.
 
 ### 5.4 Listening ports
 
+M6 binds the local PTY registry to status and quit activity. Live terminals
+are counted across owners. An idle registry reports zero terminals and
+an empty port list. Unavailable samples remain null. Devices receive no
+port details. A change of availability wakes status watchers without any
+persistent write (R2382).
+
 Detection is L20's (§5.14 there: ports owned by terminal process trees and agent shell background
 processes, its own sampling cadence, `ports.changed`); forwarded ports from remote hosts are L24b's.
 L22 does not probe sockets. It:

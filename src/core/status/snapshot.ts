@@ -18,6 +18,13 @@ import type {
  */
 
 export interface SnapshotSources {
+  terminals?:
+    | {
+        activeCount(): number | null;
+        ports(): StatusSnapshotEntity['ports'];
+        onPortsChanged(fn: () => void): () => void;
+      }
+    | undefined;
   clock: Clock;
   runs: RunningRuns;
   needsYou: NeedsYouCount;
@@ -66,9 +73,8 @@ export function assembleSnapshot(sources: SnapshotSources): StatusSnapshotEntity
         share: model.share,
       })),
     },
-    // Terminals are L20's (M6) and hosts L23's (M10): no source yet, so unknown (adv-m3 #31).
-    terminals: null,
-    ports: null,
+    terminals: sources.terminals?.activeCount() ?? null,
+    ports: sources.terminals?.ports() ?? null,
     memoryBytes: null,
     cpuPercent: null,
     processes: null,

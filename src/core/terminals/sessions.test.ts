@@ -133,6 +133,7 @@ it('L20 AC 17: replays missed bytes, snapshots stale cursors, pauses on lag, res
   const {
     value: { id },
   } = await f.service.createTerminal({ cols: 80, rows: 24 }, owner);
+  expect(f.sessions.activeCount()).toBe(1);
   await f.service.resizeTerminal({ id, cols: 120, rows: 30 }, owner);
   expect(f.resize).toHaveBeenCalledWith({ cols: 120, rows: 30 });
   await f.service.renameTerminal({ id, title: 'renamed' }, owner);
@@ -162,6 +163,7 @@ it('L20 AC 17: replays missed bytes, snapshots stale cursors, pauses on lag, res
   });
   await second.return?.();
   await f.service.killTerminal({ id }, owner);
+  expect(f.sessions.activeCount()).toBe(0);
   expect(f.sessions.current(id)).toMatchObject({ state: 'exited', title: 'renamed', cols: 120 });
   expect(() => f.service.writeTerminal({ id, data: 'a' }, owner)).toThrow();
   await f.service.closeTerminal({ id }, owner);

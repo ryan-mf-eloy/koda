@@ -216,6 +216,7 @@ export function createStatus(deps: StatusDeps): Status {
       // Every module that changes a source (runs, approvals, inbox, kill switch) appends to the
       // feed in the same transaction.
       deps.bus.on('feed.appended', dirty),
+      ...(deps.terminals ? [deps.terminals.onPortsChanged(dirty)] : []),
       deps.bus.on('power.resumed', wakeDay),
       deps.domainBus.on('usage.recorded', () => {
         usageDirty = true;

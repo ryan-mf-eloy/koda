@@ -3,10 +3,13 @@ import type { Db } from '../db';
 
 /**
  * L01 §5.5 `Activity` from the run table: the tray, `system.activity` and the quit gate read it.
- * Terminals and computer use belong to later milestones (L20, L23) and are honestly 0 / false;
+ * Live terminals participate in the quit decision. Computer use arrives with L23.
  * `keepAwake` follows `runningRuns` (the remote-server and host-link terms are M10's).
  */
-export function createRunActivity(deps: { db: Pick<Db, 'conn'> }): () => Activity {
+export function createRunActivity(deps: {
+  db: Pick<Db, 'conn'>;
+  activeTerminals?: () => number;
+}): () => Activity {
   const counts = deps.db.conn.prepare(
     `select coalesce(sum(status = 'running'), 0) as running,
             coalesce(sum(status in ('waiting_approval', 'waiting_input')), 0) as waiting,
@@ -21,7 +24,7 @@ export function createRunActivity(deps: { db: Pick<Db, 'conn'> }): () => Activit
       waitingRuns: row.waiting,
       queuedRuns: row.queued,
       heldRuns: row.held,
-      activeTerminals: 0,
+      activeTerminals: deps.activeTerminals?.() ?? 0,
       activeComputerUse: false,
       keepAwake: row.running > 0,
     };

@@ -54,6 +54,8 @@ let unread: number;
 let today: TodayUsage;
 let killed: boolean;
 let todayReads: number;
+let sample: StatusSnapshotEntity['ports'];
+let invalidate: (() => void) | undefined;
 let focusChanges: string[];
 const open: { ctrl: AbortController; pump: Promise<void> }[] = [];
 
@@ -114,6 +116,7 @@ beforeEach(() => {
   unread = 0;
   today = emptyToday();
   killed = false;
+  sample = null;
   todayReads = 0;
   focusChanges = [];
   status = createStatus({
@@ -130,6 +133,16 @@ beforeEach(() => {
     bus: t.bus,
     domainBus,
     logger: t.logger,
+    terminals: {
+      activeCount: () => (sample === null ? null : 1),
+      ports: () => sample,
+      onPortsChanged(fn) {
+        invalidate = fn;
+        return () => {
+          invalidate = undefined;
+        };
+      },
+    },
     version: '1.2.3',
     runs: { running: () => running },
     needsYou: { count: () => needsYou },
@@ -256,6 +269,28 @@ describe('status.watch', () => {
     expect(w.state().running[0]?.startedAt).toBe(new Date(T0 + 1_000).toISOString());
   });
 
+  it('L20 AC 18: a PTY change reaches the status stream without a database write and stays private', async () => {
+    const w = watch(),
+      dev = watch({ principal: 'device:remote' });
+    await flush();
+    expect(w.state().ports).toBeNull();
+    sample = [{ port: 5000, pid: 30, label: 'node', hostId: null }];
+    invalidate?.();
+    t.clock.advance(STATUS_COALESCE_MS);
+    await flush();
+    expect(w.state().terminals).toBe(1);
+    expect(w.state().ports).toEqual(sample);
+    expect(dev.state().ports).toBeNull();
+    sample = [];
+    invalidate?.();
+    t.clock.advance(STATUS_COALESCE_MS);
+    await flush();
+    expect(w.state().ports).toEqual([]);
+    await dev.stop();
+    expect(invalidate).toBeDefined();
+    await w.stop();
+    expect(invalidate).toBeUndefined();
+  });
   it('L22 AC 19: every subscription, a reconnect with `after` included, starts with a full snapshot', async () => {
     const first = watch({ clientId: 'a' });
     await flush();
