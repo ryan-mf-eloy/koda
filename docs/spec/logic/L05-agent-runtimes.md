@@ -585,6 +585,16 @@ identifier and the 32-byte key separated by a dot, with the key in base64url.
 The helper receives only transport options and an optional private file path
 as arguments. Its MCP mode exchanges one JSON-RPC message per line.
 
+**Helper delivery (R3430).** Open only a canonical, private, single-link
+token file. Recheck its identity across the read. A file argument precludes
+environment fallback. Verify a hook decision or the JSON-RPC reply for
+the original request ID before writing a single line to stdout. Wait for the write to complete before
+processing another request. After the signed answer, allow ten seconds
+for output delivery, separately from the wait for a human decision.
+On failure, never send a second decision or retry a call. Return a deny
+decision for hook errors, or exit 2 if stdout itself fails. Exit 1 on
+MCP failure. Diagnostics and bearer material never enter either stream.
+
 **Mediation path** (`runtime_sessions.mediation`). How Koda sees each tool call before it runs:
 
 | Runtime      | Mediation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |

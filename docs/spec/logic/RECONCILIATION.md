@@ -1334,6 +1334,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
 | R3240 | Bind the complete Bitbucket token form | Use the account email only at the native API. The Git helper requires a complete binding and returns the fixed Git username. Require both repository scopes for a token push. | L16 §3, AC 27, L20 AC 21 |
 
+### M6 local runtime helper
+
+| #     | Topic                         | Decision                                                                                                                                                                                     | Documents     |
+| ----- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| R3430 | Authenticated helper delivery | Read only the original private token file. Deliver one validated decision at a time with a separate write deadline. If delivery fails, stop without replay and use the blocking hook status. | L05 §§5.6–5.7 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

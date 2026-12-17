@@ -1,9 +1,9 @@
 import { Buffer } from 'node:buffer';
-import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
-import { isAbsolute } from 'node:path';
+import { constants, type Stats } from 'node:fs';
+import { lstat, open, realpath } from 'node:fs/promises';
+import { dirname, isAbsolute } from 'node:path';
 import * as z from 'zod';
-import { KodaError, type Clock } from '../../kernel';
+import { KodaError, sameFileIdentity, type Clock } from '../../kernel';
 import { sendRuntimeRequest, type BridgeEndpoint } from '../../provider-net';
 type Streams = { stdin: NodeJS.ReadableStream; stdout: NodeJS.WritableStream };
 const failed = () => new KodaError('runtime.hook_unreachable');
@@ -22,20 +22,45 @@ function options(args: readonly string[]): { endpoint: BridgeEndpoint; tokenFile
     flag === '--socket' ? { socketPath: path.parse(value) } : { port: port.parse(value) };
   return { endpoint, ...(fileFlag ? { tokenFile: path.parse(file) } : {}) };
 }
+function privateMode(stat: Stats) {
+  return (
+    process.platform === 'win32' || ((stat.mode & 0o077) === 0 && stat.uid === process.getuid?.())
+  );
+}
+
+const maxTokenBytes = 256;
+async function tokenIdentity(file: string) {
+  const parent = await lstat(dirname(file));
+  const stat = await lstat(file);
+  if (
+    !parent.isDirectory() ||
+    !privateMode(parent) ||
+    !stat.isFile() ||
+    !privateMode(stat) ||
+    stat.nlink !== 1 ||
+    stat.size > maxTokenBytes ||
+    (await realpath(file)) !== file
+  )
+    throw failed();
+  return stat;
+}
+
 async function privateToken(file: string) {
+  const initial = await tokenIdentity(file);
   const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
-    const s = await handle.stat();
+    const stat = await handle.stat();
     if (
-      !s.isFile() ||
-      s.nlink !== 1 ||
-      s.size > 256 ||
-      (process.platform !== 'win32' && ((s.mode & 0o077) !== 0 || s.uid !== process.getuid?.()))
+      !stat.isFile() ||
+      !sameFileIdentity(initial, stat) ||
+      stat.nlink !== 1 ||
+      !privateMode(stat)
     )
       throw failed();
-    const data = Buffer.alloc(257);
+    const data = Buffer.alloc(maxTokenBytes + 1);
     const { bytesRead } = await handle.read(data);
-    if (bytesRead !== s.size) throw failed();
+    if (bytesRead !== stat.size || !sameFileIdentity(stat, await tokenIdentity(file)))
+      throw failed();
     return data.toString('utf8', 0, bytesRead);
   } finally {
     await handle.close();
@@ -60,9 +85,66 @@ async function* frames(input: NodeJS.ReadableStream, mcp: boolean) {
 const result = z.object({
   hookSpecificOutput: z.object({
     hookEventName: z.literal('PreToolUse'),
-    permissionDecision: z.enum(['allow', 'deny']),
+    permissionDecision: z.enum(['allow', 'deny', 'ask']),
   }),
 });
+const rpcId = z.union([z.string().max(128), z.int()]);
+const rpcRequest = z.object({
+  jsonrpc: z.literal('2.0'),
+  id: rpcId.optional(),
+  method: z.string(),
+});
+const rpcResult = z
+  .object({
+    jsonrpc: z.literal('2.0'),
+    id: rpcId,
+    result: z.unknown().optional(),
+    error: z
+      .object({ code: z.int(), message: z.string(), data: z.unknown().optional() })
+      .optional(),
+  })
+  .refine((reply) => Object.hasOwn(reply, 'result') !== Object.hasOwn(reply, 'error'));
+
+function parseReply(body: Buffer, response: Buffer, mcp: boolean) {
+  if (!mcp) return result.parse(JSON.parse(response.toString('utf8')));
+  const { id } = rpcRequest.parse(JSON.parse(body.toString('utf8')));
+  if (!response.length && id === undefined) return;
+  const reply = rpcResult.parse(JSON.parse(response.toString('utf8')));
+  if (reply.id !== id) throw failed();
+  return reply;
+}
+
+function deliver(stdout: Streams['stdout'], value: unknown, clock: Clock) {
+  const line = JSON.stringify(value) + '\n';
+  return new Promise<boolean>((resolve) => {
+    const fail = () => {
+      cancel();
+      resolve(false);
+    };
+    const cancel = clock.setTimer(10_000, fail);
+    stdout.once('error', fail);
+    try {
+      stdout.write(line, (error) => {
+        // Node emits an error after invoking the failed write callback.
+        if (error) return fail();
+        stdout.off('error', fail);
+        cancel();
+        resolve(true);
+      });
+    } catch {
+      fail();
+    }
+  });
+}
+
+async function connection(args: readonly string[], env: Readonly<NodeJS.ProcessEnv>) {
+  if (args[0] === 'mcp' || args[0] === 'pre-tool-use') args = args.slice(1);
+  const { endpoint, tokenFile } = options(args);
+  const token = tokenFile ? await privateToken(tokenFile) : env.KODA_BRIDGE_TOKEN;
+  if (!token) throw failed();
+  return { endpoint, token };
+}
+
 export async function runRuntimeHelper(
   args: readonly string[],
   streams: Streams,
@@ -72,28 +154,22 @@ export async function runRuntimeHelper(
 ): Promise<number> {
   const mcp = args[0] === 'mcp';
   try {
-    if (mcp || args[0] === 'pre-tool-use') args = args.slice(1);
-    const { endpoint, tokenFile } = options(args);
-    const token = tokenFile ? await privateToken(tokenFile) : env.KODA_BRIDGE_TOKEN;
-    if (!token) throw failed();
+    const { endpoint, token } = await connection(args, env);
     for await (const body of frames(streams.stdin, mcp)) {
       const response = await sendRuntimeRequest(
         { endpoint, token, random, clock },
         mcp ? '/mcp' : '/pre-tool-use',
         body,
       );
-      if (mcp && !response.length) continue;
-      const value: unknown = JSON.parse(response.toString('utf8'));
-      streams.stdout.write(JSON.stringify(mcp ? value : result.parse(value)) + '\n');
+      const reply = parseReply(body, response, mcp);
+      if (reply && !(await deliver(streams.stdout, reply, clock))) return mcp ? 1 : 2;
     }
     return 0;
   } catch {
     if (mcp) return 1;
-    streams.stdout.write(
-      JSON.stringify({
-        hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny' },
-      }) + '\n',
-    );
-    return 0;
+    const denial = {
+      hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny' },
+    };
+    return (await deliver(streams.stdout, denial, clock)) ? 0 : 2;
   }
 }
