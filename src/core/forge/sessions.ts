@@ -1,0 +1,231 @@
+import { bound, bindExplanation } from './explanations';
+import { idSchema } from '@koda/contracts/schemas/ids';
+import * as z from 'zod';
+import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
+import type { KodaInputs } from '@koda/contracts/rpc';
+import type { Client } from './client';
+import { agent, worktree } from './changes';
+import { attribution } from './cache';
+import { files, context } from './diff';
+import { timeline } from './reviews';
+import { detail, rawPull, present } from './pulls';
+import { submit } from './notes';
+import { pipeline } from './pipelines';
+import { logTail, tail } from './logs';
+import { fail, parse, wait } from './protocol';
+type Code = KodaInputs['code'];
+function role(c: Client, review = false) {
+  const value = c.d.db.conn
+    .prepare('select ' + (review ? 'reviewer_agent_id' : 'ci_agent_id') + ' from repos where id=?')
+    .pluck()
+    .get(c.t.repoId);
+  return typeof value === 'string' ? value : fail('code.no_agent');
+}
+function target(c: Client, n: number, branch: string, review = false, chosen?: string) {
+  const a = attribution(c, n);
+  const tree = worktree(c, n, a?.worktree_id ?? null, branch);
+  const active = typeof tree === 'string' ? agent(c, tree) : undefined;
+  const agentId = chosen ?? active ?? a?.agent_id ?? role(c, review);
+  return {
+    repoId: c.t.repoId,
+    number: n,
+    agentId,
+    ...(typeof tree === 'string' ? { worktreeId: tree } : {}),
+  };
+}
+export async function comments(
+  c: Client,
+  i: Code['sendCommentsToAgent'],
+  caller: ConnectionCaller,
+) {
+  const p = present(c, await rawPull(c, i.number));
+  const data = await timeline(c, i.number);
+  const list = await files(c, i.number);
+  const notes = data.items.flatMap((v) => [v, ...(v.replies ?? [])]);
+  const selected = [...new Set(i.commentIds)].map((id) => {
+    const note = notes.find((v) => v.id === id) ?? fail('forge.not_found');
+    return {
+      path: note.path,
+      line: note.line,
+      side: note.side,
+      body: note.body,
+      codeContext: context(list, note),
+    };
+  });
+  c.check();
+  const result = await c.d.run(
+    {
+      ...target(c, i.number, p.sourceBranch, true),
+      caller,
+      purpose: 'comments',
+      ephemeral: false,
+      readOnly: false,
+      untrusted: JSON.stringify(selected),
+    },
+    c.signal,
+  );
+  return { sessionId: parse(idSchema('ses'), result.sessionId) };
+}
+export async function review(c: Client, n: number, agentId: string, caller: ConnectionCaller) {
+  const p = present(c, await rawPull(c, n));
+  const diff = await files(c, n);
+  c.check();
+  const result = await c.d.run(
+    {
+      ...target(c, n, p.sourceBranch, true, agentId),
+      caller,
+      purpose: 'review',
+      ephemeral: true,
+      readOnly: true,
+      untrusted: JSON.stringify(diff),
+    },
+    c.signal,
+  );
+  if (!result.answer) fail();
+  return submit(
+    c,
+    { repoId: p.repoId, number: n, body: result.answer, action: 'comment' },
+    p.headSha,
+  );
+}
+async function tails(
+  c: Client,
+  jobs: { name: string; id: string; status: string }[],
+  ids: string[] | undefined,
+  max: number,
+  sha?: string,
+) {
+  const failed = jobs.filter((j) => j.status === 'failure' && (!ids || ids.includes(j.id)));
+  if (!failed.length || (ids && new Set(ids).size !== failed.length)) fail('forge.not_found');
+  const parts = [];
+  for (const j of failed) {
+    if (max <= 0) break;
+    const jobId = j.id;
+    const log = await logTail(c, jobId, Math.min(max, 16384), sha);
+    max -= Buffer.byteLength(log);
+    parts.push({
+      name: j.name,
+      url:
+        'https://' +
+        c.t.host +
+        '/' +
+        c.t.path +
+        (c.gl ? '/-/jobs/' : c.bb ? '/pipelines/results/' : '/actions/jobs/') +
+        encodeURIComponent(jobId),
+      log,
+    });
+  }
+  return parts;
+}
+export async function fix(c: Client, i: Code['fixChecks'], caller: ConnectionCaller) {
+  const pull = i.number ? await detail(c, i.number) : null;
+  const run = i.pipelineId ? await pipeline(c, i.pipelineId) : null;
+  if (pull && run && pull.headSha !== run.commitSha) fail('forge.head_changed');
+  const jobs = run ? run.stages.flatMap((s) => s.jobs) : (pull?.checks ?? []);
+  const input = pull
+    ? target(c, pull.number, pull.sourceBranch, false, i.agentId)
+    : { repoId: i.repoId, agentId: i.agentId ?? role(c) };
+  const logs = await tails(c, jobs, i.checkIds, 65536, pull?.headSha);
+  c.check();
+  const { runId, sessionId } = await c.d.run(
+    {
+      ...input,
+      caller,
+      purpose: 'fix',
+      ephemeral: false,
+      readOnly: false,
+      untrusted: JSON.stringify(logs),
+    },
+    c.signal,
+  );
+  return { runId: parse(idSchema('run'), runId), sessionId: parse(idSchema('ses'), sessionId) };
+}
+export async function explain(c: Client, i: Code['explainFailure'], caller: ConnectionCaller) {
+  const agentId = role(c),
+    { db, clock } = c.d;
+  const p = await pipeline(c, i.pipelineId);
+  const previous = db.conn
+    .prepare(
+      "select id from pipeline_explanations where repo_id=? and pipeline_id=? and job_id is ? and state<>'failed' and created_at>=?",
+    )
+    .pluck()
+    .get(i.repoId, i.pipelineId, i.jobId ?? null, Date.parse(p.startedAt));
+  if (typeof previous === 'string' && bound(c, p.id, previous))
+    return { explanationId: parse(idSchema('pxp'), previous) };
+  const explanationId = c.d.ids.next('pxp');
+  db.write((tx) => {
+    bindExplanation(tx, c, p.id, explanationId);
+    tx.conn
+      .prepare(
+        "insert or replace into pipeline_explanations(id,repo_id,pipeline_id,job_id,agent_id,state,created_at) values(?,?,?,?,?,'running',?)",
+      )
+      .run(explanationId, i.repoId, p.id, i.jobId ?? null, agentId, clock.now());
+  });
+  async function launch() {
+    const logs = await tails(
+      c,
+      p.stages.flatMap((s) => s.jobs),
+      i.jobId ? [i.jobId] : undefined,
+      32768,
+    );
+    c.check();
+    const result = await c.d.run(
+      {
+        repoId: i.repoId,
+        agentId,
+        caller,
+        purpose: 'explain-failure',
+        ephemeral: true,
+        readOnly: true,
+        untrusted: JSON.stringify({ message: p.commitMessage, logs }),
+      },
+      c.signal,
+    );
+    c.check();
+    const answer = result.answer || fail();
+    db.write((tx) => {
+      tx.conn
+        .prepare("update pipeline_explanations set state='done',run_id=?,summary=? where id=?")
+        .run(result.runId, tail(answer, 65536), explanationId);
+      c.d.feed.append(tx, [{ topic: 'pipelines', entityId: i.repoId + '#' + p.id, op: 'upsert' }]);
+    });
+  }
+  c.pool.background(
+    launch().catch(() => {
+      db.write(({ conn }) =>
+        conn
+          .prepare("update pipeline_explanations set state='failed' where id=?")
+          .run(explanationId),
+      );
+    }),
+  );
+  return { explanationId };
+}
+const explanation = z.object({
+  repo_id: z.string(),
+  pipeline_id: z.string(),
+  state: z.enum(['running', 'failed', 'done']),
+  summary: z.string().nullable(),
+});
+export async function* stream(c: Client, explanationId: string) {
+  let cursor = 0;
+  for (;;) {
+    c.check();
+    const v = parse(
+      explanation,
+      c.d.db.conn
+        .prepare('select * from pipeline_explanations where id=? and repo_id=?')
+        .get(explanationId, c.t.repoId),
+    );
+    if (!bound(c, v.pipeline_id, explanationId)) fail('forge.not_found');
+    if (!cursor || v.state !== 'running')
+      yield {
+        type: 'items' as const,
+        cursor: ++cursor,
+        items: [{ state: v.state, ...(v.summary ? { summaryDelta: v.summary } : {}) }],
+      };
+    if (v.state !== 'running') break;
+    await wait(c.d.clock, 250, c.signal);
+  }
+  yield { type: 'end' as const, reason: 'completed' as const };
+}

@@ -1,0 +1,169 @@
+import { it, expect } from 'vitest';
+import { migratedTestDb, seedToolRun } from '../db/testing';
+import { setup, caller, at, sha, pull } from './fixture';
+import { stages } from './workflow';
+const fixture = setup(migratedTestDb, seedToolRun);
+const run = {
+  id: 1,
+  name: 'CI',
+  head_sha: sha,
+  head_branch: 'main',
+  head_commit: { message: 'title' },
+  event: 'push',
+  run_attempt: 1,
+  status: 'completed',
+  conclusion: 'failure',
+  created_at: at,
+};
+const jobs = ['build', 'test', 'deploy (a)', 'deploy (b)', 'deploy (c)'].map((name, i) => ({
+  id: i + 1,
+  name,
+  status: 'completed',
+  conclusion: 'failure',
+}));
+it('L20 AC 16: matrix dependency layers, cycles, custom tags, oversized input, nesting and aliases', () => {
+  const yaml =
+    'jobs:\n  build: {}\n  test: {needs: build}\n  deploy: {needs: test, strategy: {matrix: {os: [a,b,c]}}}';
+  const layers = stages(
+    yaml,
+    jobs.map((j) => ({ id: String(j.id), name: j.name, status: 'failure' })),
+  );
+  expect(layers.map((s) => s.name)).toEqual(['build', 'test', 'Stage 3']);
+  expect(layers[2]?.jobs).toHaveLength(3);
+  for (const bad of [
+    'jobs: {a: {needs: a}}',
+    'jobs: {a: {needs: missing}}',
+    '!unknown foo',
+    'x'.repeat(600 * 1024),
+    'x: ' + '['.repeat(70) + 'a' + ']'.repeat(70) + '\njobs: {a: {}}',
+    'a: &a [a]\nx: [' + '*a,'.repeat(120) + ']\njobs: {a: {}}',
+  ]) {
+    expect(() => stages(bad, [{ id: '1', name: 'a', status: 'failure' }])).toThrow();
+  }
+});
+it('L20 AC 14, 15: log tails, untrusted message, read-only explanation, one run per attempt', async () => {
+  const f = fixture((r, path) => {
+    if (path.endsWith('/jobs')) return Response.json({ jobs });
+    if (path.endsWith('/logs'))
+      return new Response(null, {
+        status: 302,
+        headers: { location: 'https://logs.blob.core.windows.net/fixture' },
+      });
+    if (path.endsWith('/fixture')) {
+      expect(r.headers.has('authorization')).toBe(false);
+      return new Response('é'.repeat(22000));
+    }
+    if (path.includes('/actions/jobs/'))
+      return Response.json(jobs[Number(path.split('/').at(-1)) - 1]);
+    return Response.json(run);
+  });
+  const i = { repoId: f.repoId, pipelineId: '1' };
+  await f.service.fixChecks({ ...i, checkIds: ['1', '2', '3', '4', '5'] }, caller);
+  const request = f.run.mock.calls[0]?.[0];
+  expect(request?.purpose).toBe('fix');
+  const tails = JSON.parse(request?.untrusted ?? '[]') as { log: string }[];
+  expect(tails.map((t) => Buffer.byteLength(t.log))).toEqual([16384, 16384, 16384, 16384]);
+  const a = await f.service.explainFailure(i, caller);
+  const b = await f.service.explainFailure(i, caller);
+  expect(a.value).toEqual(b.value);
+  await expect
+    .poll(() => f.db.conn.prepare('select state from pipeline_explanations').pluck().get())
+    .toBe('done');
+  expect(f.run).toHaveBeenCalledTimes(2);
+  expect(f.run.mock.calls[1]?.[0]).toMatchObject({
+    purpose: 'explain-failure',
+    readOnly: true,
+    ephemeral: true,
+  });
+  expect((await f.service.getPipeline(i, caller)).failureSummary).toBe('explain-failure complete');
+  const iterator = await f.service.explanation(a.value, caller);
+  expect((await iterator.next()).value).toMatchObject({
+    items: [{ state: 'done', summaryDelta: 'explain-failure complete' }],
+  });
+});
+it('L20 AC 13: a single message includes the selected quoted inline body and three lines', async () => {
+  const f = fixture((_, path) => {
+    if (path.endsWith('/files'))
+      return Response.json([
+        { filename: 'a', status: 'modified', patch: '@@ -1,2 +1,3 @@\n one\n+two\n three' },
+      ]);
+    if (path.endsWith('/pulls/3/comments'))
+      return Response.json([
+        {
+          id: 9,
+          path: 'a',
+          line: 2,
+          side: 'RIGHT',
+          created_at: at,
+          user: pull.user,
+          body: 'review',
+        },
+      ]);
+    if (path === '/graphql')
+      return Response.json({
+        data: { repository: { pullRequest: { reviewThreads: { nodes: [] } } } },
+      });
+    if (path.endsWith('/pulls/3')) return Response.json(pull);
+    return Response.json([]);
+  });
+  await f.service.sendCommentsToAgent({ ...f.subject, commentIds: ['9', '9'] }, caller);
+  expect(f.run).toHaveBeenCalledTimes(1);
+  expect(JSON.parse(f.run.mock.calls[0]?.[0].untrusted ?? '[]')).toEqual([
+    { path: 'a', line: 2, side: 'new', body: 'review', codeContext: ['one', 'two', 'three'] },
+  ]);
+});
+it('L20 AC 14: GitLab trace resumes in raw bytes, strips ANSI, stops after terminal state', async () => {
+  const f = fixture(
+    (_, path) =>
+      path.endsWith('/trace')
+        ? new Response('é\x1b[31mred\x1b[0m')
+        : Response.json({ id: 1, status: 'failed' }),
+    'gitlab',
+  );
+  const iterator = await f.service.jobLog({ repoId: f.repoId, jobId: '1', after: 2 }, caller);
+  expect((await iterator.next()).value).toMatchObject({
+    items: [{ offset: 2, text: 'red' }],
+    cursor: 14,
+  });
+  expect((await iterator.next()).value).toMatchObject({ items: [{ done: true }] });
+});
+it('L20 AC 15: changed account or attempt cannot replay a previous explanation', async () => {
+  let attempt = 1;
+  const f = fixture((_, path) => {
+    if (path.endsWith('/jobs')) return Response.json({ jobs: [jobs[0]] });
+    if (path.endsWith('/logs')) return new Response('failed');
+    if (path.includes('/actions/jobs/')) return Response.json(jobs[0]);
+    return Response.json({ ...run, run_attempt: attempt });
+  });
+  const i = { repoId: f.repoId, pipelineId: '1' };
+  const a = await f.service.explainFailure(i, caller);
+  await expect
+    .poll(() => f.db.conn.prepare('select state from pipeline_explanations').pluck().get())
+    .toBe('done');
+  const id = f.target.accountId;
+  f.target.accountId = f.ids.next('acc');
+  expect((await f.service.getPipeline(i, caller)).failureSummary).toBeUndefined();
+  const iterator = await f.service.explanation(a.value, caller);
+  await expect(iterator.next()).rejects.toMatchObject({ code: 'forge.not_found' });
+  f.target.accountId = id;
+  attempt++;
+  expect((await f.service.getPipeline(i, caller)).failureSummary).toBeUndefined();
+  const b = await f.service.explainFailure(i, caller);
+  expect(a.value).not.toEqual(b.value);
+});
+it('L20 AC 14: running GitHub logs and unrelated check mappings fail before a download', async () => {
+  const f = fixture((_, path) =>
+    path.includes('/check-runs/')
+      ? Response.json({
+          id: 9,
+          details_url: 'https://github.com/other/repo/actions/runs/1/job/4',
+          head_sha: sha,
+        })
+      : Response.json({ id: 4, status: 'in_progress' }),
+  );
+  for (const jobId of ['4', 'check:9', 'status:9']) {
+    const stream = await f.service.jobLog({ repoId: f.repoId, jobId }, caller);
+    await expect(stream.next()).rejects.toMatchObject({ code: 'forge.log_unavailable' });
+  }
+  expect(f.send).toHaveBeenCalledTimes(2);
+});
