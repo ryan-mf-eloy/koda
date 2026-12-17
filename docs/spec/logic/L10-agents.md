@@ -1043,6 +1043,12 @@ snapshot they started with.
 
 ## 9. UI mapping
 
+Apply the external audience, memory, knowledge and runtime rows in one
+agent edit. Require a saved model and account before widening, then reopen
+review for an existing public agent if that target is uncovered. Cancelling
+leaves external events subject to the existing limits. The M6 editor
+reviews the local target. Host attachments are introduced in M10.
+
 The web harness stages knowledge and owned skills under the new agent identity before publishing any rows or consuming uploads. A failed validation leaves no partial agent or claim (R379).
 
 The storage section uses the measured breakdown, supports recount and reports freed bytes from cache cleanup. Agent summaries use counts even when the corresponding collection is omitted. Reattach pending files when resuming a creation draft (R362).

@@ -452,7 +452,12 @@
     "precise": "Precise",
     "creative": "Creative",
     "maxOutput": "Max output",
-    "maxOutputHint": "Upper bound for a single reply."
+    "maxOutputHint": "Upper bound for a single reply.",
+    "credential": "Account for this model",
+    "automatic": "Use the provider default",
+    "unavailable": "Unavailable account",
+    "crossing": "Allow a fallback that changes billing or provider",
+    "crossingHint": "The fallback may bill you or send this conversation to {{provider}}."
   },
   "memory": {
     "enabled": "Memory",
@@ -959,9 +964,10 @@
       },
       "anyone": {
         "label": "Anyone with the link",
-        "description": "People outside your workspace can chat with it. It never sees your private data."
+        "description": "People outside your workspace can chat with this agent. Review the limits and information they can access."
       }
-    }
+    },
+    "cliLimits": "The CLI can run tools outside Koda. Review its safeguards before granting access."
   },
   "danger": {
     "reset": "Reset memory",
@@ -1078,5 +1084,24 @@
       "write": "Read & write"
     },
     "removeDir": "Remove {{path}}"
+  },
+  "audience_anyone_folder": "Koda gives external conversations their own folder at {{folder}}/external/<conversation>/. Move or copy files there to share them.",
+  "audience_anyone_skills": "Outside senders can use only this agent’s own skills. Copy a library skill to this agent to share it.",
+  "external_memory_risk": "People who message this agent from outside Koda can make it repeat these notes. Choose only what you would share with them.",
+  "external_knowledge_risk": "Outside senders can make the agent search and repeat information from its knowledge sources.",
+  "external_runtime_scope_risk": "On {{runtime}} ({{target}}), Koda cannot enforce the limits above. An outside sender could make this agent read files outside its folder.",
+  "external": {
+    "title": "Allow messages from anyone?",
+    "allow": "Allow anyone",
+    "review": "Review outside access",
+    "reset": "Revoke external runtime approvals",
+    "memory": "Memory visible to outside senders",
+    "off": "No memory",
+    "pinned": "Pinned notes only",
+    "pinned-and-recall": "Pinned notes and recall",
+    "knowledge": "Allow knowledge searches",
+    "knowledgeOn": "Knowledge searches allowed",
+    "knowledgeOff": "Knowledge searches off",
+    "missing": "Outside messages stay blocked until you review the new limits."
   }
 }

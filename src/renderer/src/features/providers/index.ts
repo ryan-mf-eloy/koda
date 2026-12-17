@@ -38,3 +38,14 @@ export { useKeyInput } from './lib/key-input';
 
 export { RuntimeList } from './runtimes/RuntimeList';
 export { SubscriptionChoice, useSubscription } from './runtimes/SubscriptionChoice';
+
+export { usePermissionGate } from './runtimes/use-permission-gate';
+export {
+  useRuntimePolicy,
+  type RuntimePolicy,
+  type RuntimeTarget,
+  type Enforcement,
+} from './runtimes/use-runtime-policy';
+export { RuntimeGuarantee, GuaranteeRows, RuntimeIdentity } from './runtimes/RuntimeGuarantee';
+
+export { ModelCredential } from './runtimes/ModelCredential';

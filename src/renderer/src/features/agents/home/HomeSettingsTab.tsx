@@ -1,7 +1,7 @@
 import { Settings2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Agent, PermissionMode } from '@/domain';
+import type { PermissionMode } from '@/domain';
 import type { AgentView } from '@/services';
 import { Button, EffortSlider, Field, Select, Switch } from '@/design-system/primitives';
 import { countText, knownMemoryCount } from '../lib/counts';
@@ -9,7 +9,13 @@ import { applyAgentEdit } from '../store/agent-writes';
 import { permissionModes } from '../lib/permissions';
 import { AgentEffortPill } from '../common/AgentEffortPill';
 import { ModelPicker } from '../common/ModelPicker';
-import { resolveModelEffort, useModelEfforts } from '@/features/providers';
+import { ExternalAccess } from '../sections/ExternalAccess';
+import {
+  resolveModelEffort,
+  useModelEfforts,
+  RuntimeGuarantee,
+  usePermissionGate,
+} from '@/features/providers';
 import { useEffortEnds, useEffortLabels } from '@/shared/models';
 
 export interface HomeSettingsTabProps {
@@ -23,18 +29,28 @@ export function HomeSettingsTab({ agent }: HomeSettingsTabProps) {
   const ends = useEffortEnds();
   const { levels } = useModelEfforts(agent.modelId);
   // Each switch saves at once (`agents.update`); a refusal is toasted by the data layer.
-  const patch = (next: Partial<Agent>) =>
+  const patch = (next: Partial<AgentView>) =>
     void applyAgentEdit(agent, { ...agent, ...next }).catch(() => undefined);
 
+  const gate = usePermissionGate({ agentId: agent.coreId }, agent.permissions.mode, (mode) =>
+    patch({ permissions: { ...agent.permissions, mode } }),
+  );
   return (
     <div className="flex flex-col gap-4 px-1">
       <Field label={t('model.model')}>
         <ModelPicker
           value={{ providerId: agent.providerId, modelId: agent.modelId }}
           onChange={(choice) => {
+            if (choice.modelId === agent.modelId) return;
             // L04 §5.6: the saved level follows the new model's ladder (toast when adjusted).
             void resolveModelEffort(choice.modelId, agent.effort).then((effort) =>
-              patch({ ...choice, effort }),
+              patch({
+                ...choice,
+                effort,
+                credentialId: null,
+                fallbackAllowCrossing: false,
+                ...(choice.modelId === agent.fallbackModelId ? { fallbackModelId: null } : {}),
+              }),
             );
           }}
         />
@@ -60,15 +76,24 @@ export function HomeSettingsTab({ agent }: HomeSettingsTabProps) {
         />
       </div>
 
+      <RuntimeGuarantee policy={gate.policy} />
+      {gate.dialog}
+      {gate.needsReview && (
+        <Button variant="secondary" size="sm" onClick={() => gate.choose('full-access')}>
+          {t('providers:policy.title')}
+        </Button>
+      )}
+      <ExternalAccess compact policy={gate.policy} agent={agent} patch={patch} />
       <label className="flex flex-col gap-1.5">
         <span className="text-xs font-medium text-fg-secondary">{t('permissions.mode')}</span>
         <Select<PermissionMode>
           value={agent.permissions.mode}
-          onValueChange={(mode) => patch({ permissions: { ...agent.permissions, mode } })}
+          onValueChange={gate.choose}
           options={permissionModes.map((mode) => ({
             value: mode,
+            disabled: !!gate.reason(mode),
             label: t(`permissions.modes.${mode}.label`),
-            description: t(`permissions.modes.${mode}.short`),
+            description: gate.reason(mode) ?? t(`permissions.modes.${mode}.short`),
           }))}
         />
       </label>

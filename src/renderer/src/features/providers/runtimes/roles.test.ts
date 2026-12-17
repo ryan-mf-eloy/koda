@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { Model, Provider } from '@/domain';
+import { modelAccounts } from './ModelCredential';
 import { canRunOnce } from './roles';
 
 const cli = {
@@ -64,4 +65,17 @@ it('L04 AC 28: same provider and slug require the selected runtime and a signed-
   expect(canRunOnce(external, provider, [{ ...entry, credentials: [] }])).toBe(false);
   expect(canRunOnce(external, provider, [{ ...entry, flagEnabled: false }])).toBe(false);
   expect(canRunOnce({ ...external, available: false }, provider, [entry])).toBe(false);
+});
+
+it('L05 AC 7: pin only matching credentials on the local execution target', () => {
+  const key = { ...cli, id: 'crd_key', kind: 'api-key' as const };
+  const mixed = { ...provider, credentials: [cli, key] };
+  const external = { ...chat, runtime: 'codex' as const };
+  expect(modelAccounts(external, mixed, [entry])).toEqual([cli]);
+  const native = { ...chat, runtime: 'native' as const };
+  expect(modelAccounts(native, mixed, [entry])).toEqual([key]);
+  expect(modelAccounts(external, mixed, [{ ...entry, hostId: 'hst_other' }])).toEqual([]);
+  expect(modelAccounts(external, mixed, [{ ...entry, kind: 'copilot' }])).toEqual([]);
+  expect(modelAccounts(external, mixed, [{ ...entry, disclosureAccepted: false }])).toEqual([]);
+  expect(modelAccounts(chat, mixed, [entry])).toEqual([]);
 });

@@ -1153,6 +1153,10 @@ with `active = 0` and flipped in one transaction after validation.
 
 ## 9. UI mapping
 
+The agent editor pins a credential by ID only when it belongs to the model's
+provider and matches its runtime. Changing the model clears the pin.
+A change to the primary account or fallback clears crossing consent.
+
 A connection's selected sign-in tab is local UI state. Changing the default
 credential is a separate provider command. CLI accounts use the installation's
 credential ID, label and verified status. A probe may add an account or plan

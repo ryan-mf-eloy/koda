@@ -345,6 +345,90 @@
       "fast": "Nenhum — a consolidação está desativada"
     },
     "acpSetup": "Adicione e revise um agente primeiro.",
-    "detectFailed": "A detecção falhou. Verifique a instalação e tente de novo."
+    "detectFailed": "A detecção falhou. Verifique a instalação e tente de novo.",
+    "guarantee": {
+      "approval": {
+        "name": "Aprovação antes de ações sensíveis",
+        "A": "O Koda só pode interromper ações sensíveis depois que elas começam.",
+        "N": "A CLI pode agir sem aguardar sua aprovação."
+      },
+      "scope": {
+        "name": "Limites de arquivos e pastas",
+        "A": "A CLI pode acessar arquivos fora da pasta do projeto antes que o Koda consiga impedi-la.",
+        "N": "O Koda não consegue limitar a CLI à pasta do projeto."
+      },
+      "denylist": {
+        "name": "Comandos e arquivos bloqueados",
+        "A": "O Koda pode detectar comandos ou acessos bloqueados só depois que começam.",
+        "N": "A CLI pode acessar arquivos ou executar comandos da sua lista de bloqueios."
+      },
+      "cli_sandbox": {
+        "name": "Isolamento do processo da CLI",
+        "N": "A CLI pode funcionar sem isolamento próprio no sistema operacional."
+      },
+      "koda_sandbox": {
+        "name": "Isolamento do processo pelo Koda",
+        "N": "Os comandos usam todos os seus privilégios e podem ler ou alterar os dados do Koda, inclusive estas proteções."
+      },
+      "egress": {
+        "name": "Acesso à rede",
+        "A": "Solicitações de rede podem sair do computador antes que o Koda consiga interrompê-las.",
+        "N": "O Koda não consegue impedir que comandos do terminal acessem a rede."
+      },
+      "taint": {
+        "name": "Conteúdo não confiável",
+        "A": "O Koda pode detectar conteúdo não confiável só depois que a CLI age.",
+        "N": "O Koda não garante o bloqueio de conteúdo não confiável."
+      },
+      "loops": {
+        "name": "Ações repetidas",
+        "A": "O Koda interrompe ações repetidas depois de detectá-las.",
+        "N": "O Koda pode não interromper ações repetidas."
+      },
+      "budgets": {
+        "name": "Limites de gastos",
+        "A": "O Koda verifica o custo informado depois da ação e interrompe a execução se ultrapassar o orçamento.",
+        "N": "A CLI pode ultrapassar seu orçamento."
+      },
+      "redaction": {
+        "name": "Ocultação de dados sensíveis",
+        "N": "O Koda oculta dados sensíveis na tela e no armazenamento. A CLI ainda pode vê-los."
+      },
+      "env": {
+        "name": "Variáveis de ambiente",
+        "N": "A CLI pode ver variáveis de ambiente fora do controle do Koda."
+      },
+      "mcp": {
+        "name": "Acesso às ferramentas MCP",
+        "N": "O Koda não consegue aplicar limites a todas as ferramentas MCP acessíveis pela CLI."
+      },
+      "kill": {
+        "name": "Parada de emergência",
+        "A": "O Koda interrompe a CLI e pode encerrar o processo se ela continuar em execução.",
+        "N": "Uma parada de emergência pode deixar processos da CLI em execução."
+      }
+    }
+  },
+  "policy": {
+    "saveFirst": "Salve o modelo e a conta antes de alterar as permissões.",
+    "unavailable": "Permissões indisponíveis. Verifique o modelo e tente de novo.",
+    "unsupported": "Este ambiente não oferece este modo de permissão.",
+    "desktop": "Altere esta opção no aplicativo para computador.",
+    "title": "Revisar acesso total",
+    "keep": "Manter {{mode}}",
+    "use": "Usar acesso total",
+    "limits": "Execuções sem supervisão, iniciadas em outros dispositivos ou com dados não confiáveis continuam no modo de edição automática ou em um modo mais restrito.",
+    "legend": "M indica que o Koda verifica antes da ação. O indica que o isolamento da CLI aplica o limite. A indica que o Koda só pode agir depois. N indica que o Koda não pode garantir o limite.",
+    "ownConfig": "Seu login do sistema pode substituir algumas configurações da CLI.",
+    "guarantee": {
+      "full": "Proteção completa",
+      "partial": "Proteção parcial",
+      "minimal": "Proteção mínima",
+      "none": "Sem proteção garantida"
+    },
+    "warning": "Sem garantia do Koda",
+    "defaultTitle": "Usar acesso total por padrão?",
+    "defaultHint": "Esta opção muda o modo padrão. Cada CLI ainda precisa da sua aprovação para os próprios limites em cada computador.",
+    "noCompact": "Este ambiente não oferece compactação."
   }
 }

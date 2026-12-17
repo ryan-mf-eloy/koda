@@ -1213,6 +1213,11 @@ Restart and recovery:
 
 ## 9. UI mapping
 
+The composer reads the lead agent and active session together. Before
+accepting full access, send only the uncovered rows and the version the
+user reviewed for that target. If the Core refuses stale rows, reload
+and require a new decision. Never apply a reply to another target.
+
 Labs reads the installations for one execution target. Its disclosure identifies
 the CLI, partial guarantees, subscription charges and how to turn the runtime
 off. Bind acceptance to the displayed version. Use a native file grant to

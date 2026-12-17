@@ -2004,6 +2004,11 @@ Message keys are `error.<code>` (L00 §4.5). Documents that return these codes l
 
 ## 9. UI mapping
 
+The guarantee badge and permission controls use the same enforcement
+snapshot. A missing or changing target cannot establish permission.
+An uncovered CLI restriction requires a scoped acknowledgement, independent
+of the audience settings and the native sandbox policy.
+
 | Surface                                                                         | Fed by                                                                                                                                                |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Agent Permissions section (`PermissionsSection.tsx`, `lib/permissions.ts`)      | `AgentPermissions` (§5.5); enforcement labels from L05 §5.9                                                                                           |

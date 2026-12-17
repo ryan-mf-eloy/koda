@@ -48,6 +48,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
         onAddLink={props.onAddLink}
       />
       <PermissionMenu
+        switching={props.switching}
         value={settings.permissionMode}
         onChange={(permissionMode) => void updateComposer(id, { permissionMode })}
       />

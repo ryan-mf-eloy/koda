@@ -7,6 +7,7 @@ import type {
 } from '@koda/contracts/entities/agent';
 import type { Agent, AgentTemplate, MessageRef } from '@/domain';
 import { coreEntityId, coreModelId, legacyEntityId, legacyModelId } from '../legacy/fixture-ids';
+import { agentRuntimeView, applyRuntimePatch, type AgentRuntimeView } from './agent-runtime';
 import type { AgentExtras } from './agent-extras';
 
 /**
@@ -15,7 +16,7 @@ import type { AgentExtras } from './agent-extras';
  * `AgentExtras`. On the web target ids are the fixture slugs the unmigrated screens route by
  * (`legacyEntityId`); `coreId` is always the contract id.
  */
-export interface AgentView extends Agent {
+export interface AgentView extends Agent, AgentRuntimeView {
   knowledgeAutoInject?: boolean;
   coreId: CoreAgent['id'];
   rev: number;
@@ -67,6 +68,7 @@ export function toAgentView(
   return {
     id: legacyEntityId(row.id),
     counts: row.counts,
+    ...agentRuntimeView(row),
     knowledgeAutoInject: row.knowledgeAutoInject,
     coreId: row.id,
     rev: row.rev,
@@ -245,6 +247,7 @@ export function agentPatch(
     patch.knowledgeAutoInject = draft.knowledgeAutoInject;
   if (has('disabledSkills')) patch.disabledSkills = draft.disabledSkills;
   if (has('permissions')) patch.permissions = { ...draft.permissions };
+  applyRuntimePatch(patch, draft, has);
   if (has('storage')) {
     patch.storage = {
       limitBytes: draft.storage.limitBytes,

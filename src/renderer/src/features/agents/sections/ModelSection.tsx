@@ -8,7 +8,7 @@ import {
   Slider,
   Switch,
 } from '@/design-system/primitives';
-import { resolveModelEffort } from '@/features/providers';
+import { resolveModelEffort, ModelCredential, useRuntimePolicy } from '@/features/providers';
 import { useProviderViews } from '@/services';
 import { useAgentContextUsage } from '@/shared/agents';
 import { formatPercent, formatTokens } from '@/shared/lib/format';
@@ -17,6 +17,7 @@ import { EffortControl } from '../common/EffortControl';
 import { ModelPicker } from '../common/ModelPicker';
 import { useModelSelectLabels } from '@/shared/models';
 import { SectionFrame } from './SectionFrame';
+import { ExternalAccess } from './ExternalAccess';
 import { SettingRow } from './SettingRow';
 
 export function ModelSection() {
@@ -27,11 +28,17 @@ export function ModelSection() {
   const labels = useModelSelectLabels();
   const providers = useProviderViews();
   const connected = (providers.data ?? []).filter((provider) => provider.status === 'connected');
-  const model = connected
-    .flatMap((provider) => provider.models)
-    .find((item) => item.id === draft.modelId);
+  const currentProvider = providers.data?.find((item) => item.id === draft.providerId);
+  const model = currentProvider?.models.find((item) => item.id === draft.modelId);
   // The Core's live snapshot (`agents.live`); `null` while it has none: unknown, never a made-up 0.
   const share = useAgentContextUsage(draft);
+  const original = useDraft((state) => state.original);
+  const dirty = original.modelId !== draft.modelId || original.credentialId !== draft.credentialId;
+  const policy = useRuntimePolicy({ agentId: draft.coreId });
+  const compact = !dirty && !policy.reason && (!policy.caps || policy.caps.compact);
+  const fallback = (providers.data ?? []).find((p) =>
+    p.models.some((m) => m.id === draft.fallbackModelId),
+  );
 
   // The fallback is any other model: the main one is left out of the list.
   const fallbackProviders = (providers.data ?? []).map((provider) => ({
@@ -45,18 +52,47 @@ export function ModelSection() {
         <ModelPicker
           value={{ providerId: draft.providerId, modelId: draft.modelId }}
           onChange={(choice) => {
-            update((current) => ({ ...current, ...choice }));
+            if (choice.modelId === draft.modelId) return;
+            update((current) => ({
+              ...current,
+              ...choice,
+              credentialId: null,
+              fallbackAllowCrossing: false,
+              ...(choice.modelId === current.fallbackModelId ? { fallbackModelId: null } : {}),
+            }));
             // L04 §5.6: the saved level is rounded to the new model's ladder, with a toast.
             const name = connected
               .flatMap((provider) => provider.models)
               .find((item) => item.id === choice.modelId)?.name;
             void resolveModelEffort(choice.modelId, draft.effort, name).then((effort) => {
-              if (effort !== draft.effort) set('effort', effort);
+              if (effort !== draft.effort)
+                update((current) =>
+                  current.modelId === choice.modelId && current.effort === draft.effort
+                    ? { ...current, effort }
+                    : current,
+                );
             });
           }}
         />
       </Field>
+      {model && currentProvider && (
+        <ModelCredential
+          model={model}
+          provider={currentProvider}
+          value={draft.credentialId}
+          onChange={(credentialId) =>
+            update((current) => ({ ...current, credentialId, fallbackAllowCrossing: false }))
+          }
+        />
+      )}
 
+      <ExternalAccess
+        compact
+        agent={draft}
+        policy={policy}
+        dirty={dirty}
+        patch={(next) => update((current) => ({ ...current, ...next }))}
+      />
       <div className="flex flex-col gap-2">
         <h3 className="text-sm font-medium">{t('model.effort')}</h3>
         <EffortControl
@@ -78,13 +114,29 @@ export function ModelSection() {
               aria-label={t('model.fallback')}
               providers={fallbackProviders}
               value={draft.fallbackModelId}
-              onValueChange={(value) => set('fallbackModelId', value)}
+              onValueChange={(fallbackModelId) =>
+                update((current) => ({ ...current, fallbackModelId, fallbackAllowCrossing: false }))
+              }
               labels={labels}
               inherit={{ label: t('model.noFallback') }}
               align="end"
             />
           }
         />
+        {fallback && (
+          <SettingRow
+            title={t('model.crossing')}
+            description={t('model.crossingHint', { provider: fallback.name })}
+            control={
+              <Switch
+                checked={!!draft.fallbackAllowCrossing}
+                aria-label={t('model.crossing')}
+                disabled={!policy.local && !draft.fallbackAllowCrossing}
+                onCheckedChange={(value) => set('fallbackAllowCrossing', value)}
+              />
+            }
+          />
+        )}
         <div className="flex flex-col gap-2 px-3 py-3">
           <div className="flex items-center justify-between gap-4">
             <div className="flex flex-col gap-0.5">
@@ -102,11 +154,19 @@ export function ModelSection() {
             </div>
             <Switch
               size="sm"
+              disabled={!compact}
               checked={draft.autoCompact}
               onCheckedChange={(value) => set('autoCompact', value)}
               label={<span className="text-xs text-fg-secondary">{t('model.autoCompact')}</span>}
             />
           </div>
+          {!compact && (
+            <p className="text-xs text-fg-secondary">
+              {dirty
+                ? t('providers:policy.saveFirst')
+                : (policy.reason ?? t('providers:policy.noCompact'))}
+            </p>
+          )}
           <Meter
             value={share ?? 0}
             size="md"

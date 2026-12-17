@@ -2,31 +2,50 @@ import { TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { AgentPermissions, PermissionMode } from '@/domain';
 import { permissionModeIcons as modeIcon } from '@/design-system/icons';
-import { RadioGroup, SegmentedControl, Switch } from '@/design-system/primitives';
-import { audiences, permissionModes, permissionSwitches } from '../lib/permissions';
+import { Button, RadioGroup, Switch } from '@/design-system/primitives';
+import { RuntimeGuarantee, usePermissionGate } from '@/features/providers';
+import { ExternalAccess } from './ExternalAccess';
+import { permissionModes, permissionSwitches } from '../lib/permissions';
 import { useDraft } from '../store/draft-context';
 import { SectionFrame } from './SectionFrame';
 import { SettingRow } from './SettingRow';
 
 export function PermissionsSection() {
   const { t } = useTranslation('agents');
-  const permissions = useDraft((state) => state.draft.permissions);
-  const set = useDraft((state) => state.set);
+  const agent = useDraft((state) => state.draft);
+  const { permissions } = agent;
+  const saved = useDraft((state) => state.original);
+  const update = useDraft((state) => state.update);
+  const dirty = saved.modelId !== agent.modelId || saved.credentialId !== agent.credentialId;
   const patch = (next: Partial<AgentPermissions>) =>
-    set('permissions', { ...permissions, ...next });
+    update((current) => ({ ...current, permissions: { ...current.permissions, ...next } }));
+  const gate = usePermissionGate(
+    { agentId: agent.coreId },
+    permissions.mode,
+    (mode) => patch({ mode }),
+    dirty,
+  );
 
   return (
     <SectionFrame section="permissions">
+      <RuntimeGuarantee policy={gate.policy} />
+      {gate.dialog}
+      {gate.needsReview && (
+        <Button variant="secondary" size="sm" onClick={() => gate.choose('full-access')}>
+          {t('providers:policy.title')}
+        </Button>
+      )}
       <RadioGroup<PermissionMode>
         variant="card"
         aria-label={t('permissions.mode')}
         value={permissions.mode}
-        onValueChange={(mode) => patch({ mode })}
+        onValueChange={gate.choose}
         className="grid grid-cols-1 gap-2 sm:grid-cols-2"
         options={permissionModes.map((mode) => {
           const Icon = modeIcon[mode];
           return {
             value: mode,
+            disabled: !!gate.reason(mode),
             icon: (
               <Icon
                 strokeWidth={1.75}
@@ -34,7 +53,7 @@ export function PermissionsSection() {
               />
             ),
             label: t(`permissions.modes.${mode}.label`),
-            description: t(`permissions.modes.${mode}.description`),
+            description: gate.reason(mode) ?? t(`permissions.modes.${mode}.description`),
           };
         })}
       />
@@ -63,25 +82,21 @@ export function PermissionsSection() {
             />
           ))}
         </div>
-        <p className="text-xs text-fg-muted">{t('permissions.stillAsks')}</p>
-      </div>
-
-      <div className="flex flex-col gap-2">
-        <h3 className="text-sm font-medium">{t('permissions.audience')}</h3>
-        <SegmentedControl<AgentPermissions['audience']>
-          value={permissions.audience}
-          onValueChange={(audience) => patch({ audience })}
-          aria-label={t('permissions.audience')}
-          className="self-start"
-          options={audiences.map((value) => ({
-            value,
-            label: t(`permissions.audiences.${value}.label`),
-          }))}
-        />
         <p className="text-xs text-fg-muted">
-          {t(`permissions.audiences.${permissions.audience}.description`)}
+          {t(
+            gate.policy.view?.runtime === 'native'
+              ? 'permissions.stillAsks'
+              : 'permissions.cliLimits',
+          )}
         </p>
       </div>
+
+      <ExternalAccess
+        policy={gate.policy}
+        agent={agent}
+        dirty={dirty}
+        patch={(next) => update((current) => ({ ...current, ...next }))}
+      />
     </SectionFrame>
   );
 }

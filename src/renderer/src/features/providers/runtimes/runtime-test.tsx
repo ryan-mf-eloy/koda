@@ -43,10 +43,14 @@ export const installed = {
   oneShot: false,
 } as const;
 type Reply = (input: unknown) => unknown;
-export function runtimeScreen(replies: Record<string, Reply>, locale: 'en' | 'pt-BR' = 'en') {
+export function runtimeScreen(
+  replies: Record<string, Reply>,
+  locale: 'en' | 'pt-BR' = 'en',
+  target: 'desktop' | 'pwa' = 'desktop',
+) {
   initI18n({ providers: { en, 'pt-BR': pt } }, locale);
   const h = createHarness({
-    target: 'desktop',
+    target,
     client: ({ client }) =>
       wrapClient(client, (path, call) => {
         const advertise = (hello: OutputOf<'system.hello'>) => ({

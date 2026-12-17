@@ -452,7 +452,12 @@
     "precise": "Preciso",
     "creative": "Criativo",
     "maxOutput": "Resposta máxima",
-    "maxOutputHint": "Limite de tamanho de uma única resposta."
+    "maxOutputHint": "Limite de tamanho de uma única resposta.",
+    "credential": "Conta deste modelo",
+    "automatic": "Usar o padrão do provedor",
+    "unavailable": "Conta indisponível",
+    "crossing": "Permitir uma alternativa que mude a cobrança ou o provedor",
+    "crossingHint": "A alternativa pode gerar cobranças ou enviar esta conversa para {{provider}}."
   },
   "memory": {
     "enabled": "Memória",
@@ -959,9 +964,10 @@
       },
       "anyone": {
         "label": "Qualquer pessoa com o link",
-        "description": "Pessoas de fora do workspace podem conversar com ele. Ele nunca vê seus dados privados."
+        "description": "Pessoas de fora do espaço de trabalho podem conversar com este agente. Revise os limites e as informações que elas podem acessar."
       }
-    }
+    },
+    "cliLimits": "A CLI pode executar ferramentas fora do Koda. Revise as proteções antes de conceder acesso."
   },
   "danger": {
     "reset": "Apagar memória",
@@ -1078,5 +1084,24 @@
       "write": "Leitura e escrita"
     },
     "removeDir": "Remover {{path}}"
+  },
+  "audience_anyone_folder": "O Koda dá a cada conversa externa uma pasta em {{folder}}/external/<conversa>/. Mova ou copie arquivos para lá para compartilhá-los.",
+  "audience_anyone_skills": "Remetentes externos só podem usar as habilidades do próprio agente. Para compartilhar uma habilidade da biblioteca, copie-a para o agente.",
+  "external_memory_risk": "Pessoas que enviarem mensagens de fora do Koda podem fazer o agente repetir essas notas. Selecione apenas o que você compartilharia com elas.",
+  "external_knowledge_risk": "Remetentes externos podem fazer o agente buscar e repetir informações das suas fontes de conhecimento.",
+  "external_runtime_scope_risk": "Em {{runtime}} ({{target}}), o Koda não consegue aplicar os limites acima. Um remetente externo pode fazer o agente ler arquivos fora da pasta.",
+  "external": {
+    "title": "Permitir mensagens de qualquer pessoa?",
+    "allow": "Permitir qualquer pessoa",
+    "review": "Revisar acesso externo",
+    "reset": "Revogar aprovações de acesso externo",
+    "memory": "Memória visível para remetentes externos",
+    "off": "Sem memória",
+    "pinned": "Somente notas fixadas",
+    "pinned-and-recall": "Notas fixadas e recuperação de memória",
+    "knowledge": "Permitir buscas no conhecimento",
+    "knowledgeOn": "Buscas no conhecimento permitidas",
+    "knowledgeOff": "Buscas no conhecimento desligadas",
+    "missing": "Mensagens externas continuam bloqueadas até você revisar os novos limites."
   }
 }
