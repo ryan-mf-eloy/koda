@@ -194,6 +194,7 @@ export function buildContent(k: Kernel, deps: Deps) {
     taint: artifactTaint(k, m3),
   });
   const host = fileHost({
+    testCodeHome: __KODA_TEST_HOOKS__ ? k.ports.testCodeHome : undefined,
     paths: secrets.paths,
     allowed: files.allowed,
     resolveBlob: uploads.resolve,

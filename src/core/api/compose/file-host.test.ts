@@ -1,5 +1,12 @@
 import { exactDropIdentity } from '@koda/contracts/host-bridge';
-import { lstatSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  realpathSync,
+  renameSync,
+  symlinkSync,
+  lstatSync,
+  writeFileSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { tempDir } from '../../kernel/testing';
@@ -18,6 +25,53 @@ function setup() {
   return { ...fileHost(deps), deps };
 }
 
+it('L28 AC 12 / L03 AC 27: bind the temporary Git fixture only to a live attach client', async ({
+  onTestFinished,
+}) => {
+  const { deps } = setup();
+  const home = tempDir();
+  onTestFinished(home.cleanup);
+  const path = join(realpathSync(home.path), 'contract-repo');
+  mkdirSync(path);
+  const attach = { ...client, kind: 'dev-attach' } as const;
+  const revokeClient = vi.fn();
+  const app = fileHost({
+    ...deps,
+    paths: { ...deps.paths, revokeClient },
+    testCodeHome: home.path,
+  });
+  const { pickGrants } = app.picker(undefined, () => 27);
+  const pick = () => pickGrants({ kind: 'directory' }, attach);
+  const absent = { code: 'core.no_host' };
+  await expect(pick()).rejects.toMatchObject(absent);
+  app.recordClient('connected', attach);
+  await expect(pickGrants({ kind: 'file' }, attach)).rejects.toMatchObject(absent);
+  await expect(
+    pickGrants({ kind: 'directory' }, { ...attach, principal: 'device:unrelated' }),
+  ).rejects.toMatchObject({ code: 'rpc.forbidden' });
+  await expect(
+    app.call('frames.resolve', { clientId: client.clientId, id: 'b'.repeat(32) }),
+  ).resolves.toBeNull();
+  expect(deps.resolveMcp).not.toHaveBeenCalled();
+  const stale = pick();
+  app.recordClient('disconnected', attach);
+  app.recordClient('connected', attach);
+  await expect(stale).rejects.toMatchObject({ code: 'path.grant_invalid' });
+  expect(deps.paths.grant).not.toHaveBeenCalled();
+  expect(await pick()).toEqual({ value: { grants: ['a'.repeat(22)] }, changeSeq: 27 });
+  expect(deps.paths.grant).toHaveBeenCalledWith(
+    [expect.objectContaining({ path, kind: 'directory' })],
+    client.clientId,
+  );
+  app.recordClient('disconnected', attach);
+  expect(revokeClient).toHaveBeenCalledWith(client.clientId);
+  await expect(pick()).rejects.toMatchObject(absent);
+  app.recordClient('connected', attach);
+  renameSync(path, path + '-moved');
+  symlinkSync(path + '-moved', path, 'junction');
+  await expect(pick()).rejects.toMatchObject({ code: 'path.grant_invalid' });
+  expect(deps.paths.grant).toHaveBeenCalledTimes(1);
+});
 it('L03 AC 27: accepts the complete live desktop drop or issues no grants', async ({
   onTestFinished,
 }) => {

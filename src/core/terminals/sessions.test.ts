@@ -7,7 +7,7 @@ import { createTerminals } from './index';
 import { PassThrough } from 'node:stream';
 
 const owner = { principal: 'local-desktop', clientId: 'local' } as const;
-function fixture() {
+function fixture(testEcho = false) {
   const t = migratedTestDb();
   const redactor = createRedactor();
   const write = vi.fn(),
@@ -55,6 +55,7 @@ function fixture() {
     domainBus: createDomainBus(),
     env: { HOME: t.dir, SHELL: '/bin/sh', UNLISTED: 'fixture' },
     home: '/fixture',
+    testEcho,
     blobs: { put, removeRef: vi.fn(), resolve: () => undefined, verify: async () => 'missing' },
     redactor,
     workspace: (hostId) => ({
@@ -88,6 +89,18 @@ function fixture() {
     resize,
   };
 }
+it('L28 AC 12 / L20 AC 17: the opted-in local contract PTY uses a fixed echo child only for user sessions', async () => {
+  const f = fixture(true);
+  await f.service.createTerminal({ cols: 80, rows: 24 }, owner);
+  expect(f.spawn.mock.calls[0]?.[0]).toEqual([
+    process.execPath,
+    '-e',
+    expect.stringContaining('koda-echo:'),
+  ]);
+  const login = { argv: ['cli', 'login'] as const, cwd: '/fixture', env: {} };
+  await f.sessions.spawnForSignIn(login);
+  expect(f.spawn.mock.calls[1]?.[0]).toEqual(login.argv);
+});
 it('L20 AC 33, L20 AC 38: keeps the fake host login private, only types a reviewed installer, and reports exit', async () => {
   const f = fixture();
   const hostId = f.ids.next('hst');

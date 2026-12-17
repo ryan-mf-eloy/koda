@@ -61,6 +61,7 @@ export interface TerminalDeps {
   redactor: SecretRedactor;
   env: Readonly<NodeJS.ProcessEnv>;
   home: string;
+  testEcho?: boolean;
   windowsShell?(): string;
   workspace(hostId?: string): Workspace;
   projects(): TerminalProjects;

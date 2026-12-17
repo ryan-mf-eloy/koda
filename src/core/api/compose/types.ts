@@ -65,6 +65,7 @@ export type BootProgress = {
 
 /** Ports the host injects (L00 §3): everything with side effects outside the data dir. */
 export interface CorePorts {
+  testCodeHome?: string;
   pty?: PtyBridge;
   clock: Clock;
   ids: IdGenerator;

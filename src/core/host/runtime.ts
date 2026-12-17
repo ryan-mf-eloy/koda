@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import {
   createIdGenerator,
@@ -11,6 +11,7 @@ import {
   realClock,
   streamSink,
   type CoreConfig,
+  type HostArgs,
   type LogSink,
   type Logger,
 } from '../kernel';
@@ -78,6 +79,25 @@ export function networkFromEnv(
     },
     ...(testBase === undefined ? {} : { testProviderBase: testBase }),
   };
+}
+
+export function testCodeFixture(
+  args: HostArgs,
+  env: Readonly<NodeJS.ProcessEnv>,
+  home: string,
+): Pick<CorePorts, 'testCodeHome'> {
+  if (
+    !__KODA_TEST_HOOKS__ ||
+    args.command !== 'serve' ||
+    args.config.flavour !== 'headless' ||
+    !args.serve.devAttach ||
+    env['KODA_TEST_HOOKS'] !== '1' ||
+    env['KODA_TEST_CODE_PICKER'] !== '1'
+  )
+    return {};
+  if (!relative(home, args.config.dataDir) || relative(dirname(home), dirname(args.config.dataDir)))
+    return {};
+  return { testCodeHome: home };
 }
 
 /** Production ports shared by both hosts: real clock, ULIDs, logs to stderr and the data dir. */

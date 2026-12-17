@@ -9,7 +9,7 @@ import { CONTRACT_VERSION } from '@koda/contracts/version';
 import { openCore, runVaultCli } from '../api';
 import { CORE_VERSION, EXIT_CODES, asKodaError, exitCodeFor, loadHostArgs } from '../kernel';
 import { passphrasePrompt } from './passphrase-prompt';
-import { productionPorts } from './runtime';
+import { productionPorts, testCodeFixture } from './runtime';
 import { startServe } from './serve';
 
 function write(value: unknown): void {
@@ -31,9 +31,10 @@ async function main(argv: string[]): Promise<number | 'serving'> {
     });
     return EXIT_CODES.clean;
   }
+  const fixture = __KODA_TEST_HOOKS__ ? testCodeFixture(args, process.env, homedir()) : {};
   const { config, ports } = productionPorts(argv, args.config);
   if (args.command === 'serve') {
-    const serving = await startServe(config, args.serve, ports);
+    const serving = await startServe(config, args.serve, { ...ports, ...fixture });
     const stop = (): void => {
       void serving.stop().then((code) => process.exit(code));
     };

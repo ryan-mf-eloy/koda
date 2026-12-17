@@ -1,9 +1,10 @@
+import { join } from 'node:path';
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { createLogger, FakeClock } from '../kernel';
+import { createLogger, FakeClock, loadHostArgs } from '../kernel';
 import { tempDir } from '../kernel/testing';
 import { InjectedFault } from '../kernel/faults';
-import { dailyFileSink, networkFromEnv, productionPorts } from './runtime';
+import { dailyFileSink, networkFromEnv, productionPorts, testCodeFixture } from './runtime';
 
 describe('daily log file (L01 §2)', () => {
   it('writes each line to the file of its own day, so a Core running past midnight rolls over', () => {
@@ -26,6 +27,30 @@ describe('daily log file (L01 §2)', () => {
   });
 });
 
+it('L28 AC 12: the contract fixture requires opted-in headless dev attach', ({
+  onTestFinished,
+}) => {
+  const dir = tempDir();
+  onTestFinished(dir.cleanup);
+  const home = join(dir.path, 'home');
+  const env = { KODA_TEST_HOOKS: '1', KODA_TEST_CODE_PICKER: '1' };
+  const args = loadHostArgs(['serve', '--data-dir', join(dir.path, 'data'), '--dev-attach'], {
+    platform: process.platform,
+    home: dir.path,
+    env,
+  });
+  expect(testCodeFixture(args, env, home)).toEqual({ testCodeHome: home });
+  expect(testCodeFixture(args, env, dir.path)).toEqual({});
+  for (const name of Object.keys(env))
+    expect(testCodeFixture(args, { ...env, [name]: '0' }, home)).toEqual({});
+  expect(testCodeFixture({ ...args, command: 'info' }, env, home)).toEqual({});
+  expect(
+    testCodeFixture({ ...args, serve: { ...args.serve, devAttach: false } }, env, home),
+  ).toEqual({});
+  expect(
+    testCodeFixture({ ...args, config: { ...args.config, flavour: 'desktop' } }, env, home),
+  ).toEqual({});
+});
 describe('network settings from the environment', () => {
   it('reads the proxy in either case and the test base only in test builds', () => {
     const env = {

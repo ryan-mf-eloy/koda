@@ -74,9 +74,15 @@ export async function launchPlan(d: TerminalDeps, intent: Intent) {
       : (d.windowsShell?.() ?? 'powershell.exe')
     : env['SHELL'] || '/bin/sh';
   const argv =
-    login && prefill === undefined
-      ? login.argv
-      : [shell, ...(script ? scriptArgs(script, windows) : windows ? [] : ['-l'])];
+    __KODA_TEST_HOOKS__ && d.testEcho && user && !hostId
+      ? [
+          process.execPath,
+          '-e',
+          "require('node:readline').createInterface({input:process.stdin}).on('line',line=>process.stdout.write('koda-echo:'+line+'\\n'))",
+        ]
+      : login && prefill === undefined
+        ? login.argv
+        : [shell, ...(script ? scriptArgs(script, windows) : windows ? [] : ['-l'])];
   const program = login ? 'signin' : (argv[0] ?? '');
   const kind: TerminalView['kind'] = login ? 'signin' : (script?.kind ?? 'user');
   const view = TerminalViewSchema.parse({

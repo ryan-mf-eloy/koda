@@ -42,6 +42,7 @@ export function composeTerminals(
     env,
     home,
     projects,
+    testEcho: __KODA_TEST_HOOKS__ && !!k.ports.testCodeHome,
     pty,
     windowsShell: () =>
       localShell('win32', env, (file) => isAbsolute(file) && existsSync(file)).shellPath,

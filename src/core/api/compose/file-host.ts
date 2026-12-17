@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { lstat, realpath } from 'node:fs/promises';
 import type { ContextService } from '@koda/contracts/rpc/context-service';
 import type { HostBridge } from '../ports';
@@ -16,6 +17,7 @@ import type { UploadsModule } from '../../uploads';
 import type { Core } from './types';
 
 interface FileHostDeps {
+  testCodeHome?: string | undefined;
   paths: Pick<PathGrants, 'grant' | 'revokeClient'>;
   allowed(path: string): boolean;
   resolveBlob: UploadsModule['resolve'];
@@ -67,11 +69,19 @@ async function selected(
 
 export function fileHost(deps: FileHostDeps) {
   const desktops = new Map<string, symbol>();
+  const attachments = new Map<string, symbol>();
   const recordClient: Core['recordClient'] = (change, client) => {
-    if (client.kind !== 'desktop' || client.principal !== 'local-desktop') return;
+    if (client.principal !== 'local-desktop') return;
+    const active =
+      client.kind === 'desktop'
+        ? desktops
+        : __KODA_TEST_HOOKS__ && deps.testCodeHome && client.kind === 'dev-attach'
+          ? attachments
+          : undefined;
+    if (!active) return;
     deps.paths.revokeClient?.(client.clientId);
-    if (change === 'connected') desktops.set(client.clientId, Symbol());
-    else desktops.delete(client.clientId);
+    if (change === 'connected') active.set(client.clientId, Symbol());
+    else active.delete(client.clientId);
   };
 
   async function grant({ clientId, paths, identities }: MainCallParams<'paths.grant'>) {
@@ -95,6 +105,21 @@ export function fileHost(deps: FileHostDeps) {
     return {
       async pickGrants({ kind, multiple }, { principal, clientId }) {
         if (principal !== 'local-desktop') throw new KodaError('rpc.forbidden');
+        if (__KODA_TEST_HOOKS__ && !host && deps.testCodeHome && kind === 'directory') {
+          const socket = attachments.get(clientId);
+          if (!socket) throw new KodaError('core.no_host');
+          const path = join(await realpath(deps.testCodeHome).catch(invalid), 'contract-repo');
+          const identity = exactDropIdentity(await lstat(path, { bigint: true }).catch(invalid));
+          const target = await inspectDrop(path, identity);
+          if (
+            target.kind !== 'directory' ||
+            socket !== attachments.get(clientId) ||
+            !deps.allowed(path)
+          )
+            invalid();
+          const grants = deps.paths.grant([target], clientId);
+          return { value: { grants }, changeSeq: head() };
+        }
         if (!host) throw new KodaError('core.no_host');
         const port = desktops.get(clientId);
         if (!port) invalid();
@@ -134,5 +159,13 @@ export function fileHost(deps: FileHostDeps) {
     }
   }
 
-  return { call, picker, recordClient, clear: () => desktops.clear() };
+  return {
+    call,
+    picker,
+    recordClient,
+    clear: () => {
+      desktops.clear();
+      attachments.clear();
+    },
+  };
 }

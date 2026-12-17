@@ -18,8 +18,14 @@ const TEST_PATHS = [
   'test.fakeModel.calls',
   'test.crash',
   'abortAfterChunks',
+  'KODA_TEST_CODE_PICKER',
+  'koda-echo:',
+  'contract-repo',
 ];
 const ENTRIES = {
+  host: resolve(ROOT, 'src/core/host/node-entry.ts'),
+  fileHost: resolve(ROOT, 'src/core/api/compose/file-host.ts'),
+  launch: resolve(ROOT, 'src/core/terminals/launch.ts'),
   router: resolve(ROOT, 'src/core/api/router.ts'),
   renderer: resolve(ROOT, 'src/renderer/src/services/procedures.ts'),
   net: resolve(ROOT, 'src/core/api/compose/provider-net.ts'),

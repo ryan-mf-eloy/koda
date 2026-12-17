@@ -79,6 +79,15 @@ calls electron-builder (`scripts/release-bundle.ts`), and electron-builder's `be
 
 No events.
 
+For the M6 headless contract scenario (R2381), opt in with both runtime
+switches `KODA_TEST_HOOKS=1` and `KODA_TEST_CODE_PICKER=1` on a test
+build with dev attach. Use a disposable home beside the test data directory.
+Only that socket may request a grant for the existing `contract-repo`
+directory under its home. Verify its identity again on use. This grants
+no desktop file or frame access. The local user terminal runs a fixed
+line echo program in the real PTY. Sign-in and worktree scripts keep their
+normal policies. Verify that the release bundle omits every fixture.
+
 ## 4. State machines
 
 None.

@@ -1145,6 +1145,12 @@ separately in the M3 exit gate.
 | ----- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | R2379 | Review changed keys | Compare confirmed redacted labels and ordered digests inside the signed grant. Preserve older grants without claiming a comparison. Keep individual value digests private. | L02 §5, L20 §§2, 4.1, ADR 0135 |
 
+### M6 headless Code contracts
+
+| #     | Topic                                         | Decision                                                                                                                                                                                      | Documents    |
+| ----- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| R2381 | Exercise a disposable checkout and a real PTY | Require an opted-in headless test process and a live attach socket for the fixed repository picker. Use a fixed echo program for local user terminals and verify absence from release builds. | L28 §§3, 5.4 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
