@@ -1195,6 +1195,23 @@ on`, inside `BEGIN READ ONLY`, with `statement_timeout` (default 30 s, 1–300 s
     allow" when it carries `delete`.
     The connection string is parsed with Zod; meta-commands do not exist on the wire protocol. One
     pooled connection per account, closed after 5 min idle.
+  - The strict inputs are an empty object for `list_schemas`, `{schema}` for `list_tables`,
+    `{schema,table}` for `describe_table` and `{sql}` for the remaining tools. Metadata filters
+    are bound values. `explain` accepts one inner statement, then checks the final plan statement
+    as a read. A transaction command or streaming COPY cannot take over the transaction or wire.
+    Catalogue risk raises still apply to the parsed classes.
+  - The secure URI uses `postgresql://` or `postgres://` with an explicit role and database.
+    Only an `sslmode` matching the Core TLS decision may appear as a query option. A DNS
+    answer cannot redirect the connection to loopback or a metadata service.
+  - Results contain `columns`, ordered `rows` of text or null, the nullable command tag
+    count `rowCount` and the exact number of remaining rows `omitted`. The byte cap covers
+    the UTF-8 JSON object, including escaping, column names and counts.
+  - Authentication checks use a new session. Recheck account, signed settings and scope
+    before sending SQL and before commit. Roll back reads and discard session state. Retire
+    the connection after writes, cancellation or errors. Never automatically retry a write
+    when the commit outcome is unknown. See [ADR 0147](../../adr/0147-postgres.md).
+    PostgreSQL runs at home until M10 can propagate the signed destination and TLS decision
+    to a host and enforce them there.
 - **Identity.** Each connector's `identity.ts` calls the vendor's "who am I" endpoint (Google
   userinfo, Discord `/users/@me` for the bot, WhatsApp phone-number metadata, Postgres
   `current_user` + host + database as `external_id`, Trello `/members/me`, Dropbox

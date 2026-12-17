@@ -1,3 +1,4 @@
+import { probeIdentity, reserveTransport } from './postgres';
 import { publicAvatar, cacheAvatar } from './avatar';
 import { recordExpiry } from './expiry';
 import type { AccountLifetime } from './lifetime';
@@ -21,6 +22,7 @@ const identitySchema = z.object({
   handle: z.string().max(512),
   avatarUrl: z.string().max(8192).optional(),
   expiresAt: z.int().nonnegative().optional(),
+  roleCanWrite: z.boolean().nullable().optional(),
   scopes: z.array(z.string().max(512)).optional(),
 });
 type Identity = z.infer<typeof identitySchema>;
@@ -152,7 +154,7 @@ async function probe(
   flow.emit({ state: 'probing-identity' });
   const { ctx, entry, method } = draft;
   const identity = await bounded(d.clock, flow.signal, 15000, async (signal) => {
-    if (!isMcp(entry, method)) return d.native.identity({ ...ctx, signal });
+    if (!isMcp(entry, method)) return probeIdentity(d, { ...ctx, signal });
     const stage = await d.mcp.stage({ ...ctx, signal }, draft.target.resource, {
       ...flow.caller,
       signal,
@@ -187,6 +189,7 @@ export async function connect(d: Deps, start: Start, flow: Connection, lifetime:
       preview = stage;
     });
     const accountId = choose(d, draft, identity);
+    const transport = await reserveTransport(d, draft, accountId, identity.roleCanWrite);
     const review = (value: unknown) => {
       const reviewed = McpToolViewSchema.array().parse(value);
       if (d.secrets.redactor.redact(JSON.stringify({ identity, tools: reviewed })).hits)
@@ -199,6 +202,7 @@ export async function connect(d: Deps, start: Start, flow: Connection, lifetime:
       flow.signal.throwIfAborted();
       if (lifetime.blocked(accountId)) throw unavailable();
       persist(d, tx, draft, identity, accountId, !!flowId);
+      transport?.(tx);
       const final = preview?.commit(tx, accountId);
       if (final) tools = review(final);
       tx.afterCommit(() => {

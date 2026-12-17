@@ -103,6 +103,7 @@ export function createIntegrationAccounts(
     revokeAll,
     async close() {
       lifetime.close();
+      d.postgres?.close();
       await Promise.all([flows.close(), checks.close()]);
     },
   };

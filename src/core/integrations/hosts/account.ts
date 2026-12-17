@@ -75,6 +75,7 @@ export function account(deps: IntegrationHostDeps, key: AccountKey) {
   const method = entry.auth.find((m) => m.type === row.auth_method);
   const eligible =
     !!method &&
+    entry.id !== 'postgres' &&
     entry.kind !== 'local-mcp' &&
     entry.kind !== 'link' &&
     row.auth_method !== 'cli' &&

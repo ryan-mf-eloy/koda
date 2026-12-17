@@ -1,3 +1,4 @@
+import { probeIdentity } from './postgres';
 import { expiring, same, transition, rejected } from './expiry';
 import { schedule } from './schedule';
 import type { AccountLifetime } from './lifetime';
@@ -20,7 +21,7 @@ async function probe(d: Deps, row: Account, signal: AbortSignal, unlocked: () =>
   if (!unlocked()) throw new KodaError('vault.locked');
   const identity = isMcp(entry, method)
     ? await d.mcp.test(ctx, target.resource, signal)
-    : await d.native.identity(ctx);
+    : await probeIdentity(d, ctx);
   if (!identity) return;
   if (identity.externalId !== row.external_id) throw new KodaError('integrations.account_mismatch');
   if (!row.grant_id && 'expiresAt' in identity)
@@ -123,6 +124,8 @@ export function health(
     if (result.action) transition(d, row, 'vendor_auth_changed', 'system');
   }
   async function callFailure(row: Account, error: KodaError) {
+    if (row.integration_id === 'postgres' && error.code === 'integrations.account_expired')
+      return failed(row, error, 'system');
     if (!['integrations.account_expired', 'integrations.scope_missing'].includes(error.code))
       return failed(row, error, 'system');
     if (

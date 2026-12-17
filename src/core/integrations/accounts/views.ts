@@ -1,3 +1,4 @@
+import { transportView } from './postgres';
 import * as z from 'zod';
 import {
   IntegrationAccountViewSchema,
@@ -87,8 +88,9 @@ const listed = schema
   })
   .strict();
 const overrides = z.array(z.tuple([z.string(), z.union([z.literal(0), z.literal(1)])]));
-function project(row: z.infer<typeof listed>) {
+function project(d: IntegrationAccountDeps, row: z.infer<typeof listed>) {
   return IntegrationAccountViewSchema.parse({
+    postgres: row.integration_id === 'postgres' ? transportView(d, row.id) : undefined,
     id: row.id,
     name: row.name,
     handle: row.handle,
@@ -126,7 +128,7 @@ export function projections(d: IntegrationAccountDeps) {
       }
       if (row.id === null) continue;
       const group = accounts.get(id) ?? [];
-      group.push(project(listed.parse(row)));
+      group.push(project(d, listed.parse(row)));
       accounts.set(id, group);
     }
     return integrationViews(d.catalogue, accounts, 'm5', (id, scope) => {
