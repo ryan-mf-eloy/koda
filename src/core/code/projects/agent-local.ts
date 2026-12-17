@@ -10,7 +10,7 @@ function names(data: string) {
   return [...new Set(data.split('\0').filter(Boolean))];
 }
 
-export async function branchOf({ run, d }: AgentCheckout) {
+export async function branchOf({ run, d }: Pick<AgentCheckout, 'd' | 'run'>) {
   const result = await run(['symbolic-ref', '--quiet', 'HEAD'], { acceptExit: [0, 1] });
   if (result.exitCode === 1) return 'HEAD';
   if (!result.text.startsWith('refs/heads/')) throw new KodaError('git.invalid_ref');

@@ -99,6 +99,21 @@ export async function remotePlan(a: AgentCheckout, action: RemoteAction): Promis
 }
 
 type Agent = NonNullable<GitInvocation['agent']>;
+export function remoteTip(
+  a: Pick<AgentCheckout, 'd' | 'w'>,
+  data: string,
+  ref: string,
+  error: 'run.outcome_unknown' | 'git.not_pushed',
+) {
+  const [sha, actual, ...extra] = data.replace(/\r?\n$/, '').split('\t');
+  if (!sha || extra.length || actual !== ref) throw new KodaError(error);
+  try {
+    a.d.git.oid(sha, a.w.format);
+  } catch {
+    throw new KodaError(error);
+  }
+  return sha;
+}
 async function reconcile(a: AgentCheckout, op: Operation, agent: Agent, t: Transfer) {
   const ref = 'refs/heads/' + op.branch;
   const { data } = await a
@@ -111,13 +126,7 @@ async function reconcile(a: AgentCheckout, op: Operation, agent: Agent, t: Trans
       throw new KodaError('run.outcome_unknown');
     });
   if (!data && !op.lease) return false;
-  const [sha, actual, ...extra] = data.replace(/\r?\n$/, '').split('\t');
-  if (!sha || extra.length || actual !== ref) throw new KodaError('run.outcome_unknown');
-  try {
-    a.d.git.oid(sha, a.w.format);
-  } catch {
-    throw new KodaError('run.outcome_unknown');
-  }
+  const sha = remoteTip(a, data, ref, 'run.outcome_unknown');
   if (sha === op.head) return true;
   if (op.lease && sha !== op.lease) throw new KodaError('git.rejected_non_fast_forward');
   return false;

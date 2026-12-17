@@ -1400,6 +1400,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R2386 | Bind forge selection to the configured host | Match the profile and exact HTTPS host first. Only fall back to the same provider’s configured default for that host. Do not replace removed or expired account selections. | L16 §5.2, L20 §5.7 |
 
+### M6 reviewed forge sources
+
+| #     | Topic                                                | Decision                                                                                                                                                 | Documents                |
+| ----- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| R2387 | Check project and publication before creating a pull | Bind credentials to the reviewed remote. Confirm the exact remote ref and current tip, including after I/O, and fail closed on ambiguous advertisements. | L20 §§5.7–5.8, L08 §5.12 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

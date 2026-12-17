@@ -909,6 +909,12 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
 
 ### 5.8 Pull requests
 
+R2387. Bind forge requests to the reviewed project, the selected remote URL and
+the matching account. Before creating a pull request, compare the current branch
+and full local commit to an exact remote ref advertisement. Recheck the selected
+remote, branch and local tip after I/O. Reject detached, missing, moved or
+ambiguous tips with `git.not_pushed`.
+
 - A pull summary or detail returns `null` for any of `added`, `removed`, `filesChanged` and
   `commits` that the forge has not reported and Koda cannot compute from complete data.
   Preserve a measured zero. The UI displays unknown counts as a dash (R2372).

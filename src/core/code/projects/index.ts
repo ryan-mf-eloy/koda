@@ -1,3 +1,4 @@
+import { forgeSource } from './forge-source';
 import { agentGitTools } from './agent-tools';
 import { schedule } from './maintenance';
 import { KodaError } from '../../kernel';
@@ -95,6 +96,7 @@ export function createProjects(d: ProjectsDeps) {
   return {
     access,
     gitTools: agentGitTools(d, c),
+    forgeSource: forgeSource(d, c),
     trustedProjects() {
       return local.all().filter(({ id }) => c.trusted(c.row(id)));
     },
