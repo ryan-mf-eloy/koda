@@ -952,6 +952,13 @@ separately in the M3 exit gate.
 | R2350 | Service boundaries | Split the Code service by typed method ownership. Pass worktree and tree identities to restore. Keep native steps and external session handles separate. Announce a PTY endpoint with a positive host epoch and a transferred port. | L01 §3.6, L05 §3.1, L20 §3.2 |
 | R2351 | Database options   | Allow bounded TLS, explicit host and port acknowledgement and statement timeout only with the PostgreSQL connection form. Separate the nullable role observation from authorization.                                                | L16 §§3, 5.12                |
 
+### M6 terminal and adapter dependencies
+
+| #     | Topic                              | Decision                                                                                                                                                                                                                                | Documents             |
+| ----- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| R2352 | Selected CLI                       | Use ACP SDK 2.15.0 and Microsoft Copilot SDK 2.0.15 with an explicit checked CLI and no optional Copilot runtime packages. Ship the existing MCP server for the bridge. Feature flags stay off by default.                              | L05 §5, ADR 0136      |
+| R2353 | Terminal and worktree dependencies | Use node-pty 1.1.0 with headless and renderer xterm 6.0.0. Prepare an executable Darwin helper on a private inode on install and before signing. Use ignore 7.0.17 for gitignore syntax while independently enforcing filesystem scope. | L20 §5, L29, ADR 0136 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

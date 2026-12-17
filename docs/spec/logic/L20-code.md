@@ -616,7 +616,7 @@ reviewable from its diff only.
 - Start ref: `from.ref` resolved after `git fetch <remote> <ref>`; issue → the default branch; pull
   → the PR head; checkpoint → the checkpoint commit (L06 fork-from-checkpoint), on a new branch.
 - `taskId` (when given, or set later by L17) is stored on the worktree for task development.
-- Shared files: `.worktreeinclude` (gitignore syntax) and `.koda/worktree.json`
+- Shared files: `.worktreeinclude` (gitignore syntax, matched with `ignore` 7.0.17) and `.koda/worktree.json`
   `{ "include": string[], "link": string[], "setup": string[], "archive": string[] }`, both read
   from the primary worktree. `include` entries are copied (≤ 2 000 files, ≤ 200 MiB total, else
   the copy stops with a warning); `link` entries become symlinks (junctions on Windows). Paths
@@ -1087,7 +1087,7 @@ UI changes required:
 state, exitCode?, hostId?, remoteInput? }` with `state` including `lost` and `reattaching` (shown as "Reconnecting
    to <host>…"); `remoteInput` lists the live remote-input grants (`{ deviceId, deviceName, until }[]`,
    from L24's `RemoteInput.listForTerminal`) and the terminal header shows the device name with "Stop
-   remote input" (`remote.endInputGrant`, L24 §3.4); `TerminalViewport` renders with `@xterm/xterm` (coordinator adds the dependency)
+   remote input" (`remote.endInputGrant`, L24 §3.4); `TerminalViewport` renders with `@xterm/xterm` and `@xterm/addon-fit` (R2353)
    and supports input, resize, split and clear (clear is client-side).
 4. Hard-coded `bolt`, `juno`, `rune` in `PipelineDetail`, `ExplainFailure`, `ConversationTab`,
    `CheckRow` and `CiCard` read the project's `ciAgentId` / `reviewerAgentId` / fix agent (§5.9,

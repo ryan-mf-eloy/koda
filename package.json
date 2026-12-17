@@ -11,6 +11,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "postinstall": "node scripts/pty-helper.mjs",
     "dev": "electron-vite dev",
     "dev:web": "vite --config vite.web.config.ts",
     "dev:core": "electron-vite build --mode development && node scripts/dev-core.mjs",
@@ -38,6 +39,7 @@
     "check": "pnpm contract:top-commands --check && pnpm typecheck && pnpm lint && pnpm spec:coverage --ratchet && pnpm test"
   },
   "dependencies": {
+    "@agentclientprotocol/sdk": "2.15.0",
     "@ai-sdk/anthropic": "4.0.119",
     "@ai-sdk/deepseek": "3.0.97",
     "@ai-sdk/google": "4.0.138",
@@ -52,15 +54,21 @@
     "@huggingface/transformers": "4.3.2",
     "@img/sharp-wasm32": "0.35.6",
     "@lobehub/icons-static-svg": "^1.107.0",
+    "@microsoft/copilot-sdk": "2.0.15",
     "@modelcontextprotocol/client": "2.5.0",
     "@modelcontextprotocol/core": "2.5.0",
     "@modelcontextprotocol/ext-apps": "2.0.4",
+    "@modelcontextprotocol/server": "2.5.0",
     "@napi-rs/canvas": "1.2.1",
     "@openrouter/ai-sdk-provider": "3.1.0",
     "@orpc/client": "^1.17.3",
     "@orpc/contract": "^1.17.3",
     "@orpc/server": "^1.17.3",
     "@vscode/ripgrep": "1.18.0",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-serialize": "0.14.0",
+    "@xterm/headless": "6.0.0",
+    "@xterm/xterm": "6.0.0",
     "ai": "7.1.4",
     "better-sqlite3": "^13.2.0",
     "class-variance-authority": "^0.7.1",
@@ -74,6 +82,7 @@
     "file-type": "22.3.0",
     "gpt-tokenizer": "4.1.2",
     "i18next": "^27.2.11",
+    "ignore": "7.0.17",
     "libpg-query": "18.3.0",
     "linkedom": "0.18.15",
     "lucide-react": "^1.89.0",
@@ -81,6 +90,7 @@
     "mediabunny": "1.66.8",
     "motion": "^15.0.2",
     "music-metadata": "13.6.0",
+    "node-pty": "1.1.0",
     "octokit": "5.0.7",
     "officeparser": "8.9.0",
     "papaparse": "5.7.2",
@@ -115,7 +125,6 @@
     "@axe-core/playwright": "^4.14.1",
     "@eslint/js": "^10.0.1",
     "@modelcontextprotocol/node": "2.1.2",
-    "@modelcontextprotocol/server": "2.5.0",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/jest-dom": "^8.0.0",
@@ -155,11 +164,23 @@
     "onlyBuiltDependencies": [
       "electron",
       "esbuild",
-      "electron-winstaller"
+      "electron-winstaller",
+      "node-pty"
     ],
     "ignoredBuiltDependencies": [
-      "better-sqlite3"
-    ]
+      "better-sqlite3",
+      "koffi"
+    ],
+    "overrides": {
+      "@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-linux-x64": "-",
+      "@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-win32-x64": "-",
+      "@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-darwin-x64": "-",
+      "@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-linux-arm64": "-",
+      "@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-win32-arm64": "-",
+      "@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-darwin-arm64": "-",
+      "@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-linuxmusl-x64": "-",
+      "@microsoft/copilot-sdk@2.0.15>@microsoft/copilot-sdk-linuxmusl-arm64": "-"
+    }
   },
   "build": {
     "appId": "dev.koda.app",
@@ -202,7 +223,10 @@
     "asarUnpack": [
       "node_modules/better-sqlite3/prebuilds/**",
       "**/node_modules/@img/sharp-wasm32/**",
-      "node_modules/@vscode/ripgrep-*/bin/**"
-    ]
+      "node_modules/@vscode/ripgrep-*/bin/**",
+      "**/node_modules/node-pty/prebuilds/**",
+      "**/node_modules/node-pty/build/Release/**"
+    ],
+    "afterPack": "./scripts/after-pack.mjs"
   }
 }

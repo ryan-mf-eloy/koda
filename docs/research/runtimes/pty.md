@@ -43,6 +43,15 @@ correction.
    serialized the expected 10-by-60 screen and exited zero. Running again via
    the physical path also avoided a system warning about the temporary path.
 
+On a fresh offline install the project postinstall prepared the active helper
+at mode 0755. A direct Node process printed the marker and reported 10 rows
+and 60 columns. Rebuild the fixture from the original dependency set, with
+the project's named `afterPack` hook loaded by electron-builder. With no
+manual permission change the staged helper was 0755, the SDK path count was
+74 with zero runtime distributions, and the Electron process again observed
+11 bytes, a matching screen and exit zero. A separate hard-link test retained
+0644 on the original file after preparing the staged copy.
+
 This was an unsigned fixture with a single terminal. Verify the actual Koda
 archive separately, including the platform-specific helper, absence of CLI
 packages, ConPTY, signing, release fuses, host supervision, crash recovery

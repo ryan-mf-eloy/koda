@@ -443,13 +443,13 @@ session still has access to the stored bytes. The text result keeps its untruste
 
 ### 5.3 CLI detection
 
-| Kind         | Binary                                       | Version command     | Minimum version                                        | Extra detection                                                                                       |
-| ------------ | -------------------------------------------- | ------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| `claude-cli` | `claude`                                     | `claude --version`  | pinned in `resources/runtimes.json` (M6 spike sets it) | `claude --help` → `--effort`, `--permission-prompt-tool`, `--include-partial-messages`, `auth status` |
-| `codex`      | `codex`                                      | `codex --version`   | idem                                                   | `codex app-server --help` exists                                                                      |
-| `copilot`    | `copilot` (spawned by `@github/copilot-sdk`) | `copilot --version` | idem                                                   | SDK handshake                                                                                         |
-| `grok`       | `grok` (Grok Build)                          | `grok --version`    | idem                                                   | ACP launch args from the ACP registry entry                                                           |
-| `acp:<id>`   | user command                                 | none required       | —                                                      | ACP `initialize` response (`protocolVersion`, `agentCapabilities`, `authMethods`)                     |
+| Kind         | Binary                                          | Version command     | Minimum version                                        | Extra detection                                                                                       |
+| ------------ | ----------------------------------------------- | ------------------- | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------- |
+| `claude-cli` | `claude`                                        | `claude --version`  | pinned in `resources/runtimes.json` (M6 spike sets it) | `claude --help` → `--effort`, `--permission-prompt-tool`, `--include-partial-messages`, `auth status` |
+| `codex`      | `codex`                                         | `codex --version`   | idem                                                   | `codex app-server --help` exists                                                                      |
+| `copilot`    | `copilot` (spawned by `@microsoft/copilot-sdk`) | `copilot --version` | idem                                                   | SDK handshake                                                                                         |
+| `grok`       | `grok` (Grok Build)                             | `grok --version`    | idem                                                   | ACP launch args from the ACP registry entry                                                           |
+| `acp:<id>`   | user command                                    | none required       | —                                                      | ACP `initialize` response (`protocolVersion`, `agentCapabilities`, `authMethods`)                     |
 
 - Search order: user path → `PATH` from the user's login shell (read once with `$SHELL -ilc 'echo
 $PATH'`, 3 s timeout; Windows: registry `Path`) → known dirs (`~/.local/bin`, `~/.claude/local`,
@@ -587,7 +587,7 @@ credentials):
 - Sign in with ChatGPT is the CLI's own flow (`codex login` or `account/login/start`); Koda only
   opens the URL the CLI returns.
 
-**`copilot`** (`@github/copilot-sdk`, which spawns the user's `copilot` CLI in server mode):
+**`copilot`** (`@microsoft/copilot-sdk`, which spawns the user's `copilot` CLI in server mode):
 
 - `createSession({ model, workingDirectory, mcpServers: [koda bridge], systemMessage: append })`,
   `send`, `abort`; the SDK `onPermissionRequest` handler is answered by L09 for every request kind
@@ -595,7 +595,11 @@ credentials):
 - Models from `listModels()`; effort only if the model entry reports supported reasoning efforts.
 - Auth is the SDK's GitHub device flow or the CLI's existing login.
 
-**`acp`** (generic; `@agentclientprotocol/sdk`, client side):
+Pin the SDK at 2.0.15, omit its optional platform runtimes, and supply the selected
+user CLI explicitly. The SDK is not proof of a local binary, an account or a supported
+model. See [ADR 0136](../../adr/0136-terminal-and-adapter-dependencies.md) (R2352).
+
+**`acp`** (generic; `@agentclientprotocol/sdk` 2.15.0, client side):
 
 - `initialize` advertising client capabilities `fs.readTextFile`, `fs.writeTextFile`, `terminal`
   (all implemented by Koda through L08 with L09 checks); `session/new { cwd, mcpServers: [koda
