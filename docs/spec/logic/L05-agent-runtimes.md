@@ -525,6 +525,11 @@ $PATH'`, 3 s timeout; Windows: registry `Path`) → known dirs (`~/.local/bin`, 
 
 ### 5.6 External runtime adapters
 
+The engine owns durable session state. Each adapter confirms the process and the external ID
+before dispatch, checks current authority again on reuse and drains protocol output separately
+from diagnostic output. See [ADR 0143](../../adr/0143-runtime-processes.md) and the
+[verified prompt file option](../../research/runtimes/verification.md) (R2600–R2601).
+
 **The `koda` bridge** (all external runtimes). A loopback MCP server run by the Core, one per CLI
 process, exposing: `approve` (the permission-prompt tool), Koda tools the agent may use (`ask_user`,
 `render`, `remember`, …; L08), and the user's MCP tools relayed by L15 with L15's consent hashes,
@@ -553,7 +558,7 @@ credentials):
 - Spawn: `claude -p --input-format stream-json --output-format stream-json --verbose
 --include-partial-messages --model <slug|alias> [--effort <level>] --permission-mode <§5.7>
 --permission-prompt-tool mcp__koda__approve --mcp-config <file> --strict-mcp-config --settings
-<file> --append-system-prompt <file> [--resume <uuid> | --session-id <uuid>]`, cwd = session cwd.
+<file> --append-system-prompt-file <file> [--resume <uuid> | --session-id <uuid>]`, cwd = session cwd.
   All three files are written to the run temp dir (0600).
 - `--mcp-config` contains only the `koda` bridge. `--strict-mcp-config` keeps any other MCP config
   out when an isolated dir is used.
@@ -883,12 +888,12 @@ L04 §5.8 role calls (`title`, `fast`: titles, handoff summaries, consolidation)
 completions. A CLI runtime serves them through `oneShot` (§3.1) when `runtimes.json` `oneShot` is
 `true` for it, which the M6 spike sets after checking the pinned version:
 
-| Runtime      | One-shot invocation (no tools, no MCP, no session kept)                                                                                                                                                                            |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `claude-cli` | `claude -p --output-format json --max-turns 1 --model <slug> --strict-mcp-config --mcp-config <empty file> --tools "" --no-session-persistence --append-system-prompt <file>`, prompt on stdin (flag names confirmed by the spike) |
-| `codex`      | a short-lived `codex app-server`: `thread/start { sandbox: 'read-only', approvalPolicy: 'untrusted' }` with no MCP, one `turn/start`, then the process ends; every command and file-change request is declined (core6#12)          |
-| `copilot`    | an SDK session with no tools and an empty `mcpServers`, one `send`, then `destroy`                                                                                                                                                 |
-| `acp`        | `session/new` on an empty temp dir with no MCP servers and every client capability off; one `session/prompt`; every `request_permission` is answered `reject_once`                                                                 |
+| Runtime      | One-shot invocation (no tools, no MCP, no session kept)                                                                                                                                                                                 |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `claude-cli` | `claude -p --output-format json --max-turns 1 --model <slug> --strict-mcp-config --mcp-config <empty file> --tools "" --no-session-persistence --append-system-prompt-file <file>`, prompt on stdin (flag names confirmed by the spike) |
+| `codex`      | a short-lived `codex app-server`: `thread/start { sandbox: 'read-only', approvalPolicy: 'untrusted' }` with no MCP, one `turn/start`, then the process ends; every command and file-change request is declined (core6#12)               |
+| `copilot`    | an SDK session with no tools and an empty `mcpServers`, one `send`, then `destroy`                                                                                                                                                      |
+| `acp`        | `session/new` on an empty temp dir with no MCP servers and every client capability off; one `session/prompt`; every `request_permission` is answered `reject_once`                                                                      |
 
 - Each call runs in an empty temp dir (0700) as `cwd`, with the credential's config dir, and goes to
   the ledger with the purpose of the role call (L21); usage comes from what the CLI reports.

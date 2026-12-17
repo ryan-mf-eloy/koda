@@ -959,6 +959,13 @@ separately in the M3 exit gate.
 | R2352 | Selected CLI                       | Use ACP SDK 2.15.0 and Microsoft Copilot SDK 2.0.15 with an explicit checked CLI and no optional Copilot runtime packages. Ship the existing MCP server for the bridge. Feature flags stay off by default.                              | L05 §5, ADR 0136      |
 | R2353 | Terminal and worktree dependencies | Use node-pty 1.1.0 with headless and renderer xterm 6.0.0. Prepare an executable Darwin helper on a private inode on install and before signing. Use ignore 7.0.17 for gitignore syntax while independently enforcing filesystem scope. | L20 §5, L29, ADR 0136 |
 
+### M6 external process adapters
+
+| ID    | Area              | Decision                                                                                                                                                                                               |
+| ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R2600 | Session ownership | Bind the runtime handle to a single process generation. Check authorization at launch and before dispatch, keep durable identities with the engine and reject changed authority before writing a turn. |
+| R2601 | Vendor events     | Read bounded stdout independently of stderr. Normalize validated vendor events and report counts per model. Use the file-specific option for Claude instructions, as observed with 2.1.351.            |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

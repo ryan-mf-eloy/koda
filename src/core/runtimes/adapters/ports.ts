@@ -1,0 +1,68 @@
+import type { RuntimeCapabilities } from '@koda/contracts/entities/runtime';
+import type { InstallKind } from '@koda/contracts/entities/runtime-access';
+import type { Clock } from '../../kernel';
+import type {
+  ExternalKind,
+  ExternalOneShot,
+  ExternalRuntime,
+  ExternalStart,
+  ExternalTurn,
+} from '../ports';
+
+export interface AdapterLaunch {
+  argv: readonly string[];
+  env: Readonly<Record<string, string>>;
+  mediation: 'http-hook' | 'helper' | 'none' | 'handler' | 'acp';
+  /** The verified helper and transport arguments. No bearer material. */
+  helper?: { command: string; args: readonly string[] };
+  sandboxed: boolean;
+  oneShot: boolean;
+  steer: boolean;
+  effort: boolean;
+  /** Registry and consent revision. Changes require a fresh start. */
+  revision: string;
+  fullAccessAuthorized: boolean;
+}
+
+export interface AdapterRequest {
+  pid: number;
+  callId: string;
+  tool: string;
+  input: unknown;
+}
+type Callback<T> = (
+  start: ExternalStart,
+  turn: ExternalTurn,
+  request: AdapterRequest,
+  signal: AbortSignal,
+) => Promise<T>;
+export interface AdapterDeps {
+  clock: Clock;
+  uuid(): string;
+  limits(): { maxProcesses: number; idleProcessMinutes: number; turnCapMinutes: number };
+  capabilities(kind: ExternalKind, credentialId: string | null): Promise<RuntimeCapabilities>;
+  /** Re-evaluate launch authority for this exact target, credential and mode on every dispatch. */
+  launch(kind: ExternalKind, start: ExternalStart): Promise<AdapterLaunch>;
+  oneShotStart(kind: ExternalKind, input: ExternalOneShot): Promise<ExternalStart>;
+  /** Own private 0700 directories on the selected machine. */
+  scratch(start: ExternalStart): Promise<{ dir: string; close(): Promise<void> }>;
+  riskClasses(kind: ExternalKind, tool: string, input: unknown): string[];
+  forwardCopilot?(
+    start: ExternalStart,
+    port: number,
+  ): Promise<{ port: number; close(): Promise<void> }>;
+  permission: Callback<boolean>;
+  clientTool: Callback<unknown>;
+  lifecycle(
+    start: ExternalStart,
+    event: { type: 'started' | 'exited'; pid: number; externalId: string | null },
+  ): void;
+  established(start: ExternalStart, pid: number, externalId: string): Promise<void>;
+  finished(start: ExternalStart, turn: ExternalTurn, callId: string): Promise<void>;
+}
+
+export interface ExternalRuntimes {
+  select(installation: InstallKind): ExternalRuntime;
+  get(kind: ExternalKind): ExternalRuntime;
+  close(): Promise<void>;
+}
