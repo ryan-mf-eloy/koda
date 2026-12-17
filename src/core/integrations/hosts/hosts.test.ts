@@ -207,3 +207,18 @@ it('L16 AC 31: outstanding acknowledgement cannot restore a grant after revocati
   await flow;
   expect(f.hosts.grants(input.accountId)).toEqual([]);
 });
+
+it('L16 AC 28 keeps PostgreSQL on the home connector until hosts can enforce signed transport settings', async () => {
+  const { hosts, input, request, delivered, conn } = f;
+  const pg = { ...input, id: 'postgres' };
+  conn
+    .prepare(
+      "UPDATE integration_accounts SET integration_id='postgres',auth_method='connection-string',allow_on_hosts=1 WHERE id=?",
+    )
+    .run(input.accountId);
+  expect(await hosts.route({ ...pg, ...request }, signal)).toEqual({ via: 'home' });
+  await expect(
+    Promise.resolve().then(() => hosts.setAllowOnHosts({ ...pg, allow: true }, local)),
+  ).rejects.toMatchObject({ code: 'integrations.host_grant_unsupported' });
+  expect(delivered).toEqual([]);
+});

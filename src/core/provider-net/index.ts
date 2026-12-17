@@ -183,3 +183,4 @@ export {
 } from './connections';
 
 export { credentialChannel } from './credential-channel';
+export * from './postgres';

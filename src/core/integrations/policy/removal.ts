@@ -22,8 +22,17 @@ export function removal(deps: GrantDeps) {
     actor: Principal,
     commit: (tx: WriteTx) => T,
   ) {
-    const keys = (conn: WriteTx['conn']) =>
-      retiring(conn, id, accountId).map(({ key }) => ({ table, key }));
+    const keys = (conn: WriteTx['conn']) => {
+      const keys: { table: string; key: string }[] = retiring(conn, id, accountId).map(
+        ({ key }) => ({ table, key }),
+      );
+      if (
+        id === 'postgres' &&
+        conn.prepare('SELECT 1 FROM integration_postgres WHERE account_id=?').get(accountId)
+      )
+        keys.push({ table: 'integration_postgres', key: accountId });
+      return keys;
+    };
     return deps.signing.remove(keys, actor, (tx) => {
       requireAccount(deps.db, id, accountId);
       const remove = tx.conn.prepare('delete from integration_grants where grant_key=?');

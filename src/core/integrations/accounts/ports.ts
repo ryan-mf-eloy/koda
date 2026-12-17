@@ -1,3 +1,5 @@
+import type { PostgresConnector, PostgresContext } from '../postgres/ports';
+import type { GrantSigning } from '../policy/ports';
 import type {
   IntegrationAccountView,
   IntegrationHostGrant,
@@ -22,6 +24,7 @@ import type {
 import type { ActivityInput } from './activity';
 
 export interface AccountContext {
+  postgres?: PostgresContext | undefined;
   integrationId: string;
   accountId: string;
   methodIndex: number;
@@ -38,6 +41,8 @@ export interface Preview {
   close(): Promise<void>;
 }
 export interface IntegrationAccountDeps extends EventPublisher {
+  postgres?: PostgresConnector;
+  signing?: Pick<GrantSigning, 'unlocked' | 'effective' | 'macOf' | 'prepare'>;
   reindex?(id: string): Promise<void>;
   db: Db;
   feed: ChangeFeed;

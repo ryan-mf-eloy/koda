@@ -64,6 +64,10 @@ async function own(d: Deps, row: Account, signal: AbortSignal, disconnect: boole
     if (!disconnect) return d.auth.revokeOnly({ accountId: row.id }, signal);
     return d.auth.revoke({ accountId: row.id });
   }
+  if (row.integration_id === 'postgres') {
+    d.postgres?.retire(row.id);
+    return true;
+  }
   const details = stored(d, row);
   const { entry, method } = details;
   if (method.type === 'none' || method.type === 'cli') return true;

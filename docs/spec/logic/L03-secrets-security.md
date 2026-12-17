@@ -591,6 +591,11 @@ callId, secretRef, origin, frameOrigin, fields }`; it never asks for a credentia
 
 ### 5.4 Secure Form and destination binding
 
+PostgreSQL uses the explicit origin `postgresql://host:port` including the default port
+and brackets around IPv6 literals. Only the unclaimed UI form is opened to discover that
+destination. Adoption binds the vault reference to the account and exact origin in the
+same transaction as the signed transport row (L16 §5.12).
+
 Two kinds of form share the table, the block and `secrets.submitRequested`.
 
 **Agent forms** (`origin = 'agent'`, core#15):

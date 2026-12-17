@@ -1018,6 +1018,16 @@ separately in the M3 exit gate.
 | R2404 | LFS destinations          | Check all available LFS configuration sources against the repository. Recheck Git settings and destinations after uploading objects and before publishing the ref.                                        | L08 §5.12, L20 §5.6           |
 | R2405 | HTTPS capability          | Require the installed Git configuration inventory to advertise resolution pinning before acquiring a project account grant.                                                                               | L08 §5.12, L20 §5.1           |
 
+### M6 PostgreSQL
+
+| ID    | Decision             | Resolution                                                                                                                                                                                                                     | References              |
+| ----- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
+| R2730 | Parsed operations    | Validate both the inner SQL and the final EXPLAIN. Refuse transaction control and streaming COPY at execution. Classify uncertain trees as destructive and retain catalogue raises.                                            | L16 §5.12               |
+| R2731 | Database destination | Parse the secure URI into explicit fields. Bind the port, match any TLS hint against the account decision and pin an approved address.                                                                                         | L03 §5.4, L16 §5.12     |
+| R2732 | Result budget        | Return ordered column names and text or null cells. Count every omitted row after reaching either limit. Include JSON metadata in the byte budget.                                                                             | L16 §5.12               |
+| R2733 | Database sessions    | Serialize per account and credential generation. Roll back and discard state after reads. Close after writes and failure. A lost commit is never replayed.                                                                     | L16 §5.12, ADR 0147     |
+| R2734 | Database authority   | Claim and sign the transport with the probed account. Recheck the live reference, identity, settings and requested scope through execution and before commit. Keep host copies closed until M10 can enforce the same decision. | L03 §5.4, L16 §§2, 5.12 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -1,0 +1,130 @@
+import { boundFrames } from './frames';
+import { Socket, isIP } from 'node:net';
+import pg from 'pg';
+import Cursor from 'pg-cursor';
+import * as z from 'zod';
+import { KodaError, isKodaError } from '../../kernel';
+import type { PgRequest, PostgresConnection, PostgresDeps } from './ports';
+
+const batchSize = 4;
+const metadata = z.object({
+  fields: z.array(z.object({ name: z.string() })),
+  rowCount: z.int().nonnegative().nullable(),
+});
+function read(cursor: Cursor<unknown>) {
+  return new Promise<{ rows: unknown[]; result: unknown }>((resolve, reject) => {
+    cursor.read(batchSize, (error, rows, result) =>
+      error ? reject(error) : resolve({ rows, result }),
+    );
+  });
+}
+async function drain<T>(cursor: Cursor<unknown>, req: PgRequest<T>) {
+  let count: number | null = null;
+  for (;;) {
+    const { rows, result } = await read(cursor);
+    req.guard();
+    if (result !== undefined) {
+      const { fields, rowCount } = metadata.parse(result);
+      req.sink.add(
+        fields.map((field) => field.name),
+        rows,
+      );
+      count = rowCount;
+    }
+    if (rows.length < batchSize) break;
+  }
+  await cursor.close();
+  return req.sink.finish(count);
+}
+export function failure(error: unknown, phase: 'open' | 'query' | 'commit') {
+  if (phase === 'commit')
+    return new KodaError('tool.terminated', { detail: 'commit_outcome_unknown' });
+  if (isKodaError(error)) return error;
+  const code = z.object({ code: z.string() }).safeParse(error).data?.code;
+  if (code === '28P01' || code === '28000') return new KodaError('integrations.account_expired');
+  if (code === '25006') return new KodaError('integrations.sql_not_read_only', { detail: code });
+  if (code === '57014') return new KodaError('tool.timeout', { detail: code, retryable: false });
+  if (code === '42601') return new KodaError('integrations.sql_unparsable');
+  if (phase === 'open') {
+    if (code && /^(E(?:CONN|HOST|NET|TIME)|57P)/.test(code))
+      return new KodaError('net.unreachable');
+    return new KodaError('integrations.host_not_allowed');
+  }
+  return new KodaError('tool.terminated');
+}
+export function driver(deps: PostgresDeps, c: PostgresConnection, address: string) {
+  const socket = new Socket();
+  const ssl =
+    c.tls === 'disable'
+      ? false
+      : {
+          rejectUnauthorized: c.tls === 'verify-full',
+          ...(isIP(c.host) ? {} : { servername: c.host }),
+          ...(deps.ca ? { ca: deps.ca } : {}),
+        };
+  // Never let the driver consult a local password file or interpret URI options.
+  const config = {
+    stream: () => socket,
+    host: address,
+    port: c.port,
+    user: c.user,
+    database: c.database,
+    password: () => c.password,
+    ssl,
+    sslnegotiation: 'postgres' as const,
+    application_name: 'koda',
+    replication: 'false',
+    options:
+      '-c default_transaction_read_only=on -c client_encoding=UTF8 -c standard_conforming_strings=on',
+    statement_timeout: c.timeoutSeconds * 1000,
+    connectionTimeoutMillis: 0,
+  };
+  const client = new pg.Client(config);
+  const close = () => {
+    socket.destroy();
+  };
+  client.on('error', close);
+  async function extended(text: string) {
+    const query = { text, queryMode: 'extended', rowMode: 'array' as const };
+    return client.query(query);
+  }
+  let committing = false;
+  async function run<T>(req: PgRequest<T>) {
+    const { write, text, values } = req.command;
+    req.guard();
+    await extended(write ? 'BEGIN READ WRITE' : 'BEGIN READ ONLY');
+
+    try {
+      req.guard();
+      const cursor = new Cursor<unknown>(text, values, {
+        rowMode: 'array',
+        types: { getTypeParser: () => (value: string) => value },
+      });
+      client.query(cursor);
+      const result = await drain(cursor, req);
+      req.guard();
+      committing = write;
+      if (write) {
+        const response = await extended('COMMIT');
+        if (response.command !== 'COMMIT') throw new KodaError('tool.terminated');
+      } else {
+        await extended('ROLLBACK');
+        await extended('DISCARD ALL');
+      }
+      return result;
+    } catch (error) {
+      if (!committing && !socket.destroyed) await extended('ROLLBACK').catch(close);
+      throw failure(error, committing ? 'commit' : 'query');
+    }
+  }
+  return {
+    run,
+    open: async () => {
+      await client.connect();
+      boundFrames(client.connection.stream);
+    },
+    close,
+    alive: () => !socket.destroyed,
+    committing: () => committing,
+  };
+}

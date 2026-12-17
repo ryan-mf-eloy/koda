@@ -1,3 +1,4 @@
+import { draftPostgres, storedTarget, postgresContext } from './postgres';
 import * as z from 'zod';
 import { SecretRefSchema } from '@koda/contracts/entities/vault';
 import {
@@ -103,11 +104,13 @@ export async function prepare(d: Deps, start: Start, flow: Pick<Connection, 'cal
   if (input.clientId && !['device', 'byo-oauth'].includes(method.type)) throw invalid();
   if (byo && input.secretFormId && !input.clientId) throw invalid();
   configureDevice(entry, method, input);
-  const target = destination(entry, method, input, d.policy);
+  const pg = id === 'postgres' ? draftPostgres(d, input, refs.connectionString) : undefined;
+  const target = pg?.target ?? destination(entry, method, input, d.policy);
   const accountId = mode.kind === 'reconnect' ? mode.accountId : d.ids.next('acc');
-  const fields: Record<string, string> = byo ? {} : resolve(d, refs, target.origin);
+  const fields: Record<string, string> = byo || pg ? {} : resolve(d, refs, target.origin);
   validateSecretUrl(fields.url, target.origin);
   const ctx: AccountContext = {
+    postgres: pg?.postgres,
     integrationId: id,
     accountId,
     methodIndex,
@@ -162,6 +165,14 @@ export function stored(d: Deps, row: Account) {
       throw unavailable();
   }
   if (primaryRef(refs) !== row.secret_ref) throw new KodaError('secret.not_found');
+  if (entry.id === 'postgres')
+    return {
+      target: storedTarget(d, row, refs.connectionString),
+      refs,
+      methodIndex: found.method_index,
+      entry,
+      method,
+    };
   const target = destination(
     entry,
     method,
@@ -191,6 +202,7 @@ export async function context(
 ): Promise<AccountContext> {
   signal?.throwIfAborted();
   const { refs, target, entry, methodIndex } = stored(d, row);
+  if (entry.id === 'postgres') return postgresContext(d, row, methodIndex, signal);
   const fields = resolve(d, refs, target.origin, row.id);
   validateSecretUrl(fields.url, target.origin);
   const token = row.grant_id
