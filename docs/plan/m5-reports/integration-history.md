@@ -26,6 +26,12 @@ contract runs.
 | `8c23fff1` | `26c21165` | `cb66ee1f` | 14:28:46 |  6,938 |      31 |   450.6 |
 | `d9d45db6` | `8c23fff1` | `48ad25fe` | 14:35:45 |  6,938 |      31 |   290.2 |
 | `0ab3f7f2` | `d9d45db6` | `b3fb3f8d` | 14:40:56 |  6,963 |      31 |   293.3 |
+| `d14c3510` | `87cf6947` | `c1edb42f` | 15:24:42 |  6,965 |      31 |   288.3 |
+| `4e6835be` | `d14c3510` | `7ca546bc` | 15:30:26 |  6,975 |      31 |   307.9 |
+| `4f6c6380` | `4e6835be` | `38b5dea0` | 15:39:07 |  6,975 |      31 |   277.2 |
+| `cb51ce88` | `4b27c6be` | `c998f30c` | 15:44:31 |  6,984 |      31 |   239.4 |
+| `5ce8d0af` | `cb51ce88` | `ad02e968` | 15:48:49 |  6,988 |      31 |   239.5 |
+| `c7819362` | `5ce8d0af` | `0550443f` | 15:53:45 |  6,999 |      31 |   237.5 |
 
 At recovery a local run at `72c0a665` passed 6,905 tests with 30 skips and one
 failure. The local test process inherited a file creation mask of `077` from its log writer. It created
@@ -76,6 +82,26 @@ no runner provides no test result. The run links retain the individual steps.
 | `16a3882c` | [50059500839](https://github.com/ryan-mf-eloy/koda/actions/runs/50059500839) | success   | cancelled | failure   | success  |
 | `53554146` | [50067478716](https://github.com/ryan-mf-eloy/koda/actions/runs/50067478716) | success   | cancelled | success   | success  |
 | `26c21165` | [50074165552](https://github.com/ryan-mf-eloy/koda/actions/runs/50074165552) | success   | success   | failure   | success  |
+| `0ab3f7f2` | [50081151088](https://github.com/ryan-mf-eloy/koda/actions/runs/50081151088) | success   | cancelled | failure   | success  |
+
+### Windows fixture observations during the second review
+
+On `26c21165` the second output root had no visible row by the time the
+assertion ran. A local experiment held the final file open for 2,250 ms.
+The query returned no row before release and a present row afterward.
+Waiting for native delivery and then the committed change through the
+injected 500 ms window passed the same experiment and 60 related tests
+(R2274). The ten-minute rescan cannot satisfy that bound.
+
+On `0ab3f7f2` the skill revision scenario reached the 15-second local
+poll without a terminal state. Its hosted log ends at that assertion.
+An isolated control on macOS passed in 1.201 seconds. Holding the last
+model reply for 16.5 seconds reproduced the assertion and exposed the
+later state. The run had one usage event while running and two at
+completion. The [proposal fixture](../../../src/core/api/compose/m4-proposal-fixture.ts)
+now observes the committed terminal state, still requires completion and
+counts the charges (R2275). The controlled delays reproduce both failures
+locally. They do not identify what delayed the hosted Windows worker.
 
 ### Earlier failures
 
@@ -166,6 +192,19 @@ schema cases and all five S8 cases. The contract job passed separately.
 The Ubuntu job also passed 155 web and 55 Electron cases.
 The contract row counts the combined matrix. Its earlier simulator run passed 187 tests and skipped 182.
 The Windows batch case passed. The sole failure was L14 AC 11 at the second output root. The assertion found no row for the new file. This log alone cannot distinguish delayed delivery from a missed event.
+
+### Platform checks on `0ab3f7f2`
+
+| Job                                                                                        | Result    | Passed | Skipped | S8 / M5 schema | Sandbox |
+| ------------------------------------------------------------------------------------------ | --------- | -----: | ------: | -------------- | ------- |
+| [Ubuntu](https://github.com/ryan-mf-eloy/koda/actions/runs/50081151088/job/154401957188)   | Passed    |  6,973 |      21 | 5 / 12         | Active  |
+| [macOS](https://github.com/ryan-mf-eloy/koda/actions/runs/50081151088/job/154401956994)    | cancelled |      — |       — | —              | —       |
+| [Windows](https://github.com/ryan-mf-eloy/koda/actions/runs/50081151088/job/154401956203)  | 1 failure |  6,876 |     116 | 5 / 12         | Skipped |
+| [Contract](https://github.com/ryan-mf-eloy/koda/actions/runs/50081151088/job/154401957404) | Passed    |    366 |       5 | —              | —       |
+
+The Ubuntu job also passed 155 web and 55 Electron cases.
+The contract row counts the combined matrix. Its earlier simulator run passed 189 tests and skipped 182.
+The Windows batch case passed. The L12 AC 18 proposal test failed while waiting for a terminal state. The hosted log ends before the eventual state can be checked. The macOS job was cancelled before test execution.
 
 ## Historical local evidence
 

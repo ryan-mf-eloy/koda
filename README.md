@@ -150,6 +150,10 @@ the launch command or URL, approve the configuration and preview its tools befor
 enabling it. Imported servers start disabled. The catalogue includes services whose
 connectors are still in development. Check the connection options on each card.
 
+In a chat, open **Add files and more → From MCP** to choose a prompt or a resource
+from a running server. You can edit the inserted text or remove the attachment before
+you send. If access to an interactive result ends, the conversation keeps its text.
+
 Choose a model from Anthropic, OpenAI, Google, xAI, OpenRouter, Mistral, DeepSeek
 or a local Ollama instance. Set defaults per role.
 

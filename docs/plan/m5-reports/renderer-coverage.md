@@ -22,9 +22,9 @@ exercise those boundaries.
 
 ## Read sites
 
-At `0ab3f7f2`, the [ratchet](../../../src/renderer/src/services/use-resource.ratchet.test.ts)
+At `c7819362`, the [ratchet](../../../src/renderer/src/services/use-resource.ratchet.test.ts)
 counts 44 literal occurrences across 35 files, down from 50 in 39 at M4.
-A TypeScript traversal of 1,540 tracked renderer TS and TSX files excluding
+A TypeScript traversal of 1,542 tracked renderer TS and TSX files excluding
 `*.test.ts` and `*.test.tsx` found 43 calls in 34 files. The extra text
 is the example in [use-resource.ts](../../../src/renderer/src/services/use-resource.ts).
 The two counts answer different questions. Some hooks run several methods.

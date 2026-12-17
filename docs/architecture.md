@@ -121,13 +121,23 @@ The [launcher](adr/0060-mcp-launch-authority.md) distinguishes permission to lau
 a reviewed configuration from approval of its tool definitions. Import reads local
 configuration and saves disabled candidates. A preview or draft runs under its own
 authorization. [Package locks](adr/0059-mcp-package-locks.md) pin the executable inputs.
+The first launch from an installation has its own handshake budget. Discovery
+gets a separate deadline. If the peer closes during discovery, the launcher
+drains the child before retrying and withholds the start event.
 After startup, tools are listed from SQLite. A scoped listing verifies signed rows
 inside a [short transaction](adr/0117-signed-inventory.md). Session totals use
 [one snapshot](adr/0132-session-tool-totals.md) for the current owner, approved
 definitions, permissions, loaded tools and threshold. A new request checks
-those inputs again. Execution checks
-live access again, including on approval and retry. An app embedded in the conversation
-can request an action only through the [frame boundary](adr/0080-mcp-app-frame-authority.md).
+those inputs again. Execution rechecks access at approval and retry.
+Account activity includes acquiring the peer. Only a successful result updates
+the last use. Reconnecting starts a fresh count of transport failures.
+
+The [chat picker](../src/renderer/src/features/chat/components/composer/McpDraft.tsx)
+adds editable text or a session-bound upload to the active draft. Sending
+transfers the upload to the message. An embedded app requests actions through
+the [frame boundary](adr/0080-mcp-app-frame-authority.md). While it is visible,
+the renderer [checks its binding](adr/0133-mounted-mcp-apps.md) against the
+current client. If access ends, the frame closes and its text remains.
 
 The [OAuth service](adr/0103-mcp-authorization-composition.md) resolves approved
 endpoints inside the Core. The [project metadata URL](../src/contracts/oauth.ts)

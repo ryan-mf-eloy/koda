@@ -32,6 +32,32 @@ requires the local benchmark opt-in. L15 AC 25 has only a non-Windows declaratio
 The [sandbox fixture](../../test/fixtures/mcp-launch/confined.ts#L35) can also skip at
 runtime. These guards do not establish how many cases actually ran or were skipped.
 
+## Recheck after the second review
+
+At `c7819362` the scanner located 633 declarations in 176 files.
+The tests below include a passing case for every one of the 91 named
+criteria. The five without a test remain assigned in the tables below.
+The [contract matrix](m5-contract-evidence.md) records transport scenarios
+separately. This count includes declarations recognized by the
+[title scanner](../../scripts/spec-coverage/titles.ts).
+
+| Suite                               | Files | Passed | Skipped |
+| ----------------------------------- | ----: | -----: | ------: |
+| Node and renderer                   |   170 |  1,258 |       7 |
+| Other composition and privacy cases |    21 |    143 |       0 |
+| Chromium                            |     3 |      6 |       0 |
+| Electron                            |     3 |      8 |       0 |
+| Catalogue opt-in                    |     1 |      1 |       0 |
+
+Across the first two rows, the 59 files cited in the
+[composition map](m5-reports/composition.md) passed 355 cases, with one
+Windows-only skip. This subset includes migration, S8 and confidentiality
+checks. The local runs matched 632 declarations. This includes 11 multiline
+parameterized declarations with 57 passing cases at the call site after
+their input array. The catalogue opt-in repeats a file in the first row.
+The remaining declaration is the Windows-only batch test. See the
+[platform results](m5-reports/integration-history.md) for that run.
+
 ## Recheck of the simulator and desktop
 
 At `0ab3f7f2` the scanner located 620 declarations in 175 files.

@@ -119,3 +119,29 @@ responses. The factory took 4.687–5.767 ms, median
 Run the [session workload](tool-performance.md#composed-session-measurement-on-december-17)
 separately from the catalogue, list and registry measurements above.
 The cold budget and the broader B1 and B11 measurements remain with M11.
+
+## Integrated measurement at `c7819362`
+
+On macOS arm64 with Node 24.21.0, the 12 fresh processes above measured
+a catalogue factory median of 4.849 ms and a nearest-rank p95 of
+5.961 ms. 3 of the 12 samples exceeded the 5 ms target.
+
+| Workload                         | First (ms) | Median (ms) | p95 (ms) | Repeats |
+| -------------------------------- | ---------: | ----------: | -------: | ------: |
+| Session RPC for 500 signed tools |      9.296 |       4.479 |    6.094 |      30 |
+| Direct inventory                 |     15.418 |       2.456 |    3.017 |      50 |
+| Catalogue validation             |      7.063 |       1.047 |    2.162 |      50 |
+| Cached registry search           |      0.968 |       0.044 |    0.115 |      50 |
+| 100 entries and 200 accounts     |     14.867 |       5.154 |    6.266 |      50 |
+
+The [composed session](tool-performance.md#composed-session-measurement-on-december-17)
+returned 500 tools, then 300 after withdrawal. The direct inventory does
+less work than the session RPC. Report the first operation separately
+from the repeated ones. M11 still owns the earlier budget misses and
+the cross-platform measurements.
+
+The cold window appeared in 540 ms. The server was visible after
+unlock at 1149 ms. The same Core process reported 0.079% over
+60003 ms with 0.663 CPU seconds on the cumulative counter.
+No additional server launched until the explicit start. This sample only
+covers the temporary desktop profile and the Core process.

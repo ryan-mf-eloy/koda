@@ -1,5 +1,38 @@
 # M5 connection contract evidence
 
+## Recheck after the second review
+
+At `c7819362`, the matrix observed 370 passing cases and 1
+skipped. All 13 connection cases passed. The new
+[`mcp.appAvailable`](../../src/contracts/rpc/mcp.ts) query returns a boolean.
+Both sides validated the result. Its [composed client test](../../src/core/api/compose/m5-app-client.test.ts)
+also checks a live binding, a different step and the stopped server.
+The [session-bound resource case](../../test/contract/m5-servers.ts) now
+checks a pending upload and its bytes. The previous inline read without
+a session remains covered.
+
+| Scope                | Paths | Output or frame on both | Output or frame on mock only | Refusal only on both |
+| -------------------- | ----: | ----------------------: | ---------------------------: | -------------------: |
+| Production           |   358 |                     302 |                           33 |                   23 |
+| M5 within production |    55 |                      37 |                           15 |                    3 |
+| Test hooks           |     3 |                       3 |                            0 |                    0 |
+| All registered       |   361 |                     305 |                           33 |                   23 |
+
+Of the 55 procedures introduced in 0.6, 52 returned data on the mock
+and 37 on the Core in this matrix. The three refusals on both sides
+require the M10 host producer. A successful response can exercise a
+negative business case, such as unavailable content. Confirmation of
+a real action requires the linked behavior tests as well.
+
+When the draft picker began cancelling stale resources, the generated
+[ten-command list](../../test/contract/behaviour.list.json) became stale.
+The [generator](../../scripts/contract-top-commands.ts) found four uses
+of `uploads.cancel`. Regenerating the list moved that command from ninth
+to fifth place. All ten entries remained in the list. The [behavior
+suite](../../test/contract/behaviour.contract.ts) passed 31 cases,
+including the [upload cancellation](../../test/contract/context-behaviour.ts)
+on both transports.
+
 ## Integrated simulator and Core
 
 At `0ab3f7f2`, the combined matrix recorded 370 passing tests and 1

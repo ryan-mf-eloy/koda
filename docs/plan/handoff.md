@@ -2,32 +2,34 @@
 
 ## State of the working branch
 
-M0 through M4 have passed their gates (5/12). M5 is open. Resume from the
-latest published commit on `claude/wizardly-archimedes-6qmdw3`. Keep the
-[M5 gate](m5-work-breakdown.md#52-exit-gate), [merge history](m5-reports/integration-history.md)
-and [review record](adversarial-m5-round1.md) together. The initial candidate
-was `58c369ef`. The reconstructed first round counts toward the limit. Round two
-is in progress on `0ab3f7f2`. It is investigating acquisition, successful
-use and reconnect accounting, startup and discovery lifetimes, restored
-accounts, pending drafts, mock resources and mounted frames. The Windows
-job on `26c21165` also failed the L14 AC 11 observation after a root move.
-Keep its regression separate from the MCP changes. Reserve round three for blockers.
+M0 through M4 have passed their gates (5/12). M5 remains open. Resume from
+the latest published commit of `claude/wizardly-archimedes-6qmdw3`. The
+[M5 gate](m5-work-breakdown.md#52-exit-gate) and the [integration history](m5-reports/integration-history.md)
+distinguish local and hosted results. The [first review](adversarial-m5-round1.md)
+counts toward the limit despite the missing original severity labels.
+The [second review](adversarial-m5-round2.md) identified seven major and two
+minor defects at `0ab3f7f2`. The integrated corrections are in `c7819362`. The third
+and final round is limited to blockers. Recheck all earlier corrections and
+record any unresolved blocker in `docs/plan/decisions-pending.md`.
 
-- The integrated implementation at `0ab3f7f2` includes the fixes to directory
-  removal and stale editor state, the session inventory snapshot, completion
-  waits for the producing turn and the mock question and frame scenarios.
-  Keep the desktop regression and the simultaneous SQLite update test.
-- The [0.6.0 matrix](m5-contract-evidence.md) observed 360 paths per side.
-  Production has 357. Of these, 301 returned validated data or stream frames
-  on both sides, 33 on the simulator alone and 23 had typed refusals on both.
-  Three additional paths are test-only. Keep the M10 host obligations visible.
+- R2272 and R2280–R2282 cover restored authorization, acquisition failures,
+  successful use and reconnects. R2290–R2292 separate startup, discovery
+  and transport loss. R2273 removes stale apps. R2300–R2302 cover mock
+  and desktop drafts. R2274–R2275 check committed desktop test results.
+- The [0.6.0 matrix](m5-contract-evidence.md) observed all 361 procedures
+  on both legs. Production has 358. Of those, 302 returned validated
+  data or stream frames on both legs, 33 on the simulator alone and 23
+  had typed refusals on both. The other three paths exist only in test
+  builds. M10 still owns the host variants.
 - The [renderer census](m5-reports/renderer-coverage.md) accounts for 24/32
   stores, including 14 UI or device stores. The 44 textual hook occurrences
   include one example. No legacy call reads integration or MCP data.
 - The [acceptance index](m5-acceptance-evidence.md) accounts for 96 assigned
-  criteria, including 91 with named tests. Globally 704 of 1,360 have named
-  tests. Two require a machine and 654 still need tests. There are no
-  accepted deferrals. Use the [assignment table](m5-acceptance-evidence.md#primary-assignments-after-m5)
+  criteria. The local runs at `c7819362` matched 632 of 633 test declarations,
+  including passing cases for all 91 named criteria. The Windows batch
+  case needs a Windows runner. Globally 704 of 1,360 have named tests,
+  two require a machine and 654 still need tests. There are no accepted
+  deferrals. Use the [assignment table](m5-acceptance-evidence.md#primary-assignments-after-m5)
   before changing any counts.
 - The [verification log](../testing/verify-log.md#m5) records the 71 M5
   marker lines and the limitations on vendor evidence. The
@@ -36,9 +38,10 @@ Keep its regression separate from the MCP changes. Reserve round three for block
   proposed 17 verified choices across 40 cards. It was not published.
   The scheduled job, project domain, issuer registration and authenticated
   operations remain separate checks. Keep the [account checklist](../testing/manual-checklist.md#integration-checks-with-authorized-accounts).
-- At `8c23fff1` the [500-tool read](m5-reports/tool-performance.md) had a
-  5.305 ms median. [Catalogue construction](m5-reports/list-performance.md)
-  exceeded 5 ms in seven of twelve fresh processes. M11 owns both budgets.
+- At `c7819362` the [500-tool session read](m5-reports/tool-performance.md)
+  took 9.296 ms on first use, 4.479 ms at the median and
+  6.094 ms at p95. The [catalogue factory](m5-reports/list-performance.md)
+  exceeded 5 ms in 3 of twelve fresh processes. M11 owns both budgets.
   Run the complete exit sequence and confirm the four hosted jobs on the
   reviewed commit before proceeding to the next milestone.
 
@@ -46,8 +49,9 @@ Keep its regression separate from the MCP changes. Reserve round three for block
 
 Keep the [M4 gate](m4-work-breakdown.md#52-exit-gate), [case index](m4-acceptance-evidence.md)
 and [four-job CI result for `ce10d4ab`](https://github.com/ryan-mf-eloy/koda/actions/runs/49869367225)
-together. This evidence covers the implementation commit. Recheck the documentation
-commit in CI before relying on its result.
+together. The [documentation commit `3a4da74e`](https://github.com/ryan-mf-eloy/koda/actions/runs/49875639308)
+also passed all four jobs. Ubuntu passed 149 browser and 49 Electron tests.
+The sandbox probe reported active on Ubuntu and macOS. Windows skipped it.
 
 - The 0.5.0 test contract serves 306/306 paths on each side. Three exist only in
   test builds. Of the 303 production paths, 265 returned validated data on both
@@ -109,6 +113,14 @@ source, logs, messages, URLs or renderer data.
   [the final review](adversarial-m3-round3.md) and [CI for 42aa80b6](https://github.com/ryan-mf-eloy/koda/actions/runs/49726129706).
   At `42aa80b6`, three consecutive local checks each passed 4793 tests with 13 skips.
   Browser tests passed 149 cases, Electron passed 30. All four CI jobs passed.
+- On the subsequent [documentation commit `9113e553`](https://github.com/ryan-mf-eloy/koda/actions/runs/49728503366/job/153188720269),
+  Ubuntu timed out while waiting for the app window in the setup of the
+  held-answer reload test. It did not reach the reload assertion. The
+  other three jobs passed. R262 later changed profile selection and startup
+  diagnostics. The old log does not establish the cause of the timeout.
+  The [same test on `3a4da74e`](https://github.com/ryan-mf-eloy/koda/actions/runs/49875639308/job/153697389045)
+  passed in 3.8 seconds.
+- The M3 reviews are historical records.
   The first reviews covered the [engine](adversarial-m3-code-engine.md),
   [renderer](adversarial-m3-code-renderer.md), [guardrails](adversarial-m3-code-guardrails.md)
   and [tools](adversarial-m3-code-tools.md). The second reviews paired the
