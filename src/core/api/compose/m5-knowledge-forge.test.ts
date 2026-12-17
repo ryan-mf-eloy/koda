@@ -5,7 +5,7 @@ import { expect, it, vi, onTestFinished } from 'vitest';
 import { knowledgeDesktop, local } from './m5-knowledge-fixture';
 import { forgeHelper } from './m5-knowledge-helper';
 
-async function fill(helperPath: string, host: string, path: string) {
+async function fill(helperPath: string, host: string, path: string, protocol = 'https') {
   const child = spawn(
     'git',
     [
@@ -34,7 +34,7 @@ async function fill(helperPath: string, host: string, path: string) {
   child.stdout.on('data', (chunk) => {
     output += String(chunk);
   });
-  child.stdin.end('protocol=https\nhost=' + host + '\npath=' + path + '\n\n');
+  child.stdin.end('protocol=' + protocol + '\nhost=' + host + '\npath=' + path + '\n\n');
   return new Promise<string>((resolve, reject) => {
     child.on('error', reject);
     child.on('close', () => resolve(output));
@@ -93,6 +93,7 @@ it('L13 AC 19 and L16 AC 18: Git asks the Core for the selected private reposito
     ['github.com', 'org/other.git'],
   ] as const)
     expect(await fill(path, host, repo)).toBe('');
+  expect(await fill(path, 'github.com', 'org/project.git', 'http')).toBe('');
   expect(get).not.toHaveBeenCalled();
   const answer = await fill(path, 'github.com', 'org/project.git');
   expect(answer.includes('password=' + synthetic)).toBe(true);
