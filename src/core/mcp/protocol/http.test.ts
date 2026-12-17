@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { KodaError } from '../../kernel';
+import { createMcpDialer } from './dialer';
+import { KodaError, realClock } from '../../kernel';
 import { boundFetch, type HttpAuthority } from './http';
 import type { McpServerPolicy } from '../ports';
 
@@ -34,6 +35,33 @@ function fixture(oauth = false) {
   return { send, refresh, headers, stepUp, fetcher, checkChallenge };
 }
 describe('MCP physical requests', () => {
+  it('retains only local network codes when negotiation fails', async () => {
+    const { send, refresh, headers, stepUp, checkChallenge } = fixture();
+    const dialer = createMcpDialer({
+      version: 'test',
+      clock: realClock,
+      transport: { send },
+      headers,
+      refresh,
+      stepUp,
+      checkChallenge,
+    });
+    const connect = () =>
+      dialer.connect(
+        policy,
+        { transport: 'http', url, headers: new Headers(), oauth: false },
+        new AbortController().signal,
+      );
+    for (const code of ['net.timeout', 'net.unreachable'] as const) {
+      send.mockRejectedValueOnce(new KodaError(code, { detail: 'private diagnostic' }));
+      const error: unknown = await connect().catch((cause: unknown) => cause);
+      expect(error).toMatchObject({ code });
+      expect(error).not.toHaveProperty('cause', expect.anything());
+      expect(JSON.stringify(error)).not.toContain('private diagnostic');
+    }
+    send.mockRejectedValueOnce(new Error('net.timeout'));
+    await expect(connect()).rejects.toMatchObject({ code: 'mcp.not_running' });
+  });
   it('L15 AC 43: confines configured headers to the reviewed endpoint, rejecting all redirects', async () => {
     const { send, fetcher } = fixture();
     send.mockResolvedValueOnce(

@@ -131,24 +131,32 @@ export function createDispatch(d: DispatchDeps) {
     const slot = await limits.acquire(input.id, server.concurrency, input.signal);
     try {
       checked(input);
-      const lease = await d.launcher().acquire(server.id, 'use', input.signal);
-      try {
-        const invoke = () => live(input, server, lease.policy, lease.peer.client);
-        if (!server.integration_id || !server.integration_account_id) return await invoke();
-        return await d.withActivity(
-          {
-            tool: input.name,
-            accountId: server.integration_account_id,
-            integrationId: server.integration_id,
-            agentId: input.actor?.agentId,
-            runId: input.actor?.runId,
-          },
-          invoke,
-          (result) => result.isError !== true,
-        );
-      } finally {
-        lease.release();
-      }
+      const invoke = async () => {
+        const lease = await d
+          .launcher()
+          .acquire(server.id, 'use', input.signal)
+          .catch((error: unknown) => {
+            if (input.signal?.aborted) throw new KodaError('rpc.cancelled');
+            throw error;
+          });
+        try {
+          return await live(input, server, lease.policy, lease.peer.client);
+        } finally {
+          lease.release();
+        }
+      };
+      if (!server.integration_id || !server.integration_account_id) return await invoke();
+      return await d.withActivity(
+        {
+          tool: input.name,
+          accountId: server.integration_account_id,
+          integrationId: server.integration_id,
+          agentId: input.actor?.agentId,
+          runId: input.actor?.runId,
+        },
+        invoke,
+        (result) => result.isError !== true,
+      );
     } finally {
       slot.release();
     }

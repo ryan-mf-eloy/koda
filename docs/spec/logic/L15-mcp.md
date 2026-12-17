@@ -899,6 +899,11 @@ withdraws its index. Preserve disabled tools and extra risk classes in the saved
 review. A future configuration cannot inherit exemptions from that index. Keep
 account-managed entries under their own integration's lifecycle (R2080).
 
+During HTTP version negotiation, preserve a local `net.timeout` or `net.unreachable`
+wrapped by the SDK so account health can count the failed attempt (R2280).
+Keep cancellation and startup deadlines distinct. Never infer reachability from a
+peer message or a generic session failure.
+
 The launcher owns the process and peer lifetime. The dialer negotiates one live peer over
 the supplied endpoint. Acquire a lease for preview or enabled use and release it in a
 finally block. Protocol code may not spawn a process. A stopped peer cannot retain a usable

@@ -1,5 +1,6 @@
 import { Client } from '@modelcontextprotocol/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { KodaError } from '../../kernel';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { createSessionRoots } from '../protocol/roots';
 import { createRequests } from '../protocol/requests';
@@ -146,6 +147,33 @@ describe('MCP internal reads', () => {
     await expect(
       f.dispatch.callInternal({ integrationAccountId: 'unknown', tool, purpose, args }),
     ).rejects.toMatchObject({ code: 'mcp.internal_call_refused' });
+  });
+  it('L16 AC 13: only routed attempts start activity, including a cancelled acquisition', async () => {
+    const f = setup(true);
+    await expect(f.dispatch.callInternal({ ...f.input, args: {} })).rejects.toMatchObject({
+      code: 'tool.invalid_input',
+    });
+    expect(f.activities).toHaveLength(0);
+    const controller = new AbortController();
+    f.acquire.mockImplementationOnce(async () => {
+      controller.abort();
+      throw new KodaError('net.timeout');
+    });
+    await expect(
+      f.dispatch.callInternal({ ...f.input, signal: controller.signal }),
+    ).rejects.toMatchObject({
+      code: 'rpc.cancelled',
+    });
+    expect(f.activities).toHaveLength(1);
+    expect(f.call).not.toHaveBeenCalled();
+    expect(f.release).not.toHaveBeenCalled();
+    f.acquire.mockRejectedValueOnce(new KodaError('mcp.not_running'));
+    await expect(f.dispatch.callInternal(f.input)).rejects.toMatchObject({
+      code: 'mcp.not_running',
+    });
+    expect(f.activities).toHaveLength(2);
+    await expect(f.dispatch.callInternal(f.input)).resolves.toEqual(result);
+    expect(f.release).toHaveBeenCalledOnce();
   });
   it('checks that approval and peer identity survive the process start', async () => {
     const f = setup();

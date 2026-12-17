@@ -898,6 +898,10 @@ and the host). Avatars are fetched once by the Core, size ≤ 256 KiB, stored as
 
 ### 5.9 Activity log
 
+After the approval and input checks, start activity before acquiring the MCP
+session. A failed acquisition ends that same row. Count transport failures during
+acquisition toward the three consecutive failures in §4.1 (R2280).
+
 A peer's `isError` result is a failed activity even if it arrived on a valid
 transport. The result still reaches the caller for review (R755).
 
