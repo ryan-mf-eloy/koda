@@ -735,6 +735,13 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   stated on the host card); each call dir allows any number of `get` requests (git asks for username and password in one
   exchange, and may ask again after a redirect) for the 120 s life of that git process, then is
   deleted.
+- Bind a transfer to the selected native account, external user, forge
+  origin and credential reference (R2365). Compare the request's exact
+  decoded repository path, HTTPS protocol and effective port. Validate
+  both before and after reading the credential. A sign-out closes the
+  channel. A disconnected account, a changed identity or an expired grant
+  cannot answer a new request. Reject repeated security fields and trailing
+  data after the frame. An MCP resource token cannot serve a Git remote.
 - **Helper interpreter.** The packaged build turns the `RunAsNode` fuse off (L29), so the helper
   cannot be Electron running as Node and Koda ships no Node binary. `koda-git-credential` is a
   shim with no logic: a POSIX `sh` script on macOS and Linux and a small signed native `.exe` on

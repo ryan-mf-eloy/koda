@@ -126,7 +126,7 @@ export async function knowledgeDesktop() {
     }
     return accountId;
   }
-  async function tokenForm(brand: 'github' | 'notion') {
+  async function tokenForm(brand: 'github' | 'notion' | 'gitlab' | 'bitbucket') {
     const { api } = state.secrets;
     const {
       value: { requestId },

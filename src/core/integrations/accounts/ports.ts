@@ -121,11 +121,14 @@ export interface AccountManager extends IntegrationAccountService {
     run: () => Promise<T>,
     succeeded?: (value: T) => boolean,
   ): Promise<T>;
-  getForgeCredential(input: {
-    accountId: string;
-    protocol: string;
-    host: string;
-  }): Promise<string | null>;
+  getForgeCredential(
+    input: {
+      accountId: string;
+      protocol: string;
+      host: string;
+    },
+    caller?: AbortSignal,
+  ): Promise<string | null>;
   checkIdle(): Promise<void>;
   review(accountId: string, document: unknown): void;
   revokeAll(): Promise<WipeOutcome>;

@@ -197,3 +197,31 @@ it('L16 AC 23: rejects a reflected credential in account metadata before writing
   expect(JSON.stringify(result)).not.toContain(sensitive);
   expect(accounts.view(id).accounts).toHaveLength(0);
 });
+
+it('L16 AC 18: changing the selected account while its CLI resolves a Git request invalidates the response', async () => {
+  const { accounts, deps } = fixture();
+  const result = await run(accounts, { id, method: 'cli', mode: { kind: 'new' } });
+  expect(result?.state).toBe('completed');
+  if (result?.state !== 'completed') return;
+  const { accountId } = result;
+  deps.cliToken = async () => {
+    f.t.db.write(({ conn }) =>
+      conn.prepare("UPDATE integration_accounts SET external_id='peer' WHERE id=?").run(accountId),
+    );
+    return 'fixture-replaced';
+  };
+  const request = { accountId, protocol: 'https', host: 'github.com' };
+  expect(await accounts.getForgeCredential(request)).toBeNull();
+});
+it('L16 AC 18: a connected but expired Git identity cannot provide a credential', async () => {
+  const { accounts, deps } = fixture();
+  const accountId = await add(accounts);
+  f.t.db.write(({ conn }) =>
+    conn
+      .prepare('UPDATE integration_accounts SET expires_at=? WHERE id=?')
+      .run(deps.clock.now(), accountId),
+  );
+  expect(
+    await accounts.getForgeCredential({ accountId, protocol: 'https', host: 'github.com' }),
+  ).toBeNull();
+});

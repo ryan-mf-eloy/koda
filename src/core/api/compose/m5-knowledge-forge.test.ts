@@ -1,45 +1,9 @@
-import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
-import { dirname } from 'node:path';
 import { expect, it, vi, onTestFinished } from 'vitest';
+import { fillGitCredential as fill } from '../../../../test/fixtures/git';
 import { knowledgeDesktop, local } from './m5-knowledge-fixture';
 import { forgeHelper } from './m5-knowledge-helper';
 
-async function fill(helperPath: string, host: string, path: string, protocol = 'https') {
-  const child = spawn(
-    'git',
-    [
-      '-c',
-      'credential.helper=',
-      '-c',
-      'credential.useHttpPath=true',
-      '-c',
-      'credential.helper=' + helperPath.replaceAll('\\', '/').replaceAll(' ', '\\ '),
-      'credential',
-      'fill',
-    ],
-    {
-      cwd: dirname(helperPath),
-      env: {
-        PATH: process.env.PATH,
-        SystemRoot: process.env.SystemRoot,
-        GIT_CONFIG_NOSYSTEM: '1',
-        GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
-        GIT_TERMINAL_PROMPT: '0',
-      },
-      stdio: ['pipe', 'pipe', 'ignore'],
-    },
-  );
-  let output = '';
-  child.stdout.on('data', (chunk) => {
-    output += String(chunk);
-  });
-  child.stdin.end('protocol=' + protocol + '\nhost=' + host + '\npath=' + path + '\n\n');
-  return new Promise<string>((resolve, reject) => {
-    child.on('error', reject);
-    child.on('close', () => resolve(output));
-  });
-}
 it('L13 AC 19 and L16 AC 18: Git asks the Core for the selected private repository only', async () => {
   const { k, add, state, t, send, tokenForm } = await knowledgeDesktop();
   const id = 'github';
@@ -97,7 +61,11 @@ it('L13 AC 19 and L16 AC 18: Git asks the Core for the selected private reposito
   expect(get).not.toHaveBeenCalled();
   const answer = await fill(path, 'github.com', 'org/project.git');
   expect(answer.includes('password=' + synthetic)).toBe(true);
-  expect(get).toHaveBeenCalledWith({ accountId, protocol: 'https', host: 'github.com' });
+  expect(get).toHaveBeenCalledWith(
+    { accountId, protocol: 'https', host: 'github.com' },
+    expect.any(AbortSignal),
+  );
+  expect(get.mock.calls[0]?.[1]?.aborted).toBe(false);
   await state.policy.setScopeEnabled({ id, scopeId: 'repo:read', enabled: false }, local);
   expect(await fill(path, 'github.com', 'org/project.git')).toBe('');
   expect(get).toHaveBeenCalledTimes(1);
@@ -109,6 +77,8 @@ it('L13 AC 19 and L16 AC 18: Git asks the Core for the selected private reposito
     t.db.prepare('select * from integration_activity').all(),
   ];
   expect(JSON.stringify(records).includes(synthetic)).toBe(false);
+  ctl.abort();
+  expect(get.mock.calls[0]?.[1]?.aborted).toBe(true);
   await grant.dispose();
   await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
 });

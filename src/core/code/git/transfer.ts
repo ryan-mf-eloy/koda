@@ -74,10 +74,20 @@ export async function transfer(
       ? undefined
       : t.accountId;
 
+  async function recheck() {
+    const current = await configuration(exec);
+    if (
+      JSON.stringify(current) !== JSON.stringify(settings) ||
+      (i.trustedHash && (await review(i.cwd, current)).gitConfigHash !== i.trustedHash)
+    )
+      throw new KodaError('code.git_config_changed');
+    if ((await effective(exec, t, args)).raw !== raw) throw mismatch();
+  }
   const grant =
     url.protocol === 'https:'
       ? await d.authorize({
           url: url.href,
+          recheck,
           direction: t.direction,
           signal: i.signal,
           ...(accountId ? { accountId } : {}),
@@ -89,15 +99,6 @@ export async function transfer(
       throw mismatch();
     const overrides = [...args, ...(grant ? await authorized(url, accountId, grant) : [])];
     const protocol = grant ? 'https' : 'ssh';
-    async function recheck() {
-      const current = await configuration(exec);
-      if (
-        JSON.stringify(current) !== JSON.stringify(settings) ||
-        (i.trustedHash && (await review(i.cwd, current)).gitConfigHash !== i.trustedHash)
-      )
-        throw new KodaError('code.git_config_changed');
-      if ((await effective(exec, t, args)).raw !== raw) throw mismatch();
-    }
     await recheck();
     if (t.direction === 'push') {
       await lfsUpload(exec, settings, i.cwd, url, t.remote, i.argv.at(-1)!, overrides);

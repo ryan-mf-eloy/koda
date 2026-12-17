@@ -1036,6 +1036,12 @@ separately in the M3 exit gate.
 | ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | R2366 | CLI login binding | Separate system logins by runtime and machine. Null identifies the local computer. Bind reviewed choices in a dedicated MAC-covered digest row, commit disclosure and settings atomically, and discard grants on replacement. The host foreign key follows the registry in M10. | L02 §5.4, L03 §5.14, L04 §2.2, L05 §2.4, ADR 0135 |
 
+### M6 private repository credentials
+
+| #     | Topic                 | Decision                                                                                                                                                                                                                                                                | Documents                          |
+| ----- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| R2365 | Git account selection | Use one private helper channel per transfer. Bind the native account, exact authority and repository path. Validate the live identity, grant, expiry, repository configuration and disclosed read or push permissions on each lookup. Preserve knowledge source checks. | L13 §5.2, L16 §3.5, L20 §§5.6, 5.7 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

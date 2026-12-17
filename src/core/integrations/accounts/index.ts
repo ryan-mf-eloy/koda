@@ -2,7 +2,9 @@ import { AccountLifetime } from './lifetime';
 import { ConnectModeSchema } from '@koda/contracts/entities/integrations';
 import { activity } from './activity';
 import { connect } from './adoption';
-import { context, forgeCredential, prepare } from './credentials';
+import { context, prepare } from './credentials';
+import { forgeCredential } from './forge';
+export { bindGitAccount } from './forge';
 import { authorizationTarget } from './oauth';
 import { connections, local, unavailable } from './flow';
 import { health } from './health';
@@ -87,9 +89,11 @@ export function createIntegrationAccounts(
     async nativeContext(id, signal) {
       return checks.credential(id, (row, active) => context(d, row, active), signal);
     },
-    async getForgeCredential(input) {
-      return checks.credential(input.accountId, (_row, active) =>
-        forgeCredential(d, input, active),
+    async getForgeCredential(input, caller) {
+      return checks.credential(
+        input.accountId,
+        (_row, active) => forgeCredential(d, input, active),
+        caller,
       );
     },
     checkIdle: checks.checkIdle,

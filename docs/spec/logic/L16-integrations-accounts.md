@@ -346,17 +346,30 @@ Catalogue reads return the validated entry for one stable id. Account transition
 policy and host grants use distinct subsets of the typed service. Both membership and
 permission loaders use the current stored row and the permission overlay (R576).
 
-| Port                                                | Used by         | Behaviour                                                                                                                                                                                                                      |
-| --------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `getForgeClient(accountId)`                         | L20             | one octokit/gitbeaker instance per account (§5.4); throws `integrations.account_expired` when not `connected`                                                                                                                  |
-| `getForgeCredential({ accountId, protocol, host })` | L20, L13        | the token for a git HTTPS request, only when `host` equals the account's forge host (`github.com` or the GHES/GitLab `base_url` host); else `null` (L20 raises `git.credential_host_mismatch`); never cached outside the vault |
-| `grantsInTx(tx, agentId, grants[])`                 | L10             | writes `integration_grants` and `integration_account_agents` inside L10's transaction (create, update, duplicate, import, starter team) with the §5.4 consistency rules                                                        |
-| `hasConnectedAccount(integrationId)`                | L12             | true when any account is `connected`                                                                                                                                                                                           |
-| `revokeAccount(accountId)` / `revokeAll()`          | L02, L26 (wipe) | §5.7 revocation for one or every account, 5 s per account, returns the failures; does not delete rows (wipe does)                                                                                                              |
-| `accountsFor(integrationId)`                        | L18, L13        | account ids, labels and status for trigger and source pickers                                                                                                                                                                  |
-| `forgeLogins(host)`                                 | L17             | the logins of the `connected` GitHub/GitLab accounts whose forge host is `host` (L17 §5.5 rule 3: "PR by someone else")                                                                                                        |
-| `bridgeUpdates(accountId)`                          | L18             | the inbound loop of a `bridge` account (Telegram long polling, Discord Gateway, WhatsApp webhook) delivers each update to L18's bridge port (L18 §5.14) with the bound agent id; stops on disconnect                           |
-| `knowledgeReads(accountId)`                         | L13             | `{ changes(scope, cursor?), fetchFile(fileId) }` of the `google` Drive, `dropbox` and `microsoft` connectors (§5.12 "Knowledge reads"); throws `integrations.account_expired` when not `connected`                             |
+| Port                                                | Used by         | Behaviour                                                                                                                                                                                                                                            |
+| --------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getForgeClient(accountId)`                         | L20             | one octokit/gitbeaker instance per account (§5.4); throws `integrations.account_expired` when not `connected`                                                                                                                                        |
+| `getForgeCredential({ accountId, protocol, host })` | L20, L13        | The selected native account's credential for the exact Git HTTPS origin and effective port. Use `github.com`, `gitlab.com`, their configured enterprise origins or `bitbucket.org`. A mismatch yields `null`. Never cache outside the vault (R2365). |
+| `grantsInTx(tx, agentId, grants[])`                 | L10             | writes `integration_grants` and `integration_account_agents` inside L10's transaction (create, update, duplicate, import, starter team) with the §5.4 consistency rules                                                                              |
+| `hasConnectedAccount(integrationId)`                | L12             | true when any account is `connected`                                                                                                                                                                                                                 |
+| `revokeAccount(accountId)` / `revokeAll()`          | L02, L26 (wipe) | §5.7 revocation for one or every account, 5 s per account, returns the failures; does not delete rows (wipe does)                                                                                                                                    |
+| `accountsFor(integrationId)`                        | L18, L13        | account ids, labels and status for trigger and source pickers                                                                                                                                                                                        |
+| `forgeLogins(host)`                                 | L17             | the logins of the `connected` GitHub/GitLab accounts whose forge host is `host` (L17 §5.5 rule 3: "PR by someone else")                                                                                                                              |
+| `bridgeUpdates(accountId)`                          | L18             | the inbound loop of a `bridge` account (Telegram long polling, Discord Gateway, WhatsApp webhook) delivers each update to L18's bridge port (L18 §5.14) with the bound agent id; stops on disconnect                                                 |
+| `knowledgeReads(accountId)`                         | L13             | `{ changes(scope, cursor?), fetchFile(fileId) }` of the `google` Drive, `dropbox` and `microsoft` connectors (§5.12 "Knowledge reads"); throws `integrations.account_expired` when not `connected`                                                   |
+
+For Git transfers, narrow access by the vendor scopes when disclosed.
+[GitHub](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)
+uses `repo` or `public_repo` for Git repository operations. The server
+retains the repository visibility check.
+[GitLab](https://docs.gitlab.com/user/profile/personal_access_tokens/)
+accepts `read_repository` for reads and `write_repository` or `api` for
+both operations. For [Bitbucket](../research/integrations/bitbucket-code.md)
+use the repository read permission for fetch and both permissions for
+API token pushes. OAuth `repository:write` includes read. An absent list
+on a native credential leaves repository permission enforcement to the
+forge. It conveys no extra agent permissions. Retain the local policy
+checks for agent tools and knowledge sources.
 
 ## 4. State machines
 

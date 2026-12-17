@@ -1,7 +1,48 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
+
+export async function fillGitCredential(
+  helperPath: string,
+  host: string,
+  path: string,
+  protocol = 'https',
+) {
+  const child = spawn(
+    'git',
+    [
+      '-c',
+      'credential.helper=',
+      '-c',
+      'credential.useHttpPath=true',
+      '-c',
+      'credential.helper=' + helperPath.replaceAll('\\', '/').replaceAll(' ', '\\ '),
+      'credential',
+      'fill',
+    ],
+    {
+      cwd: dirname(helperPath),
+      env: {
+        PATH: process.env.PATH,
+        SystemRoot: process.env.SystemRoot,
+        GIT_CONFIG_NOSYSTEM: '1',
+        GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+        GIT_TERMINAL_PROMPT: '0',
+      },
+      stdio: ['pipe', 'pipe', 'ignore'],
+    },
+  );
+  let output = '';
+  child.stdout.on('data', (chunk) => {
+    output += String(chunk);
+  });
+  child.stdin.end('protocol=' + protocol + '\nhost=' + host + '\npath=' + path + '\n\n');
+  return new Promise<string>((resolve, reject) => {
+    child.on('error', reject);
+    child.on('close', () => resolve(output));
+  });
+}
 
 /** Do not inherit the caller's repository, hooks or Git configuration in disposable repositories. */
 export async function fixtureGit(root: string) {

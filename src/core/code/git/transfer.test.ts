@@ -63,6 +63,28 @@ async function network(format: ObjectFormat, remote = url) {
   return { ...t, operations, state, helperPath };
 }
 describe.each(['sha1', 'sha256'] as const)('%s', (format) => {
+  it('L20 AC 45: the helper can detect local transport changes made during a transfer', async () => {
+    const { run, config, inspect, deps, state } = await network(format);
+    const trustedHash = (await inspect()).gitConfigHash;
+    const grant = deps.authorize;
+    let check: (() => Promise<void>) | undefined;
+    deps.authorize = async (input) => {
+      check = input.recheck;
+      return grant(input);
+    };
+    const exec = deps.workspace.exec;
+    deps.workspace.exec = async (...args) => {
+      if (args[2].env.GIT_ALLOW_PROTOCOL) {
+        expect(check).toBeTypeOf('function');
+        await check?.();
+        await appendFile(config, '\n[http]\nproxy = https://invalid.invalid\n');
+        await expect(check?.()).rejects.toMatchObject({ code: 'code.git_config_changed' });
+      }
+      return exec(...args);
+    };
+    await run(fetch, { transfer: { ...transfer, direction: 'fetch' }, trustedHash });
+    expect(state.disposed).toBe(1);
+  });
   it('L20 AC 7: gate the account operation on the actual installed Git config inventory', async () => {
     const { state, run, git, calls } = await network(format);
     const actual = (await git.run(['help', '--config'], 1024 * 1024)).toString();

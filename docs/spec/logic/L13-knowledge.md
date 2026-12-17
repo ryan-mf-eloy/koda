@@ -344,7 +344,9 @@ only schedules jobs and writes batches. At most 2 items ingest concurrently; emb
      selected `acc` ID's own short-lived credential helper. Without
      that grant the sync fails with `integrations.account_expired`. The reader has no access to the
      token. Require the exact HTTPS authority and repository path for
-     each helper request (R1192, ADR 0095). If system netcat is missing on
+     each helper request. Share L20's credential channel and frame
+     validation. Require the current GitHub or GitLab read policy before
+     and after credential lookup (R1192, R2365, ADR 0095). If system netcat is missing on
      Linux, use the sandbox prerequisite `/usr/bin/socat` for the same private
      Unix socket. Neither relay is resolved from the repository or PATH
      (R2212). A GitHub or GitLab selection

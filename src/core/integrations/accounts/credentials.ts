@@ -214,24 +214,8 @@ export async function context(
     signal,
   };
 }
-export function connected(d: Deps, id: string) {
+export function connected(d: Pick<Deps, 'db'>, id: string) {
   const row = load(d.db, id);
   if (row.status !== 'connected') throw new KodaError('integrations.account_expired');
   return row;
-}
-export async function forgeCredential(
-  d: Deps,
-  { accountId, host, protocol }: { accountId: string; host: string; protocol: string },
-  signal: AbortSignal,
-) {
-  const row = connected(d, accountId);
-  if (!forge(row.integration_id) || protocol !== 'https') return null;
-  const expected = row.base_url ? new URL(row.base_url).host : row.integration_id + '.com';
-  if (host !== expected) return null;
-  const ctx = await context(d, row, signal);
-  if (row.auth_method !== 'cli') return ctx.token ?? null;
-  const value = await d.cliToken(row.integration_id === 'github' ? 'gh' : 'glab', host, signal);
-  signal.throwIfAborted();
-  connected(d, accountId);
-  return value;
 }

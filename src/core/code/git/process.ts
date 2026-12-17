@@ -9,6 +9,7 @@ export interface ProjectGitDeps extends Pick<KnowledgeGitDeps, 'workspace' | 'en
     url: string;
     accountId?: string;
     repoId?: string;
+    recheck(): Promise<void>;
     direction: 'clone' | 'fetch' | 'push';
     signal: AbortSignal;
   }): Promise<GitAuthorization>;
