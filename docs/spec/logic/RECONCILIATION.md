@@ -1178,6 +1178,16 @@ separately in the M3 exit gate.
 | ----- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | R2384 | Reopen an exited terminal in place | Require desktop confirmation for each remote restart. Launch a new user shell only after checking its original workspace and canonical directory. Resume bytes only from the same running generation. | L20 §§3.5, 4.3, 5.13, L24 §3.4 |
 
+### M6 runtime policy
+
+| ID    | Area                      | Decision                                                                                                                                                                                                                                 |
+| ----- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2640 | CLI consent               | Derive the three mode columns from current target facts. Keep the full limitation list visible after signing. Accept only exact current letters and retain prior stronger covered letters in the union.                                  |
+| R2641 | Sandbox credit            | Sign the target's acknowledgement beside a new full-access grant only when the submitted rows include its missing sandbox. Preserve the effective independent switch and never transfer the credit between targets.                      |
+| R2642 | Runtime session selection | Carry the selected session through the enforcement lookup. Reject a conflicting agent or explicit host and re-resolve the same selector before storing consent.                                                                          |
+| R2643 | CLI permission lifecycle  | Limit the initial check to ten seconds. Keep user approval pending until its owner answers or interrupts. Re-evaluate scope, arguments and guardrails before a one-call answer. Audit CLI decisions separately from Koda tool execution. |
+| R2644 | Local bridge              | Keep listener and helper sockets within provider-net. Bind a helper connection to one challenge and one signed request and response. Use the MCP SDK to serve the current Koda tool inventory and forward only the model-facing result.  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

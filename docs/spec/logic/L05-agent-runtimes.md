@@ -548,6 +548,22 @@ CLI by a 0600 file in the run temp dir or by an environment variable set only on
 per `runtimes.json` `bridgeTokenVia` (verified per pinned CLI version in the M6 spike); never in
 argv, never in a file inside the CLI's config dir.
 
+**Bridge transport (R2644).** The local HTTP endpoint is `/mcp` and the Claude
+hook endpoint is `/pre-tool-use`. Only direct local HTTP uses the per-process
+bearer header. A helper endpoint uses a private socket or numeric loopback port.
+Bind the bridge only after the first active turn identifies a process and
+its positive OS PID. Reuse it across turns of that same process only.
+Each helper request uses a fresh connection. Send the §5.14.2 client nonce in
+`POST /challenge`, verify the returned proof, and complete `POST /proof` on
+that same connection before sending any tool data. Encode nonces and proofs
+as unpadded base64url, the two absent metadata lengths as four zero bytes
+each, and the single operation counter as unsigned big-endian 64-bit one.
+Close after the response. A helper fails closed on a socket change or a
+missing response MAC. The token file and child environment encode the process
+identifier and the 32-byte key separated by a dot, with the key in base64url.
+The helper receives only transport options and an optional private file path
+as arguments. Its MCP mode exchanges one JSON-RPC message per line.
+
 **Mediation path** (`runtime_sessions.mediation`). How Koda sees each tool call before it runs:
 
 | Runtime      | Mediation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -1100,6 +1116,18 @@ cwd, hostId })` (L20 §3.2; L24b's PTY channel), for remote-core hosts too, sinc
    deleted and covers nothing (L03 §5.14, L09 §5.19).
 6. **Native runtime.** The native runtime is fully mediated; on a target without an active sandbox
    L09 §5.10's own acknowledgement applies, not this one.
+
+**Consent projection (R2640, R2642).** Keep an explicit session selector
+through the enforcement lookup, and reject an agent or host that conflicts
+with it. Derive the display column at the effective mode,
+the full-access list at `full-access`, and external limits at `ask`. Keep the
+full list visible even when `uncovered` is empty. A submission may repeat
+already covered rows, but each submitted letter must match the current list.
+When combining coverage retain the weaker guarantee already acknowledged.
+Check the selection and coverage again inside the signed transaction.
+For a system login treat the configurable approval, CLI sandbox, egress,
+taint and MCP guarantees as `N` with the `own_config` note. Core-owned
+environment filtering and process supervision remain unchanged.
 
 ### 5.16 External-instruction runs on CLI runtimes
 

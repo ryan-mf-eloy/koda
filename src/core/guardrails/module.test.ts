@@ -532,6 +532,32 @@ describe('guardrails policy over the database (L09)', () => {
     });
   });
 
+  it('L09 AC 34 and L09 AC 51 share the current CLI projection and mode cap', () => {
+    const base = g.guardrails.enforcement('agt_01', undefined);
+    runs.runtimes.set('agt_01', 'codex');
+    Object.assign(env, {
+      runtimeEnforcement: (agentId: string, hostId?: string, sessionId?: string) =>
+        sessionId === S1
+          ? {
+              ...base,
+              agentId,
+              runtime: 'codex',
+              target: hostId,
+              guarantee: 'partial',
+            }
+          : undefined,
+    });
+    expect(g.guardrails.enforcement('agt_01', 'hst_01', S1)).toMatchObject({
+      runtime: 'codex',
+      target: 'hst_01',
+      guarantee: 'partial',
+    });
+    runs.add(runFacts({ runtime: 'codex', conversationMode: 'full-access', runtimeMax: 'ask' }));
+    expect(g.guardrails.decide(input('run_tests')).effectiveMode).toBe('ask');
+    runs.add(runFacts({ runtime: 'codex', conversationMode: 'full-access', runtimeMax: 'plan' }));
+    expect(g.guardrails.effectiveMode('run_01')).toBe('plan');
+  });
+
   it('L09 AC 34 (native half): enforcement returns the native matrix column unchanged', () => {
     const view = g.guardrails.enforcement('agt_01', undefined);
     expect(view).toMatchObject({ runtime: 'native', guarantee: 'full' });

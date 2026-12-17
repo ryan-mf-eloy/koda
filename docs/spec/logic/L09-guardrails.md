@@ -1357,7 +1357,9 @@ change Koda's own data, including these guardrails (§7). The acknowledgement an
 or the host's `hst_` id), each with its own `allow_unsandboxed`, `ack_at`, `ack_source` (`guardrails` or the `fac_…` id)
 and row MAC (§5.19); acknowledging the local Windows target says nothing about an agentless host, and
 the reverse. A CLI `full-access` acknowledgement (L05 §5.15, `ack_source = fac_…`) credits only the
-targets whose `koda_sandbox` row N it listed; it never acknowledges another target. Turning
+targets whose `koda_sandbox` row N it listed; it never acknowledges another target.
+When the submitted rows include this limitation, sign the target credit in the same
+transaction and preserve its effective `allow_unsandboxed` value (R2641). Turning
 `allowUnsandboxed` off is a narrowing and may be done from any principal that may change settings;
 turning it on, and acknowledging, only at `local-desktop`. Until a target is acknowledged, the
 effective mode of runs on it is capped at `auto-edit` and `applies_unattended` rules scoped to it
@@ -1737,14 +1739,24 @@ unattended cap; the kill timings are L05 §5.12's. L09 applies to CLI runtimes e
 rows say is `M`: mediated requests go through `decide` (CLI tool kinds mapped to classes per L05;
 unmapped → `[execute, write, network]`), with the same approvals, rules and first-answer-wins.
 `guardrails.enforcement` returns the agent's L05 column so the Permissions section, composer menu
-and approval details label every `A` and `N` row ("Koda can't limit this agent's network"). Until a
-runtime's column exists in `ENFORCEMENT_MATRIX` (the CLI columns land with their adapters, M6),
-`guardrails.enforcement` reports it with no rows, guarantee `none` and both acknowledgements
-required: it never claims a guarantee it cannot show. The agent's runtime is that of its latest
-run (`native` when it has none); `agents` carries no runtime column.
+and approval details label every `A` and `N` row ("Koda can't limit this agent's network"). Use the
+target-specific runtime projection when available (R2640), and the native
+column for native runs. An unknown column has no rows, guarantee `none` and
+both acknowledgements required. Pass the effective runtime cap into §5.1 on
+every decision. Other applicable caps can further restrict it.
+
+**CLI decisions (R2643).** Bind each request to the live process, agent,
+session and turn. Before releasing a waiting action, recheck the decision
+and the exact targets after path resolution. A failed or cancelled check
+denies the action. Keep transient arguments out of decision audit rows.
+An unknown CLI tool receives a runtime-scoped digest as its policy name
+and the conservative execution, write and network classes. This prevents
+an unrecognized name from matching a grant for a native tool.
+When a tainted CLI write completes, mark the verified content digest only
+on the initiating target and session (§5.15).
 
 **`full-access` on CLI runtimes (R63, R72).** Every runtime offers `full-access`. Where the
-session's L05 column has an `A` or `N` row, the mode is effective only when an L05 §5.15
+session's L05 column has a counted `A` or `N` row, the mode is effective only when an L05 §5.15
 acknowledgement **for that runtime on that execution target** covers those rows (coverage order
 `M = O < A < N`: an acknowledgement of `N` covers `A`, never the reverse); otherwise §5.1 caps it at
 `auto-edit`, or at `plan` for a session with mediation `none` (§5.1 "Caps on a session that cannot
@@ -1757,7 +1769,7 @@ unchanged; L09 never relaxes a step because a runtime cannot enforce it.
 **Mediation `none`** (R72, core4#8). A CLI with no approval channel is offered in `plan` and in
 `full-access` behind the acknowledgement, never "plan only". L05 §5.9 has an explicit mediation-
 `none` column (approval, directory scope, denylist, egress and taint asks `N`; loop limits,
-budgets and the kill switch `A`), and the acknowledgement names each. Koda's only way to cap or
+budgets and the kill switch `A`), and the acknowledgement names the counted rows (§5.9 of L05). Koda's only way to cap or
 revoke such a session is to interrupt it and restart it in `plan` (§5.1).
 
 ### 5.19 Integrity of guardrail state

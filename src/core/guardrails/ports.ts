@@ -5,6 +5,7 @@ import type {
 } from '@koda/contracts/entities/approval';
 import type {
   EffectiveMode,
+  EnforcementView,
   ReasonCode,
   RuleFields,
   TaintState,
@@ -157,6 +158,7 @@ export interface CoveredRowChange {
 
 /** What `decide` needs about a run or a session's next run (owners: S, agents, L20). */
 export interface RunPolicyFacts {
+  runtimeMax?: EffectiveMode;
   recheckStepId?: string;
   conversationId?: string;
   runId: string | null;
@@ -230,6 +232,11 @@ export interface ToolClassesSource {
 
 /** Facts of other packages `decide` reads every call (each defaults to the safe value). */
 export interface PolicyEnvironment {
+  runtimeEnforcement?(
+    agentId: string,
+    hostId?: string,
+    sessionId?: string,
+  ): EnforcementView | undefined;
   killEngaged(): boolean;
   /**
    * P: whether the sandbox is required and active for a target, its `allowUnsandboxed` switch,
