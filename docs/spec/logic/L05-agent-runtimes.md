@@ -962,6 +962,23 @@ completions. A CLI runtime serves them through `oneShot` (§3.1) when `runtimes.
   runtime gets the degraded rule, and Settings → Labs shows "Titles and summaries use a simple rule
   until Koda verifies {CLI} for this".
 
+**Authority for a local role call (R3381, [ADR 0165](../../adr/0165-one-shot-role-authority.md)).**
+Resolve the role against the original model P, including before a model switch.
+Verify the same credential and installation revision during preparation, again
+at process launch and before the adapter sends the prompt. Require the tested
+model in the runtime's listing, one-shot support and plan mode. Each call has
+its own local workspace, empty working directory, cancellation signal and
+temporary session ID. A conversation lease, full-access grant, bridge or
+resume ID cannot substitute for that binding. Files needed to start the CLI
+live outside the working directory.
+
+The 60 s deadline covers preparation and the invocation together. Enforce the
+kill switch and the budget for the initiating agent and run. Apply L09 §5.13
+to native projections and subscription reports separately. Discard output
+on revocation and reject non-text results. Release the temporary files and
+child redaction scope on every exit. A failure never initiates a second
+request using another credential.
+
 ### 5.14 CLI runtimes on remote hosts (R59)
 
 #### 5.14.1 What runs where

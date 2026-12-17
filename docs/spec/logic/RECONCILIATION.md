@@ -1336,9 +1336,11 @@ separately in the M3 exit gate.
 
 ### M6 one-shot role calls
 
-| #     | Topic                     | Decision                                                                                                                                                                                                                     | Documents                       |
-| ----- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| R3380 | Credential-specific roles | Resolve the destination pin or default and verify the local installation for that exact CLI credential. A shared native model profile grants no API fallback. Keep explicit role consent and fallback reachability separate. | L04 §§5.2, 5.8, L05 §§5.1, 5.13 |
+| #     | Topic                     | Decision                                                                                                                                                                                                                      | Documents                       |
+| ----- | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| R3380 | Credential-specific roles | Resolve the destination pin or default and verify the local installation for that exact CLI credential. A shared native model profile grants no API fallback. Keep explicit role consent and fallback reachability separate.  | L04 §§5.2, 5.8, L05 §§5.1, 5.13 |
+| R3381 | One-shot authority        | Recheck the role, original model boundary, specific login, budget and kill switch at dispatch. Bind one local plan-mode job to a private workspace with no bridge, tools or resume. Include preparation in the 60 s deadline. | L05 §5.13, AC 33, 44, ADR 0165  |
+| R3382 | Role usage                | Each invoked CLI job owns one subscription report with the caller's purpose and attribution. Keep unknown usage distinct from zero and reuse the job key on ledger retry. Provider-net records native calls.                  | L21 §§5.1, 5.2, 5.8, L05 §5.13  |
 
 ## How to apply
 

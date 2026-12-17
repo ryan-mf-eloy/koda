@@ -228,6 +228,15 @@ run summaries are the first line of the final text, L18), `tool-model` (no model
 in the specs). Rows of non-run purposes carry the `run_id` and `root_run_id` of the run that caused
 them, so per-run spend includes them (§5.4).
 
+**One-shot CLI jobs (R3382).** Once an adapter invocation starts, record one
+subscription row for its report with the chosen login and the triggering
+purpose (`title`, `handoff` or `memory-consolidation`). Use `calls = null`
+for the turn. Keep reported zeroes distinct from missing usage. Pass
+`usage = null` for the latter so §5.8 applies, including on a timeout.
+Retry a failed ledger write once with the same job key and timestamp.
+Rejecting a job before invocation creates no generation row. Provider-net
+remains the sole recorder of native one-shot calls.
+
 Rule: the engine's model-call wrapper takes `purpose` as a required argument; a call without one does
 not compile (contract type), and a CI test enumerates every call site through the wrapper's fake and
 asserts one ledger row per call per purpose.
