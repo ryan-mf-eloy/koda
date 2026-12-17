@@ -49,6 +49,7 @@ const state = commandResult(SourceControlStateSchema);
 const paths = commandInput({ worktreeId, paths: z.array(path).min(1).max(5000) });
 const origin = z.union([
   z.strictObject({ ref: label }),
+  z.strictObject({ missing: worktreeId }),
   z.strictObject({ issue: number }),
   z.strictObject({ pull: number }),
   z.strictObject({ checkpoint: z.string().min(1).max(512) }),
@@ -115,7 +116,11 @@ export const codeContract = {
         name: WorktreeNameSchema.optional(),
         agentId: agentId.optional(),
         taskId: idSchema('tsk').optional(),
-      }),
+      }).refine(
+        (i) =>
+          !('missing' in i.from) ||
+          (i.name === undefined && i.agentId === undefined && i.taskId === undefined),
+      ),
     )
     .output(commandResult(WorktreeSchema)),
   removeWorktree: oc

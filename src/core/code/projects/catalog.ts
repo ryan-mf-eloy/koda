@@ -1,3 +1,4 @@
+import { basename } from 'node:path';
 import { verifyLocal } from './membership';
 import { activity } from './activity';
 import { realpathSync } from 'node:fs';
@@ -105,6 +106,12 @@ export function catalog(d: ProjectsDeps) {
       id: t.id,
       repoId: t.repo_id,
       name: t.name,
+      displayPath:
+        '…/' +
+        d
+          .redact(basename(t.path))
+          .replace(/[\p{Cc}\p{Cf}]/gu, '')
+          .slice(0, 1024),
       branch: t.branch,
       baseBranch: t.base_branch,
       primary: !!t.is_primary,

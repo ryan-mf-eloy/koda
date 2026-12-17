@@ -62,6 +62,7 @@ export const WorktreeSchema = z.strictObject({
   id: idSchema('wtr'),
   repoId: idSchema('rep'),
   name: WorktreeNameSchema,
+  displayPath: CodePathSchema.optional(),
   branch: CodeLabelSchema,
   baseBranch: CodeLabelSchema,
   primary: z.boolean(),

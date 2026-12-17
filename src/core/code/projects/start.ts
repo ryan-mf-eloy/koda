@@ -73,6 +73,23 @@ export async function base(
   const { from } = input;
   const r = c.row(input.repoId);
   const run = commands(d, w.root, signal);
+  if ('missing' in from) {
+    const prior = c.tree(from.missing);
+    if (prior.repo_id !== input.repoId) throw new KodaError('code.worktree_not_found');
+    if (prior.is_primary) throw new KodaError('worktree.primary');
+    if (prior.state !== 'missing') throw new KodaError('worktree.name_taken');
+    if (c.busy(prior.id)) throw new KodaError('worktree.sessions_running');
+    if (prior.branch === 'HEAD') throw new KodaError('git.ref_not_found');
+    d.git.validate(prior.branch, 'branch');
+    const sha = await resolveRef(d, w, 'refs/heads/' + prior.branch, signal);
+    return {
+      name: prior.name,
+      branch: prior.branch,
+      sha,
+      source: prior.origin_pull_head ?? undefined,
+      offline: false,
+    };
+  }
   const prefix = String(d.settings.get('git.branchPrefix') ?? 'koda/');
   if ('ref' in from) d.git.validate(from.ref, 'ref');
   if ('checkpoint' in from && !checkpointRef.test(from.checkpoint))
@@ -112,7 +129,7 @@ export async function base(
 
     return { name, branch, source, sha, offline: false };
   }
-  async function ordinary(from: Exclude<Create['from'], { pull: number }>) {
+  async function ordinary(from: Exclude<Create['from'], { pull: number } | { missing: string }>) {
     let offline = false;
     let name: string;
     if ('issue' in from) {

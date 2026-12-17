@@ -7,7 +7,7 @@ import type { ProjectService } from '../ports';
 import type { ProjectsDeps } from './ports';
 import type { Catalog } from './catalog';
 import { commands } from './shared';
-import { limits } from './registry';
+import { reserveCheckout } from './reservation';
 import { script, share, transition } from './scripts';
 import { base, resolveRef } from './start';
 import { slug } from './discovery';
@@ -23,7 +23,9 @@ export function creation(
         const r = c.row(repoId),
           main = c.primary(repoId);
         if (!c.trusted(r)) throw new KodaError('code.untrusted');
-        const { name, branch, sha, source, offline } = await base(d, c, main, input, signal);
+        const plan = await base(d, c, main, input, signal);
+        const { name, branch, sha, offline } = plan;
+        const restore = 'missing' in from;
         if (!WorktreeNameSchema.safeParse(name).success) throw new KodaError('git.invalid_ref');
         const parentOf = () =>
           join(
@@ -35,43 +37,7 @@ export function creation(
         if (!d.allowed(path) || (await d.workspace.realpath(path)) !== path)
           throw new KodaError('code.path_denied');
         if (await d.workspace.lstat(path)) throw new KodaError('worktree.name_taken');
-        const id = d.ids.next('wtr'),
-          now = d.clock.now();
-        const kind =
-          'pull' in from
-            ? 'pull'
-            : 'issue' in from
-              ? 'issue'
-              : 'checkpoint' in from
-                ? 'checkpoint'
-                : 'ref';
-        d.db.write((tx) => {
-          limits(tx, repoId);
-          if (c.trees(repoId).some((t) => t.name === name || t.path === path))
-            throw new KodaError('worktree.name_taken');
-          tx.conn
-            .prepare(
-              "insert into worktrees(id,repo_id,name,path,branch,base_branch,base_sha,origin_kind,origin_issue_number,origin_pull_number,origin_pull_head,origin_checkpoint_ref,task_id,state,created_at,updated_at) values(?,?,?,?,?,?,?,?,?,?,?,?,?,'creating',?,?)",
-            )
-            .run(
-              id,
-              repoId,
-              name,
-              path,
-              branch,
-              r.default_branch,
-              sha,
-              kind,
-              'issue' in from ? from.issue : null,
-              'pull' in from ? from.pull : null,
-              source ?? null,
-              'checkpoint' in from ? from.checkpoint : null,
-              input.taskId ?? null,
-              now,
-              now,
-            );
-          c.feed(tx, repoId, id);
-        });
+        const id = reserveCheckout(d, c, r, input, plan, path);
         try {
           await d.createParent(parent, () => {
             signal.throwIfAborted();
@@ -88,14 +54,26 @@ export function creation(
           if ((await d.workspace.realpath(parent)) !== parent)
             throw new KodaError('code.path_denied');
           const trustedHash = await c.authority(main, signal);
-          await commands(
-            d,
-            main.root,
-            signal,
-          )(['worktree', 'add', '-b', branch, '--end-of-options', path, sha], {
-            trustedHash,
-            timeoutMs: 60000,
-          });
+          const run = commands(d, main.root, signal);
+          if (restore) {
+            // Git may still have a registration for the missing checkout. Keep locks and never force an occupied branch.
+            await run(['worktree', 'prune'], { trustedHash });
+            if (await d.workspace.lstat(path)) throw new KodaError('worktree.name_taken');
+            if ((await resolveRef(d, main, 'refs/heads/' + branch, signal)) !== sha)
+              throw new KodaError('git.ref_not_found');
+            if (c.busy(id)) throw new KodaError('worktree.sessions_running');
+          }
+          if (parentOf() !== parent || !c.trusted(c.row(repoId)))
+            throw new KodaError('code.path_denied');
+          await run(
+            restore
+              ? ['worktree', 'add', '--end-of-options', path, branch]
+              : ['worktree', 'add', '-b', branch, '--end-of-options', path, sha],
+            {
+              trustedHash,
+              timeoutMs: 60000,
+            },
+          );
           transition(d, c, id, 'copying');
           const w = { ...main, root: path, worktreeId: id };
           const warnings: Array<'copy_limit' | 'offline'> = offline ? ['offline'] : [];
@@ -105,22 +83,23 @@ export function creation(
             transition(d, c, id, 'ready', r.setup_script_hash_ok ? 'skipped' : 'none');
           return d.db.write((tx) => {
             publishEvent(d, tx, 'worktree.created', principal, { repoId: r.id, worktreeId: id });
-            publishEvent(d, tx, 'git.branch_created', principal, {
-              repoId: r.id,
-              worktreeId: id,
-              createdByKoda: true,
-              agentId: agentId ? idSchema('agt').parse(agentId) : undefined,
-              branch,
-              headSha: sha,
-              dedupKey: repoId + ':branch:' + id,
-            });
+            if (!restore)
+              publishEvent(d, tx, 'git.branch_created', principal, {
+                repoId: r.id,
+                worktreeId: id,
+                createdByKoda: true,
+                agentId: agentId ? idSchema('agt').parse(agentId) : undefined,
+                branch,
+                headSha: sha,
+                dedupKey: repoId + ':branch:' + id,
+              });
             return {
               value: { ...c.treeView(c.tree(id)), ...(warnings.length ? { warnings } : {}) },
               changeSeq: c.feed(tx, repoId, id),
             };
           });
         } catch (e) {
-          transition(d, c, id, 'failed');
+          transition(d, c, id, restore ? 'missing' : 'failed');
           throw e;
         }
       });
