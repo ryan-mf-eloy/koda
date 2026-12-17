@@ -5,6 +5,7 @@ import type { DynamicToolSource, DynamicToolDefinition } from '../../tools';
 import { openChatTest } from '../testing';
 import * as runners from './runner';
 import * as tools from './tools';
+import { terminalRun } from './testing-run';
 import { createM5Bridge } from './m5-bridge';
 
 export const caller = { principal: 'local-desktop' as const, clientId: 'desktop' };
@@ -124,8 +125,9 @@ export async function openFrameChat(url: string, managed = false, delayMs = 0) {
       resourceUri,
     }),
   }));
-  const send = async () => {
+  const send = async (options?: { untilTerminal: AbortSignal }) => {
     const runId = await sendMessage();
+    if (options) await terminalRun(k, runId, options.untilTerminal);
     return () => db.prepare('select status from runs where id=?').pluck().get(runId);
   };
   const invoke = async (digit = 'a', index = 0) =>

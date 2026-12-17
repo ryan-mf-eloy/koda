@@ -3,7 +3,11 @@ import type { Core } from './types';
 
 const terminal = new Set<RunState>(RUN_TERMINAL_STATES);
 
-export async function terminalRun(core: Core, id: string, signal: AbortSignal): Promise<RunState> {
+export async function terminalRun(
+  core: Pick<Core, 'db' | 'bus'>,
+  id: string,
+  signal: AbortSignal,
+): Promise<RunState> {
   const status = core.db.conn.prepare('select status from runs where id=?').pluck();
   const state = await committed(core, signal, () => {
     const current = status.get(id) as RunState | undefined;
@@ -15,7 +19,7 @@ export async function terminalRun(core: Core, id: string, signal: AbortSignal): 
 }
 
 export function committed<T>(
-  core: Core,
+  core: Pick<Core, 'bus'>,
   signal: AbortSignal,
   read: () => T | undefined,
 ): Promise<T> {
