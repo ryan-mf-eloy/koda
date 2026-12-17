@@ -70,6 +70,11 @@ export const WorktreeSchema = z.strictObject({
   sessionIds: z.array(idSchema('ses')).max(10000),
   status: z.enum(['working', 'needs-you', 'done', 'failed', 'idle']),
   state: WorktreeStateSchema,
+  warnings: z
+    .array(z.enum(['copy_limit', 'offline']))
+    .max(2)
+    .optional(),
+  keepAfterMerge: z.boolean().optional(),
   setupState: z.enum(['none', 'running', 'done', 'failed', 'skipped']),
   originPullHead: z.enum(['same-repo', 'fork']).optional(),
   pullRequestNumber: z.int().positive().optional(),
@@ -176,6 +181,7 @@ export const SourceControlStateSchema = z.strictObject({
   baseBranch: CodeLabelSchema,
   ahead: z.int().nonnegative(),
   behind: z.int().nonnegative(),
+  pushed: z.boolean().optional(),
   changes: z
     .array(
       FileStatSchema.extend({

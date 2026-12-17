@@ -983,6 +983,12 @@ separately in the M3 exit gate.
 | ----- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
 | R2357 | Review identity | Keep typed file boundaries and stop at linked parents. Compare the bounded inventory at confirmation, then salt an incomplete snapshot with a fresh nonce. When removing stale project state, preserve replacement grants. | L03 §5.13, L20 §4.1, ADR 0140 |
 
+### M6 checkout lifecycle and source control
+
+| #     | Topic              | Decision                                                                                                                                                                                                                                                       | Documents                       |
+| ----- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| R2358 | Worktree decisions | Report a known upstream separately from commit counts, return nonfatal creation warnings and accept a per-checkout cleanup preference. Distinguish session and script access. Require explicit Git hook permission and carry the restore review to the writer. | L20 §3.2, §4.2, §5.4, L06 §5.13 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

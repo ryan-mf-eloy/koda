@@ -139,6 +139,54 @@ describe('Code and external runtimes at the RPC boundary', () => {
     for (const change of [{ cols: 1001 }, { rows: 0 }, { env: {} }, { argv: [] }, { shell: 'sh' }])
       expect(create?.safeParse({ cols: 80, rows: 20, ...change }).success).toBe(false);
   });
+  it('distinguishes a published branch from an unpublished or unknown upstream', () => {
+    const schema = contract.code.sourceControl['~orpc'].outputSchema;
+    const base = {
+      worktreeId,
+      branch: 'feature',
+      baseBranch: 'main',
+      ahead: 0,
+      behind: 1,
+      changes: [],
+      recentCommits: [],
+      notes: [],
+      truncated: false,
+    };
+    expect(schema?.parse(base)).not.toHaveProperty('pushed');
+    for (const pushed of [false, true])
+      expect(schema?.parse({ ...base, pushed })).toHaveProperty('pushed', pushed);
+    expect(schema?.safeParse({ ...base, pushed: 'yes' }).success).toBe(false);
+  });
+  it('projects nonfatal checkout warnings and scopes automatic cleanup to a checkout', () => {
+    const request = contract.code.updateProject['~orpc'].inputSchema;
+    for (const keep of [true, false])
+      expect(request?.safeParse({ repoId, cleanup: { worktreeId, keep } }).success).toBe(true);
+    expect(
+      request?.safeParse({ repoId, cleanup: { worktreeId: repoId, keep: true } }).success,
+    ).toBe(false);
+    expect(request?.safeParse({ repoId, cleanup: { worktreeId } }).success).toBe(false);
+    const response = contract.code.createWorktree['~orpc'].outputSchema;
+    const tree = {
+      id: worktreeId,
+      repoId,
+      name: 'feature',
+      branch: 'feature',
+      baseBranch: 'main',
+      primary: false,
+      added: 0,
+      removed: 0,
+      sessionIds: [],
+      status: 'idle',
+      state: 'ready',
+      setupState: 'none',
+      keepAfterMerge: false,
+    };
+    const result = (warning: string) =>
+      response?.safeParse({ changeSeq: 1, value: { ...tree, warnings: [warning] } }).success;
+    expect(result('copy_limit')).toBe(true);
+    expect(result('offline')).toBe(true);
+    expect(result('unconfirmed')).toBe(false);
+  });
   it('accepts both complete object IDs and rejects abbreviated or malformed merge heads', () => {
     const merge = contract.code.merge['~orpc'].inputSchema;
     for (const length of [7, 39, 40, 41, 63, 64, 65]) {

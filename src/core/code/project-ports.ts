@@ -42,6 +42,8 @@ export type GitInvocation = {
   };
   /** The approved digest, obtained from the signed folder decision. Never an RPC field. */
   trustedHash?: string;
+  /** Only an explicitly approved execute-class commit may invoke repository hooks. */
+  runHooks?: boolean;
 };
 
 export interface ProjectGit {
@@ -77,11 +79,15 @@ export interface GitCheckpoints {
       paths: readonly string[];
       endTreeSha: GitOid;
       force: boolean;
+      expectedConflictDigest?: string;
     },
   ): Promise<void>;
 }
 export interface ProjectAccess extends GitCheckpoints {
   resolve(worktreeId: string): WorkingCopy;
+  sessionTarget(worktreeId: string): WorkingCopy;
+  /** Allows only the bounded setup and archive lifecycle in addition to ready trees. */
+  scriptTarget(worktreeId: string): WorkingCopy;
   primary(repoId: string): WorkingCopy;
   createBranch(repoId: string, name: string, startRef: string): Promise<void>;
   forkCheckpoint(worktreeId: string, ref: string, signal: AbortSignal): Promise<WorktreeView>;

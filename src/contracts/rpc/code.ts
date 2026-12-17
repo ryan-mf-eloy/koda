@@ -65,8 +65,9 @@ const project = commandInput({
   reviewerAgentId: role,
   ciAgentId: role,
   remoteName: label.optional(),
-}).refine(({ gitProfileId, reviewerAgentId, ciAgentId, remoteName }) =>
-  [gitProfileId, reviewerAgentId, ciAgentId, remoteName].some((v) => v !== undefined),
+  cleanup: z.strictObject({ worktreeId, keep: z.boolean() }).optional(),
+}).refine(({ gitProfileId, reviewerAgentId, ciAgentId, remoteName, cleanup }) =>
+  [gitProfileId, reviewerAgentId, ciAgentId, remoteName, cleanup].some((v) => v !== undefined),
 );
 const message = z.string().max(65536);
 const write = { worktreeId, idempotencyKey: IdempotencyKeySchema };

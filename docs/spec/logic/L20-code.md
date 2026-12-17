@@ -262,6 +262,12 @@ worktree id. Supply the end tree during restore so the writer can check the
 conflict against the current files under the same reservation. Forge and
 sign-in commands use dedicated internal ports (R2350).
 
+A restore that overwrites conflicts carries L06's expected conflict digest
+to the writer for a final comparison. Ordinary lookup, session creation
+and approved setup or archive scripts each use their own worktree checks.
+Only an explicit execute-class commit can request repository hooks.
+Its caller also supplies the reviewed configuration digest (R2358).
+
 | Port                                                                                            | Used by   | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ----------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `createCheckpoint(worktreeId, { sessionId, label: 'run-start'\|'run-end', deadlineMs = 2000 })` | L06       | `{ ref, treeSha, skipped: { path, size }[] }` (§5.6); past the deadline aborts and throws `code.checkpoint_timeout` (L06 maps it to `rewind.no_checkpoint`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
@@ -442,7 +448,9 @@ no credential (L08 §5.12).
 
 The commit button stage is not stored: it is `commitStage()` from `features/code/lib/commit-flow.ts`
 evaluated on Core data (`stagedCount`, `unstagedCount`, `ahead`, `hasPullRequest`, `pushed` = branch
-has an upstream and `ahead = 0`).
+has an upstream and `ahead = 0`). Return `pushed` with source control when
+that evidence is available. A missing observation stays unknown. An
+unpublished branch can have zero local commits ahead (R2358).
 
 ### 4.3 Terminal
 
@@ -642,6 +650,12 @@ reviewable from its diff only.
   false. Setting `git.autoCleanupWorktrees` (L26): `off`, or `1d`, `7d`, `30d` after merge,
   applied only to clean, idle worktrees; it emits `worktree.cleanup_scheduled` (inbox item) and
   deletes 24 h later unless kept. `worktree prune` runs at project open.
+  `code.updateProject` accepts an optional `cleanup: { worktreeId, keep }`
+  for a non-primary checkout of that repository. A checkout marked
+  `keepAfterMerge` stays out of automatic cleanup without changing
+  workspace settings. Its owner can still remove it explicitly.
+  Creation may report `offline` and `copy_limit` warnings alongside the
+  resulting worktree so the client can explain what was skipped (R2358).
 
 ### 5.5 Source-control state and diffs
 
