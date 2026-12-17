@@ -1,13 +1,14 @@
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { assertCanaryFreeSync, makeCanary } from '../../../../test/canaries';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
+import { KodaError } from '../../kernel';
 import * as net from '../../provider-net';
 import { desktopFixture, turn } from './m4-fixture';
 
 const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
 const id = 'postgres';
 
-async function setup(canSendMessages = true) {
+async function setup(canSendMessages = true, loseCommit = false) {
   const sent: string[] = [];
   const close = vi.fn();
   const marker = makeCanary();
@@ -17,6 +18,8 @@ async function setup(canSendMessages = true) {
       if (req.fresh) req.sink.add(['user', 'database', 'role'], [['sample', 'team', 't']]);
       else {
         sent.push(req.command.text);
+        if (loseCommit && req.command.write)
+          throw new KodaError('run.outcome_unknown', { detail: 'commit_outcome_unknown' });
         req.sink.add(['label'], [['record'], [marker]]);
       }
       return req.sink.finish(req.fresh ? 1 : 2);
@@ -129,6 +132,38 @@ it('L16 AC 28 and L09 AC 7 keep the risky scope send flag ahead of SQL approval'
   ).toEqual({ decision: 'deny', reason_codes: JSON.stringify(['flag_send']) });
   expect(sent).toHaveLength(0);
   expect((await t.client.approvals.list({ state: 'pending' })).items).toEqual([]);
+});
+it('L08 AC 21 and L16 AC 28: losing the commit response prompts once without repeating the statement', async () => {
+  const { t, api, sent, send, observed } = await setup(true, true);
+  await api.setScopeEnabled({ id, scopeId: 'write', enabled: true });
+  const sql = 'DELETE FROM records WHERE id=3';
+  const runId = await send('postgres__execute', sql);
+  await t.waitForRun(runId, 'waiting_approval');
+  const approvals = t.client.approvals;
+  const initial = (await approvals.list({ state: 'pending' })).items.find((a) => a.runId === runId);
+  if (!initial) throw new Error('Missing SQL review');
+  await approvals.answer({ approvalId: initial.id, answer: 'allow-once' });
+  const pending = async () =>
+    (await approvals.list({ state: 'pending', kind: 'outcome_unknown' })).items.filter(
+      (a) => a.runId === runId,
+    );
+  await expect
+    .poll(
+      async () => {
+        t.clock.advance(0);
+        return (await pending()).length;
+      },
+      { timeout: 3000 },
+    )
+    .toBe(1);
+  const [decision] = await pending();
+  if (!decision) throw new Error('Expected uncertain outcome');
+  expect(decision.options).toEqual(['happened', 'run_again', 'skip']);
+  expect(sent).toEqual([sql]);
+  await approvals.answer({ approvalId: decision.id, answer: 'skip' });
+  expect(await pending()).toEqual([]);
+  expect(sent).toEqual([sql]);
+  await observed();
 });
 it('L16 AC 28 rechecks the write scope for a destructive statement after approval', async () => {
   const { t, api, sent, send, observed } = await setup();

@@ -1358,6 +1358,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R3241 | Respect regional endpoints before discovery | Reject an explicitly selected region without an MCP URL. Keep REST in the selected region and verify the stored choice during reconnect. | L16 §5.2, AC 1, 27 |
 
+### M6 connector outcomes
+
+| #     | Topic                                               | Decision                                                                                                                                                               | Documents           |
+| ----- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R3246 | Ask before repeating an unconfirmed remote mutation | Keep an explicit unknown result for a remote-effect operation unresolved across adapters. Route a lost PostgreSQL commit response through the same one-use resolution. | L08 §4.1, L16 AC 28 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

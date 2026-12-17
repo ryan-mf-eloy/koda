@@ -275,6 +275,9 @@ L09 §5.8.1 and L24b §5.19 reference them):
   `write` and `network`. A lost response follows the same recovery path. An explicit
   rejection is a known failure. A user-requested retry checks the exact remote ref
   before any new push (R2837, L20 §5.6).
+  An explicit `run.outcome_unknown` from a remote-effect operation uses this
+  same path, including dynamic connectors. Record the unknown status and its
+  decision together. A definitive rejection still fails normally (R3246).
 - **Process set** (core6#10): defined by the executor, not the class — calls (none of the
   remote-effect set) whose executor is a process or driver Koda started for that call and kills on
   abort: `shell` (foreground), `git_commit` with hooks (and a merge under a repository merge driver,

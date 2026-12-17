@@ -167,7 +167,7 @@ export async function conclude(
   const untrusted = partialMark(prepared, partial, outcome.untrusted);
   if (outcome.kind === 'error') {
     const code = outcome.error.code;
-    if (prepared.operation?.remoteEffect && code === 'run.outcome_unknown')
+    if (prepared.unknownSet === 'remote-effect' && code === 'run.outcome_unknown')
       return markUnknown(deps, call, 'koda');
     const detail = outcome.error.detail ? `: ${outcome.error.detail}` : '';
     return finishCall(deps, {

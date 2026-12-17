@@ -38,7 +38,7 @@ async function drain<T>(cursor: Cursor<unknown>, req: PgRequest<T>) {
 }
 export function failure(error: unknown, phase: 'open' | 'query' | 'commit') {
   if (phase === 'commit')
-    return new KodaError('tool.terminated', { detail: 'commit_outcome_unknown' });
+    return new KodaError('run.outcome_unknown', { detail: 'commit_outcome_unknown' });
   if (isKodaError(error)) return error;
   const code = z.object({ code: z.string() }).safeParse(error).data?.code;
   if (code === '28P01' || code === '28000') return new KodaError('integrations.account_expired');

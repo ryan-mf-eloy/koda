@@ -72,6 +72,15 @@ it('L08 AC 18 and L16 AC 28: classification can only raise live risk and runs be
   expect(h.guard.inputs[0]?.classes).toEqual(expect.arrayContaining(['send', 'delete']));
 });
 
+it('L08 AC 21: a dynamic send with no confirmation remains unresolved until answered', async () => {
+  execute.mockRejectedValueOnce(new KodaError('run.outcome_unknown'));
+  const call = h.call(name, input);
+  const out = await h.pipeline.run(call, signal());
+  expect(out).toMatchObject({ status: 'unknown', errorCode: 'run.outcome_unknown' });
+  expect(h.row(call.stepId)?.status).toBe('unknown');
+  expect(h.approvals.raised.map((a) => a.kind)).toEqual(['outcome_unknown']);
+  expect(execute).toHaveBeenCalledTimes(1);
+});
 it('L16 AC 28: a refused parse never prompts or executes', async () => {
   source.classify = async () => {
     throw new KodaError('integrations.sql_not_read_only');

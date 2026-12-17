@@ -164,7 +164,7 @@ it('L16 AC 28 guards the commit, isolates accounts and never retries an ambiguou
     if (text === 'COMMIT') for (const socket of f.sockets) socket.destroy();
   });
   await expect(insert()).rejects.toMatchObject({
-    code: 'tool.terminated',
+    code: 'run.outcome_unknown',
     retryable: false,
     detail: 'commit_outcome_unknown',
   });
