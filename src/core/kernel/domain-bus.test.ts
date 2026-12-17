@@ -14,6 +14,28 @@ describe('domain bus (M2 breakdown §2.3)', () => {
     expect(isBusEventName('nope.nothing')).toBe(false);
   });
 
+  it('L05 AC 25: publishes the original CLI root on exit through the local bus', () => {
+    for (const name of [
+      'runtime.process_started',
+      'runtime.process_exited',
+      'runtime.usage_reported',
+      'runtime.rate_limit_reported',
+    ])
+      expect(isBusEventName(name)).toBe(true);
+    const bus = createDomainBus(),
+      seen = vi.fn();
+    bus.on('runtime.process_exited', seen);
+    const event = {
+      sessionId: 'ses_01J0000000000000000000000A',
+      agentId: 'agt_01J0000000000000000000000A',
+      code: 0,
+      signal: null,
+      cwd: '/work',
+    } as const;
+    bus.emit('runtime.process_exited', event);
+    expect(seen).toHaveBeenCalledWith(event);
+  });
+
   it('delivers a valid payload to every handler', () => {
     const bus = createDomainBus();
     const seen = vi.fn();

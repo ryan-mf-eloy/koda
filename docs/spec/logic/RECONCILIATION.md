@@ -1224,6 +1224,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
 | R2389 | Keep plan run purposes through recovery | Persist a constrained code purpose on the queued run for review and explanation calls. The trigger still identifies who initiated the work. | L06 §2.3, L20 §§5.9, 5.11, L21 §5.1, ADR 0155 |
 
+### M6 process exit identity
+
+| #     | Topic                                        | Decision                                                                                                                                                                  | Documents                     |
+| ----- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| R2397 | Carry the working directory through CLI exit | Publish the exact working directory from start in the bus-only exit notification so consumers can release the same local scope. Older exit notifications remain readable. | L05 §3.3 and AC 25, L12 §5.16 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

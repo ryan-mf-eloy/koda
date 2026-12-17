@@ -206,6 +206,14 @@ describe('M6 event boundaries', () => {
     ]);
     expect(introduced.filter((name) => EVENT_CATALOGUE[name].stored)).toHaveLength(23);
     expect(EVENT_CATALOGUE['runtime.process_started'].stored).toBe(false);
+    const exit = { sessionId: AGT.replace('agt_', 'ses_'), agentId: AGT, code: 0, signal: null };
+    expect(parseEventPayload('runtime.process_exited', exit).success).toBe(true);
+    expect(parseEventPayload('runtime.process_exited', { ...exit, cwd: '/work' }).success).toBe(
+      true,
+    );
+    expect(parseEventPayload('runtime.process_exited', { ...exit, cwd: 'a\0b' }).success).toBe(
+      false,
+    );
     expect(EVENT_CATALOGUE['terminal.exited'].stored).toBe(false);
     const terminal = { terminalId: AGT.replace('agt_', 'trm_'), state: null };
     expect(parseEventPayload('terminal.exited', terminal).success).toBe(true);

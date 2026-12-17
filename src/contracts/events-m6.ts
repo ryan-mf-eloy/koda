@@ -79,7 +79,11 @@ export const M6_EVENT_CATALOGUE = {
   ),
   'runtime.process_exited': runtime(
     false,
-    session.extend({ code: z.int().nullable(), signal: label.nullable() }),
+    session.extend({
+      cwd: CodePathSchema.optional(),
+      code: z.int().nullable(),
+      signal: label.nullable(),
+    }),
   ),
   'runtime.usage_reported': runtime(
     false,

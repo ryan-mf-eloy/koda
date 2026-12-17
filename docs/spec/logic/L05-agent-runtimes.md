@@ -351,7 +351,7 @@ Domain events: `runtime.detected { hostId, kind }`, `runtime.auth_changed { cred
 `runtime.full_access_acknowledged { ackId, runtime, targetKey, rows }` (audit),
 `runtime.full_access_revoked { runtime, targetKey }` (audit),
 `runtime.process_started { sessionId, agentId, runtime, cwd }` (consumed by L12 to materialise
-skills in the working root), `runtime.process_exited { sessionId, agentId, code, signal }`
+skills in the working root), `runtime.process_exited { sessionId, agentId, cwd, code, signal }`
 (consumed by L06 and L12), `runtime.killed { sessionId, agentId, reason }`,
 `runtime.usage_reported`, `runtime.rate_limit_reported` (consumed by L04, L21).
 
@@ -1381,7 +1381,7 @@ adapters are tested against recorded fixtures and fake binaries. §10.1 is the m
 24. A fake claude `Bash` call is evaluated by L09 with classes `[execute]`; an unknown tool name is
     evaluated as `[execute, write, network]`.
 25. `runtime.process_started` and `runtime.process_exited` are emitted once per process with the
-    agent id and `cwd`.
+    agent id and `cwd`. Readers accept earlier exit notices with no working directory (R2397).
 26. A webhook-triggered (unattended, tainted from the start) run on a fake `codex` agent whose mode
     is `auto-edit` spawns with `approvalPolicy = untrusted`; an attended codex run that becomes
     tainted mid-run uses `untrusted` from its next turn (fixture params spy). (core3#9)
