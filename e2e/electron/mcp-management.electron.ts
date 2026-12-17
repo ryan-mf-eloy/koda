@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, type ElectronApplication, type Page } from '@playwright/test';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { test, type DesktopScenario } from './desktop';
-import { mainWindow, rpc } from './launch';
+import { mainWindow, rpc, supervisor } from './launch';
 
 const name = 'local-review';
 const timeout = { timeout: 15_000 };
@@ -90,9 +90,7 @@ async function current(app: ElectronApplication) {
   return server;
 }
 
-test('L15 AC 4, L15 AC 22, L15 AC 43, L28 I2: test, consent, preview and rotate a local server through Secure Forms', async ({
-  desktop,
-}) => {
+async function approvedServer(desktop: DesktopScenario) {
   const app = await desktop.launch();
   const page = await mainWindow(app);
   const session = await page.context().newCDPSession(page);
@@ -116,6 +114,13 @@ test('L15 AC 4, L15 AC 22, L15 AC 43, L28 I2: test, consent, preview and rotate 
   expect(active.enabled).toBe(true);
   expect(active.tools).toEqual(['inspect']);
   expect(trace(desktop)).toBe(first.repeat(2));
+  return { app, page, saved };
+}
+
+test('L15 AC 4, L15 AC 22, L15 AC 43, L28 I2: test, consent, preview and rotate a local server through Secure Forms', async ({
+  desktop,
+}) => {
+  const { app, page, saved } = await approvedServer(desktop);
   // The streaming redactor retains a short final line until the child closes stderr.
   await menu(page, 'Stop');
   await expect(button(page, 'Start ' + name)).toBeVisible();
@@ -149,4 +154,52 @@ test('L15 AC 4, L15 AC 22, L15 AC 43, L28 I2: test, consent, preview and rotate 
   expect((await current(app)).attention).toBe('consent');
   await expect(rpc(app, 'mcp.start', { id: saved.id })).rejects.toThrow('mcp.consent_required');
   await desktop.captureRenderer(page);
+});
+
+async function idleSample(desktop: ElectronApplication, pid: number) {
+  return desktop.evaluate(({ app, BrowserWindow }, expected) => {
+    if (!BrowserWindow.getAllWindows().some((w) => w.isVisible()))
+      throw new Error('No visible window');
+    const core = app.getAppMetrics().find((metric) => metric.pid === expected);
+    if (!core) throw new Error('Missing Core process');
+    return { at: performance.now(), cpu: core.cpu };
+  }, pid);
+}
+
+async function measureIdle(app: ElectronApplication, windowMs: number, readyMs: number) {
+  const { pid } = await supervisor(app);
+  if (!pid) throw new Error('Missing supervised Core');
+  // Electron reports CPU since the previous sample. Prime only after startup and unlock.
+  const start = await idleSample(app, pid);
+  await new Promise((resolve) => setTimeout(resolve, 60_000));
+  const end = await idleSample(app, pid);
+  expect((await supervisor(app)).pid).toBe(pid);
+  const durationMs = end.at - start.at;
+  expect(durationMs).toBeGreaterThanOrEqual(59_990);
+  const from = start.cpu.cumulativeCPUUsage;
+  const to = end.cpu.cumulativeCPUUsage;
+  const cpuSeconds = from !== undefined && to !== undefined ? to - from : undefined;
+  const percent = end.cpu.percentCPUUsage;
+  expect(Number.isFinite(percent) && percent >= 0).toBe(true);
+  console.warn('Idle Core', JSON.stringify({ windowMs, readyMs, durationMs, percent, cpuSeconds }));
+}
+
+test('L15 §8: reopening an approved server stays idle until requested', async ({ desktop }) => {
+  const measure = process.env['KODA_MCP_IDLE_PERF'] === '1';
+  if (measure) test.setTimeout(120_000);
+  const { app, saved } = await approvedServer(desktop);
+  await app.close();
+  const before = trace(desktop);
+  expect(before).toBe(first.repeat(2));
+  const start = performance.now();
+  const next = await desktop.launch();
+  await mainWindow(next);
+  const windowMs = performance.now() - start;
+  await rpc(next, 'vault.unlock', { passphrase: desktop.passphrase });
+  const server = await current(next);
+  expect(server).toMatchObject({ id: saved.id, enabled: true, tools: ['inspect'] });
+  if (measure) await measureIdle(next, windowMs, performance.now() - start);
+  expect(trace(desktop)).toBe(before);
+  await rpc(next, 'mcp.start', { id: server.id });
+  await expect.poll(() => trace(desktop), timeout).toBe(before + first);
 });
