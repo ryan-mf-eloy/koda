@@ -151,6 +151,34 @@ async function execute(fresh: PreparedGit, c: Catalog, check: () => void, retry:
 
 export function agentGitTools(d: ProjectsDeps, c: Catalog): ProjectGitTools {
   return {
+    forge(owner) {
+      const { r, t } = selection(d, c, owner);
+      return { repoId: r.id, worktreeId: t.id };
+    },
+    async prepareForge(ctx, signal, { head, base, ref, path }) {
+      for (const branch of [base, head]) if (branch !== undefined) d.git.validate(branch, 'branch');
+      if (ref !== undefined) d.git.validate(ref, 'ref');
+      if (path !== undefined) d.git.validate(path, 'path');
+      const a = await checkout(
+        d,
+        c,
+        { kind: 'status' },
+        { ...ctx, allowHost: () => false },
+        signal,
+      );
+      const branch = await branchOf(a);
+      const headId = await headState(a);
+      const headSha = headId ? d.git.oid(headId, a.w.format) : null;
+      a.check();
+      return {
+        repoId: a.w.repoId,
+        worktreeId: a.w.worktreeId,
+        branch,
+        headSha,
+        binding: hash([a.fingerprint, a.trustedHash, branch, headSha]),
+        check: a.check,
+      };
+    },
     available(owner) {
       try {
         selection(d, c, owner);

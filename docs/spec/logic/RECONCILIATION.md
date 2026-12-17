@@ -1266,6 +1266,12 @@ separately in the M3 exit gate.
 | R2687 | Uncertain writes | Keep a durable operation fingerprint across transport failure. Reconcile uniquely identifiable creates and notes. Block ambiguous repeats.                                   |
 | R2688 | Project cleanup  | Resolve the worktree account again before matching cached pulls. Missing and expired accounts provide no scope.                                                              |
 
+### M6 agent forge tools
+
+| ID    | Decision       | Resolution                                                                                                                           | Applies to         |
+| ----- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| R3030 | Coding session | Bind forge calls to the signed checkout, profile, actual local branch and full object id. Inspect only local state before admission. | L20 §5.7, ADR 0153 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

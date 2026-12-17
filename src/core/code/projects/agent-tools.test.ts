@@ -134,6 +134,33 @@ async function project(
 }
 
 describe.each(['sha1', 'sha256'] as const)('%s agent tools', (format) => {
+  it('L08 AC 23, 29 / L20 AC 1, 3: a forge plan pins a physical branch and head without transfer', async ({
+    onTestFinished,
+  }) => {
+    const { p, ids, ctx, signal, transfers, calls, git, repoId, worktreeId, t } = await project(
+      format,
+      onTestFinished,
+    );
+    const owner = p.gitTools;
+    expect(owner.forge?.(ids)).toEqual({ repoId, worktreeId });
+    const prepare = (input = {}) => owner.prepareForge!(ctx, signal, input);
+    await expect(prepare({ ref: '--help' })).rejects.toMatchObject({ code: 'git.invalid_ref' });
+    await expect(prepare({ path: '../outside' })).rejects.toThrow();
+    expect(calls).toEqual([]);
+    const first = await prepare({ head: 'topic', base: 'main' });
+    expect(first.headSha).toBe(await git('rev-parse', 'HEAD'));
+    expect(first.branch).toBe(await git('branch', '--show-current'));
+    expect(first.binding).toMatch(/^[0-9a-f]{64}$/);
+    await git('switch', '-c', 'another-branch');
+    const next = await prepare();
+    expect(next.headSha).toBe(first.headSha);
+    expect(next.binding).not.toBe(first.binding);
+    expect(next.branch).toBe('another-branch');
+    expect(transfers).toEqual([]);
+    t.db.write(({ conn }) => conn.prepare("update runs set instruction_source='external'").run());
+    expect(() => next.check()).toThrow();
+    expect(() => owner.forge?.(ids)).toThrow();
+  });
   it('L08 AC 23 / L20 AC 1: read the real checkout without execute authority or network', async ({
     onTestFinished,
   }) => {

@@ -64,7 +64,29 @@ export interface GitToolPlan {
   endpoint?: GitEndpoint;
   perform(signal: AbortSignal, check: () => void, retry: boolean): Promise<string>;
 }
+export interface ForgeCheckout {
+  repoId: string;
+  worktreeId: string;
+}
+export interface ForgeOperands {
+  head?: string | undefined;
+  base?: string | undefined;
+  ref?: string | undefined;
+  path?: string | undefined;
+}
+export interface ForgeCheckoutPlan extends ForgeCheckout {
+  binding: string;
+  branch: string;
+  headSha: string | null;
+  check(): void;
+}
 export interface ProjectGitTools {
+  forge?(owner: GitToolOwner): ForgeCheckout;
+  prepareForge?(
+    ctx: Omit<GitToolContext, 'allowHost'>,
+    signal: AbortSignal,
+    operands: ForgeOperands,
+  ): Promise<ForgeCheckoutPlan>;
   available(owner: GitToolOwner): boolean;
   prepare(action: GitToolAction, ctx: GitToolContext, signal: AbortSignal): Promise<GitToolPlan>;
 }

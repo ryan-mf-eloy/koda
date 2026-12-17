@@ -891,6 +891,12 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
 - Authors: a PR is `author.kind = 'agent'` when `koda_pulls` records an `agent_id` for it, else
   `human`. Comments are `bot` when the forge marks the user as a bot.
 
+Agent forge calls share the local coding session selection and signed project
+review with Git (R3030). Inspect the checked-out branch and full object id
+locally. A switch between branches at the same object changes the approval
+binding. Validate model refs and paths before any Git command. Planning
+makes no remote request and changes neither refs nor the index.
+
 ### 5.8 Pull requests
 
 - A pull summary or detail returns `null` for any of `added`, `removed`, `filesChanged` and
