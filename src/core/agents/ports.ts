@@ -281,6 +281,7 @@ export interface AgentContent {
     trashAgent(agentId: string): Promise<void>;
     releaseAgent(tx: WriteTx, agentId: string): void;
   };
+  removeAgentServers?(agentId: string, actor: Principal): Promise<void>;
   cleanupFolders?(agentId: string): Promise<void>;
 }
 

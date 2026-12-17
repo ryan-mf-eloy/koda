@@ -282,7 +282,12 @@ integrationAccountId? }`, inbox and L16), `mcp.runtime_failed` (`{ kind, code }`
 `mcp.runtime_installed`,
 `mcp.elicitation_requested` (the run's `run.waiting` carries the inbox item, L06).
 
-Consumed: `agent.deleted` (delete agent-scoped servers), `repo.removed` (L20; delete
+Agent deletion removes scoped servers through the normal removal path before
+`agent.deleted` is committed (L10 §5.4, R2190). Check the agent on create,
+edit and launch. A missing or deleting agent cannot receive a server or
+release one into another scope. Recheck ownership at commit and after startup.
+
+Consumed: `repo.removed` (L20; delete
 project-scoped servers), `integration.account_removed` (L16), `host.disconnected` /
 `host.connected` (L24b; stop host servers and mark them `host-offline`, restart on demand, §6), the
 L09 kill switch (stop all servers).

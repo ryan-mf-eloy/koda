@@ -1,3 +1,4 @@
+import type { McpScope } from '@koda/contracts/entities/mcp';
 import { rowSchema } from './row';
 import * as z from 'zod';
 import {
@@ -178,6 +179,13 @@ function writeData(
     ...(prior ? {} : { created_at: now }),
   };
 }
+export function requireOwner(db: Pick<Db, 'conn'>, scope: McpScope) {
+  if (
+    scope.kind === 'agent' &&
+    !db.conn.prepare("SELECT 1 FROM agents WHERE id=? AND state!='deleting'").get(scope.id)
+  )
+    throw new KodaError('agent.not_found');
+}
 function checkCapacity(tx: WriteTx) {
   if (Number(tx.conn.prepare('SELECT count(*) FROM mcp_servers').pluck().get()) >= 100) invalid();
 }
@@ -199,6 +207,12 @@ export function saveServer(
 ) {
   return d.db.write((tx) => storeServer(tx, d, s, prior, confirm));
 }
+function checkWrite(tx: WriteTx, d: Store, s: Server, prior?: Server) {
+  requireOwner(tx, s.config.scope);
+  if (!prior) return checkCapacity(tx);
+  requireOwner(tx, prior.config.scope);
+  if (readServer(d, s.id).hash !== prior.hash) throw new KodaError('mcp.hash_stale');
+}
 export function storeServer(
   tx: WriteTx,
   d: Store & { locks?: Locks },
@@ -206,9 +220,8 @@ export function storeServer(
   prior?: Server,
   confirm = false,
 ) {
+  checkWrite(tx, d, s, prior);
   const same = prior?.hash === s.hash;
-  if (prior && readServer(d, s.id).hash !== prior.hash) throw new KodaError('mcp.hash_stale');
-  if (!prior) checkCapacity(tx);
   const now = d.clock.now();
   persist(tx, writeData(s, prior, same, confirm, now), Boolean(prior));
   s.claim(tx, s.id);
@@ -221,6 +234,7 @@ export function storeServer(
 }
 export function acceptServer(d: Store, id: string, hash: string) {
   const s = readServer(d, id);
+  requireOwner(d.db, s.config.scope);
   if (s.hash !== hash) throw new KodaError('mcp.hash_stale');
   return d.db.write((tx) => {
     tx.conn

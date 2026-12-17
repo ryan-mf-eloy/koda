@@ -1,6 +1,6 @@
 import { KodaError, type CancelTimer } from '../../kernel';
 import type { McpPeer, McpServerPolicy } from '../ports';
-import { readServer, type Server } from './records';
+import { readServer, requireOwner, type Server } from './records';
 import type { Deps, Preview } from './prepare';
 import { createLogs, type ServerLogs } from './logs';
 import { launchPolicy, openEndpoint } from './endpoint';
@@ -36,7 +36,10 @@ export async function openSession(
     peer = await d.dialer.connect(policy, open.endpoint, signal);
     if (reason === 'use') await d.onReady(peer, policy);
     if (signal.aborted) throw signal.reason;
-    if (!draft && readServer(d, row.id).hash !== row.hash) throw new KodaError('mcp.hash_stale');
+    if (!draft) {
+      requireOwner(d.db, row.config.scope);
+      if (readServer(d, row.id).hash !== row.hash) throw new KodaError('mcp.hash_stale');
+    }
     const s = { row, policy, peer, open, active: 0 };
 
     return s;

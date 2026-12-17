@@ -2,7 +2,7 @@ import { editNamespace } from './namespace';
 import { KodaError, type CancelTimer } from '../../kernel';
 import { publishEvent } from '../../db';
 import type { McpLauncher } from '../ports';
-import { readServer, type Server } from './records';
+import { readServer, requireOwner, type Server } from './records';
 import type { State } from './views';
 import type { Kind } from './commands';
 import type { Deps } from './prepare';
@@ -179,16 +179,22 @@ export function createLifecycle(d: Deps) {
     }
     return e;
   }
-  async function acquire(id: string, reason: Reason, signal?: AbortSignal) {
+  function authorized(id: string, reason: Reason, signal?: AbortSignal) {
     if (closed || signal?.aborted) throw new KodaError('rpc.cancelled');
     const row = readServer(d, id);
+    requireOwner(d.db, row.config.scope);
     if (row.hash !== row.accepted) throw new KodaError('mcp.consent_required');
     if (!row.enabled && reason === 'use') throw new KodaError('mcp.not_running');
     if (blocked.has(id)) throw new KodaError('mcp.not_running');
+    return row;
+  }
+  async function acquire(id: string, reason: Reason, signal?: AbortSignal) {
+    const row = authorized(id, reason, signal);
     const e = attempt(row, reason);
     const s = e.ready ?? (await e.pending);
     if (!s || entries.get(id) !== e || s.row.hash !== row.hash)
       throw new KodaError('mcp.not_running');
+    requireOwner(d.db, row.config.scope);
     s.idle?.();
     s.active++;
     let released = false;

@@ -27,7 +27,10 @@ export function buildAgents(
   k: Kernel,
   deps: {
     owners: Required<
-      Pick<AgentsDeps, 'skills' | 'memory' | 'accounting' | 'artifacts' | 'knowledge'>
+      Pick<
+        AgentsDeps,
+        'removeAgentServers' | 'skills' | 'memory' | 'accounting' | 'artifacts' | 'knowledge'
+      >
     >;
     secrets: Secrets;
     settings: SettingsService;

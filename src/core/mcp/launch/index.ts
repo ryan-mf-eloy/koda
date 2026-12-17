@@ -1,4 +1,5 @@
-import { editNamespace, removeNamespace } from './namespace';
+import { serverRemoval } from './removal';
+import { editNamespace } from './namespace';
 import { createInstallations, discard } from './installation';
 import {
   McpServerIdSchema,
@@ -17,6 +18,7 @@ import { createRegistry } from './registry';
 import { endpointUrl, privateValues, type ImportedValues } from './fields';
 import {
   readServer,
+  requireOwner,
   serverDetails,
   serverView,
   saveServer,
@@ -68,9 +70,10 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
     source: string | undefined,
     abort: AbortSignal,
   ) {
+    requireOwner(db, draft.scope);
     const prepared = await prepare(d, draft, abort, { values, ...(source ? { source } : {}) });
     try {
-      return await persist(prepared);
+      return await lock.run(prepared.row.id, () => persist(prepared));
     } finally {
       await discard(prepared.preview);
     }
@@ -86,6 +89,7 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
   }
   function oauth(id: string) {
     const s = managed(id);
+    requireOwner(db, s.config.scope);
     if (s.hash !== s.accepted) throw new KodaError('mcp.consent_required');
     if (s.config.authKind !== 'oauth' || !s.config.url) invalid();
     return s;
@@ -114,7 +118,10 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
     updateServer: ({ id, patch }, caller) =>
       lock.run(id, async () => {
         const current = managed(id);
-        const prepared = await prepare(d, patchDraft(current, patch), signal(caller.signal), {
+        const draft = patchDraft(current, patch);
+        requireOwner(db, current.config.scope);
+        requireOwner(db, draft.scope);
+        const prepared = await prepare(d, draft, signal(caller.signal), {
           prior: current,
         });
         try {
@@ -132,21 +139,7 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
           await discard(prepared.preview);
         }
       }),
-    removeServer: ({ id }) =>
-      lock.run(id, async () => {
-        const current = managed(id);
-        return life.mutate(id, async () => {
-          await d.authorization.revoke({ serverId: id });
-          await d.installations.drop(id);
-          const changeSeq = await removeNamespace(d, current, (tx) => {
-            tx.conn.prepare('DELETE FROM mcp_servers WHERE id=?').run(id);
-            d.secrets.deleteOwned(tx, 'mcp', id, 'local-desktop');
-            if (current.pins.lockId) d.locks.drop(tx, current.pins.lockId, id);
-            return feed.append(tx, [{ topic: 'mcp', entityId: id, op: 'delete' }]);
-          });
-          return { value: { ok: true as const }, changeSeq };
-        });
-      }),
+    ...serverRemoval(d, lock, life, managed),
     consent: ({ id, configHash }) =>
       lock.run(id, () => {
         const s = managed(id);

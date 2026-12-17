@@ -499,6 +499,8 @@ Order (each step idempotent, resumed at boot while `state = 'deleting'`):
 | 16  | Templates saved from the agent                                                           | kept (independent copies)                                                                                                                                                                                               |
 | 17  | Agent row                                                                                | deleted; tombstone written; `agent.deleted` emitted                                                                                                                                                                     |
 
+Before the final transaction, remove the agent’s scoped MCP servers through L15, including at recovery. A failed removal keeps the deleting row for retry (R2190).
+
 The final transaction retires the signed versions of the agent and every budget and guardrail
 rule removed by its foreign-key cascade. When signing is unavailable it marks each key as an
 expected deletion for the next unlock (L03 §5.14 item 1). This prevents the integrity repair
