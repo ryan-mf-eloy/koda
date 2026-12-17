@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { committed, terminalRun } from './testing-run';
 import * as safety from './guardrails-safety';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { PermissionMode } from '@koda/contracts/entities/common';
@@ -906,8 +907,9 @@ function rowsOf(h: Harness, runId: string) {
   };
 }
 
-/** Moves the fake clock `ms` in steps of `step`, letting real I/O (the probe) settle in between. */
-async function pass(h: Harness, ms: number, step = 60_000) {
+/** Lets the loopback probe settle between simulated minutes. */
+async function pass(h: Harness, ms: number) {
+  const step = 60_000;
   for (let t = 0; t < ms; t += step) {
     h.clock.advance(step);
     for (let i = 0; i < 40; i += 1) await new Promise((r) => setImmediate(r));
@@ -956,18 +958,27 @@ describe(
         .prepare('update agents set max_run_minutes = 240, max_steps_per_run = 500 where id = ?')
         .run(h.agent.id);
       const runId = await h.send('hello');
-      await until(h, runId, 'held');
-      await pass(h, 8 * HOUR);
-      const rows = rowsOf(h, runId);
-      expect(h.status(runId)).toBe('held');
-      // Each try doubles the dwell (60 s up to 30 min): ~20 tries, not 480.
-      expect(rows.holds).toBeLessThanOrEqual(24);
-      expect(rows.steps).toBeLessThanOrEqual(24);
-      expect(rows.messages).toBeLessThanOrEqual(24);
+      try {
+        await until(h, runId, 'held');
+        await pass(h, 8 * HOUR);
+        const rows = rowsOf(h, runId);
+        expect(h.status(runId)).toBe('held');
+        // Each try doubles the dwell (60 s up to 30 min): ~20 tries, not 480.
+        expect(rows.holds).toBeGreaterThan(1);
+        expect(rows.holds).toBeLessThanOrEqual(24);
+        expect(rows.steps).toBeLessThanOrEqual(24);
+        expect(rows.messages).toBeLessThanOrEqual(24);
+      } finally {
+        // A late probe could let this run consume the next test's script on the shared connection.
+        await h.client.runs.stop({ runId });
+      }
+      expect(h.status(runId)).toBe('cancelled');
     });
 
     for (const reason of ['storage', 'credentials'] as const) {
-      it(`a ${reason} hold the probe cannot see dwells before the run tries again (no loop)`, async () => {
+      it(`a ${reason} hold the probe cannot see dwells before the run tries again (no loop)`, async ({
+        signal,
+      }) => {
         const h = await open(
           {
             turns: [
@@ -987,23 +998,36 @@ describe(
           'ask',
         );
         const first = await h.send('first');
-        await expect.poll(() => h.status(first), POLL).toBe('waiting_input');
-        const second = await h.send('second');
-        // Row 31 left the run held while the disk guard and the vault look fine.
-        h.core.db.conn
-          .prepare("update runs set status = 'held', hold_reason = ?, held_since = ? where id = ?")
-          .run(reason, h.clock.now(), second);
+        // Storage measurement can still be in progress when a fixed polling window ends.
+        const decision = await committed(h.core, signal, () => {
+          const state = h.status(first);
+          return state === 'running' ? undefined : (state ?? 'missing');
+        });
+        expect(decision, 'The first turn must reach its decision').toBe('waiting_input');
         const requestId = h.core.db.conn
           .prepare("select id from agent_inputs where run_id = ? and state = 'pending'")
           .pluck()
           .get(first) as string;
+        expect(requestId).toMatch(/^dec_/);
+        expect((await h.calls()).length).toBe(1);
+        const second = await h.send('second');
+        expect(h.status(second)).toBe('queued');
+        // Row 31 left the run held while the disk guard and the vault look fine.
+        h.core.db.conn
+          .prepare("update runs set status = 'held', hold_reason = ?, held_since = ? where id = ?")
+          .run(reason, h.clock.now(), second);
         await h.client.toolInputs.answer({ requestId, optionId: 'yes' });
-        await expect.poll(() => h.status(first), POLL).toBe('completed');
-        await pass(h, 25_000, 1_000);
+        expect(await terminalRun(h.core, first, signal)).toBe('completed');
+        expect(agentText(h, first)).toContain('First done.');
+        const dwell = 30_000;
+        h.clock.advance(dwell - 1);
         expect(h.status(second)).toBe('held');
-        expect(rowsOf(h, second).steps).toBe(0);
-        await pass(h, 10_000, 1_000);
-        await until(h, second, 'completed');
+        expect(rowsOf(h, second)).toMatchObject({ steps: 0, ledger: 0 });
+        // The first scheduler pass after the dwell is at most 5 s later.
+        h.clock.advance(1 + 5_000);
+        expect(h.status(second)).toBe('running');
+        expect(await terminalRun(h.core, second, signal)).toBe('completed');
+        expect(rowsOf(h, second).ledger).toBe(1);
         expect(agentText(h, second)).toContain(`After ${reason}.`);
       });
     }
