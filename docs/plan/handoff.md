@@ -2,31 +2,45 @@
 
 ## State of the working branch
 
-M0 through M4 have passed their gates (5/12). M5 is in progress. Start from
-the latest published commit of `claude/wizardly-archimedes-6qmdw3`. Preserve the
-current [M5 gate](m5-work-breakdown.md#52-exit-gate) and the [correction reports](m5-reports/).
-The first review is counted even though its original severity ledger is unavailable.
-Round two remains available. Reserve round three for blockers.
+M0 through M4 have passed their gates (5/12). M5 is open. Resume from the
+latest published commit on `claude/wizardly-archimedes-6qmdw3`. Keep the
+[M5 gate](m5-work-breakdown.md#52-exit-gate), [merge history](m5-reports/integration-history.md)
+and [review record](adversarial-m5-round1.md) together. The initial candidate
+was `58c369ef`. The reconstructed first round counts toward the limit. Round two
+is in progress on `0ab3f7f2`. It is investigating acquisition, successful
+use and reconnect accounting, startup and discovery lifetimes, restored
+accounts, pending drafts, mock resources and mounted frames. The Windows
+job on `26c21165` also failed the L14 AC 11 observation after a root move.
+Keep its regression separate from the MCP changes. Reserve round three for blockers.
 
-- The first integrated M5 candidate was `58c369ef`. Seven correction merges through
-  `72c0a665` added 32 decisions. Replaying the editor scenarios still exposed a false
-  conflict after clearing the working directory. Retain a real Electron regression.
-- The Windows job on `72c0a665` observed an unfinished first turn. The
-  [follow-up run](https://github.com/ryan-mf-eloy/koda/actions/runs/50059500839)
-  checks R2220 in `16a3882c`. Local checks passed 6,906 tests with 30 skips there
-  and 6,913 with 30 skips at `9b3982ee`, which adds R2240–R2242.
-- L30 accounts for 24/32 including the integrations store. The 44 literal hook
-  occurrences in 35 files include 43 calls and one comment. The eight former
-  integration reads used six hooks. The coverage report at the correction boundary
-  lists 704/1,360 named, two manual, 654 missing and no accepted deferrals.
-- The public release check on December 17 matched 39 records, including the six
-  required paths. It proposed 17 method indexes across 40 cards. The project OAuth
-  metadata domain, vendor registrations, scheduled checks and live account results
-  are separate. No candidate was published.
-- Check the complete 0.6.0 matrix, new composed proofs, session and boot budgets,
-  desktop wizard and release bundles on the next candidate. The isolated 500-tool
-  read met the repeated budget. The composed RPC exceeded it. Preserve live authority
-  and benchmark the same path after changes. Do not advance until the gate is reconciled.
+- The integrated implementation at `0ab3f7f2` includes the fixes to directory
+  removal and stale editor state, the session inventory snapshot, completion
+  waits for the producing turn and the mock question and frame scenarios.
+  Keep the desktop regression and the simultaneous SQLite update test.
+- The [0.6.0 matrix](m5-contract-evidence.md) observed 360 paths per side.
+  Production has 357. Of these, 301 returned validated data or stream frames
+  on both sides, 33 on the simulator alone and 23 had typed refusals on both.
+  Three additional paths are test-only. Keep the M10 host obligations visible.
+- The [renderer census](m5-reports/renderer-coverage.md) accounts for 24/32
+  stores, including 14 UI or device stores. The 44 textual hook occurrences
+  include one example. No legacy call reads integration or MCP data.
+- The [acceptance index](m5-acceptance-evidence.md) accounts for 96 assigned
+  criteria, including 91 with named tests. Globally 704 of 1,360 have named
+  tests. Two require a machine and 654 still need tests. There are no
+  accepted deferrals. Use the [assignment table](m5-acceptance-evidence.md#primary-assignments-after-m5)
+  before changing any counts.
+- The [verification log](../testing/verify-log.md#m5) records the 71 M5
+  marker lines and the limitations on vendor evidence. The
+  [public recheck](../research/integrations/verification.md) matched all
+  39 account records and six required paths on December 17. A candidate
+  proposed 17 verified choices across 40 cards. It was not published.
+  The scheduled job, project domain, issuer registration and authenticated
+  operations remain separate checks. Keep the [account checklist](../testing/manual-checklist.md#integration-checks-with-authorized-accounts).
+- At `8c23fff1` the [500-tool read](m5-reports/tool-performance.md) had a
+  5.305 ms median. [Catalogue construction](m5-reports/list-performance.md)
+  exceeded 5 ms in seven of twelve fresh processes. M11 owns both budgets.
+  Run the complete exit sequence and confirm the four hosted jobs on the
+  reviewed commit before proceeding to the next milestone.
 
 ## M4 baseline
 

@@ -151,6 +151,21 @@ warns an old token may fail to revoke. [Dropbox](dropbox.md) documents an
 access-token operation. Keep manual revocation or copy rotation distinct from
 endpoint proof under [ADR 0088](../../adr/0088-host-grant-custody.md).
 
+## Local metadata generation
+
+The [operator command](../../../scripts/oauth-client.ts) in `607cbcc0`
+returned exit status 2 with no project URL or with an unexpected argument.
+The [fixture](../../../test/fixtures/oauth-client.test.ts) checks absence,
+invalid configuration, exact redirects, host changes and refusal to overwrite.
+A linked checkout first returned success without running the command. Resolving
+the entry path made that control reject the unexpected argument as required.
+
+A separate local test used a reserved test origin in an isolated copy. One
+invocation produced exactly three loopback redirects. A second returned
+status 1 and the file digest stayed the same. The project constant is still
+unset. Deployment, issuer acceptance and sign-in with real accounts remain
+external checks.
+
 ## Manual accounts
 
 [M25](../../testing/manual-checklist.md) remains unrun. M11 needs approved

@@ -101,3 +101,21 @@ launch. Explicit start added exactly one launch and discovery sequence.
 This local Core sample is below the 0.5% B11 target in Electron's metric. It
 does not establish main or renderer CPU, the B1 startup budget, the W-large
 workload or any release platform result. M11 owns those checks.
+
+## Integrated retest at `8c23fff1`
+
+On macOS arm64 with Node 24.21.0, each of 12 fresh Vitest processes
+constructed the catalogue inside Core startup and checked the two 40-entry
+responses. The factory took 4.687–5.767 ms, median
+5.082 ms, nearest-rank p95 5.767 ms. Of these,
+7 calls exceeded the 5 ms target.
+
+| Separate workload            | First (ms) | Median (ms) | p95 (ms) | Repeats |
+| ---------------------------- | ---------: | ----------: | -------: | ------: |
+| Catalogue validation         |      6.810 |       1.132 |    2.063 |      50 |
+| Cached registry search       |      1.013 |       0.049 |    0.152 |      50 |
+| 100 entries and 200 accounts |     16.580 |       6.013 |    9.268 |      50 |
+
+Run the [session workload](tool-performance.md#composed-session-measurement-on-december-17)
+separately from the catalogue, list and registry measurements above.
+The cold budget and the broader B1 and B11 measurements remain with M11.

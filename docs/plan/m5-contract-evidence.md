@@ -1,5 +1,27 @@
 # M5 connection contract evidence
 
+## Integrated simulator and Core
+
+At `0ab3f7f2`, the combined matrix recorded 370 passing tests and 1
+skipped. All 13 connection cases passed. There were 360 distinct procedures
+on each leg. The 54 M5 procedures produced validated output or stream data on
+51 mock paths and 36 Core paths. Three host paths remain refusal-only in the
+mock. This distinction matters for the M10 retest.
+
+The [capability check](../../test/contract/m3-coverage.contract.ts) compared
+the complete `path@since` list in each `system.hello` reply to the manifest.
+It also compared the entire set introduced in 0.6 against connection
+metadata. The [mock implementation map](../../src/renderer/src/services/mock-core/implemented.ts)
+includes context and connection versions and exposes exactly three extra
+paths in the test build. The [shape tests](../../test/contract/m1-shapes.contract.ts)
+check the mock versions against the same manifest.
+
+| Scope                | Paths | Output or frame on both | Output or frame on mock only | Refusal only on both |
+| -------------------- | ----: | ----------------------: | ---------------------------: | -------------------: |
+| Production           |   357 |                     301 |                           33 |                   23 |
+| M5 within production |    54 |                      36 |                           15 |                    3 |
+| Test hooks           |     3 |                       3 |                            0 |                    0 |
+
 ## First integrated peer run
 
 The merge of `0ce25637` into `53554146` was tested on macOS arm64 using the

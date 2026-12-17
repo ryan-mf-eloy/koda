@@ -122,13 +122,18 @@ a reviewed configuration from approval of its tool definitions. Import reads loc
 configuration and saves disabled candidates. A preview or draft runs under its own
 authorization. [Package locks](adr/0059-mcp-package-locks.md) pin the executable inputs.
 After startup, tools are listed from SQLite. A scoped listing verifies signed rows
-inside a [short transaction](adr/0117-signed-inventory.md). Execution checks
+inside a [short transaction](adr/0117-signed-inventory.md). Session totals use
+[one snapshot](adr/0132-session-tool-totals.md) for the current owner, approved
+definitions, permissions, loaded tools and threshold. A new request checks
+those inputs again. Execution checks
 live access again, including on approval and retry. An app embedded in the conversation
 can request an action only through the [frame boundary](adr/0080-mcp-app-frame-authority.md).
 
 The [OAuth service](adr/0103-mcp-authorization-composition.md) resolves approved
 endpoints inside the Core. The [project metadata URL](../src/contracts/oauth.ts)
-is unset. Registration and sign-in options depend on the selected method and
+is unset. The [metadata generator](../scripts/oauth-client.ts) reads only the
+reviewed constant, checks the resulting document and refuses to replace an
+existing one. Registration and sign-in options depend on the selected method and
 issuer. Secure Forms hand the Core a one-use submission. Disconnect removes local
 access and stops dependent activity. If revocation of an in-flight replacement
 cannot be confirmed, the [remaining notice](adr/0131-oauth-retirement.md)

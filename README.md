@@ -279,7 +279,9 @@ The [integration evidence](docs/research/integrations/verification.md) records w
 the public endpoints advertise. `pnpm check:integrations` compares the offline snapshot.
 Use `pnpm check:integrations --live` for a network check without signing in.
 Neither command connects a personal account. The project's OAuth client metadata
-URL remains unset until the maintainers select its domain.
+URL remains unset until the maintainers select its domain. After reviewing
+that URL, maintainers can [generate and check the public document](docs/spec/logic/L16-integrations-accounts.md#53-cimd-document-and-pre-registered-clients)
+locally. Generating a file leaves publication and issuer registration separate.
 
 Contract and Electron tests build the app in test mode and use disposable profiles.
 Their startup, crash and scripted-model controls are absent from production RPCs.

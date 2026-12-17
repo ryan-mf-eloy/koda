@@ -22,12 +22,34 @@ contract runs.
 | `85360b8a` | `7bbdc83b` | `63386808` | 13:36:46 |  6,923 |      31 |   327.1 |
 | `53554146` | `6d5b4c1c` | `b0ad2a3f` | 13:46:00 |  6,925 |      31 |   257.4 |
 | `d348bfd3` | `53554146` | `0ce25637` | 13:53:16 |  6,925 |      31 |   261.6 |
+| `26c21165` | `9c3259c0` | `607cbcc0` | 14:19:36 |  6,927 |      31 |   520.3 |
+| `8c23fff1` | `26c21165` | `cb66ee1f` | 14:28:46 |  6,938 |      31 |   450.6 |
+| `d9d45db6` | `8c23fff1` | `48ad25fe` | 14:35:45 |  6,938 |      31 |   290.2 |
+| `0ab3f7f2` | `d9d45db6` | `b3fb3f8d` | 14:40:56 |  6,963 |      31 |   293.3 |
 
 At recovery a local run at `72c0a665` passed 6,905 tests with 30 skips and one
 failure. The local test process inherited a file creation mask of `077` from its log writer. It created
 the checkpoint fixture with `0600` instead of the requested `0640`. Restoring
 the caller's `022` mask for child commands made all nine focused tests pass. The
 restore logic and expected bits stayed unchanged.
+
+### Waiting for the frame producer
+
+The first check of the public metadata change on top of `9c3259c0`
+failed in [L15 AC 17](../../../src/core/api/compose/m5-bridge.test.ts).
+It recorded 6,926 passes, one failure and 31 skips. Before any app
+action the run was still `running` when the matcher's one-second polling
+budget expired. A full run of the same tree passed all 6,927 active cases
+in 520.3 s. The original 12 bridge cases passed in isolation.
+
+In a separate local control at `9c3259c0`, holding the original resource
+read for 1,250 ms reproduced that mismatch. The same run reached
+`completed` as soon as the read and model turn finished. This demonstrates
+the failure mode. The duration of that read in the first full run was
+not instrumented. With R2264 the same delayed input passed. The completed
+turn scenarios now wait for the committed decision and check the actual
+run state. The tests for a live frame or pending question keep observing
+their respective intermediate states. The suite deadline is unchanged.
 
 ## Hosted results
 
@@ -52,6 +74,8 @@ no runner provides no test result. The run links retain the individual steps.
 | `65b30167` | [49979387620](https://github.com/ryan-mf-eloy/koda/actions/runs/49979387620) | success   | success   | success   | success  |
 | `72c0a665` | [49992047711](https://github.com/ryan-mf-eloy/koda/actions/runs/49992047711) | success   | success   | failure   | success  |
 | `16a3882c` | [50059500839](https://github.com/ryan-mf-eloy/koda/actions/runs/50059500839) | success   | cancelled | failure   | success  |
+| `53554146` | [50067478716](https://github.com/ryan-mf-eloy/koda/actions/runs/50067478716) | success   | cancelled | success   | success  |
+| `26c21165` | [50074165552](https://github.com/ryan-mf-eloy/koda/actions/runs/50074165552) | success   | success   | failure   | success  |
 
 ### Earlier failures
 
@@ -115,6 +139,33 @@ the decision before launching any command. A run on macOS arm64 at
 `53554146` executed all four suites together. All 93 cases passed. The
 three cases above took 355, 549 and 390 ms respectively. This local
 comparison cannot certify the Windows runner.
+
+On the next [Windows run](https://github.com/ryan-mf-eloy/koda/actions/runs/50067478716/job/154353903178)
+at `53554146`, all 93 cases in these four suites passed. The acknowledged
+local shell took 1.809 s, the stale reset 1.763 s and the archive 1.415 s.
+The job passed 6,839 tests and skipped 116. Both S8 suites passed, including
+all three client scenarios. This independent run leaves the cause of
+the pause unresolved. The [macOS job](https://github.com/ryan-mf-eloy/koda/actions/runs/50067478716/job/154353903157)
+reported that an arm64 runner had no capacity. It ran no tests.
+
+The [Ubuntu job](https://github.com/ryan-mf-eloy/koda/actions/runs/50067478716/job/154353903298)
+on the same commit reported 6,935 passes and 21 skips. All 155 web cases and
+55 Electron cases passed. The sandbox step recorded `status=active` on Linux.
+The Windows workflow skipped that step. Both platforms completed the 12 M5
+schema cases and all five S8 cases. The contract job passed separately.
+
+### Platform checks on `26c21165`
+
+| Job                                                                                        | Result    | Passed | Skipped | S8 / M5 schema | Sandbox |
+| ------------------------------------------------------------------------------------------ | --------- | -----: | ------: | -------------- | ------- |
+| [Ubuntu](https://github.com/ryan-mf-eloy/koda/actions/runs/50074165552/job/154377290116)   | Passed    |  6,937 |      21 | 5 / 12         | Active  |
+| [macOS](https://github.com/ryan-mf-eloy/koda/actions/runs/50074165552/job/154377289706)    | Passed    |  6,927 |      31 | 5 / 12         | Active  |
+| [Windows](https://github.com/ryan-mf-eloy/koda/actions/runs/50074165552/job/154377289670)  | 1 failure |  6,840 |     116 | 5 / 12         | Skipped |
+| [Contract](https://github.com/ryan-mf-eloy/koda/actions/runs/50074165552/job/154377289223) | Passed    |    364 |       5 | —              | —       |
+
+The Ubuntu job also passed 155 web and 55 Electron cases.
+The contract row counts the combined matrix. Its earlier simulator run passed 187 tests and skipped 182.
+The Windows batch case passed. The sole failure was L14 AC 11 at the second output root. The assertion found no row for the new file. This log alone cannot distinguish delayed delivery from a missed event.
 
 ## Historical local evidence
 
