@@ -40,6 +40,7 @@ export const REASON_CODES = [
   'preauthorised_send',
   'rule_ask',
   'grant_ask_first',
+  'sql_write_review',
   'spend',
   'tainted_sensitive',
   'tainted_persistent',

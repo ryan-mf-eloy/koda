@@ -462,6 +462,7 @@
       "preauthorised_send": "A reply where the message came from.",
       "rule_ask": "One of your rules asks first.",
       "grant_ask_first": "This connection is set to ask first.",
+      "sql_write_review": "This SQL operation could delete data. Review it for this call.",
       "spend": "It spends money.",
       "tainted_sensitive": "The conversation read outside content; risky actions ask first.",
       "tainted_persistent": "The conversation read outside content; lasting changes ask first.",

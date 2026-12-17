@@ -106,6 +106,9 @@ function askSteps(
   const replyException = marked && call.replyInPlace && ctx.grant?.replyInPlace === true;
   if (ctx.grant?.askFirst && outsideReadNetwork(classes) && !replyException)
     reasons.push('grant_ask_first'); // 12
+  // The catalogue can raise parser risk. Re-evaluate the effective set also on approval retries.
+  if (call.toolName === 'postgres__execute' && has(classes, 'delete'))
+    reasons.push('sql_write_review');
   if (has(classes, 'spend')) reasons.push('spend'); // 13
   if (tainted && !marked && sensitiveClass(classes)) {
     const onlyComputer =

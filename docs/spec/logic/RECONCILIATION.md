@@ -1334,6 +1334,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
 | R3240 | Bind the complete Bitbucket token form | Use the account email only at the native API. The Git helper requires a complete binding and returns the fixed Git username. Require both repository scopes for a token push. | L16 §3, AC 27, L20 AC 21 |
 
+### M6 destructive SQL review
+
+| #     | Topic                                           | Decision                                                                                                                                                                                | Documents           |
+| ----- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R3235 | Keep destructive PostgreSQL approval single-use | Ask before matching saved allows or applying mode defaults when PostgreSQL execute carries delete. Preserve earlier denials, classify the effective union, and offer no permanent rule. | L09 §5.3, L16 AC 28 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

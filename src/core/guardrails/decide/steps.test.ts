@@ -20,6 +20,23 @@ const rule = (
 
 const run = (call: CallFacts, ctx: ContextOverrides = {}) =>
   evaluate(call, policyContext(ctx), opts);
+it('L16 AC 28 keeps destructive SQL one-shot after an allow rule, including full access', () => {
+  const toolName = 'postgres__execute';
+  const rules = [rule('rul_saved', 'allow', { kind: 'tool' }, { toolName })];
+  const call = classCall(['network', 'write', 'delete'], { toolName });
+  for (const mode of ['auto-edit', 'full-access'] as const) {
+    const ctx = { mode, rules };
+    expect(run(call, ctx)).toMatchObject({
+      decision: 'ask',
+      reasons: ['sql_write_review'],
+      alwaysOffered: false,
+      proposedRule: null,
+    });
+    expect(run({ ...call, notExposed: true }, ctx).decision).toBe('deny');
+    expect(run({ ...call, classes: ['write'] }, ctx).decision).toBe('allow');
+  }
+});
+
 const recipient = { integrationId: 'slack', accountId: 'acc_1', target: 'C123' };
 const send = (extra: Partial<CallFacts> = {}) =>
   classCall(['send'], { toolName: 'slack__post', recipient, ...extra });

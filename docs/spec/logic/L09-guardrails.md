@@ -746,6 +746,10 @@ paths, URLs, recipient) is covered by a matching allow rule, or a `tool` rule co
 covering `/`, `~`, or a drive root, and `command` rules with `rest: 'any'` for a program in
 `WRAPPERS` (§5.7.2).
 
+At step 12 the native `postgres__execute` with effective class `delete` also asks
+(`sql_write_review`). One answer covers a single call, even under full access or with an
+existing tool rule. A prior denial still wins. L16 catalogue risk raises apply after parsing.
+
 "Always allow" proposes the narrowest rule: `command` → program + first positional argument with
 `rest: 'any'` (`npm test …`). A wrapper, a code runner or a leading option such as
 `--prefix` gets the complete argv with `rest: 'none'`. For a manually edited grant a literal

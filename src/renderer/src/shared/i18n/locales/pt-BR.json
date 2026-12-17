@@ -462,6 +462,7 @@
       "preauthorised_send": "Uma resposta onde a mensagem chegou.",
       "rule_ask": "Uma das suas regras pergunta antes.",
       "grant_ask_first": "Esta conexão está configurada para perguntar antes.",
+      "sql_write_review": "Esta operação SQL pode excluir dados. Revise esta chamada.",
       "spend": "Gasta dinheiro.",
       "tainted_sensitive": "A conversa leu conteúdo de fora; ações arriscadas perguntam antes.",
       "tainted_persistent": "A conversa leu conteúdo de fora; mudanças duradouras perguntam antes.",
