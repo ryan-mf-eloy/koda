@@ -110,3 +110,34 @@ it('L15 AC 6 joins a pending drain when retry expires in the same turn as transp
   expect((await h.m.getServer({ id }, desktop)).status).toBe('running');
   expect(h.onInvalidate).toHaveBeenCalledOnce();
 });
+
+it('L15 §4.2 preserves an explicit stop during discovery even if the peer closes', async ({
+  onTestFinished,
+}) => {
+  const h = await harness();
+  onTestFinished(h.cleanup);
+  const id = await h.setup();
+  h.enabled(id);
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  h.onReady.mockImplementationOnce(() => gate);
+  const start = h.m.acquire(id, 'use').catch((error: unknown) => error);
+  try {
+    await vi.waitFor(() => expect(h.onReady).toHaveBeenCalledOnce());
+    const connected = h.connect.mock.results[0];
+    if (connected?.type !== 'return') throw new Error('Missing connection');
+    const peer = await connected.value;
+    const stop = h.m.stop({ id }, desktop);
+    peer.client.onclose?.();
+    release();
+    await stop;
+    expect(await start).toMatchObject({ code: 'rpc.cancelled' });
+    h.clock.advance(60000);
+    expect(h.connect).toHaveBeenCalledOnce();
+    expect((await h.m.getServer({ id }, desktop)).status).toBe('stopped');
+  } finally {
+    release();
+  }
+});

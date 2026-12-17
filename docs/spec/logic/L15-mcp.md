@@ -359,6 +359,11 @@ SDK close as failure of that attempt even if the child is still alive. Count a
 concurrent exit only once. Apply the same retry policy to local OS spawn failures
 while preserving distinct guardrail and consent errors (R2150).
 
+Watch the peer from the end of the handshake through initial discovery. If it
+closes before publication, reject the start without emitting `mcp.server_started`.
+Drain the child before retrying once for that loss. An explicit stop cancels
+the attempt without retry (R2290).
+
 The first successful spawn from each local package installation gets 60 s to
 initialize, including a preview. Reusing the verified installation gets 30 s
 even if the first handshake failed. A reinstall starts a new allowance (R2291).
@@ -1175,6 +1180,9 @@ base64 decoding. Reject the whole response on malformed or sensitive data.
 Check the aggregate wire limit before decoding (R2163).
 
 ### 5.14 Limits
+
+Stop the initialization timer when the handshake settles. The first `tools/list`
+has its own 15 s budget, including all pages, even after a slow handshake (R2292).
 
 | Item                                    | Default                                                                                                                  | Range                                    |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------- |
