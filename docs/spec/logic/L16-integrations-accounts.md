@@ -585,7 +585,10 @@ does not meet the six-path gate.
 **Public drift checks (R691).** Run `pnpm check:integrations` to replay the dated public
 record offline. Use `--weekly --live` or `--release --live` for an explicit network run.
 Use fixed HTTPS GET targets, no redirects, no authentication and no response text in the
-report. A change in a required public capability fails the check. Report release choices
+report. Validate every address in one DNS answer before a connection. If a route is
+unreachable, try the other approved address family once under the original deadline.
+Do not repeat certificate errors, HTTP responses or invalid metadata (R2241).
+A change in a required public capability fails the check. Report release choices
 by original method index, preserving R64 order. Missing evidence and a network outage
 cannot count as a verified fallback. The report includes a proposed issue for the
 release operator. Publishing, scheduling and authenticated smoke are separate steps.

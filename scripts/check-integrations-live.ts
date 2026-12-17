@@ -6,6 +6,7 @@ import { baseline, publicFields, type PublicProbe } from './check-integrations-r
 
 const maxBody = 8 * 1024 * 1024;
 const timeout = 8000;
+const missingRoute = new Set(['EHOSTUNREACH', 'ENETUNREACH', 'EADDRNOTAVAIL']);
 export const live: PublicProbe = async (url) => {
   const expected = await baseline(url);
   const target = new URL(url);
@@ -14,10 +15,34 @@ export const live: PublicProbe = async (url) => {
   const first = addresses[0];
   if (!first || addresses.some((a) => classifyAddress(a.address) !== 'global'))
     throw new Error('unapproved address');
+  try {
+    return await probe(target, first.address, signal, expected);
+  } catch (error) {
+    const other = addresses.find((answer) => answer.family !== first.family);
+    if (!other || signal.aborted || !isMissingRoute(error)) throw error;
+    return probe(target, other.address, signal, expected);
+  }
+};
+
+function isMissingRoute(error: unknown) {
+  return (
+    error instanceof Error &&
+    'code' in error &&
+    typeof error.code === 'string' &&
+    missingRoute.has(error.code)
+  );
+}
+
+function probe(
+  target: URL,
+  address: string,
+  signal: AbortSignal,
+  expected: Awaited<ReturnType<PublicProbe>>,
+): ReturnType<PublicProbe> {
   return new Promise((resolve, reject) => {
     const req = get(
       {
-        hostname: first.address,
+        hostname: address,
         servername: target.hostname,
         headers: { host: target.hostname, 'user-agent': 'Koda-Integration-Check' },
         path: target.pathname + target.search,
@@ -63,4 +88,4 @@ export const live: PublicProbe = async (url) => {
     );
     req.on('error', reject);
   });
-};
+}
