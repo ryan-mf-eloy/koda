@@ -1,7 +1,8 @@
 import { GitBranch } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Pipeline, PullRequest, SourceControlState } from '@/domain';
+import type { SourceControlState } from '@/domain';
+import type { HomePull, HomePipeline } from '../lib/summary';
 import { Button } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { capRows, changeTotals, type CurrentWorktree } from '../lib/summary';
@@ -14,11 +15,12 @@ import { SubHeading } from './SubHeading';
 
 export interface GitSectionProps {
   current?: CurrentWorktree;
-  sourceControl?: SourceControlState;
+  sourceControl?: Pick<SourceControlState, 'changes' | 'branch'>;
+  partialActivity?: boolean;
   /** Open and draft pull requests across repositories, in reading order. */
-  pulls: PullRequest[];
+  pulls: HomePull[];
   /** Runs of the current repository, newest first. */
-  pipelines: Pipeline[];
+  pipelines: HomePipeline[];
   /** `owner/name` of a repository id. */
   repoLabel: (repoId: string) => string;
   maxPulls: number;
@@ -30,6 +32,7 @@ export interface GitSectionProps {
 export function GitSection({
   current,
   sourceControl,
+  partialActivity,
   pulls,
   pipelines,
   repoLabel,
@@ -64,6 +67,7 @@ export function GitSection({
   return (
     <section aria-labelledby="home-git" className="flex min-w-0 flex-col gap-1">
       <SectionHeading id="home-git" title={t('git.title')} to={to} linkLabel={t('git.open')} />
+      {partialActivity && <p className="text-xs text-fg-muted">{t('git.partial')}</p>}
       <Link to={`/code/${repo.id}/changes/${worktree.id}`} className={rowLink}>
         <GitBranch aria-hidden strokeWidth={1.75} className="size-3.5 shrink-0 text-fg-muted" />
         <span className="sr-only">{t('git.changes')}: </span>
@@ -76,7 +80,11 @@ export function GitSection({
         <span
           className={cn('shrink-0 text-xs', totals.files ? 'text-fg-secondary' : 'text-fg-muted')}
         >
-          {totals.files ? t('git.files', { count: totals.files }) : t('git.clean')}
+          {!sourceControl
+            ? '—'
+            : totals.files
+              ? t('git.files', { count: totals.files })
+              : t('git.clean')}
         </span>
         {totals.files ? (
           <span className="shrink-0 font-mono text-xs tabular">

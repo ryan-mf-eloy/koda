@@ -1362,6 +1362,20 @@ configured CI agent and display streamed deltas, saved summaries or a failure se
 Use run targets for a GitHub workflow and job targets for individual retries. The workflow
 form accepts plain string, number or boolean inputs (R2888–R2889).
 
+### 9.6 Review and merge controls
+
+Display the reported counts and preserve unknown values. Load each file diff separately
+and page through the review timeline. A draft note stays local to Koda until the user
+selects it for publication. Publishing an inline comment immediately uses a separate
+button. Resolve or reply only when a forge thread id is available. A request to an agent
+names the selected project reviewer or CI agent.
+
+A merge binds the displayed head. Bitbucket requires a separate acknowledgement of the
+non-atomic check. A head change resets that consent and blocks resubmission of the stale
+request. The pre-merge delete option is explicit. A separate post-merge delete is disabled
+until supported and must confirm the branch, head and risk of concurrent changes
+(R2890–R2892).
+
 ## 10. Acceptance criteria
 
 Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci` or `manual`.

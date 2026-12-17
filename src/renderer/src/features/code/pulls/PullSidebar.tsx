@@ -1,8 +1,13 @@
 import { CircleCheck, CircleDot, ListChecks } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { PullRequest } from '@/domain';
-import { services, useResource } from '@/services';
+import type { PullRequestView as PullRequest } from '@/services/code';
+import { useState } from 'react';
+import { useCommand, usePagedQuery } from '@/services';
+import { projectInput, pullInput, type Project } from '@/services/code';
+import { NewWorktreeDialog } from '../projects/NewWorktreeDialog';
+import { CommandError } from '../shared/CommandError';
+import { Button } from '@/design-system/primitives';
 import { AuthorAvatar } from '../shared/AuthorAvatar';
 import { LabelTag } from '../shared/LabelTag';
 import { PanelSection } from '../shared/PanelSection';
@@ -11,16 +16,54 @@ import { ReviewerState } from './ReviewerState';
 
 export interface PullSidebarProps {
   pr: PullRequest;
+  repo: Project;
 }
 
 /** Right panel of a PR: merge box, reviewers, labels and linked work. */
-export function PullSidebar({ pr }: PullSidebarProps) {
+export function PullSidebar({ pr, repo }: PullSidebarProps) {
   const { t } = useTranslation('code');
-  const issues = useResource(() => services.code.issues(pr.repoId), [pr.repoId]);
-  const issueState = (id: string) => issues.data?.find((i) => String(i.number) === id)?.state;
+  const issues = usePagedQuery('code.listIssues', projectInput(repo.id));
+  const issueState = (id: string) => issues.items.find((i) => String(i.number) === id)?.state;
+  const update = useCommand('code.updatePull');
+  const [newTree, showTree] = useState(false);
+  const input = pullInput(repo.id, pr.number);
   return (
     <div className="flex flex-col gap-5 p-3">
-      <MergeBox pr={pr} />
+      <MergeBox pr={pr} host={repo.host} />
+      <div className="flex flex-wrap gap-1">
+        {pr.state === 'draft' && (
+          <Button
+            size="sm"
+            disabled={update.state === 'pending'}
+            onClick={() => void update.run({ ...input, ready: true })}
+          >
+            {t('pulls.ready')}
+          </Button>
+        )}
+        {pr.state !== 'merged' && (
+          <Button
+            size="sm"
+            loading={update.state === 'pending'}
+            onClick={() =>
+              void update.run({ ...input, state: pr.state === 'closed' ? 'open' : 'closed' })
+            }
+          >
+            {t(pr.state === 'closed' ? 'pulls.reopen' : 'pulls.close')}
+          </Button>
+        )}
+        <Button size="sm" onClick={() => showTree(true)}>
+          {t('trees.new')}
+        </Button>
+        {newTree && (
+          <NewWorktreeDialog
+            repoId={repo.id}
+            defaultBranch={repo.defaultBranch}
+            initial={{ kind: 'pull', number: pr.number }}
+            onClose={() => showTree(false)}
+          />
+        )}
+        <CommandError error={update.error} />
+      </div>
       <PanelSection title={t('sidebar.reviewers')}>
         <ul className="flex flex-col">
           {pr.reviewers.map((reviewer) => (
@@ -49,8 +92,8 @@ export function PullSidebar({ pr }: PullSidebarProps) {
               key={`${item.kind}-${item.id}`}
               to={
                 item.kind === 'task'
-                  ? `/tasks/${item.id}`
-                  : `/code/${pr.repoId}/issues?issue=${item.id}`
+                  ? `/tasks/${encodeURIComponent(item.id)}`
+                  : `/code/${repo.id}/issues?issue=${encodeURIComponent(item.id)}`
               }
               className="flex items-center gap-2 rounded-md px-1.5 py-1.5 text-sm hover:bg-hover"
             >
@@ -65,8 +108,12 @@ export function PullSidebar({ pr }: PullSidebarProps) {
               ) : (
                 <CircleDot
                   strokeWidth={1.75}
-                  className="size-3.5 shrink-0 text-success"
-                  aria-label={t('sidebar.issueOpen')}
+                  className={
+                    issueState(item.id)
+                      ? 'size-3.5 shrink-0 text-success'
+                      : 'size-3.5 shrink-0 text-fg-muted'
+                  }
+                  aria-label={issueState(item.id) ? t('sidebar.issueOpen') : t('tabs.issues')}
                 />
               )}
               <span className="shrink-0 font-mono text-xs text-fg-muted">

@@ -1,7 +1,7 @@
 import { GitPullRequest, GitPullRequestDraft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { PullRequest } from '@/domain';
+import type { HomePull as PullRequest } from '../lib/summary';
 import { StatusGlyph, type AgentStatus } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { checksState, pullStatus, type ChecksState, type PullStatus } from '../lib/summary';

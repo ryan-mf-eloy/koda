@@ -14,7 +14,14 @@ import type {
 } from '@/domain';
 import { knownWindows, type KnownUsageWindow } from '@/shared/models';
 
-/* Pure summaries behind the home screen. No React, no services: fixtures in, numbers out. */
+export type HomePull = Pick<
+  PullRequest,
+  'number' | 'repoId' | 'title' | 'author' | 'reviewDecision' | 'state' | 'checks' | 'updatedAt'
+>;
+export type HomePipeline = Pick<
+  Pipeline,
+  'id' | 'repoId' | 'name' | 'status' | 'startedAt' | 'commitMessage' | 'branch'
+>;
 
 const priorityRank: Record<TaskPriority, number> = {
   urgent: 0,
@@ -226,11 +233,12 @@ export interface ChangeTotals {
 }
 
 export function changeTotals(changes: FileChange[]): ChangeTotals {
+  const paths = new Set(changes.map((file) => file.path));
   return changes.reduce<ChangeTotals>(
-    (sum, change) => ({
-      files: sum.files + 1,
-      added: sum.added + change.added,
-      removed: sum.removed + change.removed,
+    (sum, file) => ({
+      files: paths.size,
+      added: sum.added + file.added,
+      removed: sum.removed + file.removed,
     }),
     { files: 0, added: 0, removed: 0 },
   );
@@ -239,7 +247,7 @@ export function changeTotals(changes: FileChange[]): ChangeTotals {
 /** What a pull request is waiting on, as one word for the row. */
 export type PullStatus = 'draft' | 'changes-requested' | 'review-required' | 'approved';
 
-export function pullStatus(pull: PullRequest): PullStatus {
+export function pullStatus(pull: HomePull): PullStatus {
   if (pull.state === 'draft') return 'draft';
   return pull.reviewDecision;
 }
@@ -247,7 +255,7 @@ export function pullStatus(pull: PullRequest): PullStatus {
 export type ChecksState = 'failure' | 'running' | 'success' | 'none';
 
 /** The checks of a pull request as one state: any failure wins, then anything still running. */
-export function checksState(pull: PullRequest): ChecksState {
+export function checksState(pull: HomePull): ChecksState {
   const checks = pull.checks ?? [];
   if (checks.some((check) => check.status === 'failure')) return 'failure';
   if (checks.some((check) => check.status === 'running' || check.status === 'queued')) {
@@ -257,7 +265,7 @@ export function checksState(pull: PullRequest): ChecksState {
 }
 
 /** How soon a pull request wants a person: broken or sent back first, drafts last. */
-function pullRank(pull: PullRequest): number {
+function pullRank(pull: HomePull): number {
   const status = pullStatus(pull);
   if (status === 'draft') return 3;
   if (status === 'changes-requested' || checksState(pull) === 'failure') return 0;
@@ -265,14 +273,14 @@ function pullRank(pull: PullRequest): number {
 }
 
 /** Open and draft pull requests, the ones that want attention first, then newest activity. */
-export function openPullRequests(pulls: PullRequest[]): PullRequest[] {
+export function openPullRequests(pulls: HomePull[]): HomePull[] {
   return pulls
     .filter((pull) => pull.state === 'open' || pull.state === 'draft')
     .sort((a, b) => pullRank(a) - pullRank(b) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
 }
 
 /** Pipeline runs, newest first. */
-export function recentPipelines(pipelines: Pipeline[]): Pipeline[] {
+export function recentPipelines(pipelines: HomePipeline[]): HomePipeline[] {
   return [...pipelines].sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt));
 }
 

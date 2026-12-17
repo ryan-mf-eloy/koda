@@ -7,18 +7,19 @@ export interface NoteComposerProps {
   line: number;
   onSubmit: (body: string) => Promise<boolean>;
   onCancel: () => void;
+  onPublish?: (body: string) => Promise<boolean>;
 }
 
 /** Inline form for a new review note. ⌘↵ saves, Esc cancels. */
-export function NoteComposer({ userName, line, onSubmit, onCancel }: NoteComposerProps) {
+export function NoteComposer({ userName, line, onSubmit, onPublish, onCancel }: NoteComposerProps) {
   const { t } = useTranslation('code');
   const [body, setBody] = useState('');
   const [pending, setPending] = useState(false);
-  async function submit() {
+  async function submit(save = onSubmit) {
     if (!body.trim() || pending) return;
     setPending(true);
     try {
-      if (await onSubmit(body.trim())) onCancel();
+      if (await save(body.trim())) onCancel();
     } finally {
       setPending(false);
     }
@@ -48,6 +49,16 @@ export function NoteComposer({ userName, line, onSubmit, onCancel }: NoteCompose
         />
         <div className="flex items-center justify-end gap-1.5">
           <span className="mr-auto text-xs text-fg-muted">{t('notes.onLine', { line })}</span>
+          {onPublish && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={!body.trim() || pending}
+              onClick={() => void submit(onPublish)}
+            >
+              {t('review.publish')}
+            </Button>
+          )}
           <Button size="sm" variant="ghost" onClick={onCancel} disabled={pending}>
             {t('common:actions.cancel')}
           </Button>

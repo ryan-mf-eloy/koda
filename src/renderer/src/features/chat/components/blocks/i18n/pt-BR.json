@@ -174,10 +174,7 @@
     },
     "jobs": "Jobs",
     "jobFailed": "falhou",
-    "viewLog": "Ver log",
-    "askBolt": "Pedir ao Bolt para corrigir",
-    "boltAsked": "Bolt já está vendo",
-    "boltOnIt": "Bolt está investigando o job com falha"
+    "viewLog": "Ver log"
   },
   "issue": {
     "state": {

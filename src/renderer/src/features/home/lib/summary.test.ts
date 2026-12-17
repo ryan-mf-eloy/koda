@@ -171,10 +171,16 @@ describe('git', () => {
 
   it('adds up uncommitted changes', () => {
     const changes = [
-      { added: 10, removed: 2 },
-      { added: 0, removed: 4 },
+      { path: 'a', added: 10, removed: 2 },
+      { path: 'b', added: 0, removed: 4 },
     ] as FileChange[];
     expect(changeTotals(changes)).toEqual({ files: 2, added: 10, removed: 6 });
+    // A staged file with further edits also has a working-tree row.
+    expect(changeTotals(changes.map((row) => ({ ...row, path: 'a' })))).toEqual({
+      files: 1,
+      added: 10,
+      removed: 6,
+    });
   });
 
   it('lists open and draft pull requests, the ones that want attention first', () => {

@@ -85,6 +85,7 @@ export function HomeSummary({ data, stillAgents = false }: HomeSummaryProps) {
           <GitSection
             current={data.current}
             sourceControl={data.sourceControl}
+            partialActivity={data.partialActivity}
             pulls={pulls}
             pipelines={pipelines}
             repoLabel={repoLabel}

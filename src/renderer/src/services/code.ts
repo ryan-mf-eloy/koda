@@ -1,7 +1,9 @@
 import { useEffect, useMemo } from 'react';
 import type { RepoView, RepoDetails, WorktreeView } from '@koda/contracts/entities/code';
+import type { PullRequestView } from '@koda/contracts/entities/forge';
 import type { Repo } from '@/domain';
 import { resolveRepoProfile } from '@/domain/git-profiles';
+import { readQuery } from './data/read';
 import { usePagedQuery, useQuery } from './data/hooks';
 import { coreEntityId, legacyEntityId } from './legacy/fixture-ids';
 
@@ -105,4 +107,60 @@ export function usePipeline(repoId: string, pipelineId: string) {
 }
 export function pipelineHref(repoId: string, id: string) {
   return `/code/${legacyEntityId(repoId)}/pipelines/${encodeURIComponent(id)}`;
+}
+
+export async function loadProjects() {
+  const projects: Project[] = [];
+  let page = await readQuery('code.listRepos', { limit: 100 });
+  for (;;) {
+    projects.push(...page.items.map(projectView));
+    if (!page.nextCursor || projects.length >= 200) return projects;
+    page = await readQuery('code.listRepos', { limit: 100, cursor: page.nextCursor });
+  }
+}
+
+/** The home screen is a summary. Page through the complete lists in the project. */
+export async function loadProjectActivity(
+  projects: Project[],
+  current?: { repo: { id: string }; worktree: { id: string } },
+) {
+  const pulls = new Map<string, PullRequestView>();
+  let partial = false;
+  for (let index = 0; index < projects.length; index += 4) {
+    const requests = projects
+      .slice(index, index + 4)
+      .flatMap((repo) =>
+        (['open', 'draft'] as const).map((state) =>
+          readQuery('code.listPulls', { ...projectInput(repo.id), state }),
+        ),
+      );
+    for (const result of await Promise.allSettled(requests)) {
+      if (result.status === 'rejected') {
+        partial = true;
+        continue;
+      }
+      if (result.value.nextCursor) partial = true;
+      for (const pr of result.value.items) pulls.set(pr.repoId + '#' + pr.number, pr);
+    }
+  }
+  const ready =
+    current &&
+    projects
+      .find((r) => r.id === current.repo.id)
+      ?.worktrees.find((w) => w.id === current.worktree.id)?.state === 'ready';
+  const sourceControl = ready
+    ? await readQuery('code.sourceControl', treeInput(current.worktree.id)).catch(() => undefined)
+    : undefined;
+  const runs = current
+    ? await readQuery('code.listPipelines', projectInput(current.repo.id)).catch(() => undefined)
+    : undefined;
+  return {
+    pulls: [...pulls.values()].map((pr) => ({ ...pr, repoId: legacyEntityId(pr.repoId) })),
+    sourceControl,
+    pipelines: (runs?.items ?? []).map((row) => ({ ...row, repoId: legacyEntityId(row.repoId) })),
+    partialActivity:
+      partial ||
+      !!runs?.nextCursor ||
+      (!!current && (!runs || !sourceControl || sourceControl.truncated)),
+  };
 }

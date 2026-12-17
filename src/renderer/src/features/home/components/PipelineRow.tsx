@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Pipeline } from '@/domain';
+import type { HomePipeline as Pipeline } from '../lib/summary';
+import { pipelineHref } from '@/services/code';
 import { StatusGlyph, type AgentStatus } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { formatRelative } from '@/shared/lib/format';
@@ -30,7 +31,7 @@ const stateText: Partial<Record<Pipeline['status'], string>> = {
 export function PipelineRow({ pipeline, now }: PipelineRowProps) {
   const { t, i18n } = useTranslation('home');
   return (
-    <Link to={`/code/${pipeline.repoId}/pipelines/${pipeline.id}`} className={rowLink}>
+    <Link to={pipelineHref(pipeline.repoId, pipeline.id)} className={rowLink}>
       <StatusGlyph status={glyph[pipeline.status]} size={14} />
       <span className="min-w-0 flex-1 truncate text-fg">{pipeline.commitMessage}</span>
       <span className="hidden max-w-44 shrink truncate font-mono text-[11px] text-fg-muted @lg/work:inline">

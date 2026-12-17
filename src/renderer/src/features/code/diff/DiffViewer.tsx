@@ -19,6 +19,7 @@ export interface DiffViewerProps {
   renderNotes?: (side: 'old' | 'new', line: number) => ReactNode;
   /** Enables the hover "+" on lines. */
   onAddNote?: (side: 'old' | 'new', line: number, body: string) => Promise<boolean>;
+  onPublish?: (side: 'old' | 'new', line: number, body: string) => Promise<boolean>;
   editor?: { worktreeId: string; revealOnly: boolean };
   onPrev?: () => void;
   onNext?: () => void;
@@ -35,6 +36,7 @@ export function DiffViewer({
   userName,
   renderNotes,
   onAddNote,
+  onPublish,
   editor,
   onPrev,
   onNext,
@@ -91,6 +93,7 @@ export function DiffViewer({
         userName={userName}
         line={target.line}
         onCancel={() => setComposer(null)}
+        onPublish={onPublish ? (body) => onPublish(target.side, target.line, body) : undefined}
         onSubmit={(body) => onAddNote?.(target.side, target.line, body) ?? Promise.resolve(false)}
       />
     ),

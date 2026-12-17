@@ -227,7 +227,10 @@
     "noFiles": "Nenhum arquivo neste pull request.",
     "mergedEvent": "Mesclado em {{branch}}",
     "notFound": "Pull request #{{number}} não encontrado",
-    "notFoundHint": "Talvez ele seja de outro repositório."
+    "notFoundHint": "Talvez ele seja de outro repositório.",
+    "close": "Fechar pull request",
+    "reopen": "Reabrir pull request",
+    "ready": "Marcar como pronto para revisão"
   },
   "review": {
     "agent": "agente",
@@ -263,9 +266,6 @@
     },
     "defaultApprove": "Tudo certo por aqui.",
     "defaultChanges": "Por favor, resolva os comentários acima.",
-    "askJuno": "Pedir revisão à Juno",
-    "askJunoHint": "A Juno revisa pull requests em busca de bugs, mudanças arriscadas e testes faltando.",
-    "askedJuno": "A Juno está revisando este pull request",
     "codeAt": "Código em {{path}}:{{line}}",
     "trusted": "Projeto confiável",
     "required": "Revise antes de confiar neste projeto",
@@ -282,14 +282,23 @@
     "approveArchive": "Aprovar script de arquivamento",
     "confirm": "Confirmar configuração do Git",
     "trust": "Confiar neste projeto",
-    "refresh": "Atualizar revisão"
+    "refresh": "Atualizar revisão",
+    "publish": "Publicar comentário agora",
+    "selectNotes": "Publicar as notas de revisão selecionadas",
+    "empty": "Escreva um comentário ou selecione notas para publicar.",
+    "ask": "Pedir revisão a {{name}}",
+    "askDefault": "Pedir revisão ao agente do projeto",
+    "login": "Login do revisor",
+    "request": "Pedir revisão",
+    "requested": "Revisão solicitada",
+    "include": "Incluir comentário de {{name}}",
+    "sendSelected": "Enviar comentários selecionados ao agente ({{count}})",
+    "clearOutdated": "As notas de revisão mudaram. Limpar seleção."
   },
   "checks": {
     "summary": "{{passed}} passaram · {{failed}} falharam · {{running}} rodando",
     "rerun": "Rodar de novo",
     "rerunFailed": "Rodar de novo as que falharam",
-    "fixWithRune": "Corrigir com o Rune",
-    "fixing": "O Rune está investigando {{name}}",
     "openChat": "Abrir conversa",
     "noLog": "Sem saída de log.",
     "fixWith": "Corrigir com {{name}}",
@@ -349,7 +358,18 @@
     "checksPassed_other": "As {{count}} verificações passaram",
     "done": "#{{number}} mesclado",
     "deleteBranch": "Excluir branch",
-    "branchDeleted": "{{branch}} excluída"
+    "branchDeleted": "{{branch}} excluída",
+    "mergedTarget": "Merge concluído em {{branch}}",
+    "deleteAfter": "Excluir {{branch}} após o merge",
+    "accept": "Aceitar merge não atômico",
+    "risk": "O Bitbucket pode incluir um novo commit que chegue depois da última verificação de {{sha}}. Continue somente se aceitar esse risco.",
+    "deleteRisk": "Excluir {{branch}} em {{sha}}? A branch pode mudar entre a verificação e a exclusão. Isso pode apagar novos commits de outra pessoa.",
+    "availability": {
+      "conflicts": "Resolva os conflitos de merge primeiro.",
+      "blocked": "O repositório está bloqueando o merge.",
+      "checking": "Aguardando a verificação do merge pelo repositório."
+    },
+    "blocked": "Merge indisponível"
   },
   "issues": {
     "filter": "Filtrar por estado",

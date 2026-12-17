@@ -1186,6 +1186,9 @@ separately in the M3 exit gate.
 | R2887 | Issue detail           | Read the linked number directly, use the verified URL, show partial histories and link only acknowledged assignments. Never fetch images from issue or review Markdown.                | L20 §§5.16, 9.4          |
 | R2888 | Pipeline actions       | Follow the visible job, show GitHub steps while running and distinguish requests sent to the forge from confirmed job results. Read CI roles from the project.                         | L20 §§5.11, 9.5          |
 | R2889 | Code stream continuity | Resume the last applied cursor after reconnect. Rebuild a fresh viewer from the start. Use byte cursors for job logs and replay explanations by operation id.                          | L20 §9.5, L30 §5.7       |
+| R2890 | Review state           | Keep only the selected merge method in the review store. Read paged files and threads, preserve drafts after failed writes and send only selected note or comment ids.                 | L20 §9.6, L30 §5.9       |
+| R2891 | Merge and deletion     | Bind merge confirmation to the reviewed head. Explain the Bitbucket race before consent. Require a fresh decision before deleting a merged branch.                                     | L20 §§5.9, 9.6           |
+| R2892 | Git summaries          | Read chat cards and home activity through the shared typed cache. Bound project fan-out, flag partial summaries and count each changed path once.                                      | L20 §§9.3, 9.6           |
 
 ## How to apply
 

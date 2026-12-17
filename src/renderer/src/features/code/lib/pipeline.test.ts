@@ -70,3 +70,8 @@ describe('log classification', () => {
     expect(firstErrorLine(['fine'])).toBe(-1);
   });
 });
+
+it('L20 §5.7: does not construct an unsupported Bitbucket or local rerun target', () => {
+  expect(rerunIds('bitbucket', '42', [{ id: 'one' }])).toEqual([]);
+  expect(rerunIds('local', '42', [{ id: 'one' }])).toEqual([]);
+});

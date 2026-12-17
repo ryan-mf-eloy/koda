@@ -1,6 +1,11 @@
 import type { Check, Pipeline, PipelineJob } from '@/domain';
 
+export function canRerun(host: string) {
+  return host === 'github' || host === 'gitlab';
+}
+
 export function rerunIds(host: string, id: string, jobs: Pick<PipelineJob, 'id'>[]) {
+  if (!canRerun(host)) return [];
   return host === 'github' ? ['run:' + id] : jobs.map((job) => job.id);
 }
 

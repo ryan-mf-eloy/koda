@@ -1,9 +1,9 @@
 import { GitBranch, MessageSquare } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { PullRequest } from '@/domain';
+import type { PullRequestView as PullRequest } from '@/services/code';
 import { Timestamp, Tooltip } from '@/design-system/primitives';
-import { useEffectivePull } from '../hooks/use-effective-pull';
+import { legacyEntityId } from '@/services';
 import { overallChecks } from '../lib/merge-state';
 import { AuthorAvatar } from '../shared/AuthorAvatar';
 import { CheckGlyph } from '../shared/CheckGlyph';
@@ -16,14 +16,14 @@ export interface PullRowProps {
 }
 
 /** One pull request in the list. */
-export function PullRow({ pr: fixture }: PullRowProps) {
+export function PullRow({ pr }: PullRowProps) {
   const { t } = useTranslation('code');
-  const pr = useEffectivePull(fixture);
+
   const checks = overallChecks(pr.checks);
-  const comments = pr.comments.reduce((total, c) => total + 1 + (c.replies?.length ?? 0), 0);
+  const comments = pr.commentCount;
   return (
     <Link
-      to={`/code/${pr.repoId}/pulls/${pr.number}`}
+      to={`/code/${legacyEntityId(pr.repoId)}/pulls/${pr.number}`}
       className="group flex items-start gap-3 border-b border-line px-6 py-2.5 transition-colors duration-(--duration-fast) last:border-b-0 hover:bg-hover"
     >
       <PullStateIcon state={pr.state} />
@@ -54,10 +54,10 @@ export function PullRow({ pr: fixture }: PullRowProps) {
         ) : null}
         <ReviewState decision={pr.reviewDecision} />
         <span className="inline-flex w-8 items-center gap-1 tabular">
-          {comments > 0 ? (
+          {comments !== 0 ? (
             <>
               <MessageSquare strokeWidth={1.75} className="size-3.5" />
-              {comments}
+              {comments ?? '—'}
             </>
           ) : null}
         </span>

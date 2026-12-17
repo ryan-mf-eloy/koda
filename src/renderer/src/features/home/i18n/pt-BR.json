@@ -109,7 +109,8 @@
     },
     "noCi": "Nenhuma execução de pipeline ainda",
     "empty": "Nenhum repositório ainda. Conecte seu host de código ou adicione um projeto pela barra lateral.",
-    "connect": "Conectar host de código"
+    "connect": "Conectar host de código",
+    "partial": "Parte da atividade está indisponível aqui. Abra o projeto para ver os detalhes."
   },
   "loading": "Carregando seu resumo",
   "error": "Não foi possível carregar o resumo."

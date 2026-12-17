@@ -1,4 +1,9 @@
-import { services, useResource } from '@/services';
+import { usePagedQuery } from '@/services';
+import { projectInput, useOpenPulls } from '@/services/code';
 export function usePullRequests(repoId: string) {
-  return useResource(() => services.code.pullRequests(repoId), [repoId]);
+  const input = projectInput(repoId);
+  const { open, draft } = useOpenPulls(repoId);
+  const merged = usePagedQuery('code.listPulls', { ...input, state: 'merged' });
+  const closed = usePagedQuery('code.listPulls', { ...input, state: 'closed' });
+  return { open, draft, merged, closed };
 }

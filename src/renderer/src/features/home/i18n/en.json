@@ -109,7 +109,8 @@
     },
     "noCi": "No pipeline runs yet",
     "empty": "No repository yet. Connect your code host, or add a project from the sidebar.",
-    "connect": "Connect a code host"
+    "connect": "Connect a code host",
+    "partial": "Some activity is unavailable here. Open the project for details."
   },
   "loading": "Loading your summary",
   "error": "The summary could not load."

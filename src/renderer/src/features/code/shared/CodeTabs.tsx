@@ -4,8 +4,7 @@ import { useNavigate } from 'react-router';
 import { Tabs } from '@/design-system/primitives';
 import { usePagedQuery } from '@/services';
 import { projectInput, usePipelines } from '@/services/code';
-import { usePullRequests } from '../hooks/use-pull-requests';
-import { prKey, useReviewStore } from '../store/review-store';
+import { useOpenPulls } from '@/services/code';
 import { CheckGlyph } from './CheckGlyph';
 
 export type CodeTab = 'changes' | 'pulls' | 'issues' | 'pipelines' | 'terminal';
@@ -20,14 +19,14 @@ export interface CodeTabsProps {
 export function CodeTabs({ repoId, worktreeId, value }: CodeTabsProps) {
   const { t } = useTranslation('code');
   const navigate = useNavigate();
-  const pulls = usePullRequests(repoId);
-  const merged = useReviewStore((s) => s.merged);
+  const pulls = useOpenPulls(repoId);
   const issues = usePagedQuery('code.listIssues', { ...projectInput(repoId), state: 'open' });
   const pipelines = usePipelines(repoId);
 
-  const openPulls = pulls.data?.filter(
-    (pr) => !merged[prKey(pr.repoId, pr.number)] && (pr.state === 'open' || pr.state === 'draft'),
-  ).length;
+  const openPulls =
+    pulls.open.status === 'ready' && pulls.draft.status === 'ready'
+      ? pulls.items.length
+      : undefined;
   const openIssues = issues.status === 'ready' ? issues.items.length : undefined;
   const latest = pipelines.items[0];
 

@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import type { PipelineView as Pipeline } from '@/services/code';
 import { Button, Timestamp } from '@/design-system/primitives';
 import { formatDuration } from '@/shared/lib/format';
-import { defaultJob, rerunIds } from '../lib/pipeline';
+import { defaultJob, rerunIds, canRerun } from '../lib/pipeline';
 import { useCommand, legacyEntityId } from '@/services';
 import { projectInput, type Project } from '@/services/code';
 import { ProjectSettings } from '../projects/ProjectSettings';
@@ -57,6 +57,7 @@ export function PipelineDetail({ pipeline, repo }: PipelineDetailProps) {
   const canExplain = pipeline.status === 'failure';
   const all = jobs.map(({ job }) => job);
   const github = repo.host === 'github';
+  const rerunDisabled = busy || !canRerun(repo.host);
   function retry(failedOnly: boolean) {
     const ids = rerunIds(repo.host, pipeline.id, failedOnly ? failed : all);
     if (ids.length) void rerun.run({ ...projectInput(repo.id), ids, failedOnly });
@@ -103,7 +104,7 @@ export function PipelineDetail({ pipeline, repo }: PipelineDetailProps) {
           <Button
             variant="secondary"
             icon={<RotateCw strokeWidth={1.75} />}
-            disabled={busy || failed.length === 0 || failed.length > 1000}
+            disabled={rerunDisabled || failed.length === 0 || (!github && failed.length > 1000)}
             onClick={() => retry(true)}
           >
             {t('pipelines.rerunFailed')}
@@ -128,7 +129,9 @@ export function PipelineDetail({ pipeline, repo }: PipelineDetailProps) {
           <Button
             size="sm"
             variant="ghost"
-            disabled={busy || !!active.length || !jobs.length || (!github && jobs.length > 1000)}
+            disabled={
+              rerunDisabled || !!active.length || !jobs.length || (!github && jobs.length > 1000)
+            }
             onClick={() => retry(false)}
           >
             {t('pipelines.rerunAll')}
@@ -186,7 +189,7 @@ export function PipelineDetail({ pipeline, repo }: PipelineDetailProps) {
           key={selected.job.id + selected.job.status}
           repoId={repo.id}
           github={github}
-          busy={busy}
+          busy={rerunDisabled}
           job={selected.job}
           stage={selected.stage}
           onRerun={() =>
