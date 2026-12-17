@@ -959,6 +959,13 @@ separately in the M3 exit gate.
 | R2352 | Selected CLI                       | Use ACP SDK 2.15.0 and Microsoft Copilot SDK 2.0.15 with an explicit checked CLI and no optional Copilot runtime packages. Ship the existing MCP server for the bridge. Feature flags stay off by default.                              | L05 §5, ADR 0136      |
 | R2353 | Terminal and worktree dependencies | Use node-pty 1.1.0 with headless and renderer xterm 6.0.0. Prepare an executable Darwin helper on a private inode on install and before signing. Use ignore 7.0.17 for gitignore syntax while independently enforcing filesystem scope. | L20 §5, L29, ADR 0136 |
 
+### M6 terminal ownership
+
+| ID    | Area                        | Decision                                                                                                                                                                                        |
+| ----- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2480 | Desktop and standalone PTYs | Main owns a private utility per Core generation. Standalone Node forks on demand. Discard stale ports, reject pending starts on disconnect and keep tool confinement independent. See ADR 0139. |
+| R2481 | Host flow                   | Bound parser and unconsumed bytes at the producer, acknowledge consumption over the private channel, and keep the screen available through exit until released.                                 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

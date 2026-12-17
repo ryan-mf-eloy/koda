@@ -54,6 +54,7 @@ export interface PortServer {
 }
 
 export interface HostChannelDeps {
+  ptyPort?(generation: number, port: SupportedMessagePort): void;
   clock: Clock;
   /** `parentPort.postMessage`. */
   post(message: CoreToMainMessage): void;
@@ -171,6 +172,9 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
   const dispatch = (message: MainToCoreMessage, ports: readonly SupportedMessagePort[]): void => {
     const opened = core;
     switch (message.type) {
+      case 'ptyHost.port':
+        if (ports.length === 1 && ports[0]) deps.ptyPort?.(message.ptyEpoch, ports[0]);
+        return;
       case 'reply':
         bridge.handleReply(message);
         return;

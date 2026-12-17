@@ -68,3 +68,4 @@ export function createProcesses(deps: ProcessesDeps) {
 }
 
 export type ProcessesModule = ReturnType<typeof createProcesses>;
+export { forkPtyHost } from './pty-fork';

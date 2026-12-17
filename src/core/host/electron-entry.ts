@@ -1,3 +1,4 @@
+import { createDesktopPtyBridge, type PtyPort } from '../api/pty';
 /**
  * Core entry inside an Electron `utilityProcess` (L01 §3.1, §3.6). Boots the Core with the
  * bridge-backed ports, and hands every `parentPort` message to the host channel
@@ -32,7 +33,9 @@ if (!parentPort) {
 }
 
 const started = realClock.now();
+const pty = createDesktopPtyBridge(realClock);
 const channel = createHostChannel({
+  ptyPort: (epoch, port) => pty.attach(epoch, port as PtyPort),
   clock: realClock,
   post: (message) => parentPort?.postMessage(message),
   exit: (code) => process.exit(code),
@@ -44,6 +47,7 @@ async function start() {
     const { config, ports } = productionPorts(process.argv.slice(2));
     const core = await openCoreWithRestore(config, {
       ...ports,
+      pty,
       hostBridge: channel.bridge,
       keyWrapper: bridgeKeyWrapper(channel.bridge),
       host: channel.host,

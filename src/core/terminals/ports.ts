@@ -1,4 +1,4 @@
-import type { TerminalSize, TerminalView } from '@koda/contracts/entities/terminals';
+import type { TerminalView } from '@koda/contracts/entities/terminals';
 import type { CodeService } from '@koda/contracts/rpc/connection-service';
 import type { terminalContract } from '@koda/contracts/rpc/terminals';
 
@@ -26,9 +26,15 @@ export interface TerminalSessions {
   ports(): readonly number[] | null;
   close(): Promise<void>;
 }
-export interface PtyControl {
-  resize(size: TerminalSize): void;
-  pause(): void;
-  resume(): void;
-  snapshot(lines?: number): Promise<{ seq: number; data: string }>;
+export type { PtyControl } from '../workspace';
+import type { StreamingSpawner } from '../workspace';
+export interface PtyBridge extends StreamingSpawner {
+  close(): void;
+}
+export interface PtyPort {
+  postMessage(value: unknown): void;
+  on(event: 'message', listener: (event: unknown) => void): void;
+  on(event: 'close', listener: () => void): void;
+  start?(): void;
+  close(): void;
 }

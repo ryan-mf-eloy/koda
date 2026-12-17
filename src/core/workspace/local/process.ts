@@ -64,6 +64,7 @@ export async function spawnLocal(
   });
   return {
     pid: proc.pid,
+    ...(proc.pty ? { pty: proc.pty } : {}),
     pgid: proc.pgid,
     output,
     write: (data) => proc.write(data),

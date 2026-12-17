@@ -1,3 +1,4 @@
+import { attachPtyHost } from './pty-supervisor';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import {
@@ -186,6 +187,7 @@ export class CoreSupervisor {
       stdio: 'pipe',
       env: desktopCoreEnvironment(process.env, process.platform),
     });
+    if (!args.safeMode) child.once('spawn', () => attachPtyHost(child));
     const ring = new LineRing();
     child.stdout?.on('data', (chunk: Buffer) => process.stdout.write(chunk));
     child.stderr?.on('data', (chunk: Buffer) => {

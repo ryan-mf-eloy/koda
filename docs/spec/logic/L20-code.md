@@ -913,6 +913,13 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
 
 ### 5.13 Terminals
 
+[ADR 0139](../../adr/0139-terminal-channels.md) defines host ownership (R2480–2481).
+The standalone Core forks a Node child lazily and uses private IPC. Desktop
+uses a fresh MessageChannel for every PTY epoch. A disconnect ends every
+handle from that generation. The host waits for its parser to drain before
+reporting exit and keeps the screen until the final read. Terminal PTYs never
+provide a path around a tool's sandbox.
+
 - **PTY host process** (edge#16). Local PTYs (`node-pty`, ConPTY on Windows) and every terminal's
   `@xterm/headless` instance live in a dedicated `pty-host` process, not on the Core thread: an
   Electron utility process forked and supervised by main, connected to the Core by a MessagePort
