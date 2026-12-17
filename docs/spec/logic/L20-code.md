@@ -709,6 +709,12 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   configuration or git's default, never the repository's; `gpg.ssh.defaultKeyCommand` cleared). A
   profile with `signing_kind = none` passes `-c commit.gpgSign=false -c tag.gpgSign=false`, so a
   repository cannot turn signing on to run a program. Failure → `git.signing_failed`. Discard diagnostic bytes to avoid exposing signing details. Koda never holds private keys.
+- Agent Git operations use the existing run reservation and the same per-checkout index
+  queue as the panel. Resolve the checkout from the active session and recheck its grant,
+  actual refs and selected contents after any approval. Never take another worktree
+  writer for an agent mutation. A failed selected commit can leave those files staged,
+  just as an explicit stage followed by a failed commit can. Publish events after the
+  actual Git result and invalidate the checkout (R2832–R2833).
 - Co-author: with setting `git.coAuthor` on, commits made inside an agent run append
   `Co-authored-by: <Agent name> (Koda) <<agent slug>@agents.koda.invalid>`.
 - Messages are typed by people or written by agents in their runs; Koda does not generate commit
@@ -783,6 +789,10 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   through the principal rules of §3). Agents act through L08's git and forge tools, whose classes
   are L08 §5.10's (pushing a feature branch is `write` + `network`; `publish` only for the default
   or a protected branch, matching `canPublish`; force adds `delete`); L09 decides them.
+- Treat unknown protection as requiring `publish`. A force push uses the full object id
+  from the reviewed remote-tracking ref. A changed lease requires a fresh decision.
+  A named alternate remote gets no implicit project account. Recheck its host with
+  the run's egress policy just like the project remote (R2834).
 - Idempotency: `commit` and `push` take `idempotencyKey`; a repeated key returns the first result.
   After a crash, an interrupted push is "outcome unknown" (L06) and is checked with
   `ls-remote` before anything is retried.

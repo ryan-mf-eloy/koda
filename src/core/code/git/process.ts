@@ -74,7 +74,8 @@ function failure(i: GitInvocation, cmd: string, options: Execution) {
       return new KodaError('git.signing_failed');
     return new KodaError(options.sandboxed ? 'git.hook_failed' : 'git.nothing_staged');
   }
-  if (cmd === 'stash' && i.argv[1] === 'pop') return new KodaError('git.stash_conflict');
+  if (cmd === 'stash' && (i.argv[1] === 'pop' || i.argv[1] === 'apply'))
+    return new KodaError('git.stash_conflict');
   if (['rev-parse', 'show-ref', 'show', 'rev-list', 'remote'].includes(cmd))
     return new KodaError('git.ref_not_found');
   return new KodaError('git.not_a_repository');

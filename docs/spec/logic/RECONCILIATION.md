@@ -1081,6 +1081,9 @@ separately in the M3 exit gate.
 | ----- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | R2830 | Execution authority | Derive hook and driver activity from the Git review. Require the reviewed digest and the same execution class at dispatch. Associate each process with the calling run and step.                                                               | L08 §5.12, L20 §5.6 |
 | R2831 | Git destination     | Use one resolution of the effective destination for planning, egress, credentials and transfer. A retry reads the push endpoint even when it differs from the fetch endpoint. Each network operation checks the current connection permission. | L08 §5.12, L20 §5.6 |
+| R2832 | Agent operations    | Bind the current session to its approved checkout. Recheck the worktree, HEAD, effective inputs, indexes and reviewed programs before a mutation under the index queue. Reuse the existing writer reservation.                                 | L20 §§5.6, 5.15     |
+| R2833 | Agent commits       | Accept the index, all tracked changes or named files. Stage only the named files, preserve other index entries and apply the selected profile and optional co-author.                                                                          | L08 §5.10, L20 §5.6 |
+| R2834 | Agent push          | Reserve publish for the default, protected and unresolved targets. Require a full, previously observed remote-tracking object for force. Check an uncertain outcome against the exact full remote ref before a user-requested retry.           | L08 §5.10, L20 §5.6 |
 
 ## How to apply
 

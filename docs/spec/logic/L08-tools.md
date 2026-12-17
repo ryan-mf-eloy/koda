@@ -1137,6 +1137,17 @@ L19 §5.4 (R57); a model the caller cannot reach without crossing providers or b
 `request_secret`: the form shows `host`, the requesting agent and the run; the saved secret is
 usable only by this agent and only toward `host` (L03 §5.4; secret references in §5.1).
 
+**Agent Git operations (R2832–R2834).** Calls use the active session checkout. Branch
+creation takes an optional starting ref and does not switch. Switch selects an existing
+local branch. Stash actions are `push` (including untracked files), `pop` and `apply` on
+the latest stash. Commit takes the current index by default. With `all`, include tracked
+changes. With `paths`, stage and commit just those files, including new files, leaving
+other staged content outside the commit. The two selectors are mutually exclusive.
+Fetch, fast-forward-only pull and push resolve a named remote. Pull and push default to
+the checked-out branch. Explicit remote and branch are both mandatory on a fork push.
+A missing protection decision requires the publish permission. A force request uses an
+explicit full lease and never overwrites a known protected or default branch.
+
 **Git and forge** (L20; git runs with `Workspace.exec`, never through a shell, always with §5.12)
 
 | Tool                                                                                                             | Classes                                                                                                                                                                                                                                                     |

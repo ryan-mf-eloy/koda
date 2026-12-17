@@ -22,6 +22,52 @@ export interface WorkingCopy {
   hostId: string | null;
 }
 
+type RemoteTarget = { remote?: string | undefined; branch?: string | undefined };
+export type GitToolAction =
+  | { kind: 'status' }
+  | { kind: 'diff'; staged: boolean; path?: string | undefined }
+  | { kind: 'log'; limit: number; path?: string | undefined }
+  | { kind: 'show'; rev: string }
+  | { kind: 'branch'; name: string; from?: string | undefined }
+  | { kind: 'switch'; name: string }
+  | { kind: 'stash'; action: 'push' | 'pop' | 'apply' }
+  | {
+      kind: 'commit';
+      message: string;
+      paths?: string[] | undefined;
+      all?: boolean | undefined;
+      runHooks: boolean;
+    }
+  | { kind: 'fetch'; remote?: string | undefined }
+  | ({ kind: 'pull' } & RemoteTarget)
+  | ({ kind: 'push'; force: boolean; setUpstream?: boolean | undefined } & RemoteTarget);
+
+export interface GitToolOwner {
+  sessionId: string;
+  agentId: string;
+  runId?: string | undefined;
+}
+export interface GitToolContext extends Required<GitToolOwner> {
+  runId: string;
+  stepId: string;
+  root: string;
+  hostId: string | null;
+  allowHost(input: { host: string; port: number }): boolean;
+}
+export interface GitToolPlan {
+  target: string;
+  binding: string;
+  paths: readonly string[];
+  runsCode: boolean;
+  publish: boolean;
+  endpoint?: GitEndpoint;
+  perform(signal: AbortSignal, check: () => void, retry: boolean): Promise<string>;
+}
+export interface ProjectGitTools {
+  available(owner: GitToolOwner): boolean;
+  prepare(action: GitToolAction, ctx: GitToolContext, signal: AbortSignal): Promise<GitToolPlan>;
+}
+
 export interface GitEndpoint {
   host: string;
   port: number;
@@ -36,6 +82,7 @@ export type GitInvocation = {
     stepId: string;
     execute: boolean;
     target?: GitEndpoint;
+    pushHead?: string;
     check(): void;
     dispatched?(): void;
   };

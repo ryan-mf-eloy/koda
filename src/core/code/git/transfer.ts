@@ -111,6 +111,11 @@ export async function transfer(
     )
       throw new KodaError('code.git_config_changed');
     if ((await effective(exec, t, args)).raw !== raw) throw mismatch();
+    if (i.agent?.pushHead) {
+      const head = await exec(['rev-parse', '--verify', '--quiet', '--end-of-options', 'HEAD']);
+      if (head.stdout.toString().trim() !== i.agent.pushHead)
+        throw new KodaError('code.hash_stale');
+    }
     assertTarget(i, url);
   }
   assertTarget(i, url);

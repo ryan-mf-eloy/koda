@@ -15,6 +15,14 @@ export interface ProjectsDeps extends EventPublisher {
   ids: IdGenerator;
   feed: ChangeFeed;
   settings: Pick<SettingsRepository, 'get'>;
+  /** A verified local observation only. Missing or expired observations require publish. */
+  protectedBranch?(input: {
+    repoId: string;
+    worktreeId: string;
+    remote: string;
+    branch: string;
+    signal: AbortSignal;
+  }): Promise<boolean | undefined>;
   git: ProjectGit;
   workspace: Workspace;
   forge: ProjectForge;
