@@ -40,7 +40,8 @@ function invalidate(
     const held = tokens(row.granted_scopes);
     if (!oauth(row.auth_method) || required.every((s) => held.has(s))) continue;
     missing.push(row.id);
-    if (row.status_reason === 'missing_scope') continue;
+    if (row.status_reason === 'missing_scope' || row.status_reason === 'secrets_unreadable')
+      continue;
     tx.conn
       .prepare(
         "update integration_accounts set status='expired',status_reason='missing_scope' where id=?",

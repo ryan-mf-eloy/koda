@@ -70,6 +70,32 @@ it('L16 AC 9 and L16 AC 15 compare exact OAuth tokens and invalidate affected ac
   expect(api.scopeEnabled('slack', 'chat:write')).toBe(false);
   expect(t.db.conn.prepare('select * from integration_scope_policy').all()).toEqual([]);
 });
+it('L16 AC 9 keeps a restored account first for reconsent without repeating its expiry', async () => {
+  const api = scopeCommands(fixture());
+  t.db.conn
+    .prepare(
+      "update integration_accounts set granted_scopes='',status='expired',status_reason='secrets_unreadable' where id=?",
+    )
+    .run(a);
+  const result = await api.setScopeEnabled(
+    { id: 'slack', scopeId: 'chat:write', enabled: true },
+    local,
+  );
+  expect(result.value.reconsent).toEqual([a, b]);
+  expect(
+    t.db.conn
+      .prepare('select status_reason from integration_accounts order by is_default desc')
+      .pluck()
+      .all(),
+  ).toEqual(['secrets_unreadable', 'missing_scope']);
+  expect(
+    t.db.conn
+      .prepare("select count(*) from events where name='integration.account_expired'")
+      .pluck()
+      .get(),
+  ).toBe(1);
+});
+
 it('L16 AC 29 binds the verified form to its own owner, rejects mismatches and clears only that owner', async () => {
   const events = createEventStore(t);
   secrets = createSecrets({
