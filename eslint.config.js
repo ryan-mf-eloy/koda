@@ -276,6 +276,7 @@ const CONTRACT_VALUE_IMPORTS = [
   'lib/usage-cost',
   'integration-summary',
   'mcp-settings',
+  'security/acp-env',
   'security/credential-check',
   'security/ip',
   'security/media-host',

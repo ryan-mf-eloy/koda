@@ -190,6 +190,12 @@ it('L05 AC 17 keeps the approved names separate from system and loader variables
     'XDG_DATA_HOME',
     'KODA_HOME',
     '__proto__',
+    'Npm_Config_Cache',
+    'npm_config_cache',
+    'windir',
+    'ELECTRON_RUN_AS_NODE',
+    'Bash_ENV',
+    'uv_cache_dir',
     'BAD-NAME',
     'FOO=BAR',
   ])

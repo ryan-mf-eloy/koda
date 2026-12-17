@@ -736,6 +736,9 @@ Every CLI is spawned without a shell, through the session's `Workspace.spawn` (L
 allow-listed environment of the "Agent CLI runtime" row of L03 §5.5 (the only list), plus the
 config-dir variable or isolated home (§5.5), the bridge token variable when `bridgeTokenVia = env`,
 and the env entries of the ACP agent definition (secret refs resolved at spawn).
+Name policy (R2385) is shared with the mock through a parser-free contract module.
+Compare reserved names across base, platform and consumer lists without regard
+to case. Core checks the names and references again before starting the process.
 For Copilot the supervisor also provides `COPILOT_CONNECTION_TOKEN` only to that child for
 SDK authentication over loopback. This transport credential is independent of MCP (R2602). Process group
 (POSIX `detached: true`) or Job Object (Windows) per process; recorded in L06 `processes` (with

@@ -234,6 +234,22 @@ describe('Code and external runtimes at the RPC boundary', () => {
       expect(merge?.safeParse(value).success).toBe(length === 40 || length === 64);
     }
   });
+  it('applies the shared ACP environment policy to every consumer and platform', async () => {
+    const { allowedAcpEnvName } = await import('../security/acp-env');
+    const { CONSUMER_ENV } = await import('../security/consumer-env');
+    const { BASE_ENV, PLATFORM_ENV } = await import('../security/child-env');
+    for (const name of [
+      ...BASE_ENV,
+      ...Object.values(PLATFORM_ENV).flat(),
+      ...Object.values(CONSUMER_ENV).flat(),
+    ]) {
+      expect(allowedAcpEnvName(name), name).toBe(false);
+      expect(allowedAcpEnvName(name.toLowerCase()), name).toBe(false);
+    }
+    expect(allowedAcpEnvName('CUSTOM_PROVIDER_AUTH')).toBe(true);
+    expect(allowedAcpEnvName('a'.repeat(128))).toBe(true);
+    expect(allowedAcpEnvName('a'.repeat(129))).toBe(false);
+  });
   it('separates ACP installs and checks acknowledgement rows, targets and form references', () => {
     const api = contract.runtimes;
     const detect = api.detect['~orpc'].inputSchema;

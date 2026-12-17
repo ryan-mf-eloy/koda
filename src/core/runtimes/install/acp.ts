@@ -1,5 +1,6 @@
 import * as z from 'zod';
-import { PLATFORM_ENV } from '@koda/contracts/security/child-env';
+import { allowedAcpEnvName } from '@koda/contracts/security/acp-env';
+export { allowedAcpEnvName };
 import {
   AcpAgentSchema,
   EnvNameSchema,
@@ -8,33 +9,12 @@ import {
 import { SecretRefSchema } from '@koda/contracts/entities/vault';
 import { PROVIDER_LIMITS } from '@koda/contracts/entities/provider';
 import { KodaError } from '../../kernel';
-import { isListedEnvName, isNeverPassed } from '../../secrets';
 import type { RuntimesService } from '../ports';
 import type { InstallDeps, Machine } from './ports';
 import { authorized, changed, digest, sign } from './authority';
 
 const pair = z.object({ key: EnvNameSchema, ref: SecretRefSchema });
 const envSchema = z.array(pair).max(64);
-const platformNames = new Set(
-  Object.values(PLATFORM_ENV)
-    .flat()
-    .map((name) => name.toUpperCase()),
-);
-export function allowedAcpEnvName(name: string) {
-  const upper = name.toUpperCase();
-  return (
-    EnvNameSchema.safeParse(name).success &&
-    !(
-      upper === 'COPILOT_CONNECTION_TOKEN' ||
-      isNeverPassed(upper) ||
-      isListedEnvName(upper) ||
-      platformNames.has(upper) ||
-      /^(?:PROMPT_COMMAND|KODA_|LD_|DYLD_|NODE_|PYTHON|BASH_|ENV$|GIT_|RUBY|BUNDLE_|PERL|XDG_|NPM_|__PROTO__|SHELLOPTS|ZDOTDIR|BUN_)/.test(
-        upper,
-      )
-    )
-  );
-}
 function allowed(name: string) {
   if (!allowedAcpEnvName(name)) throw new KodaError('runtime.blocked_by_policy');
 }

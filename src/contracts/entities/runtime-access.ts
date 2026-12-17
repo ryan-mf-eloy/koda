@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { ENV_NAME } from '../security/acp-env';
 import { Sha256Schema } from './uploads';
 import { idSchema } from '../schemas/ids';
 import {
@@ -62,7 +63,7 @@ export const RuntimeAckRowsSchema = z
   .array(FullAccessRowSchema)
   .max(13)
   .refine((rows) => new Set(rows.map((r) => r.key)).size === rows.length);
-export const EnvNameSchema = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/);
+export const EnvNameSchema = z.string().regex(ENV_NAME);
 export const AcpAgentSchema = z.strictObject({
   id: AcpAgentIdSchema,
   connectionId: ConnectionIdSchema,

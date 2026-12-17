@@ -1206,6 +1206,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | R2392 | Restrict runtime variables to a single launch | Keep the Copilot connection name in a dedicated row. Pass reviewed key names to the spawner with the individual runtime request. Reject them on unapproved launches and MCP servers. Test input remains separate from the actual child environment. | L03 §5.5, L05 §§3, 5.7 |
 
+### M6 shared ACP environment-name policy
+
+| #     | Topic                                             | Decision                                                                                                                                                                                   | Documents                   |
+| ----- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
+| R2385 | Use the same ACP variable names across transports | Share static child-process names and the ACP predicate without Zod or process values. Reject names reserved by any platform or consumer regardless of case. Core retains launch authority. | L03 §5.5, L05 §5, L30 §5.12 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
