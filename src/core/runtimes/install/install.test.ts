@@ -21,14 +21,14 @@ const terminal = vi.fn(async (_cmd: SignInCommand) => ({
   id: t.ids.next('trm'),
   exited: new Promise<number>(() => {}),
 }));
-function peer(version = '2.1.351', code = 0) {
+function peer(version = '2.1.351', code = 0, help = '--effort auth status') {
   const path = join(dir.path, 'claude');
   writeFileSync(
     path,
     `#!/bin/sh
 case "$1" in
  --version) echo "${version} (Claude Code)";;
- --help) echo "--effort auth status";;
+ --help) echo "${help}";;
  auth) test -z "$NOT_ALLOWED" || exit 8; echo '{"loggedIn":true,"email":"a@example.test"}'; exit ${code};;
 esac
 `,
@@ -54,6 +54,17 @@ const flag = (enabled = true) =>
   installs.service.setFlag({ kind, enabled, disclosureVersion: 1 }, caller);
 const login = async (isolated = true) =>
   (await installs.service.addLogin({ runtime: kind, isolated }, caller)).value.credentialId;
+it.skipIf(process.platform === 'win32')(
+  'L05 AC 18 uses the reviewed helper when a Claude hook cannot receive an environment token',
+  async () => {
+    peer(undefined, 0, '--permission-prompt-tool --effort');
+    await detect();
+    await flag();
+    const id = await login();
+    expect(installs.facts(id, null).mediation).toBe('helper');
+    expect(installs.tokenVia(kind)).toBe('file');
+  },
+);
 it.skipIf(process.platform === 'win32')(
   'L05 AC 4 detects the vendor CLI but refuses a below-minimum version',
   async () => {

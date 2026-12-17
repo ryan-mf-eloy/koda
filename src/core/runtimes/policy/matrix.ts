@@ -12,17 +12,18 @@ import type { FullAccessRow } from '@koda/contracts/entities/runtime-access';
 import { KodaError } from '../../kernel';
 import type { PolicyFacts, RunCaps } from './ports';
 
+export type MachineFacts = Omit<PolicyFacts, 'agentId' | 'externalAcks'>;
 const weakness = { M: 0, O: 0, A: 1, N: 2 };
 const ownConfig = new Set(['approval', 'cli_sandbox', 'egress', 'taint', 'mcp']);
 const afterFact = new Set(['approval', 'scope', 'denylist', 'egress', 'taint']);
 const external = new Set(['approval', 'scope', 'denylist']);
-function approval(f: PolicyFacts, mode: PermissionMode): EnforcementLevel {
+function approval(f: MachineFacts, mode: PermissionMode): EnforcementLevel {
   if (f.mediation === 'none' || f.runtime === 'acp') return 'N';
   if (f.runtime !== 'codex') return 'M';
   if (mode === 'plan') return 'O';
   return mode === 'ask' ? 'M' : 'N';
 }
-export function runtimeRows(f: PolicyFacts, mode = f.mode): EnforcementRow[] {
+export function runtimeRows(f: MachineFacts, mode = f.mode): EnforcementRow[] {
   const acp = f.runtime === 'acp',
     codex = f.runtime === 'codex';
   const levels: Record<EnforcementRowKey, EnforcementLevel> = {
@@ -57,16 +58,19 @@ export function uncoveredRows(wanted: FullAccessRow[], accepted: FullAccessRow[]
 }
 export const asRows = (rows: EnforcementRow[]) =>
   rows.map(({ guardrail: key, level: letter }) => ({ key, letter }));
-export function fullRows(f: PolicyFacts) {
+export function fullRows(f: MachineFacts) {
   return runtimeRows(f, 'full-access').filter(
     ({ guardrail, level }) =>
       (level === 'N' && !['redaction', 'loops', 'kill', 'budgets'].includes(guardrail)) ||
       (level === 'A' && afterFact.has(guardrail)),
   );
 }
-export function enforcement(f: PolicyFacts, accepted: FullAccessRow[]): EnforcementView {
+export function machineView(f: MachineFacts, accepted: FullAccessRow[]) {
   const unenforced = fullRows(f);
   const uncovered = uncoveredRows(asRows(unenforced), accepted);
+  return { ackVersion: f.ackVersion, ackRequired: uncovered.length > 0, uncovered, unenforced };
+}
+export function enforcement(f: PolicyFacts, accepted: FullAccessRow[]): EnforcementView {
   const externalRows = runtimeRows(f, 'ask').filter(
     (row) => external.has(row.guardrail) && weakness[row.level] > 0,
   );
@@ -83,12 +87,7 @@ export function enforcement(f: PolicyFacts, accepted: FullAccessRow[]): Enforcem
     target: f.targetKey,
     rows: runtimeRows(f),
     guarantee: f.runtime === 'acp' || f.mediation === 'none' ? 'minimal' : 'partial',
-    fullAccess: {
-      ackVersion: f.ackVersion,
-      ackRequired: uncovered.length > 0,
-      uncovered,
-      unenforced,
-    },
+    fullAccess: machineView(f, accepted),
     external: { unenforced: externalRows, ackRequired: externalRows.length > 0 && !covered },
   };
 }

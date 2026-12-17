@@ -69,6 +69,19 @@ function command() {
     ackVersion: 1,
   };
 }
+it('L05 AC 38 offers login capabilities independent of an agent without broadening accepted scope', async () => {
+  const { agentId: _, externalAcks: __, ...target } = facts;
+  const view = policy.view(facts);
+  expect(policy.capabilities(target)).toEqual({
+    enforcement: view.rows,
+    fullAccess: { ackRequired: true, unenforced: view.fullAccess.unenforced },
+  });
+  await policy.service.acknowledgeFullAccess(command(), local);
+  expect(policy.capabilities(target).fullAccess.ackRequired).toBe(false);
+  expect(
+    policy.capabilities({ ...target, targetKey: t.ids.next('hst') }).fullAccess.ackRequired,
+  ).toBe(true);
+});
 it('L05 AC 38, L09 AC 34 computes each runtime column and the counted subset', () => {
   for (const [runtime, mediation, column] of [
     ['claude-cli', 'helper', 'MNNO NNMAANMMA'],

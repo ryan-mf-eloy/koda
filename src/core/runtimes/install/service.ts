@@ -185,6 +185,7 @@ export function createRuntimeInstalls(d: InstallDeps) {
     subscriptions,
     providers: a.providers,
     expired: a.expired,
+    tokenVia: (kind: ExternalStart['installation']) => s.definition(kind).bridgeTokenVia,
     release: (session: string) => d.redactor.release(`child:${session}`),
     start,
     facts: (id: string, host: string | null) => facts(s, select(d, id, canonicalHost(host))),

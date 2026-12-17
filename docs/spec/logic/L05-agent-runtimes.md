@@ -594,6 +594,12 @@ as arguments. Its MCP mode exchanges one JSON-RPC message per line.
 | `copilot`    | `handler`: the SDK `onPermissionRequest` handler                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `acp`        | `acp`: `session/request_permission` (only for calls the agent chooses to send there)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
+A tested Claude installation that supports permission prompts uses
+the helper for file-based bridge authentication. Direct HTTP requires
+the environment transport. The same registry entry drives both the
+reported enforcement and launch. An untested version or absent prompt
+tool still selects `none` (R2398).
+
 A runtime whose mediation resolves to `none` cannot honour `ask` or `auto-edit` (no call reaches
 Koda before it runs), so it offers `plan` (the CLI's own plan mode) and `full-access` behind the
 acknowledgement of §5.15, and says why for the two it disables (§5.7 rule 2).

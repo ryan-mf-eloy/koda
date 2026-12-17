@@ -5,7 +5,16 @@ import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { ExternalKind, RuntimesService } from '../ports';
-import { asRows, effective, enforcement, fullRows, uncoveredRows } from './matrix';
+import {
+  asRows,
+  effective,
+  enforcement,
+  fullRows,
+  uncoveredRows,
+  machineView,
+  runtimeRows,
+  type MachineFacts,
+} from './matrix';
 import type { PolicyDeps, PolicyFacts, PolicyTarget, RunCaps } from './ports';
 
 const table = 'runtime_full_access_acks',
@@ -33,7 +42,7 @@ export function createRuntimePolicy(d: PolicyDeps) {
       )
       .all(scope.runtime, scope.targetKey) as Stored[];
   }
-  function coverage(f: PolicyFacts) {
+  function coverage(f: MachineFacts) {
     const wanted = asRows(fullRows(f));
     let partial: { id: string | null; accepted: FullAccessRow[] } = { id: null, accepted: [] };
     for (const row of rows(f)) {
@@ -223,6 +232,10 @@ export function createRuntimePolicy(d: PolicyDeps) {
   };
   return {
     service,
+    capabilities(f: MachineFacts) {
+      const { ackRequired, unenforced } = machineView(f, coverage(f).accepted);
+      return { enforcement: runtimeRows(f), fullAccess: { ackRequired, unenforced } };
+    },
     view,
     dispatch,
     enforcement(agentId: string, hostId?: string, sessionId?: string) {

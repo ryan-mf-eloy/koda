@@ -9,11 +9,17 @@ import { KodaError } from '../../kernel';
 import { authorized, changed, digest, sign } from './authority';
 import { reviewed } from './acp';
 import { loginViews } from './login-views';
-import { builtins, compare, family, registry, runtime, setting } from './registry';
+import { builtins, compare, family, registry, runtime, setting, type Entry } from './registry';
 import type { Executable, InstallDeps, Machine } from './ports';
 import { isolatedEnv } from './local';
 
 export const canonicalHost = (id?: string | null) => (!id || id === 'hst_local' ? null : id);
+export function mediationFor(kind: InstallKind, entry: Entry, tested: boolean, help: string) {
+  if (kind !== 'claude-cli') return entry.mediation;
+  if (!tested || !help.includes('--permission-prompt-tool')) return 'none';
+  if (entry.mediation === 'http-hook' && entry.bridgeTokenVia === 'file') return 'helper';
+  return entry.mediation;
+}
 export function discovery(d: InstallDeps, local: Machine) {
   const entries = d.registry ?? registry;
   const definition = (kind: InstallKind) => entries[family(kind)];
@@ -116,10 +122,7 @@ export function discovery(d: InstallDeps, local: Machine) {
       }
       if (supported && kind === 'codex') supported = (await run('app-server', '--help')).code === 0;
       const tested = !!version && !!e.maxTestedVersion && compare(version, e.maxTestedVersion) <= 0;
-      const mediation =
-        kind === 'claude-cli' && (!tested || !help.includes('--permission-prompt-tool'))
-          ? 'none'
-          : e.mediation;
+      const mediation = mediationFor(kind, e, tested, help);
       const effort = kind === 'claude-cli' ? help.includes('--effort') : true;
       return { executable, version, supported, mediation, effort, tested };
     } finally {

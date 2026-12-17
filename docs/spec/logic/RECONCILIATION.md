@@ -1266,6 +1266,12 @@ separately in the M3 exit gate.
 | R2687 | Uncertain writes | Keep a durable operation fingerprint across transport failure. Reconcile uniquely identifiable creates and notes. Block ambiguous repeats.                                   |
 | R2688 | Project cleanup  | Resolve the worktree account again before matching cached pulls. Missing and expired accounts provide no scope.                                                              |
 
+### M6 mediator transport
+
+| #     | Topic                                                  | Decision                                                                                                                                                                                                                                                                                     | Documents      |
+| ----- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| R2398 | Select the mediator supported by the installed version | Use a verified helper with file-based bridge authentication. Preserve HTTP for compatible environment transport and keep unavailable prompts disabled. Resolve transport from the same entry at detection and launch. Login capabilities report machine coverage without inventing an agent. | L05 §§5.3, 5.6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
