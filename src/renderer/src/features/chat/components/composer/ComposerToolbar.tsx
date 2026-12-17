@@ -15,6 +15,7 @@ import { SendButton } from './SendButton';
 export interface ComposerToolbarProps {
   voice: Dictation;
   onAttach: (files: readonly File[]) => void;
+  onMcp?: () => void;
   onPick: () => void;
   onReference: (item: string) => void;
   onAddLink: () => void;
@@ -41,6 +42,7 @@ export function ComposerToolbar(props: ComposerToolbarProps) {
       <AddMenu
         disabled={props.switching}
         onReference={props.onReference}
+        onMcp={props.onMcp}
         onPick={props.onPick}
         onAttach={props.onAttach}
         onAddLink={props.onAddLink}

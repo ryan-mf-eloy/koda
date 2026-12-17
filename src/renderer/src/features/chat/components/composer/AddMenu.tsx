@@ -1,4 +1,4 @@
-import { BookOpen, FileUp, ImagePlus, Link2, Plus } from 'lucide-react';
+import { BookOpen, Blocks, FileUp, ImagePlus, Link2, Plus } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconButton, Menu, MenuItem, MenuSub } from '@/design-system/primitives';
@@ -9,11 +9,19 @@ export interface AddMenuProps {
   disabled: boolean;
   onAttach: (files: readonly File[]) => void;
   onAddLink: () => void;
+  onMcp?: () => void;
   onPick: () => void;
   onReference: (item: string) => void;
 }
 
-export function AddMenu({ disabled, onAttach, onAddLink, onPick, onReference }: AddMenuProps) {
+export function AddMenu({
+  disabled,
+  onAttach,
+  onAddLink,
+  onMcp,
+  onPick,
+  onReference,
+}: AddMenuProps) {
   const { t } = useTranslation('chat');
   const { lead } = useChat();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -82,6 +90,11 @@ export function AddMenu({ disabled, onAttach, onAddLink, onPick, onReference }: 
         <MenuItem icon={<Link2 strokeWidth={1.75} />} onSelect={onAddLink}>
           {t('composer.addLink')}
         </MenuItem>
+        {onMcp && (
+          <MenuItem icon={<Blocks strokeWidth={1.75} />} onSelect={onMcp}>
+            {t('mcpDraft.title')}
+          </MenuItem>
+        )}
         <MenuSub label={t('composer.fromKnowledge')} icon={<BookOpen strokeWidth={1.75} />}>
           {status === 'loading' ? (
             <MenuItem disabled>{t('common:loading')}</MenuItem>

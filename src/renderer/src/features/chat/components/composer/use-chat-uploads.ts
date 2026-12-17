@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { coreEntityId, coreModelId, KODA_TARGET, useDataLayer, useQuery } from '@/services';
 import { chatUploads, EMPTY_UPLOADS, useChatStore, attachmentWarning } from '../model';
 import { useChat } from '../chat-context';
@@ -16,14 +16,21 @@ export function useChatUploads() {
   const layer = useDataLayer();
   const [state, setState] = useState(EMPTY_UPLOADS);
   const queue = useRef<ReturnType<typeof chatUploads> | null>(null);
-  useEffect(() => {
+  const sessionId = useChatStore(
+    (state) => state.chats[conversation.id]?.transcript.cursor?.sessionId,
+  );
+  useLayoutEffect(() => {
     const controller = chatUploads(layer, setState);
     queue.current = controller;
+
     return () => {
       controller.close();
       queue.current = null;
     };
-  }, [layer]);
+  }, [layer, conversation.id]);
+  useLayoutEffect(() => {
+    queue.current?.changeSession(sessionId);
+  }, [sessionId, layer, conversation.id]);
   const { data: profile, status } = useQuery(
     'providers.profile',
     { modelId: coreModelId(modelId ?? '') },
@@ -68,6 +75,7 @@ export function useChatUploads() {
     : [];
   return {
     ...state,
+    sessionId,
     rows,
     transcriptions,
     queue,
