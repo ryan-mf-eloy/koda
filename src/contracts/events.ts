@@ -6,6 +6,7 @@ import { isRemotePrincipal, type Principal } from './principal';
 import { ErrorCodeSchema } from './schemas/error';
 import { idSchema } from './schemas/id-schema';
 import { PrincipalSchema } from './schemas/principal';
+import { WIPE_RESULTS_MAX, WipeStepResultSchema } from './entities/storage';
 
 /**
  * Domain events of the M1 and M2 producers (L18 §2.6 is the single catalogue; L00 §4.6). Names are
@@ -216,17 +217,7 @@ export const EVENT_CATALOGUE = {
     stored: true,
     audit: true,
     payload: z.strictObject({
-      results: z
-        .array(
-          z.strictObject({
-            step: z.string().min(1).max(64),
-            target: z.string().max(256),
-            ok: z.boolean(),
-            errorKey: MessageKey.optional(),
-          }),
-        )
-        // = `WIPE_RESULTS_MAX` of entities/storage.ts (not imported: schemas/ids imports this file).
-        .max(256),
+      results: z.array(WipeStepResultSchema.strict()).max(WIPE_RESULTS_MAX),
     }),
   },
 

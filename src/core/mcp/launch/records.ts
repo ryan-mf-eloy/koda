@@ -63,6 +63,15 @@ export function readConfig(r: z.infer<typeof rowSchema>) {
     registryRef: r.registry_ref ?? undefined,
   });
 }
+export function readPins(r: z.infer<typeof rowSchema>) {
+  return pins.parse({
+    files: JSON.parse(r.file_hashes_json),
+    integrity: r.package_integrity ?? undefined,
+    lockHash: r.lock_hash ?? undefined,
+    lockedDependencies: r.lock_dependency_count ?? undefined,
+    lockId: r.lock_blob_id ?? undefined,
+  });
+}
 export function readServer(d: Pick<Store, 'db'>, id: string) {
   const raw = d.db.conn.prepare('SELECT * FROM mcp_servers WHERE id=?').get(id);
   if (!raw) throw new KodaError('mcp.not_found');
@@ -70,12 +79,7 @@ export function readServer(d: Pick<Store, 'db'>, id: string) {
     const r = rowSchema.parse(raw);
     const config = readConfig(r);
     checkConfig(config);
-    const p = pins.parse({
-      files: JSON.parse(r.file_hashes_json),
-      integrity: r.package_integrity ?? undefined,
-      lockHash: r.lock_hash ?? undefined,
-      lockId: r.lock_blob_id ?? undefined,
-    });
+    const p = readPins(r);
     const origins = z.array(z.string()).parse(JSON.parse(r.oauth_allowed_origins_json));
     const row = serverRecord(
       r.id,
@@ -122,6 +126,7 @@ function columns(s: Server) {
     ...launchColumns(c),
     package_integrity: p.integrity ?? null,
     lock_hash: p.lockHash ?? null,
+    lock_dependency_count: p.lockedDependencies ?? null,
     lock_blob_id: p.lockId ?? null,
     file_hashes_json: JSON.stringify(p.files),
     cwd: c.cwd ?? null,

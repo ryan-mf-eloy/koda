@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { launchTestDb } from '../../../../test/fixtures/mcp-launch/testing';
 import { installPackage, containerInvocation, resolveImage } from './packages';
-import { constrainWheel } from './package-pin';
+import { constrainWheel, verifyLock } from './package-pin';
 import { sha256Hex } from '../../workspace';
 
 const signal = new AbortController().signal;
@@ -155,4 +155,26 @@ it('L15 §5.2 restricts generated hashes to the reviewed catalogue wheel', () =>
   );
   expect(() => constrainWheel(pkg, lock, 'sha256:' + 'c'.repeat(64))).toThrow();
   expect(() => constrainWheel({ ...pkg, name: 'other' }, lock, wheel)).toThrow();
+});
+
+it('L15 §5.2 counts locked packages outside the selected entry, excluding the npm project root', () => {
+  const top = {
+    version: '1.2.0',
+    integrity: 'example',
+    resolved: 'https://registry.npmjs.org/example',
+  };
+  const pkg = { kind: 'npm' as const, name: 'example', version: top.version };
+  for (const root of [{}, { '': { version: '0.0.0' } }]) {
+    const packages = { ...root, 'node_modules/example': top };
+    expect(verifyLock(pkg, Buffer.from(JSON.stringify({ packages })), top.integrity)).toBe(0);
+  }
+  const wheel = { kind: 'pypi' as const, name: 'Example_Pkg', version: top.version };
+  const hash = ' --hash=sha256:' + 'a'.repeat(64);
+  const selected = 'example-pkg==1.2.0' + hash;
+  expect(verifyLock(wheel, Buffer.from(selected), '')).toBe(0);
+  expect(
+    verifyLock({ ...wheel, version: '1.2.0RC1' }, Buffer.from('example-pkg==1.2.0rc1' + hash), ''),
+  ).toBe(0);
+  expect(verifyLock(wheel, Buffer.from(selected + '\n# generated\nother==2' + hash), '')).toBe(1);
+  expect(() => verifyLock(wheel, Buffer.from('other==1.2.0' + hash), '')).toThrow();
 });

@@ -63,6 +63,7 @@ All tables live in `koda.db` (L02). Times are UTC ms. JSON columns are `TEXT CHE
 | `package_version`            | TEXT    | yes  |               | exact version; never a range or `latest`                                                               |
 | `package_integrity`          | TEXT    | yes  |               | npm `sha512-…` of the top package, OCI `sha256:` digest, `binary` file sha256                          |
 | `lock_hash`                  | TEXT    | yes  |               | npm/pypi: sha256 of the lock produced at review (§5.1); part of `config_hash`                          |
+| `lock_dependency_count`      | INTEGER | yes  |               | number of locked dependencies excluding the selected package and npm project root (R2184)              |
 | `lock_blob_id`               | TEXT    | yes  |               | the lock file itself (npm `package-lock.json`, pypi hashed requirements), used by reinstall            |
 | `file_hashes_json`           | TEXT    | no   | `'[]'`        | `[{ path, sha256 }]` for every argv entry that is an existing file (§5.1); part of `config_hash`       |
 | `command`                    | TEXT    | yes  |               | stdio `binary` only: absolute path, resolved at save time                                              |
@@ -546,6 +547,12 @@ install, and the flag is part of the consent hash.
 
 ### 5.2 Consent
 
+On an explicit transport change, keep shared settings such as name and scope.
+Discard the previous transport's executable, directory, arguments, host,
+sandbox, URL and credentials. Validate the replacement and renew review.
+For an update on the same transport, omission retains the current setting
+and `cwd: null` restores the per-server data directory (R2182).
+
 An L16 sign-in stages one catalogue connection with an ephemeral credential
 before adoption. The candidate peer closes before the transaction publishes
 a server. Commit the reviewed server, package lock and tool rows with the
@@ -566,6 +573,16 @@ already enabled servers to preserve their working leases. The activation
 response omits the edit configuration. L16 controls activation of its
 account-managed peers. Reapply the shared-service filter at every refresh.
 A stopped peer invalidates associated frame and question state (R757).
+
+For a package, show the ecosystem and effective executable selector as well
+as the package and exact version. Count locked entries during verification
+and bind the count to the consent digest when present. An unknown count
+on an earlier profile remains absent. Carry `lockedDependencies` and the
+reviewed authorization server origins (`authOrigins`) in the masked summary
+used for both draft tests and stored reviews (R2184, ADR 0119).
+Display the count even when it is zero. Omit the field if the count was
+never recorded. Docker labels abbreviate the digest to twelve hexadecimal
+characters and retain the complete digest in the integrity field (R2188).
 
 Consent shows: launch kind, package and exact version with the number of locked dependencies (or
 absolute binary path + hash and the hashed argv files), args (a secret arg as `•••`), cwd, env
@@ -593,6 +610,10 @@ into the redactor for that child); it never enters the database, a view, a log, 
 a run bundle. Env values never enter argv (for `oci` see §5.1). Stderr is passed through the L03
 redactor, which knows the exact secret values of that server.
 
+Installer helpers run with the private install directory as `HOME`. On Windows
+use that same directory as `USERPROFILE`. Keep the normal platform allow-list
+on every invocation, including lock replay (R2180).
+
 **Platform binding (R1422).** Build a dedicated MCP spawner over the normal
 process registry. Permit reviewed keys and the base and MCP consumer rows
 only. Reject forbidden names without regard to case. Windows argument slots
@@ -605,6 +626,11 @@ and OS, using the macOS product version for compatibility releases. Read the
 workspace runtime preference on each decision.
 
 ### 5.4 Sandbox
+
+When a reviewed Python environment uses a managed interpreter, resolve
+the interpreter before spawning. Grant read access only to the selected
+installation under `runtime/python/`. Do not grant the shared parent, another
+version, the uv cache or a new write root (R2181).
 
 `sandbox=1` wraps the launch with the same sandbox runtime L09 §5.10 uses for the shell (Seatbelt
 on macOS, bubblewrap on Linux): writes allowed only to the server's data and temp dirs in the MCP
@@ -952,6 +978,9 @@ shows the localized closure in the transcript even when the device clock is behi
 
 For a URL ask, validate the destination at the MCP boundary and open it only after a
 local decision. The host applies the server-provided URL policy again (R2040).
+A paired chat principal cannot approve a desktop URL launch. Reject that
+action before consuming the question. Leave an untouched optional group
+of checkboxes out of an answer, preserving required-field checks (R2185).
 
 R1382. Write the input event and its validated form or decision with the transition
 to waiting for input, releasing the native slot and suspending the running timer.
@@ -989,6 +1018,11 @@ untrusted text, never translation keys (R743).
 
 ### 5.12 Import
 
+In a masked configuration, `secretArgs` and `secretUrl` identify private
+fields. `missingArgs` and `missingUrl` identify the subset for which the
+Core has no value. The editor offers replacement only for a stored value.
+Never send a placeholder as a credential (R2182).
+
 Keep at most one ten-minute scan per client. Use opaque single-use ids and never expose raw sensitive candidate fields. Keep cached pages indexed by search text and cursor to replay their actual age offline. (R595).
 
 Sources read (never written): Claude Code `~/.claude.json` (`mcpServers`, `projects[*].mcpServers`),
@@ -1010,6 +1044,9 @@ shows "set this value"); in the Add dialog it always goes to the vault. The stor
 only the ref: an `args_json` `{ ref }` entry, `url` = origin with `url_ref`, an `env_json` or
 `headers_json` ref. The review screen and every view show such a value as `•••`. The detection
 result is shown per field, and the user can mark any other arg as secret in the same step.
+The review positions refer to the source argument list. When Windows resolves
+an npm shim, prepend the reviewed public script and shift every private position
+by the same amount before dropping or storing the original values (R2180).
 
 ### 5.13 MCP Apps
 
@@ -1017,7 +1054,10 @@ Verify these rules with a reviewed stdio tool in a desktop conversation (R2020).
 Only the desktop test passes the explicit fixture argument that selects the widget
 with gesture and save controls (R2021).
 Keep only declared and reviewed connect origins. Reload with a fresh origin.
-A keyboard gesture permits at most one approval request. Stopping the server
+A keyboard gesture permits at most one approval request. Repeated keydown
+events and the click produced by that same key do not mint fresh gesture
+evidence. Independent pointer and accessibility activations still count
+(R2186). Stopping the server
 cancels a pending save and prevents remounting. With Apps off, keep the text
 and localized notice without reading the resource.
 
@@ -1315,17 +1355,17 @@ editor. Settings shows the runtime inventory in Integrations beside the
 MCP Apps preference. Mounting either surface cannot authorize a scan,
 installation or removal. Device sessions do not offer local operations (R758).
 
-| UI                                                                  | Source                                                                                                                                                               |
-| ------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `services.integrations.mcpServers()` / `useIntegrations.mcpServers` | `mcp.listServers` (all scopes, paged; the page loads all ≤ 100)                                                                                                      |
-| `McpServer.status`                                                  | `running` = `ready`; `stopped` = `stopped`/disabled; `error` = `backoff`/`failed`/`needs-auth`/install error                                                         |
-| `McpServer.toolCount`, `tools`                                      | approved + enabled tools; names are server names (not exposed names)                                                                                                 |
-| `McpServer.error`                                                   | becomes a message `{ key, params }` (L00 §4.5)                                                                                                                       |
-| `McpServer.endpoint`                                                | `npm:<name>@<version> <args>`, `uvx <name>==<version>`, `docker <repo>@sha256:<12>`, path, or URL; a secret arg as `•••`, a secret URL as its origin + `•••` (§5.12) |
-| `McpServer.env`                                                     | `{ key, set: boolean }[]`; values never leave the Core                                                                                                               |
-| `toggleMcp` / `restartMcp` / `removeMcp` / `addMcp`                 | `mcp.setEnabled`, `mcp.restart`, `mcp.removeServer`, `mcp.createServer`                                                                                              |
-| `simulateMcpTest`                                                   | `mcp.testDraft`                                                                                                                                                      |
-| `buildMcpLog` / `McpLogDialog`                                      | `mcp.logs` stream                                                                                                                                                    |
+| UI                                                                  | Source                                                                                                                                                                                      |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `services.integrations.mcpServers()` / `useIntegrations.mcpServers` | `mcp.listServers` (all scopes, paged; the page loads all ≤ 100)                                                                                                                             |
+| `McpServer.status`                                                  | `running` = `ready`; `stopped` = `stopped`/disabled; `error` = `backoff`/`failed`/`needs-auth`/install error                                                                                |
+| `McpServer.toolCount`, `tools`                                      | approved + enabled tools; names are server names (not exposed names)                                                                                                                        |
+| `McpServer.error`                                                   | becomes a message `{ key, params }` (L00 §4.5)                                                                                                                                              |
+| `McpServer.endpoint`                                                | `npm:<name>@<version> · <bin> <args>`, `uvx <name>==<version> · <bin> <args>`, `docker <repo>@sha256:<12>`, path, or URL; a secret arg as `•••`, a secret URL as its origin + `•••` (§5.12) |
+| `McpServer.env`                                                     | `{ key, set: boolean }[]`; values never leave the Core                                                                                                                                      |
+| `toggleMcp` / `restartMcp` / `removeMcp` / `addMcp`                 | `mcp.setEnabled`, `mcp.restart`, `mcp.removeServer`, `mcp.createServer`                                                                                                                     |
+| `simulateMcpTest`                                                   | `mcp.testDraft`                                                                                                                                                                             |
+| `buildMcpLog` / `McpLogDialog`                                      | `mcp.logs` stream                                                                                                                                                                           |
 
 UI changes required:
 
@@ -1356,6 +1396,12 @@ UI changes required:
 **MCP draft review (R1100).** Bind each masked input to its own secure form. Clear the field on submission, retaining only its form id through preflight, confirmation and save. Changing the draft discards the test result and confirmation hash. A project uses its repository id until the project picker is served.
 
 **MCP server actions (R1101).** Open a read-only review from the inbox link. Require separate gestures for config consent, tool preview and enabling. Show previous and current definitions, send decisions with the displayed hash and reload on stale responses. Render the last 500 streamed log rows by sequence.
+
+**Review in the agent editor (R2183).** A disabled standalone OAuth
+server awaiting authentication offers sign-in after consent. Refresh
+its authorization state before preview. Server counts and names include
+only enabled tools whose approved digest matches the current definition.
+The review dialog still lists tools awaiting a decision or turned off.
 
 **MCP sign-in (R1102).** Subscribe to the active flow until a terminal state or dismissal. Require confirmation of the two displayed origins, including the private issuer warning, before continuing. Bind optional client secrets to the exact flow. Closing a pending dialog requests cancellation even if start has yet to return.
 

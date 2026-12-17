@@ -5,6 +5,7 @@ import pt from '../../i18n/pt-BR.json';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { vi } from 'vitest';
 import { McpEditor } from './McpEditor';
+import { McpConsent } from './McpConsent';
 import { emptyDraft } from '../../lib/mcp';
 import { runCommand } from '@/services';
 
@@ -161,4 +162,39 @@ it('L15 AC 4, 37: leaves set values masked until Replace and binds replacement t
     { id, patch: expect.objectContaining({ env: [{ key: 'LOGIN', secretFormId: formId }] }) },
   ]);
   expect(field).toHaveValue('');
+});
+
+it('L15 AC 4: clearing the working directory saves the default', async () => {
+  const id = 'mcp_' + '0'.repeat(26);
+  const close = vi.fn();
+  const run = vi.mocked(runCommand).mockResolvedValueOnce({ ok: true });
+  render(
+    <McpEditor
+      initial={{ ...emptyDraft(), name: 'db', command: 'db', cwd: '/previous' }}
+      serverId={id}
+      onClose={close}
+    />,
+  );
+  fireEvent.change(screen.getByDisplayValue('/previous'), { target: { value: '' } });
+  fireEvent.click(screen.getByText('Save'));
+  await waitFor(() => expect(close).toHaveBeenCalledOnce());
+  expect(run).toHaveBeenCalledWith('mcp.updateServer', {
+    id,
+    patch: expect.objectContaining({ cwd: null }),
+  });
+});
+
+it('L15 §5.2: shows the reviewed dependency count and approved sign-in origins', () => {
+  const review = {
+    ...summary,
+    lockedDependencies: 12,
+    authOrigins: ['https://approved.example.test'],
+  };
+  const { rerender } = render(<McpConsent summary={review} />);
+  expect(screen.queryByText('12')).toBeVisible();
+  expect(screen.queryByText('https://approved.example.test')).toBeVisible();
+  rerender(<McpConsent summary={{ ...summary, lockedDependencies: 0 }} />);
+  expect(screen.getByText('0')).toBeVisible();
+  rerender(<McpConsent summary={summary} />);
+  expect(screen.queryByText('0')).not.toBeInTheDocument();
 });

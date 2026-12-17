@@ -192,6 +192,16 @@ test('L15 AC 17: the SDK app in the conversation requires a new gesture and live
   await expect(child.locator('#link')).toHaveText('cancelled');
   await child.getByRole('button', { name: 'Foreign' }).press('Enter');
   await expect(child.locator('#foreign')).toHaveText('Tool call failed');
+  const hold = child.getByRole('button', { name: 'Hold' });
+  await hold.focus();
+  await page.keyboard.down('Space');
+  await expect(child.locator('#down')).toHaveText('Tool call failed');
+  await page.keyboard.down('Space');
+  await expect(child.locator('#repeat')).not.toBeEmpty();
+  await page.keyboard.up('Space');
+  await expect(child.locator('#up')).not.toBeEmpty();
+  expect(await child.locator('#up').textContent()).toBe('mcp.app_gesture_required');
+  expect(await child.locator('#repeat').textContent()).toBe('mcp.app_gesture_required');
   const button = child.getByRole('button', { name: 'Save' });
   await button.press('Enter');
   await expect(child.locator('#replay')).toHaveText('mcp.app_gesture_required');

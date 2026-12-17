@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import { KodaErrorSchema } from '../schemas/error';
 import { KeyTextSchema } from '../text';
-import { AgentIdSchema } from './agent-parts';
+import { AgentIdSchema, IntegrationIdSchema } from './agent-parts';
 
 /** Re-exported for `rpc/storage.ts` (one definition, in `agent-parts.ts`). */
 export { AgentIdSchema };
@@ -213,6 +213,15 @@ export const WipeStepResultSchema = z.object({
   target: z.string().max(256),
   ok: z.boolean(),
   errorKey: MessageKey.optional(),
+  integrationId: IntegrationIdSchema.optional(),
+  revokeUrl: z
+    .url({ protocol: /^https$/, hostname: z.regexes.domain })
+    .max(2048)
+    .refine((raw) => {
+      const url = new URL(raw);
+      return !url.username && !url.password && !url.port && !/[?#]/.test(raw);
+    })
+    .optional(),
 });
 
 /** Results of one wipe: one row per hook, grant, device, host and path group (§5.11). */

@@ -54,10 +54,30 @@ export const FRAME_BOOTSTRAP = `(() => {
     const send = parent.postMessage.bind(parent);
     const now = Date.now;
     send({kodaGesture}, '*');
-    function gesture(event) {
-      if (event.isTrusted) send({kodaGesture, at: now()}, '*');
-    }
-    addEventListener('click', gesture, true);
-    addEventListener('keydown', gesture, true);
+    // Capture native accessors before the app can replace them.
+    const read = (proto, key) => Function.prototype.call.bind(Object.getOwnPropertyDescriptor(proto, key).get);
+    const keyOf = read(KeyboardEvent.prototype, 'key');
+    const repeat = read(KeyboardEvent.prototype, 'repeat');
+    const detail = read(UIEvent.prototype, 'detail');
+    const later = setTimeout.bind(globalThis);
+    const held = Object.create(null);
+    const gesture = () => send({kodaGesture, at: now()}, '*');
+    addEventListener('keydown', event => {
+      if (!event.isTrusted || repeat(event)) return;
+      const key = keyOf(event);
+      if (key === 'Enter' || key === ' ') held[key] = {};
+      gesture();
+    }, true);
+    addEventListener('keyup', event => {
+      if (!event.isTrusted) return;
+      const key = keyOf(event);
+      const press = held[key];
+      // Space can click as the default action after keyup.
+      if (press) later(() => { if (held[key] === press) delete held[key]; }, 0);
+    }, true);
+    addEventListener('click', event => {
+      if (!event.isTrusted || (!detail(event) && (held.Enter || held[' ']))) return;
+      gesture();
+    }, true);
   }
 })();`;

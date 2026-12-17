@@ -1,5 +1,5 @@
 import { delimiter, dirname, join } from 'node:path';
-import { rm } from 'node:fs/promises';
+import { realpath, rm } from 'node:fs/promises';
 import { KodaError } from '../../kernel';
 import { batchInvocation, type SpawnedProcess } from '../../processes';
 import type { McpEndpoint, McpServerPolicy } from '../ports';
@@ -104,6 +104,19 @@ async function confinement(
     },
   };
 }
+async function managedPython(root: string, path: string) {
+  // The venv runs a symlink. Grant just the installation containing its target.
+  const executable = await realpath(join(path, '.venv', 'bin', 'python')).catch(() => undefined);
+  if (!executable) return;
+  const bin = dirname(executable);
+  const installation = dirname(bin);
+  if (
+    bin === join(installation, 'bin') &&
+    dirname(installation) === join(root, 'runtime', 'python')
+  )
+    return installation;
+}
+
 async function local(
   d: Deps,
   row: Server,
@@ -140,6 +153,10 @@ async function local(
     cleanup.push(runtime.release);
     env.PATH = [dirname(runtime.command), env.PATH].filter(Boolean).join(delimiter);
     readRoots.push(pkg.path, dirname(runtime.command));
+    if (c.sandbox && l.kind === 'pypi') {
+      const installation = await managedPython(d.root, pkg.path);
+      if (installation) readRoots.push(installation);
+    }
     command = l.kind === 'npm' ? runtime.command : pkg.bin;
     if (l.kind === 'npm') args = [pkg.bin, ...args];
   }

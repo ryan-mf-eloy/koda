@@ -17,6 +17,7 @@ export const rowSchema = z.object({
   package_version: z.string().nullable(),
   package_integrity: z.string().nullable(),
   lock_hash: z.string().nullable(),
+  lock_dependency_count: z.int().nonnegative().nullish(),
   lock_blob_id: z.string().nullable(),
   command: z.string().nullable(),
   cwd: z.string().nullable(),

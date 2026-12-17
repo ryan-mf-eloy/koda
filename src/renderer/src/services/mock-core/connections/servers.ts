@@ -1,3 +1,4 @@
+import { missingMcpValues } from '@koda/contracts/mcp-settings';
 import { KodaError } from '@koda/contracts/errors';
 import type { InputOf } from '../../procedures';
 import type { McpServerView } from '@koda/contracts/entities/mcp';
@@ -111,7 +112,7 @@ export const serverHandlers = {
   'mcp.consent': ({ id, configHash }, ctx) => {
     const { view, config } = ctx.state.connections.server(id);
     if (configHash !== view.configHash) fail('mcp.hash_stale');
-    if ([...config.env, ...config.headers].some((e) => !e.set)) fail('secret.not_found');
+    if (missingMcpValues(config)) fail('secret.not_found');
     if (view.attention === 'consent') {
       delete view.attention;
       if (config.authKind === 'oauth') view.attention = 'auth';
@@ -139,7 +140,7 @@ export const serverHandlers = {
         return result({ needsConsent: true as const, configHash, consentSummary }, ctx.kernel.head);
       if (confirmedHash && confirmedHash !== configHash) fail('mcp.hash_stale');
       if (config.authKind === 'oauth') fail('mcp.auth_required');
-      if ([...config.env, ...config.headers].some((e) => !e.set)) fail('secret.not_found');
+      if (missingMcpValues(config)) fail('secret.not_found');
       const tools = descriptors(config.name).map(({ name, description }) => ({
         name,
         description,

@@ -13,6 +13,8 @@ export function McpConsent({ summary }: { summary: Summary }) {
     [t('mcpManage.appOrigins'), summary.appOrigins.join(', ')],
     [t('mcpManage.integrity'), summary.integrity],
     [t('mcpManage.lockHash'), summary.lockHash],
+    [t('mcpManage.lockedDependencies'), summary.lockedDependencies?.toString()],
+    [t('mcpManage.authOrigins'), summary.authOrigins?.join(', ')],
   ];
   return (
     <section

@@ -273,6 +273,7 @@ const CONTRACT_VALUE_IMPORTS = [
   'lib/form-answer',
   'lib/usage-cost',
   'integration-summary',
+  'mcp-settings',
   'security/credential-check',
   'security/ip',
   'security/media-host',

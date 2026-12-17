@@ -1,6 +1,7 @@
 import { isAbsolute, join } from 'node:path';
 import { mkdir, realpath, rm } from 'node:fs/promises';
-import { McpDraftSchema, type McpServerDraft } from '@koda/contracts/entities/mcp';
+import { mcpEditBase } from '@koda/contracts/mcp-settings';
+import { McpDraftSchema, McpPatchSchema, type McpServerDraft } from '@koda/contracts/entities/mcp';
 import { sha256Hex } from '../../workspace';
 import type { createInstallations } from './installation';
 import { KodaError } from '../../kernel';
@@ -27,13 +28,25 @@ export function sandboxAvailable(d: McpLauncherDeps, sandbox?: boolean) {
     });
 }
 export function patchDraft(row: Server, patch: unknown) {
-  const { secretUrl: _url, secretArgs, args, headers, env, url: _masked, ...config } = masked(row);
+  const changes = McpPatchSchema.parse(patch);
+  const {
+    secretUrl: _url,
+    secretArgs,
+    missingArgs: _missingArgs,
+    missingUrl: _missingUrl,
+    args,
+    headers,
+    env,
+    url: _masked,
+    ...config
+  } = mcpEditBase(masked(row), changes.transport);
   return McpDraftSchema.parse({
     ...config,
     args: args.map((a, i) => (secretArgs.includes(i) ? { secret: true } : a)),
     headers: headers.map(({ name }) => ({ name })),
     env: env.map(({ key }) => ({ key })),
-    ...McpDraftSchema.partial().parse(patch),
+    ...changes,
+    cwd: changes.cwd === null ? undefined : (changes.cwd ?? config.cwd),
   });
 }
 interface Review {
@@ -101,7 +114,15 @@ async function reviewLocal(
   }
   const preview = await installPackage(d, launch, id, signal, Boolean(draft.runInstallScripts));
   draft.launch = preview.launch;
-  return { preview, pins: { files: [], integrity: preview.integrity, lockHash: preview.lockHash } };
+  return {
+    preview,
+    pins: {
+      files: [],
+      integrity: preview.integrity,
+      lockHash: preview.lockHash,
+      lockedDependencies: preview.lockedDependencies,
+    },
+  };
 }
 async function localPins(d: Deps, c: Config, data: string, fallback: Pins) {
   if (c.launch?.kind === 'binary' && !c.hostId) {
@@ -119,6 +140,18 @@ async function localPins(d: Deps, c: Config, data: string, fallback: Pins) {
   }
   return fallback;
 }
+function importedValues(input: McpServerDraft, reviewed: McpServerDraft, values?: ImportedValues) {
+  if (
+    input.launch?.kind !== 'binary' ||
+    reviewed.launch?.kind !== 'binary' ||
+    !values?.secretArgs?.length
+  )
+    return values;
+  // Resolving an npm shim prepends its script to the selected import arguments.
+  const prefix = (reviewed.args?.length ?? 0) - (input.args?.length ?? 0);
+  if (prefix <= 0) return values;
+  return { ...values, secretArgs: values.secretArgs.map((i) => i + prefix) };
+}
 export async function prepare(
   d: Deps,
   input: McpServerDraft,
@@ -133,7 +166,13 @@ export async function prepare(
   const preview = review.preview;
 
   try {
-    const fields = await prepareFields(d, draft, options.values, prior?.config);
+    const previous = prior?.config.transport === draft.transport ? prior.config : undefined;
+    const fields = await prepareFields(
+      d,
+      draft,
+      importedValues(input, draft, options.values),
+      previous,
+    );
     const c = fields.config;
     const pins: Pins = await localPins(d, c, data, review.pins);
     if (preview && !options.test) pins.lockId = await d.locks.put(preview.lock, id);

@@ -128,7 +128,8 @@ export async function installPackage(
     path = await mkdtemp(join(root, id + '-'));
     const cwd = path;
     const env = childEnv(d, cwd, {}, dirname(runtime.command));
-    env.HOME = env.USERPROFILE = cwd;
+    env.HOME = cwd;
+    if (process.platform === 'win32') env.USERPROFILE = cwd;
     if (pkg.kind === 'pypi') {
       env.UV_PYTHON_INSTALL_DIR = join(d.root, 'runtime', 'python');
       env.UV_CACHE_DIR = join(d.root, 'cache', 'uv');
@@ -145,12 +146,13 @@ export async function installPackage(
             scripts,
           )
         : await wheelInstall(path, launch, run, previous, scripts, d.catalogueIntegrity);
-    verifyLock(launch, lock, integrity);
+    const lockedDependencies = verifyLock(launch, lock, integrity);
     const lockHash = sha256Hex(lock);
     if (previous && previous.lockHash !== lockHash) failed();
     return {
       launch,
       integrity: integrity || lockHash,
+      lockedDependencies,
       lock,
       lockHash,
       path,

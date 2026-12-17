@@ -63,6 +63,30 @@ export async function serverCases({ client: { mcp, feed } }: ContractBackend) {
   expect(changed.value.configHash).not.toEqual(configHash);
   expect(changed.value.attention).toBe('consent');
   await refusal(mcp.consent({ id, configHash }), 'mcp.hash_stale');
+  const local = await mcp
+    .updateServer({
+      id,
+      patch: {
+        transport: 'stdio',
+        launch: { kind: 'binary', command: process.execPath },
+        cwd: process.cwd(),
+        args: [{ secret: true }],
+      },
+    })
+    .catch(() => null);
+  expect(local?.value).toMatchObject({ transport: 'stdio', attention: 'consent', enabled: false });
+  const missing = await mcp.getServer({ id });
+  expect(missing.config.url).toBeUndefined();
+  expect(missing.config).toMatchObject({ missingArgs: [0], secretArgs: [0] });
+  await refusal(mcp.consent({ id, configHash: missing.configHash }), 'secret.not_found');
+  await mcp.updateServer({ id, patch: { cwd: null } });
+  const reset = await mcp.getServer({ id });
+  expect(reset.config.cwd).toBeUndefined();
+  expect(reset.config.missingArgs).toEqual([0]);
+  await mcp.updateServer({ id, patch: draft });
+  const remote = await mcp.getServer({ id });
+  expect(remote.config.launch).toBeUndefined();
+  expect(remote.config).toMatchObject({ transport: 'http', url: draft.url, args: [] });
   await mcp.removeServer({ id });
   await refusal(mcp.getServer({ id }), 'mcp.not_found');
 }

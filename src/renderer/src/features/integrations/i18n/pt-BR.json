@@ -202,6 +202,8 @@
     "host": "Host",
     "integrity": "Integridade",
     "lockHash": "Hash do arquivo de dependências",
+    "lockedDependencies": "Dependências fixadas",
+    "authOrigins": "Origens aprovadas para autenticação",
     "unsandboxed": "Sem isolamento",
     "offline": "Reconecte-se ao Koda para continuar.",
     "more": "Mostrar mais",

@@ -127,3 +127,12 @@ it.each([{ origin: 'integration' }, { accountId: 'acc_' + '0'.repeat(26) }])(
     expect(screen.getByText('old')).toBeVisible();
   },
 );
+
+it('L15 AC 43: an agent grant requesting authorization requires sign-in before preview', async () => {
+  const run = setup(false, 'auth', undefined, true);
+  fireEvent.click(screen.getByLabelText('Demo'));
+  await waitFor(() => expect(query).toHaveBeenCalledWith('mcp.getServer', { id }));
+  expect(screen.queryByText(en.mcpManage.signIn)).toBeVisible();
+  expect(screen.queryByText(en.mcpManage.preview)).toBeNull();
+  expect(run).not.toHaveBeenCalled();
+});

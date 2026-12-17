@@ -84,10 +84,10 @@ export function draftFromConfig(config: Config): McpDraft {
     authKind: config.authKind ?? 'none',
     url: config.secretUrl ? '' : (config.url ?? ''),
     secretUrl: config.secretUrl,
-    urlSet: config.secretUrl,
+    urlSet: config.secretUrl && !config.missingUrl,
     args: config.args.map((text, id) =>
       config.secretArgs.includes(id)
-        ? { id, text: '', secret: true, set: true }
+        ? { id, text: '', secret: true, set: !config.missingArgs?.includes(id) }
         : { id, text, secret: false },
     ),
     env: config.env.map((row, id) => ({ ...row, id })),

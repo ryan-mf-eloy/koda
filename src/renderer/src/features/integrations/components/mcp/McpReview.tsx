@@ -45,6 +45,8 @@ function Enable({
     ) : (
       <p>{t('mcpManage.failed')}</p>
     );
+  if (attention === 'auth' && config.authKind === 'oauth')
+    return <McpAuth id={id} onCompleted={refresh} />;
   return (
     <div className="flex flex-col gap-3">
       <p>{t('mcpManage.previewHint')}</p>

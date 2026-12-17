@@ -4,6 +4,7 @@ import {
   type McpServerView,
   type McpConsentSummary,
 } from '@koda/contracts/entities/mcp';
+import { mcpLaunchLabel, missingMcpValues } from '@koda/contracts/mcp-settings';
 import type { Server, Store } from './records';
 import { runsShell } from './review';
 
@@ -14,6 +15,8 @@ export function masked(s: Server) {
   return McpConfigSchema.parse({
     ...c,
     secretUrl,
+    missingUrl: urlMissing,
+    missingArgs: c.args.flatMap((a, i) => (typeof a === 'string' || a.ref ? [] : [i])),
     url: secretUrl ? c.url + '/' + mask : c.url,
     args: c.args.map((a) => (typeof a === 'string' ? a : mask)),
     secretArgs: c.args.flatMap((a, i) => (typeof a === 'string' ? [] : [i])),
@@ -25,21 +28,14 @@ export function summary(s: Server): McpConsentSummary {
   const c = masked(s);
   const launch = c.launch;
   const args = c.args.map((a) => JSON.stringify(a));
-  const command =
-    launch?.kind === 'binary' ? launch.command : launch ? launch.name + '@' + launch.version : '';
+  const command = launch ? mcpLaunchLabel(launch) : '';
   const endpoint = c.url ?? [command, ...args].join(' ');
   const statements = [];
   if (c.transport === 'stdio' && !c.sandbox) statements.push({ key: 'mcp.consent.unsandboxed' });
   if (launch?.kind === 'binary' && runsShell(command, c.args))
     statements.push({ key: 'mcp.consent.runs_shell' });
   if (c.runInstallScripts) statements.push({ key: 'mcp.consent.install_scripts' });
-  if (
-    s.config.urlMissing ||
-    c.env.some((e) => !e.set) ||
-    c.headers.some((h) => !h.set) ||
-    s.config.args.some((a) => typeof a !== 'string' && !a.ref)
-  )
-    statements.push({ key: 'mcp.consent.missing_value' });
+  if (missingMcpValues(c)) statements.push({ key: 'mcp.consent.missing_value' });
   return {
     endpoint,
     statements,
@@ -51,6 +47,8 @@ export function summary(s: Server): McpConsentSummary {
     appOrigins: s.config.appOrigins,
     integrity: s.pins.integrity,
     lockHash: s.pins.lockHash,
+    lockedDependencies: s.pins.lockedDependencies,
+    authOrigins: s.origins,
     files: s.pins.files,
   };
 }
@@ -72,9 +70,10 @@ export function serverView(
   const consentSummary = summary(s);
   const rows = d.db.conn
     .prepare(
-      "SELECT name,state FROM mcp_tools WHERE server_id=? AND state<>'removed' ORDER BY name LIMIT 200",
+      "SELECT name,state,(state='approved' AND user_enabled=1 AND approved_hash=def_hash) AS available FROM mcp_tools WHERE server_id=? AND state<>'removed' ORDER BY name LIMIT 200",
     )
-    .all(s.id) as { name: string; state: string }[];
+    .all(s.id) as { name: string; state: string; available: number }[];
+  const tools = rows.filter((r) => r.available).map((r) => r.name);
   const attention =
     s.accepted !== s.hash
       ? 'consent'
@@ -95,8 +94,8 @@ export function serverView(
     env: c.env,
     endpoint: consentSummary.endpoint,
     consentSummary,
-    tools: rows.map((r) => r.name),
-    toolCount: rows.length,
+    tools,
+    toolCount: tools.length,
     ...state,
     attention,
   };

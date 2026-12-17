@@ -193,6 +193,8 @@ export function createElicitations(deps: ElicitationDeps) {
     }
     check();
     if (entry.responding) throw expired();
+    if (action === 'accept' && prompt.url && caller.principal !== 'local-desktop')
+      throw new KodaError('rpc.forbidden');
     if (values && (action !== 'accept' || prompt.url)) throw new KodaError('rpc.invalid_input');
     const content = action === 'accept' ? prompt.validate?.(values) : undefined;
     entry.responding = true;
