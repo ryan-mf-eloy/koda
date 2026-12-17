@@ -1332,6 +1332,19 @@ separate confirmation with independent, initially unchecked force and branch del
 Keeping a worktree after merge changes its own exemption. The project menu also selects the
 reviewer and CI agent and the Git remote (R2883–R2884).
 
+### 9.3 Source control
+
+Read the exact project member before requesting source control. Keep staged and unstaged
+entries separate by path and index, including the diff and syntax tokens. A new snapshot,
+even for the same path, replaces its line tokens. Show binary, truncated and polling states.
+The editor action needs a confirmed local host. A reveal-only path uses Show in folder,
+and the completion message follows the actual result.
+
+Use the acknowledged worktree state for the primary action. Preserve a failed draft and
+any edits made while saving. Fork checkouts never offer Push or Commit and push. The stash
+menu uses Core indexes for Apply and drop. Chat, the worktree panel and the branch popover
+read the same checkout and source control as Changes (R2885–R2886).
+
 ## 10. Acceptance criteria
 
 Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci` or `manual`.

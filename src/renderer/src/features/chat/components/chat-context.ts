@@ -23,7 +23,7 @@ export interface ChatContextValue {
   providers: Provider[];
   repo?: Repo;
   worktree?: Worktree;
-  sourceControl?: SourceControlState;
+  sourceControl?: Pick<SourceControlState, 'changes'>;
   /** Paths offered by the @ menu in sessions. */
   files: string[];
   /** Where an agent's avatar or name leads (its direct chat); undefined in its own chat. */

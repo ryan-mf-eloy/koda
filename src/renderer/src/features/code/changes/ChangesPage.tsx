@@ -4,181 +4,219 @@ import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState } from '@/design-system/primitives';
-import { services, useConversationViews, useProfile, useResource } from '@/services';
+import { useCommand, useConversationViews, useDataLayer, useProfile, useQuery } from '@/services';
+import {
+  treeInput,
+  type Checkout,
+  type Project,
+  type RepoDetails,
+  type SourceControlView,
+} from '@/services/code';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useAgents } from '../hooks/use-agents';
-import { usePullRequests } from '../hooks/use-pull-requests';
 import { useRepo } from '../hooks/use-repo';
+import { useWorktreePull } from '../hooks/use-worktree-pull';
 import { useWorktreeChanges } from '../hooks/use-worktree-changes';
-import { worktreePull } from '../lib/worktree-pull';
+import { useIndexActions } from '../hooks/use-index-actions';
 import { useChangesStore } from '../store/changes-store';
 import { DiffViewer } from '../diff/DiffViewer';
 import { CodeFrame } from '../shared/CodeFrame';
+import { CodeQueryState } from '../shared/CodeQueryState';
+import { CommandError } from '../shared/CommandError';
+import { WorktreeActions } from '../projects/WorktreeActions';
 import { RepoPanel } from '../shared/RepoPanel';
 import { BranchRow } from './BranchRow';
 import { ChangeNotes } from './ChangeNotes';
 import { ChangesSkeleton } from './ChangesSkeleton';
 import { CleanWorktree } from './CleanWorktree';
 import { CommitPanel } from './CommitPanel';
-import { FileList } from './FileList';
+import { FileList, type FileSelection } from './FileList';
 import { WorktreePanel } from './WorktreePanel';
 
-/** `/code/:repoId/changes/:worktreeId` — file list, diff and commit panel. */
+type Props = { repo: Project<RepoDetails>; worktree: Checkout };
 export function ChangesPage() {
   const { repoId = '', worktreeId = '' } = useParams();
   const { t } = useTranslation('code');
   const { repo, worktree } = useRepo(repoId, worktreeId);
-  // A worktree of another repository is treated as missing instead of mixing both repos' data.
-  const known = !!repo?.worktrees.some((w) => w.id === worktreeId);
-  usePageTab({
-    title: worktree && known ? worktree.name : t('tabs.changes'),
-    icon: <FileDiff strokeWidth={1.75} />,
-  });
+  usePageTab({ title: worktree?.name ?? t('tabs.changes'), icon: <FileDiff strokeWidth={1.75} /> });
+  return (
+    <CodeFrame repoId={repoId} tab="changes" worktreeId={worktreeId}>
+      {!repo ? (
+        <ChangesSkeleton />
+      ) : worktree ? (
+        <Source key={worktree.id} repo={repo} worktree={worktree} />
+      ) : (
+        <EmptyState
+          className="h-full"
+          icon={
+            <Mascot
+              spec={{ seed: 'no-wt', shape: 'bean', hue: 'sky', accessory: 'none' }}
+              size="xl"
+            />
+          }
+          title={t('changes.missing')}
+          description={t('changes.missingHint')}
+        />
+      )}
+      {repo && (
+        <RightPanelContent>
+          {worktree ? <WorktreePanel repo={repo} worktree={worktree} /> : <RepoPanel repo={repo} />}
+        </RightPanelContent>
+      )}
+    </CodeFrame>
+  );
+}
 
-  const source = useResource(() => services.code.sourceControl(worktreeId), [worktreeId]);
-  const pulls = usePullRequests(repoId);
+function Source({ repo, worktree }: Props) {
+  const active = useChangesStore((s) => s.setActiveWorktree);
+  useEffect(() => {
+    active(repo.id, worktree.id);
+  }, [active, repo.id, worktree.id]);
+  const ready = worktree.state === 'ready';
+  const source = useQuery('code.sourceControl', treeInput(worktree.id), { enabled: ready });
+  if (!ready)
+    return (
+      <div className="p-4">
+        <WorktreeActions repo={repo} worktree={worktree} onClose={() => undefined} />
+      </div>
+    );
+  if (source.status === 'loading') return <ChangesSkeleton />;
+  if (source.status !== 'ready' || !source.data) return <CodeQueryState query={source} />;
+  return (
+    <>
+      <CodeQueryState query={source} />
+      <Changes
+        repo={repo}
+        worktree={worktree}
+        state={source.data}
+        refreshing={source.refetching || !!source.error}
+      />
+    </>
+  );
+}
+
+function Changes({
+  repo,
+  worktree,
+  state,
+  refreshing,
+}: Props & { state: SourceControlView; refreshing: boolean }) {
+  const { t } = useTranslation('code');
+  const pull = useWorktreePull(worktree);
+  const number = worktree.pullRequestNumber ?? pull?.number;
+  const fork = worktree.originPullHead === 'fork';
+  const changes = useWorktreeChanges(state, !!number, fork);
+  const actions = useIndexActions(worktree.id);
+  const [selected, setSelected] = useState<FileSelection>();
+  const files = [...changes.staged, ...changes.unstaged];
+  const index = Math.max(
+    0,
+    files.findIndex((file) => file.path === selected?.path && file.staged === selected.staged),
+  );
+  const current = files[index];
+  return (
+    <div className="flex min-h-0 flex-1">
+      <aside
+        className="flex w-60 shrink-0 flex-col border-r border-line @4xl/code:w-[280px]"
+        aria-label={t('changes.files', { count: files.length })}
+      >
+        <BranchRow
+          branch={state.branch}
+          baseBranch={state.baseBranch}
+          ahead={state.ahead}
+          behind={state.behind}
+          added={worktree.added}
+          removed={worktree.removed}
+        />
+        {state.polling && <p className="px-3 py-1 text-xs text-fg-muted">{t('changes.polling')}</p>}
+        {state.truncated && (
+          <p className="px-3 py-1 text-xs text-warning">{t('changes.truncated')}</p>
+        )}
+        {current ? (
+          <FileList actions={actions} changes={changes} selected={current} onSelect={setSelected} />
+        ) : (
+          <p className="flex-1 px-3 py-4 text-xs text-fg-muted">{t('changes.noFiles')}</p>
+        )}
+        <CommitPanel
+          repo={repo}
+          state={state}
+          fork={fork}
+          actions={actions}
+          changes={changes}
+          prNumber={number}
+          refreshing={refreshing}
+        />
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {current ? (
+          <SelectedDiff
+            key={String(current.staged) + current.path}
+            repo={repo}
+            worktree={worktree}
+            file={current}
+            notes={state.notes}
+            onPrev={index > 0 ? () => setSelected(files[index - 1]) : undefined}
+            onNext={index < files.length - 1 ? () => setSelected(files[index + 1]) : undefined}
+          />
+        ) : (
+          <CleanWorktree />
+        )}
+      </div>
+    </div>
+  );
+}
+
+type SelectedProps = Props & {
+  file: SourceControlView['changes'][number];
+  notes: SourceControlView['notes'];
+  onPrev?: () => void;
+  onNext?: () => void;
+};
+function SelectedDiff({ repo, worktree, file, notes, onPrev, onNext }: SelectedProps) {
+  const { path, staged } = file;
+  const input = treeInput(worktree.id);
+  const diff = useQuery('code.diff', { ...input, path, staged });
+  const hosts = useQuery('code.listHosts', {});
+  const local =
+    useDataLayer().target !== 'pwa' &&
+    hosts.data?.some((host) => host.id === repo.hostId && host.kind === 'local');
+  const add = useCommand('code.addNote');
   const user = useProfile();
   const conversations = useConversationViews();
   const { byId } = useAgents();
-  const setActiveWorktree = useChangesStore((s) => s.setActiveWorktree);
-  const addNote = useChangesStore((s) => s.addNote);
-  const [selected, setSelected] = useState<string>();
-
-  useEffect(() => {
-    if (known) setActiveWorktree(repoId, worktreeId);
-  }, [known, setActiveWorktree, repoId, worktreeId]);
-
-  const pullRequest = worktreePull(pulls.data, worktree);
-  const changes = useWorktreeChanges(source.data, !!pullRequest);
-  const nextPrNumber = Math.max(0, ...(pulls.data ?? []).map((pr) => pr.number)) + 1;
-  const openedPr =
-    changes?.flow.createdPr !== undefined
-      ? {
-          number: changes.flow.createdPr,
-          title: changes.commits[0]?.message.split('\n')[0] ?? '',
-        }
-      : undefined;
-  const userName = user.data?.name ?? '';
-  const session = conversations.data?.find((c) => c.id === worktree?.sessionIds[0]);
+  const session = conversations.data?.find((c) => c.worktreeId === worktree.id);
   const agentName = byId.get(session?.agentIds[0] ?? '')?.name;
-
-  const files = changes ? [...changes.staged, ...changes.unstaged] : [];
-  const index = Math.max(
-    0,
-    files.findIndex((file) => file.path === selected),
-  );
-  const current = files[index];
-  const diff = current ? changes?.diffs.get(current.path) : undefined;
-
-  let body;
-  if (source.status !== 'ready' || !repo || !worktree) {
-    body = <ChangesSkeleton />;
-  } else if (!known || !source.data || !changes) {
-    body = (
-      <EmptyState
-        className="h-full"
-        icon={
-          <Mascot
-            spec={{ seed: 'no-wt', shape: 'bean', hue: 'sky', accessory: 'none' }}
-            size="xl"
-          />
-        }
-        title={t('changes.missing')}
-        description={t('changes.missingHint')}
-      />
-    );
-  } else {
-    const state = source.data;
-    body = (
-      <div className="flex min-h-0 flex-1">
-        <aside
-          className="flex w-60 shrink-0 flex-col border-r border-line @4xl/code:w-[280px]"
-          aria-label={t('changes.files', { count: files.length })}
-        >
-          <BranchRow
-            branch={state.branch}
-            baseBranch={state.baseBranch}
-            ahead={changes.flow.ahead}
-            behind={state.behind}
-            added={worktree.added}
-            removed={worktree.removed}
-          />
-          {files.length > 0 ? (
-            <FileList
-              worktreeId={worktreeId}
-              changes={changes}
-              selectedPath={current?.path}
-              onSelect={setSelected}
-            />
-          ) : (
-            <p className="flex-1 px-3 py-4 text-xs text-fg-muted">{t('changes.noFiles')}</p>
-          )}
-          <CommitPanel
-            repo={repo}
-            state={state}
-            changes={changes}
-            userName={userName}
-            prNumber={pullRequest?.number}
-            nextPrNumber={nextPrNumber}
-          />
-        </aside>
-        <div className="flex min-w-0 flex-1 flex-col">
-          {diff ? (
-            <DiffViewer
-              key={diff.path}
-              className="flex-1"
-              file={diff}
-              cacheKey={`${worktreeId}:${diff.path}`}
-              userName={userName}
-              onPrev={index > 0 ? () => setSelected(files[index - 1]?.path) : undefined}
-              onNext={
-                index < files.length - 1 ? () => setSelected(files[index + 1]?.path) : undefined
-              }
-              renderNotes={(side, line) => {
-                const notes = changes.notes.filter(
-                  (n) => n.path === diff.path && n.side === side && n.line === line,
-                );
-                return notes.length ? (
-                  <ChangeNotes scope={worktreeId} notes={notes} agentName={agentName} />
-                ) : null;
-              }}
-              onAddNote={(side, line, body) =>
-                addNote(worktreeId, {
-                  id: `note-${Date.now()}`,
-                  author: { name: userName, kind: 'human' },
-                  at: new Date().toISOString(),
-                  body,
-                  path: diff.path,
-                  line,
-                  side,
-                })
-              }
-            />
-          ) : (
-            <CleanWorktree />
-          )}
-        </div>
-      </div>
-    );
-  }
-
+  if (diff.status !== 'ready' || !diff.data || diff.error) return <CodeQueryState query={diff} />;
   return (
-    <CodeFrame repoId={repoId} tab="changes" worktreeId={worktreeId}>
-      {body}
-      {repo && worktree && known ? (
-        <RightPanelContent>
-          <WorktreePanel
-            repo={repo}
-            worktree={worktree}
-            pullRequest={pullRequest}
-            openedPr={openedPr}
-          />
-        </RightPanelContent>
-      ) : repo ? (
-        <RightPanelContent>
-          <RepoPanel repo={repo} />
-        </RightPanelContent>
-      ) : null}
-    </CodeFrame>
+    <>
+      <CommandError error={add.error} />
+      <DiffViewer
+        file={diff.data}
+        className="flex-1"
+        cacheKey={`${worktree.id}:${staged}:${path}`}
+        userName={user.data?.name ?? ''}
+        editor={
+          local && file.status !== 'deleted'
+            ? {
+                worktreeId: worktree.id,
+                revealOnly: file.revealOnly === true || diff.data.revealOnly === true,
+              }
+            : undefined
+        }
+        onPrev={onPrev}
+        onNext={onNext}
+        renderNotes={(side, line) => {
+          const here = notes.filter(
+            (note) => note.path === path && note.side === side && note.line === line,
+          );
+          return here.length ? (
+            <ChangeNotes scope={input.worktreeId} notes={here} agentName={agentName} />
+          ) : null;
+        }}
+        onAddNote={async (side, line, body) =>
+          !!(await add.run({ scope: input.worktreeId, path, side, line, body }))
+        }
+      />
+    </>
   );
 }

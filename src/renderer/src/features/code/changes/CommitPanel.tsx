@@ -1,167 +1,223 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import type { Repo, SourceControlState } from '@/domain';
-import { Textarea, toast } from '@/design-system/primitives';
-import { useRepoGitProfile } from '@/services/code';
+import { Button, Input, Field, Textarea, toast } from '@/design-system/primitives';
+import { useCommand, useDataLayer } from '@/services';
+import {
+  projectInput,
+  useRepoGitProfile,
+  type Project,
+  type SourceControlView,
+} from '@/services/code';
+import type { IndexActions } from '../hooks/use-index-actions';
 import type { WorktreeChanges } from '../hooks/use-worktree-changes';
-import { openedPullRequest } from '../lib/opened-pull';
-import { pullAuthorName } from '../lib/pull-author';
+import { newPullInput } from '../lib/opened-pull';
 import { useChangesStore } from '../store/changes-store';
+import { ProjectSettings } from '../projects/ProjectSettings';
+import { CommandError, needsReview } from '../shared/CommandError';
 import { CommitButton, type CommitAlternative } from './CommitButton';
 import { CommitIdentity } from './CommitIdentity';
 import { RecentCommits } from './RecentCommits';
-import { useTimeouts } from '@/shared/hooks/use-timeouts';
+import { StashMenu } from './StashMenu';
 
 export interface CommitPanelProps {
-  repo: Repo;
-  state: SourceControlState;
+  repo: Project;
+  state: SourceControlView;
   changes: WorktreeChanges;
-  userName: string;
-  /** Existing pull request for this branch. */
+  actions: IndexActions;
   prNumber?: number;
-  /** Number given to a pull request opened from the panel. */
-  nextPrNumber: number;
+  fork: boolean;
+  refreshing?: boolean;
 }
 
-const DELAY = { commit: 650, push: 1100, pr: 900 } as const;
-
-/** Message box (typed by hand), the stateful primary button and the last commits. */
 export function CommitPanel({
   repo,
   state,
   changes,
-  userName,
+  actions,
   prNumber,
-  nextPrNumber,
+  fork,
+  refreshing,
 }: CommitPanelProps) {
   const { t } = useTranslation('code');
   const navigate = useNavigate();
-  const id = state.worktreeId;
-  const message = useChangesStore((s) => s.messages[id] ?? '');
-  const store = useChangesStore();
-  const [busy, setBusy] = useState(false);
-  const initial = { ahead: state.ahead, pushed: false };
-  const stagedPaths = changes.staged.map((change) => change.path);
-  const pr = changes.flow.createdPr ?? prNumber;
+  const layer = useDataLayer();
+  const worktreeId = state.worktreeId;
+  const message = useChangesStore((s) => s.messages[worktreeId] ?? '');
+  const setMessage = useChangesStore((s) => s.setMessage);
   const { profile } = useRepoGitProfile(repo);
-  const author = profile?.authorName ?? userName;
+  const commit = useCommand('code.commit');
+  const push = useCommand('code.push');
+  const fetch = useCommand('code.fetch');
+  const stash = useCommand('code.stash');
+  const create = useCommand('code.createPull');
+  const commands = { commit, push, fetch, stash, create };
+  const [last, setLast] = useState<keyof typeof commands>();
+  const error = last ? commands[last].error : undefined;
+  const [dismissed, dismiss] = useState<typeof error>();
+  const busy = actions.busy || Object.values(commands).some((cmd) => cmd.state === 'pending');
+  const [draft, setDraft] = useState<{ head: string; title: string; body: string; base: string }>();
+  const head = state.recentCommits[0]?.sha ?? state.branch;
+  const pull = draft?.head === head ? draft : { head, ...newPullInput(state) };
+  const creating = changes.stage === 'create-pr';
+  const total = changes.staged.length + changes.unstaged.length;
+  const locked = busy || !!refreshing;
 
-  const timeouts = useTimeouts();
-  const later = (ms: number, run: () => void) => {
-    setBusy(true);
-    timeouts.later(() => {
-      run();
-      setBusy(false);
-    }, ms);
-  };
-
-  const commit = (then?: () => void) =>
-    later(DELAY.commit, () => {
-      store.commit(id, stagedPaths, initial, author);
-      toast({
-        title: t('commit.committed', { count: stagedPaths.length }),
-        tone: 'success',
-        duration: 2500,
-      });
-      then?.();
+  async function save(amend = false, withPush = false) {
+    if (!message.trim() || !changes.staged.length || (withPush && fork)) return;
+    setLast('commit');
+    const result = await commit.run({
+      worktreeId,
+      message,
+      ...(amend ? { amend: true } : {}),
+      ...(withPush ? { push: true } : {}),
+      idempotencyKey: layer.newKey(),
     });
-
-  const push = () =>
-    later(DELAY.push, () => {
-      store.push(id, initial);
-      toast({
-        title: t('commit.pushed', { branch: state.branch }),
-        tone: 'success',
-        duration: 2500,
-      });
+    if (!result) return;
+    if (useChangesStore.getState().messages[worktreeId] === message) setMessage(worktreeId, '');
+    toast({
+      title: amend
+        ? t('commit.amended', { sha: result.sha.slice(0, 7) })
+        : t('commit.committed', { count: changes.staged.length }),
+      tone: 'success',
     });
-
-  const primary = () => {
+  }
+  async function primary() {
+    if (locked) return;
     switch (changes.stage) {
       case 'stage':
-        store.setStaged(
-          id,
-          changes.unstaged.map((change) => change.path),
-          true,
+        return actions.apply(
+          'stage',
+          changes.unstaged.map((c) => c.path),
         );
-        return;
       case 'commit':
-        return commit();
+        return save();
       case 'push':
-        return push();
-      case 'create-pr':
-        return later(DELAY.pr, () => {
-          const worktree = repo.worktrees.find((w) => w.id === id);
-          store.createPr(
-            id,
-            initial,
-            openedPullRequest({
-              repoId: repo.id,
-              number: nextPrNumber,
-              branch: state.branch,
-              baseBranch: state.baseBranch,
-              commitMessages: changes.commits.map((c) => c.message),
-              author: pullAuthorName(profile, userName),
-              added: worktree?.added ?? 0,
-              removed: worktree?.removed ?? 0,
-              filesChanged: state.diffs.length,
-              at: new Date().toISOString(),
-            }),
-          );
-          toast({ title: t('commit.prCreated', { number: nextPrNumber }), tone: 'success' });
-        });
-      case 'view-pr':
-        navigate(
-          prNumber && pr === prNumber ? `/code/${repo.id}/pulls/${pr}` : `/code/${repo.id}/pulls`,
-        );
+        if (fork) return;
+        setLast('push');
+        if (await push.run({ worktreeId, idempotencyKey: layer.newKey() }))
+          toast({ title: t('commit.pushed', { branch: state.branch }), tone: 'success' });
         return;
+      case 'create-pr': {
+        if (fork || !pull.title.trim() || !pull.base.trim()) return;
+        setLast('create');
+        const pr = await create.run({
+          worktreeId,
+          title: pull.title,
+          body: pull.body,
+          base: pull.base.trim(),
+        });
+        if (pr) toast({ title: t('commit.prCreated', { number: pr.number }), tone: 'success' });
+        return;
+      }
+      case 'view-pr':
+        if (prNumber) void navigate(`/code/${repo.id}/pulls/${prNumber}`);
     }
-  };
-
-  const alternative = (value: CommitAlternative) => {
-    if (value === 'commit-push') {
-      if (stagedPaths.length === 0 || !message.trim()) return;
-      commit(() => later(DELAY.push, () => store.push(id, initial)));
-    } else if (value === 'amend') {
-      stagedPaths.forEach((path) => store.discard(id, path));
-      toast({ title: t('commit.amended', { sha: changes.commits[0]?.sha ?? '' }), duration: 2500 });
-    } else {
-      const all = [...changes.staged, ...changes.unstaged].map((change) => change.path);
-      all.forEach((path) => store.discard(id, path));
-      toast({ title: t('commit.stashed', { count: all.length }), duration: 2500 });
-    }
-  };
-
+  }
+  async function alternative(value: CommitAlternative) {
+    if (locked) return;
+    if (value === 'commit-push') return save(false, true);
+    if (value === 'amend') return save(true);
+    if (!total) return;
+    setLast('stash');
+    if (await stash.run({ worktreeId }))
+      toast({ title: t('commit.stashed', { count: total }), tone: 'success' });
+  }
   return (
-    <div className="flex shrink-0 flex-col gap-2 border-t border-line p-3">
-      <Textarea
-        autoGrow
-        minRows={3}
-        maxRows={8}
-        value={message}
-        aria-label={t('commit.message')}
-        placeholder={t('commit.placeholder', { branch: state.branch })}
-        onChange={(event) => store.setMessage(id, event.target.value)}
-        className="text-sm"
-      />
+    <div className="flex max-h-[70%] shrink-0 flex-col gap-2 overflow-y-auto border-t border-line p-3">
+      <div className="flex items-center justify-between gap-1">
+        <StashMenu
+          id={worktreeId}
+          disabled={locked}
+          canStash={total > 0}
+          onStash={() => void alternative('stash')}
+        />
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={locked}
+          onClick={() => {
+            setLast('fetch');
+            void fetch.run(projectInput(repo.id));
+          }}
+        >
+          {t('commit.fetch')}
+        </Button>
+      </div>
+      {creating ? (
+        <div className="space-y-2">
+          <Field label={t('commit.pullTitle')}>
+            <Input
+              maxLength={1024}
+              value={pull.title}
+              disabled={busy}
+              onChange={(e) => setDraft({ ...pull, title: e.target.value })}
+            />
+          </Field>
+          <Field label={t('commit.pullBody')}>
+            <Textarea
+              minRows={2}
+              maxRows={5}
+              autoGrow
+              maxLength={131072}
+              value={pull.body}
+              disabled={busy}
+              onChange={(e) => setDraft({ ...pull, body: e.target.value })}
+            />
+          </Field>
+          <Field label={t('commit.base')}>
+            <Input
+              maxLength={256}
+              value={pull.base}
+              disabled={busy}
+              onChange={(e) => setDraft({ ...pull, base: e.target.value })}
+            />
+          </Field>
+        </div>
+      ) : (
+        <Textarea
+          autoGrow
+          minRows={3}
+          maxRows={8}
+          value={message}
+          maxLength={65536}
+          aria-label={t('commit.message')}
+          placeholder={t('commit.placeholder', { branch: state.branch })}
+          onChange={(event) => setMessage(worktreeId, event.target.value)}
+          className="text-sm"
+        />
+      )}
       <CommitIdentity repo={repo} />
       <CommitButton
         stage={changes.stage}
         busy={busy}
-        stagedCount={stagedPaths.length}
-        ahead={changes.flow.ahead}
-        prNumber={pr}
-        disabled={changes.stage === 'commit' && !message.trim()}
-        onPrimary={primary}
-        onAlternative={alternative}
+        fork={fork}
+        stagedCount={changes.staged.length}
+        ahead={state.ahead}
+        prNumber={prNumber}
+        disabled={
+          !!refreshing ||
+          (creating && (!pull.title.trim() || !pull.base.trim())) ||
+          (changes.stage === 'commit' && !message.trim())
+        }
+        onPrimary={() => void primary()}
+        onAlternative={(value) => void alternative(value)}
       />
-      {changes.stage === 'create-pr' && profile?.handle ? (
+      {fork && <p className="text-xs text-fg-muted">{t('commit.fork')}</p>}
+      <CommandError error={error} />
+      {needsReview(error) && error !== dismissed && (
+        <ProjectSettings
+          repoId={repo.id}
+          changed={error?.code === 'code.git_config_changed'}
+          onClose={() => dismiss(error)}
+        />
+      )}
+      {changes.stage === 'create-pr' && profile?.handle && (
         <p className="px-1.5 text-xs text-fg-muted">
           {t('profile.openingAs', { handle: profile.handle })}
         </p>
-      ) : null}
-      <RecentCommits commits={changes.commits} />
+      )}
+      <RecentCommits commits={state.recentCommits} />
     </div>
   );
 }

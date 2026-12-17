@@ -100,7 +100,9 @@
     "cleanHint": "Não há o que commitar. Alterações dos agentes e suas aparecem aqui.",
     "noFiles": "Sem alterações.",
     "missing": "Worktree não encontrada",
-    "missingHint": "Ela pode ter sido removida. Escolha outra no seletor."
+    "missingHint": "Ela pode ter sido removida. Escolha outra no seletor.",
+    "polling": "Verificando alterações periodicamente",
+    "truncated": "A lista de arquivos está incompleta."
   },
   "diff": {
     "view": "Layout do diff",
@@ -117,7 +119,11 @@
     "collapseHunk": "Recolher trecho",
     "hiddenLines_one": "{{count}} linha sem alteração acima",
     "hiddenLines_other": "{{count}} linhas sem alteração acima",
-    "addNoteOn": "Adicionar nota de revisão na linha {{line}}"
+    "addNoteOn": "Adicionar nota de revisão na linha {{line}}",
+    "reveal": "Mostrar na pasta",
+    "revealed": "Exibido na pasta",
+    "truncated": "O diff foi truncado. Abra o arquivo para ver o restante.",
+    "binary": "Arquivo binário sem diff de linhas."
   },
   "notes": {
     "placeholder": "Deixe uma nota para o agente… Aceita Markdown.",
@@ -126,7 +132,8 @@
     "add": "Adicionar nota",
     "send": "Enviar ao agente",
     "sendTo": "Enviar para {{name}}",
-    "sentTo": "Enviada para {{name}}"
+    "sentTo": "Enviada para {{name}}",
+    "sent": "Enviado ao agente"
   },
   "commit": {
     "message": "Mensagem do commit",
@@ -153,7 +160,15 @@
     "amended": "{{sha}} corrigido",
     "stashed_one": "{{count}} alteração guardada",
     "stashed_other": "{{count}} alterações guardadas",
-    "recent": "Commits recentes"
+    "recent": "Commits recentes",
+    "stashes": "Stashes",
+    "pop": "Aplicar e remover",
+    "noStashes": "Nenhum stash",
+    "fetch": "Buscar",
+    "fork": "O push está indisponível para um pull request de um fork.",
+    "pullTitle": "Título do pull request",
+    "pullBody": "Descrição",
+    "base": "Branch de destino"
   },
   "panel": {
     "worktree": "Worktree",

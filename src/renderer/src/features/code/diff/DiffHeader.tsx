@@ -8,6 +8,8 @@ import {
   WrapText,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { useCommand } from '@/services';
+import { treeInput } from '@/services/code';
 import type { DiffFile } from '@/domain';
 import { IconButton, SegmentedControl, toast } from '@/design-system/primitives';
 import { splitPath } from '../lib/file-tree';
@@ -17,6 +19,7 @@ import { FileStatusLetter } from '../shared/FileStatusLetter';
 
 export interface DiffHeaderProps {
   file: DiffFile;
+  editor?: { worktreeId: string; revealOnly: boolean };
   mode: DiffMode;
   wrap: boolean;
   onModeChange: (mode: DiffMode) => void;
@@ -28,6 +31,7 @@ export interface DiffHeaderProps {
 /** Path, status and +/− on the left; navigation and view switches on the right. */
 export function DiffHeader({
   file,
+  editor,
   mode,
   wrap,
   onModeChange,
@@ -37,6 +41,17 @@ export function DiffHeader({
 }: DiffHeaderProps) {
   const { t } = useTranslation('code');
   const { name, dir } = splitPath(file.path);
+  const open = useCommand('code.openInEditor');
+  async function showFile() {
+    if (!editor) return;
+    const result = await open.run({ ...treeInput(editor.worktreeId), path: file.path });
+    if (result)
+      toast({
+        title: t(result.revealed ? 'diff.revealed' : 'diff.openedInEditor'),
+        description: file.path,
+        duration: 2500,
+      });
+  }
   const copy = () => {
     void navigator.clipboard?.writeText(file.path).catch(() => undefined);
     toast({ title: t('diff.copied'), description: file.path, tone: 'success', duration: 2000 });
@@ -104,15 +119,16 @@ export function DiffHeader({
         >
           <WrapText strokeWidth={1.75} />
         </IconButton>
-        <IconButton
-          size="sm"
-          label={t('diff.openFile')}
-          onClick={() =>
-            toast({ title: t('diff.openedInEditor'), description: file.path, duration: 2500 })
-          }
-        >
-          <ExternalLink strokeWidth={1.75} />
-        </IconButton>
+        {editor && (
+          <IconButton
+            size="sm"
+            label={t(editor.revealOnly ? 'diff.reveal' : 'diff.openFile')}
+            disabled={open.state === 'pending'}
+            onClick={() => void showFile()}
+          >
+            <ExternalLink strokeWidth={1.75} />
+          </IconButton>
+        )}
       </div>
     </div>
   );

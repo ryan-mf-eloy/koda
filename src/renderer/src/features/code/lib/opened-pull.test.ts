@@ -1,53 +1,31 @@
-import type { PullRequest } from '@/domain';
-import { openedPullRequest, withOpenedPulls } from './opened-pull';
-
-const input = {
-  repoId: 'acme-web',
-  number: 413,
-  branch: 'fix/safari-pay-tap',
-  baseBranch: 'main',
-  commitMessages: [
-    'Fix first tap on Pay\n\nDrops pointer-events: none during the transition.',
-    'Add test',
-  ],
-  author: 'Maya Costa',
-  added: 12,
-  removed: 3,
-  filesChanged: 2,
+import { fixtureId } from '@/services/data/test-harness';
+import { newPullInput } from './opened-pull';
+const commit = {
+  sha: 'f'.repeat(64),
+  author: 'Dev',
   at: '2026-12-10T12:00:00Z',
+  message: 'Add test',
 };
-
-describe('openedPullRequest', () => {
-  it('takes the title and body from the newest commit', () => {
-    const pr = openedPullRequest(input);
-    expect(pr.title).toBe('Fix first tap on Pay');
-    expect(pr.body).toBe('Drops pointer-events: none during the transition.');
-    expect(pr).toMatchObject({
-      number: 413,
-      state: 'open',
-      sourceBranch: 'fix/safari-pay-tap',
-      commits: 2,
+const state = {
+  worktreeId: fixtureId('wtr', 'test'),
+  branch: 'fix/safari',
+  baseBranch: 'main',
+  recentCommits: [{ ...commit, message: 'Fix first tap\n\nDetails.' }, commit],
+};
+describe('newPullInput', () => {
+  it('uses the first commit for title and body without inventing a PR number, author or queued check', () => {
+    expect(newPullInput(state)).toEqual({
+      worktreeId: state.worktreeId,
+      title: 'Fix first tap',
+      body: 'Details.',
+      base: 'main',
     });
   });
-
-  it('lists the commits as the body when the newest has none, and queues CI', () => {
-    const pr = openedPullRequest({
-      ...input,
-      commitMessages: ['Fix first tap on Pay', 'Add test'],
-    });
-    expect(pr.body).toBe('- Fix first tap on Pay\n- Add test');
-    expect(pr.checks.map((check) => check.status)).toEqual(['queued']);
+  it('lists commits if there is no body', () => {
+    expect(
+      newPullInput({ ...state, recentCommits: [{ ...commit, message: 'Fix tap' }, commit] }).body,
+    ).toBe('- Fix tap\n- Add test');
   });
-
-  it('falls back to the branch name without commits', () => {
-    expect(openedPullRequest({ ...input, commitMessages: [] }).title).toBe('fix/safari-pay-tap');
-  });
-});
-
-describe('withOpenedPulls', () => {
-  it('appends opened pull requests and skips numbers the fixtures already use', () => {
-    const fixture = openedPullRequest({ ...input, number: 412 }) satisfies PullRequest;
-    const opened = [openedPullRequest(input), openedPullRequest({ ...input, number: 412 })];
-    expect(withOpenedPulls([fixture], opened).map((pr) => pr.number)).toEqual([412, 413]);
-  });
+  it('falls back to the branch without commits', () =>
+    expect(newPullInput({ ...state, recentCommits: [] }).title).toBe('fix/safari'));
 });

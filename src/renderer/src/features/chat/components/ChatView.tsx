@@ -29,7 +29,7 @@ export interface ChatViewProps {
   agents: Agent[];
   providers: Provider[];
   repos: Repo[];
-  sourceControl?: SourceControlState;
+  sourceControl?: Pick<SourceControlState, 'changes'>;
   /** Every conversation in the workspace (to find an agent's direct chat). */
   conversations: Conversation[];
 }

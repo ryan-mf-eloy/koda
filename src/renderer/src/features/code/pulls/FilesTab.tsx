@@ -4,7 +4,8 @@ import type { PullRequest } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { buildFileTree, type FileTreeNode } from '../lib/file-tree';
 import { prKey } from '../store/review-store';
-import { useChangesStore } from '../store/changes-store';
+import { useCommand, useQuery } from '@/services';
+import { projectInput } from '@/services/code';
 import { ChangeNotes } from '../changes/ChangeNotes';
 import { DiffViewer } from '../diff/DiffViewer';
 import { DiffStat } from '../shared/DiffStat';
@@ -21,10 +22,10 @@ export interface FilesTabProps {
 export function FilesTab({ pr, userName }: FilesTabProps) {
   const { t } = useTranslation('code');
   const key = prKey(pr.repoId, pr.number);
-  const scope = `pr:${key}`;
+  const scope = `pr:${projectInput(pr.repoId).repoId}#${pr.number}`;
   const [selected, setSelected] = useState(pr.files[0]?.path);
-  const notes = useChangesStore((s) => s.notes[scope]);
-  const addNote = useChangesStore((s) => s.addNote);
+  const notes = useQuery('code.listNotes', { scope }).data;
+  const addNote = useCommand('code.addNote');
   const file = pr.files.find((f) => f.path === selected) ?? pr.files[0];
   const index = file ? pr.files.indexOf(file) : -1;
   const tree = buildFileTree(pr.files, (f) => f.path);
@@ -74,16 +75,8 @@ export function FilesTab({ pr, userName }: FilesTabProps) {
             </>
           );
         }}
-        onAddNote={(side, line, body) =>
-          addNote(scope, {
-            id: `note-${Date.now()}`,
-            author: { name: userName, kind: 'human' },
-            at: new Date().toISOString(),
-            body,
-            path: file.path,
-            line,
-            side,
-          })
+        onAddNote={async (side, line, body) =>
+          !!(await addNote.run({ scope, path: file.path, side, line, body }))
         }
       />
     </div>

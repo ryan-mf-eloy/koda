@@ -698,7 +698,9 @@ The former store only projects editable fields. Undoing a removal redeems the se
 snapshot token, and undoing a project selection sends the previous explicit id or null.
 A Code command invalidates affected projections instead of replacing entities by external
 ids. Discard reads overtaken by a feed event and clear a cursor error on a successful
-retry. This accounts for 25 of 32 rows (R2880–R2881).
+retry (R2880–R2881). For row 14, Changes keeps view preferences, the active checkout and
+message drafts in the renderer. Core snapshots and commands own the index, commits, branch
+progress, notes and opened pull requests. This accounts for 26 of 32 rows (R2885–R2886).
 
 Until a row's milestone, its store keeps reading through the legacy adapter: on the web target it
 gets mock data as today; on the desktop it gets `unavailable` and the screen shows "Coming soon".

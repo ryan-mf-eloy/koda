@@ -80,3 +80,16 @@ export function useRepoGitProfile(repo: Pick<Repo, 'gitProfileId'> | undefined) 
   const { profiles, status, refetch } = useGitProfiles();
   return { ...resolveRepoProfile(profiles, repo?.gitProfileId ?? null), status, refetch };
 }
+
+/** Keep draft requests distinct, even when a host also includes them in the open feed. */
+export function useOpenPulls(repoId: string) {
+  const input = projectInput(repoId);
+  const open = usePagedQuery('code.listPulls', { ...input, state: 'open' });
+  const draft = usePagedQuery('code.listPulls', { ...input, state: 'draft' });
+  const items = useMemo(
+    () =>
+      Array.from(new Map([...open.items, ...draft.items].map((row) => [row.number, row])).values()),
+    [open.items, draft.items],
+  );
+  return { open, draft, items };
+}

@@ -100,7 +100,9 @@
     "cleanHint": "Nothing to commit. Changes from agents and from you show up here.",
     "noFiles": "No changes.",
     "missing": "Worktree not found",
-    "missingHint": "It may have been removed. Pick another one from the switcher."
+    "missingHint": "It may have been removed. Pick another one from the switcher.",
+    "polling": "Watching for changes by polling",
+    "truncated": "Only part of the file list is shown."
   },
   "diff": {
     "view": "Diff layout",
@@ -117,7 +119,11 @@
     "collapseHunk": "Collapse hunk",
     "hiddenLines_one": "{{count}} unchanged line above",
     "hiddenLines_other": "{{count}} unchanged lines above",
-    "addNoteOn": "Add a review note on line {{line}}"
+    "addNoteOn": "Add a review note on line {{line}}",
+    "reveal": "Show in folder",
+    "revealed": "Shown in folder",
+    "truncated": "The diff was truncated. Open the file to see the rest.",
+    "binary": "Binary file. No line diff is available."
   },
   "notes": {
     "placeholder": "Leave a note for the agent… Markdown works.",
@@ -126,7 +132,8 @@
     "add": "Add note",
     "send": "Send to agent",
     "sendTo": "Send to {{name}}",
-    "sentTo": "Sent to {{name}}"
+    "sentTo": "Sent to {{name}}",
+    "sent": "Sent to agent"
   },
   "commit": {
     "message": "Commit message",
@@ -153,7 +160,15 @@
     "amended": "Amended {{sha}}",
     "stashed_one": "Stashed {{count}} change",
     "stashed_other": "Stashed {{count}} changes",
-    "recent": "Recent commits"
+    "recent": "Recent commits",
+    "stashes": "Stashes",
+    "pop": "Apply and drop",
+    "noStashes": "No stashes",
+    "fetch": "Fetch",
+    "fork": "Push is unavailable for a pull request from a fork.",
+    "pullTitle": "Pull request title",
+    "pullBody": "Description",
+    "base": "Target branch"
   },
   "panel": {
     "worktree": "Worktree",

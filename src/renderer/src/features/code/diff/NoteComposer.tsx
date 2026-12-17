@@ -5,7 +5,7 @@ import { Avatar, Button, Textarea } from '@/design-system/primitives';
 export interface NoteComposerProps {
   userName: string;
   line: number;
-  onSubmit: (body: string) => void;
+  onSubmit: (body: string) => Promise<boolean>;
   onCancel: () => void;
 }
 
@@ -13,9 +13,16 @@ export interface NoteComposerProps {
 export function NoteComposer({ userName, line, onSubmit, onCancel }: NoteComposerProps) {
   const { t } = useTranslation('code');
   const [body, setBody] = useState('');
-  const submit = () => {
-    if (body.trim()) onSubmit(body.trim());
-  };
+  const [pending, setPending] = useState(false);
+  async function submit() {
+    if (!body.trim() || pending) return;
+    setPending(true);
+    try {
+      if (await onSubmit(body.trim())) onCancel();
+    } finally {
+      setPending(false);
+    }
+  }
   return (
     <div className="flex animate-fade-up gap-2.5 rounded-lg border border-line-strong bg-surface p-3 font-sans shadow-sm">
       <Avatar name={userName} size="sm" className="mt-1" />
@@ -26,24 +33,30 @@ export function NoteComposer({ userName, line, onSubmit, onCancel }: NoteCompose
           minRows={2}
           maxRows={8}
           value={body}
+          disabled={pending}
+          maxLength={20000}
           aria-label={t('notes.label', { line })}
           placeholder={t('notes.placeholder')}
           onChange={(event) => setBody(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) submit();
-            if (event.key === 'Escape') onCancel();
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              void submit();
+            }
+            if (!pending && event.key === 'Escape') onCancel();
           }}
         />
         <div className="flex items-center justify-end gap-1.5">
           <span className="mr-auto text-xs text-fg-muted">{t('notes.onLine', { line })}</span>
-          <Button size="sm" variant="ghost" onClick={onCancel}>
+          <Button size="sm" variant="ghost" onClick={onCancel} disabled={pending}>
             {t('common:actions.cancel')}
           </Button>
           <Button
             size="sm"
             variant="primary"
             disabled={!body.trim()}
-            onClick={submit}
+            onClick={() => void submit()}
+            loading={pending}
             kbd={['mod', 'Enter']}
           >
             {t('notes.add')}

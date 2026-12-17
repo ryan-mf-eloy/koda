@@ -7,27 +7,30 @@ import type { WorktreeChanges } from '../hooks/use-worktree-changes';
 import { useChangesStore } from '../store/changes-store';
 import { FileSection } from './FileSection';
 
+import type { IndexActions } from '../hooks/use-index-actions';
+import { CommandError } from '../shared/CommandError';
+export type FileSelection = Pick<FileChange, 'path' | 'staged'>;
 export interface FileListProps {
-  worktreeId: string;
+  actions: IndexActions;
   changes: WorktreeChanges;
-  selectedPath?: string;
-  onSelect: (path: string) => void;
+  selected?: FileSelection;
+  onSelect: (file: FileSelection) => void;
 }
 
 /** Staged and unstaged sections with a list/tree toggle. */
-export function FileList({ worktreeId, changes, selectedPath, onSelect }: FileListProps) {
+export function FileList({ actions, changes, selected, onSelect }: FileListProps) {
   const { t } = useTranslation('code');
   const view = useChangesStore((s) => s.fileView);
   const setFileView = useChangesStore((s) => s.setFileView);
-  const setStaged = useChangesStore((s) => s.setStaged);
-  const discard = useChangesStore((s) => s.discard);
   const [discarding, setDiscarding] = useState<FileChange | null>(null);
 
-  const toggle = (change: FileChange) => setStaged(worktreeId, [change.path], !change.staged);
+  const toggle = (change: FileChange) =>
+    void actions.apply(change.staged ? 'unstage' : 'stage', [change.path]);
   const total = changes.staged.length + changes.unstaged.length;
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col" aria-busy={actions.busy}>
+      <CommandError error={actions.error} />
       <div className="flex h-9 shrink-0 items-center gap-1 pr-2 pl-3">
         <span className="text-xs font-medium text-fg-secondary">
           {t('changes.files', { count: total })}
@@ -52,22 +55,21 @@ export function FileList({ worktreeId, changes, selectedPath, onSelect }: FileLi
           <ListTree strokeWidth={1.75} />
         </IconButton>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2" inert={actions.busy}>
         <FileSection
           title={t('changes.staged')}
           changes={changes.staged}
           view={view}
-          selectedPath={selectedPath}
+          selectedPath={selected?.staged === true ? selected.path : undefined}
           bulkLabel={t('changes.unstageAll')}
           bulkAction="unstage"
           onBulk={() =>
-            setStaged(
-              worktreeId,
-              changes.staged.map((c) => c.path),
-              false,
+            void actions.apply(
+              'unstage',
+              changes.staged.map((change) => change.path),
             )
           }
-          onSelect={onSelect}
+          onSelect={(path) => onSelect({ path, staged: true })}
           onToggleStage={toggle}
           onDiscard={setDiscarding}
         />
@@ -75,17 +77,16 @@ export function FileList({ worktreeId, changes, selectedPath, onSelect }: FileLi
           title={t('changes.unstaged')}
           changes={changes.unstaged}
           view={view}
-          selectedPath={selectedPath}
+          selectedPath={selected?.staged === false ? selected.path : undefined}
           bulkLabel={t('changes.stageAll')}
           bulkAction="stage"
           onBulk={() =>
-            setStaged(
-              worktreeId,
-              changes.unstaged.map((c) => c.path),
-              true,
+            void actions.apply(
+              'stage',
+              changes.unstaged.map((change) => change.path),
             )
           }
-          onSelect={onSelect}
+          onSelect={(path) => onSelect({ path, staged: false })}
           onToggleStage={toggle}
           onDiscard={setDiscarding}
         />
@@ -97,9 +98,8 @@ export function FileList({ worktreeId, changes, selectedPath, onSelect }: FileLi
         description={t('changes.discardDescription', { path: discarding?.path ?? '' })}
         confirmLabel={t('changes.discard')}
         cancelLabel={t('common:actions.cancel')}
-        onConfirm={() => {
-          if (discarding) discard(worktreeId, discarding.path);
-          setDiscarding(null);
+        onConfirm={async () => {
+          if (discarding) await actions.apply('discard', [discarding.path]);
         }}
       />
     </div>
