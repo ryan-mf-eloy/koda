@@ -1,12 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { GitCheckpoint } from '../../code';
-import { migratedTestDb } from '../../db/testing';
-import { KodaError } from '../../kernel';
+import { migratedTestDb, projectFixture } from '../../db/testing';
 import { requireRun } from '../runs/rows';
 import { createSessionsService } from '../runs/service';
 import { engineHarness, type EngineHarness } from '../runs/testing';
-import { projectFixture } from '../worktrees.testing';
-import { createGitSessions } from './git';
+import { checkpointProject } from '../worktrees.testing';
 
 let h: EngineHarness;
 let id: string;
@@ -35,84 +32,8 @@ function session(name: string, permissionMode: 'ask' | 'plan' = 'ask') {
 }
 
 function setup() {
-  const reads: string[] = [];
-  const snapshots: string[] = [];
-  const restored: unknown[] = [];
-  const forks: string[] = [];
-  const flags = {
-    stale: false,
-    timeoutStart: false,
-    timeoutEnd: false,
-    conflict: false,
-    locked: false,
-  };
-  let index = 0;
-  let onEnd = async () => {};
-  const projects: ReturnType<Parameters<typeof createGitSessions>[1]> = {
-    sessionTarget(tree) {
-      if (flags.stale) throw new KodaError('code.untrusted');
-      return {
-        worktreeId: tree,
-        repoId: 'r',
-        root: '/local',
-        mainRoot: '/local',
-        hostId: null,
-        format: 'sha256',
-      };
-    },
-    async createCheckpoint(tree, { label, sessionId }): Promise<GitCheckpoint> {
-      expect(tree).toBe(id);
-      snapshots.push(label);
-      const end = label === 'run-end';
-      if (end) await onEnd();
-      if (end ? flags.timeoutEnd : flags.timeoutStart)
-        throw new KodaError('code.checkpoint_timeout');
-      index++;
-      return {
-        ref: 'refs/koda/checkpoints/' + sessionId + '/' + index,
-        treeSha: String(index).repeat(64),
-        skipped: [{ path: 'large', size: 20 * 1024 * 1024 }],
-      };
-    },
-    async withWriter(tree, fn) {
-      expect(tree).toBe(id);
-      flags.locked = true;
-      try {
-        return await fn();
-      } finally {
-        flags.locked = false;
-      }
-    },
-    async changedPaths(tree, a, b) {
-      expect(flags.locked).toBe(true);
-      reads.push(tree, a, b);
-      return ['edited', 'created'];
-    },
-    async restoreCheckpoint(tree, ref, input) {
-      expect(flags.locked).toBe(true);
-      restored.push({ tree, ref, ...input });
-      if (flags.conflict) throw new KodaError('rewind.conflict');
-    },
-    async forkCheckpoint(tree, ref) {
-      expect(tree).toBe(id);
-      forks.push(ref);
-      return {
-        id: projectFixture(h),
-        repoId: h.ids.next('rep'),
-        name: 'fork',
-        branch: 'fork',
-        baseBranch: 'main',
-        state: 'ready',
-        status: 'idle',
-        primary: false,
-        added: 0,
-        removed: 0,
-        sessionIds: [],
-        setupState: 'none',
-      };
-    },
-  };
-  const git = createGitSessions(h.core.ctx, () => projects);
+  const project = checkpointProject(h, id, () => projectFixture(h));
+  const { git } = project;
   h.core.ctx.git = git;
   const service = createSessionsService(h.core, (key) => h.conversations.get(key));
   const conversationId = session('writer');
@@ -126,17 +47,9 @@ function setup() {
   }
   return {
     conversationId,
-    git,
+    ...project,
     service,
-    reads,
-    snapshots,
-    restored,
-    forks,
-    flags,
     turn,
-    delayEnd(fn: () => Promise<void>) {
-      onEnd = fn;
-    },
   };
 }
 
@@ -236,6 +149,22 @@ describe('Git checkpoints and writer ownership', () => {
       ),
     ).rejects.toMatchObject({ code: 'rewind.no_checkpoint' });
     expect(s.restored).toHaveLength(0);
+  });
+  it('L09 §5.11: only the active run has access to the reviewed repository hosts', async () => {
+    const s = setup();
+    const { runId } = h.send(s.conversationId, 'access');
+    expect(s.git.network(runId)).toBeUndefined();
+    await s.git.begin(runId, signal);
+    expect(s.git.network(runId)).toMatchObject({
+      repoId: 'r',
+      worktreeId: id,
+      remoteHosts: ['origin.example'],
+    });
+    s.flags.stale = true;
+    expect(s.git.network(runId)).toBeUndefined();
+    s.flags.stale = false;
+    s.git.leave(runId);
+    expect(s.git.network(runId)).toBeUndefined();
   });
   it('L20 AC 19: the end checkpoint fences another writer while read-only work can start', async () => {
     const s = setup();

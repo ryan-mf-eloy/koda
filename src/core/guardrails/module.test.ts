@@ -469,6 +469,12 @@ describe('guardrails policy over the database (L09)', () => {
       rules,
     });
     expect(g.egress.hostClass(q([]), 'a.corp.example')).toBeNull();
+    const repo = { ...q([]), repoId: 'rep_1', remoteHosts: ['a.corp.example'] };
+    expect(g.egress.hostClass(repo, 'a.corp.example')).toBe('write-capable');
+    expect(g.egress.hostClass({ ...repo, restricted: true }, 'a.corp.example')).toBeNull();
+    expect(
+      g.egress.hostClass({ ...repo, rules: [rule('ask', '*.corp.example')] }, 'a.corp.example'),
+    ).toBeNull();
     expect(g.egress.hostClass(q([rule('allow', '*.corp.example')]), 'A.corp.example.')).toBe(
       'write-capable',
     );

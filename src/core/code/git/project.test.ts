@@ -4,6 +4,20 @@ import { join } from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { setup } from './testing';
 describe.each(['sha1', 'sha256'] as const)('%s', (format) => {
+  it('L20 §5.1 / L09 §5.11: derive only HTTPS and SSH destinations covered by the local review', async () => {
+    const { config, inspect } = await setup(format, migratedTestDb());
+    await appendFile(
+      config,
+      '\n[remote "origin"]\nurl = https://read.example/o/r\npushurl = git@write.example:o/r\n[remote "mirror"]\nurl = ssh://git@read.example/o/r\n[remote "disk"]\nurl = ../disk\n',
+    );
+    const before = await inspect();
+    expect(before.remoteHosts).toEqual(['read.example', 'write.example']);
+    await appendFile(config, '\n[remote "new"]\nurl = https://other.example/o/r\n');
+    const after = await inspect();
+    expect(after.gitConfigHash).not.toEqual(before.gitConfigHash);
+    expect(after.remoteHosts).toContain('other.example');
+  });
+
   it('L20 AC 1, 2, 3, L28 AC 11: real commits, literal paths, local driver and hook markers never run during passive calls', async () => {
     const { run, calls, config, cwd, commit, inspect, client } = await setup(
       format,

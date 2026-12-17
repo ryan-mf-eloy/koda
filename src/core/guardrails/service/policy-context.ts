@@ -113,6 +113,12 @@ export function scopeOf(facts: RunPolicyFacts, machine: MachineFacts): ScopeRoot
     ...facts.extraDirs.filter((d) => d.access === 'write').map((d) => d.path),
   ];
   if (facts.worktree) {
+    for (const root of [facts.worktree, facts.repoRoot]) {
+      if (!root) continue;
+      const [current] = real([root]);
+      if (!current || !samePath(root, current, machine.caseInsensitive))
+        throw new KodaError('code.path_denied');
+    }
     read.push(facts.worktree);
     write.push(facts.worktree);
   }
@@ -125,7 +131,7 @@ export function scopeOf(facts: RunPolicyFacts, machine: MachineFacts): ScopeRoot
     read: real(read),
     write: real(write),
     denylist: machine.denylist(),
-    cwd: real([facts.worktree ?? facts.outputDir])[0] ?? facts.outputDir,
+    cwd: facts.worktree ?? real([facts.outputDir])[0] ?? facts.outputDir,
     caseInsensitive: machine.caseInsensitive,
   };
 }

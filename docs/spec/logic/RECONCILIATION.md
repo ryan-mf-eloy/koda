@@ -1024,6 +1024,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | R2363 | Runtime process group grace | Give a CLI runtime five seconds between termination and hard kill. Use the same interval in the workspace and the process group supervisor. Keep three seconds for shell tools and send an explicit hard kill immediately. | L05 AC 11, L06 AC 9, L08 AC 11 |
 
+### M6 session roots and repository egress
+
+| #     | Topic                                        | Decision                                                                                                                                                                                                                                                                         | Documents                            |
+| ----- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| R2364 | Bind session access to the reviewed checkout | Resolve canonical session roots via the project service. For each dispatch bind HTTPS and SSH remote hosts from that same review to the active run, carry its repository id through egress policy and check for revocation on each connection. Release the grant on driver exit. | L09 §§5.9, 5.11, L20 §5.15, ADR 0145 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

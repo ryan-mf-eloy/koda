@@ -179,6 +179,7 @@ export interface RunPolicyFacts {
   extraDirs: readonly { path: string; access: 'read' | 'write' }[];
   /** Coding sessions: the worktree (read/write) and its repository root (read). */
   worktree: string | null;
+  worktreeId?: string;
   repoRoot: string | null;
   tempDir: string | null;
 }

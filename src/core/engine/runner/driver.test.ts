@@ -325,6 +325,7 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
         order.push('finish');
       },
       busy: () => false,
+      network: () => undefined,
       drain: async () => {},
       restore: async () => {
         throw new Error('unexpected restore');

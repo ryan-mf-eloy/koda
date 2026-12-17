@@ -1,9 +1,8 @@
 import { expect, it, onTestFinished } from 'vitest';
 import { KodaError } from '../../kernel';
 import { createEventStore } from '../../db';
-import { migratedTestDb } from '../../db/testing';
+import { migratedTestDb, projectFixture } from '../../db/testing';
 import { fakeAgentDirectory, recordingBus, recordingJobs } from '../testing';
-import { projectFixture } from '../worktrees.testing';
 import { createConversations } from './service';
 
 const LIST = { limit: 50 } as const;

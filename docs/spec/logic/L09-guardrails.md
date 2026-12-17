@@ -1121,6 +1121,13 @@ L13, L14) link here. All failures use the `guardrail.*` namespace.
 `write outside write roots` in the base table. Roots are stored as realpaths; on a host they are
 host paths.
 
+For a code session, resolve the worktree and its primary checkout through
+the project service for both the session preview and the run. Check the
+stored canonical paths again before use. A redirect invalidates the scope.
+Do not recreate a missing checkout as an output directory. Cache sandbox
+overlays by worktree id. External instructions keep their isolated scope
+(R2364, ADR 0145).
+
 **Git internals.** File tools never write, move or delete inside a `.git` directory (or the gitdir a
 `.git` file points to): step 4 denies it. Git state changes only through the git tools (L08 §5.12).
 The sandbox profile (§5.10) denies writes to `<gitdir>/config`, `<gitdir>/config.worktree`,
@@ -1375,6 +1382,13 @@ credential on the same proxy and only the hosts in its consented configuration
   | `fetch-only`    | serves fixed content and makes no outbound request derived from the URL; does not accept uploads with credentials a command can carry (core3#6)                       | `pypi.org files.pythonhosted.org static.crates.io index.crates.io repo.maven.apache.org codeload.github.com objects.githubusercontent.com`                                                                 |
   | `write-capable` | accepts uploads, pushes or publishes (anyone's token works), fetches from other servers on request (a relay such as `proxy.golang.org`), or its capability is unknown | `registry.npmjs.org registry.yarnpkg.com crates.io rubygems.org github.com gitlab.com proxy.golang.org sum.golang.org`; the session repo's remotes; every user entry unless the user marks it `fetch-only` |
 
+- Apply repository entries only to the repository of the run's active,
+  reviewed checkout. Derive remote hosts from the same local or worktree
+  Git settings used for the review. Count supported HTTPS and SSH fetch
+  and push URLs. A filesystem path grants no network destination. Treat
+  remote hosts as `write-capable`, subject to `ask` rules. Recheck the
+  grant for each connection. A lost, revoked or mismatched checkout grants
+  no connection (R2364).
 - **Tainted or unattended runs** get only `fetch-only` hosts (plus user entries marked
   `fetch-only`). A `write-capable` host is reachable there only after an `egress` approval for that
   run. Attended, untainted runs get both classes. The classification is reviewed every release;

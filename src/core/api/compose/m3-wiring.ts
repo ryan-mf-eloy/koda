@@ -118,9 +118,11 @@ export function egressPolicyOf(
   k: Pick<Kernel, 'db'>,
   policy: Late<GuardrailsPolicy>,
   killEngaged: () => boolean,
+  network?: NonNullable<EngineRuns['ctx']['git']>['network'],
 ): EgressPolicy {
   const runRow = k.db.conn.prepare(
-    'select session_id, unattended from runs where id = ? and agent_id = ?',
+    `select r.session_id, r.unattended,r.instruction_source,c.worktree_id
+      from runs r join conversations c on c.id=r.conversation_id where r.id=? and r.agent_id=?`,
   );
   // §5.11 "Allow once (this run)": an answered `egress` approval of the run for that host.
   const allowedOnce = k.db.conn
@@ -134,20 +136,36 @@ export function egressPolicyOf(
     decide({ runId, agentId, host }) {
       if (killEngaged()) return { allow: false, reason: 'killed', hostClass: 'write-capable' };
       const run = runRow.get(runId, agentId) as
-        { session_id: string; unattended: number } | undefined;
+        | {
+            session_id: string;
+            unattended: number;
+            instruction_source: string;
+            worktree_id: string | null;
+          }
+        | undefined;
       if (!run) return { allow: false, reason: 'not_allowed', hostClass: 'write-capable' };
       const p = policy.get();
       const restricted = run.unattended === 1 || p.taint.state(run.session_id) === 'tainted';
       const name = host.toLowerCase().replace(/\.$/, '');
-      // No session repository before L20's worktrees: `repoId` is null, so no repo remote or
-      // repo-scoped entry applies yet. Wildcard entries and rules match (adv-m3 #21).
+      const checkout =
+        run.worktree_id &&
+        (run.instruction_source === 'agent' || run.instruction_source === 'owner')
+          ? network?.(runId)
+          : undefined;
+      if (run.worktree_id && checkout?.worktreeId !== run.worktree_id)
+        return { allow: false, reason: 'not_allowed', hostClass: 'write-capable' };
       const rules = p.rules.compiled(agentId);
-      const query = { agentId, repoId: null, restricted, rules };
+      const query = {
+        agentId,
+        repoId: checkout?.repoId ?? null,
+        remoteHosts: checkout?.remoteHosts ?? [],
+        restricted,
+        rules,
+      };
       if (p.egress.hostClass(query, name) !== null) return { allow: true };
       if (allowedOnce.get(runId, name) !== undefined) return { allow: true };
       const unrestricted =
-        p.egress.hostClass({ agentId, repoId: null, restricted: false, rules: [] }, name) ??
-        undefined;
+        p.egress.hostClass({ ...query, restricted: false, rules: [] }, name) ?? undefined;
       return unrestricted === 'write-capable' && restricted
         ? { allow: false, reason: 'write_on_fetch_only', hostClass: 'write-capable' }
         : { allow: false, reason: 'not_allowed', hostClass: unrestricted ?? 'write-capable' };

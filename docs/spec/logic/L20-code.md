@@ -983,6 +983,11 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
 - A coding session is a conversation of kind `session` with `worktreeId` (L06). Its runs use the
   worktree path as cwd and directory scope (L09); its file and shell tools go through the same
   `Workspace` as the worktree.
+- Before dispatch, including a plan or a resumed turn, verify that the
+  checkout still belongs to the approved project and compare the current
+  Git configuration with the signed review. Bind its supported remote
+  hostnames to this run until the driver leaves. An edit during a turn
+  cannot add hosts to this set (L09 §5.11, R2364).
 - At most one run with write-capable tools runs per worktree at a time; others queue with the hold
   reason `worktree-busy`. Read-only runs (review, explain) do not wait.
   Count the writer independently of model slots, including earlier moves in

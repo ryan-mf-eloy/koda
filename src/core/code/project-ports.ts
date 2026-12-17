@@ -51,7 +51,7 @@ export interface ProjectGit {
   inspect(
     cwd: string,
     signal: AbortSignal,
-  ): Promise<Pick<TrustPreview, 'gitConfigHash' | 'entries'>>;
+  ): Promise<Pick<TrustPreview, 'gitConfigHash' | 'entries'> & { remoteHosts?: string[] }>;
   validate(value: string, kind: 'branch' | 'ref' | 'remote' | 'path' | 'url'): void;
   oid(value: string, format: ObjectFormat): GitOid;
 }
@@ -83,7 +83,13 @@ export interface GitCheckpoints {
     },
   ): Promise<void>;
 }
+export interface SessionCheckout extends WorkingCopy {
+  remoteHosts: readonly string[];
+  valid(): boolean;
+}
+
 export interface ProjectAccess extends GitCheckpoints {
+  authorizeSession(worktreeId: string, signal: AbortSignal): Promise<SessionCheckout>;
   resolve(worktreeId: string): WorkingCopy;
   sessionTarget(worktreeId: string): WorkingCopy;
   /** Allows only the bounded setup and archive lifecycle in addition to ready trees. */

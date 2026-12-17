@@ -61,6 +61,7 @@ export function normaliseHost(input: EgressInput): { host: string; scopeId: stri
 export interface AllowedHostsQuery {
   agentId: string;
   repoId: string | null;
+  remoteHosts?: readonly string[];
   restricted: boolean;
   rules: readonly CompiledRule[];
 }
@@ -219,6 +220,7 @@ export function createEgressStore(ctx: StoreContext) {
         out.set(row.host, out.get(row.host) === 'write-capable' ? 'write-capable' : row.class);
       }
       if (!q.restricted) {
+        if (q.repoId) for (const host of q.remoteHosts ?? []) out.set(host, 'write-capable');
         for (const rule of q.rules) {
           if (rule.effect === 'allow' && rule.matcher.kind === 'host')
             out.set(rule.matcher.host, 'write-capable');

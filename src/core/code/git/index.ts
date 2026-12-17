@@ -1,6 +1,6 @@
 import { KodaError } from '../../kernel';
 import type { GitInvocation, ProjectGit } from '../ports';
-import { checkInvocation, command, oid, validate } from './arguments';
+import { checkInvocation, command, destination, oid, validate } from './arguments';
 import { executor, type ProjectGitDeps } from './process';
 import { policy } from './registry';
 import { configuration, review } from './review';
@@ -28,8 +28,18 @@ export function createProjectGit(d: ProjectGitDeps): ProjectGit {
     validate,
     async inspect(cwd, signal) {
       const exec = await prepare({ cwd, signal, argv: ['version'] });
-      const { gitConfigHash, entries } = await review(cwd, await configuration(exec));
-      return { gitConfigHash, entries };
+      const settings = await configuration(exec);
+      const { gitConfigHash, entries } = await review(cwd, settings);
+      const hosts = new Set<string>();
+      for (const setting of settings) {
+        if (!setting.local || !/^remote\..+\.(?:push)?url$/i.test(setting.key)) continue;
+        try {
+          hosts.add(destination(setting.value).hostname.toLowerCase().replace(/\.$/, ''));
+        } catch {
+          // A local-only remote may be reviewed. It grants no network destination.
+        }
+      }
+      return { gitConfigHash, entries, remoteHosts: [...hosts].sort() };
     },
     async run(i) {
       checkInvocation(i);

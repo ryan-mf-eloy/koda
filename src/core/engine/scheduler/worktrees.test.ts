@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { migratedTestDb } from '../../db/testing';
+import { migratedTestDb, projectFixture } from '../../db/testing';
 import { engineHarness, type EngineHarness } from '../runs/testing';
-import { projectFixture } from '../worktrees.testing';
 
 let h: EngineHarness;
 beforeEach(() => {

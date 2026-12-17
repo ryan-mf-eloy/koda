@@ -1,4 +1,4 @@
-import type { ProjectAccess } from '../../code';
+import type { ProjectAccess, SessionCheckout } from '../../code';
 import { isKodaError, KodaError } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
 import { countSlots } from '../scheduler/slots';
@@ -7,6 +7,7 @@ import { gitStore, type GitRun } from './git-store';
 
 type Checkout = Pick<
   ProjectAccess,
+  | 'authorizeSession'
   | 'sessionTarget'
   | 'createCheckpoint'
   | 'forkCheckpoint'
@@ -18,6 +19,9 @@ type Checkout = Pick<
 export interface RunGitSessions {
   begin(runId: string, signal: AbortSignal): Promise<void> | undefined;
   leave(runId: string): void;
+  network(
+    runId: string,
+  ): Pick<SessionCheckout, 'repoId' | 'worktreeId' | 'remoteHosts'> | undefined;
   finish(runId: string): void;
   busy(worktreeId: string): boolean;
   drain(): Promise<void>;
@@ -46,6 +50,7 @@ function pending(): Pending {
 export function createGitSessions(ctx: EngineCtx, projects: () => Checkout): RunGitSessions {
   const store = gitStore(ctx);
   const active = new Map<string, Pending>();
+  const grants = new Map<string, SessionCheckout>();
   const finishing = new Map<string, Promise<void>>();
   const restoring = new Set<string>();
   const busy = (tree: string) => finishing.has(tree) || restoring.has(tree);
@@ -66,21 +71,29 @@ export function createGitSessions(ctx: EngineCtx, projects: () => Checkout): Run
   function begin(runId: string, signal: AbortSignal) {
     const run = store.resolve(runId);
     if (!run) return undefined;
-    projects().sessionTarget(run.worktreeId);
-    if (run.mode === 'plan') return undefined;
-    if (busy(run.worktreeId)) throw new KodaError('conversation.busy');
-    active.set(runId, pending());
-    if (store.resumed(run)) return undefined;
-    return capture(run, 'run-start', signal).then((snapshot) => {
+    if (run.mode !== 'plan') {
+      if (busy(run.worktreeId)) throw new KodaError('conversation.busy');
+      active.set(runId, pending());
+    }
+    return prepare(run, signal);
+  }
+
+  async function prepare(run: GitRun, signal: AbortSignal) {
+    const grant = await projects().authorizeSession(run.worktreeId, signal);
+    signal.throwIfAborted();
+    if (run.mode !== 'plan' && !store.resumed(run)) {
+      const snapshot = await capture(run, 'run-start', signal);
       signal.throwIfAborted();
-      projects().sessionTarget(run.worktreeId);
+      if (!grant.valid()) throw new KodaError('code.untrusted');
       store.start(run, snapshot);
-    });
+    }
+    grants.set(run.id, grant);
   }
 
   function leave(runId: string) {
     active.get(runId)?.release();
     active.delete(runId);
+    grants.delete(runId);
   }
 
   async function seal(run: GitRun) {
@@ -165,6 +178,12 @@ export function createGitSessions(ctx: EngineCtx, projects: () => Checkout): Run
     leave,
     finish,
     busy,
+    network(id) {
+      const grant = grants.get(id);
+      if (!grant?.valid()) return;
+      const { worktreeId, repoId, remoteHosts } = grant;
+      return { worktreeId, repoId, remoteHosts };
+    },
     restore,
     fork,
     async drain() {

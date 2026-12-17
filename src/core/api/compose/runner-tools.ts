@@ -97,12 +97,12 @@ export function toolScopesOf(
       const root = scope.cwd;
       const runsRoot = join(k.config.dataDir, 'tmp', 'runs');
       const tempDir = join(runsRoot, runId);
-      mkdirSync(root, { recursive: true, mode: 0o700 });
+      if (!scope.worktreeId) mkdirSync(root, { recursive: true, mode: 0o700 });
       mkdirSync(tempDir, { recursive: true, mode: 0o700 });
       const readRoots = [...scope.read];
       const writeRoots = [...scope.write];
       // P2 (L09 §5.10): sandboxed commands are confined to the same roots as the guard; the
-      // overlay caches live under the run temp root, one per working root (no worktrees at M3).
+      // cache key also lets project removal clear a checkout's overlay.
       const spawner = deps.m3.procs.spawnerFor({
         runId,
         agentId,
@@ -112,7 +112,7 @@ export function toolScopesOf(
         cacheDir: join(
           runsRoot,
           'cache',
-          `wtr_${createHash('sha256').update(root).digest('hex').slice(0, 16)}`,
+          scope.worktreeId ?? `wtr_${createHash('sha256').update(root).digest('hex').slice(0, 16)}`,
         ),
       });
       const admission = deps.m3.procs.targets.admitExecute('local');

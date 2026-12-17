@@ -34,7 +34,12 @@ function engineJobs(storage: Storage): Jobs {
 /** Step 5 of the M1 breakdown §2.5 (L06 M1): conversations over the agents directory. */
 export function buildConversations(
   k: Kernel,
-  deps: { agents: Agents; storage: Storage; modelCheck: ModelCheck | undefined },
+  deps: {
+    agents: Agents;
+    storage: Storage;
+    modelCheck: ModelCheck | undefined;
+    requireWorktree?: (id: string) => void;
+  },
 ): ConversationsModule {
   const { directory } = deps.agents;
   return createConversations({
@@ -45,6 +50,7 @@ export function buildConversations(
     ids: k.ids,
     directory: { get: (agentId) => directory.get(agentId) ?? undefined },
     jobs: engineJobs(deps.storage),
+    ...(deps.requireWorktree ? { requireWorktree: deps.requireWorktree } : {}),
     bus: { emit: (name, payload) => k.bus.emit(name, payload) },
     // M2 step 6: L04's `model.unavailable` check, once providers gives model-policy a directory.
     ...(deps.modelCheck ? { models: deps.modelCheck } : {}),

@@ -1,3 +1,5 @@
+import type { ProjectAccess } from '../../code';
+import { KodaError } from '../../kernel';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { EffectiveMode } from '@koda/contracts/entities/guardrails';
@@ -71,6 +73,7 @@ function holds(signing: CoveredSigning, table: string, key: string): boolean {
 
 interface FactsRow {
   conversation_id: string;
+  worktree_id: string | null;
   run_id: string | null;
   root_run_id: string | null;
   session_id: string;
@@ -107,6 +110,7 @@ export function runFactsOverDb(
    * #2, #11): a narrowing made while locked (a lower mode, a flag off) applies at once.
    */
   agentCovered?: (agentId: string) => Record<string, string | number | null> | null | undefined,
+  sessionTarget?: ProjectAccess['sessionTarget'],
 ): RunFactsSource {
   const extraDirs = (agentId: string) =>
     k.db.conn
@@ -119,6 +123,12 @@ export function runFactsOverDb(
     // An agent row that does not verify now (adv-m3 tools #2) grants no flag: the narrower of
     // found and the L10 defaults (every flag 0); its mode is capped at `ask` by `agent_verified`.
     const valid = agentMacValid(row.agent_id);
+    const checkout = row.worktree_id ? sessionTarget?.(row.worktree_id) : undefined;
+    if (
+      row.worktree_id !== null &&
+      (!checkout || checkout.worktreeId !== row.worktree_id || checkout.hostId !== row.host_id)
+    )
+      throw new KodaError('code.worktree_not_found');
     const covered = agentCovered?.(row.agent_id);
     const value = (column: keyof FactsRow) =>
       !agentCovered ? row[column] : (covered?.[column] ?? null);
@@ -163,10 +173,9 @@ export function runFactsOverDb(
             outputDir: row.output_dir,
             extraDirs: extraDirs(row.agent_id),
           }),
-      // No worktrees at M3 (L20); the run temp dir is the one the run scope creates and the
-      // sandbox profile writes (`runner-tools.ts`), so G's roots equal the scope's (guardrails #15).
-      worktree: null,
-      repoRoot: null,
+      worktree: checkout?.root ?? null,
+      repoRoot: checkout?.mainRoot ?? null,
+      ...(checkout ? { worktreeId: checkout.worktreeId } : {}),
       tempDir: row.run_id === null ? null : join(k.config.dataDir, 'tmp', 'runs', row.run_id),
     };
   };
@@ -176,7 +185,7 @@ export function runFactsOverDb(
         .prepare(
           `SELECT r.id AS run_id, r.conversation_id, r.root_run_id, r.session_id, r.unattended, r.initiating_principal,
              r.instruction_source, r.permission_mode AS run_mode, r.runtime, r.host_id,
-             c.permission_mode AS conversation_mode, ${AGENT_COLUMNS}
+             c.permission_mode AS conversation_mode,c.worktree_id, ${AGENT_COLUMNS}
            FROM runs r JOIN agents a ON a.id = r.agent_id JOIN conversations c ON c.id = r.conversation_id
            WHERE r.id = ?`,
         )
@@ -188,7 +197,7 @@ export function runFactsOverDb(
         .prepare(
           `SELECT NULL AS run_id, s.conversation_id, NULL AS root_run_id, s.id AS session_id, 0 AS unattended,
              'local-desktop' AS initiating_principal, 'owner' AS instruction_source, NULL AS run_mode,
-             (SELECT runtime FROM runs WHERE session_id = s.id ORDER BY rowid DESC LIMIT 1) AS runtime, s.host_id, c.permission_mode AS conversation_mode, ${AGENT_COLUMNS}
+             (SELECT runtime FROM runs WHERE session_id = s.id ORDER BY rowid DESC LIMIT 1) AS runtime, s.host_id, c.permission_mode AS conversation_mode,c.worktree_id, ${AGENT_COLUMNS}
            FROM sessions s JOIN conversations c ON c.id = s.conversation_id
              JOIN agents a ON a.id = c.lead_agent_id
            WHERE s.id = ?`,
@@ -259,6 +268,7 @@ export function denylistOf(input: {
 }
 
 export interface GuardrailsDeps {
+  sessionTarget?: ProjectAccess['sessionTarget'];
   secrets: Secrets;
   signing: CoveredSigning;
   denylist: () => string[];
@@ -278,7 +288,12 @@ export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
     vaultUnlocked: () => deps.secrets.vault.state() === 'unlocked',
   };
   const readAgent = (id: string) => deps.signing.effective('agents', id);
-  const runs = runFactsOverDb(k, (id) => deps.signing.verifyStored('agents', id), readAgent);
+  const runs = runFactsOverDb(
+    k,
+    (id) => deps.signing.verifyStored('agents', id),
+    readAgent,
+    deps.sessionTarget,
+  );
   const policy: GuardrailsPolicy = createGuardrailsPolicy({
     redactor: deps.secrets.redactor,
     db: k.db,
@@ -307,7 +322,13 @@ export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
     scope(runId: string, sessionId: string, agentId: string) {
       const facts = runs.forRun(runId);
       if (!facts || facts.agentId !== agentId || facts.sessionId !== sessionId) return null;
-      return scopeOf(facts, machine);
+      const scope = scopeOf(facts, machine);
+      return {
+        ...scope,
+        ...(facts.instructionSource !== 'external' && facts.worktreeId
+          ? { worktreeId: facts.worktreeId }
+          : {}),
+      };
     },
   };
 }

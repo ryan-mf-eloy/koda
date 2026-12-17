@@ -1,6 +1,7 @@
 import { blockTarget } from '../../artifacts';
 import type { MainToCoreMessage } from '@koda/contracts/host-bridge';
 import { shortcutSpec } from '@koda/contracts/shortcuts';
+import type { ProjectAccess } from '../../code';
 import type { ContextModule } from '../../context';
 import { familyOfBrand } from '../../context';
 import { KodaError } from '../../kernel';
@@ -70,6 +71,7 @@ export function buildM3(
   k: Kernel,
   deps: {
     dynamic?: Parameters<typeof createTools>[1]['dynamic'];
+    sessionTarget?: ProjectAccess['sessionTarget'];
     secrets: Secrets;
     signing: CoveredSigning;
     storage: Storage;
@@ -128,7 +130,9 @@ export function buildM3(
     effective: (row) => secrets.rowMac.reader.effective('unsandboxed_targets', row),
     absent: (row) => secrets.rowMac.reader.absent('unsandboxed_targets', row),
     denylist,
-    egressPolicy: egressPolicyOf(k, policyLate, killEngaged),
+    egressPolicy: egressPolicyOf(k, policyLate, killEngaged, (id) =>
+      deps.engineRuns.get().ctx.git?.network(id),
+    ),
     // A's `egress` approval through the runner's step (N, step 9); refused until it is wired.
     egressApprovals: {
       raise: (input) => {
@@ -189,6 +193,7 @@ export function buildM3(
   };
   // 6. guardrails (G): kill switch (A), sandbox (P) and integrity (M) read late.
   const guardrails = buildGuardrails(k, {
+    ...(deps.sessionTarget ? { sessionTarget: deps.sessionTarget } : {}),
     secrets,
     signing,
     denylist,

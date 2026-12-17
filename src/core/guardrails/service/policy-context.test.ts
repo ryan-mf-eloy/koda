@@ -66,6 +66,17 @@ describe('unsandboxed target cap (L09 §5.1, §5.10; adv-m3 guardrails #5)', () 
   });
 });
 
+it('L09 §5.9: refuse a redirected checkout before exposing cwd or a write root', () => {
+  const machine = {
+    ...depsWith(new FakeEnvironment().sandboxFacts).machine,
+    flavour: 'posix' as const,
+    realpath: (p: string) => (p === '/project' ? '/elsewhere' : p),
+  };
+  expect(() =>
+    scopeOf(runFacts({ worktree: '/project', repoRoot: '/main', outputDir: '/out' }), machine),
+  ).toThrow(expect.objectContaining({ code: 'code.path_denied' }));
+});
+
 it('L09 AC 25 limits both roots to the actual conversation and rejects a redirected subfolder', () => {
   const machine = {
     ...depsWith({ required: false, active: true, allowUnsandboxed: false, acknowledged: true })

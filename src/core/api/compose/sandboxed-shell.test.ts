@@ -14,6 +14,7 @@ import { gzipSync } from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createEventStore, createSettingsRepository } from '../../db';
 import { migratedTestDb, seedToolRun, type MigratedTestDb } from '../../db/testing';
+import { testPolicyDefaults } from './testing-policy';
 import { builtInDenylist, createGuardrailsPolicy, type GuardrailsPolicy } from '../../guardrails';
 import { realClock } from '../../kernel';
 import { createRedactor } from '../../secrets';
@@ -83,27 +84,8 @@ beforeAll(async () => {
     events,
     clock: t.clock,
     ids: t.ids,
-    // M stand-in: the vault is unlocked and every MAC verifies (M's own suite covers signing).
-    covered: {
-      unlocked: () => true,
-      prepare: () => Promise.resolve({}),
-      sign: () => 'mac-test',
-      verify: () => true,
-      apply: () => undefined,
-      revoke: () => undefined,
-    },
+    ...testPolicyDefaults(),
     machine: { home, caseInsensitive: false, denylist: () => denylist, vaultUnlocked: () => true },
-    env: {
-      killEngaged: () => false,
-      sandbox: () => ({
-        required: true,
-        active: true,
-        allowUnsandboxed: false,
-        acknowledged: false,
-      }),
-      integrityCapped: () => false,
-      storageFull: () => false,
-    },
     runs: { forRun: () => null, forSession: () => null, agentRuntime: () => 'native' },
     tools: { lookup: () => null },
     shellTarget: 'posix',
