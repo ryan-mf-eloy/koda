@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { settingsFeature } from '@/features/settings';
-import { createHarness, fixtureId } from '@/services/data/test-harness';
+import { createHarness, fixtureId, wrapClient } from '@/services/data/test-harness';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { initI18n } from '@/shared/i18n';
 import en from '../i18n/en.json';
@@ -87,7 +87,27 @@ it('R539 admits 200 files and 100 MB metadata, then cancels only the new receipt
   const { webcrypto } = await vi.importActual<{ webcrypto: Crypto }>('node:crypto');
   vi.stubGlobal('crypto', webcrypto);
   initI18n({ agents: { en, 'pt-BR': ptBR }, settings: settingsFeature.locales }, 'en');
-  const h = createHarness({ target: 'web' });
+  // The quota warning follows 19 sequential cancellations. Wait for the last reply
+  // before querying it, even when the cleanup spans several DOM polling windows.
+  const newReceipts = 19;
+  let cancelled = 0;
+  let finish!: () => void;
+  const cleanup = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const h = createHarness({
+    target: 'web',
+    client: (core) =>
+      wrapClient(core.client, (path, call) =>
+        path === 'uploads.cancel'
+          ? async (data, options) => {
+              const result = await call(data, options);
+              if (++cancelled === newReceipts) finish();
+              return result;
+            }
+          : call,
+      ),
+  });
   setDataLayerForTests(h.layer);
   const add = vi.fn();
   render(
@@ -110,13 +130,19 @@ it('R539 admits 200 files and 100 MB metadata, then cancels only the new receipt
   // Exercise File.size at the decimal limit without allocating a real 100 MB payload.
   Object.defineProperty(batch[0]!, 'size', { value: 100_000_000 });
   await select(batch);
+  await act(async () => cleanup);
   expect(await screen.findByRole('alert')).toHaveTextContent(en.indexing.uploadQuota);
   expect(h.callsTo('uploads.begin')).toHaveLength(21);
   const receipts = h
     .callsTo('uploads.commit')
     .slice(1)
     .map((c) => (c.input as { uploadId: string }).uploadId);
-  expect(receipts).toHaveLength(19);
+  expect(receipts).toHaveLength(newReceipts);
+  for (const id of receipts) {
+    expect(() => h.core.state.files.receipt(id)).toThrow(
+      expect.objectContaining({ code: 'upload.not_found' }),
+    );
+  }
   expect(
     h.callsTo('uploads.cancel').map((c) => (c.input as { uploadId: string }).uploadId),
   ).toEqual(receipts);

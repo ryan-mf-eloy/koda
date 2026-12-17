@@ -912,7 +912,9 @@ bytes, consuming a grant or starting an upload. Reject the selection with a
 localized explanation if it contains more than 200 files or any file exceeds
 100,000,000 bytes. Both limits are inclusive. The separate L14 limit of 20
 pending uploads per principal still applies. On failure release only the new
-selection's receipts and keep earlier staged files intact (R539).
+selection's receipts and keep earlier staged files intact (R539). The quota
+warning follows the cancellation replies. Verify each new receipt is gone
+and the earlier receipt is usable after this cleanup completes (R786).
 
 The wizard stages files and links. Each uploaded file may carry the same reading options as
 `knowledge.addFiles`. Omitted options keep reading off. The wizard validates the choices at
