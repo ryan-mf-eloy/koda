@@ -325,16 +325,10 @@ loss. A call that was `awaiting_approval` when the Core stopped never ran: it st
 `steps.status` (L06 §2.3) is a copy of `tool_calls.status`, written in the same transaction as every
 change of it; there is one enum for both.
 
-Calls with `executor = runtime` (a tool the external runtime ran, reported through L05 events) follow
-the same states from the runtime's events; their `unknown` resolution offers only `happened` and
-`skip`, because Koda cannot re-execute a CLI's tool, and Koda's idempotency keys are not forwarded to
-runtime tools. On resume the adapter sends a fixed notice describing the interrupted call (L06 §6.2).
-
-For a CLI permission callback, write the decision and any approval before replying. Persist the
-input digest and a redacted card only. Record the durable start after verifying authority again.
-The process owns execution and only its matching completion can confirm success. Koda tools
-invoked through the runtime bridge keep their regular pipeline and executor. Before dispatch,
-recheck turn ownership and any decision that authorized their prepared operation (R3131).
+Calls with `executor = runtime` follow L05 events. Before replying to a permission request, record the redacted decision and recheck authority (R3131).
+Only the CLI executes these calls, without Koda's idempotency keys. Only a matching completion confirms success.
+For `unknown`, offer only `happened` and `skip`. On resume, send the fixed notice about the interrupted call (L06 §6.2).
+Koda tools invoked through the bridge keep their normal executor and pipeline. Recheck the turn and the prepared operation before dispatch.
 
 ### 4.2 Shell job (`shell_jobs.status`)
 

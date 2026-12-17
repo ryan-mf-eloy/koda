@@ -1201,6 +1201,8 @@ separately in the M3 exit gate.
 | R3136 | CLI tool inventory          | Use the current model-visible registry for discovery and dispatch. Withdraw pending access when a definition disappears. Return only the pipeline's model result.                                                                                            |
 | R3137 | Private launch files        | Keep temporary launch files outside the tool workspace. Check directory and file identities and remove only the files that the launch created.                                                                                                               |
 | R3138 | Retry prompt identity       | Read the exact live grant's approval id for the next-turn prompt. This lookup cannot grant authority, spend a retry or select a different expired request.                                                                                                   |
+| R3139 | Runtime question fields     | Preserve original ids and headers for the shared credential check. Internal aliases never suppress a rejection. Keep the choice-only exception when no value can be typed.                                                                                   |
+| R3140 | ACP terminal release        | A terminal read can overlap a release. Verify the turn still owns that terminal before returning any pending output or exit status.                                                                                                                          |
 
 ## How to apply
 

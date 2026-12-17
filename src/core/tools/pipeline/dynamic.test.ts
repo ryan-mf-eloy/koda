@@ -384,7 +384,7 @@ it.each(['same', 'account', 'config', 'input', 'classes', 'revoked'])(
     expect(execute).not.toHaveBeenCalled();
   },
 );
-it('L05 AC 24: a revoked external turn cannot spend a pending answer', async () => {
+it('L09 §5.8: a revoked external turn cannot spend a pending answer', async () => {
   ask = true;
   let active = true;
   const pending = h.pipeline.runRuntime(h.call(name, input), signal(), {

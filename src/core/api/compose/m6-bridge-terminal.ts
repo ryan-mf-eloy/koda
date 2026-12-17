@@ -93,6 +93,32 @@ export function runtimeTerminals(k: Kernel, d: M6BridgeDeps, scope: TurnScope, e
     if (!exit && row.status === 'running') return null;
     return { exitCode: exit?.exitCode ?? row.exit_code, signal: null };
   }
+  function assertHeld(id: string, signal: AbortSignal) {
+    if (signal.aborted || !scope.active() || !terminals.has(id)) throw blocked();
+  }
+  async function waitForExit(id: string, signal: AbortSignal) {
+    while (!exitStatus(id)) {
+      const pageRead = new AbortController();
+      try {
+        if (!(await jobs.waitForChange(id, AbortSignal.any([signal, pageRead.signal]))))
+          throw blocked();
+      } finally {
+        pageRead.abort();
+      }
+      assertHeld(id, signal);
+    }
+    return exitStatus(id);
+  }
+  async function output(id: string, limit: number, wait: boolean, signal: AbortSignal) {
+    const bytes = jobs.live(id)?.ring.bytes ?? jobs.get(id).output_bytes;
+    const since = Math.max(0, bytes - page);
+    const result = await execute('job_output', { job_id: id, since_offset: since }, signal);
+    // A concurrent release can retire an otherwise valid id while approval or I/O is pending.
+    assertHeld(id, signal);
+    if (wait) return waitForExit(id, signal);
+    const out = terminalOutput(result, limit);
+    return { ...out, truncated: out.truncated || since > 0, exitStatus: exitStatus(id) };
+  }
   async function invoke(method: string, input: unknown, signal: AbortSignal) {
     if (method === 'terminal/create') return create(input, signal);
     const { terminalId: id } = target.parse(input);
@@ -105,24 +131,7 @@ export function runtimeTerminals(k: Kernel, d: M6BridgeDeps, scope: TurnScope, e
       return {};
     }
     if (method !== 'terminal/output' && method !== 'terminal/wait_for_exit') throw blocked();
-    const bytes = jobs.live(id)?.ring.bytes ?? jobs.get(id).output_bytes;
-    const since = Math.max(0, bytes - page);
-    const result = await execute('job_output', { ...params, since_offset: since }, signal);
-    if (method === 'terminal/output') {
-      const out = terminalOutput(result, limit);
-      return { ...out, truncated: out.truncated || since > 0, exitStatus: exitStatus(id) };
-    }
-    while (!exitStatus(id)) {
-      if (signal.aborted || !scope.active() || !terminals.has(id)) throw blocked();
-      const pageRead = new AbortController();
-      try {
-        if (!(await jobs.waitForChange(id, AbortSignal.any([signal, pageRead.signal]))))
-          throw blocked();
-      } finally {
-        pageRead.abort();
-      }
-    }
-    return exitStatus(id);
+    return output(id, limit, method === 'terminal/wait_for_exit', signal);
   }
   return {
     invoke,

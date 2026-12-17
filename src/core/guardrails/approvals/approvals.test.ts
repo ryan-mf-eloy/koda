@@ -655,7 +655,7 @@ describe('cancel passes', () => {
   const cancelRuntime = (id: string, stepId: string) =>
     t.db.write((tx) => approvals.cancelRuntime(tx, id, stepId));
 
-  it('L05 AC 24: disconnect denies just its step and releases only the last blocker', () => {
+  it('L09 §5.8: disconnect denies just its step and releases only the last blocker', () => {
     addRun(RUN1, [STP1, STP2], { runtime: 'external' });
     const first = raise('tool', RUN1, STP1);
     const second = raise('instructions.write', RUN1, STP2);

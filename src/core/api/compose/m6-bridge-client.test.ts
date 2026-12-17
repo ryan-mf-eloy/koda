@@ -48,7 +48,7 @@ async function acp(execute = false) {
   return { ...f, request };
 }
 
-it('L05 AC 24, 39: ACP file operations use checked paths, current session, approval and ordinary tool records', async () => {
+it('L05 §5.6: ACP file operations use checked paths, current session, approval and ordinary tool records', async () => {
   const { t, request, start, turn, answer } = await acp();
   const path = join(start.cwd, 'notes.txt');
   await writeFile(path, 'first\nsecond\nthird');
@@ -74,7 +74,7 @@ it('L05 AC 24, 39: ACP file operations use checked paths, current session, appro
   ]);
 });
 
-it('L05 AC 39: ACP forms validate values and reject password fields without a question', async () => {
+it('L05 §5.6, L15 AC 16: ACP forms validate values and reject password fields without a question', async () => {
   const { t, request, answerForm, turn } = await acp();
   const fields = (name: string) => ({
     mode: 'form',
@@ -95,7 +95,7 @@ it('L05 AC 39: ACP forms validate values and reject password fields without a qu
 });
 
 it('L05 §5.6: ACP terminal ownership and output use the approved job and its session', async () => {
-  const { request, answer } = await acp(true);
+  const { request, answer, runner } = await acp(true);
   const create = request('terminal/create', {
     command: process.execPath,
     args: ['-e', "process.stdout.write('fixture-output')"],
@@ -107,7 +107,27 @@ it('L05 §5.6: ACP terminal ownership and output use the approved job and its se
   expect(await request('terminal/output', id)).toMatchObject({
     result: { output: expect.stringContaining('fixture-output'), exitStatus: { exitCode: 0 } },
   });
-  expect(await request('terminal/release', id)).toEqual({ result: {} });
+  // Hold an already authorized read at the pipeline boundary while the client releases its id.
+  const tools = runner.pipeline();
+  const dispatch = tools.runRuntime;
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const delayed = vi.spyOn(tools, 'runRuntime').mockImplementationOnce(async (...args) => {
+    const result = await dispatch(...args);
+    await gate;
+    return result;
+  });
+  const late = request('terminal/output', id);
+  try {
+    await vi.waitFor(() => expect(delayed).toHaveBeenCalledOnce());
+    expect(await request('terminal/release', id)).toEqual({ result: {} });
+  } finally {
+    release();
+    delayed.mockRestore();
+  }
+  expect((await late).error).toBeDefined();
   expect((await request('terminal/output', id)).error).toBeDefined();
 });
 
@@ -123,7 +143,7 @@ it('L05 §5.6: ACP argv keeps spaces, quotes and shell text literal across both 
   expect(() => commandLine(['echo', 'curly’quote'], true)).toThrow();
 });
 
-it('L05 AC 39: validate legacy choice and freeform answers before returning them to the peer', async () => {
+it('L05 §5.6: validate legacy choice and freeform answers before returning them to the peer', async () => {
   const ask = vi.fn(async () => JSON.stringify({ answered: true, values: { answer: 'Other' } }));
   expect(await copilotInput({ question: 'Choose', choices: ['Yes', 'No'] }, ask)).toEqual({
     answer: 'Other',
@@ -149,4 +169,20 @@ it('L05 §5.6: truncation respects UTF-8 and retains the complete untrusted enve
     truncated: true,
   });
   expect(terminalOutput(wrap('αβ' + footer), 12)).toEqual({ output: '', truncated: true });
+});
+
+it('L05 §5.6, L08 §5.10: field aliases preserve sensitive ids and headers for the credential check', async () => {
+  const ask = vi.fn(async () => JSON.stringify({ answered: true, values: { q0: 'A', q1: 'B' } }));
+  const text = { id: 'answer', question: 'Enter a value' };
+  await expect(codexInput({ questions: [{ ...text, id: 'apiKey' }] }, ask)).rejects.toMatchObject({
+    code: 'runtime.blocked_by_policy',
+  });
+  await expect(
+    codexInput({ questions: [text, { ...text, id: 'next', header: 'Senha' }] }, ask),
+  ).rejects.toMatchObject({ code: 'runtime.blocked_by_policy' });
+  expect(ask).not.toHaveBeenCalled();
+  await expect(
+    codexInput({ questions: [{ ...text, id: 'apiKey', options: [{ label: 'A' }] }] }, ask),
+  ).resolves.toEqual({ answers: { apiKey: { answers: ['A'] } } });
+  expect(ask).toHaveBeenCalledOnce();
 });

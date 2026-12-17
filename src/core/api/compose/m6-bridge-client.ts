@@ -42,6 +42,20 @@ export function runtimeClient(
     );
   }
   const terminals = runtimeTerminals(k, d, scope, execute);
+  async function readText(input: unknown, signal: AbortSignal) {
+    const data = read.parse(input);
+    const text = await execute(
+      'read_file',
+      {
+        path: data.path,
+        ...(data.line ? { offset_line: data.line } : {}),
+        ...(data.limit ? { limit_lines: data.limit } : {}),
+      },
+      signal,
+    );
+    if (!text.startsWith('{')) return { content: text };
+    return z.object({ content: z.string() }).parse(JSON.parse(text));
+  }
   const invoke: MediationDeps['clientTool'] = async (s, t, { input, tool }, signal) => {
     if (s !== start || t !== turn) throw blocked();
     const kind = runtimeKindOf(start);
@@ -59,20 +73,8 @@ export function runtimeClient(
     )
       throw blocked();
     switch (tool) {
-      case 'fs/read_text_file': {
-        const data = read.parse(input);
-        const text = await execute(
-          'read_file',
-          {
-            path: data.path,
-            ...(data.line ? { offset_line: data.line } : {}),
-            ...(data.limit ? { limit_lines: data.limit } : {}),
-          },
-          signal,
-        );
-        if (!text.startsWith('{')) return { content: text };
-        return z.object({ content: z.string() }).parse(JSON.parse(text));
-      }
+      case 'fs/read_text_file':
+        return readText(input, signal);
       case 'fs/write_text_file':
         await execute('write_file', write.parse(input), signal);
         return {};

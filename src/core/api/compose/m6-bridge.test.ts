@@ -4,7 +4,7 @@ import { expect, it, vi, onTestFinished } from 'vitest';
 import * as runtimeApi from '../../runtimes';
 import { config, liveFixture, list, call } from '../../../../test/fixtures/m6-bridge';
 
-it('L05 AC 8, 19, 20, 22: discovery may precede a turn but no operation can, and a resumed process gets a fresh grant', async () => {
+it('L05 AC 19, 20: discovery may precede a turn but no operation can, and a resumed process gets a fresh grant', async () => {
   const { rt, start, turn, peers, spawn, invoke, active } = await liveFixture();
   const h = await rt.start(start);
   const args = config(peers[0].out);
@@ -29,13 +29,13 @@ it('L05 AC 8, 19, 20, 22: discovery may precede a turn but no operation can, and
   await rt.dispose(h);
   expect(existsSync(next.at(-1) ?? '')).toBe(false);
 });
-it('L05 AC 20: refuses an unavailable helper before spawn', async () => {
+it('L05 §5.6: refuses an unavailable helper before spawn', async () => {
   const { rt, start, spawn } = await liveFixture('codex', { withoutHelper: true });
   await expect(rt.start(start)).rejects.toMatchObject({ code: 'runtime.helper_unavailable' });
   expect(spawn).not.toHaveBeenCalled();
 });
 
-it('L05 AC 24, 27, 41: a real approval survives the decision deadline and closes only on a matching CLI result', async () => {
+it('L05 AC 27, 41: a real approval survives the decision deadline and closes only on a matching CLI result', async () => {
   const {
     rt,
     start,
@@ -137,7 +137,7 @@ it('L05 AC 41: grant revocation cancels the exact pending callback and rejects a
   ).toMatchObject({ status: 'denied' });
 });
 
-it('L05 AC 39: Codex user input stays with its asking turn, including after local interruption', async () => {
+it('L05 §5.6, L08 AC 15: Codex user input stays with its asking turn, including after local interruption', async () => {
   const {
     rt,
     start,
@@ -183,7 +183,7 @@ it('L05 AC 39: Codex user input stays with its asking turn, including after loca
   );
 });
 
-it('L05 AC 20: discovery and dispatch require matching run identity and reject ambiguity before activation', async () => {
+it('L05 §5.6: discovery and dispatch require matching run identity and reject ambiguity before activation', async () => {
   const {
     t,
     k,
@@ -221,7 +221,7 @@ it('L05 AC 20: discovery and dispatch require matching run identity and reject a
     t.db.prepare('select step_id from tool_calls where run_id=?').get(turn.runId),
   ).toBeUndefined();
 });
-it('L05 AC 19: helper configuration is removed after an unsuccessful physical spawn', async () => {
+it('L05 §5.6: helper configuration is removed after an unsuccessful physical spawn', async () => {
   const { rt, start, spawn, deps, k } = await liveFixture();
   spawn.mockRejectedValueOnce(new Error('simulated failure'));
   await expect(rt.start(start)).rejects.toMatchObject({ code: 'runtime.protocol_error' });
@@ -257,7 +257,7 @@ it('L05 AC 20: incompatible hook and transport cannot downgrade to a direct conn
   expect(spawn).not.toHaveBeenCalled();
 });
 
-it('L05 AC 22, 42: a cross-session signal revokes the precise process once and drops stale callbacks', async () => {
+it('L05 AC 22: a cross-session signal revokes the precise process once and drops stale callbacks', async () => {
   const {
     rt,
     start,
@@ -305,7 +305,7 @@ it('L05 AC 22, 42: a cross-session signal revokes the precise process once and d
   expect(crossSession).toHaveBeenCalledOnce();
 });
 
-it('L05 AC 33, 44: even a one-shot launch rejects a preconfigured bridge', async () => {
+it('L05 §5.13: even a one-shot launch rejects a preconfigured bridge', async () => {
   const { rt, start, launch, spawn } = await liveFixture();
   if (!start.credentialId) throw new Error('Missing fixture credential label');
   launch.helper = { command: 'stale-helper', args: [] };
@@ -322,7 +322,7 @@ it('L05 AC 33, 44: even a one-shot launch rejects a preconfigured bridge', async
   expect(spawn).not.toHaveBeenCalled();
 });
 
-it('L05 AC 24: without sandbox consent a required and unavailable sandbox denies command execution', async () => {
+it('L09 §5.10: without sandbox consent a required and unavailable sandbox denies command execution', async () => {
   const {
     rt,
     start,

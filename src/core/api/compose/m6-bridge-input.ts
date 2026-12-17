@@ -1,4 +1,6 @@
 import * as z from 'zod';
+import { credentialAskedIn } from '@koda/contracts/security/credential-check';
+import type { AskField } from '@koda/contracts/lib/form-answer';
 import { elicitationQuestion } from '../../mcp';
 import { blocked } from './m6-bridge-access';
 import type { Kernel } from './types';
@@ -28,7 +30,12 @@ const copilot = z.object({
   allowFreeform: z.boolean().default(true),
 });
 
-function field(id: string, question: string, choices: z.output<typeof options>, free: boolean) {
+function field(
+  id: string,
+  question: string,
+  choices: z.output<typeof options>,
+  free: boolean,
+): AskField {
   if (!free && choices.length)
     return {
       id,
@@ -46,7 +53,11 @@ async function values(ask: Ask, params: object) {
 export async function codexInput(input: unknown, ask: Ask) {
   const q = questions.parse(input).questions;
   if (new Set(q.map((x) => x.id)).size !== q.length) throw blocked();
-  const fields = q.map((x, i) => field('q' + i, x.question, x.options ?? [], !!x.isOther));
+  // The internal aliases and single form title would hide original ids and later headers.
+  const original = q.map((x) => field(x.id, x.question, x.options ?? [], !!x.isOther));
+  const headers = q.map((x) => x.header ?? '').join(' ');
+  if (credentialAskedIn({ title: headers, fields: original }) !== null) throw blocked();
+  const fields = original.map((f, i) => ({ ...f, id: 'q' + i }));
   const result = await values(ask, { title: q[0]?.header ?? q[0]?.question, fields });
   return {
     answers: Object.fromEntries(

@@ -106,7 +106,7 @@ describe('L05 process generation', () => {
   });
 });
 
-it('L05 AC 8, 19, 22: process ports bind before negotiation and rotate on resume with the same PID', async () => {
+it('L05 §5.6: process ports bind before negotiation and rotate on resume with the same PID', async () => {
   const {
     deps,
     start,
@@ -157,7 +157,7 @@ it('L05 AC 8, 19, 22: process ports bind before negotiation and rotate on resume
   expect(start.bridge).toBeNull();
 });
 
-it('L05 AC 20: a spawn error releases its unused transport exactly once', async () => {
+it('L05 §5.6: a spawn error releases its unused transport exactly once', async () => {
   const { start, spawn, deps, launch } = fixture();
   const close = vi.fn(async () => {});
   const prepareBridge = async () => ({
@@ -210,7 +210,7 @@ it('L05 §5.6: idle compaction only acknowledges its own request and physical pr
   await registry.close();
 });
 
-it('L05 AC 8, 19: disposal drains the transport even after the physical process exited', async () => {
+it('L05 §5.6: disposal drains the transport even after the physical process exited', async () => {
   const {
     deps,
     start,

@@ -10,7 +10,7 @@ function fixture() {
   return home.path;
 }
 
-it('L05 AC 19: private files are exclusive, confined and cleaned once across identical names', async () => {
+it('L05 AC 20: private files are exclusive, confined and cleaned once across identical names', async () => {
   const root = fixture();
   const first = await createRuntimeScratch(root);
   const second = await createRuntimeScratch(root);
@@ -35,7 +35,7 @@ it('L05 AC 19: private files are exclusive, confined and cleaned once across ide
   await second.close();
 });
 
-it('L05 AC 19: a replacement directory receives neither launch files nor cleanup', async () => {
+it('L05 §5.6: a replacement directory receives neither launch files nor cleanup', async () => {
   const root = fixture();
   const lease = await createRuntimeScratch(root);
   const bytes = Buffer.from('fixture');
@@ -52,7 +52,7 @@ it('L05 AC 19: a replacement directory receives neither launch files nor cleanup
   expect(await readFile(marker, 'utf8')).toBe('replacement');
 });
 
-it('L05 AC 19: an interrupted write releases its handle and a later replacement survives cleanup', async () => {
+it('L05 §5.6: an interrupted write releases its handle and a later replacement survives cleanup', async () => {
   const path = join(fixture(), 'settings.json');
   const verify = vi.fn(async () => {});
   verify.mockResolvedValueOnce().mockRejectedValueOnce(new Error('interrupted'));
@@ -67,7 +67,7 @@ it('L05 AC 19: an interrupted write releases its handle and a later replacement 
   expect(await readFile(path, 'utf8')).toBe('replacement');
 });
 
-it('L05 AC 19: reject a linked scratch parent before creating any process directory', async () => {
+it('L05 §5.6: reject a linked scratch parent before creating any process directory', async () => {
   const root = fixture();
   const target = fixture();
   await symlink(target, join(root, 'tmp'), process.platform === 'win32' ? 'junction' : 'dir');
@@ -77,7 +77,7 @@ it('L05 AC 19: reject a linked scratch parent before creating any process direct
   expect(await readdir(target)).toEqual([]);
 });
 
-it('L05 AC 19: closing during a launch write waits for the file and releases it', async () => {
+it('L05 §5.6: closing during a launch write waits for the file and releases it', async () => {
   const lease = await createRuntimeScratch(fixture());
   const opening = lease.write('instructions.txt', Buffer.from('fixture'));
   await Promise.all([opening, lease.close()]);
