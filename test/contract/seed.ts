@@ -17,7 +17,12 @@ export async function seedTeam(client: KodaClient): Promise<void> {
   const chosen = starters
     .filter((starter) => (SEED_STARTERS as readonly string[]).includes(starter.id))
     .map(({ id, name, role }) => ({ id, name, role }));
-  await client.onboarding.createTeam({ starters: chosen, idempotencyKey: SEED_RUN });
+  const { value: agents } = await client.onboarding.createTeam({
+    starters: chosen,
+    idempotencyKey: SEED_RUN,
+  });
+  // Output watchers can still be publishing the first storage measurement as createTeam returns.
+  await Promise.all(agents.map(({ id }) => client.agents.storage({ id })));
 }
 
 /**

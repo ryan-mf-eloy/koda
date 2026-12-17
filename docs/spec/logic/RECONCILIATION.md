@@ -930,6 +930,12 @@ separately in the M3 exit gate.
 | R2343 | Code projections       | Keep the existing presentation shapes during migration. Transfer diff, files, timeline, check logs and terminal output separately from list summaries. Share profile validation, inheritance and compatibility rules. Require a worktree ID to identify an actual worktree when binding a coding session. | L06 §3, L20 §§3, 5, 9, L30 §5      |
 | R2344 | Event retention        | Use 39 typed L05 and L20 domain events. Store 23, including three runtime audit events. Keep terminal bytes out of the domain catalogue. Require full object IDs, deduplication keys and attribution on persisted pull events.                                                                            | L05 §3, L18 §2.6, L20 §3.6         |
 
+### M6 contract harness
+
+| #     | Topic                | Decision                                                                                                                                                                                                                                           | Documents          |
+| ----- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R2345 | Initial measurements | A team seed waits for the first storage measurement of each returned agent on both transports. A booted Core held before measurement commit produced exactly three late agent changes with no upload. Keep every subsequent feed comparison exact. | L28 §5.4, L30 AC 2 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -296,6 +296,9 @@ bridge request and Core behavior, leaving the actual OS trash to the platform ch
   through public procedures only (`test/contract/seed.ts`): the mock starts with `?seed=empty`, the
   real Core with a fresh data dir, and both then run `onboarding.starterTeam` and
   `onboarding.createTeam` for the three preselected starters (L10 §5.10) under one fixed run key.
+  Both legs await `agents.storage` for all three returned IDs without requesting a recount.
+  This includes the first measurement in the seed. A subsequent feed comparison still checks
+  every change in its window, including unexpected agent updates (R2345).
   Scenarios drive the first listed agent that is not the workspace lead (L10 §5.11). The real leg
   and crash scenarios share one launcher. It requests `--listen 127.0.0.1:0` (L01 §5.13), waits
   for `koda.lock.json` to identify its child by PID, start time and bound loopback port, then

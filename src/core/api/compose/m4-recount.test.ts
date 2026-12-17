@@ -4,9 +4,57 @@ import { performance } from 'node:perf_hooks';
 import { setImmediate as tick } from 'node:timers/promises';
 import { expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
+import { feedSince, head } from '../../../../test/contract/behaviour-feed';
+import { seedTeam, SEED_STARTERS } from '../../../../test/contract/seed';
+import { tempDir } from '../../kernel/testing';
+import { createInProcessClient, fakeOsUser, openTestCoreWithRestore } from '../testing';
 import { desktopFixture, type Desktop } from './m4-fixture';
 
 const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
+
+it('L30 AC 2: the team seed includes the three initial storage changes before a feed baseline', async ({
+  onTestFinished,
+}) => {
+  const home = tempDir('koda-seed-');
+  onTestFinished(home.cleanup);
+  let release: () => void = () => undefined;
+  let reached: () => void = () => undefined;
+  const measuring = new Promise<void>((resolve) => {
+    reached = resolve;
+  });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const t = await openTestCoreWithRestore({}, join(home.path, 'data'), {
+    ports: { osUser: fakeOsUser({ homeDir: home.path }) },
+    storage: {
+      async fault(point) {
+        if (point !== 'storage.recount.beforeCommit') return;
+        reached();
+        await gate;
+      },
+    },
+  });
+  onTestFinished(async () => {
+    await t.core.drain('signal', 15000);
+  });
+  onTestFinished(() => release());
+  t.core.markReady();
+  const client = createInProcessClient(t.core);
+  const baseline = seedTeam(client).then(() => head(client));
+  await measuring;
+  const { items } = await client.agents.list({});
+  expect(items).toHaveLength(SEED_STARTERS.length);
+  const before = await head(client);
+  release();
+  const after = await baseline;
+  const measurements = await Promise.all(items.map(({ id }) => client.agents.storage({ id })));
+  for (const measurement of measurements) expect(measurement.recountedAt).not.toBeNull();
+  const changes = await feedSince(client, before);
+  expect(changes).toHaveLength(items.length);
+  for (const item of items) expect(changes).toContainEqual(['agents', item.id]);
+  expect(await feedSince(client, after)).toEqual([]);
+});
 
 async function recount(t: Desktop, agentId: string) {
   const {
