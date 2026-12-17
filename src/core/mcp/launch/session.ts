@@ -26,7 +26,7 @@ export async function openSession(
 ): Promise<Session> {
   const policy = launchPolicy(row);
   const { signal } = controller;
-  const open = await openEndpoint(d, row, logs, signal, preview);
+  const open = await openEndpoint(d, row, logs, controller, preview);
   const timeout = d.clock.setTimer(row.pins.lockHash ? 60000 : 30000, () =>
     controller.abort(new KodaError('mcp.initialize_timeout')),
   );
@@ -34,6 +34,7 @@ export async function openSession(
   try {
     if (signal.aborted) throw new KodaError('rpc.cancelled');
     peer = await d.dialer.connect(policy, open.endpoint, signal);
+    if (signal.aborted) throw signal.reason;
     if (reason === 'use') await d.onReady(peer, policy);
     if (signal.aborted) throw signal.reason;
     if (!draft && readServer(d, row.id).hash !== row.hash) throw new KodaError('mcp.hash_stale');
@@ -48,6 +49,38 @@ export async function openSession(
   } finally {
     timeout();
   }
+}
+
+export function watchSession(d: Deps, s: Session, signal: AbortSignal, onLoss: () => void) {
+  const interval = s.row.config.transport === 'stdio' ? 30000 : 60000;
+  function ping(delay: number, missed = 0) {
+    s.ping = d.clock.setTimer(delay, () => {
+      if (signal.aborted) return;
+      void s.peer.client.ping({ timeout: 15000 }).then(
+        () => {
+          if (!signal.aborted) ping(Math.min(delay * 2, 300000));
+        },
+        () => {
+          if (signal.aborted) return;
+          if (missed >= 2) onLoss();
+          else ping(interval, missed + 1);
+        },
+      );
+    });
+  }
+  const lost = () => {
+    if (!signal.aborted) onLoss();
+  };
+  const closed = s.peer.client.onclose;
+  s.peer.client.onclose = () => {
+    try {
+      closed?.();
+    } finally {
+      lost();
+    }
+  };
+  if (s.open.endpoint.transport === 'stdio') void s.open.endpoint.child.exited.then(lost);
+  ping(interval);
 }
 
 export async function end(s: Session) {

@@ -1,0 +1,112 @@
+import { chmod, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setImmediate } from 'node:timers/promises';
+import { expect, it, vi, onTestFinished } from 'vitest';
+import { harness } from '../../../../test/fixtures/mcp-launch/harness';
+import { KodaError } from '../../kernel';
+import { desktop } from '../../../../test/fixtures/mcp-launch/testing';
+
+it.each(['explicit', 'idle'])(
+  'L15 AC 6 joins an %s stop until cleanup and refuses overlapping children',
+  async (mode) => {
+    const h = await harness();
+    onTestFinished(h.cleanup);
+    const id = await h.setup();
+    h.enabled(id);
+    const lease = await h.m.acquire(id, 'use');
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const close = vi.spyOn(lease.peer, 'close').mockImplementation(async () => gate);
+    lease.release();
+    const first = mode === 'explicit' ? h.m.stop({ id }, desktop) : h.clock.advance(60000);
+    await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+    const joined = vi.fn();
+    const all = h.m.stopAll().then(joined);
+    try {
+      await setImmediate();
+      const next = await h.m.acquire(id, 'use').catch((error: unknown) => error);
+      expect.soft(joined).not.toHaveBeenCalled();
+      expect.soft(h.peers.length).toBe(1);
+      expect(next instanceof Error && 'code' in next && next.code).toBe('mcp.not_running');
+    } finally {
+      release();
+      await Promise.all([first, all]);
+    }
+    expect(joined).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+    expect((await h.m.start({ id }, desktop)).value.status).toBe('running');
+    expect(h.peers).toHaveLength(2);
+  },
+);
+
+it.skipIf(process.platform === 'win32')(
+  'L15 AC 6 counts five OS spawn failures for an unchanged executable',
+  async ({ onTestFinished }) => {
+    const h = await harness();
+    onTestFinished(h.cleanup);
+    const command = join(h.home, 'launch');
+    await writeFile(command, '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+    const {
+      value: { id, configHash },
+    } = await h.m.createServer(
+      { ...h.draft, launch: { kind: 'binary', command }, args: [] },
+      desktop,
+    );
+    await h.m.consent({ id, configHash }, desktop);
+    h.enabled(id);
+    await chmod(command, 0o600);
+    const spawn = vi.spyOn(h.mcpSpawner, 'spawn');
+    const result = await Promise.resolve(h.m.start({ id }, desktop)).catch(
+      (error: unknown) => error,
+    );
+    expect(result).toMatchObject({ code: 'mcp.spawn_failed' });
+    for (let i = 1; i <= 4; i++) {
+      h.clock.advance(1000 * 2 ** (i - 1) - 1);
+      expect(spawn).toHaveBeenCalledTimes(i);
+      h.clock.advance(1);
+      await vi.waitFor(async () => {
+        expect(spawn).toHaveBeenCalledTimes(i + 1);
+        expect((await h.m.getServer({ id }, desktop)).status).toBe('error');
+      });
+    }
+    h.clock.advance(600000);
+    expect(spawn).toHaveBeenCalledTimes(5);
+    expect(
+      h.db.conn.prepare("SELECT count(*) FROM events WHERE name='mcp.server_failed'").pluck().get(),
+    ).toBe(1);
+  },
+);
+
+it('L15 AC 6 preserves a policy refusal without retrying the spawn', async ({ onTestFinished }) => {
+  const h = await harness();
+  onTestFinished(h.cleanup);
+  const id = await h.setup();
+  h.enabled(id);
+  const spawn = vi
+    .spyOn(h.mcpSpawner, 'spawn')
+    .mockRejectedValue(new KodaError('guardrail.killed'));
+  await expect(h.m.start({ id }, desktop)).rejects.toMatchObject({ code: 'guardrail.killed' });
+  h.clock.advance(600000);
+  expect(spawn).toHaveBeenCalledOnce();
+  expect((await h.m.getServer({ id }, desktop)).status).toBe('error');
+});
+
+it('L15 AC 6 joins a pending drain when retry expires in the same turn as transport loss', async ({
+  onTestFinished,
+}) => {
+  const h = await harness();
+  onTestFinished(h.cleanup);
+  const id = await h.setup();
+  h.enabled(id);
+  const lease = await h.m.acquire(id, 'use');
+  const lost = lease.peer.client.onclose;
+  lease.release();
+  lost?.();
+  h.clock.advance(1000);
+  await vi.waitFor(() => expect(h.peers.length).toBe(2));
+  lost?.();
+  expect((await h.m.getServer({ id }, desktop)).status).toBe('running');
+  expect(h.onInvalidate).toHaveBeenCalledOnce();
+});
