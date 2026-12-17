@@ -258,6 +258,11 @@ answer.
 optional `preamble` (the catch-up block of L07 §5.11, the interrupted-call notice of L06 §6.2, or
 the "denied: approval expired" notice of L06 §4.1 row 14, prepended to the user text).
 
+The local process holds its L12 skill copies across turns. Before a turn, check
+the pinned runtime, physical working directory and signed L09 scope for that run.
+A closed session, revoked worktree or replaced directory invalidates the lease.
+Release it once when the handle retires, including after a failed start (R3181).
+
 There is no `mcpServers` input: a CLI runtime never receives the user's MCP servers (R7, core#11).
 
 ### 3.2 Normalised `RuntimeEvent`

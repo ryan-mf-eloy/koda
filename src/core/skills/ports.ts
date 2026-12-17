@@ -25,9 +25,15 @@ export interface SkillSession extends SkillAudience {
   hostId?: string;
 }
 export interface SkillCli {
+  ownership: {
+    issue(skillId: string, digest: string): string;
+    accepts(skillId: string, digest: string, proof: string): boolean;
+  };
   /** Resolve the signed working scope again at each start and turn boundary. */
   session(agentId: string, sessionId: string): SkillSession | undefined;
   canUseRoot(root: string): boolean;
+  canGenerate(path: string): boolean;
+  reviewed(path: string, digest: string): boolean;
   /** Signed common Git directory for a linked worktree. Never trust its .git text. */
   gitCommonDir?(root: string): string | undefined;
   taint(tx: WriteTx, sessionId: string, skillId: string): void;
@@ -174,6 +180,7 @@ export interface SkillsModule {
   ): Promise<SkillResult>;
   resolveApproval(tx: WriteTx, id: string): void;
   materialize(agentId: string, sessionId: string): Promise<SkillLease>;
+  recoverCheckouts(): Promise<void>;
   prepareImport(folder: string, files: readonly ArchiveFile[]): Promise<SkillImport>;
   exportFiles(id: string): Promise<ArchiveFile[]>;
   boot(): Promise<void>;

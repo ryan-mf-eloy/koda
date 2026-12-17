@@ -9,8 +9,9 @@ export interface Checkout {
   treeHash: string;
   version: number;
   refs: number;
+  proof: string | null;
 }
-const columns = 'root,skill_id skillId,dir,tree_hash treeHash,version,ref_count refs';
+const columns = '*,skill_id skillId,tree_hash treeHash,ref_count refs';
 
 export function checkouts(ctx: Context, root?: string) {
   return ctx.db.conn
@@ -32,9 +33,9 @@ export function update(ctx: Context, record: Checkout) {
     if (!fresh) throw new KodaError('db.conflict');
     tx.conn
       .prepare(
-        `insert into skill_materializations(root,skill_id,dir,version,tree_hash,ref_count,written_at)
-   values(?,?,?,?,?,?,?) on conflict(root,skill_id) do update set dir=excluded.dir,version=excluded.version,
-   tree_hash=excluded.tree_hash,ref_count=excluded.ref_count,written_at=excluded.written_at`,
+        `insert into skill_materializations(root,skill_id,dir,version,tree_hash,ref_count,written_at,proof)
+   values(?,?,?,?,?,?,?,?) on conflict(root,skill_id) do update set dir=excluded.dir,version=excluded.version,
+   tree_hash=excluded.tree_hash,ref_count=excluded.ref_count,written_at=excluded.written_at,proof=excluded.proof`,
       )
       .run(
         record.root,
@@ -44,6 +45,7 @@ export function update(ctx: Context, record: Checkout) {
         record.treeHash,
         record.refs,
         ctx.clock.now(),
+        record.proof,
       );
   });
 }

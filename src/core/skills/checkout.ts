@@ -1,6 +1,7 @@
 import { lstatSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { KodaError } from '../kernel';
+import { authenticate } from './cli-ownership';
 import { editRoot, owned } from './cli-root';
 import { checkouts, drop, retake, update, type Checkout } from './cli-store';
 import { discard, expected, inspect, publish, stage } from './cli-tree';
@@ -18,25 +19,41 @@ export function warn(ctx: Context, readers: Reader[]) {
 }
 
 async function remove(ctx: Context, old: Checkout, readers: Reader[]) {
-  const digest = await inspect(ctx, old);
-  if (digest === undefined) {
+  const current = await inspect(ctx, old);
+  if (current === undefined) {
     ctx.db.write((tx) => drop(tx, old));
     return;
   }
-  if (digest !== old.treeHash) {
-    preserve(ctx, old, digest, readers);
+  if (current.digest !== old.treeHash) {
+    preserve(ctx, old, current.digest, readers);
     return;
   }
   const safe = join(editRoot(ctx, old.root), '.retired-' + ctx.ids.ulid());
   owned(ctx, old.root, old.dir);
+  authenticate(ctx, 'checkout', old);
+  if (lstatSync(safe, { throwIfNoEntry: false })) throw new KodaError('db.conflict');
   renameSync(old.dir, safe);
+  const restore = () => {
+    authenticate(ctx, 'checkout', old, safe);
+    if (lstatSync(old.dir, { throwIfNoEntry: false })) throw new KodaError('db.conflict');
+    renameSync(safe, old.dir);
+  };
+  // A writer could have changed bytes while the original path was still discoverable.
+  const retired = await inspect(ctx, old, safe);
+  if (!retired) throw new KodaError('db.conflict');
+  if (retired.digest !== old.treeHash) {
+    restore();
+    preserve(ctx, old, retired.digest, readers);
+    return;
+  }
   try {
     ctx.db.write((tx) => drop(tx, old));
   } catch (error) {
-    if (!lstatSync(old.dir, { throwIfNoEntry: false })) renameSync(safe, old.dir);
+    restore();
     throw error;
   }
-  discard(safe);
+  authenticate(ctx, 'checkout', old, safe);
+  discard(safe, retired.files);
 }
 
 async function install(
@@ -58,16 +75,18 @@ async function install(
     )
       throw new KodaError('db.conflict');
     if (prior) await remove(ctx, prior, readers);
-    publish(ctx, prepared, item);
+    await publish(ctx, prepared, item);
     installed = true;
     try {
+      authenticate(ctx, 'checkout', item);
       update(ctx, item);
     } catch (error) {
-      if ((await inspect(ctx, item)) === item.treeHash) discard(item.dir);
+      const current = await inspect(ctx, item);
+      if (current?.digest === item.treeHash) discard(item.dir, current.files);
       throw error;
     }
   } finally {
-    if (!installed) discard(prepared);
+    if (!installed) await prepared.cleanup();
   }
 }
 
@@ -88,10 +107,11 @@ async function reconcile(
     version: row.version,
     treeHash: expected(row),
     refs,
+    proof: null,
   };
   if (prior && prior.version === item.version && prior.treeHash === item.treeHash) {
-    const digest = await inspect(ctx, prior);
-    if (digest === prior.treeHash) {
+    const current = await inspect(ctx, prior);
+    if (current?.digest === prior.treeHash) {
       retake(ctx, prior, refs);
       return;
     }

@@ -110,7 +110,10 @@ export function createMaterializer(lib: Library) {
     materialize,
     resolveExternalEdit,
     async recover() {
-      ctx.db.write((tx) => tx.conn.prepare('update skill_materializations set ref_count=0').run());
+      if (!all.size)
+        ctx.db.write((tx) =>
+          tx.conn.prepare('update skill_materializations set ref_count=0').run(),
+        );
       for (const root of new Set(checkouts(ctx).map((item) => item.root))) await refresh(root);
     },
     async close() {

@@ -15,7 +15,12 @@ import { child, exact, unsafe } from './disk';
 import type { Context } from './records';
 import type { SkillSession } from './ports';
 
-const ignored = ['.claude/skills/koda-*', '.agents/skills/koda-*', '.koda/skill-edits/'];
+const ignored = [
+  '.claude/skills/koda-*',
+  '.agents/skills/koda-*',
+  '.koda/skill-edits/',
+  '.koda/attachments/',
+];
 
 function appendRules(path: string) {
   const fd = openSync(path, C.O_APPEND | C.O_RDWR | C.O_CREAT | C.O_NOFOLLOW | C.O_NONBLOCK, 0o600);
@@ -45,6 +50,11 @@ export function exclude(ctx: Context, root: string) {
       ? ctx.cli?.gitCommonDir?.(root)
       : undefined;
   if (!common || !isAbsolute(common)) unsafe();
+  if (!ctx.cli?.canGenerate(join(common, 'info', 'exclude'))) unsafe();
+  appendExclude(common);
+}
+
+function appendExclude(common: string) {
   const info = child(common, 'info');
   const pathName = join(info, 'exclude');
   const existing = lstatSync(pathName, { throwIfNoEntry: false });
@@ -70,6 +80,7 @@ export function workingRoot(ctx: Context, root: string) {
   const parent = dirname(root);
   if (basename(root) !== 'skills' || !['.claude', '.agents'].includes(basename(parent))) unsafe();
   const working = dirname(parent);
+  if (!ctx.cli?.canGenerate(root)) unsafe();
   authorized(ctx, working);
   return working;
 }
@@ -82,10 +93,9 @@ export function ensureFamily(ctx: Context, root: string) {
 }
 
 export function editRoot(ctx: Context, root: string) {
-  return child(
-    child(child(workingRoot(ctx, root), '.koda'), 'skill-edits'),
-    basename(dirname(root)),
-  );
+  const working = workingRoot(ctx, root);
+  if (!ctx.cli?.canGenerate(join(working, '.koda', 'skill-edits'))) unsafe();
+  return child(child(child(working, '.koda'), 'skill-edits'), basename(dirname(root)));
 }
 
 export function owned(ctx: Context, root: string, dir: string) {

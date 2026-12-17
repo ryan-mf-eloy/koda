@@ -1,3 +1,4 @@
+import { directoryKey } from './cli-ownership';
 import { child, exact } from './disk';
 import { createArchives } from './archives';
 import { purgeStaging } from './attachments';
@@ -38,6 +39,7 @@ export function createSkills(deps: SkillsDeps): SkillsModule {
     ...writes,
     inputs: skillInputs,
     materialize: cli.materialize,
+    recoverCheckouts: cli.recover,
     settle: cli.settle,
     exportFiles: archives.exportFiles,
     async prepareImport(folder, files) {
@@ -57,4 +59,4 @@ export function createSkills(deps: SkillsDeps): SkillsModule {
 
 export { renderSkill } from './format';
 export { sanitize as sanitizeImportFile } from './review';
-export const skillDirectories = { child, exact };
+export const skillDirectories = { child, exact, key: directoryKey };

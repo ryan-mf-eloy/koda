@@ -76,6 +76,13 @@ materialised folder), `version`, `tree_hash`, `ref_count` INTEGER (live CLI proc
 root), `written_at`. PK (`root`, `skill_id`). One folder per root is shared by every session that
 works in that root (work#17); the reference count, not a session, decides its lifetime (§5.6).
 
+Both tables have a nullable `proof` (R3180, ADR 0157). A receipt binds the exact
+physical checkout or preserved edit to its purpose, canonical location, skill,
+version and tree digest. A legacy null value grants no ownership. Verify the
+receipt again before moving or removing a checkout and before adopting a
+preserved edit. Keep a replacement directory intact even when its bytes match.
+A locked vault postpones operations that need to verify a receipt.
+
 File bytes live in the blob store (L02 §5.6), referenced by `skill_versions.files[].blobId` with
 `blob_refs.owner_kind = 'skill_file'` (L14 §2).
 
@@ -369,8 +376,10 @@ output folder), so materialisations belong to the root, not to a session (work#1
 
 - **Lifetime.** On CLI process start the Core writes (or reuses) the folder for each effective
   skill and increments `ref_count` for (`root`, `skill_id`); on that process's exit it decrements.
-  "Session end" means the CLI process exited. At `ref_count = 0` the folder is removed. At boot,
-  every row is reset to 0 and its folder removed (no CLI process survives a Core restart, L05).
+  "Session end" means the CLI process exited. At `ref_count = 0` the Core retires
+  the verified checkout. At boot, reset old counts to zero. Verify the current
+  signed agent output or worktree and the receipt in §2 before cleanup. Retry
+  after a vault unlock without resetting live holders (R3180, R3181).
 - When a different skill already holds `koda-<name>` in that root (two agents with same-named own
   skills working in one root), the later one is not written for that process, the holder's folder
   is left unchanged, and the chat shows the `skills.materialize_failed` notice. Review cards
@@ -389,6 +398,10 @@ output folder), so materialisations belong to the root, not to a session (work#1
   mutex, so two sessions never rewrite the same folder at once. On `skill.revised` or
   `skill.enabled_changed` while `ref_count > 0`, the folder is rewritten; CLIs pick it up on their
   next skill lookup.
+- Watch each live runtime family and verify the stored tree when a change
+  settles, at the end of a turn and before the next turn (R3181). A watcher
+  failure leaves the boundary checks in place. Sessions sharing the working
+  directory across different runtime families can all read a changed checkout.
 - The Core compares the folder's tree hash to `tree_hash` (under the same mutex) before rewriting
   or removing it, on every reuse (each CLI process start on that root), and at the start of each
   turn of a CLI session on that root (work3#9). A difference means something outside Koda (the CLI

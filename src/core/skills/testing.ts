@@ -36,6 +36,10 @@ interface TestDb {
   close(): void;
 }
 export function fixture(t: TestDb) {
+  for (const name of ['skill_materializations', 'skill_external_edits']) {
+    if (!t.db.conn.prepare("select 1 from pragma_table_info(?) where name='proof'").get(name))
+      t.db.conn.exec('alter table ' + name + ' add column proof text');
+  }
   const out = tempDir();
   const dataDir = t.dir;
   const info = {
@@ -88,6 +92,12 @@ export function fixture(t: TestDb) {
       if (sources.has(path)) throw new KodaError('guardrail.denied');
     },
     cli: {
+      ownership: {
+        issue: (id, digest) => id + digest,
+        accepts: (id, digest, proof) => proof === id + digest,
+      },
+      canGenerate: () => true,
+      reviewed: () => true,
       session: (_, id) => sessions.get(id),
       canUseRoot: (path) => path === out.path || path.startsWith(join(out.path, 'work')),
       taint: (tx, id) => tx.afterCommit(() => taints.push(id)),

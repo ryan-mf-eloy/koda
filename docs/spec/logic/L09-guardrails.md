@@ -1592,6 +1592,11 @@ present in the automation's own instruction text, attachments only files this ru
 
 ### 5.15 Taint and persistent prompt-injection controls
 
+For a local CLI, detection of an edited checkout and the `skill_external_edit`
+taint of its live readers share one transaction. Include readers of the same
+working directory across runtime families. A process still acquiring its first
+checkout has yet to read the previous contents (L12 §5.6, R3181).
+
 **Taint sources** (→ `tainted`, §4.3):
 
 - results of tools with `taints` (L08 §5.5), including `shell` results when the egress proxy saw a

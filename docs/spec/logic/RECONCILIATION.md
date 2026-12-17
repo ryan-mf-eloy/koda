@@ -1206,6 +1206,13 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
 | R2392 | Restrict runtime variables to a single launch | Keep the Copilot connection name in a dedicated row. Pass reviewed key names to the spawner with the individual runtime request. Reject them on unapproved launches and MCP servers. Test input remains separate from the actual child environment. | L03 §5.5, L05 §§3, 5.7 |
 
+### M6 runtime file leases
+
+| #     | Topic                          | Decision                                                                                                                                                                                                                      | Documents                     |
+| ----- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| R3180 | CLI checkout ownership         | Authenticate each installed directory and preserved external edit separately. Recheck physical identity, current authority and the recorded version and digest. A matching path or content alone cannot authorize removal.    | L12 §§2, 5.6, ADR 0157        |
+| R3181 | Process lifetime of CLI skills | Recheck signed working roots, active readers and the pinned runtime. Watch the checkout between turns. Preserve edits and taint all existing readers of that working directory in one transaction. Release each process once. | L05 §3.1, L09 §5.15, L12 §5.6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

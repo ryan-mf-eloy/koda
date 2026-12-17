@@ -1,11 +1,12 @@
-import { lstatSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { lstatSync, mkdtempSync, renameSync, rmdirSync, unlinkSync } from 'node:fs';
 import { open } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { ArchiveFile } from '../storage';
 import { KodaError } from '../kernel';
 import { child, exact, unsafe } from './disk';
 import { hash, readVerified } from './files';
 import { renderSkill } from './format';
+import { authenticate, directoryKey, seal } from './cli-ownership';
 import { editRoot, owned } from './cli-root';
 import type { Context, Row } from './records';
 import type { Checkout } from './cli-store';
@@ -45,15 +46,17 @@ export async function tree(ctx: Context, dir: string) {
   return { files, digest: actual(files) };
 }
 
-export async function inspect(ctx: Context, prior: Checkout) {
+export async function inspect(ctx: Context, prior: Checkout, physical = prior.dir) {
   owned(ctx, prior.root, prior.dir);
-  if (!lstatSync(prior.dir, { throwIfNoEntry: false })) return undefined;
-  try {
-    return (await tree(ctx, prior.dir)).digest;
-  } catch {
+  if (!lstatSync(physical, { throwIfNoEntry: false })) return undefined;
+  authenticate(ctx, 'checkout', prior, physical);
+  const current = await tree(ctx, physical).catch(() => ({
     // Preserve a tree even when malformed paths or a link make it ineligible for import.
-    return hash('unreadable');
-  }
+    files: [],
+    digest: hash('unreadable'),
+  }));
+  authenticate(ctx, 'checkout', prior, physical);
+  return current;
 }
 
 async function write(dir: string, file: ArchiveFile) {
@@ -74,28 +77,63 @@ async function write(dir: string, file: ArchiveFile) {
 export async function stage(ctx: Context, root: string, row: Row) {
   const parent = editRoot(ctx, root);
   const dir = mkdtempSync(join(parent, '.pending-'));
+  const key = directoryKey(dir);
+  const files: ArchiveFile[] = [];
+  const check = () => {
+    if (directoryKey(dir) !== key || editRoot(ctx, root) !== parent) unsafe();
+  };
+  async function add(file: ArchiveFile) {
+    check();
+    await write(dir, file);
+    files.push(file);
+  }
+  async function cleanup() {
+    check();
+    const current = await tree(ctx, dir);
+    check();
+    if (current.digest === actual(files)) discard(dir, files);
+  }
   try {
-    await write(dir, { name: 'SKILL.md', mode: 0o600, bytes: renderSkill(row, true) });
+    await add({ name: 'SKILL.md', mode: 0o600, bytes: renderSkill(row, true) });
     if (row.trusted)
       for (const file of row.files) {
         const bytes = await readVerified(ctx.blobs, file);
-        await write(dir, { name: file.path, bytes, mode: file.executable ? 0o700 : 0o600 });
+        await add({ name: file.path, bytes, mode: file.executable ? 0o700 : 0o600 });
       }
-    return dir;
+    return { dir, check, cleanup };
   } catch (error) {
-    discard(dir);
+    await cleanup();
     throw error;
   }
 }
 
-export function discard(dir: string) {
+// Remove only the verified leaves. An unexpected directory or a late arrival stays intact.
+export function discard(dir: string, files: ArchiveFile[]) {
   exact(dir);
-  rmSync(dir, { recursive: true, force: true });
+  const parents = new Set<string>();
+  for (const file of files) {
+    const path = join(dir, file.name);
+    exact(dirname(path));
+    const stat = lstatSync(path);
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size !== file.bytes.length) unsafe();
+    unlinkSync(path);
+    for (let parent = dirname(path); parent !== dir; parent = dirname(parent)) parents.add(parent);
+  }
+  for (const parent of [...parents].sort((a, b) => b.length - a.length)) rmdirSync(parent);
+  rmdirSync(dir);
 }
 
-export function publish(ctx: Context, prepared: string, item: Checkout) {
+export async function publish(
+  ctx: Context,
+  prepared: Awaited<ReturnType<typeof stage>>,
+  item: Checkout,
+) {
+  prepared.check();
+  const staged = await tree(ctx, prepared.dir);
+  prepared.check();
+  if (staged.digest !== item.treeHash) unsafe();
   owned(ctx, item.root, item.dir);
-  exact(prepared);
+  item.proof = seal(ctx, 'checkout', item, prepared.dir);
   if (lstatSync(item.dir, { throwIfNoEntry: false })) throw new KodaError('db.conflict');
-  renameSync(prepared, item.dir);
+  renameSync(prepared.dir, item.dir);
 }
