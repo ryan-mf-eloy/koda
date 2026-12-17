@@ -67,7 +67,7 @@ export interface ExecOpts {
   /** Built per L03 §5.5; never contains secret values. */
   env: Readonly<Record<string, string>>;
   timeoutMs: number;
-  /** Abort kills the process group (SIGTERM, then SIGKILL after the 5 s grace). */
+  /** Abort kills the process group (SIGTERM, then SIGKILL after 5 s for a runtime or 3 s otherwise). */
   signal: AbortSignal;
   stdin?: Uint8Array | 'pipe';
   /** Binary protocols such as git cat-file require stdout without diagnostic bytes. */

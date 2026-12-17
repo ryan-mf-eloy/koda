@@ -26,6 +26,29 @@ it('L08 §5.7: binary readers receive stdout only and stderr drains without ente
   expect(stderr.readableEnded).toBe(true);
 });
 
+it.each([
+  ['runtime', 5000],
+  ['tool', 3000],
+] as const)(
+  'L05 AC 11 / L08 AC 11: a %s abort holds the grace through the last millisecond',
+  async (owner, grace) => {
+    const controller = new AbortController();
+    const clock = new FakeClock();
+    const { spawner, children } = fakeSpawner(() => {});
+    const proc = await spawnLocal(spawner, clock, ['isolated'], {
+      ...options,
+      owner,
+      signal: controller.signal,
+    });
+    controller.abort();
+    clock.advance(grace - 1);
+    expect(children[0]?.signals).toEqual(['SIGTERM']);
+    clock.advance(1);
+    await proc.exited;
+    expect(children[0]?.signals).toEqual(['SIGTERM', 'SIGKILL']);
+  },
+);
+
 it('keeps merged output by default but refuses binary reads on a merged-only backend', async () => {
   const { spawner, children } = fakeSpawner((child) => {
     child.emit('merged');

@@ -306,32 +306,39 @@ describe('streamingSpawnerOf kill (L06 AC 9, L08 AC 11)', () => {
     });
   });
 
-  it('SIGTERM is a group stop with the 3 s grace; SIGKILL is sent at once', async () => {
-    const calls: string[] = [];
-    const spawner: ProcessSpawner = {
-      spawn: () =>
-        Promise.resolve({
-          processId: 'prc_fake',
-          pid: 7,
-          kill: (signal) => calls.push(`kill ${signal ?? 'SIGTERM'}`),
-          stop: (grace) => {
-            calls.push(`stop ${grace ?? 'default'}`);
-            return Promise.resolve({ escalated: false });
-          },
-          exited: Promise.resolve({ exitCode: 0, signal: null }),
-          stdin: null,
-          stdout: null,
-          stderr: null,
-        }),
-    };
-    const proc = await streamingSpawnerOf(spawner, 'linux').spawn({
-      ...request(),
-      sandboxed: false,
-    });
-    proc.kill('SIGTERM');
-    proc.kill();
-    proc.kill('SIGKILL');
-    expect(calls).toEqual([`stop ${TERM_GRACE_MS}`, `stop ${TERM_GRACE_MS}`, 'kill SIGKILL']);
-    expect(TERM_GRACE_MS).toBe(3_000);
-  });
+  it.each([
+    ['runtime', 5000],
+    ['tool', 3000],
+  ] as const)(
+    'L05 AC 11 / L08 AC 11: %s gets its full group-stop grace and immediate hard stop',
+    async (owner, grace) => {
+      const calls: string[] = [];
+      const spawner: ProcessSpawner = {
+        spawn: () =>
+          Promise.resolve({
+            processId: 'prc_fake',
+            pid: 7,
+            kill: (signal) => calls.push(`kill ${signal ?? 'SIGTERM'}`),
+            stop: (grace) => {
+              calls.push(`stop ${grace ?? 'default'}`);
+              return Promise.resolve({ escalated: false });
+            },
+            exited: Promise.resolve({ exitCode: 0, signal: null }),
+            stdin: null,
+            stdout: null,
+            stderr: null,
+          }),
+      };
+      const proc = await streamingSpawnerOf(spawner, 'linux').spawn({
+        ...request(),
+        sandboxed: false,
+        owner,
+      });
+      proc.kill('SIGTERM');
+      proc.kill();
+      proc.kill('SIGKILL');
+      expect(calls).toEqual([`stop ${grace}`, `stop ${grace}`, 'kill SIGKILL']);
+      expect(TERM_GRACE_MS).toBe(3_000);
+    },
+  );
 });

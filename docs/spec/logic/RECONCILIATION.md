@@ -1018,6 +1018,12 @@ separately in the M3 exit gate.
 | R2404 | LFS destinations          | Check all available LFS configuration sources against the repository. Recheck Git settings and destinations after uploading objects and before publishing the ref.                                        | L08 §5.12, L20 §5.6           |
 | R2405 | HTTPS capability          | Require the installed Git configuration inventory to advertise resolution pinning before acquiring a project account grant.                                                                               | L08 §5.12, L20 §5.1           |
 
+### M6 runtime cancellation
+
+| #     | Topic                       | Decision                                                                                                                                                                                                                   | Documents                      |
+| ----- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| R2363 | Runtime process group grace | Give a CLI runtime five seconds between termination and hard kill. Use the same interval in the workspace and the process group supervisor. Keep three seconds for shell tools and send an explicit hard kill immediately. | L05 AC 11, L06 AC 9, L08 AC 11 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -11,6 +11,10 @@ import type { ProcessHandle, SpawnOpts, StreamingSpawner } from '../ports';
 /** L08 §5.6: SIGKILL 3 s after SIGTERM (P's spawner also escalates; this is the backstop). */
 export const KILL_GRACE_MS = 3_000;
 
+export function processGraceMs(owner: SpawnOpts['owner']) {
+  return owner === 'runtime' ? 5_000 : KILL_GRACE_MS;
+}
+
 export async function spawnLocal(
   spawner: StreamingSpawner,
   clock: Clock,
@@ -48,11 +52,13 @@ export async function spawnLocal(
     proc.endInput();
   }
   let exited = false;
+  let terminating = false;
   const cancels: (() => void)[] = [];
   const terminate = () => {
-    if (exited) return;
+    if (exited || terminating) return;
+    terminating = true;
     proc.kill('SIGTERM');
-    cancels.push(clock.setTimer(KILL_GRACE_MS, () => exited || proc.kill('SIGKILL')));
+    cancels.push(clock.setTimer(processGraceMs(opts.owner), () => exited || proc.kill('SIGKILL')));
   };
   if (opts.signal.aborted) terminate();
   else opts.signal.addEventListener('abort', terminate, { once: true });

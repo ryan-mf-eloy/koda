@@ -1,7 +1,12 @@
 import type { Readable } from 'node:stream';
 import { KodaError } from '../../kernel';
 import type { ProcessSpawner } from '../../processes';
-import type { StreamingProcess, StreamingSpawner } from '../../workspace';
+import {
+  KILL_GRACE_MS,
+  processGraceMs,
+  type StreamingProcess,
+  type StreamingSpawner,
+} from '../../workspace';
 
 /**
  * P's `ProcessSpawner` as T's workspace consumes it (L08 §5.7, M3 integration): one output stream
@@ -16,7 +21,7 @@ import type { StreamingProcess, StreamingSpawner } from '../../workspace';
  * grandchild that ignores SIGTERM and left the pipes would outlive its command.
  */
 /** SIGTERM → SIGKILL grace of a group stop (L06 AC 9: within 3 s). */
-export const TERM_GRACE_MS = 3_000;
+export const TERM_GRACE_MS = KILL_GRACE_MS;
 
 export function streamingSpawnerOf(
   spawner: ProcessSpawner,
@@ -35,7 +40,7 @@ export function streamingSpawnerOf(
         pgid: platform === 'win32' ? null : child.pid,
         kill(signal) {
           if (signal === 'SIGKILL') child.kill('SIGKILL');
-          else void child.stop(TERM_GRACE_MS);
+          else void child.stop(processGraceMs(request.owner));
         },
         exited: child.exited,
         stdin: child.stdin,

@@ -7,7 +7,7 @@ export { createLocalWorkspace, type LocalWorkspaceDeps } from './local/local-wor
 export { rootsGuard, isWithin, insideGitDir, scopeError, type RootsGuardOptions } from './guard';
 export { changedFileDigests } from './local/taint-files';
 export { purgeTrash } from './local/tree-ops';
-export { KILL_GRACE_MS } from './local/process';
+export { KILL_GRACE_MS, processGraceMs } from './local/process';
 export { MAX_WHOLE_READ_BYTES, sha256Hex, writeAtomic } from './local/fs-ops';
 export { allListeners, listeningSockets } from './local/listening';
 export { fingerprintOf } from './fingerprint';
