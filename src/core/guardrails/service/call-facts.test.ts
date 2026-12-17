@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { evaluate } from '../decide/steps';
+import { createRedactor } from '../../secrets';
+import { approvalDetails } from './views';
 import { OUT, policyContext } from '../testing';
 import { deriveCallFacts } from './call-facts';
 
@@ -31,6 +33,35 @@ const derive = (
   });
 
 describe('call facts derived from args (adv-m3 guardrails #4)', () => {
+  it('L20 AC 21: an owner sees the complete Bitbucket method and head without an allow rule', () => {
+    const nonAtomicHead = 'squash · ' + 'b'.repeat(64) + ' · org/project #3';
+    const git = {
+      target: 'bitbucket.org/org/project #3',
+      force: false,
+      skipHooks: false,
+      nonAtomicHead,
+    };
+    const call = deriveCallFacts({
+      toolName: 'pr_merge',
+      classes: ['network', 'publish'],
+      args: { number: 3 },
+      facts: { git },
+      cwd: OUT,
+      shellTarget: 'posix',
+    });
+    const ctx = policyContext({
+      mode: 'full-access',
+      grant: { access: 'write', askFirst: true, replyInPlace: false },
+    });
+    const e = evaluate(call, ctx, { agentId: null, dynamicClasses: false });
+    expect(e.decision).toBe('ask');
+    expect(e.alwaysOffered).toBe(false);
+    expect(approvalDetails(call, e, false, createRedactor()).rows).toContainEqual({
+      labelKey: 'guardrails.detail.nonAtomicHead',
+      value: nonAtomicHead,
+    });
+  });
+
   it('a write that names a path is a file-tool write: .git is denied, AGENTS.md asks', () => {
     const git = derive('write_file', ['write'], { path: '.git/config' });
     expect(git.fileTool).toBe(true);

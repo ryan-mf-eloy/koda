@@ -18,8 +18,9 @@ const MAX_ROWS = 20;
 const MAX_VALUE = 2_000;
 
 /** `guardrails.detail.<row>`: renderer strings (listed in the package report). */
-export const detailKey = (row: 'tool' | 'target' | 'command' | 'url' | 'recipient'): string =>
-  `guardrails.detail.${row}`;
+export const detailKey = (
+  row: 'tool' | 'target' | 'command' | 'url' | 'recipient' | 'nonAtomicHead',
+): string => `guardrails.detail.${row}`;
 
 /** Rules must match the exact target. A redacted proposal would grant something else. */
 export function displayEvaluation(
@@ -53,6 +54,8 @@ export function approvalDetails(
     { labelKey: detailKey('tool'), value: cut(call.toolName) },
   ];
   if (call.git) rows.push({ labelKey: detailKey('target'), value: cut(call.git.target) });
+  if (call.toolName === 'pr_merge' && call.git?.nonAtomicHead)
+    rows.push({ labelKey: detailKey('nonAtomicHead'), value: cut(call.git.nonAtomicHead) });
   if (call.command) rows.push({ labelKey: detailKey('command'), value: cut(call.command.line) });
   for (const url of call.urls) rows.push({ labelKey: detailKey('url'), value: cut(url) });
   if (call.recipient)

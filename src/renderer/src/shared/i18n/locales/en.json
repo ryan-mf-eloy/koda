@@ -505,6 +505,7 @@
       "target": "Target",
       "command": "Command",
       "url": "Address",
+      "nonAtomicHead": "Bitbucket may merge a newer commit if the branch changes.",
       "recipient": "Recipient"
     }
   },

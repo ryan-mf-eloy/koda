@@ -1274,6 +1274,7 @@ separately in the M3 exit gate.
 | R3031 | Forge account     | Require account membership, effective access, enabled scope and active matching credentials. Recheck after each exchange.            | L20 §5.7           |
 | R3032 | Write identity    | Bind decisions to the current head, issue revision, thread owner or run attempt. Select no unrelated review drafts.                  | L20 §5.7           |
 | R3033 | Provider outcomes | Reconcile uniquely identifiable pending writes. Reject unsupported rerun semantics. Preserve unknown outcomes after partial effects. | L20 §5.7           |
+| R3034 | Bitbucket consent | Keep the complete reviewed head, merge method and non-atomic warning on the transcript, pinned approval and native Retry.            | L09 §5.6, L20 §5.8 |
 
 ## How to apply
 

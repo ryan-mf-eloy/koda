@@ -26,7 +26,7 @@ export interface PathTarget {
 export type Persistence = 'memory' | 'skill' | 'routine' | 'record';
 
 export interface CallFacts {
-  git?: { target: string; skipHooks: boolean; force: boolean };
+  git?: { target: string; skipHooks: boolean; force: boolean; nonAtomicHead?: string };
   toolName: string;
   /** Declared effective classes (L08 §5.3 step 2). */
   classes: readonly ToolClass[];

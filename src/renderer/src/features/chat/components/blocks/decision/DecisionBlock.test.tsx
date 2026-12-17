@@ -27,6 +27,30 @@ const renderDecision = (props: Partial<Parameters<typeof DecisionBlock>[0]> = {}
   );
 
 describe('DecisionBlock', () => {
+  it.each([true, false])(
+    'L20 AC 21: Bitbucket warning and full SHA remain visible before choosing a merge (compact %s)',
+    (compact) => {
+      const warning = 'Bitbucket may merge a newer commit if the branch changes.';
+      const value = 'squash · ' + 'a'.repeat(64) + ' · org/project #3';
+      renderDecision({
+        compact,
+        block: {
+          ...block,
+          id: 'apr_3',
+          title: compact ? 'Allow pr_merge?' : 'pending.approval.tool',
+          details: [
+            { label: 'guardrails.detail.tool', value: 'pr_merge' },
+            { label: compact ? warning : 'guardrails.detail.nonAtomicHead', value },
+          ],
+        },
+      });
+      expect(screen.getByText(warning)).toBeInTheDocument();
+      expect(screen.getByText(value)).toHaveClass('break-all');
+      expect(screen.getByText(value).closest('[class*="line-clamp"]')).toBeNull();
+      if (compact) expect(screen.queryByText('pr_merge')).toBeNull();
+    },
+  );
+
   it('translates the message keys of an approval block the Core projected', () => {
     const projected: DecisionBlockData = {
       type: 'decision',

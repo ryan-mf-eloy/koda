@@ -505,6 +505,7 @@
       "target": "Alvo",
       "command": "Comando",
       "url": "Endereço",
+      "nonAtomicHead": "Se a branch mudar, o Bitbucket pode mesclar um commit mais recente.",
       "recipient": "Destinatário"
     }
   },

@@ -669,6 +669,13 @@ reply only from verified delivery and run records, including exact URL and
 attachment provenance and both reply counters. See
 [ADR 0068](../../adr/0068-integration-decisions.md).
 
+A Bitbucket merge needs a fresh decision for the selected revision (R3034).
+Display its method and full head alongside the risk that a new push could
+change what the provider merges. Keep this warning visible in the compact
+card as well. If a Retry must rebuild the decision without its in-memory
+facts, carry the warning from the original approval. The current policy
+can still deny the call. A new decision creates no reusable permission.
+
 #### 5.6.4 Reply in place
 
 The policy reads the conversation ID from the run or session itself. External file scope
