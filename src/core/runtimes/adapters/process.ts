@@ -66,6 +66,7 @@ export class Process {
   private cancel: CancelTimer = () => {};
   private closing: Promise<void> | undefined;
   private failed = false;
+  compacting = false;
   private release: () => Promise<void> = async () => {};
   constructor(
     private deps: AdapterDeps,
@@ -77,6 +78,7 @@ export class Process {
     private active: () => Turn | undefined,
     private complete: (reason: Stop, error?: KodaError) => void,
     private exit: () => void,
+    private bridge?: { close(): Promise<void> },
   ) {}
   private lifecycle(type: 'started' | 'exited') {
     if (!this.shot && this.proc)
@@ -101,7 +103,19 @@ export class Process {
       get interrupted() {
         return !active() || !!active()?.interrupted;
       },
-      emit: (event) => active()?.emit(event),
+      emit: (event) => {
+        const turn = active();
+        if (turn) return turn.emit(event);
+        if (
+          !this.shot &&
+          this.compacting &&
+          !this.exited &&
+          event.type === 'compaction.completed'
+        ) {
+          this.compacting = false;
+          this.deps.compacted?.(this.binding, proc.pid, event);
+        }
+      },
       report: (raw) => active()?.report(raw),
       complete: (reason) => this.complete(reason),
       fail: () => {
@@ -118,6 +132,10 @@ export class Process {
     const id = start.resumeExternalId ?? deps.uuid();
     const token = kind === 'copilot' ? deps.uuid() : '';
     const temp = kind === 'claude-cli' ? await deps.scratch(start) : null;
+    if (this.closing) {
+      await temp?.close();
+      throw new KodaError('runtime.killed');
+    }
     if (temp) this.release = () => temp.close();
     const argv = await command(start, launch, temp?.dir ?? '', id, shot);
     check(start, launch, kind, shot);
@@ -178,6 +196,15 @@ export class Process {
       cancel();
     }
   }
+  private async releaseResources() {
+    const bridge = this.bridge;
+    this.bridge = undefined;
+    try {
+      await this.release();
+    } finally {
+      await bridge?.close();
+    }
+  }
   private async onExit() {
     this.exited = true;
     this.cancel();
@@ -187,7 +214,7 @@ export class Process {
     } finally {
       this.exit();
       if (!this.closing) void this.protocol?.close().catch(() => {});
-      await this.release();
+      await this.releaseResources();
     }
   }
   interrupt() {
@@ -209,7 +236,7 @@ export class Process {
   }
   private async close() {
     if (!this.proc && this.spawning) await this.spawning.catch(() => {});
-    if (!this.proc) return this.release();
+    if (!this.proc) return this.releaseResources();
     if (!this.exited) {
       this.cancel();
       void this.protocol?.close().catch(() => {});

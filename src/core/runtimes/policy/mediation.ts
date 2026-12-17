@@ -5,6 +5,7 @@ import type { Db } from '../../db';
 import type { Decision, DecisionInput, Guardrails, Taint } from '../../guardrails';
 import { KodaError, type Clock, type IdGenerator } from '../../kernel';
 import { canonicalJson, type ToolCallRequest, type ModelToolDefinition } from '../../tools';
+import { operationInput, permissionPrompts } from './prompts';
 import type { ExternalStart, ExternalTurn, ExternalKind } from '../ports';
 import {
   kindOf,
@@ -29,8 +30,15 @@ export interface MediationDeps {
   guardrails: Guardrails;
   taint: Taint;
   active(start: ExternalStart, turn: ExternalTurn, pid: number): boolean;
-  audit(input: DecisionInput, decision: Decision): void;
-  ask(input: DecisionInput, decision: Decision, signal: AbortSignal): Promise<boolean>;
+  audit(input: DecisionInput, decision: Decision, callId: string): void;
+  ask(
+    input: DecisionInput,
+    decision: Decision,
+    signal: AbortSignal,
+    callId: string,
+  ): Promise<boolean>;
+  settle?(stepId: string, callId: string, allowed: boolean): boolean;
+  relay?(turn: ExternalTurn, callId: string): void;
   definitions(start: ExternalStart, turn: ExternalTurn): readonly ModelToolDefinition[];
   run(call: ToolCallRequest, signal: AbortSignal): Promise<unknown>;
   clientTool: Callback<unknown>;
@@ -74,7 +82,13 @@ export function createRuntimeMediation(d: MediationDeps) {
     )
       throw denied();
   }
-  const permission: Callback<boolean> = async (start, turn, raw, parent) => {
+  const prompts = permissionPrompts();
+  type Phase = 'direct' | 'hook' | 'prompt';
+  const review = async (
+    phase: Phase,
+    ...[start, turn, raw, parent]: Parameters<Callback<boolean>>
+  ): Promise<boolean | 'ask'> => {
+    let open: { stepId: string; callId: string } | undefined;
     const deadline = new AbortController();
     const cancel = d.clock.setTimer(10_000, () => deadline.abort());
     const signal = AbortSignal.any([parent, start.signal, turn.signal, deadline.signal]);
@@ -87,38 +101,53 @@ export function createRuntimeMediation(d: MediationDeps) {
         return false;
       const classes = classify(kind, tool, input);
       const facts = await untilAborted(requestFacts(start, tool, input, classes), signal);
+      if (name !== undefined) {
+        assertActive(start, turn, pid, signal);
+        if (phase === 'prompt' || !d.definitions(start, turn).some((def) => def.name === name))
+          return false;
+        d.relay?.(turn, callId);
+        return true;
+      }
       const request: DecisionInput = {
         runId: turn.runId,
         stepId: d.ids.next('stp'),
         sessionId: start.sessionId,
         agentId: start.agentId,
-        toolName:
-          name ?? (knownTool(kind, tool) ? tool : `cli:${kind}:${digest(tool).slice(0, 40)}`),
+        toolName: knownTool(kind, tool) ? tool : `cli:${kind}:${digest(tool).slice(0, 40)}`,
         classes,
-        argsDigest: digest(input),
+        argsDigest: digest(operationInput(kind, input)),
         args: input,
         facts,
       };
       assertActive(start, turn, pid, signal);
       const decision = d.guardrails.decide(request);
       cancel();
-      if (decision.decision !== 'ask' && name === undefined) {
+      const operation = { start, pid, digest: digest({ tool, input, classes, facts, decision }) };
+      if (phase === 'hook' && decision.decision === 'ask')
+        return prompts.defer(turn, callId, operation);
+      if (phase === 'prompt' && !prompts.claim(turn, callId, operation)) return false;
+      open = { stepId: request.stepId, callId };
+      if (decision.decision !== 'ask') {
         const { facts: _facts, ...safe } = request;
-        d.audit({ ...safe, args: {} }, decision);
+        d.audit({ ...safe, args: {} }, decision, callId);
       }
       if (decision.decision === 'deny') return false;
       if (decision.decision === 'ask' && !(await approved())) return false;
       assertActive(start, turn, pid, signal);
-      return trackWrite(turn, callId, {
+      const tracked = trackWrite(turn, callId, {
         start,
         pid,
         paths: facts.paths?.filter((p) => p.access === 'write').map((p) => p.path) ?? [],
         tainted: decision.taint === 'tainted',
       });
 
+      const released = d.settle?.(request.stepId, callId, tracked) ?? tracked;
+      open = undefined;
+      return released;
+
       async function approved() {
         const reviewed = digest({ request, decision });
-        if (!(await untilAborted(d.ask(request, decision, signal), signal))) return false;
+        if (!(await untilAborted(d.ask(request, decision, signal, callId), signal))) return false;
         assertActive(start, turn, pid, signal);
         const latest = await untilAborted(requestFacts(start, tool, input, classes), signal);
         if (reviewed !== digest({ request, decision }) || digest(latest) !== digest(facts))
@@ -134,6 +163,7 @@ export function createRuntimeMediation(d: MediationDeps) {
       return false;
     } finally {
       cancel();
+      if (open) d.settle?.(open.stepId, open.callId, false);
     }
   };
   function trackWrite(turn: ExternalTurn, callId: string, write: Write) {
@@ -199,7 +229,11 @@ export function createRuntimeMediation(d: MediationDeps) {
     return result;
   };
   return {
-    permission,
+    permission: async (...args: Parameters<Callback<boolean>>) =>
+      (await review('direct', ...args)) === true,
+    hook: (...args: Parameters<Callback<boolean>>) => review('hook', ...args),
+    prompt: async (...args: Parameters<Callback<boolean>>) =>
+      (await review('prompt', ...args)) === true,
     clientTool,
     finished,
     riskClasses: classify,

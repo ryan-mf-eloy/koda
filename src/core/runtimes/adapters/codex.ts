@@ -98,7 +98,15 @@ export async function codex(c: Channel): Promise<Protocol> {
     }
     if (p.threadId !== undefined && p.threadId !== threadId) return;
     if (method !== 'account/rateLimits/updated' && p.threadId !== threadId) return;
-    if (p.turnId !== undefined && p.turnId !== current) return;
+    if (p.turnId !== undefined && p.turnId !== current) {
+      if (
+        current === null &&
+        method === 'item/completed' &&
+        record.safeParse(p.item).data?.type === 'contextCompaction'
+      )
+        for (const event of decode('codex', { method, params: p })) c.emit(event);
+      return;
+    }
     if (method === 'turn/completed') {
       const turn = z.object({ id: identifier, status: z.string() }).parse(p.turn);
       if (turn.id !== current) return;

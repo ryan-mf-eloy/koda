@@ -17,6 +17,7 @@ export class Turn {
   private marks = Promise.resolve();
   private deadline: CancelTimer;
   private consumed = false;
+  private release: (() => Promise<void>) | undefined;
   constructor(
     private deps: AdapterDeps,
     private kind: ExternalKind,
@@ -26,6 +27,7 @@ export class Turn {
     interrupt: () => void,
     private shot: boolean,
   ) {
+    this.release = shot ? undefined : deps.enterTurn?.(start, turn, pid, this.abort.signal);
     this.deadline = deps.clock.setTimer(deps.limits().turnCapMinutes * 60000, interrupt);
     turn.signal.addEventListener('abort', interrupt, { once: true });
     this.cleanup = () => {
@@ -84,9 +86,19 @@ export class Turn {
     )
       throw new KodaError('runtime.blocked_by_policy');
     if (event.type === 'tool.requested')
-      event.riskClasses = this.deps.riskClasses(this.kind, event.tool, event.input);
-    if (event.type === 'tool.finished' && event.status === 'ok') {
-      this.marks = this.marks.then(() => this.deps.finished(this.start, this.turn, event.callId));
+      event.riskClasses = this.deps.riskClasses(
+        this.kind,
+        event.tool,
+        event.input,
+        this.start,
+        this.turn,
+      );
+    if (event.type === 'tool.finished') {
+      this.marks = this.marks.then(() =>
+        event.status === 'ok'
+          ? this.deps.finished(this.start, this.turn, event.callId)
+          : this.deps.finished(this.start, this.turn, event.callId, event.status),
+      );
       void this.marks.catch(() => this.cancel());
     }
     this.bytes += Buffer.byteLength(JSON.stringify(event));
@@ -109,7 +121,11 @@ export class Turn {
     if (this.interrupted) reason = 'interrupted';
     this.cancel();
     try {
-      await this.marks;
+      try {
+        await this.marks;
+      } finally {
+        await this.release?.();
+      }
     } catch {
       error = new KodaError('runtime.protocol_error');
       reason = 'error';

@@ -551,8 +551,12 @@ argv, never in a file inside the CLI's config dir.
 **Bridge transport (R2644).** The local HTTP endpoint is `/mcp` and the Claude
 hook endpoint is `/pre-tool-use`. Only direct local HTTP uses the per-process
 bearer header. A helper endpoint uses a private socket or numeric loopback port.
-Bind the bridge only after the first active turn identifies a process and
-its positive OS PID. Reuse it across turns of that same process only.
+Prepare an endpoint before spawning a process. Bind it to the positive OS PID once known.
+Before the first turn, permit metadata discovery only for one unambiguous active run of
+the same session, agent, host and runtime. No request can execute before the engine grants
+that process its turn. Reuse the endpoint across turns of that process only. Release the
+endpoint on failed spawn, rejected negotiation, exit or shutdown. Resume after exit creates
+a fresh endpoint even if the OS reassigns the PID (R3132).
 Each helper request uses a fresh connection. Send the §5.14.2 client nonce in
 `POST /challenge`, verify the returned proof, and complete `POST /proof` on
 that same connection before sending any tool data. Encode nonces and proofs
@@ -563,6 +567,13 @@ missing response MAC. The token file and child environment encode the process
 identifier and the 32-byte key separated by a dot, with the key in base64url.
 The helper receives only transport options and an optional private file path
 as arguments. Its MCP mode exchanges one JSON-RPC message per line.
+
+The Claude hook can defer a call to the permission-prompt tool. Match the same process,
+turn, call identifier, input, resolved targets and policy decision. Consume this deferred
+request at most once. Evaluate the actual Koda MCP call in L08, including any approval,
+after verifying that the exact tool is exposed. A permission check of the transport alone
+never dispatches a tool (R3133). A requested idle compaction reports its completion to the
+owning process even without a live turn. Ignore unsolicited or repeated acknowledgements.
 
 **Mediation path** (`runtime_sessions.mediation`). How Koda sees each tool call before it runs:
 

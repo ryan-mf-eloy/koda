@@ -6,7 +6,10 @@ import type { AdapterLaunch } from './ports';
 export function helper(start: ExternalStart, launch: AdapterLaunch) {
   if (!start.bridge) return null;
   if (launch.helper)
-    return { command: launch.helper.command, args: ['mcp', ...launch.helper.args] };
+    return {
+      command: launch.helper.command,
+      args: [...(launch.helper.prefix ?? []), 'mcp', ...launch.helper.args],
+    };
   if (start.drive === 'ssh-channel' || start.bridge.tokenFile !== null)
     throw new KodaError('runtime.helper_unavailable');
   return null;
@@ -43,7 +46,12 @@ function settings(start: ExternalStart, launch: AdapterLaunch) {
   const hook = launch.helper
     ? {
         type: 'command',
-        command: [launch.helper.command, 'pre-tool-use', ...launch.helper.args]
+        command: [
+          launch.helper.command,
+          ...(launch.helper.prefix ?? []),
+          'pre-tool-use',
+          ...launch.helper.args,
+        ]
           .map((part) => {
             if (!/^[\w./:@\\ -]+$/.test(part)) throw new KodaError('runtime.blocked_by_policy');
             return '"' + part + '"';

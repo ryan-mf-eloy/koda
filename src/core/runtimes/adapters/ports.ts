@@ -1,7 +1,8 @@
-import type { RuntimeCapabilities } from '@koda/contracts/entities/runtime';
+import type { RuntimeCapabilities, RuntimeEvent } from '@koda/contracts/entities/runtime';
 import type { InstallKind } from '@koda/contracts/entities/runtime-access';
 import type { Clock } from '../../kernel';
 import type {
+  BridgeSpec,
   ExternalKind,
   ExternalOneShot,
   ExternalRuntime,
@@ -14,7 +15,7 @@ export interface AdapterLaunch {
   env: Readonly<Record<string, string>>;
   mediation: 'http-hook' | 'helper' | 'none' | 'handler' | 'acp';
   /** The verified helper and transport arguments. No bearer material. */
-  helper?: { command: string; args: readonly string[] };
+  helper?: { command: string; prefix?: readonly string[]; args: readonly string[] };
   sandboxed: boolean;
   oneShot: boolean;
   steer: boolean;
@@ -43,10 +44,30 @@ export interface AdapterDeps {
   capabilities(kind: ExternalKind, credentialId: string | null): Promise<RuntimeCapabilities>;
   /** Re-evaluate launch authority for this exact target, credential and mode on every dispatch. */
   launch(kind: ExternalKind, start: ExternalStart): Promise<AdapterLaunch>;
+  prepareBridge?(
+    start: ExternalStart,
+    launch: AdapterLaunch,
+  ): Promise<{
+    spec: BridgeSpec;
+    launch: AdapterLaunch;
+    close(): Promise<void>;
+  }>;
+  enterTurn?(
+    start: ExternalStart,
+    turn: ExternalTurn,
+    pid: number,
+    signal: AbortSignal,
+  ): () => Promise<void>;
   oneShotStart(kind: ExternalKind, input: ExternalOneShot): Promise<ExternalStart>;
   /** Own private 0700 directories on the selected machine. */
   scratch(start: ExternalStart): Promise<{ dir: string; close(): Promise<void> }>;
-  riskClasses(kind: ExternalKind, tool: string, input: unknown): string[];
+  riskClasses(
+    kind: ExternalKind,
+    tool: string,
+    input: unknown,
+    start?: ExternalStart,
+    turn?: ExternalTurn,
+  ): string[];
   forwardCopilot?(
     start: ExternalStart,
     port: number,
@@ -57,8 +78,18 @@ export interface AdapterDeps {
     start: ExternalStart,
     event: { type: 'started' | 'exited'; pid: number; externalId: string | null },
   ): void;
+  compacted?(
+    start: ExternalStart,
+    pid: number,
+    event: Extract<RuntimeEvent, { type: 'compaction.completed' }>,
+  ): void;
   established(start: ExternalStart, pid: number, externalId: string): Promise<void>;
-  finished(start: ExternalStart, turn: ExternalTurn, callId: string): Promise<void>;
+  finished(
+    start: ExternalStart,
+    turn: ExternalTurn,
+    callId: string,
+    status?: 'ok' | 'error' | 'denied',
+  ): Promise<void>;
 }
 
 export interface ExternalRuntimes {
