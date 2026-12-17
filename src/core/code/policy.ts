@@ -1,5 +1,6 @@
 import { lstat, realpath } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative } from 'node:path';
+import { fixed } from './git/fixed';
 import { isId } from '@koda/contracts/ids';
 import { bareHost, classifyAddress } from '@koda/contracts/security/ip';
 import { KodaError } from '../kernel';
@@ -131,43 +132,8 @@ export function gitEnvironment(
 
 // Repository configuration, includes, attributes and remote helpers never enter the
 // private metadata directory. All driver and URL-specific overrides are therefore empty.
-const FIXED = [
-  'core.sshCommand=',
-  'core.pager=cat',
-  'core.editor=:',
-  'sequence.editor=:',
-  'core.longpaths=true',
-  'core.alternateRefsCommand=',
-  'core.askPass=',
-  'credential.helper=',
-  'credential.interactive=false',
-  'diff.external=',
-  'gpg.program=gpg',
-  'gpg.openpgp.program=gpg',
-  'gpg.ssh.program=ssh-keygen',
-  'gpg.x509.program=gpgsm',
-  'gpg.ssh.defaultKeyCommand=',
-  'commit.gpgSign=false',
-  'tag.gpgSign=false',
-  'log.showSignature=false',
-  'protocol.allow=never',
-  'protocol.ext.allow=never',
-  'protocol.file.allow=never',
-  'safe.bareRepository=explicit',
-  'submodule.recurse=false',
-  'fetch.recurseSubmodules=false',
-  'http.followRedirects=false',
-  'http.proxy=',
-  'http.sslVerify=true',
-  'http.extraHeader=',
-  'gc.auto=0',
-  'maintenance.auto=false',
-  'transfer.fsckObjects=true',
-  'fetch.fsckObjects=true',
-];
-
 export function hardened(home: string, network?: readonly string[]) {
-  const values = [...FIXED, 'core.hooksPath=' + join(home, 'hooks')];
+  const values = [...fixed, 'core.hooksPath=' + join(home, 'hooks')];
   if (network) values.push('protocol.https.allow=always', ...network);
   return [
     '--no-pager',

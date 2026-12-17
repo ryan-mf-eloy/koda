@@ -806,6 +806,8 @@ Criteria without a tag run on `linux-ci`.
     document where a marker of a closed milestone has no `verify-log.md` entry.
 23. The git config completeness fixture (§5.3) fails L08 criterion 41 when a fixture snapshot adds
     a command-running key that is absent from L08 §5.12's table (positive control).
+    Compare every row of the independent reference to the production classification and add
+    a synthetic row to a copy to prove the missing-key check runs.
 
 ## 11. Open contract additions
 

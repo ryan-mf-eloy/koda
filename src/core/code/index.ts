@@ -1,4 +1,4 @@
-/** Read-only repository access for knowledge ingestion (L13 §5.2, L20 §5.1). */
+/** Repository access for project operations and knowledge ingestion (L13 §5.2, L20 §5.1). */
 import { isId } from '@koda/contracts/ids';
 import { KodaError } from '../kernel';
 import type { GitRead, KnowledgeGit } from '../knowledge';
@@ -11,6 +11,8 @@ import type { KnowledgeGitDeps, RepositoryReader } from './ports';
 
 export type * from './ports';
 export { httpsRepository, validateRef };
+export { createProjectGit, type ProjectGitDeps } from './git';
+export { matchesGitCredential } from './git/credential';
 
 function failure(input: GitRead, error: unknown) {
   input.signal.throwIfAborted();

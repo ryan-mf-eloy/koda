@@ -424,8 +424,9 @@ Trust decides only whether the repository's **own code** may run (hooks, setup/a
 repository merge drivers, agent sessions) and whether Koda's credential may be used under
 repository-local transport keys. It never relaxes how Koda calls git: every Koda-initiated git
 call, in trusted and untrusted repos alike, uses L08 §5.12's hardened invocation, driven by its
-single git program-key list (§5.1). This document does not keep a list of its own: the trust
-dialog shows, and `git_config_hash` covers, exactly the repository-local keys of that list. Hooks
+single git program-key list (§5.1). Show matching local names with redacted values. Hash
+ordered local settings and origins plus hook names, modes and contents. Bind credentials
+to one HTTPS authority and path ([ADR 0137](../../adr/0137-project-git.md)). Hooks
 and repository merge drivers run only through an explicit `execute`-class call inside the L09
 §5.10 sandbox (the panel's commit, pull or stash pop, or an agent's `git_commit`, `git_pull` or `git_stash`
 approved as `execute`, L09). In an
@@ -509,8 +510,8 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
   transport keys) and the environment (`GIT_ASKPASS`, `SSH_ASKPASS`, `GIT_PROXY_COMMAND` empty); this
   document does not restate them. The URL Koda validates before a fetch or push is the effective
   one after rewrites. Validate the fetch target with `ls-remote --get-url` and **all** push
-  targets with `remote get-url --push --all`. Check each against account scope. On clone, fetch,
-  pull and worktree add use `-c protocol.file.allow=user`. Disable recursion with the flag on
+  targets with `remote get-url --push --all`. Check each against account scope. Keep the file transport disabled even for
+  clone, fetch, pull and worktree creation. Disable recursion with the flag on
   clone, fetch, pull and push and with `-c submodule.recurse=false` on worktree add. Network calls add
   the credential helper of §5.6 after L08's `credential.helper=`. The only call that runs repository
   hooks is the explicit `execute`-class commit of §5.6, under L08 §5.12's hook rule.
@@ -560,9 +561,9 @@ Command map:
 | discard tracked          | `restore --worktree --source=HEAD -- <paths>`                                                                                                                                                                                            |
 | commit                   | `[signing flags] commit -F - [--amend]` with `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env from the profile                                                                                                                                       |
 | push                     | `push -u [--force-with-lease=<branch>:<sha>] --end-of-options <remote> HEAD:refs/heads/<branch>`                                                                                                                                         |
-| fetch / clone            | `-c protocol.file.allow=user fetch --no-recurse-submodules --end-of-options <remote> [<ref>]` / `-c protocol.file.allow=user clone --no-recurse-submodules --end-of-options <url> <dir>`                                                 |
+| fetch / clone            | `-c protocol.file.allow=never fetch --no-recurse-submodules --end-of-options <remote> [<ref>]` / `-c protocol.file.allow=never clone --no-recurse-submodules --end-of-options <url> <dir>`                                               |
 | stash list / pop         | `stash list -z --format=%gd%x00%s%x00%aI` / `stash pop --index stash@{<n>}` (n validated as an integer)                                                                                                                                  |
-| worktree add             | `-c protocol.file.allow=user -c submodule.recurse=false worktree add [-b <branch>] --end-of-options <path> <start>`                                                                                                                      |
+| worktree add             | `-c protocol.file.allow=never -c submodule.recurse=false worktree add [-b <branch>] --end-of-options <path> <start>`                                                                                                                     |
 | worktree remove / prune  | `worktree remove [--force] --end-of-options <path>` / `worktree prune`                                                                                                                                                                   |
 | PR head                  | GitHub `fetch --end-of-options <remote> pull/<n>/head:<branch>`; GitLab `… merge-requests/<n>/head:<branch>`; Bitbucket `fetch --end-of-options <source clone URL> refs/heads/<source branch>:<branch>` (rule below the table, edge4#20) |
 | push outcome check       | `ls-remote --end-of-options <remote> refs/heads/<branch>`                                                                                                                                                                                |
@@ -704,8 +705,7 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   ones of L08 §5.12 (`gpg.program`, `gpg.ssh.program`, `gpg.x509.program` from the user's global
   configuration or git's default, never the repository's; `gpg.ssh.defaultKeyCommand` cleared). A
   profile with `signing_kind = none` passes `-c commit.gpgSign=false -c tag.gpgSign=false`, so a
-  repository cannot turn signing on to run a program. Failure → `git.signing_failed` with the
-  tool's stderr in `detail`. Koda never holds private keys.
+  repository cannot turn signing on to run a program. Failure → `git.signing_failed`. Discard diagnostic bytes to avoid exposing signing details. Koda never holds private keys.
 - Co-author: with setting `git.coAuthor` on, commits made inside an agent run append
   `Co-authored-by: <Agent name> (Koda) <<agent slug>@agents.koda.invalid>`.
 - Messages are typed by people or written by agents in their runs; Koda does not generate commit
