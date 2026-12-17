@@ -130,6 +130,10 @@ export async function fixture(
     allowed: (path) => path.startsWith(t.dir),
     redact: (s) => s.replaceAll('FAKE_TOKEN', '***'),
     worktreePath: join(t.dir, 'trees'),
+    async createParent(path, recheck) {
+      recheck();
+      await deps.workspace.mkdir(path);
+    },
     runTempRoot: join(t.dir, 'run'),
     provider: () => undefined,
     account: () => undefined,

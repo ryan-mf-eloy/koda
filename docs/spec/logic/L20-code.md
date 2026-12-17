@@ -679,6 +679,9 @@ reviewable from its diff only.
   `targetDigest` of that scoped pull, head and last update. Verify again
   after the archive script. Resuming cleanup, a new merge or a change of
   account requires a new 24-hour notice (R2362).
+  Parent creation checks the pending checkout, workspace path and signed
+  repository at each directory. Only a verified checkout receives file
+  access during copying. A session or hook still requires a ready tree.
   Creation may report `offline` and `copy_limit` warnings alongside the
   resulting worktree so the client can explain what was skipped (R2358).
 
@@ -760,6 +763,10 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   stated on the host card); each call dir allows any number of `get` requests (git asks for username and password in one
   exchange, and may ask again after a redirect) for the 120 s life of that git process, then is
   deleted.
+- A hook runs only for the exact trusted local checkout with a verified
+  Git directory. Allow writes in that checkout and required common Git
+  metadata, keeping the Git configuration and hooks protected. A shared
+  proxy port carries no proxy authorization for this process (R2368).
 - Bind a transfer to the selected native account, external user, forge
   origin and credential reference (R2365). Compare the request's exact
   decoded repository path, HTTPS protocol and effective port. Validate

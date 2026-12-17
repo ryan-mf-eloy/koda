@@ -137,10 +137,15 @@ export function catalog(d: ProjectsDeps) {
       trust: trusted(r) ? 'trusted' : 'untrusted',
     });
   }
-  function resolve(id: string, script = false): WorkingCopy {
+  function resolve(id: string, script: boolean | 'copy' = false): WorkingCopy {
     const t = tree(id),
       r = row(t.repo_id);
-    if (t.state !== 'ready' && !(script && ['setup', 'archiving'].includes(t.state)))
+    if (
+      t.state !== 'ready' &&
+      !(script === 'copy'
+        ? t.state === 'copying'
+        : script && ['setup', 'archiving'].includes(t.state))
+    )
       throw new KodaError('code.worktree_not_found');
     if (script && !trusted(r)) throw new KodaError('code.untrusted');
     if (r.host_id !== null && d.workspace.target.kind === 'local')

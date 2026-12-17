@@ -1093,6 +1093,12 @@ separately in the M3 exit gate.
 | ----- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
 | R2376 | Observed Code metadata | Add optional review changes, file policy, canonical forge links, comment totals, a suggested repair agent and live job steps. Keep unavailable observations absent. | L20 §§3–5, 9 |
 
+### M6 local Git composition
+
+| #     | Topic              | Decision                                                                                                                                                                                                        | Documents      |
+| ----- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| R2368 | Checked workspaces | Verify the current worktree and signed project for sandboxed Git processes. Limit directory creation and copying to their own lifecycle. Bind each credential to the selected profile or current forge default. | L20 §§5.4, 5.6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

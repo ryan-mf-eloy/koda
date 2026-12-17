@@ -1,8 +1,28 @@
 import { expect, it } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
-import { fixture, caller } from './fixture';
+import { fixture, caller, setup } from './fixture';
 import { profiles, identity } from './profiles';
 
+it('L20 §5.6: a local identity uses the current forge account and does not pin it after a change', async ({
+  onTestFinished,
+}) => {
+  const { t, deps, p, repoId, api } = await setup(migratedTestDb(), 'sha1', onTestFinished);
+  const account = t.ids.next('acc');
+  deps.forge.status = () => ({ state: 'ok', account: { id: account } });
+  await api.createGitProfile(
+    {
+      provider: 'local',
+      label: 'Local',
+      authorName: 'Tester',
+      authorEmail: 'me@example.test',
+      signing: { kind: 'none' },
+    },
+    caller,
+  );
+  expect(() => p.access.assertAccount(repoId, account)).not.toThrow();
+  deps.forge.status = () => ({ state: 'no-account' });
+  expect(() => p.access.assertAccount(repoId, account)).toThrow('git.credential_host_mismatch');
+});
 it('L20 AC 10 / L20 AC 21: attaches only compatible Bitbucket accounts, restores default and assignment with a bounded undo', async ({
   onTestFinished,
 }) => {

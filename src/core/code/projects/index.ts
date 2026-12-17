@@ -8,6 +8,7 @@ import { createBranch, creation } from './creation';
 import { removal } from './removal';
 import { registry } from './registry';
 import { profiles } from './profiles';
+import { transfer } from './start';
 import { notes } from './notes';
 import { panel } from './panel';
 import { monitor } from './watch';
@@ -33,9 +34,18 @@ export function createProjects(d: ProjectsDeps) {
   }
   const access: ProjectAccess & {
     scriptTarget(id: string): WorkingCopy;
+    assertAccount(repoId: string, accountId: string): void;
+    copyTarget(id: string): WorkingCopy;
     sessionTarget(id: string): WorkingCopy;
   } = {
     ...checkpoints(d, sessionTarget, c.index),
+    assertAccount(repoId, accountId) {
+      const row = c.row(repoId);
+      if (!c.trusted(row) || row.host_id !== null) throw new KodaError('code.untrusted');
+      if (transfer(d, row, 'fetch').accountId !== accountId)
+        throw new KodaError('git.credential_host_mismatch');
+    },
+    copyTarget: (id) => c.resolve(id, 'copy'),
     resolve: (id) => c.resolve(id),
     primary: c.primary,
     scriptTarget: (id) => c.resolve(id, true),

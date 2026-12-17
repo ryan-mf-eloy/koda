@@ -14,7 +14,7 @@ export function transfer(
   remote = r.remote_name,
 ) {
   const picker = identity(d, r.git_profile_id, r.forge);
-  const accountId = picker ? picker.accountId : d.forge.status(r.id).account?.id;
+  const accountId = picker?.accountId ?? d.forge.status(r.id).account?.id;
   return { repoId: r.id, remote, direction, ...(accountId ? { accountId } : {}) };
 }
 export async function fetchRemote(

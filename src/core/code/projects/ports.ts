@@ -41,6 +41,7 @@ export interface ProjectsDeps extends EventPublisher {
   redact(text: string): string;
   runTempRoot: string;
   worktreePath: string;
+  createParent(path: string, recheck: () => void): Promise<void>;
   localName: string;
   userName(): string;
   account(

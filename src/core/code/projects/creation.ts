@@ -25,10 +25,12 @@ export function creation(
         if (!c.trusted(r)) throw new KodaError('code.untrusted');
         const { name, branch, sha, source, offline } = await base(d, c, main, input, signal);
         if (!WorktreeNameSchema.safeParse(name).success) throw new KodaError('git.invalid_ref');
-        const parent = join(
-          String(d.settings.get('git.worktreePath') ?? d.worktreePath),
-          slug(r.name) || repoId,
-        );
+        const parentOf = () =>
+          join(
+            String(d.settings.get('git.worktreePath') ?? d.worktreePath),
+            slug(r.name) || repoId,
+          );
+        const parent = parentOf();
         const path = join(parent, name);
         if (!d.allowed(path) || (await d.workspace.realpath(path)) !== path)
           throw new KodaError('code.path_denied');
@@ -71,7 +73,18 @@ export function creation(
           c.feed(tx, repoId, id);
         });
         try {
-          await d.workspace.mkdir(parent);
+          await d.createParent(parent, () => {
+            signal.throwIfAborted();
+            const pending = c.tree(id);
+            if (
+              pending.state !== 'creating' ||
+              pending.path !== path ||
+              pending.repo_id !== repoId ||
+              parentOf() !== parent ||
+              !c.trusted(c.row(repoId))
+            )
+              throw new KodaError('code.path_denied');
+          });
           if ((await d.workspace.realpath(parent)) !== parent)
             throw new KodaError('code.path_denied');
           const trustedHash = await c.authority(main, signal);
