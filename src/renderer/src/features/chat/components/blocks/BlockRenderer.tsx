@@ -1,3 +1,8 @@
+import { useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import { translateMessage } from '@/shared/i18n/translate-message';
+import { dropHeldAnswer, forgetSentAnswer, useAnswerEntry } from '@/shared/lib/deferred-answers';
+import { closedElicitation, type PendingBlock } from '../model';
 import { McpAppBlock } from './mcp/McpAppBlock';
 import type { MessageBlock } from '@/domain';
 import { CodeBlock } from './code/CodeBlock';
@@ -35,9 +40,53 @@ export interface BlockRendererProps {
   onChange?: (next: MessageBlock) => void;
 }
 
+function ClosedElicitation({
+  id,
+  title,
+  reason,
+}: NonNullable<ReturnType<typeof closedElicitation>>) {
+  const { t } = useTranslation('chat');
+  const phase = useAnswerEntry(id)?.phase;
+  useEffect(() => {
+    if (phase === 'held') dropHeldAnswer(id);
+    else if (phase === 'sent') forgetSentAnswer(id);
+  }, [id, phase]);
+  return (
+    <div className="flex min-h-8 items-center gap-2 text-sm" role="status">
+      <span className="text-fg-muted">{t(`pending.resolution.${reason}`)}</span>
+      <span className="text-fg-secondary">{translateMessage({ key: title })}</span>
+    </div>
+  );
+}
+
+function RequestBlock({ block, context, onChange }: BlockRendererProps & { block: PendingBlock }) {
+  const closed = closedElicitation(block);
+  if (closed) return <ClosedElicitation {...closed} />;
+  const { answers } = context;
+  if (block.type === 'decision') {
+    return (
+      <DecisionBlock
+        block={block}
+        onChange={onChange}
+        onAnswer={answers && ((option) => answers.decide(block.id, option))}
+        expiresAt={answers?.expiresAt && (() => answers.expiresAt?.(block.id))}
+      />
+    );
+  }
+  return (
+    <FormBlock
+      block={block}
+      onChange={onChange}
+      onSubmit={answers && ((values) => answers.submit(block.id, values))}
+      undoable={answers ? answers.undoable(block.id) : false}
+      unavailable={answers ? !answers.canAnswer(block.id) : false}
+      expiresAt={answers?.expiresAt && (() => answers.expiresAt?.(block.id))}
+    />
+  );
+}
+
 /** Renders any message block. The switch is exhaustive: a new block type fails to compile. */
 export function BlockRenderer({ block, context, onChange }: BlockRendererProps) {
-  const { answers } = context;
   switch (block.type) {
     case 'text':
       return <TextBlock block={block} />;
@@ -72,25 +121,8 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
     case 'chart':
       return <ChartBlock block={block} />;
     case 'decision':
-      return (
-        <DecisionBlock
-          block={block}
-          onChange={onChange}
-          onAnswer={answers && ((option) => answers.decide(block.id, option))}
-          expiresAt={answers?.expiresAt && (() => answers.expiresAt?.(block.id))}
-        />
-      );
     case 'form':
-      return (
-        <FormBlock
-          block={block}
-          onChange={onChange}
-          onSubmit={answers && ((values) => answers.submit(block.id, values))}
-          undoable={answers ? answers.undoable(block.id) : false}
-          unavailable={answers ? !answers.canAnswer(block.id) : false}
-          expiresAt={answers?.expiresAt && (() => answers.expiresAt?.(block.id))}
-        />
-      );
+      return <RequestBlock block={block} context={context} onChange={onChange} />;
     case 'task':
       return <TaskCard taskId={block.taskId} />;
     case 'pull-request':

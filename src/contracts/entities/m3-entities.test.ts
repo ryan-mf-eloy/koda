@@ -19,6 +19,21 @@ const CNV = 'cnv_01JM0CK0000000000000000002';
 const SES = 'ses_01JM0CK0000000000000000003';
 
 describe('M3 entities (m3-work-breakdown §2.1)', () => {
+  it('L15 AC 16: unfinished requests retain only the closure reason in a transcript', () => {
+    const base = { id: 'eli_one', title: 'mcp.elicitation.title' };
+    for (const open of [
+      { ...base, type: 'form', fields: [], submitLabel: 'mcp.elicitation.submit' },
+      { ...base, type: 'decision', options: [{ id: 'decline', label: 'mcp.elicitation.decline' }] },
+    ]) {
+      expect(MessageBlockSchema.parse(open)).toEqual(open);
+      for (const closedReason of ['expired', 'cancelled']) {
+        const closed = { ...open, closedReason };
+        expect(MessageBlockSchema.parse(closed)).toEqual(closed);
+      }
+      expect(MessageBlockSchema.safeParse({ ...open, closedReason: 'accept' }).success).toBe(false);
+    }
+  });
+
   it('declares the 27 message block types of views/chat.ts', () => {
     expect(MESSAGE_BLOCK_TYPES).toHaveLength(27);
     expect(new Set(MESSAGE_BLOCK_TYPES).size).toBe(27);

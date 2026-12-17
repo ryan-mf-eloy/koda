@@ -302,6 +302,7 @@ export type MessageBlock =
       type: 'decision';
       id: ID;
       expiresAt?: string | null;
+      closedReason?: 'expired' | 'cancelled';
       title: string;
       description?: string;
       /** What exactly will happen, shown in a quiet inset. */
@@ -320,6 +321,7 @@ export type MessageBlock =
       type: 'form';
       id: ID;
       expiresAt?: string | null;
+      closedReason?: 'expired' | 'cancelled';
       title: string;
       description?: string;
       fields: FormField[];

@@ -1,5 +1,8 @@
 import { isId } from '@koda/contracts/ids';
-import { MessageBlockSchema } from '@koda/contracts/entities/message-blocks';
+import {
+  MessageBlockSchema,
+  type MessageBlockEntity,
+} from '@koda/contracts/entities/message-blocks';
 import { publishEvent } from '../../db';
 import { KodaError, toIso } from '../../kernel';
 import type { McpFrameDeps } from '../../mcp';
@@ -14,6 +17,15 @@ export interface FrameWaitDeps {
   m3: M3Area;
   runner: RunnerArea;
   engineRuns: EngineRuns;
+}
+
+function closeQuestion(
+  block: Extract<MessageBlockEntity, { type: 'decision' | 'form' }>,
+  now: number,
+  closedReason: 'expired' | 'cancelled',
+) {
+  const deadline = block.expiresAt ? Math.min(now, Date.parse(block.expiresAt)) : now;
+  return { ...block, expiresAt: toIso(deadline), closedReason };
 }
 
 export function createFrameWait(k: Kernel, deps: FrameWaitDeps, closing: AbortSignal) {
@@ -36,6 +48,38 @@ export function createFrameWait(k: Kernel, deps: FrameWaitDeps, closing: AbortSi
   );
   const get = (i: Input) => state.get(i.id, i.serverId, i.runId, i.sessionId);
   const status = (i: Input) => active.get(i.runId, i.sessionId);
+
+  // Shutdown can expire the audit row before the transcript is updated. Leave the
+  // run transition and input log to boot recovery so it still sees the lost wait.
+  const recoverWaits: NonNullable<McpFrameDeps['recoverWaits']> = (tx, now) => {
+    const rows = tx.conn
+      .prepare<[], { msg: string; idx: number; raw: string }>(
+        `
+      select m.id msg, b.key idx, b.value raw from mcp_elicitations i
+      join runs r on r.id=i.run_id and r.session_id=i.session_id
+      join messages m on m.run_id=r.id and m.session_id=r.session_id
+        and m.author_agent_id=r.agent_id and m.conversation_id=r.conversation_id
+      join conversations c on c.id=m.conversation_id, json_each(m.blocks) b
+      where (i.state='pending' or (i.state='expired' and r.status in ('waiting_input','paused','interrupted')))
+        and c.deleted_at is null and m.branch='current' and m.status not in ('deleted','superseded')
+        and b.value->>'id'=i.id and b.value->>'type'=case i.mode when 'url' then 'decision' else 'form' end
+        and b.value->>'closedReason' is null and b.value->>'resolvedOptionId' is null
+        and coalesce(b.value->>'submitted',0)=0`,
+      )
+      .all();
+    for (const row of rows) {
+      const block = MessageBlockSchema.safeParse(JSON.parse(row.raw)).data;
+      if (block?.type !== 'form' && block?.type !== 'decision') continue;
+      if (!isId('eli', block.id)) continue;
+      engine.writer.updateIn(
+        tx,
+        row.msg,
+        row.idx,
+        closeQuestion(block, now, 'expired'),
+        'mcp.respondElicitation',
+      );
+    }
+  };
 
   function publish(i: Input) {
     const { runId, sessionId, serverId, id } = i;
@@ -90,6 +134,7 @@ export function createFrameWait(k: Kernel, deps: FrameWaitDeps, closing: AbortSi
     const { id, runId, sessionId } = i;
     const result = get(i);
     const expired = result === 'expired' || !result;
+    const closedReason = expired ? 'expired' : result === 'cancelled' ? 'cancelled' : undefined;
     if (!status(i)) return;
     k.db.write((tx) => {
       engine.log.append(tx, sessionId, {
@@ -99,12 +144,11 @@ export function createFrameWait(k: Kernel, deps: FrameWaitDeps, closing: AbortSi
         payload: { requestId: id, kind: 'elicitation' },
       });
       if (writable.get(msg, runId, sessionId, '$[' + index + '].id', id)) {
-        const updated =
-          expired || result === 'cancelled'
-            ? { ...block, expiresAt: toIso(k.clock.now()) }
-            : block.type === 'form'
-              ? { ...block, submitted: true }
-              : { ...block, resolvedOptionId: result === 'accepted' ? 'accept' : 'decline' };
+        const updated = closedReason
+          ? closeQuestion(block, k.clock.now(), closedReason)
+          : block.type === 'form'
+            ? { ...block, submitted: true }
+            : { ...block, resolvedOptionId: result === 'accepted' ? 'accept' : 'decline' };
         engine.writer.updateIn(tx, msg, index, updated, 'mcp.respondElicitation');
       }
       if (!remaining.get(runId)) {
@@ -145,5 +189,5 @@ export function createFrameWait(k: Kernel, deps: FrameWaitDeps, closing: AbortSi
     closing.addEventListener('abort', i.cancel, { once: true });
     check();
   };
-  return wait;
+  return { wait, recoverWaits };
 }

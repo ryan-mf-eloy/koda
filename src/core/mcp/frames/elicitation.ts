@@ -1,7 +1,7 @@
 import type { Client, ElicitRequestParams, ElicitResult } from '@modelcontextprotocol/client';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
-import type { ChangeFeed, Db } from '../../db';
+import type { ChangeFeed, Db, WriteTx } from '../../db';
 import { KodaError, isKodaError, type Clock, type IdGenerator } from '../../kernel';
 import type { McpServerPolicy, McpToolService } from '../ports';
 import { question } from './questions';
@@ -18,6 +18,7 @@ export interface ElicitationDeps {
     caller: ConnectionCaller,
     runId?: string,
   ): void;
+  recoverWaits?(tx: WriteTx, now: number): void;
   wait(input: {
     id: string;
     serverId: string;
@@ -52,11 +53,13 @@ export function createElicitations(deps: ElicitationDeps) {
   const { db, clock } = deps;
   const pending = new Map<string, Pending>();
   let closed = false;
-  db.write(({ conn }) =>
-    conn
+  db.write((tx) => {
+    const now = clock.now();
+    deps.recoverWaits?.(tx, now);
+    tx.conn
       .prepare("UPDATE mcp_elicitations SET state='expired',answered_at=? WHERE state='pending'")
-      .run(clock.now()),
-  );
+      .run(now);
+  });
   function record(id: string, serverId: string, mode: string, context?: Context) {
     return db.write(
       ({ conn }) =>

@@ -1,14 +1,14 @@
 import type { Message, MessageBlock } from '@/domain';
 import { pendingRequests, withApprovals, type PendingApproval, type PendingBlock } from './pending';
 
-const decision = (resolvedOptionId?: string): MessageBlock => ({
+const decision = (resolvedOptionId?: string): PendingBlock => ({
   type: 'decision',
   id: 'd',
   title: 'Ship?',
   options: [{ id: 'yes', label: 'Yes' }],
   resolvedOptionId,
 });
-const form = (submitted?: boolean): MessageBlock => ({
+const form = (submitted?: boolean): PendingBlock => ({
   type: 'form',
   id: 'f',
   title: 'Details',
@@ -35,6 +35,17 @@ describe('pendingRequests', () => {
     ]);
     expect(result.map((r) => r.key)).toEqual(['a:1', 'b:1']);
     expect(result[0]?.agentId).toBe('nova');
+  });
+
+  it('L15 AC 16: the Core closes only the affected MCP requests even on a device with an earlier clock', () => {
+    const expiresAt = '2099-06-07T10:00:00.000Z';
+    const closed = [
+      { ...form(), id: 'eli_one', expiresAt, closedReason: 'expired' },
+      { ...decision(), id: 'eli_two', expiresAt, closedReason: 'cancelled' },
+    ] as const;
+    const other = { ...form(), id: 'eli_three', expiresAt };
+    const requests = pendingRequests([message('m', [...closed, other, decision()])]);
+    expect(requests.map((r) => r.block.id)).toEqual(['eli_three', 'd']);
   });
 
   it('never offers an old decision or form as pending after a rewind', () => {

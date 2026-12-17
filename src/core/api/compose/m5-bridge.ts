@@ -150,7 +150,7 @@ export function createM5Bridge(k: Kernel, deps: M5BridgeDeps) {
   return {
     ...access,
     invoke,
-    wait: createFrameWait(k, deps, closing.signal),
+    ...createFrameWait(k, deps, closing.signal),
     async close() {
       closing.abort();
       off();

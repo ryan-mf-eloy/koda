@@ -125,6 +125,10 @@ coordinator session with workers and work rows.
 
 ## Pending requests
 
+An expired or cancelled MCP question leaves the pinned row. Retain a single
+read-only line with the question title and its status in the transcript.
+Do not show a submitted choice, a filled form or a control that could retry it.
+
 Unanswered `decision` and `form` blocks also appear as **one row pinned above the composer**: the
 request's title, "Nova needs a decision · 1 of 2", previous/next, "Show in conversation" and a
 primary "Answer" (or "Fill in N fields") button. The row stays a single line so it never crowds the

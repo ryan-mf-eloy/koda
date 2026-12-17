@@ -284,6 +284,7 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
     type: t('decision'),
     id: Id,
     expiresAt: IsoTime.nullable().optional(),
+    closedReason: z.enum(['expired', 'cancelled']).optional(),
     title: Short,
     description: Short.optional(),
     details: z
@@ -307,6 +308,7 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
     type: t('form'),
     id: Id,
     expiresAt: IsoTime.nullable().optional(),
+    closedReason: z.enum(['expired', 'cancelled']).optional(),
     title: Short,
     description: Short.optional(),
     fields: z.array(FormField).max(20),

@@ -919,6 +919,14 @@ at launcher shutdown. A miss still waits for a validated page (R1581).
 
 ### 5.11 Elicitation
 
+Use the same form and decision blocks on the pinned card and in the transcript. An
+unanswered request that ends carries `closedReason` with `expired` or `cancelled`
+without a submitted value or selected option. After a restart, expire the abandoned
+request and update only its own block in its original run and session. A late response
+cannot settle another request. The renderer drops held choices, removes the card and
+shows the localized closure in the transcript even when the device clock is behind
+(R2100–R2101, ADR 0118).
+
 For a URL ask, validate the destination at the MCP boundary and open it only after a
 local decision. The host applies the server-provided URL policy again (R2040).
 

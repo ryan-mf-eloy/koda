@@ -1133,17 +1133,22 @@ Work block: grouping, `ToolCall` fields and status mapping are defined by L08 §
 Each answerable block carries one id, and exactly one command answers it (core#32). The first
 answer wins across clients; later answers get that command's single "already answered" code.
 
-| Block                              | Id carried | Answered by                                            | Already-answered code         |
-| ---------------------------------- | ---------- | ------------------------------------------------------ | ----------------------------- |
-| `decision` from an approval        | `apr_`     | `approvals.answer` (L09)                               | `approval.already_resolved`   |
-| `decision` from `request_decision` | `dec_`     | `toolInputs.answer` (L08)                              | `tool.input_already_answered` |
-| `decision` "Did this happen?"      | `apr_`     | `approvals.answer` (L09, kind `outcome_unknown`, §6.2) | `approval.already_resolved`   |
-| `form` from `ask_user`             | `frm_`     | `toolInputs.answer` (L08)                              | `tool.input_already_answered` |
-| `form` from MCP elicitation        | `eli_`     | the L15 elicitation command                            | as L15 defines                |
-| `form` Secure Form                 | `sfm_`     | `secrets.submitRequested` (L03, local-only)            | as L03 defines                |
+| Block                                         | Id carried | Answered by                                            | Already-answered code         |
+| --------------------------------------------- | ---------- | ------------------------------------------------------ | ----------------------------- |
+| `decision` from an approval                   | `apr_`     | `approvals.answer` (L09)                               | `approval.already_resolved`   |
+| `decision` from `request_decision`            | `dec_`     | `toolInputs.answer` (L08)                              | `tool.input_already_answered` |
+| `decision` "Did this happen?"                 | `apr_`     | `approvals.answer` (L09, kind `outcome_unknown`, §6.2) | `approval.already_resolved`   |
+| `form` from `ask_user`                        | `frm_`     | `toolInputs.answer` (L08)                              | `tool.input_already_answered` |
+| `form` or URL `decision` from MCP elicitation | `eli_`     | the L15 elicitation command                            | as L15 defines                |
+| `form` Secure Form                            | `sfm_`     | `secrets.submitRequested` (L03, local-only)            | as L03 defines                |
+
+A terminal MCP question without an answer has a `closedReason` of `expired` or
+`cancelled`. No client may treat this as a submission. Discard pending URL choices,
+retain the question title and remove the request from the pinned row (R2101).
+MCP form values go directly through the sensitive command without a local undo buffer.
 
 **Undo (client-side, R-c).** Because the first answer is final, the renderer holds the answer of a
-`decision`, an approval or a `form` for the undo window and sends it when the window closes, or at
+`decision`, an approval or an ordinary `form` for the undo window and sends it when the window closes, or at
 once when the person navigates away, sends another message or the window unloads. The window is
 5 seconds, **clamped to the time the request has left**. For any request with a deadline it is
 `min(5 s, expiresAt − now − 2 s)`, and when under 1 s would remain (the request expires within about

@@ -22,7 +22,14 @@ export interface PendingRequest {
   approval?: PendingApproval;
 }
 
+export function closedElicitation(block: MessageBlock) {
+  if (block.type !== 'decision' && block.type !== 'form') return;
+  if (!block.id.startsWith('eli_') || !block.closedReason) return;
+  return { id: block.id, title: block.title, reason: block.closedReason };
+}
+
 export function isPending(block: MessageBlock): block is PendingBlock {
+  if (closedElicitation(block)) return false;
   if (block.type === 'decision') return block.resolvedOptionId === undefined;
   if (block.type === 'form') return !block.submitted;
   return false;
