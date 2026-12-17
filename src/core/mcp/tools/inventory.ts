@@ -1,3 +1,4 @@
+import type { WriteTx } from '../../db';
 import type { ReviewDeps } from './review';
 import { addPreferred, available, includeNative, type IndexEntry, updateIndex } from './projection';
 import {
@@ -23,6 +24,7 @@ interface Owner {
   ref: string;
 }
 interface Selection {
+  sessionTotals?: boolean;
   appServerId?: string;
   name?: string;
   owner?: Owner;
@@ -46,25 +48,37 @@ interface Verified {
 // Compare all SQLite scalars, including review inputs outside the definition hash.
 function unchanged(before: Verified['stored'], after: Verified['stored']) {
   if (before.length !== after.length) return false;
-  const columns = Object.keys(after[0] ?? {});
-  return after.every((row, i) => {
+  for (let i = 0; i < after.length; i++) {
+    const row = after[i];
     const prior = before[i];
-    return prior && columns.every((key) => row[key] === prior[key]);
-  });
+    if (!row || !prior || row.length !== prior.length) return false;
+    for (let j = 0; j < row.length; j++) if (row[j] !== prior[j]) return false;
+  }
+  return true;
+}
+
+// Only validated JSON and derived metadata enter the private, immutable definition tree.
+function freezeTree(value: unknown): void {
+  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return;
+  Object.freeze(value);
+  for (const child of Object.values(value)) freezeTree(child);
 }
 
 export function createInventory(d: ReviewDeps) {
   let verified = new Map<string, Verified>();
   function read(server: ServerRow, next: Map<string, Verified>) {
     const target = namespace(server, d.policy);
-    if (target.policy) return entries(d.db, server.id, target);
+    if (server.integration_account_id !== null || target.policy)
+      return entries(d.db, server.id, target);
     const { id, name, transport } = server;
     const stored = readToolRows(d.db, id);
     const prior = verified.get(id);
-    const rows =
-      prior?.name === name && prior.transport === transport && unchanged(prior.stored, stored)
-        ? prior.rows
-        : restoreEntries(stored, target);
+    if (prior?.name === name && prior.transport === transport && unchanged(prior.stored, stored)) {
+      next.set(id, prior);
+      return prior.rows;
+    }
+    const rows = restoreEntries(stored, target);
+    freezeTree(rows);
     next.set(id, { name, transport, stored, rows });
     return rows;
   }
@@ -94,6 +108,25 @@ export function createInventory(d: ReviewDeps) {
     });
   }
 
+  function remember(tx: WriteTx, server: ServerRow, stored: Verified['stored'], rows: Observed[]) {
+    if (server.integration_account_id !== null || server.integration_id !== null || server.host_id)
+      return;
+    // A failed database query must still be able to roll back the activation.
+    const active = new Set(serversFor({}).map(({ id }) => id));
+    if (!active.has(server.id)) return;
+    const copy = structuredClone(rows);
+    freezeTree(copy);
+    tx.afterCommit(() => {
+      for (const id of verified.keys()) if (!active.has(id)) verified.delete(id);
+      verified.set(server.id, {
+        name: server.name,
+        transport: server.transport,
+        stored,
+        rows: copy,
+      });
+    });
+  }
+
   function select(input: Selection, audience: Audience): ApprovedTool[] {
     const result: ApprovedTool[] = [];
     const next = new Map<string, Verified>();
@@ -110,13 +143,16 @@ export function createInventory(d: ReviewDeps) {
         if (input.owner) throw error;
       }
     }
-    // Retain at most one selection and never hand cached objects to the caller.
     verified = next;
-    return structuredClone(result);
+    return result;
   }
   const transaction = d.db.conn.transaction(select);
   function collect(input: Selection, audience: Audience) {
-    return d.db.conn.inTransaction ? select(input, audience) : transaction(input, audience);
+    const result = d.db.conn.inTransaction ? select(input, audience) : transaction(input, audience);
+    // Session totals consume metadata only. All callers that expose definitions get mutable copies.
+    return input.sessionTotals && input.scope && audience === 'model'
+      ? result
+      : structuredClone(result);
   }
   function approved(input: Selection = {}) {
     if (input.appServerId === undefined) return collect(input, 'model');
@@ -150,5 +186,5 @@ export function createInventory(d: ReviewDeps) {
       d.feed.append(tx, [{ topic: 'tools', entityId: null, op: 'invalidate' }]);
     });
   }
-  return { approved, reindex };
+  return { approved, reindex, remember };
 }

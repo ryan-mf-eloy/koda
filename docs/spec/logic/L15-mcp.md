@@ -1336,6 +1336,11 @@ request reached the server (sent bytes) so L08 can classify an aborted call.
   Owner reindexing retains reviewed definitions across transient account failures.
   Reuse only verified user definitions with unchanged stored inputs and namespace.
   Re-evaluate integration policy on every read and isolate mutable results (R1690).
+  Measure the full signed `tools.forSession` request separately, including the first
+  call, median and p95. Its loaded names and deferred totals must agree on one revision
+  (R2261). Session totals may omit description envelopes and use immutable definitions.
+  After enabling a standalone server, reuse reviewed definitions only after comparing
+  the namespace and all stored fields again. Recheck every permission (R2262).
 - One process per server per target is shared by all sessions; calls are multiplexed by JSON-RPC id.
 - `tools/list` hashing is done once per list response; logs are appended with a 100 ms buffer.
 - Registry search answers from cache in ≤ 50 ms; network refresh in the background.

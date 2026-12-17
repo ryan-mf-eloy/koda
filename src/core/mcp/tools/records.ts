@@ -125,15 +125,19 @@ export function entries(db: Reader, id: string, target: Namespace) {
 
 export function readToolRows(db: Reader, id: string) {
   return db.conn
-    .prepare<[string], Record<string, unknown>>(
-      'SELECT * FROM mcp_tools WHERE server_id=? ORDER BY name',
+    .prepare<[string], unknown[]>(
+      `SELECT ${names.join(',')} FROM mcp_tools WHERE server_id=? ORDER BY name`,
     )
+    .raw()
     .all(id);
 }
 
-export function restoreEntries(rows: readonly unknown[], target: Namespace) {
+export function restoreEntries(rows: readonly unknown[][], target: Namespace) {
   try {
-    return rows.map((r) => restore(stored.parse(r), target));
+    return rows.map((values) => {
+      const row = Object.fromEntries(names.map((name, i) => [name, values[i]]));
+      return restore(stored.parse(row), target);
+    });
   } catch {
     throw new KodaError('mcp.hash_stale');
   }
@@ -237,11 +241,11 @@ const saveSql = `INSERT INTO mcp_tools(${names.join(',')}) VALUES(${names.map(()
  ON CONFLICT(server_id,name) DO UPDATE SET ${fields.map((c) => c + '=excluded.' + c).join(',')}`;
 export function save(tx: WriteTx, id: string, rows: Observed[]) {
   const upsert = tx.conn.prepare(saveSql);
-  for (const row of rows) {
+  return rows.map((row) => {
     const { tool } = row;
     const ui = tool._meta?.ui;
     const uri = ui?.['resourceUri'];
-    upsert.run(
+    const values = [
       id,
       tool.name,
       row.name,
@@ -261,6 +265,8 @@ export function save(tx: WriteTx, id: string, rows: Observed[]) {
       canonicalJson(row.raised),
       row.tokenEstimate,
       row.seenAt,
-    );
-  }
+    ];
+    upsert.run(values);
+    return values;
+  });
 }

@@ -51,32 +51,42 @@ function facts(
     }
   };
 }
-function view(
-  d: DefinitionDeps,
-  op: Operation,
-  scope: ToolScope | undefined,
-): DynamicToolDefinition | undefined {
-  const classification = op.integrationId
-    ? d.policy.classify(op.integrationId, op.raw, op.declared)
-    : null;
-  const exposed = scope && op.integrationId ? d.policy.expose(policyTool(op, scope)) : null;
-  if (op.integrationId && scope && !exposed) return;
+function exposure(d: DefinitionDeps, op: Operation, scope?: ToolScope) {
+  if (!op.integrationId) return op;
+  const classification = d.policy.classify(op.integrationId, op.raw, op.declared);
+  const exposed = scope ? d.policy.expose(policyTool(op, scope)) : null;
+  if (scope && !exposed) return;
   const additions = (exposed?.classes ?? classification?.classes ?? []).filter(
     (c) => !op.defaults.includes(c),
   );
   return {
+    declared: additions.length ? sortClasses([...op.declared, ...additions]) : op.declared,
+    schema: exposed?.schema ?? op.schema,
+  };
+}
+
+function view(
+  d: DefinitionDeps,
+  op: Operation,
+  scope: ToolScope | undefined,
+  sessionTotals: boolean,
+): DynamicToolDefinition | undefined {
+  const allowed = exposure(d, op, scope);
+  if (!allowed) return;
+  const def: DynamicToolDefinition = {
     name: op.name,
     origin: op.integrationId ? 'integration' : 'mcp',
     originRef: op.integrationId ?? op.target.serverId!,
-    description: d.untrusted(op.description, op.name),
-    inputSchema: exposed?.schema ?? op.schema,
+    description: sessionTotals ? '' : d.untrusted(op.description, op.name),
+    inputSchema: allowed.schema,
     hash: op.hash,
-    declared: additions.length ? sortClasses([...op.declared, ...additions]) : op.declared,
+    declared: allowed.declared,
     defaults: op.defaults,
     timeoutMs: op.timeoutMs,
     tokenEstimate: op.tokenEstimate,
-    ...(op.integrationId ? { integration: facts(d, op) } : {}),
   };
+  if (op.integrationId) def.integration = facts(d, op);
+  return def;
 }
 export interface ResolvedOperation {
   op: Operation;
@@ -90,9 +100,10 @@ export function definitionSource(d: DefinitionDeps) {
     if (scope === null || scope?.deliveringAccountId === null) return [];
     const seen = new Set<string>();
     const definitions: DynamicToolDefinition[] = [];
-    for (const op of operations(d, scope, name, ctx?.appServerId)) {
+    const totals = !!ctx?.sessionTotals && !name && !ctx.appServerId;
+    for (const op of operations(d, scope, name, ctx?.appServerId, totals)) {
       if (seen.has(op.name)) continue;
-      const def = view(d, op, scope);
+      const def = view(d, op, scope, totals);
       if (!def) continue;
       definitions.push(def);
       seen.add(op.name);

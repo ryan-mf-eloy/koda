@@ -27,7 +27,8 @@ export interface McpToolsDeps
 export function createMcpTools(deps: McpToolsDeps) {
   const request = createRequests(deps.clock, deps);
   const roots = createSessionRoots();
-  const reviews = createReviews(deps);
+  const { remember, ...inventory } = createInventory(deps);
+  const reviews = createReviews(deps, remember);
   const discovery = createDiscovery({
     clock: deps.clock,
     redactor: deps.redactor,
@@ -92,7 +93,7 @@ export function createMcpTools(deps: McpToolsDeps) {
   return {
     service,
     dialer,
-    ...createInventory(deps),
+    ...inventory,
     ...dispatch,
 
     async prepareAccountTools(

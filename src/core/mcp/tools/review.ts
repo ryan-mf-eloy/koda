@@ -122,24 +122,32 @@ export interface AccountReview {
   allowed(name: string): boolean;
 }
 
-export function createReviews(deps: ReviewDeps) {
+type Remember = (
+  tx: WriteTx,
+  server: ServerRow,
+  stored: ReturnType<typeof save>,
+  rows: Observed[],
+) => void;
+export function createReviews(deps: ReviewDeps, remember?: Remember) {
   function apply(
     tx: WriteTx,
     server: ServerRow,
     delta: ReviewDelta,
     alternatives: IndexEntry[],
     now: number,
+    activating = false,
   ) {
     const prune = tx.conn.prepare(
       "DELETE FROM mcp_tools WHERE server_id=? AND name=? AND state='removed'",
     );
     for (const name of delta.purged) prune.run(server.id, name);
-    save(tx, server.id, delta.next);
+    const stored = save(tx, server.id, delta.next);
     if (server.enabled) notification(deps, tx, server, delta, alternatives, now);
     deps.feed.append(tx, [
       { topic: 'mcp', entityId: server.id, op: 'invalidate' },
       { topic: 'tools', entityId: null, op: 'invalidate' },
     ]);
+    if (activating) remember?.(tx, server, stored, delta.next);
   }
   function prepareAccount(tools: readonly unknown[], policy: AccountReview) {
     const initialTarget = {
@@ -222,7 +230,7 @@ export function createReviews(deps: ReviewDeps) {
         tx.conn
           .prepare('UPDATE mcp_servers SET enabled=?,updated_at=? WHERE id=?')
           .run(Number(enabled), now, id);
-      apply(tx, server, delta, alternatives, now);
+      apply(tx, server, delta, alternatives, now, action.type === 'server' && enabled);
       return list(delta.next, { ...server, enabled: enabled ? 1 : 0 }, delta.truncated);
     });
   }
