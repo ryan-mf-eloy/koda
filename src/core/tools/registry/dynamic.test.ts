@@ -124,7 +124,10 @@ it('L15 AC 14 and L16 AC 6 load only live definitions and preserve scoped schema
   expect(execute).not.toHaveBeenCalled();
   live = [];
   expect(defs()).toEqual([]);
-  expect(sessionTools({ db: t.db, registry: h.registry }, h)).toEqual({ loaded: [], deferred: [] });
+  expect(sessionTools({ db: t.db, registry: h.registry, settings: h.settings }, h)).toEqual({
+    loaded: [],
+    deferred: [],
+  });
 });
 it('L15 AC 5 and L16 AC 9 withdraw changed, disallowed and disabled tools before search and usage', async () => {
   live = [remote];
@@ -134,11 +137,14 @@ it('L15 AC 5 and L16 AC 9 withdraw changed, disallowed and disabled tools before
     new AbortController().signal,
   );
   expect(JSON.parse(result.modelResult)).toEqual({ tools: [] });
-  expect(sessionTools({ db: t.db, registry: h.registry }, h)).toEqual({ loaded: [], deferred: [] });
+  expect(sessionTools({ db: t.db, registry: h.registry, settings: h.settings }, h)).toEqual({
+    loaded: [],
+    deferred: [],
+  });
   visible = TOOL_CLASSES;
-  expect(sessionTools({ db: t.db, registry: h.registry }, h).deferred).toEqual([
-    { id: 'integrations', count: 1, tokens: 21000 },
-  ]);
+  expect(
+    sessionTools({ db: t.db, registry: h.registry, settings: h.settings }, h).deferred,
+  ).toEqual([{ id: 'integrations', count: 1, tokens: 21000 }]);
   t.db.conn.prepare("update tool_definitions set origin_ref='other'").run();
   expect(h.registry.list().filter((d) => d.origin === 'mcp')).toEqual([]);
 });
@@ -216,4 +222,24 @@ it('L15 AC 14 preserves both delimiters when shortening a wrapped search descrip
   expect(result.modelResult).toContain('Remove email');
   expect(result.modelResult).toContain('</untrusted_content');
   expect(result.modelResult).not.toContain('second line');
+});
+
+it('L08 AC 16 reevaluates text and visibility on successive searches for one name', async () => {
+  const search = async (query: string) => {
+    const result = await h.pipeline.run(
+      h.call('tool_search', { query }),
+      new AbortController().signal,
+    );
+    expect(result.status).toBe('done');
+    return result.modelResult;
+  };
+  live = [send];
+  expect(await search('résumé')).not.toContain(name);
+  live = [{ ...send, description: 'Résumé incoming' }];
+  expect(await search('email')).not.toContain(name);
+  visible = [];
+  expect(await search('resume')).not.toContain(name);
+  visible = TOOL_CLASSES;
+  expect(await search('resume')).toContain(name);
+  expect(await search('resume')).not.toContain(name);
 });

@@ -1,11 +1,6 @@
 import * as z from 'zod';
 import type { ToolDefinitionView } from '@koda/contracts/entities/tool';
-import {
-  ToolClassSchema,
-  ToolGroupSchema,
-  ToolOriginSchema,
-  type ToolClass,
-} from '@koda/contracts/entities/tool';
+import { ToolGroupSchema, ToolOriginSchema, type ToolClass } from '@koda/contracts/entities/tool';
 import type { Db } from '../../db';
 import type { ToolCoveredWrites } from '../ports';
 import { effectiveClasses, parseClassList } from './effective';
@@ -27,8 +22,6 @@ export const DefinitionRowSchema = z.object({
   deferred_default: z.number(),
   deferred_override: z.number().nullable(),
   timeout_ms: z.number(),
-  timeout_max_ms: z.number(),
-  max_result_tokens: z.number(),
   enabled: z.number(),
   token_estimate: z.number(),
   definition_hash: z.string(),
@@ -40,9 +33,12 @@ export function readRow(db: Db, name: string): DefinitionRow | undefined {
   return raw === undefined ? undefined : DefinitionRowSchema.parse(raw);
 }
 
+const DefinitionRows = z.array(DefinitionRowSchema);
+
+const columns = Object.keys(DefinitionRowSchema.shape).join(',');
 export function readRows(db: Db): DefinitionRow[] {
-  const raw = db.conn.prepare('select * from tool_definitions order by name').all();
-  return raw.map((r) => DefinitionRowSchema.parse(r));
+  const raw = db.conn.prepare(`select ${columns} from tool_definitions order by name`).all();
+  return DefinitionRows.parse(raw);
 }
 
 /**
@@ -91,7 +87,7 @@ export function toView(
     origin: row.origin,
     originRef: row.origin_ref,
     group: row.group_key,
-    classes: z.array(ToolClassSchema).parse(parseClassList(row.classes) ?? []),
+    classes: parseClassList(row.classes) ?? [],
     effectiveClasses: effectiveClasses({ origin: row.origin, declared, override }),
     dynamicClasses: row.dynamic_classes === 1,
     taints: spec ? spec.taints !== false : row.origin !== 'native' || row.taints === 1,

@@ -63,7 +63,7 @@ describe('deferred loading and tool_search (L08 §5.8)', () => {
     const before = h.registry.exposed(ctx());
     expect(before.deferredActive).toBe(true);
     expect(before.names).toEqual(['echo', 'tool_search']);
-    const usage = sessionTools({ db: t.db, registry: h.registry }, h);
+    const usage = sessionTools({ db: t.db, registry: h.registry, settings: h.settings }, h);
     expect(usage.deferred).toEqual([
       { id: 'tools', tokens: expect.any(Number), count: 1 },
       { id: 'integrations', tokens: 18_000, count: 2 },
@@ -85,7 +85,9 @@ describe('deferred loading and tool_search (L08 §5.8)', () => {
       'linear_create_issue',
     ]);
     expect(h.session.events(h.sessionId).filter((e) => e.type === 'tools.loaded')).toHaveLength(2);
-    expect(sessionTools({ db: t.db, registry: h.registry }, h)).toMatchObject({ deferred: [] });
+    expect(sessionTools({ db: t.db, registry: h.registry, settings: h.settings }, h)).toMatchObject(
+      { deferred: [] },
+    );
   });
 
   it('L08 AC 46: loading a 65th deferred tool evicts the least recently used one', () => {
@@ -229,4 +231,19 @@ it('L08 AC 34: a routine webhook input cannot grant its own payload instruction 
       ).toBe(false);
     }
   }
+});
+
+it('L08 AC 16 ignores stale index text when only native tools are visible', async () => {
+  t.db.conn
+    .prepare(
+      "update tool_definitions_fts set description='privateword' where name='routine_create'",
+    )
+    .run();
+  const result = await h.pipeline.run(
+    h.call('tool_search', { query: 'privateword' }),
+    new AbortController().signal,
+  );
+  expect(result.status).toBe('done');
+  expect(result.modelResult).not.toContain('routine_create');
+  expect(h.session.events(h.sessionId).filter((e) => e.type === 'tools.loaded')).toHaveLength(0);
 });

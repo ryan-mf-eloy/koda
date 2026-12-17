@@ -91,6 +91,8 @@ export interface RegistryDeps {
   dynamic?: DynamicToolSource;
 }
 
+const InputSchema = z.record(z.string(), z.unknown());
+
 export function createRegistry(deps: RegistryDeps): Registry {
   const specs = new Map<string, AnyToolSpec>();
   const lookup = (name: string) => {
@@ -128,23 +130,29 @@ export function createRegistry(deps: RegistryDeps): Registry {
     const view = project(row, def);
     return view ? { view, def, row } : undefined;
   }
+  function liveDefinitions(ctx?: AvailabilityCtx) {
+    const live = new Map<string, DynamicToolDefinition>();
+    for (const def of source?.list(ctx ? context(ctx) : undefined) ?? []) live.set(def.name, def);
+    return live;
+  }
   function inventory(ctx?: AvailabilityCtx, visible?: readonly ToolClass[]) {
     deps.covered.checkMissing?.();
-    const live = new Map(source?.list(ctx ? context(ctx) : undefined).map((d) => [d.name, d]));
+    const live = liveDefinitions(ctx);
     const allowed = ctx ? visibility(ctx) : TOOL_CLASSES;
-    return readRows(deps.db).flatMap((row) => {
-      const def = live.get(row.name);
+    const entries: NonNullable<ReturnType<typeof one>>[] = [];
+    for (const row of readRows(deps.db)) {
+      const def = row.origin === 'native' ? undefined : live.get(row.name);
       const view = project(row, def);
-      if (!view) return [];
+      if (!view) continue;
       if (ctx && (!visibleTo(view, allowed) || specs.get(row.name)?.available(ctx) === false))
-        return [];
-      if (visible && !visibleTo(view, visible)) return [];
-      return [{ view, row, def: row.origin === 'native' ? undefined : def }];
-    });
+        continue;
+      if (visible && !visibleTo(view, visible)) continue;
+      entries.push({ view, row, def });
+    }
+    return entries;
   }
   function detail({ view, row, def }: NonNullable<ReturnType<typeof one>>): ToolDefinitionDetail {
-    const inputSchema =
-      def?.inputSchema ?? z.record(z.string(), z.unknown()).parse(JSON.parse(row.input_schema));
+    const inputSchema = def?.inputSchema ?? InputSchema.parse(JSON.parse(row.input_schema));
     return { ...view, inputSchema };
   }
   const arrange = (ctx: ExposureCtx) =>
