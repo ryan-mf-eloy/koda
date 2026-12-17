@@ -73,3 +73,31 @@ the Core. This measures the first catalogue call with other modules initialized.
 The tested Core at base `bce9779b` does not yet invoke this factory during boot.
 The M5 composition owner must time that call at its final position. M11 owns
 reference-machine verification.
+
+## Composed measurements on December 17
+
+Run the first command once per fresh process. The second uses a temporary Electron
+profile, an enabled fixture and an independent child launch trace.
+
+```sh
+CI=1 KODA_INTEGRATION_BENCH=local pnpm exec vitest run --project node --reporter verbose \
+  --silent=false src/core/api/compose/m5-boot-metrics.test.ts
+CI=1 KODA_MCP_IDLE_PERF=1 pnpm e2e:electron mcp-management.electron.ts --retries=0 --trace off
+```
+
+On macOS arm64 with Node 24.21.0 at `72c0a665` plus these tests, all 12 fresh
+processes constructed the catalogue exactly once and returned all 40 entries
+twice through the composed client. The factory took 4.56–5.37 ms, median
+4.91 ms and nearest-rank p95 5.37 ms. Four calls exceeded 5 ms. The measurement
+includes validation and indexing at the real boot call. It excludes module
+loading and other boot work. Keep the cold miss with M11 until remeasured.
+
+Both Electron scenarios passed. Reopening the same profile took 545 ms to observe
+a window and 1,162 ms to confirm the approved server after unlock. The visible
+Core reported 0.078% over 60,003 ms via `app.getAppMetrics`. The independent
+cumulative delta of 0.653 CPU seconds corresponds to 1.09% of one logical CPU
+or 0.078% across 14. The same process stayed alive with no additional server
+launch. Explicit start added exactly one launch and discovery sequence.
+This local Core sample is below the 0.5% B11 target in Electron's metric. It
+does not establish main or renderer CPU, the B1 startup budget, the W-large
+workload or any release platform result. M11 owns those checks.

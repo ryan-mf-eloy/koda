@@ -1278,7 +1278,9 @@ m5-verify record must hold.
 ## 8. Performance
 
 - `integrations.list` is one query joining accounts and agent links: ≤ 20 ms for 100 entries and
-  200 accounts. Catalogue parsed once at boot (≤ 5 ms).
+  200 accounts. Catalogue parsed once at boot (≤ 5 ms). Measure the first complete
+  construction at the call from the composed Core in a fresh process. Repeated list
+  calls must reuse it. Record isolated cold validation separately (R2256).
   Aggregate links and host grants independently and read scope overrides in the same
   snapshot, including integrations with no accounts. Use catalogue defaults when no
   override exists. Project only public fields and credential presence. Displayed links

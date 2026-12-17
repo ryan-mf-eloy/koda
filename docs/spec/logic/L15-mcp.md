@@ -1328,7 +1328,10 @@ request reached the server (sent bytes) so L08 can classify an aborted call.
 
 ## 8. Performance
 
-- Boot does not start any server; idle Core CPU stays ≈ 0 % (L27).
+- Boot does not start any server. Idle Core CPU stays ≈ 0 % (L27). For the desktop
+  check, reopen a profile with an enabled server, unlock and verify the saved approval
+  without a new launch. Observe the same Core process in a visible window for 60 seconds
+  before explicitly starting the server as a positive control (R2255).
 - Tool definitions are served from SQLite; listing tools for a session ≤ 5 ms for 500 tools.
   Measure the first and repeated scoped inventory reads and exact-name lookups separately.
   Each read uses one SQLite snapshot for server consent, scope, account order and tools.
