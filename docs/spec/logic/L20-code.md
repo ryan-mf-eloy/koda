@@ -993,6 +993,13 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
 
 ### 5.13 Terminals
 
+[ADR 0139](../../adr/0139-terminal-channels.md) defines host ownership (R2480–2481).
+The standalone Core forks a Node child lazily and uses private IPC. Desktop
+uses a fresh MessageChannel for every PTY epoch. A disconnect ends every
+handle from that generation. The host waits for its parser to drain before
+reporting exit and keeps the screen until the final read. Terminal PTYs never
+provide a path around a tool's sandbox.
+
 - **PTY host process** (edge#16). Local PTYs (`node-pty`, ConPTY on Windows) and every terminal's
   `@xterm/headless` instance live in a dedicated `pty-host` process, not on the Core thread: an
   Electron utility process forked and supervised by main, connected to the Core by a MessagePort
@@ -1023,6 +1030,23 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
   orphaned on the host.
 - Limits: 20 terminals per worktree, 64 in total; input ≤ 64 KiB per write.
 
+#### 5.13.1 Session lifetime (R2482–2484)
+
+A desktop spawn may wait up to ten seconds for port delivery (R2487).
+Abort a cancelled start before posting to a newly connected host. Never
+redispatch an earlier generation's request after a crash.
+A terminal row reserves a tab until close. Metadata publishes on the collection
+and its entity topic together. Keep byte delivery on the attach stream.
+An identified reader acknowledges numeric cursors per L01. Subscribe before
+reading the screen so a racing write belongs to either the snapshot or the
+next batch. A client keeping its screen can request incremental replay using
+the last consumed sequence. Other readers omit the cursor.
+
+Save a bounded, redacted checkpoint after output and on exit. A hard crash can
+lose output after the last checkpoint. A sign-in tab has only live output,
+never a durable screen. No device can read a CLI sign-in. Reject a prefill
+containing control characters. Remote execution requires a matching Workspace.
+
 ### 5.14 Port detection
 
 - Listening TCP ports owned by processes in each terminal's process tree (and by agent shell
@@ -1036,6 +1060,11 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
 - `label` = process name (`node`, `vite`, `python`). Results feed `StatusSnapshot.ports` (L22) and
   emit `ports.changed`. Ports on hosts come from L24b's detection and are merged into the same list
   with `hostId` and, when L24b has an open forward, its `localUrl` (L22 reads this one list).
+
+A terminal sample carries a process label and PID when available. Port
+observations never grant network access. Return null on probe failure, and
+an empty list after the last owner exits. Job roots require a matching open
+process row. Do not poll an idle workspace (R2485–2486).
 
 ### 5.15 Coding sessions tied to worktrees
 

@@ -1111,6 +1111,34 @@ separately in the M3 exit gate.
 | ----- | ------------------------ | -------------------------------------------------------------------------------------------------- | ------------ |
 | R2378 | Reveal-only observations | Use known paths, mode and bytes for listing. Recheck the target independently when opening a file. | L20 §§3, 5.5 |
 
+### M6 terminal ownership
+
+| ID    | Area                        | Decision                                                                                                                                                                                        |
+| ----- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2480 | Desktop and standalone PTYs | Main owns a private utility per Core generation. Standalone Node forks on demand. Discard stale ports, reject pending starts on disconnect and keep tool confinement independent. See ADR 0139. |
+| R2481 | Host flow                   | Bound parser and unconsumed bytes at the producer, acknowledge consumption over the private channel, and keep the screen available through exit until released.                                 |
+
+### M6 terminal sessions
+
+| ID    | Area                 | Decision                                                                                                                                                                                                                   |
+| ----- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2482 | Replay and transport | Register the reader before requesting a screen, then drop only records already reflected in that screen. Respect L01 credit for identified streams. Pause the PTY on queued output until all slow readers drain or detach. |
+| R2483 | Lifecycle            | Reserve the tab in SQLite before spawn. On boot end local rows without a handle. Save redacted bounded snapshots through blob ownership. Login terminals never write scrollback and only accept local readers.             |
+| R2484 | Command authority    | Use explicit L03 environment rows. Resolve script targets through project authorization. Reject control characters in installer prefill. No local fallback for a missing host.                                             |
+
+### M6 terminal port detection
+
+| ID    | Area              | Decision                                                                                                                                                                                                                             |
+| ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R2485 | Port observations | Invoke desktop listeners through the terminal workspace only. The web fetch loopback exception still needs Linux inode proof. An unavailable probe returns null. A URL in output prompts validation and never adds a port by itself. |
+| R2486 | Sampling lifetime | Coalesce requests, discard stale membership and associate each result with the owning worktree and host. Resample while terminals or background jobs have live PIDs. Stop the Windows helper at idle.                                |
+
+### M6 PTY startup ordering
+
+| ID    | Area         | Decision                                                                                                                                                                                                   |
+| ----- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2487 | Startup race | Wait up to ten seconds for a transferred desktop channel. Cancel pending starts before delivery and never retry an already dispatched spawn. A lost generation settles its pending screen reads and exits. |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

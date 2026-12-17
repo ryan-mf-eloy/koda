@@ -1,6 +1,6 @@
 import { promises as fsp } from 'node:fs';
 import { join } from 'node:path';
-import type { ListeningSocket } from '../ports';
+import type { ListeningSocket, OwnedListener } from '../ports';
 
 /**
  * `listListeningPorts` on Linux (L08 §5.7; U's `web-fetch` loopback exception): TCP sockets in
@@ -113,4 +113,19 @@ export async function allListeningPorts(procRoot: string): Promise<number[]> {
  */
 export async function allListeners(procRoot: string): Promise<Listener[]> {
   return [...(await listeners(procRoot)).values()];
+}
+
+/** Terminal samples cannot grant access to loopback resources. */
+export async function terminalListeners(
+  procRoot: string,
+  roots: readonly number[],
+): Promise<OwnedListener[]> {
+  await fsp.access(join(procRoot, 'net', 'tcp'), fsp.constants.R_OK);
+  const sockets = await listeningSockets(procRoot, roots);
+  return Promise.all(
+    sockets.map(async ({ pid, port }) => {
+      const name = await fsp.readFile(join(procRoot, String(pid), 'comm'), 'utf8').catch(() => '');
+      return { pid, port, label: name.trim() || String(pid) };
+    }),
+  );
 }

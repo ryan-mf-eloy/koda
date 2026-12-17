@@ -1,0 +1,171 @@
+import * as z from 'zod';
+import type { TerminalView } from '@koda/contracts/entities/terminals';
+import type { DomainEvents, CancelTimer } from '../kernel';
+import type { OwnedListener, Workspace } from '../workspace';
+import type { TerminalDeps } from './ports';
+type Scope = Pick<TerminalView, 'worktreeId' | 'hostId'>;
+type Group = { scope: Scope; pids: number[] };
+type Sample = DomainEvents['ports.changed'];
+type Deps = Pick<TerminalDeps, 'db' | 'bus' | 'clock' | 'domainBus' | 'workspace' | 'redactor'> & {
+  pty?: TerminalDeps['pty'];
+};
+const port = z.int().positive().max(65535);
+const jobs = z.array(z.strictObject({ pid: z.int().positive() }));
+
+function groupRoots(
+  active: Map<string, { scope: Scope; pid: number }>,
+  background: { pid: number }[],
+) {
+  const groups = new Map<string, Group>();
+  function add(scope: Scope, pid: number) {
+    const key = JSON.stringify(scope);
+    const group = groups.get(key) ?? { scope, pids: [] };
+    group.pids.push(pid);
+    groups.set(key, group);
+  }
+  for (const { scope, pid } of active.values()) add(scope, pid);
+  for (const { pid } of background) add({}, pid);
+  return groups;
+}
+async function collect(ws: Workspace, group: Group, d: Deps): Promise<Sample> {
+  const labels = new Map<number, OwnedListener>();
+  const numbers = await ws.listListeningPorts(group.pids, (listener) =>
+    labels.set(listener.port, listener),
+  );
+  const ports = [...new Set(z.array(port).parse(numbers))]
+    .sort((a, b) => a - b)
+    .slice(0, 1000)
+    .map((number) => {
+      const item = labels.get(number);
+      const label = item ? d.redactor.redact(item.label).text.slice(0, 256) : String(number);
+      return {
+        port: number,
+        ...(item ? { pid: item.pid } : {}),
+        label: label || String(number),
+        state: 'listening' as const,
+      };
+    });
+  return { ...group.scope, ports };
+}
+export function monitorPorts(d: Deps) {
+  const active = new Map<string, { scope: Scope; pid: number }>();
+  const query = d.db.conn
+    .prepare(`select distinct j.pid from shell_jobs j join processes p on p.pid=j.pid and p.step_id=j.step_id
+where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at is null and p.host_id is null`);
+  let samples = new Map<string, Sample>(),
+    background: { pid: number }[] = [];
+  let current: number[] | null = [];
+  let cancel: CancelTimer | undefined, busy: Promise<void> | undefined;
+  let dirty = false,
+    closed = false,
+    revision = 0;
+  function publish(next: Map<string, Sample>, available: boolean) {
+    current = available
+      ? [...new Set([...next.values()].flatMap((s) => s.ports.map((item) => item.port)))].sort(
+          (a, b) => a - b,
+        )
+      : null;
+    for (const [key, sample] of samples)
+      if (!next.has(key)) d.domainBus.emit('ports.changed', { ...sample, ports: [] });
+    for (const [key, sample] of next)
+      if (JSON.stringify(sample) !== JSON.stringify(samples.get(key)))
+        d.domainBus.emit('ports.changed', sample);
+    samples = next;
+  }
+  async function read() {
+    const version = revision;
+    const groups = groupRoots(active, background);
+    const next = new Map<string, Sample>();
+    let available = true;
+    for (const [key, group] of groups) {
+      try {
+        next.set(key, await collect(d.workspace(group.scope.hostId), group, d));
+      } catch {
+        available = false;
+      }
+      if (closed || revision !== version) return;
+    }
+    if (!groups.size) await d.workspace().closePortSampler?.();
+    if (!closed && version === revision) publish(next, available);
+  }
+  function request(changed = false) {
+    if (closed) return;
+    if (changed) revision++;
+    cancel?.();
+    if (busy) {
+      dirty = true;
+      return;
+    }
+    busy = read().finally(() => {
+      busy = undefined;
+      if (closed) return;
+      if (dirty) {
+        dirty = false;
+        request();
+        return;
+      }
+      if (!active.size && !background.length) return;
+      const delay =
+        d.pty?.visible?.() === false ? 15000 : d.workspace().platform === 'linux' ? 3000 : 10000;
+      cancel = d.clock.setTimer(delay, () => request());
+    });
+  }
+  const starting = d.db.conn.prepare(
+    "select 1 from shell_jobs where status='running' and host_id is null and pid is null limit 1",
+  );
+  let retry: CancelTimer | undefined;
+  function refreshJobs() {
+    // The job's start event precedes assignment of its PID.
+    if (!retry && starting.get())
+      retry = d.clock.setTimer(500, () => {
+        retry = undefined;
+        refreshJobs();
+      });
+    const values = jobs.parse(query.all());
+    if (JSON.stringify(background) === JSON.stringify(values)) return;
+    background = values;
+    request(true);
+  }
+  const changes = d.db.conn.prepare(
+    "select 1 from change_feed where change_seq>? and topic='jobs' limit 1",
+  );
+  let last = Number(d.db.conn.prepare('select max(change_seq) from change_feed').pluck().get());
+  const off = d.bus.on('feed.appended', ({ head }) => {
+    const previous = last;
+    last = head;
+    if (changes.get(previous)) refreshJobs();
+  });
+  refreshJobs();
+  return {
+    add(id: string, pid: number, { worktreeId, hostId }: Scope) {
+      const scope = { ...(worktreeId ? { worktreeId } : {}), ...(hostId ? { hostId } : {}) };
+      active.set(id, { scope, pid });
+      request(true);
+      let tail = '',
+        last = -Infinity;
+      return {
+        hint(data: string) {
+          const text = tail + data;
+          tail = text.slice(-32);
+          if (/https?:\/\/localhost:\d+/i.test(text) && d.clock.now() - last >= 500) {
+            last = d.clock.now();
+            request();
+          }
+        },
+        remove() {
+          active.delete(id);
+          request(true);
+        },
+      };
+    },
+    ports: () => current,
+    async close() {
+      closed = true;
+      off();
+      retry?.();
+      cancel?.();
+      await busy;
+      await d.workspace().closePortSampler?.();
+    },
+  };
+}

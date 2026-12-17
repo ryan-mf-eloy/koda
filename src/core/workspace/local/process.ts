@@ -33,7 +33,9 @@ export async function spawnLocal(
     env: opts.env,
     sandboxed: opts.sandboxed ?? false,
     stdin: opts.stdin === undefined ? 'null' : 'pipe',
-    ...(opts.pty ? { pty: opts.pty } : {}),
+    ...(opts.pty
+      ? { pty: opts.owner === 'terminal' ? { ...opts.pty, signal: opts.signal } : opts.pty }
+      : {}),
   });
   let output = proc.output;
   if (opts.stdoutOnly) {
@@ -70,6 +72,7 @@ export async function spawnLocal(
   });
   return {
     pid: proc.pid,
+    ...(proc.pty ? { pty: proc.pty } : {}),
     pgid: proc.pgid,
     output,
     write: (data) => proc.write(data),

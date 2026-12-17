@@ -1,4 +1,4 @@
-import type { TerminalSize, TerminalView } from '@koda/contracts/entities/terminals';
+import type { TerminalView } from '@koda/contracts/entities/terminals';
 import type { CodeService } from '@koda/contracts/rpc/connection-service';
 import type { terminalContract } from '@koda/contracts/rpc/terminals';
 
@@ -26,9 +26,43 @@ export interface TerminalSessions {
   ports(): readonly number[] | null;
   close(): Promise<void>;
 }
-export interface PtyControl {
-  resize(size: TerminalSize): void;
-  pause(): void;
-  resume(): void;
-  snapshot(lines?: number): Promise<{ seq: number; data: string }>;
+export type { PtyControl } from '../workspace';
+import type { StreamingSpawner } from '../workspace';
+export interface PtyBridge extends StreamingSpawner {
+  visible?(): boolean;
+  close(): void;
+}
+export interface PtyPort {
+  postMessage(value: unknown): void;
+  on(event: 'message', listener: (event: unknown) => void): void;
+  on(event: 'close', listener: () => void): void;
+  start?(): void;
+  close(): void;
+}
+
+import type { Clock, DomainBus, IdGenerator, EventBus, KernelEvents } from '../kernel';
+import type { Db, ChangeFeed, SettingsRepository } from '../db';
+import type { ProjectAccess, WorkingCopy } from '../code';
+import type { Blobs } from '../storage';
+import type { SecretRedactor } from '../secrets';
+import type { Workspace } from '../workspace';
+export type TerminalProjects = Pick<ProjectAccess, 'resolve' | 'primary'> & {
+  scriptTarget?(id: string): WorkingCopy;
+};
+export interface TerminalDeps {
+  clock: Clock;
+  ids: IdGenerator;
+  db: Db;
+  feed: ChangeFeed;
+  settings: Pick<SettingsRepository, 'get'>;
+  domainBus: DomainBus;
+  bus: EventBus<KernelEvents>;
+  blobs: Pick<Blobs, 'put' | 'resolve' | 'verify' | 'removeRef'>;
+  redactor: SecretRedactor;
+  env: Readonly<NodeJS.ProcessEnv>;
+  home: string;
+  windowsShell?(): string;
+  workspace(hostId?: string): Workspace;
+  projects(): TerminalProjects;
+  pty: PtyBridge;
 }

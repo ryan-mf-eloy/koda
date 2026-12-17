@@ -1,0 +1,107 @@
+import { win32, posix } from 'node:path';
+import { TerminalViewSchema, type TerminalView } from '@koda/contracts/entities/terminals';
+import { KodaError } from '../kernel';
+import { buildChildEnv } from '../secrets';
+import type { TerminalDeps, ScriptCommand, SignInCommand } from './ports';
+import type { KodaInputs } from '@koda/contracts/rpc';
+
+type User = KodaInputs['code']['createTerminal'];
+export type Intent = { user: User } | { login: SignInCommand } | { script: ScriptCommand };
+const invalid = () => new KodaError('rpc.invalid_input');
+function target(d: TerminalDeps, user?: User, script?: ScriptCommand) {
+  if (script) {
+    const projects = d.projects();
+    return projects.scriptTarget
+      ? projects.scriptTarget(script.worktreeId)
+      : projects.resolve(script.worktreeId);
+  }
+  if (user?.worktreeId) {
+    const result = d.projects().resolve(user.worktreeId);
+    if (user.repoId && result.repoId !== user.repoId) throw invalid();
+    return result;
+  }
+  return user?.repoId ? d.projects().primary(user.repoId) : undefined;
+}
+function scriptArgs(script: ScriptCommand, windows: boolean) {
+  if (!script.commands.length) throw invalid();
+  if (windows)
+    return ['-Command', script.commands.map((line) => line + '\nif (!$?) { exit 1 }').join('\n')];
+  return ['-l', '-e', '-c', script.commands.join('\n')];
+}
+export async function launchPlan(d: TerminalDeps, intent: Intent) {
+  const login = 'login' in intent ? intent.login : undefined;
+  const user = 'user' in intent ? intent.user : undefined;
+  const script = 'script' in intent ? intent.script : undefined;
+  const tree = target(d, user, script);
+  const hostId = login?.hostId ?? tree?.hostId ?? undefined;
+  const ws = d.workspace(hostId);
+  if (
+    hostId ? ws.target.kind !== 'host' || ws.target.hostId !== hostId : ws.target.kind !== 'local'
+  )
+    throw new KodaError('core.no_host');
+  const windows = ws.platform === 'win32';
+  const path = windows ? win32 : posix;
+  const dir = login?.cwd ?? user?.cwd ?? tree?.root ?? d.home;
+  if (!path.isAbsolute(dir) || d.redactor.containsSecret(dir))
+    throw new KodaError('code.path_denied');
+  const cwd = await ws.realpath(dir);
+  if (d.redactor.containsSecret(cwd)) throw new KodaError('code.path_denied');
+  if (tree) {
+    const relative = path.relative(tree.root, cwd);
+    if (relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative))
+      throw new KodaError('code.path_denied');
+  }
+  if (!login && (await ws.lstat(cwd))?.kind !== 'dir') throw new KodaError('code.path_denied');
+  const source = hostId ? {} : d.env;
+  const env = buildChildEnv({
+    source,
+    platform: ws.platform,
+    consumer: login ? 'sign-in-terminal' : 'user-terminal',
+    set: { ...login?.env, TERM: 'xterm-256color' },
+    redactor: d.redactor,
+  });
+  const prefill = login?.prefill;
+  if (
+    prefill !== undefined &&
+    (Buffer.byteLength(prefill) > 65536 ||
+      /\p{Cc}/u.test(prefill) ||
+      d.redactor.containsSecret(prefill))
+  )
+    throw invalid();
+  const shell = windows
+    ? hostId
+      ? 'powershell.exe'
+      : (d.windowsShell?.() ?? 'powershell.exe')
+    : env['SHELL'] || '/bin/sh';
+  const argv =
+    login && prefill === undefined
+      ? login.argv
+      : [shell, ...(script ? scriptArgs(script, windows) : windows ? [] : ['-l'])];
+  const program = login ? 'signin' : (argv[0] ?? '');
+  const kind: TerminalView['kind'] = login ? 'signin' : (script?.kind ?? 'user');
+  const view = TerminalViewSchema.parse({
+    id: d.ids.next('trm'),
+    ...(tree ? { repoId: tree.repoId, worktreeId: tree.worktreeId } : {}),
+    ...(hostId ? { hostId } : {}),
+    title: d.redactor.redact(path.basename(program)).text.slice(0, 256),
+    kind,
+    cwd,
+    shell: d.redactor.redact(program).text,
+    cols: user?.cols ?? 100,
+    rows: user?.rows ?? 30,
+    state: 'starting',
+    exitCode: null,
+  });
+  const lines = d.settings.get('terminal.scrollback');
+  const timeoutMs = script ? (script.kind === 'setup' ? 30 : 5) * 60000 : 0;
+  return {
+    ws,
+    view,
+    argv,
+    env,
+    prefill,
+    signal: script?.signal,
+    timeoutMs,
+    scrollback: typeof lines === 'number' ? lines : 10000,
+  };
+}

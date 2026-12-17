@@ -120,6 +120,34 @@ describe('rootsGuard (L09 §5.9 step 3)', () => {
 
 describe('LocalWorkspace helpers', () => {
   it.skipIf(process.platform === 'win32')(
+    'L20 AC 18: reads Linux listener labels only for descendants and observes release',
+    async () => {
+      const dir = tempDir();
+      try {
+        const procRoot = fakeProc(dir.path);
+        writeFileSync(join(procRoot, '101', 'comm'), 'node\n');
+        const ws = createLocalWorkspace({
+          clock: new FakeClock(),
+          sandbox: 'unsandboxed',
+          token: () => 'token',
+          trashDir: dir.path,
+          guard: () => 'outside_scope',
+          platform: 'linux',
+          procRoot,
+        });
+        const observed: unknown[] = [];
+        expect(await ws.listListeningPorts([100], (item) => observed.push(item))).toEqual([5173]);
+        expect(await ws.listListeningPorts([200], (item) => observed.push(item))).toEqual([]);
+        expect(observed).toEqual([{ port: 5173, pid: 101, label: 'node' }]);
+        writeFileSync(join(procRoot, 'net', 'tcp'), '');
+        expect(await ws.listListeningPorts([100], (item) => observed.push(item))).toEqual([]);
+      } finally {
+        dir.cleanup();
+      }
+    },
+  );
+
+  it.skipIf(process.platform === 'win32')(
     'L08 AC 26: a socket inherited by a child counts once by inode',
     async () => {
       const dir = tempDir();

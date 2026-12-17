@@ -79,14 +79,23 @@ export interface ExecOpts {
   stepId?: string | null;
 }
 
+export interface PtyControl {
+  resize(size: { cols: number; rows: number }): void;
+  pause(): void;
+  resume(): void;
+  snapshot(lines?: number): Promise<{ seq: number; data: string }>;
+  dispose?(): void;
+}
+
 export interface SpawnOpts extends ExecOpts {
-  pty?: { cols: number; rows: number; term: string };
+  pty?: { cols: number; rows: number; term: string; scrollback?: number };
   /** Long-lived bidirectional process; `LocalWorkspace` ignores it (L08 AC 32). */
   streaming?: boolean;
 }
 
 export interface ProcessHandle {
   readonly pid: number;
+  readonly pty?: PtyControl;
   readonly pgid: number | null;
   /** Raw stdout, merged with stderr unless stdoutOnly. Redact before leaving the executor. */
   readonly output: AsyncIterable<Uint8Array>;
@@ -124,6 +133,11 @@ export interface WatchHandle extends Disposable {
   readonly pollIntervalMs: number | null;
 }
 
+export interface OwnedListener {
+  pid: number;
+  label: string;
+  port: number;
+}
 export interface ListeningSocket {
   inode: string;
   pid: number;
@@ -150,7 +164,11 @@ export interface Workspace {
    * Loopback ports with a listener (U's `web-fetch` loopback exception). With `pids`, only ports
    * held by those processes or their descendants.
    */
-  listListeningPorts(pids?: readonly number[]): Promise<readonly number[]>;
+  listListeningPorts(
+    pids?: readonly number[],
+    observe?: (listener: OwnedListener) => void,
+  ): Promise<readonly number[]>;
+  closePortSampler?(): Promise<void>;
 
   // L08 §5.7 members (T, M3).
   readonly target: { kind: 'local' } | { kind: 'host'; hostId: string };
@@ -206,6 +224,7 @@ export type ScopeGuard = (realPath: string, access: 'read' | 'write') => ScopeVe
  * T's report: `SpawnedProcess` gains `output`, `pgid`, `write` and `endInput`).
  */
 export interface StreamingProcess extends SpawnedProcess {
+  readonly pty?: PtyControl;
   readonly pgid: number | null;
   /** P2's sandboxed spawner reports the command's egress (`ProcessHandle.egress`). */
   readonly egress?: ProcessEgress | null;
@@ -218,7 +237,7 @@ export interface StreamingSpawner {
   spawn(
     request: Omit<SpawnRequest, 'stdin'> & {
       stdin: 'pipe' | 'null';
-      pty?: { cols: number; rows: number; term: string };
+      pty?: { cols: number; rows: number; term: string; scrollback?: number; signal?: AbortSignal };
     },
   ): Promise<StreamingProcess>;
 }

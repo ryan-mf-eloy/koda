@@ -13,7 +13,7 @@ import {
  * (stdout then stderr chunks in arrival order), `write`/`endInput` over the child's stdin, the
  * process group of the leader (POSIX: `pgid = pid`; Windows: none). A sandboxed request keeps its
  * `profile`, so confinement stays P's (`{ sandboxed: true, profile }`, never `Sandbox.wrap`).
- * A pseudo-terminal is not offered by P at M3: a `pty` request is refused, never downgraded.
+ * Only the terminal workspace receives its own PTY route. Never downgrade a confined request.
  *
  * `kill('SIGTERM')` is P's group stop (L06 AC 9, L08 AC 11): SIGTERM to the whole group now and
  * SIGKILL to any member still alive after the grace, whether or not the leader is still there. The
@@ -26,10 +26,13 @@ export const TERM_GRACE_MS = KILL_GRACE_MS;
 export function streamingSpawnerOf(
   spawner: ProcessSpawner,
   platform: NodeJS.Platform,
+  pty?: StreamingSpawner,
 ): StreamingSpawner {
   return {
     async spawn(request) {
       if (request.pty) {
+        if (pty && request.owner === 'terminal' && !request.sandboxed && !request.profile)
+          return pty.spawn(request);
         throw new KodaError('tool.invalid_input', { detail: 'pty is not available' });
       }
       const { pty: _pty, stdin, ...rest } = request;
