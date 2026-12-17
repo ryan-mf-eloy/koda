@@ -300,6 +300,7 @@ export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
   // The daily audit prune (§5.17) is background work: not in safe mode (L01 §5.3).
   if (!k.config.safeMode) policy.start();
   return {
+    runs,
     policy,
     facade: guardrailsFacade(policy),
     outputDir: (id: string) => agentStorage(k, id, readAgent(id)).outputDir,

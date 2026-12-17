@@ -9,6 +9,10 @@ import {
 import type { CoreConfig } from '../kernel';
 import { MIGRATIONS, acquireDataDirLock, openDb, runMigrations } from '../db';
 import type { Db } from '../db';
+import { buildConnections } from './compose/m5-connections';
+import { lateTools } from './compose/m5-dispatch';
+import { accessRows } from './compose/m5-checks';
+import { requiredIntegrations } from './compose/m5-grants';
 import { mcpStoragePaths } from './compose/m5-storage-paths';
 import { applyPendingReplacement, storageLayout } from '../storage';
 import {
@@ -239,7 +243,13 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const agentLiveLate = late<AgentLive>('agent-live');
   const contentLate = late<ReturnType<typeof buildContent>>('content');
   const librariesLate = late<ReturnType<typeof buildLibraries>>('libraries');
+  const connectionsLate = late<ReturnType<typeof buildConnections>>('connections');
   const storage = buildStorage(k, {
+    m5: {
+      stopMcp: () => connectionsLate.get().storage.stopMcp(),
+      mcpRevokeAll: () => connectionsLate.get().storage.mcpRevokeAll(),
+      integrationsRevokeAll: () => connectionsLate.get().storage.integrationsRevokeAll(),
+    },
     libraryPaths: (id) => librariesLate.get().pathsHeldOpen(id),
     content: contentLate,
     secrets,
@@ -311,6 +321,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const spend = createSpend({ db: k.db });
   const runActivity = createRunActivity({ db: k.db });
   const m3 = buildM3(k, {
+    dynamic: lateTools(() => connectionsLate.get().dynamic),
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
     secrets,
     signing,
@@ -336,6 +347,16 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     estimateTokens: o200kCount,
   });
   const content = buildContent(k, {
+    mcpResource: (...a) =>
+      connectionsLate
+        .get()
+        .frames.get()
+        .mcpResource(...a),
+    mcpApp: (...a) =>
+      connectionsLate
+        .get()
+        .frames.get()
+        .canRead(...a),
     storage,
     secrets,
     settings,
@@ -346,7 +367,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     signing,
   });
   contentLate.set(content);
+  const connections = buildConnections(k, { storage, content, m3, signing, secrets });
+  connectionsLate.set(connections);
   const libraries = buildLibraries(k, {
+    required: requiredIntegrations(connections.policy),
+    integrations: connections.knowledge,
     storage,
     content,
     m3,
@@ -359,6 +384,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   librariesLate.set(libraries);
   const agents = buildAgents(k, {
+    grants: connections.policy.agentGrants,
     owners: {
       skills: libraries.skills.agents,
       memory: libraries.memory,
@@ -422,6 +448,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
   // --- M3 step 9 (N): the native runtime and the run driver over S, X, T, U, G and A. ---
   const runner = buildRunner(k, {
+    connectedSearch: connections.connectedSearch,
     content,
     libraries: libraries.resources,
     secrets,
@@ -443,6 +470,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     messages: engineRuns.runs.messageSearch,
   });
   searchLate.set(search);
+  connections.bind({ runner, inbox, engineRuns: engineRuns.runs });
   // M3 step 10 (L): live facts, the status stream, `usage.today`; the activity consumer catches up.
   const live = buildLive(k, {
     agents,
@@ -478,6 +506,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   function start() {
     if (!overrides.recovery) recovery.recover(k.facts);
     if (!k.config.safeMode) {
+      connections.start();
       transfer.start();
       libraries.start();
       engineRuns.runs.scheduler.start();
@@ -490,53 +519,56 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   }
 
   const lifecycle = createLifecycle();
-  const f = overrides.facades;
+  const f = overrides.facades ?? {};
   const fakeHost = __KODA_TEST_HOOKS__ ? (ports.fakeModel ?? providerNet.scripted) : undefined;
   const api = buildApi(k, {
     facades: {
-      secrets: f?.secrets ?? secrets.api,
-      storage: f?.storage ?? transfer.storage,
-      agents: f?.agents ?? agents.service,
-      settings: f?.settings ?? { ...settings, clearAvatar: content.uploads.clearAvatar },
+      mcp: f.mcp ?? connections.mcp,
+      integrations: f.integrations ?? connections.integrations,
+      secrets: f.secrets ?? secrets.api,
+      storage: f.storage ?? transfer.storage,
+      agents: f.agents ?? agents.service,
+      settings: f.settings ?? { ...settings, clearAvatar: content.uploads.clearAvatar },
       contextServices: {
         ...content.services,
         ...libraries.services,
         agents: transfer.agents,
         context: runner.compactions.service,
-        ...f?.contextServices,
+        ...f.contextServices,
       },
       // Archiving kills the sessions' background jobs (L08 §5.6, adv-m3 tools #14).
-      conversations: f?.conversations ?? killJobsOnArchive(k, engine.service, m3.tools.jobs),
-      search: f?.search ?? { search, inbox },
-      catalogue: f?.catalogue ?? catalogue.api,
-      providers: f?.providers ?? consentingProviders(k, signing, providers.facade),
-      modelPolicy: f?.modelPolicy ?? consentingPolicy(k, signing, modelPolicyFacade(modelPolicy)),
-      context: f?.context ?? context.facade,
-      guardrails: f?.guardrails ?? m3.guardrails.facade,
-      sandbox: f?.sandbox ?? m3.sandbox,
-      safety: f?.safety ?? m3.safety.facade,
-      toolInputs: f?.toolInputs ?? m3.toolInputs.facade,
-      tools: f?.tools ?? m3.tools.facade,
-      sessions: f?.sessions ?? engineRuns.facade,
-      integrity: f?.integrity ?? integrity,
-      live: f?.live ?? live.facade,
-      needsYou: f?.needsYou ?? needsYou,
+      conversations: f.conversations ?? killJobsOnArchive(k, engine.service, m3.tools.jobs),
+      search: f.search ?? { search, inbox },
+      catalogue: f.catalogue ?? catalogue.api,
+      providers: f.providers ?? consentingProviders(k, signing, providers.facade),
+      modelPolicy: f.modelPolicy ?? consentingPolicy(k, signing, modelPolicyFacade(modelPolicy)),
+      context: f.context ?? context.facade,
+      guardrails: f.guardrails ?? m3.guardrails.facade,
+      sandbox: f.sandbox ?? m3.sandbox,
+      safety: f.safety ?? m3.safety.facade,
+      toolInputs: f.toolInputs ?? m3.toolInputs.facade,
+      tools: f.tools ?? m3.tools.facade,
+      sessions: f.sessions ?? engineRuns.facade,
+      integrity: f.integrity ?? integrity,
+      live: f.live ?? live.facade,
+      needsYou: f.needsYou ?? needsYou,
       // M3 (N): `test.fakeModel.*` over the host's fake model (test builds only).
-      recovery: f?.recovery ?? recovery.facade,
+      recovery: f.recovery ?? recovery.facade,
       // R125: the host's fake model, else the Core's own scripted player (test builds only).
-      fakeModel: f?.fakeModel ?? (fakeHost ? fakeModelFacade(k.feed, fakeHost) : undefined),
-      links: f?.links ?? {
+      fakeModel: f.fakeModel ?? (fakeHost ? fakeModelFacade(k.feed, fakeHost) : undefined),
+      links: f.links ?? {
         async preview(input, signal) {
           const page = await runner.previews.requested(input, signal);
           return { value: redactor.redactValue(page), changeSeq: k.feed.head() };
         },
       },
-      media: f?.media ?? mediaFacade(k, runner.media, redactor),
+      media: f.media ?? mediaFacade(k, runner.media, redactor),
     },
     activity: runActivity,
     settings,
     guards: {
       accessLoader: accessLoaders({
+        ...accessRows(connections.policy),
         'agents.update': (path, input) => agents.accessLoader.load(path, input),
         'conversations.update': (_path, input) => {
           const id = idOf(input);
@@ -568,7 +600,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     info: identity.info,
     hello: identity.hello,
     hostMessage: (message) => m3.hostMessage(message),
-    clientChanged: content.host.recordClient,
+    clientChanged(change, client) {
+      content.host.recordClient(change, client);
+      if (change === 'disconnected') void connections.cancelClient(client.clientId);
+    },
     hostCall: (method, params) =>
       method === 'media.fetchImage'
         ? mediaHostCall(runner.media, method, params)
@@ -576,6 +611,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
+      await connections.close();
       await transfer.close();
       await libraries.close();
       await content.close();
@@ -587,6 +623,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       engineRuns.runs.scheduler.stop();
       live.stop();
       recovery.close();
+      void connections.close();
       // L06 row 32: in-flight calls are cut and `running` runs become `interrupted`.
       if (mode === 'close') void runner.quit();
       runner.close();
@@ -608,6 +645,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await libraries.recover();
     },
     async abort() {
+      await connections.close();
       await transfer.close();
       await libraries.close();
       await content.close();

@@ -645,6 +645,22 @@ the configured deployment.
 
 ### 5.4 Multi-account model
 
+A saved account may outlive its catalogue entry. Exclude that integration from
+native discovery, retain its record and continue resolving valid integrations.
+Still reject conflicting live definitions (R785).
+
+Keep the selected account even when a new default becomes available. Recheck the grant,
+effective classes, selected tool, configuration and arguments after waits. A removed
+account aborts managed MCP and native calls immediately, including while revocation is
+pending. A prompt for reconnection belongs to the run so replacement of the old credential
+cannot cancel it. Keep at most one prompt per failed operation, including a 401 delivered
+by the active peer. Never resend the operation after sign-in (R783).
+
+For external instructions, parse the saved account, chat and sender with the same field
+constraints as the bridge delivery. Require a unique receipt matching the run, session
+and conversation. Reply eligibility also requires the original message and an unambiguous
+target and sender (R784).
+
 - Each account has its own credential (grant or secret ref) and its own client instance: one
   octokit/gitbeaker instance or one MCP client connection per account. OAuth client registrations
   (L15 `mcp_oauth_clients`) are shared as L15 §5.8 binds them (catalogue clients per bound
@@ -1295,6 +1311,14 @@ UI changes required:
     the `integrations.host_token_risk` text (`setAllowOnHosts`, §5.11); hidden on paired devices.
 
 ## 10. Acceptance criteria
+
+A composed native read (R1880) connects two GitHub identities through secure forms. The
+scripted model either selects the non-default account from its schema or omits the selector
+to use the default. A read grant excludes writes even with the write scope enabled. A tool
+override cannot erase a declared write class (L08 AC 18). Only the selected account
+may supply the repository list, and neither credential may enter the model request. After
+unlinking that account or replacing the grant while the model is answering, the old
+selector must fail before any vendor request, even when the default account remains usable.
 
 Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci`, `network`
 (scheduled job against live vendors) or `manual`.

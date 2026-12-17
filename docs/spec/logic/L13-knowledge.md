@@ -965,6 +965,12 @@ Only HTTP(S) links without embedded credentials can leave the app from this list
 
 ## 10. Acceptance criteria
 
+R1940. For Notion, exercise the desktop connection stream and knowledge commands
+against the same offline OAuth authority and MCP peer. Check identity, account
+reuse and reviewed tools before browsing. Verify that a disabled scope or
+removed account prevents dispatch, and that a failed refresh preserves the
+last indexed text. Count actual peer reads as well as checking the item view.
+
 All criteria run in the `node` Vitest project on `linux-ci` with the fake clock and fake embedder
 unless tagged otherwise (core#42).
 

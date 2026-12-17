@@ -6,8 +6,7 @@ import { answered, coverageRows, m5, type ContractMeta, type RunCase } from './m
 import { ContractViolation } from './validating-client';
 
 for (const leg of LEGS) {
-  // Remove the real-leg condition once the headless facades are composed.
-  describe.skipIf(!leg.enabled || leg.name === 'real')('M5 connections on ' + leg.name, () => {
+  describe.skipIf(!leg.enabled)('M5 connections on ' + leg.name, () => {
     let registered = 0;
     const cases: RunCase[] = [];
     afterAll(() => {

@@ -1,0 +1,206 @@
+import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
+import { TOOL_CLASSES } from '@koda/contracts/entities/tool';
+import { runRoot } from '../../artifacts';
+import type { createAccountWait } from './m5-account-wait';
+import { isKodaError, KodaError } from '../../kernel';
+import type { AccountManager, NativeConnectors } from '../../integrations';
+import type { createMcpTools, createMcpFrames, McpCall, McpOperation } from '../../mcp';
+import {
+  canonicalJson,
+  type EffectiveToolDefinition,
+  type DynamicToolTarget,
+  type DynamicToolSource,
+  type ToolCallRequest,
+} from '../../tools';
+import type { M3Area } from './m3';
+import { definitionSource } from './m5-definitions';
+import type { DefinitionDeps } from './m5-operations';
+
+export interface DispatchDeps {
+  m3: M3Area;
+  challenged: WeakSet<McpOperation>;
+  wait(): ReturnType<typeof createAccountWait>;
+  accounts: AccountManager;
+  native: NativeConnectors;
+  tools: Pick<ReturnType<typeof createMcpTools>, 'call'>;
+  frames(): Pick<ReturnType<typeof createMcpFrames>, 'enrich'>;
+  definitions: DefinitionDeps;
+}
+
+function changed(): never {
+  throw new KodaError('mcp.tool_changed');
+}
+
+function actorFor(
+  d: DispatchDeps,
+  call: ToolCallRequest,
+  signal: AbortSignal,
+): NonNullable<McpCall['actor']> {
+  const { agentId, sessionId, runId } = call;
+  const run = d.m3.guardrails.runs.forRun(runId);
+  if (!run || run.sessionId !== sessionId || run.agentId !== agentId || run.hostId)
+    throw new KodaError('guardrail.denied');
+  const external = run.instructionSource === 'external';
+  const workingRoot = runRoot(run.outputDir, {
+    external,
+    conversationId: run.conversationId ?? '',
+  });
+  return {
+    agentId,
+    sessionId,
+    runId,
+    workingRoot,
+    caller: { principal: `agent:${agentId}`, clientId: runId, signal },
+  };
+}
+
+function delivered(value: unknown) {
+  return JSON.stringify(value ?? null);
+}
+
+export function dynamicTools(d: DispatchDeps) {
+  const source = definitionSource(d.definitions);
+  function active(
+    def: EffectiveToolDefinition,
+    target: DynamicToolTarget,
+    call: ToolCallRequest,
+    signal: AbortSignal,
+  ) {
+    signal.throwIfAborted();
+    call.app?.check();
+    const scope = {
+      agentId: call.agentId,
+      sessionId: call.sessionId,
+      runId: call.runId,
+      ...(call.app && target.serverId ? { appServerId: target.serverId } : {}),
+    };
+    const live = d.m3.tools.registry.dynamic(def.name, scope);
+    if (
+      !live ||
+      live.hash !== def.hash ||
+      live.originRef !== def.originRef ||
+      canonicalJson(live.effectiveClasses) !== canonicalJson(def.effectiveClasses)
+    )
+      return changed();
+    const current = source.check(live, target, call);
+    const identity = canonicalJson([live.effectiveClasses, current.grant ?? null, current.args]);
+    return { ...current, identity };
+  }
+  async function invoke(
+    def: EffectiveToolDefinition,
+    target: DynamicToolTarget,
+    call: ToolCallRequest,
+    signal: AbortSignal,
+    search: boolean,
+    actor: McpCall['actor'],
+  ) {
+    const { op, args, identity } = active(def, target, call, signal);
+    function guard() {
+      if (active(def, target, call, signal).identity !== identity) changed();
+    }
+    const { agentId, runId, sessionId } = call;
+    const { accountId, serverId } = target;
+    if (!serverId) {
+      if (call.app || !accountId || !op.integrationId || search)
+        throw new KodaError('guardrail.denied');
+      const input = { agentId, runId, accountId, integrationId: op.integrationId, tool: op.raw };
+      const result = await d.accounts.withActivity(input, async () => {
+        const context = await d.accounts.nativeContext(accountId, signal);
+        guard();
+        if (context.integrationId !== op.integrationId) changed();
+        return d.native.execute(context, op.raw, args);
+      });
+      return { value: result.data };
+    }
+
+    let blocks: MessageBlockEntity[] | undefined;
+    const result = await d.tools.call({
+      id: serverId,
+      name: op.raw,
+      hash: op.hash,
+      args,
+      signal: accountId ? d.accounts.activeSignal(accountId, signal) : signal,
+      actor,
+      guard,
+      async after(policy, client, value) {
+        if (!actor || !op.resourceUri || value.isError || search) return;
+        guard();
+        blocks = await d.frames().enrich({
+          agentId,
+          runId,
+          sessionId,
+          caller: actor.caller,
+          policy,
+          client,
+          toolCallId: call.stepId,
+          resourceUri: op.resourceUri,
+        });
+      },
+    });
+    return {
+      value: search ? result.structuredContent : (result.structuredContent ?? result.content),
+      isError: result.isError === true,
+      blocks,
+    };
+  }
+  async function dispatch(
+    def: EffectiveToolDefinition,
+    target: DynamicToolTarget,
+    call: ToolCallRequest,
+    signal: AbortSignal,
+    search = false,
+  ) {
+    const actor = call.app ? undefined : actorFor(d, call, signal);
+    try {
+      return await invoke(def, target, call, signal, search, actor);
+    } catch (error) {
+      if (
+        !actor ||
+        !target.accountId ||
+        !isKodaError(error) ||
+        signal.aborted ||
+        d.challenged.has(actor)
+      )
+        throw error;
+      const { runId, sessionId, agentId } = call;
+      const input = {
+        runId,
+        sessionId,
+        agentId,
+        accountId: target.accountId,
+        integrationId: def.originRef,
+      };
+      if (error.code === 'vault.locked') d.wait().hold(input, signal);
+      if (
+        (error.code === 'integrations.account_expired' || error.code === 'mcp.auth_required') &&
+        d.accounts.account(input.integrationId, input.accountId).status === 'expired'
+      )
+        await d.wait().request(input, signal);
+      throw error;
+    }
+  }
+  const dynamic: DynamicToolSource = {
+    ...source,
+    visible: ({ runId }) =>
+      runId ? d.m3.guardrails.policy.guardrails.visibleClasses(runId) : TOOL_CLASSES,
+    async execute(def, target, call, signal) {
+      const result = await dispatch(def, target, call, signal);
+      return {
+        text: delivered(result.value),
+        ...(result.isError ? { isError: true } : {}),
+        ...(result.blocks ? { blocks: result.blocks } : {}),
+      };
+    },
+  };
+  return { dynamic, dispatch, source };
+}
+
+export function lateTools(live: () => DynamicToolSource): DynamicToolSource {
+  return {
+    list: (ctx) => live().list(ctx),
+    lookup: (name, ctx) => live().lookup(name, ctx),
+    visible: (ctx) => live().visible?.(ctx) ?? [],
+    target: (def, call) => live().target(def, call),
+    execute: (...args) => live().execute(...args),
+  };
+}

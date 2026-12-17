@@ -14,7 +14,7 @@ import { KodaError } from '../../kernel';
 import type { Secrets } from '../../secrets';
 import type { SettingsService } from '../../settings';
 import { createKeyedMutex, readValidatedZip, type Storage } from '../../storage';
-import { envelopeId, wrapUntrusted } from '../../tools';
+import { wrapUntrusted } from '../../tools';
 import {
   createMediaWorker,
   createUploads,
@@ -34,10 +34,11 @@ import { machineDenylist } from './guardrails';
 import type { Late } from './late';
 import type { M3Area } from './m3';
 import type { mediaPolicy } from './media-policy';
-import { cryptoRandom } from './runner-tools';
 import type { Kernel } from './types';
 
 interface Deps {
+  mcpApp?: ReturnType<typeof contentVisibility>['mcpApp'];
+  mcpResource?: FrameDeps['mcpResource'];
   storage: Storage;
   agents: Late<Agents>;
   secrets: Secrets;
@@ -141,8 +142,9 @@ export function buildContent(k: Kernel, deps: Deps) {
     ...files.upload,
   };
   const visibility = contentVisibility(db);
+  if (deps.mcpApp) visibility.mcpApp = deps.mcpApp;
   const untrusted = (text: string, source: string) =>
-    wrapUntrusted(text, { id: envelopeId(cryptoRandom), source, origin: null });
+    wrapUntrusted(text, { id: randomBytes(8).toString('hex'), source, origin: null });
   const uploads = createUploads({
     ...resources,
     visibility,
@@ -157,11 +159,14 @@ export function buildContent(k: Kernel, deps: Deps) {
   });
   const reader = (id: string, limit: number) => readBlob(resources, id, limit);
   const shared = { dataDir, files: files.artifacts, readBlob: reader, accounting, clock, feed };
+  const testResource = __KODA_TEST_HOOKS__ ? testFrames(k, dataDir).mcpResource : undefined;
   const frames = createArtifactFrames({
     ...shared,
     random: randomBytes,
     inlinePage: uploads.inlinePage,
-    ...(__KODA_TEST_HOOKS__ ? testFrames(k, dataDir) : {}),
+    async mcpResource(uri, caller) {
+      return (await deps.mcpResource?.(uri, caller)) ?? (await testResource?.(uri, caller)) ?? null;
+    },
   });
   const agents = artifactAgents(deps, visibility);
   const artifacts = createArtifacts({

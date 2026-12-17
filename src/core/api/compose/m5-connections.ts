@@ -1,0 +1,254 @@
+import { randomBytes } from 'node:crypto';
+import type { IntegrationsService, McpService } from '@koda/contracts/rpc/connection-service';
+import {
+  accountBinding,
+  createApiProbe,
+  createIntegrationAccounts,
+  createIntegrationCatalogue,
+  createIntegrationHosts,
+  createIntegrationPolicy,
+  createNativeConnectors,
+} from '../../integrations';
+import {
+  createMcpFrames,
+  createMcpLauncher,
+  createMcpTools,
+  type McpOperation,
+  type LaunchManager,
+} from '../../mcp';
+import type { Secrets } from '../../secrets';
+import type { Storage } from '../../storage';
+import type { buildContent } from './content';
+import type { CoveredSigning } from './covered';
+import { late } from './late';
+import type { M3Area } from './m3';
+import { accountNotices } from './m5-account-notices';
+import { createAccountWait } from './m5-account-wait';
+import { buildMcpAuth } from './m5-auth';
+import { createM5Bridge } from './m5-bridge';
+import { mcpChecks } from './m5-checks';
+import { buildForgeCli } from './m5-cli';
+import { dynamicTools } from './m5-dispatch';
+import { nativeInventory } from './m5-native';
+import { buildMcpPlatform } from './m5-platform';
+import { replyFacts } from './m5-reply';
+import { toolScope } from './m5-scope';
+import { searchPeers } from './m5-search-peers';
+import { accountServers } from './m5-servers';
+import { createMcpSignIn, type McpSignInDeps } from './m5-sign-in';
+import { cryptoRandom } from './runner-tools';
+import type { Kernel } from './types';
+
+interface Deps {
+  storage: Storage;
+  content: ReturnType<typeof buildContent>;
+  secrets: Secrets;
+  signing: CoveredSigning;
+  m3: M3Area;
+}
+type Bound = Omit<McpSignInDeps, 'm3'>;
+type Credentials = ReturnType<typeof createMcpSignIn>;
+type Tools = ReturnType<typeof createMcpTools>;
+type Accounts = ReturnType<typeof createIntegrationAccounts>;
+
+export function buildConnections(k: Kernel, { storage, content, secrets, signing, m3 }: Deps) {
+  const launcher = late<LaunchManager>('mcp-launcher');
+  const accounts = late<Accounts>('accounts');
+  const tools = late<Tools>('mcp-tools');
+  const frames = late<ReturnType<typeof createMcpFrames>>('mcp-frames');
+  const sign = late<Credentials>('mcp-sign-in');
+  const wait = late<ReturnType<typeof createAccountWait>>('account-wait');
+  const active = late<Bound>('mcp-runner');
+  const cli = buildForgeCli(k, m3.procs);
+  const catalogue = createIntegrationCatalogue({ cliAvailable: cli.cliAvailable });
+  const authorization = buildMcpAuth(k, {
+    secrets,
+    catalogue,
+    launcher: launcher.get,
+    accountDraft: (input, caller) => accounts.get().accountDraft(input, caller),
+    signIn: (target, caller) => sign.get().signIn(target, caller),
+  });
+  const { auth, transport } = authorization;
+  const native = createNativeConnectors({
+    catalogue,
+    transport,
+    clock: k.clock,
+    cliToken: cli.cliToken,
+  });
+  const view = (id: string) => accounts.get().view(id);
+  const policy = createIntegrationPolicy({
+    ...k,
+    catalogue,
+    view,
+    bus: k.domainBus,
+    signing,
+    untrusted: content.untrusted,
+    secrets: secrets.store,
+    probeApi: createApiProbe({ db: k.db, catalogue, secrets, transport, native }),
+  });
+  const hosts = createIntegrationHosts({ ...k, catalogue, view, secrets, random: randomBytes });
+  const inventory = nativeInventory({ db: k.db, catalogue, native });
+  const checks = mcpChecks(k, () => ({ ...k, ...knowledge, secrets }), policy, tools.get);
+  const challenged = new WeakSet<McpOperation>();
+  const client = createMcpTools({
+    ...k,
+    signing,
+    policy: policy.classify,
+    nativeIndex: inventory.index,
+    launcher: launcher.get,
+    redactor: secrets.redactor,
+    uploads: content.uploads,
+    version: k.opened.appVersion,
+    transport,
+    headers: auth.headers,
+    refresh: auth.refresh,
+    checkChallenge: auth.checkChallenge,
+    ...checks,
+    inbox: {
+      add: (...a) => active.get().inbox.add(...a),
+      resolve: (...a) => active.get().inbox.resolve(...a),
+    },
+    withActivity: (input, run, success) => accounts.get().withActivity(input, run, success),
+    authorize: (operation, target, signal) => {
+      challenged.add(operation);
+      return sign.get().authorize(operation, target, signal);
+    },
+    elicit: (...a) => frames.get().elicit(...a),
+    respondElicitation: (...a) => frames.get().respondElicitation(...a),
+    appToolCall: (...a) => frames.get().appToolCall(...a),
+    invalidateFrames: (id) => frames.get().invalidate(id),
+  });
+  tools.set(client);
+  const servers = createMcpLauncher({
+    ...k,
+    signing,
+    ...buildMcpPlatform(k, m3.procs, storage.blobs),
+    secrets: secrets.store,
+    forms: secrets.api,
+    redactor: secrets.redactor,
+    random: cryptoRandom,
+    transport,
+    authorization: auth,
+    dialer: client.dialer,
+    listDraftTools: client.listDraftTools,
+    onReady: client.onReady,
+    onInvalidate: client.onInvalidate,
+    accountBinding: async (id, signal) =>
+      accountBinding({ catalogue, policy }, await accounts.get().nativeContext(id, signal)),
+  });
+  launcher.set(servers);
+  const manager = createIntegrationAccounts({
+    ...k,
+    catalogue,
+    secrets,
+    auth,
+    net: transport,
+    policy,
+    native,
+    cliToken: cli.cliToken,
+    blobs: storage.blobs,
+    media: { fetchImage: (...a) => active.get().runner.media.fetchImage(...a) },
+    mcp: accountServers({ catalogue, policy, launcher: servers, tools: client }),
+    notify: accountNotices(k, () => active.get().inbox),
+    revokeHost: hosts.revokeHost,
+    owedHostGrants: hosts.owed,
+    onAccountRemoving: servers.removeAccount,
+    reindex: (id) => client.reindex({ origin: 'integration', ref: id }),
+  });
+  accounts.set(manager);
+  const knowledge = { accounts: manager, native, policy, catalogue, mcp: client, transport };
+  const definitions = {
+    native: inventory,
+    policy,
+    approved: client.approved,
+    scope: toolScope(k.db, m3.guardrails.runs),
+    tainted: (sessionId: string) => m3.guardrails.policy.taint.state(sessionId) === 'tainted',
+    untrusted: content.untrusted,
+    reply: replyFacts.bind(null, k),
+  };
+  const { dynamic, dispatch } = dynamicTools({
+    m3,
+    accounts: manager,
+    native,
+    tools: client,
+    frames: frames.get,
+    definitions,
+    wait: wait.get,
+    challenged,
+  });
+  const connectedSearch = searchPeers(m3, definitions, dispatch);
+  const mcp: McpService = { ...servers, ...auth, ...client.service };
+  const integrations: IntegrationsService = { ...manager, ...policy, ...hosts };
+  let bridge: ReturnType<typeof createM5Bridge> | undefined;
+  let off: (() => void) | undefined;
+  function bind(bound: Bound) {
+    active.set(bound);
+    const deps = { m3, ...bound };
+    sign.set(createMcpSignIn(k, deps));
+    wait.set(createAccountWait(k, { ...deps, policy }));
+    bridge = createM5Bridge(k, {
+      ...deps,
+      checkServer: checks.checkServer,
+      resolveTool: checks.resolveTool,
+      dynamic,
+    });
+    frames.set(
+      createMcpFrames({
+        ...k,
+        ...bridge,
+        blobs: storage.blobs,
+        readBlob: content.readBlob,
+        enabled: () => k.settings.get('labs.mcpApps') === true,
+        open: (url) => secrets.openExternal(url, 'server'),
+      }),
+    );
+    off = m3.safety.killSwitch.subscribe((engaged) => {
+      if (engaged) void servers.stopAll().catch(() => k.logger.warn('MCP stop failed', {}));
+    });
+  }
+  async function cancelClient(clientId: string) {
+    client.cancelClient(clientId);
+    hosts.cancelClient(clientId);
+    await Promise.allSettled([auth.cancelClient(clientId), manager.cancelClient(clientId)]);
+  }
+  async function shutdown() {
+    off?.();
+    sign.get().close();
+    wait.get().close();
+    const pending = bridge?.close();
+    frames.get().close();
+    client.close();
+    native.close();
+    const results = await Promise.allSettled([
+      pending,
+      manager.close(),
+      servers.close(),
+      cli.close(),
+      authorization.close(),
+    ]);
+    if (results.some((x) => x.status === 'rejected')) k.logger.warn('MCP shutdown failed', {});
+  }
+  let stopping: Promise<void> | undefined;
+  return {
+    bind,
+    mcp,
+    integrations,
+    policy,
+    knowledge,
+    dynamic,
+    connectedSearch,
+    frames,
+    storage: {
+      stopMcp: servers.stopAll,
+      mcpRevokeAll: auth.revokeAll,
+      integrationsRevokeAll: manager.revokeAll,
+    },
+    cancelClient,
+    start() {
+      sign.get().recover();
+      manager.startHealth({ safeMode: k.config.safeMode, vault: secrets.vault });
+    },
+    close: () =>
+      (stopping ??= shutdown().catch(() => k.logger.warn('MCP transport shutdown failed', {}))),
+  };
+}

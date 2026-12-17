@@ -86,6 +86,9 @@ it('L16 AC 12: disconnect cancels a running tool and refuses new leases before c
   const { accounts, deps } = fixture();
   const accountId = await add(accounts);
   const { signal } = await accounts.nativeContext(accountId);
+  const request = new AbortController();
+  const managed = accounts.activeSignal(accountId, request.signal);
+  expect(managed.aborted).toBe(false);
   let finish = () => {};
   const wait = new Promise<void>((resolve) => {
     finish = resolve;
@@ -100,6 +103,11 @@ it('L16 AC 12: disconnect cancels a running tool and refuses new leases before c
   );
   const removed = accounts.disconnectAccount({ id, accountId }, caller);
   expect(signal?.aborted).toBe(true);
+  expect(managed.aborted).toBe(true);
+  expect(request.signal.aborted).toBe(false);
+  expect(() => accounts.activeSignal(accountId, request.signal)).toThrow(
+    expect.objectContaining({ code: 'integrations.not_connected' }),
+  );
   await expect(accounts.nativeContext(accountId)).rejects.toMatchObject({
     code: 'integrations.not_connected',
   });

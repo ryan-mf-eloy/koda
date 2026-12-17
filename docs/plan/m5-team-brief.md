@@ -9,7 +9,7 @@ only when it exercises the stated property. Report every unexercised variant.
 
 The 0.6 contract contains 34 MCP procedures and 20 integration procedures. A handler
 is available only with its facade. All commands return the L01 envelope. Sensitive
-calls never get a replay key from the UI. See L03 §3. Read the six migrations in
+calls never get a replay key from the UI. See L03 §3. Read the nine M5 migrations in
 timestamp order. The grant identity is the exact two-string JSON pair in ADR 0055.
 A relation to a host is a port until L24b. Do not enroll a real host for tests.
 

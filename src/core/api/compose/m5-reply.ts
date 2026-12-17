@@ -1,6 +1,7 @@
 import { relative, resolve, sep } from 'node:path';
 import * as z from 'zod';
 import { blockTarget, runRoot } from '../../artifacts';
+import { bridgeThread } from '../../engine';
 import { normaliseUrl, replyInPlace } from '../../guardrails';
 import { extractUrls } from '../../tools';
 import type { IntegrationDecision, RunPolicyFacts } from '../../guardrails';
@@ -157,9 +158,10 @@ function deliveryOf(k: Policy, input: Input) {
   const { key, text, blocks } = result.data;
   const chunks = blocks.map((block) => block.markdown);
   if (chunks.join('\n') !== text) return null;
-  const parts = z.tuple([z.literal(accountId), single, single]).safeParse(key.split(':'));
-  if (!parts.success) return null;
-  const [, target, sender] = parts.data;
+  const delivery = bridgeThread(key);
+  if (!delivery || delivery.accountId !== accountId) return null;
+  const { chatId: target, senderId: sender } = delivery;
+  if (!single.safeParse(target).success || !single.safeParse(sender).success) return null;
   return { accountId, target, sender, urls: chunks.join('').match(verbatimUrl) ?? [] };
 }
 

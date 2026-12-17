@@ -92,6 +92,7 @@ export function buildRunner(
     context: ContextModule;
     content: ReturnType<typeof buildContent>;
     libraries: ReturnType<typeof buildLibraries>['resources'];
+    connectedSearch?: Parameters<typeof webTools>[1]['connectedSearch'];
     modelPolicy: ModelPolicyModule;
     m3: M3Area;
     engineRuns: EngineRuns;
@@ -454,6 +455,7 @@ export function buildRunner(
   const workspaces = new Map<string, ToolScope>();
   const runs = { set: () => undefined, get: () => engineRuns, isSet: () => true };
   const web = webTools(k, {
+    ...(deps.connectedSearch ? { connectedSearch: deps.connectedSearch } : {}),
     mediaWorker: content.resources.media,
     taint: policy.taint,
     secrets: {

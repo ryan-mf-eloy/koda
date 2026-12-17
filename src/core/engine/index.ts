@@ -9,6 +9,7 @@ export type { ConversationsDeps } from './conversations/context';
 export { PURGE_AFTER_MS, PURGE_JOB_KIND } from './conversations/status';
 export { emptyAgentDirectory, noJobs } from './defaults';
 export type * from './ports';
+export { bridgeThread } from './sessions/delivery-input';
 export { createEngineRuns, type EngineRuns } from './runs/create';
 export {
   localRewindFiles,

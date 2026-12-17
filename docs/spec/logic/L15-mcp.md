@@ -322,6 +322,14 @@ cursor, an oversized response or a credential-bearing definition fails closed (R
 
 ### 4.2 Runtime (per server, per execution target, per account for integration servers)
 
+The desktop and headless router use the same per-Core server, tool, OAuth, account and
+app services. Advertise all 54 connection procedures at version 0.6. Apply the transport's
+access and secure form rules on each call. Reuse the same signed inventory for the agent
+editor, discovery and execution. An app supplies its producing server as an additional
+restriction on lookup and approval replay. Consume the session and client identity from
+the authenticated call. End app operations and sign-in waits before closing the database.
+See R782–R783 and ADR 0110.
+
 Use one supervised process and dialer per connection attempt. Release the final session lease before starting its idle timer. Close on shutdown, failed handshake or configuration change. Authorize one draft only, without persisting consent. Delegate draft tool discovery to the protocol layer and stop immediately afterward. (R594).
 
 | State             | Event                                                                                 | Next                                             |
@@ -911,6 +919,9 @@ at launcher shutdown. A miss still waits for a validated page (R1581).
 
 ### 5.11 Elicitation
 
+For a URL ask, validate the destination at the MCP boundary and open it only after a
+local decision. The host applies the server-provided URL policy again (R2040).
+
 R1382. Write the input event and its validated form or decision with the transition
 to waiting for input, releasing the native slot and suspending the running timer.
 Resume after the last matching response or timeout, respecting pause, stop and
@@ -1311,6 +1322,19 @@ A server review link resolves the server by id even before inventory paging fini
 R954. Exercise the shared renderer with Playwright, the native window with Electron
 and device scope denial through the Core interceptor. Keep a separate integration
 check for a producing tool through the production resolver and approval path.
+
+R1820. Exercise HTTP authorization through the in-process desktop client and the
+production router. Use a loopback authority and a temporary vault. Check ownership
+of the sign-in stream, recovery after restart, review before model dispatch and
+the difference between a refresh and a request for wider scope. A completed model
+turn alone cannot establish that the peer received a tool call.
+
+R1920. Verify the Core path with an SDK stdio peer. Record handler entry in the
+peer so the test distinguishes a skipped resource read from a discarded response,
+and a revoked action from a suppressed result. Require the actual model request,
+message block, window-scoped mount and tainted nested approval to agree on the
+producing tool and its permitted audience. The native bootstrap and trusted
+gesture source remain separate renderer and Electron checks.
 
 Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci` or `manual`.
 Criteria not verifiable on Linux CI are marked so.

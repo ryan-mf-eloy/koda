@@ -17,8 +17,17 @@ it('L16 AC 1 and L08 AC 18: build the forge inventory offline, without granting 
   const insert = t.db.conn
     .prepare(`INSERT INTO integration_accounts(id,integration_id,external_id,name,handle,auth_method,connected_at)
  VALUES(?,?,'private-alias','personal','personal','token',0)`);
-  for (const id of ['github', 'gitlab', 'vercel', 'bitbucket', 'intercom', 'dropbox'])
+  for (const id of [
+    'retired-integration',
+    'github',
+    'gitlab',
+    'vercel',
+    'bitbucket',
+    'intercom',
+    'dropbox',
+  ])
     insert.run(t.ids.next('acc'), id);
+  expect(inventory.index('retired-integration').size).toBe(0);
   const all = [...inventory.list()];
   expect(all).toHaveLength(24);
   expect(inventory.index('gitlab').has('gitlab__push_branch')).toBe(false);

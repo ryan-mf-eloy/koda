@@ -83,6 +83,7 @@ export function createIntegrationAccounts(
       await checks.once(load(d.db, accountId, id), caller.principal, caller.signal);
       return result(account(id, accountId));
     },
+    activeSignal: (id, caller) => lifetime.signal(id, caller),
     async nativeContext(id, signal) {
       return checks.credential(id, (row, active) => context(d, row, active), signal);
     },

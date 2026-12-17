@@ -48,6 +48,15 @@ export function parseDelivery(input: ExternalDelivery) {
   return Object.freeze(parsed.data);
 }
 
+const bridgeParts = z.tuple([bridge.shape.accountId, component, component]);
+
+export function bridgeThread(key: string) {
+  const parsed = bridgeParts.safeParse(key.split(':'));
+  if (!parsed.success) return null;
+  const [accountId, chatId, senderId] = parsed.data;
+  return { accountId, chatId, senderId };
+}
+
 export function threadKey(input: ExternalDelivery) {
   if (input.kind === 'bridge') return [input.accountId, input.chatId, input.senderId].join(':');
   return ['aut', input.automationId, ...(input.threadId ? [input.threadId] : [])].join(':');

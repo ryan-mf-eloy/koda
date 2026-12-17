@@ -38,6 +38,7 @@ function compile(id: string, label: string, def: NativeDefinition) {
 export type NativeOperation = ReturnType<typeof compile>;
 
 export function nativeInventory({ db, catalogue, native }: Deps) {
+  const entries = new Map(catalogue.entries().map((entry) => [entry.id, entry]));
   const definitions = new Map<string, ReadonlyMap<string, NativeOperation>>();
   const stored = db.conn.prepare<[], { id: string }>(
     'SELECT DISTINCT integration_id as id FROM integration_accounts ORDER BY integration_id',
@@ -49,7 +50,8 @@ export function nativeInventory({ db, catalogue, native }: Deps) {
     const current = definitions.get(id);
     if (current) return current;
     const result = new Map<string, NativeOperation>();
-    const entry = catalogue.get(id);
+    const entry = entries.get(id);
+    if (!entry) return result;
     if (entry.delivery === 'm5' && entry.kind === 'native') {
       for (const def of native.definitions(id)) {
         const op = compile(id, entry.name, def);

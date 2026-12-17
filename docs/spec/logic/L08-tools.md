@@ -542,6 +542,10 @@ whole even if it used to be truncated.
 
 ### 5.5 Untrusted output
 
+When composing repeated descriptions for the model, generate a fresh 16-digit lowercase
+hexadecimal identifier per envelope from eight cryptographic random bytes. Generate the
+bytes together and never reuse an identifier across renderings (R789).
+
 Results of tools with `taints` are wrapped; webhook and event payloads placed in a run's first
 message are wrapped the same way (L18):
 
@@ -974,6 +978,9 @@ Reject unsupported filters and ambiguous or changed routes. Accept structured
 results with public URLs only, derive the site from the URL, and expose URL
 citations inside the untrusted envelope. A connected search never incurs a
 provider search fee by inference. No price is known without a pricing source.
+A failed native search does not authorize a second destination. Withdrawing
+a grant while the model generates its call cannot redirect the request to a
+different peer. Recheck the signed override and the declared classes (R2000).
 
 Use the local tool step to pair native search history internally. Only replay its
 enveloped evidence when that step and the preceding model step completed in the same

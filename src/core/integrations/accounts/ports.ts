@@ -106,6 +106,7 @@ export interface AccountManager extends IntegrationAccountService {
   ): Promise<McpAuthTarget>;
   view(id: string): IntegrationView;
   account(id: string, accountId: string): IntegrationAccountView;
+  activeSignal(accountId: string, caller: AbortSignal): AbortSignal;
   nativeContext(accountId: string, signal?: AbortSignal): Promise<AccountContext>;
   withActivity<T>(
     input: ActivityInput,

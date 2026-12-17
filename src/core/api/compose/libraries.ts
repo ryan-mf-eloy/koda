@@ -20,6 +20,7 @@ import type { Storage } from '../../storage';
 import type { buildContent } from './content';
 import { buildKnowledge } from './knowledge';
 import type { Late } from './late';
+import type { KnowledgeIntegrations } from './m5-knowledge';
 import { requiredIntegrations } from './m5-grants';
 import type { M3Area } from './m3';
 import type { mediaPolicy } from './media-policy';
@@ -36,6 +37,7 @@ interface Deps {
   secrets: Secrets;
   guarded(): GuardedFetch;
   runs: Late<EngineRuns>;
+  integrations?: KnowledgeIntegrations;
   required?: SkillsDeps['required'];
 }
 

@@ -69,6 +69,7 @@ export interface M3Area {
 export function buildM3(
   k: Kernel,
   deps: {
+    dynamic?: Parameters<typeof createTools>[1]['dynamic'];
     secrets: Secrets;
     signing: CoveredSigning;
     storage: Storage;
@@ -138,7 +139,12 @@ export function buildM3(
     changedFiles: (runId, paths) => trackFileChanges(k, guardrails, runId, paths),
   });
   // 5. tools (T) and U's agent inputs; S's session log is set on `toolInputs` at step 8.
-  const tools = createTools(k, { secrets, storage: deps.storage, signing });
+  const tools = createTools(k, {
+    secrets,
+    storage: deps.storage,
+    signing,
+    ...(deps.dynamic ? { dynamic: deps.dynamic } : {}),
+  });
   const toolInputs = buildToolInputs(k, secrets.agentForms);
   const toolClasses: ToolClassesSource = {
     lookup(name, owner, appServerId) {

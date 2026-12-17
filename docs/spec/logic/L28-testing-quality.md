@@ -228,6 +228,10 @@ terminal state and keep the suite's existing test deadline as the hang guard (R4
 
 ### 5.4 Contract tests: mock Core versus real Core
 
+Run the client against a good MCP list reply before and after removing `items`
+from one copy. The changed reply must fail output validation for that exact
+procedure (R787). Only the validated calls count as successes.
+
 Open two distinct secure forms and cancel each independently. Keep the
 folder-picker and conversation scenarios in the matrix after the
 connection UI changes command frequency (R766).

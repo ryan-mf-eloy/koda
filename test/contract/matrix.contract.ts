@@ -1,5 +1,7 @@
 import { connectionMeta } from '@koda/contracts/connection-meta';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { loadMockCore } from './transport';
+import { validatingClient } from './validating-client';
 import { contextDataMeta } from '@koda/contracts/context-data-meta';
 import { m4, m5, answered, coverageRows, type RunCase } from './matrix';
 
@@ -80,11 +82,33 @@ it('L28 §5.4 reports the complete context and storage surface on both legs', ()
   );
 });
 
-it('L28 AC 2 identifies every M5 cell without credit for absent or unread procedures', () => {
+it('L28 §5.4 identifies every M5 cell without credit for absent or unread procedures', () => {
   expect(m5).toEqual(new Set(Object.keys(connectionMeta)));
   expect(m5.size).toBe(54);
   for (const row of coverageRows(m5, [])) {
     expect(row.mock.m5 && row.real.m5).toBe(true);
     expect(answered(row.mock) || answered(row.real)).toBe(false);
   }
+});
+
+it('L28 AC 2 rejects an injected mock listServers reply missing its required items', async ({
+  onTestFinished,
+}) => {
+  const { createMockCore } = await loadMockCore();
+  const core = createMockCore({ params: new URLSearchParams('live=off&seed=empty') });
+  onTestFinished(() => core.dispose());
+  const list = vi.spyOn(core.client.mcp, 'listServers');
+  const { client } = validatingClient(core.client, 'mock');
+  const good = await client.mcp.listServers({});
+  expect(good.items).toEqual([]);
+  const broken = { ...good };
+  expect(Reflect.deleteProperty(broken, 'items')).toBe(true);
+  list.mockResolvedValueOnce(broken);
+  await expect(client.mcp.listServers({})).rejects.toMatchObject({
+    name: 'ContractViolation',
+    path: 'mcp.listServers',
+    side: 'output',
+  });
+  expect(await client.mcp.listServers({})).toEqual(good);
+  expect(list).toHaveBeenCalledTimes(3);
 });
