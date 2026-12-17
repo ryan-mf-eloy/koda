@@ -543,6 +543,8 @@ describe('retry and continue without it', () => {
     };
     const digest = 'a'.repeat(64);
     expect(waits()).toEqual([{ run_id: RUN1 }]);
+    expect(approvals.retryApprovalId?.(RUN1)).toBe(id);
+    expect(approvals.retryApprovalId?.(RUN2)).toBeUndefined();
     // A changed input asks.
     expect(
       approvals.consumeRetryGrant(RUN1, { toolName: 'send_email', inputHash: 'b'.repeat(64) }, ask),
@@ -551,6 +553,7 @@ describe('retry and continue without it', () => {
       approvals.consumeRuntimeRetry(RUN1, { toolName: 'send_email', inputHash: digest }, ask),
     ).toBe(id);
     expect(waits()).toEqual([]);
+    expect(approvals.retryApprovalId?.(RUN1)).toBeUndefined();
     // Allowed once only.
     expect(
       approvals.consumeRetryGrant(RUN1, { toolName: 'send_email', inputHash: digest }, ask),
@@ -593,6 +596,38 @@ describe('retry and continue without it', () => {
     expect(
       approvals.consumeRetryGrant(RUN1, { toolName: 'send_email', inputHash: 'a'.repeat(64) }, ask),
     ).toBe(false);
+  });
+
+  it('L09 AC 47: stopping an external run retires retry authority only after commit', async () => {
+    const id = await expiredTool(RUN1, STP1, { runtime: 'external' });
+    approvals.retry(id, 'local-desktop');
+    const cancel = (tx: Parameters<typeof approvals.cancel>[2]) =>
+      approvals.cancel({ runId: RUN1 }, 'run_stopped', tx);
+    expect(() =>
+      t.db.write((tx) => {
+        cancel(tx);
+        throw new Error('rollback');
+      }),
+    ).toThrow('rollback');
+    expect(waits()).toEqual([{ run_id: RUN1 }]);
+    expect(approvals.retryApprovalId?.(RUN1)).toBe(id);
+    t.db.write(cancel);
+    expect(approvals.retryApprovalId?.(RUN1)).toBeUndefined();
+    expect(waits()).toEqual([]);
+    expect(
+      approvals.consumeRuntimeRetry(
+        RUN1,
+        { toolName: 'send_email', inputHash: 'a'.repeat(64) },
+        {
+          decision: 'ask',
+          reasonCodes: ['mode_ask'],
+          effectiveMode: 'ask',
+          taint: 'clean',
+          ruleId: null,
+          details: null,
+        },
+      ),
+    ).toBeNull();
   });
 
   it('L09 AC 47: retry of an expired budget approval on an external run re-raises it before the turn', async () => {

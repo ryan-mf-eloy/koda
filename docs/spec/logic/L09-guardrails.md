@@ -1074,7 +1074,9 @@ blocking card. A committed answer, expiry or run cancellation takes precedence. 
 matches the tool and input still requires the original execution context, including the account,
 resolved target, tool definition and operation. A changed or unavailable binding requires a fresh
 decision. The new call and its guardrail decision use `approval_id` to identify the expired
-approval as `retry_of`. No grant is serialized.
+approval as `retry_of`. No grant is serialized. The next turn can identify its retry
+from the live grant without consuming it. Never infer authorization from the most
+recent expired approval in storage (R3138).
 
 **Memory proposals (R273).** Only the approval that still identifies the reviewed version
 may apply its action. Replaying an answer cannot repeat the memory write, pin or deletion

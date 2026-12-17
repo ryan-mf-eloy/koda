@@ -126,3 +126,27 @@ it('L09 AC 47: a changed execution context cannot spend a CLI grant', () => {
     approvalId: retry.approvalId,
   });
 });
+
+it('L09 AC 47: an old callback cannot spend a new grant after interruption', () => {
+  const expired = h.pipeline.runtimePermission(authority, request(), decision, 'first');
+  expect(h.pipeline.runtimeStatus(expired.call, 'denied', 'approval_expired')).toBe(true);
+  let retries = 0;
+  const retry = () => {
+    retries++;
+    return expired.approvalId;
+  };
+  const stale = { ...authority, active: () => false, retry };
+  expect(() => h.pipeline.runtimePermission(stale, request(), decision, 'old')).toThrow();
+  expect(retries).toBe(0);
+  const repeated = h.pipeline.runtimePermission(
+    { ...authority, retry },
+    request(),
+    decision,
+    'new',
+  );
+  expect(repeated.retry).toBe(expired.approvalId);
+  expect(retries).toBe(1);
+  expect(
+    h.pipeline.runtimePermission({ ...authority, retry }, request(), decision, 'again').retry,
+  ).toBeNull();
+});

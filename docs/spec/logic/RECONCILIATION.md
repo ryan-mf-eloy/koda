@@ -1197,6 +1197,7 @@ separately in the M3 exit gate.
 | R3132 | Runtime process lifetime    | Prepare the transport once per physical spawn. Rebind after eviction, clean up on every exit and preserve the original session identity for lifecycle and idle compaction acknowledgements. Before turn dispatch allow only unambiguous inventory discovery. |
 | R3133 | Claude hook handoff         | A deferred prompt must match its request and current authority once. Route only inventoried Koda tools through MCP, leaving consent and execution to the actual tool pipeline.                                                                               |
 | R3137 | Private launch files        | Keep temporary launch files outside the tool workspace. Check directory and file identities and remove only the files that the launch created.                                                                                                               |
+| R3138 | Retry prompt identity       | Read the exact live grant's approval id for the next-turn prompt. This lookup cannot grant authority, spend a retry or select a different expired request.                                                                                                   |
 
 ## How to apply
 

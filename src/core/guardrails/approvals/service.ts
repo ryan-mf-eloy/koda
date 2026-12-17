@@ -52,6 +52,7 @@ export interface ApprovalsService {
   /** At boot there is no in-memory permission to go with an outstanding wait. */
   takeLostRetries(tx: WriteTx): string[];
   /** External runtimes: the CLI's repeat of a timed-out call (§5.8.2 item 7). */
+  retryApprovalId?: RetryGrants['retryApprovalId'];
   consumeRuntimeRetry: RetryGrants['consume'];
   consumeRetryGrant(
     runId: string,
@@ -107,6 +108,7 @@ export function createApprovals(deps: ApprovalsDeps): ApprovalsService {
       return expired;
     },
     stop: timer.stop,
+    retryApprovalId: grants.retryApprovalId,
     consumeRuntimeRetry: grants.consume,
     consumeRetryGrant: (runId, call, decision) => grants.consume(runId, call, decision) !== null,
     endTurn: (runId) => grants.endTurn(runId),

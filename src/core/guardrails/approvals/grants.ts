@@ -37,6 +37,7 @@ export interface RetryGrants {
   takeReraise(runId: string, tx: WriteTx): string | undefined;
   /** The grant lapses at the end of that turn. */
   endTurn(runId: string, tx?: WriteTx): void;
+  retryApprovalId(runId: string): string | undefined;
   has(runId: string): boolean;
 }
 
@@ -87,6 +88,7 @@ export function createRetryGrants(db: Db): RetryGrants {
       return id;
     },
     endTurn,
+    retryApprovalId: (runId) => grants.get(runId)?.approvalId,
     has: (runId) => grants.has(runId),
   };
 }
