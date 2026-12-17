@@ -11,12 +11,12 @@ import { probeIdentity } from './identity';
 import { createInventory } from './inventory';
 import { readServer } from './records';
 
-type FrameCommands = Pick<McpToolService, 'appToolCall' | 'respondElicitation'>;
+type FrameOperations = Pick<McpToolService, 'appAvailable' | 'appToolCall' | 'respondElicitation'>;
 export interface McpToolsDeps
   extends
     ReviewDeps,
     RequestHooks,
-    FrameCommands,
+    FrameOperations,
     Pick<ContentDeps, 'uploads' | 'ids' | 'check'>,
     Pick<DispatchDeps, 'redactor' | 'checkAccount' | 'withActivity'>,
     Pick<DialerDeps, 'version' | 'transport' | 'headers' | 'refresh' | 'checkChallenge'> {
@@ -68,6 +68,7 @@ export function createMcpTools(deps: McpToolsDeps) {
   const command = <T>(value: T) => ({ value, changeSeq: deps.feed.head() });
   const service: McpToolService = {
     ...createContent(ctx),
+    appAvailable: deps.appAvailable,
     appToolCall: deps.appToolCall,
     respondElicitation: deps.respondElicitation,
     listTools: ({ serverId }) => reviews.list(serverId),

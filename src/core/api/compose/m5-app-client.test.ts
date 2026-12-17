@@ -154,6 +154,12 @@ it('L15 AC 17 / L15 AC 18: binds a live SDK widget to its window, device and tai
   });
   expect(await t.trace()).toBe('inspect\nread\n');
   const frameToken = app.toolCallId + ':' + app.frameBlobId;
+  const available = () => client.mcp.appAvailable({ frameToken });
+  expect(await available()).toEqual({ available: true });
+  expect(await device.mcp.appAvailable({ frameToken })).toEqual({ available: true });
+  expect(await client.mcp.appAvailable({ frameToken: 'other:' + app.frameBlobId })).toEqual({
+    available: false,
+  });
   const register = (mcpResource: string) =>
     client.frames.register({ kind: 'mcp-app', mcpResource });
   expect(await register(resourceUri).catch(toKodaError)).toMatchObject({ code: 'rpc.forbidden' });
@@ -207,6 +213,8 @@ it('L15 AC 17 / L15 AC 18: binds a live SDK widget to its window, device and tai
     .catch(toKodaError);
   const stale = await t.pending(runId, save);
   await client.mcp.stop({ id });
+  expect(await available()).toEqual({ available: false });
+  expect(await device.mcp.appAvailable({ frameToken })).toEqual({ available: false });
   expect(await waiting).toMatchObject({ code: 'mcp.app_disabled' });
   expect(await client.approvals.get({ approvalId: stale.id })).toMatchObject({
     state: 'cancelled',

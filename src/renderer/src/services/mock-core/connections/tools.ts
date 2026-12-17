@@ -134,5 +134,7 @@ export const toolHandlers = {
     return result({ mimeType: document.mimeType, text: documentText }, ctx.kernel.head);
   },
   'mcp.respondElicitation': (input, ctx) => ctx.sim.runs.documents.respond(input, ctx.clientId),
+  'mcp.appAvailable': ({ frameToken }, ctx) =>
+    ctx.sim.runs.apps.available(frameToken, ctx.clientId),
   'mcp.appToolCall': (input, ctx) => ctx.sim.runs.apps.call(input, ctx.clientId),
 } satisfies Handlers;

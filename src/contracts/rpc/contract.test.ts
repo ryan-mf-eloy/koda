@@ -102,11 +102,11 @@ describe('contract', () => {
       blobs: 2,
       uploads: 5,
       context: 5,
-      mcp: 34,
+      mcp: 35,
       integrations: 20,
     });
-    expect(paths).toHaveLength(360);
-    expect(Object.values(all).filter((entry) => entry.since === '0.6')).toHaveLength(54);
+    expect(paths).toHaveLength(361);
+    expect(Object.values(all).filter((entry) => entry.since === '0.6')).toHaveLength(55);
     expect(Object.values(all).filter((entry) => entry.since === '0.5')).toHaveLength(90);
   });
 

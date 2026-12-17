@@ -107,6 +107,8 @@ export async function mockApp(backend: ContractBackend) {
     tool: 'read_document',
     args: {},
   };
+  const binding = { frameToken: request.frameToken };
+  expect(await mcp.appAvailable(binding)).toEqual({ available: true });
   await refusal(mcp.appToolCall(request), 'mcp.app_gesture_required');
   await refusal(
     mcp.appToolCall({ ...request, tool: 'write_document', gestureToken: fixtureGesture() }),
@@ -116,6 +118,7 @@ export async function mockApp(backend: ContractBackend) {
   if (!backend.reconnect) throw new Error('Expected a second browser client');
   const other = await backend.reconnect();
   await refusal(other.blobs.read(blob), 'blob.not_found');
+  expect(await other.mcp.appAvailable(binding)).toEqual({ available: false });
   await refusal(other.mcp.appToolCall(input), 'rpc.forbidden');
   expect((await mcp.appToolCall(input)).value).toEqual({
     content: [{ type: 'text', text: 'Fixture document' }],
@@ -125,6 +128,7 @@ export async function mockApp(backend: ContractBackend) {
   expect(step).toMatchObject({ kind: 'tool', toolName: produced?.toolName, status: 'done' });
   expect(step?.id).not.toBe(block.toolCallId);
   await mcp.stop({ id: serverId });
+  expect(await mcp.appAvailable(binding)).toEqual({ available: false });
   await refusal(
     mcp.appToolCall({ ...request, gestureToken: fixtureGesture() }),
     'mcp.app_tool_foreign',

@@ -53,6 +53,7 @@ it('L15 §4.1 uses the live preview exactly once and denies replacement of an en
     policy: () => null,
     launcher: () => launcher,
     includeTool: () => true,
+    appAvailable: vi.fn(),
     appToolCall: vi.fn(),
     respondElicitation: vi.fn(),
     elicit: vi.fn(),

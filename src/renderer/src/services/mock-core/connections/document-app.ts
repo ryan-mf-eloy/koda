@@ -63,6 +63,11 @@ export class DocumentApps {
     return message?.blocks.some((block) => containsFrame(block, frame)) ? target : undefined;
   }
 
+  available(token: string, clientId: string) {
+    const frame = this.frames.get(token);
+    return { available: frame?.clientId === clientId && Boolean(this.current(frame)) };
+  }
+
   blob(id: string, clientId: string) {
     for (const frame of this.frames.values()) {
       if (frame.blobId === id && frame.clientId === clientId && this.current(frame))

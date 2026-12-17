@@ -301,6 +301,7 @@ export class QueryCache {
       entry.inflight &&
       (entry.path === 'profile.get' ||
         entry.path === 'mcp.getServer' ||
+        entry.path === 'mcp.appAvailable' ||
         this.progress.has(entry.path))
     ) {
       entry.requestSeq++;
@@ -354,7 +355,7 @@ export class QueryCache {
   /** An IPC port owns its grants even if the next hello has the same data and feed head. */
   dropFrameGrants(): void {
     for (const entry of this.entries.values()) {
-      if (entry.path !== 'artifacts.frameUrl') continue;
+      if (entry.path !== 'artifacts.frameUrl' && entry.path !== 'mcp.appAvailable') continue;
       if (entry.subscribers === 0) {
         this.remove(entry);
         continue;

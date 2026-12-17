@@ -140,14 +140,20 @@ export function createApps(deps: McpFrameDeps) {
     check();
     return { html: bytes.toString('utf8'), connectDomains: app.connectDomains, check };
   }
-  function canRead(principal: Principal, toolCallId: string, blobId: string) {
+  function available(token: string, caller: ConnectionCaller) {
     try {
-      current(toolCallId + ':' + blobId, { principal, clientId: '' });
+      current(token, caller);
       return true;
     } catch {
       return false;
     }
   }
+  function canRead(principal: Principal, toolCallId: string, blobId: string) {
+    return available(toolCallId + ':' + blobId, { principal, clientId: '' });
+  }
+  const appAvailable: McpToolService['appAvailable'] = ({ frameToken }, caller) => ({
+    available: available(frameToken, caller),
+  });
   const appToolCall: McpToolService['appToolCall'] = async (
     { frameToken, tool: name, args, gestureToken },
     caller,
@@ -191,5 +197,5 @@ export function createApps(deps: McpFrameDeps) {
     apps.clear();
     gestures.clear();
   }
-  return { enrich, appToolCall, canRead, mcpResource, invalidate, close };
+  return { enrich, appAvailable, appToolCall, canRead, mcpResource, invalidate, close };
 }

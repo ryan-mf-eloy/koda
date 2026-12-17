@@ -44,6 +44,7 @@ import {
 } from './common';
 
 const serverId = id;
+const frameToken = z.string().min(1).max(256);
 const toolsHash = Sha256Schema;
 const enabled = z.boolean();
 const streamId = StreamIdSchema.optional();
@@ -205,10 +206,13 @@ export const mcpContract = {
       }),
     )
     .output(OkResultSchema),
+  appAvailable: oc
+    .input(z.strictObject({ frameToken }))
+    .output(z.strictObject({ available: z.boolean() })),
   appToolCall: oc
     .input(
       commandInput({
-        frameToken: z.string().min(1).max(256),
+        frameToken,
         tool: name,
         args: value,
         gestureToken: z.string().max(256).optional(),

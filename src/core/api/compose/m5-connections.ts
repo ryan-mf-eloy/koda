@@ -115,6 +115,7 @@ export function buildConnections(k: Kernel, { storage, content, secrets, signing
     },
     elicit: (...a) => frames.get().elicit(...a),
     respondElicitation: (...a) => frames.get().respondElicitation(...a),
+    appAvailable: (...a) => frames.get().appAvailable(...a),
     appToolCall: (...a) => frames.get().appToolCall(...a),
     invalidateFrames: (id) => frames.get().invalidate(id),
   });

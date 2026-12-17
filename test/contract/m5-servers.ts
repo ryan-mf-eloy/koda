@@ -125,6 +125,7 @@ export async function unavailableServer({ client: { mcp }, name }: ContractBacke
     mcp.respondElicitation({ id: 'eli_' + suffix, action: 'decline' }),
     'mcp.elicitation_expired',
   );
+  expect(await mcp.appAvailable({ frameToken: 'unknown' })).toEqual({ available: false });
   await refusal(
     mcp.appToolCall({ frameToken: 'unknown', tool: 'echo', args: {} }),
     'mcp.app_disabled',

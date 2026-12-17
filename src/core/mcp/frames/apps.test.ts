@@ -46,6 +46,7 @@ function fixture() {
   const invoke = vi.fn(async () => ({ result: 'ok' }));
   const blobId = 'blb_' + 'a'.repeat(64);
   const put = vi.fn(async () => ({ id: blobId, sizeBytes: content.text.length }));
+  const readBlob = vi.fn(async () => Buffer.from(content.text));
   const frames = createMcpFrames({
     ...t,
     enabled,
@@ -54,7 +55,7 @@ function fixture() {
     open: async () => {},
     wait: async () => {},
     blobs: { put },
-    readBlob: async () => Buffer.from(content.text),
+    readBlob,
   });
   const frameToken = toolCallId + ':' + blobId;
   const call = {
@@ -74,6 +75,7 @@ function fixture() {
     caller,
     device,
     read,
+    readBlob,
     content,
     enabled,
     invoke,
@@ -97,6 +99,9 @@ it('L15 AC 17: binds a read to the producing step and approved CSP intersection 
   expect(await t.frames.enrich(t.input)).toMatchObject([
     { type: 'mcp-app', frameBlobId: t.blobId, toolCallId: t.input.toolCallId },
   ]);
+  const available = () => t.frames.appAvailable({ frameToken: t.call.frameToken }, t.caller);
+  expect(available()).toEqual({ available: true });
+  expect(t.readBlob).not.toHaveBeenCalled();
   const frame = await t.frames.mcpResource(t.call.frameToken, t.caller);
   expect(frame).toMatchObject({ html: t.content.text, connectDomains: ['https://approved.test'] });
   expect(await t.frames.mcpResource(t.input.resourceUri, t.caller)).toBeNull();
@@ -104,6 +109,8 @@ it('L15 AC 17: binds a read to the producing step and approved CSP intersection 
   t.frames.invalidate(t.input.policy.serverId);
   expect(t.frames.canRead(t.device.principal, t.input.toolCallId, t.blobId)).toBe(false);
   expect(() => frame?.check()).toThrow();
+  expect(available()).toEqual({ available: false });
+  expect(t.readBlob).toHaveBeenCalledTimes(1);
 });
 it.each(['caller', 'device'] as const)(
   'L15 AC 17 / L15 AC 18: %s requires a recent single-use gesture and a same-server approved tool',

@@ -202,6 +202,12 @@ export function mcpRoutes(os: Implementer, service?: McpService, forms?: FormAcc
             })
         : notImplemented('mcp.respondElicitation'),
     ),
+    appAvailable: os.mcp.appAvailable.handler(
+      service
+        ? ({ input, context, signal }) =>
+            service.appAvailable(input, { ...context, signal: context.stream?.signal ?? signal })
+        : notImplemented('mcp.appAvailable'),
+    ),
     appToolCall: os.mcp.appToolCall.handler(
       service
         ? ({ input, context, signal }) =>

@@ -69,7 +69,7 @@ the supervisor state in main.
 
 ## 3. Contract
 
-Version 0.6.0 adds 54 procedures (34 in `mcp`, 20 in `integrations`). Of 360 paths, three are
+Version 0.6.0 adds 55 procedures (35 in `mcp`, 20 in `integrations`). Of 361 paths, three are
 test hooks. Until the owning service is attached a path fails with `rpc.not_found` and is absent
 from capabilities. A 0.5 client must renegotiate with a matching Core. See R575–R576.
 

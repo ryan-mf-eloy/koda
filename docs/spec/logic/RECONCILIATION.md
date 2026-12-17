@@ -882,6 +882,8 @@ separately in the M3 exit gate.
 | R2264 | MCP App producer readiness               | Observe the original run through the commit feed before testing frame actions on a completed turn. Preserve the independent live, pending input and replay checks.                                                                                                                                                                                 | L15 AC 17, L28 §5.3                  |
 | R2270 | Scripted MCP questions                   | Bind the reviewed document fixture to the sending window and live tool call. A valid answer resumes the script exactly once. Expire the card when the call ends, the server changes or ten minutes elapse. Keep answer values out of the transcript and audit.                                                                                     | L30 §5.2                             |
 | R2271 | Read-only MCP app fixture                | Publish inert document bytes only with Apps enabled. Recheck the sending window, live session, lead agent, tool step, block and reviewed server before accepting one simulated gesture for a read. Keep the native input and sandbox checks in Electron.                                                                                           | L30 §5.2                             |
+| R2272 | Restored OAuth permissions | Include detached OAuth accounts in scope reconsent without replacing the reason that prevents a probe until reconnect. Keep existing failure handling for connected accounts. | L16 §5.4, §5.5 |
+| R2273 | Mounted MCP app lifetime | Add a read-only availability query to 0.6, extending R575 to 35 MCP procedures. Observe the original step and blob on each authority change. Unmount stale frames, clear client-bound availability on disconnect and keep the text result. | L01 §3, L15 §5.13, L30 §5.2 and §5.5 |
 
 ## How to apply
 
@@ -889,4 +891,3 @@ For each document you own: apply every row that lists it, resolve every "Open co
 entry addressed **to** your document by another one (search the other documents' §11 for your
 number), then delete from your own §11 the entries that are now resolved. What remains in §11 must
 be a real open item with an owner.
-| R2272 | Restored OAuth permissions | Include detached OAuth accounts in scope reconsent without replacing the reason that prevents a probe until reconnect. Keep existing failure handling for connected accounts. | L16 §5.4, §5.5 |
