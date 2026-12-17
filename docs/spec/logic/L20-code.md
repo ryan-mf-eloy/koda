@@ -890,6 +890,10 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
      `Pipeline.stagesInferred: true` and the UI shows "Stages inferred from the workflow file" with
      the file link; unmatched jobs go to a final stage "Other". Derivation never blocks showing the
      run: jobs render first, stages fill in when the file read returns.
+- Only the forge can request a manual redirect response for a log or diff GET.
+  Inspect a single Location on 301, 302, 303, 307 or 308. Never automatically
+  follow it or forward the original headers. Validate the resource and pin the new
+  destination separately before sending another request. Keep signed links in memory.
 - Logs: GitHub job logs exist only after the job completes; a running GitHub job shows its step
   list and the message key `code.log_after_completion`. GitLab traces stream while running
   (`code.jobLog` polls with a byte offset every 3 s). Log text is ANSI-stripped to the colours the

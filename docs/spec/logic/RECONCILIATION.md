@@ -1081,6 +1081,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | R2362 | Worktree and checkpoint retention | Require a live forge identity and the exact merged head for cleanup. Bind the notice to that target and restart it after Keep. Preserve recorded checkpoint end refs. | L20 §§5.4, 5.21 |
 
+### M6 forge downloads
+
+| #     | Topic                | Decision                                                                                                         | Documents |
+| ----- | -------------------- | ---------------------------------------------------------------------------------------------------------------- | --------- |
+| R2375 | Inspect one redirect | Only opted-in forge GETs can inspect a single redirect for a guarded download. Never follow it in the transport. | L20 §5.9  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

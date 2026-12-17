@@ -37,6 +37,22 @@ async function readBody(request: Request, maxBytes: number) {
   }
 }
 
+function mayInspectRedirect(
+  request: Request,
+  policy: ConnectionPolicy,
+  status: number,
+  locations: readonly string[] | undefined,
+) {
+  if (policy.kind === 'runtime' || status === 304) return true;
+  if (policy.kind !== 'integration' || !policy.manualForgeRedirect) return false;
+  if (request.method !== 'GET' || request.redirect !== 'manual') return false;
+  return (
+    [301, 302, 303, 307, 308].includes(status) &&
+    locations?.length === 1 &&
+    Boolean(locations[0]?.trim())
+  );
+}
+
 function streaming(request: Request, policy: ConnectionPolicy) {
   switch (policy.kind) {
     case 'registry':
@@ -127,7 +143,11 @@ export function createConnectionTransport(
           body,
         );
         const status = res.statusCode ?? 0;
-        if (status >= 300 && status < 400 && status !== 304 && policy.kind !== 'runtime') {
+        if (
+          status >= 300 &&
+          status < 400 &&
+          !mayInspectRedirect(request, policy, status, res.headersDistinct.location)
+        ) {
           res.destroy();
           throw blocked('redirect');
         }

@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { startTlsUpstream, TEST_TLS } from '../../../../test/fake-provider-http';
 import { FakeClock } from '../../kernel';
 import { createConnectionTransport } from './index';
 
@@ -83,6 +84,52 @@ describe('L03 AC 45 and L15 AC 36', () => {
     clock.advance(5000);
     await expect(result).rejects.toMatchObject({ code: 'net.timeout' });
   });
+});
+it('L20 AC 14: only return manual forge redirects for an opted-in GET, without following', async () => {
+  const server = await startTlsUpstream((req, res) => {
+    const url = req.url ?? '';
+    const headers = ['Set-Cookie', 'opaque=fixture'];
+    if (url !== '/missing') headers.push('Location', '/download');
+    if (url === '/duplicate') headers.push('Location', '/other');
+    res.writeHead(url === '/unexpected' ? 305 : 302, headers).end();
+  });
+  const client = createConnectionTransport({
+    clock,
+    testCa: TEST_TLS.cert,
+    resolver: async () => ['127.0.0.1'],
+  });
+  const origin = 'https://' + TEST_TLS.host + ':' + server.port;
+  const base = { kind: 'integration', origins: [origin], configuredOrigin: origin } as const;
+  const forge = { ...base, manualForgeRedirect: true } as const;
+  const request = (path: string, method = 'GET') =>
+    new Request(origin + path, { redirect: 'manual', method });
+  try {
+    await expect(client.send(request('/no-opt-in'), base)).rejects.toMatchObject(blocked);
+    await expect(client.send(new Request(origin + '/auto'), forge)).rejects.toMatchObject(blocked);
+    for (const method of ['POST', 'PUT', 'HEAD'])
+      await expect(client.send(request('/method', method), forge)).rejects.toMatchObject(blocked);
+    for (const path of ['/missing', '/duplicate', '/unexpected'])
+      await expect(client.send(request(path), forge)).rejects.toMatchObject(blocked);
+    const response = await client.send(request('/job'), forge);
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('/download');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    await response.body?.cancel();
+    expect(server.requests.map((r) => r.path)).toEqual([
+      '/no-opt-in',
+      '/auto',
+      '/method',
+      '/method',
+      '/method',
+      '/missing',
+      '/duplicate',
+      '/unexpected',
+      '/job',
+    ]);
+  } finally {
+    client.close();
+    await server.close();
+  }
 });
 it('L15 AC 11 enforces each consumer destination and method before DNS', async () => {
   const req = new Request('https://other.test', {

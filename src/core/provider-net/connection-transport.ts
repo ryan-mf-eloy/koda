@@ -2,7 +2,12 @@
 export type ConnectionPolicy =
   | { kind: 'mcp-oauth'; serverOrigin?: string | undefined; allowedOrigins: readonly string[] }
   | { kind: 'mcp'; origin: string }
-  | { kind: 'integration'; configuredOrigin?: string | undefined; origins: readonly string[] }
+  | {
+      kind: 'integration';
+      configuredOrigin?: string | undefined;
+      origins: readonly string[];
+      manualForgeRedirect?: true;
+    }
   | { kind: 'registry' }
   | { kind: 'runtime'; origins: readonly string[]; maxBytes: number };
 
