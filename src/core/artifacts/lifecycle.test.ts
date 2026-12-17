@@ -372,6 +372,53 @@ it('L14 AC 28: confines an external run and its copies to one conversation', asy
   expect(t.artifacts.forRun(t.agentId, run).map((item) => item.id)).toEqual([external.id]);
 });
 
+it('L14 AC 34: a CLI scan attributes only the changed files observed in its own turn', async () => {
+  const runId = t.ids.next('run');
+  const mark = vi.fn();
+  t.deps.taint = { tainted: () => true, markFile: mark };
+  const notes = join(t.root, 'notes.md'),
+    old = join(t.root, 'previous.md');
+  await writeFile(old, 'existing');
+  await writeFile(notes, 'new');
+  await t.artifacts.scan(t.agentId, {
+    runId,
+    conversationId: t.conversationId,
+    changedPaths: new Set([notes]),
+  });
+  expect(mark).toHaveBeenCalledTimes(1);
+  expect(mark).toHaveBeenCalledWith(notes, expect.any(String), runId);
+  const lookup = t.db.conn.prepare('select origin_id, run_id from artifacts where path=?');
+  expect(lookup.get(notes)).toMatchObject({ origin_id: t.conversationId, run_id: runId });
+  expect(lookup.get(old)).toMatchObject({ origin_id: null, run_id: null });
+});
+
+it('L14 AC 34: a replacement between discovery and opening cannot inherit the observed run', async () => {
+  const notes = join(t.root, 'changed-later.md');
+  await writeFile(notes, 'old');
+  const original = t.deps.files.openFile;
+  let changed = false;
+  vi.spyOn(t.deps.files, 'openFile').mockImplementation(async (root, path, access) => {
+    if (path === notes && !changed) {
+      changed = true;
+      await writeFile(notes, 'later version');
+    }
+    return original(root, path, access);
+  });
+  const mark = vi.fn();
+  t.deps.taint = { tainted: () => true, markFile: mark };
+  await t.artifacts.scan(t.agentId, {
+    runId: t.ids.next('run'),
+    conversationId: t.conversationId,
+    changedPaths: new Set([notes]),
+    current: (_, stat) => stat.size === 3,
+  });
+  expect(changed).toBe(true);
+  expect(mark).not.toHaveBeenCalled();
+  expect(
+    t.db.conn.prepare('select origin_id,run_id from artifacts where path=?').get(notes),
+  ).toMatchObject({ origin_id: null, run_id: null });
+});
+
 it('L14 AC 34: only a tainted CLI run marks the digest and run id in the registration pass', async () => {
   const runId = t.ids.next('run');
   const mark = vi.fn();

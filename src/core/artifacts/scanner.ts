@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import type { Stats } from 'node:fs';
 import { isWithin } from '../workspace';
 import { fileKey, forbidden, scanLocation, watchedRoot, runRoot, type Root } from './paths';
@@ -6,7 +7,8 @@ import type { Registry } from './registry';
 import { changed, type Catalog, type Row } from './rows';
 import { tree } from './tree';
 
-function statChanged(row: Row, file: Stats) {
+function statChanged(row: Row | undefined, file: Stats, input: ArtifactWrite) {
+  if (!row || input.changedPaths) return true;
   return (
     row.size_bytes !== file.size ||
     row.mtime_ms !== Math.trunc(file.mtimeMs) ||
@@ -56,7 +58,7 @@ export function scanner(deps: ArtifactDeps, db: Catalog, registry: Registry) {
     old?: Row,
   ) {
     const deadline = old?.pending_version_until;
-    const differs = !old || statChanged(old, file);
+    const differs = statChanged(old, file, input);
     if (coalescing(deadline, input.runId)) {
       if (differs && old) absorb(old, file, measured);
       return false;
@@ -73,44 +75,63 @@ export function scanner(deps: ArtifactDeps, db: Catalog, registry: Registry) {
     if (!result && old) missing(old);
     return Boolean(result);
   }
+  function observedBy(run: ArtifactRun, scope: string, path: string, stat: Stats) {
+    if (!run.runId) return false;
+    if (!run.changedPaths) return true;
+    if (!run.external && isWithin(path, join(scope, 'external'), process.platform !== 'linux'))
+      return false;
+    return run.changedPaths.has(path) && (!run.current || run.current(path, stat));
+  }
   function discovered(
     scope: string | undefined,
-    run: ArtifactRun,
+    owners: readonly ArtifactRun[],
     path: string,
     agentId: string,
+    stat: Stats,
   ): ArtifactWrite {
-    return run.runId && scope && isWithin(path, scope)
-      ? { ...run, path, agentId, author: 'agent' }
+    const candidates =
+      scope && isWithin(path, scope)
+        ? owners.filter((run) => observedBy(run, scope, path, stat))
+        : [];
+    const observed = candidates.length === 1 ? candidates[0] : undefined;
+    return observed
+      ? { ...observed, path, agentId, author: 'agent' }
       : { path, agentId, author: 'external' };
   }
-  async function scan(agentId: string, run: ArtifactRun = {}) {
+  async function scan(agentId: string, run: ArtifactRun = {}, others: readonly ArtifactRun[] = []) {
     const directory = scanLocation(deps, agentId);
     if (!directory) forbidden();
     const root = await watchedRoot(deps, directory);
     if (scanLocation(deps, agentId) !== directory) forbidden();
-    const known = rows.all(agentId, directory) as Row[];
+    const start = run.changedPaths ? runRoot(directory, run) : directory;
+    const known = (rows.all(agentId, directory) as Row[]).filter((row) =>
+      isWithin(row.path, start),
+    );
     if (!root) {
       for (const row of known) missing(row);
       if (known.length) deps.db.write((tx) => deps.accounting.invalidate(tx, agentId));
       return { mounted: false, result: { added: 0, changed: 0, missing: known.length } };
     }
     if (deps.agents.output(agentId) !== directory) forbidden();
-    return { mounted: true, result: await reconcileRoot(agentId, root, known, run) };
+    return { mounted: true, result: await reconcileRoot(agentId, root, known, run, others, start) };
   }
   async function reconcileRoot(
     agentId: string,
     root: Root,
     known: Row[],
     run: ArtifactRun,
+    others: readonly ArtifactRun[],
+    start: string,
   ): Promise<ArtifactScan> {
     const scope = runRoot(root.path, run);
     const prior = new Map(known.map((row) => [row.path, row]));
     const moved = run.movedTo && isWithin(run.movedTo, scope) ? run.movedTo : undefined;
     // CLI runs own their scope. A native move only owns the destination it reports.
     const attribution = run.movedTo === undefined ? scope : moved;
-    const current = await tree(deps, root.path).observed([...prior.keys()], moved);
+    const owners = [run, ...others];
+    const current = await tree(deps, root.path).observed([...prior.keys()], moved, start);
     if (deps.agents.output(agentId) !== root.path) forbidden();
-    const forgotten = db.exclusions.filter(agentId, current);
+    const forgotten = db.exclusions.filter(agentId, current, start !== root.path);
     const result = { added: 0, changed: 0, missing: 0 };
     const lost = known.filter((row) => !current.has(row.path));
     for (const row of lost) {
@@ -124,7 +145,7 @@ export function scanner(deps: ArtifactDeps, db: Catalog, registry: Registry) {
     for (const [path, file] of current) {
       const old = prior.get(path);
 
-      const input = discovered(attribution, run, path, agentId);
+      const input = discovered(attribution, owners, path, agentId, file);
       if (await reconcile(root, input, file, measured, old)) {
         if (old) result.changed++;
         else result.added++;

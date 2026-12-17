@@ -160,7 +160,8 @@ export function catalog(deps: ArtifactDeps) {
     track,
     create: (input: ArtifactCreate) => lock(input.agentId, () => create(input)),
     register: (input: ArtifactWrite) => lock(input.agentId, () => register(input)),
-    scan: (id: string, run?: ArtifactRun) => lock(id, () => scans.scan(id, run)),
+    scan: (id: string, run?: ArtifactRun, others?: readonly ArtifactRun[]) =>
+      lock(id, () => scans.scan(id, run, others)),
   };
 }
 export type ArtifactCatalog = ReturnType<typeof catalog>;

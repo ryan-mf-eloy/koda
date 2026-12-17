@@ -7,6 +7,7 @@ import {
   type RuntimeFileRequest,
   type RuntimeFilesDeps,
 } from './m6-runtime-files-scope';
+import { observeTurn } from './m6-runtime-files-journal';
 import { cliSkills, watchSkills, type Reader } from './m6-runtime-files-skills';
 import type { Kernel } from './types';
 
@@ -26,6 +27,7 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
     let skill: SkillLease | undefined;
     let stopWatching: (() => void) | undefined;
     let current: string | undefined;
+    let finish: (() => Promise<void>) | undefined;
     let released: Promise<void> | undefined;
     const reader: Reader = {
       input,
@@ -55,12 +57,15 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
           stopWatching = watchSkills(k, reader, skill, () => mutex.run(sessionId, refresh));
       }
       check(signal);
+      finish = await observeTurn(k, d, input, scope, runId);
+      check(signal);
     }
     async function after(runId: string) {
       if (current !== runId) return;
       try {
-        await refresh();
+        await refresh().finally(() => finish?.());
       } finally {
+        finish = undefined;
         current = undefined;
       }
     }

@@ -17,6 +17,12 @@ The vault authenticates these receipts. Require current root authority as well a
 the receipt before reusing, moving or removing a checkout or accepting an edit.
 A directory replaced with identical bytes belongs to its new owner.
 
+Take the command inventory once per turn. A CLI can idle between messages
+while another session uses the same output folder. Delay passive scans until
+the last overlapping inventory finishes, then compare the observed versions
+before giving a run credit for a file. Retain the existing instruction review
+and hash-based marks. Reuse the original artifact rules on scope and depth.
+
 ## Consequences
 
 Missing or unverifiable receipts withhold authority. A locked vault can postpone

@@ -10,6 +10,7 @@ import {
   pathKey,
   type Instruction,
 } from './instruction-guard';
+import { baseline, checkRoots, cliRoot, type Baseline } from './command-files-baseline';
 import { gitInventory } from './git-inventory';
 import type { SandboxProfile } from './ports';
 import { protectNewMetadata } from './git-reconcile';
@@ -30,12 +31,11 @@ interface Start {
   runId: string | null;
   stepId: string | null;
   cacheDir?: string | null;
+  /** Let the caller attribute only the exact versions in this completed inventory. */
+  onChanges?(paths: readonly string[], current: (path: string, stat: Stats) => boolean): void;
 }
 
 const paths = z.array(z.string().refine(isAbsolute));
-const baseline = z.array(z.tuple([z.string(), z.string(), z.string().nullable()]));
-type Baseline = z.infer<typeof baseline>;
-
 interface Pending {
   id: string;
   run_id: string | null;
@@ -122,12 +122,15 @@ export function createCommandFiles(deps: CommandFileDeps) {
     existing: readonly string[],
     before: Baseline,
     cache?: string | null,
+    onChanges?: Start['onChanges'],
   ) {
     const roots = active.get(id)?.roots;
     if (!roots) return;
+    checkRoots(roots, before, platform, !!onChanges);
     const canonical = await scanRoots(roots);
     if (canonical.some((root, i) => roots[i] !== root)) throw new KodaError('guardrail.scope_race');
     const after = await inventory(roots, 'after', platform, cache);
+    checkRoots(roots, before, platform, !!onChanges);
     const isolated = await protectNewMetadata(new Set(existing), after.git);
     if (isolated) deps.logger.warn('sandbox.git_metadata_quarantined', { count: isolated });
     const original = new Map(
@@ -137,15 +140,22 @@ export function createCommandFiles(deps: CommandFileDeps) {
     const changes = [...after.instructions.values()].filter(
       (file) => changed(file.key) || original.get(file.key)?.fingerprint !== file.fingerprint,
     );
-    if (runId && deps.changedFiles) {
+    if (runId && (deps.changedFiles || onChanges)) {
       const paths = [...after.names].filter(([key]) => changed(key)).map(([, name]) => name);
-      if (paths.length) await deps.changedFiles(runId, paths);
+      if (paths.length) await deps.changedFiles?.(runId, paths);
+      if (onChanges) {
+        const observed = new Map(
+          paths.map((path) => [path, after.stamps.get(pathKey(path, platform))]),
+        );
+        onChanges(paths, (path, stat) => sameStamp(observed.get(path), stat));
+      }
     }
     publish(id, runId, changes);
   }
 
   async function start(input: Start) {
     const { roots, runId, stepId, cacheDir } = input;
+    const markers = input.onChanges ? roots.map((path) => cliRoot(path, platform)) : [];
     const initial = await inventory(roots, 'before', platform, cacheDir);
     const keys = new Set([...initial.stamps.keys(), ...initial.instructions.keys()]);
     const before: Baseline = [...keys].map((key) => [
@@ -153,6 +163,8 @@ export function createCommandFiles(deps: CommandFileDeps) {
       initial.stamps.get(key) ?? '',
       initial.instructions.get(key)?.fingerprint ?? null,
     ]);
+    checkRoots(roots, markers, platform);
+    before.push(...markers);
     const id = deps.ids.ulid();
     db.write(({ conn }) => {
       conn
@@ -171,9 +183,11 @@ export function createCommandFiles(deps: CommandFileDeps) {
         );
     });
     active.set(id, { roots, stamps: initial.stamps });
+    let finishing: Promise<void> | undefined;
     return {
       git: initial.git,
-      finish: () => finish(id, runId, initial.git.existing, before, cacheDir),
+      finish: () =>
+        (finishing ??= finish(id, runId, initial.git.existing, before, cacheDir, input.onChanges)),
     };
   }
 

@@ -1210,6 +1210,24 @@ PowerShell `Workspace` (L08 §5.7) runs steps 1–6 on the host itself with the 
 
 ### 5.10 Process sandbox
 
+A reusable CLI process takes a fresh command inventory for each turn (R3182).
+Take the baseline after preparing the files it receives, before dispatch.
+Reconcile skill edits and finish the inventory on completion, cancellation or
+failure. Keep changed instructions and CI files behind the same review as a
+shell command. Only declared, authorized writable roots take part. Credential
+stores and the private bridge directory stay outside this inventory. A file
+inventory records observable changes and grants no sandbox guarantee.
+
+The CLI baseline in `sandbox_commands.instruction_before` also records one
+triple per root, in order. The key is `cli-root:` plus the same path digest
+used by the inventory. The value is the decimal device, inode and birth time
+in nanoseconds, separated by colons, or `absent`. The fingerprint is null.
+An older baseline or a shell command has only hexadecimal path keys.
+On local restart, a different physical root keeps the inventory pending.
+A live turn may create a missing output folder. An interrupted turn cannot
+establish ownership of a new folder that was absent at its baseline.
+A database replacement clears pending inventories (L02).
+
 **M3 floor (R109, Q6).** If the sandbox spike fails, M3 ships the fail-closed state below as is:
 `execute` is denied `sandbox_unavailable` on macOS and Linux until the user turns on
 `allowUnsandboxed` with the acknowledgement; Windows is unsandboxed by default. A sandbox that

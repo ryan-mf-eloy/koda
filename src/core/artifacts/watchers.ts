@@ -1,5 +1,6 @@
 import { watch } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+import { cliTurns } from './cli-turns';
 import type { ArtifactCatalog } from './catalog';
 import { scanLocation, watchedRoot, skipName, type Root } from './paths';
 import type { ArtifactDeps, ArtifactRun, ArtifactWatch } from './ports';
@@ -23,6 +24,7 @@ interface Entry {
   debounce: Map<string, () => void>;
 }
 export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
+  const turns = cliTurns(deps, app, scan, background);
   const active = new Map<string, Entry>();
   const recent = new Map<string, number>();
   const timers = new Map<string, () => void>();
@@ -53,8 +55,9 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
       deps.clock.setTimer(Math.max(1, next - deps.clock.now()), () => background(id)),
     );
   }
-  async function scan(id: string, run?: ArtifactRun) {
-    const { mounted, result } = await app.scan(id, run);
+  async function scan(id: string, run?: ArtifactRun, others?: readonly ArtifactRun[]) {
+    if (!run && turns.defer(id)) return { added: 0, changed: 0, missing: 0 };
+    const { mounted, result } = await app.scan(id, run, others);
     const item = active.get(id);
     if (!mounted && item?.close) degraded(id, item);
     recent.set(id, deps.clock.now());
@@ -183,5 +186,15 @@ export function watchers(deps: ArtifactDeps, app: ArtifactCatalog) {
     timers.clear();
     await Promise.allSettled(inflight);
   }
-  return { start, stop, refresh, outputChanged, scan, onList, forget, pending };
+  return {
+    start,
+    stop,
+    refresh,
+    outputChanged,
+    scan,
+    onList,
+    forget,
+    pending,
+    beginCliTurn: turns.begin,
+  };
 }

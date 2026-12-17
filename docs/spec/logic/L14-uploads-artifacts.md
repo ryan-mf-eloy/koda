@@ -602,6 +602,17 @@ For native writes the writer reserves and accounts for the live bytes, then rele
 reservation before registration. Registration of a new file first refreshes the measurement
 from disk. Registration only adds the retained versions to the measured live file.
 
+**Local CLI attribution (R3182).** Observe the paths changed in each L09 turn
+inventory. Recheck file identity, size and version at scan time. Only a matching
+version under the effective output root can receive that run's origin and taint.
+A coding worktree can produce files outside the catalog. For an external run,
+scan its conversation directory only, keeping the usual depth limit measured
+from the agent output folder. Preserve other conversations' rows and tracking
+choices. Defer passive scans while inventories overlap. Reconcile their
+observations on the last completion. A version observed by more than one
+run in the same scope has no proven author. An owner turn placing a file in
+an external conversation folder confers no origin. Then resume passive scans.
+
 Registration (`create_artifact`, write tools, CLI-runtime scan after each run, watcher, rescan):
 
 1. Stat, sniff type (§5.8), apply the rules above, hash.
