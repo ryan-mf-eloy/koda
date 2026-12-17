@@ -822,7 +822,8 @@ Per account, in order:
 "Delete all data" (L02, L26) calls `revokeAll()` first: the revocation step above for every
 account, best effort, failures returned to the wipe's result list (with the manual-revocation link
 for GitHub OAuth App tokens, PATs and keys Koda cannot revoke); rows and secrets are then deleted by
-the wipe itself. For an OAuth account, visit each member of its token pair once, refresh
+the wipe itself. Keep the optional `integrationId` and public `revokeUrl`
+through the L02 restart marker and audit event (R2187). For an OAuth account, visit each member of its token pair once, refresh
 token first. Leave local account, client, and grant rows in place. Exclude these grants from
 the standalone server pass. A failed revocation must be visible to the wipe. Switching a
 duplicate to another method detaches its old grant in the account transaction without

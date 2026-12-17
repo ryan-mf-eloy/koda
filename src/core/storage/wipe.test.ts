@@ -41,7 +41,17 @@ const participants = (): WipeParticipants => ({
   },
   integrationsRevokeAll: () => {
     calls.push('integrationsRevokeAll');
-    return Promise.resolve([{ step: 'revoke', target: 'acc_1', ok: true }]);
+    return Promise.resolve([
+      { step: 'revoke', target: 'acc_1', ok: true },
+      {
+        step: 'integrations',
+        target: 'acc_2',
+        ok: false,
+        integrationId: 'github',
+        errorKey: 'wipe.remove_by_hand',
+        revokeUrl: 'https://github.com/settings/tokens',
+      },
+    ]);
   },
   devicesRevokeAll: () => {
     calls.push('devicesRevokeAll');
@@ -166,6 +176,14 @@ describe('storage.wipe (L02 §5.11)', () => {
       .get() as string;
     conn.close();
     expect(JSON.parse(event)).toEqual({ results: value.results });
+    expect(value.results).toContainEqual({
+      step: 'integrations',
+      target: 'acc_2',
+      ok: false,
+      integrationId: 'github',
+      errorKey: 'wipe.remove_by_hand',
+      revokeUrl: 'https://github.com/settings/tokens',
+    });
   });
 
   it('L26 AC 14: alsoWorkspaceFiles deletes <workspace>/agents; no confirm token fails', async () => {
