@@ -5,6 +5,7 @@ import type {
 } from '@koda/contracts/entities/guardrails';
 import type { RunView, StepView } from '@koda/contracts/entities/session';
 import type { ToolClass } from '@koda/contracts/entities/tool';
+import type { Principal } from '@koda/contracts/principal';
 import { MOCK_SETTINGS_ENV } from './settings-defaults';
 import type { MockState } from './state';
 import { ASKING_TOOLS } from './simulator/scripts';
@@ -108,7 +109,7 @@ export function recordDecision(
   state: MockState,
   run: RunView,
   step: StepView,
-  call: Pick<Request, 'name' | 'args'>,
+  call: Pick<Request, 'name' | 'args'> & { principal?: Principal },
   decision: DecisionExplain,
   approvalId: `apr_${string}` | null,
   classes: ToolClass[],
@@ -126,7 +127,7 @@ export function recordDecision(
     runId: run.id,
     stepId: step.id,
     agentId: run.agentId,
-    principal: 'local-desktop',
+    principal: call.principal ?? 'local-desktop',
     toolName,
     classes,
     effectiveMode: run.permissionMode,

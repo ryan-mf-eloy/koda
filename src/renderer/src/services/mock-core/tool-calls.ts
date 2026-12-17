@@ -90,7 +90,7 @@ export class MockTools {
     });
   }
 
-  update(step: StepView) {
+  update(step: StepView, output?: string) {
     const call = this.calls.get(step.id);
     if (!call) return;
     call.status = step.status;
@@ -98,7 +98,8 @@ export class MockTools {
     call.timings.endedAt = step.endedAt;
     if (step.status === 'running') call.timings.startedAt = this.kernel.iso();
     if (step.status === 'done') {
-      const text = this.outputs.get(step.id) ?? `${call.toolName}: ${call.target ?? 'ok'}`;
+      const text =
+        output ?? this.outputs.get(step.id) ?? `${call.toolName}: ${call.target ?? 'ok'}`;
       this.outputs.set(step.id, text);
       call.preview = text.slice(0, 2_000);
       call.resultBytes = encoder.encode(text).byteLength;

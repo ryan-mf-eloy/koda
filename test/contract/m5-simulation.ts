@@ -76,3 +76,57 @@ export async function mockQuestion(backend: ContractBackend) {
   );
   expect((await blocks()).at(-1)).toEqual({ type: 'text', markdown: 'Ready.' });
 }
+
+// Mirrors the renderer's timestamp and nonce format. The native input source is tested in Electron.
+function fixtureGesture() {
+  return Date.now() + ':' + crypto.randomUUID().replaceAll('-', '');
+}
+
+export async function mockApp(backend: ContractBackend) {
+  const { client } = backend;
+  const { mcp } = client;
+  await client.settings.set({ key: 'labs.mcpApps', value: true });
+  await refusal(
+    mcp.appToolCall({ frameToken: 'unknown', tool: 'read_document', args: {} }),
+    'mcp.app_tool_foreign',
+  );
+  const { id, run, blocks, serverId } = await documentRun(backend);
+  await mcp.respondElicitation({ id, action: 'accept', values: { section: 'summary' } });
+  await expect.poll(async () => (await run()).state).toBe('completed');
+  const block = (await blocks()).find((b) => b.type === 'mcp-app');
+  if (!block?.toolCallId) throw new Error('Expected a frame bound to the document step');
+  expect(block.serverId).toBe(serverId);
+  const produced = (await run()).steps.find((s) => s.id === block.toolCallId);
+  expect(produced).toMatchObject({ kind: 'tool', status: 'done' });
+  const blob = { blobId: block.frameBlobId, offset: 0, length: 2048 };
+  const frame = await client.blobs.read(blob);
+  expect(frame.mime).toBe('text/html');
+  expect(atob(frame.bytes)).toBe('<p>Fixture document</p>');
+  const request = {
+    frameToken: block.toolCallId + ':' + block.frameBlobId,
+    tool: 'read_document',
+    args: {},
+  };
+  await refusal(mcp.appToolCall(request), 'mcp.app_gesture_required');
+  await refusal(
+    mcp.appToolCall({ ...request, tool: 'write_document', gestureToken: fixtureGesture() }),
+    'mcp.app_tool_foreign',
+  );
+  const input = { ...request, gestureToken: fixtureGesture() };
+  if (!backend.reconnect) throw new Error('Expected a second browser client');
+  const other = await backend.reconnect();
+  await refusal(other.blobs.read(blob), 'blob.not_found');
+  await refusal(other.mcp.appToolCall(input), 'rpc.forbidden');
+  expect((await mcp.appToolCall(input)).value).toEqual({
+    content: [{ type: 'text', text: 'Fixture document' }],
+  });
+  await refusal(mcp.appToolCall(input), 'mcp.app_gesture_required');
+  const step = (await run()).steps.at(-1);
+  expect(step).toMatchObject({ kind: 'tool', toolName: produced?.toolName, status: 'done' });
+  expect(step?.id).not.toBe(block.toolCallId);
+  await mcp.stop({ id: serverId });
+  await refusal(
+    mcp.appToolCall({ ...request, gestureToken: fixtureGesture() }),
+    'mcp.app_tool_foreign',
+  );
+}

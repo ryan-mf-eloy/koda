@@ -4,7 +4,12 @@ import type { RunView, StepView } from '@koda/contracts/entities/session';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
 import type { KeyText } from '@koda/contracts/text';
 import type { ToolClass } from '@koda/contracts/entities/tool';
-import { currentRead, documentRead, type DocumentRead } from '../connections/document-read';
+import {
+  currentRead,
+  documentRead,
+  documentText,
+  type DocumentRead,
+} from '../connections/document-read';
 import { memoryDecision } from './directives';
 import { explain, recordDecision } from '../decisions';
 import type { MessageDraft } from './draft';
@@ -244,7 +249,8 @@ export class ToolPlayback {
       this.fail('mcp.elicitation_expired');
       return;
     }
-    this.update('done');
+    const read = this.read?.outcome === 'accept' ? this.read : undefined;
+    this.update('done', null, read ? documentText : undefined);
     event('tool.finished', {
       stepId: this.step.id,
       runId,
@@ -252,13 +258,18 @@ export class ToolPlayback {
       truncated: false,
     });
     draft.setRow('done');
+    if (read) draft.addBlock(this.ctx.runs.apps.mount(read));
   }
 
   cancel(): void {
     if (!this.closed) this.update('cancelled');
   }
 
-  private update(status: StepView['status'], errorCode: string | null = null): void {
+  private update(
+    status: StepView['status'],
+    errorCode: string | null = null,
+    output?: string,
+  ): void {
     const { deps, runs, log, runId } = this.ctx;
     this.closed = status !== 'running' && status !== 'awaiting_approval';
     const step = {
@@ -267,7 +278,7 @@ export class ToolPlayback {
       errorCode,
       endedAt: this.closed ? deps.kernel.iso() : null,
     };
-    deps.state.tools.update(step);
+    deps.state.tools.update(step, output);
     runs.putStep(log, runId, step);
   }
 }

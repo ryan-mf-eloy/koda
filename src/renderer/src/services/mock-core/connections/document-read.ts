@@ -8,6 +8,7 @@ import type { MockState } from '../state';
 import type { Server } from './server';
 import { ok, ttl } from './shared';
 
+export const documentText = 'Fixture document';
 const fields: AskField[] = [{ id: 'section', kind: 'text', label: 'Section', required: true }];
 type Response = InputOf<'mcp.respondElicitation'>;
 type Outcome = Response['action'] | 'expired';
@@ -21,7 +22,9 @@ export interface DocumentRead {
   runId: RunView['id'];
   sessionId: RunView['sessionId'];
   stepId: StepView['id'];
+  messageId: NonNullable<StepView['messageId']>;
   outcome?: Outcome;
+  blobId?: string;
 }
 
 function availableTo({ view, config }: Server, agentId: string) {
@@ -47,7 +50,7 @@ export function documentRead(
   step: StepView,
   clientId?: string,
 ): DocumentRead | undefined {
-  if (!clientId || !step.toolName || run.runtime !== 'native') return;
+  if (!clientId || !step.toolName || !step.messageId || run.runtime !== 'native') return;
   const name = step.toolName;
   const choices = [...state.connections.servers.values()].filter((s) =>
     supportsRead(s, run.agentId, name),
@@ -65,6 +68,7 @@ export function documentRead(
     runId: run.id,
     sessionId: run.sessionId,
     stepId: step.id,
+    messageId: step.messageId,
   };
 }
 
@@ -83,8 +87,41 @@ export function currentRead(deps: RunSimDeps, read: DocumentRead) {
   const conversation = state.conversations.get(log.conversationId);
   if (conversation?.status !== 'active' || conversation.leadAgentId !== read.agentId) return;
   if (!state.agents.some((a) => a.id === read.agentId && a.state !== 'archived')) return;
-  const run = log.runs.find((r) => r.id === read.runId && r.agentId === read.agentId);
-  return run ? { log, run } : undefined;
+  const run = log.runs.find(
+    (r) =>
+      r.id === read.runId &&
+      r.agentId === read.agentId &&
+      r.sessionId === read.sessionId &&
+      r.runtime === 'native',
+  );
+  return run ? { log, run, tools: state.tools } : undefined;
+}
+
+export function sourceMessage(
+  { log, run, tools }: NonNullable<ReturnType<typeof currentRead>>,
+  read: DocumentRead,
+  status: 'running' | 'done',
+) {
+  // The run view retains only twenty steps. The tool log still owns the producing call.
+  const step = tools.call(read.stepId);
+  if (
+    step.runId !== run.id ||
+    step.sessionId !== read.sessionId ||
+    step.status !== status ||
+    step.toolName !== read.name
+  )
+    return;
+  const row = log.messages.find((m) => m.runId === run.id && m.message.id === read.messageId);
+  if (row?.sessionId !== read.sessionId) return;
+  const { message } = row;
+  if (message.author.kind !== 'agent' || message.author.agentId !== read.agentId) return;
+  if (
+    message.branch === 'rewound' ||
+    message.status === 'deleted' ||
+    message.status === 'superseded'
+  )
+    return;
+  return message;
 }
 
 function validate({ action, values }: Response) {
@@ -105,6 +142,7 @@ interface Pending {
   read: DocumentRead;
   deadline: number;
   timer: unknown;
+  answering?: boolean;
 }
 
 export class DocumentQuestions {
@@ -130,20 +168,40 @@ export class DocumentQuestions {
     };
   }
 
-  respond(input: Response, clientId: string) {
-    const { id, action } = input;
+  private current(id: string, clientId: string) {
     const entry = this.pending.get(id);
     if (!entry) fail('mcp.elicitation_expired');
     const { read, deadline } = entry;
     if (read.clientId !== clientId) fail('rpc.forbidden');
+    const target = currentRead(this.deps, read);
+    const message = target && sourceMessage(target, read, 'running');
     if (
       this.deps.kernel.now() >= deadline ||
-      currentRead(this.deps, read)?.run.state !== 'waiting_input'
+      target?.run.state !== 'waiting_input' ||
+      message?.status !== 'streaming' ||
+      !message.blocks.some((block) => block.type === 'form' && block.id === id)
     ) {
       this.finish(id, 'expired');
       fail('mcp.elicitation_expired');
     }
+    return entry;
+  }
+
+  async respond(input: Response, clientId: string) {
+    const { id, action } = input;
+    const entry = this.current(id, clientId);
+    if (entry.answering) fail('mcp.elicitation_expired');
     validate(input);
+    if (action === 'accept') {
+      entry.answering = true;
+      try {
+        const blobId = await this.runs.apps.prepare();
+        this.current(id, clientId);
+        if (blobId) entry.read.blobId = blobId;
+      } finally {
+        entry.answering = false;
+      }
+    }
     this.finish(id, action);
     return result(ok, this.deps.kernel.head);
   }
@@ -175,6 +233,7 @@ export class DocumentQuestions {
   }
 
   expire(matches: (read: DocumentRead) => boolean) {
+    this.runs.apps.invalidate(matches);
     for (const [id, { read }] of this.pending) if (matches(read)) this.finish(id, 'expired');
   }
 }

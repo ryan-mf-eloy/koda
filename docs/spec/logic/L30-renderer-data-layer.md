@@ -231,6 +231,17 @@ cancellation closes it once. The transcript and audit retain no submitted values
 the server, stopping the run, engaging the kill switch or reaching ten minutes expires the
 question. A stopped run stays stopped and a parked run still needs manual resume.
 
+**MCP app fixture (R2271).** An accepted read keeps the tool text. With Apps off it also
+shows the disabled notice. With Apps on it emits an `mcp-app` block for inert document bytes.
+The browser uses `blobs.read` and the same step id and content digest as the block. The sending
+window can call only that server's approved `read_document` with empty arguments. Recheck the
+active session, lead agent, generating step and block, server revision and current policy.
+Allow a read only when no approval is required. Record a separate tainted tool step for the
+agent without starting a new model turn. Disabling Apps or withdrawing the server invalidates
+the frame. Contract fixtures simulate the bridge's timestamp and nonce, valid once for five
+seconds on the window clock. Native gesture capture, frame isolation and CSP stay in the
+Electron tests.
+
 The simulator reads the argument of a fresh `/remember` from the triggering user message at tool
 execution. The queue stores only the directive kind. A retry or rewind does not issue a second
 write. The simulator applies the stricter permission mode and the memory limits in L11 §5.2.
