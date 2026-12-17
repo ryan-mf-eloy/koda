@@ -359,6 +359,10 @@ SDK close as failure of that attempt even if the child is still alive. Count a
 concurrent exit only once. Apply the same retry policy to local OS spawn failures
 while preserving distinct guardrail and consent errors (R2150).
 
+The first successful spawn from each local package installation gets 60 s to
+initialize, including a preview. Reusing the verified installation gets 30 s
+even if the first handshake failed. A reinstall starts a new allowance (R2291).
+
 Backoff delays: 1 s, 2 s, 4 s, 8 s, then 60 s cap, each ±20 % jitter. Stop sends MCP shutdown
 (close stdin), waits 3 s, SIGTERM to the process group, 2 s, SIGKILL (Windows: Job Object
 terminate).

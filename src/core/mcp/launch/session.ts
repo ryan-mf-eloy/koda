@@ -27,7 +27,7 @@ export async function openSession(
   const policy = launchPolicy(row);
   const { signal } = controller;
   const open = await openEndpoint(d, row, logs, controller, preview);
-  const timeout = d.clock.setTimer(row.pins.lockHash ? 60000 : 30000, () =>
+  const timeout = d.clock.setTimer(open.firstStart ? 60_000 : 30_000, () =>
     controller.abort(new KodaError('mcp.initialize_timeout')),
   );
   let peer: McpPeer | undefined;
