@@ -2,6 +2,7 @@ import { lstatSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { KodaError } from '../kernel';
 import { authenticate } from './cli-ownership';
+import { stamp, verified, type Verified } from './cli-ready';
 import { editRoot, owned } from './cli-root';
 import { checkouts, drop, retake, update, type Checkout } from './cli-store';
 import { discard, expected, inspect, publish, stage } from './cli-tree';
@@ -75,11 +76,14 @@ async function install(
     )
       throw new KodaError('db.conflict');
     if (prior) await remove(ctx, prior, readers);
+    const state = stamp(prepared.dir, row);
     await publish(ctx, prepared, item);
     installed = true;
     try {
       authenticate(ctx, 'checkout', item);
+      const preparedState = verified(item, row, state);
       update(ctx, item);
+      return preparedState;
     } catch (error) {
       const current = await inspect(ctx, item);
       if (current?.digest === item.treeHash) discard(item.dir, current.files);
@@ -90,6 +94,15 @@ async function install(
   }
 }
 
+function priorState(ctx: Context, item: Checkout, row: Row) {
+  try {
+    authenticate(ctx, 'checkout', item);
+    return stamp(item.dir, row);
+  } catch {
+    // A missing or incomplete checkout still enters the usual repair and preservation path.
+    return undefined;
+  }
+}
 async function reconcile(
   ctx: Context,
   root: string,
@@ -110,14 +123,15 @@ async function reconcile(
     proof: null,
   };
   if (prior && prior.version === item.version && prior.treeHash === item.treeHash) {
+    const state = priorState(ctx, prior, row);
     const current = await inspect(ctx, prior);
     if (current?.digest === prior.treeHash) {
       retake(ctx, prior, refs);
-      return;
+      return verified(prior, row, state);
     }
   }
   try {
-    await install(ctx, item, demand, prior, readers);
+    return await install(ctx, item, demand, prior, readers);
   } catch (error) {
     // Never leave stale files in the discovery tree after an untrusted or unreadable revision.
     if (
@@ -165,6 +179,7 @@ export async function syncRoot(
   demands: Map<string, Demand>,
   readers: Reader[],
 ) {
+  const ready = new Map<string, Verified>();
   const keep = new Map<string, Checkout>();
   const prior = checkouts(ctx, root);
   holders(ctx, root, prior, demands);
@@ -182,9 +197,11 @@ export async function syncRoot(
   });
   await parallel([...demands.values()], async (demand) => {
     try {
-      await reconcile(ctx, root, keep.get(demand.row.id), demand, readers);
+      const state = await reconcile(ctx, root, keep.get(demand.row.id), demand, readers);
+      if (state) ready.set(demand.row.id, state);
     } catch {
       warn(ctx, demand.readers);
     }
   });
+  return ready;
 }

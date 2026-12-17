@@ -5,6 +5,7 @@ import {
   fileAuthority,
   refused,
   type RuntimeFileRequest,
+  type SkillProbe,
   type RuntimeFilesDeps,
 } from './m6-runtime-files-scope';
 import { turnInputs } from './m6-runtime-files-input';
@@ -44,6 +45,7 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
       input,
       warned: false,
       live: () => skill !== undefined,
+      synced: () => valid() && !reader.warned && !!skill?.synced(),
       valid: () => scope.valid(current),
       release,
     };
@@ -143,6 +145,24 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
     };
   }
 
+  function skillsSynced(input: SkillProbe) {
+    if (closing || !input.sessionId) return false;
+    try {
+      const target = authority.preview(input);
+      if (!target) return false;
+      const reader = readers.get(input.sessionId);
+      if (!reader) return skills().canMaterialize(input.agentId, target);
+      return (
+        reader.input.agentId === input.agentId &&
+        reader.input.target.runtime === target.runtime &&
+        reader.input.cwd === target.root &&
+        reader.input.external === target.external &&
+        reader.synced()
+      );
+    } catch {
+      return false;
+    }
+  }
   function resume() {
     const load = d.secrets.rowMac.unlockLoad();
     recovery = recovery
@@ -162,6 +182,7 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
   return {
     cli,
     lease,
+    skillsSynced,
     recovered: () => recovery,
     async start() {
       off ??= d.secrets.vault.onUnlocked(resume);

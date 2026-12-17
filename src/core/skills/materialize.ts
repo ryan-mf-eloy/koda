@@ -2,10 +2,11 @@ import type { ContextService } from '@koda/contracts/rpc/context-service';
 import { KodaError } from '../kernel';
 import { ensureFamily, family } from './cli-root';
 import { checkouts } from './cli-store';
+import { canMaterialize, synced, type Verified } from './cli-ready';
 import { syncRoot, warn, type Demand } from './checkout';
 import { resolveEdit, type Reader } from './external';
 import type { Library } from './library';
-import type { SkillLease } from './ports';
+import type { SkillLease, SkillSession } from './ports';
 import { view } from './queries';
 import type { Context } from './records';
 
@@ -13,6 +14,7 @@ interface Live extends Reader {
   agentId: string;
   root: string;
   external: boolean;
+  ready?: ReadonlyMap<string, Verified>;
 }
 function identity(ctx: Context, agentId: string, sessionId: string): Live {
   const session = ctx.cli?.session(agentId, sessionId);
@@ -56,12 +58,19 @@ export function createMaterializer(lib: Library) {
   async function refresh(root: string, starting?: Live, closing?: Live) {
     await lock.run(root, async () => {
       const prior = readers(root);
+      for (const reader of prior) delete reader.ready;
       if (closing) all.delete(closing);
       if (starting) all.add(starting);
       const active = readers(root);
       try {
         if (active.length) ensureFamily(ctx, root);
-        await syncRoot(ctx, root, plan(lib, active), prior);
+        const requests = plan(lib, active);
+        const confirmed = await syncRoot(ctx, root, requests, prior);
+        // Two processes can share a directory while only one still has a given skill enabled.
+        for (const reader of active)
+          reader.ready = new Map(
+            [...confirmed].filter(([id]) => requests.get(id)?.readers.includes(reader)),
+          );
       } catch {
         warn(ctx, active);
       }
@@ -85,6 +94,17 @@ export function createMaterializer(lib: Library) {
     let released: Promise<void> | undefined;
     return {
       root,
+      synced() {
+        if (released || !all.has(live)) return false;
+        try {
+          const session = ctx.cli?.session(agentId, sessionId);
+          return (
+            !!session && family(ctx, session) === root && synced(lib, agentId, session, live.ready)
+          );
+        } catch {
+          return false;
+        }
+      },
       async beforeTurn() {
         if (released) throw new KodaError('guardrail.denied');
         if (identity(ctx, agentId, sessionId).root !== root)
@@ -107,6 +127,13 @@ export function createMaterializer(lib: Library) {
 
   return {
     settle,
+    canMaterialize(agentId: string, session: SkillSession) {
+      try {
+        return canMaterialize(lib, agentId, session);
+      } catch {
+        return false;
+      }
+    },
     materialize,
     resolveExternalEdit,
     async recover() {

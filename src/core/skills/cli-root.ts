@@ -1,5 +1,6 @@
 import {
   constants as C,
+  accessSync,
   closeSync,
   fstatSync,
   lstatSync,
@@ -39,7 +40,7 @@ function appendRules(path: string) {
   }
 }
 
-export function exclude(ctx: Context, root: string) {
+function gitRoot(ctx: Context, root: string, verifiedCommon?: string) {
   const path = join(root, '.git');
   const git = lstatSync(path, { throwIfNoEntry: false });
   if (!git) return;
@@ -47,14 +48,29 @@ export function exclude(ctx: Context, root: string) {
   const common = git.isDirectory()
     ? path
     : git.isFile()
-      ? ctx.cli?.gitCommonDir?.(root)
+      ? (verifiedCommon ?? ctx.cli?.gitCommonDir?.(root))
       : undefined;
   if (!common || !isAbsolute(common)) unsafe();
   if (!ctx.cli?.canGenerate(join(common, 'info', 'exclude'))) unsafe();
-  appendExclude(common);
+  return common;
 }
 
-function appendExclude(common: string) {
+export function checkExclude(ctx: Context, session: SkillSession) {
+  const common = gitRoot(ctx, session.root, session.gitCommonDir);
+  if (!common) return;
+  exact(common);
+  const info = join(common, 'info');
+  if (!lstatSync(info, { throwIfNoEntry: false })) return accessSync(common, C.W_OK | C.X_OK);
+  exact(info);
+  const path = join(info, 'exclude');
+  const existing = lstatSync(path, { throwIfNoEntry: false });
+  if (!existing) return accessSync(info, C.W_OK | C.X_OK);
+  if (!existing.isFile() || existing.nlink !== 1 || existing.size > 1024 * 1024) unsafe();
+  accessSync(path, C.R_OK | C.W_OK);
+}
+export function exclude(ctx: Context, root: string) {
+  const common = gitRoot(ctx, root);
+  if (!common) return;
   const info = child(common, 'info');
   const pathName = join(info, 'exclude');
   const existing = lstatSync(pathName, { throwIfNoEntry: false });
@@ -71,6 +87,11 @@ export function family(ctx: Context, session: SkillSession) {
   const working = realpathSync.native(session.root);
   if (relative(working, session.root) !== '') unsafe();
   authorized(ctx, working);
+  return familyPath({ ...session, root: working });
+}
+
+export function familyPath(session: SkillSession) {
+  const working = session.root;
   const outside = basename(dirname(working)) === 'external' && isId('cnv', basename(working));
   if (outside !== Boolean(session.external)) unsafe();
   return join(working, session.runtime === 'claude-cli' ? '.claude' : '.agents', 'skills');

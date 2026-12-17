@@ -1,6 +1,7 @@
 import { lstatSync } from 'node:fs';
 import { basename, dirname, join, normalize } from 'node:path';
 import { isId } from '@koda/contracts/ids';
+import { RuntimeKindSchema } from '@koda/contracts/entities/runtime';
 import type { WriteTx } from '../../db';
 import type { ProjectAccess } from '../../code';
 import type { EngineRuns } from '../../engine';
@@ -29,6 +30,13 @@ export interface RuntimeFilesDeps {
   secrets: Secrets;
   sessionTarget?: ProjectAccess['sessionTarget'];
   profileOf?: (modelId: string) => AttachmentModel | undefined;
+}
+export interface SkillProbe {
+  agentId: string;
+  sessionId?: string | undefined;
+  hostId?: string | null | undefined;
+  runtime: string;
+  external?: boolean | undefined;
 }
 export interface RuntimeFileRequest {
   agentId: string;
@@ -182,5 +190,49 @@ export function fileAuthority(k: Kernel, d: RuntimeFilesDeps) {
     }
     return false;
   }
-  return { acquire, inactive, generated, common };
+  function signedSession(sessionId: string, agentId: string) {
+    if (k.config.safeMode || d.secrets.vault.state() !== 'unlocked') return;
+    const facts = d.m3.guardrails.runs.forSession(sessionId);
+    if (
+      !facts?.agentMacValid ||
+      !facts.conversationId ||
+      facts.hostId !== null ||
+      !session.get(sessionId, agentId, facts.conversationId)
+    )
+      return;
+    return {
+      conversationId: facts.conversationId,
+      worktree: facts.worktree,
+      repoRoot: facts.repoRoot,
+    };
+  }
+  const restricted = k.db.conn.prepare(`select 1 from conversations c where id=? and
+      (origin='bridge' or exists(select 1 from runs r where r.session_id=?
+       and r.instruction_source='external' and r.status in ('running','waiting_input','waiting_approval','queued','held')))`);
+  function destination(input: SkillProbe, sessionId: string) {
+    const facts = signedSession(sessionId, input.agentId);
+    if (!facts) return;
+    const output = outputOf(d, input.agentId);
+    if (!output) return;
+    const ownOnly = restricted.get(facts.conversationId, sessionId);
+    const external = Boolean(ownOnly || input.external);
+    if (ownOnly && input.external === false) return;
+    const root = external
+      ? join(output, 'external', facts.conversationId)
+      : (facts.worktree ?? output);
+    if (insideGitDir(root) || !d.content.files.allowed(root)) return;
+    return {
+      external,
+      root,
+      ...(facts.repoRoot && !external ? { gitCommonDir: join(facts.repoRoot, '.git') } : {}),
+    };
+  }
+  function preview(input: SkillProbe) {
+    const runtime = RuntimeKindSchema.safeParse(input.runtime);
+    if (!runtime.success || runtime.data === 'native' || !input.sessionId || input.hostId != null)
+      return;
+    const target = destination(input, input.sessionId);
+    if (target) return { runtime: runtime.data, ...target };
+  }
+  return { acquire, inactive, generated, common, preview };
 }

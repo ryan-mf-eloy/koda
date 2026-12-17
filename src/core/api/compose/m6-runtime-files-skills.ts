@@ -9,6 +9,7 @@ import type { fileAuthority, RuntimeFileRequest, RuntimeFilesDeps } from './m6-r
 export interface Reader {
   input: RuntimeFileRequest;
   live(): boolean;
+  synced(): boolean;
   valid(): boolean;
   release(): Promise<void>;
   warned: boolean;

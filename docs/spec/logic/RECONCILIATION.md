@@ -1214,6 +1214,7 @@ separately in the M3 exit gate.
 | R3181 | Process lifetime of CLI skills                  | Recheck signed working roots, active readers and the pinned runtime. Watch the checkout between turns. Preserve edits and taint all existing readers of that working directory in one transaction. Release each process once. | L05 §3.1, L09 §5.15, L12 §5.6 |
 | R3182 | CLI instruction review and artifact attribution | Reuse the command inventory per turn. Keep unreviewed instructions withheld. Attribute only matching file versions within the effective output, and defer passive scans during active inventories.                            | L09 §5.10, L14 §5.6           |
 | R3183 | CLI attachment copies                           | Recheck active message authority and model adaptation for one turn. Pass relative generated paths as untrusted input. Authenticate temporary copies and require current identity, scope and content before cleanup.           | L05 §3.1, L14 §5.4, ADR 0157  |
+| R3184 | CLI slash skills                                | At queue time check whether the signed local session can materialize its own effective skills without writing files. At dispatch require the same lease, checkout versions, authenticated identities and unchanged files.     | L12 §5.6                      |
 
 ## How to apply
 

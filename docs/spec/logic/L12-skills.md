@@ -359,6 +359,14 @@ Reusing that key for different input fails with `db.conflict`. Files given inlin
 
 ### 5.6 Materialising skills for agent CLIs
 
+Before advertising a local CLI slash command, verify the live signed session,
+current audience and ability to create the applicable checkouts without
+writing any files. At dispatch, require the same prepared lease, versions,
+authenticated directories and unchanged files. An interrupted refresh or
+changed checkout withholds the command. Apply the external audience at both
+checks (R3184). This checks Koda's own `load_skill` capability. Discovery by
+a third-party CLI remains a separate runtime capability.
+
 The native runtime reads skills from the database. CLI runtimes (L05) read folders, so when a CLI
 runtime process starts the Core writes the effective, available skills of the agent:
 

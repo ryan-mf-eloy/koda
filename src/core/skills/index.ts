@@ -38,6 +38,7 @@ export function createSkills(deps: SkillsDeps): SkillsModule {
     readText: lib.readText,
     ...writes,
     inputs: skillInputs,
+    canMaterialize: cli.canMaterialize,
     materialize: cli.materialize,
     recoverCheckouts: cli.recover,
     settle: cli.settle,

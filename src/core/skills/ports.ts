@@ -20,6 +20,7 @@ export interface SkillAudience {
   external?: boolean;
 }
 export interface SkillSession extends SkillAudience {
+  gitCommonDir?: string;
   root: string;
   runtime: 'claude-cli' | 'codex' | 'copilot' | 'acp';
   hostId?: string;
@@ -40,6 +41,7 @@ export interface SkillCli {
   warn(sessionId: string, key: 'skills.materialize_failed'): void;
 }
 export interface SkillLease {
+  synced(): boolean;
   root: string;
   beforeTurn(): Promise<void>;
   release(): Promise<void>;
@@ -179,6 +181,7 @@ export interface SkillsModule {
     known: Pick<WriteProvenance, 'tainted' | 'exposed' | 'external' | 'sources'>,
   ): Promise<SkillResult>;
   resolveApproval(tx: WriteTx, id: string): void;
+  canMaterialize(agentId: string, session: SkillSession): boolean;
   materialize(agentId: string, sessionId: string): Promise<SkillLease>;
   recoverCheckouts(): Promise<void>;
   prepareImport(folder: string, files: readonly ArchiveFile[]): Promise<SkillImport>;
