@@ -1267,6 +1267,13 @@ that guardrail_state> }` goes in as `pending` of the current anchor (write-proto
   verification reads the stored MAC again, even on consecutive reads of the same key.
   Neither the query results nor a successful decision can authorize a later read.
 
+  For one synchronous tool inventory (R1981), the reader can verify multiple inputs in a
+  single SQLite read transaction. Each position uses the same checks and fallback as an
+  individual lookup. A revoked row returns `null` at its original position. A bad signature
+  signals the normal integrity failure even if the other rows verify. A query failure aborts
+  the whole read. The caller still checks missing keys separately and must start a fresh
+  read for the next inventory or dispatch. Run availability callbacks outside this transaction.
+
   With `guardrail_state` verified, every covered row's MAC verifies and its `(key, ver)` equals the
   entry in `row_versions`. A key in `row_versions` with no row is a **deleted** row, unless a
   revocation overlay row (item 1) names it, which makes it an expected delete that the merge

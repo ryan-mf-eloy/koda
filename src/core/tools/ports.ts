@@ -219,6 +219,16 @@ export interface ToolApprovals extends Approvals {
   wait(approvalId: string, signal: AbortSignal): Promise<ApprovalAnswer | 'expired' | 'cancelled'>;
 }
 
+export type ToolPermissionRow = {
+  name: string;
+  classes: string;
+  classes_override: string | null;
+  enabled: number;
+  origin?: string;
+};
+
+export type ToolPermission = { classesOverride: string | null; enabled: number };
+
 /** M: the covered-write protocol for `tool_definitions` (L03 §5.14). */
 export interface ToolCoveredWrites {
   /** Signal the absence of a definition whose signed version still exists. */
@@ -239,12 +249,9 @@ export interface ToolCoveredWrites {
    * overlay applied, MAC and version verified, else the narrower of found, default and the last
    * verified value. `null`: revoked (read as disabled). Absent in tests without a row MAC.
    */
-  effective?(row: {
-    name: string;
-    classes: string;
-    classes_override: string | null;
-    enabled: number;
-  }): { classesOverride: string | null; enabled: number } | null;
+  effective?(row: ToolPermissionRow): ToolPermission | null;
+  /** One inventory after availability callbacks. Same order and null semantics as effective. */
+  effectiveMany?(rows: readonly ToolPermissionRow[]): (ToolPermission | null)[];
 }
 
 /** L14 blobs as the result store uses them (storage's `Blobs` adapted in compose). */
