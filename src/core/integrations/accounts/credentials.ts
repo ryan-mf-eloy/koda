@@ -16,6 +16,9 @@ import { invalid, unavailable, type Start, type Connection } from './flow';
 
 const fieldsSchema = z.record(z.string(), SecretRefSchema);
 type Fields = z.infer<typeof fieldsSchema>;
+export function primaryRef(refs: Fields) {
+  return refs.token ?? Object.values(refs)[0] ?? null;
+}
 function peek(d: Deps, id: string | undefined, byo: boolean): Fields {
   if (!id) return {};
   const purpose = d.db.conn
@@ -154,8 +157,7 @@ export function stored(d: Deps, row: Account) {
     if (names.length !== Object.keys(refs).length || names.some((key) => !refs[key]))
       throw unavailable();
   }
-  if ((refs.token ?? Object.values(refs)[0] ?? null) !== row.secret_ref)
-    throw new KodaError('secret.not_found');
+  if (primaryRef(refs) !== row.secret_ref) throw new KodaError('secret.not_found');
   const target = destination(
     entry,
     method,

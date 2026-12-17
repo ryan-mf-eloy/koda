@@ -398,6 +398,7 @@ A staged MCP peer sees only the credential for the chosen catalogue
 method. A failed or cancelled candidate cannot replace the existing peer.
 Account removal invalidates the live peer and drops the package lock.
 A duplicate identity adopts the surviving account ID (R756).
+Once the transaction commits, report completion exactly once. Late cancellation, registration cleanup and reindex failures cannot change that outcome (R2171).
 
 An MCP OAuth draft accepts only a catalogue integration and an optional
 existing account of that integration. Resolve the method, region, scopes,
@@ -774,6 +775,9 @@ rotation takes priority over the next idle probe. Recheck the account at dispatc
 cancel pending work on shutdown and resume overdue work on unlock.
 
 - OAuth grants refresh per L15 §5.8. Device-flow GitLab tokens refresh at 80 % of lifetime.
+  Schedule refreshable OAuth accounts five minutes before expiry, or halfway through a
+  lifetime of five minutes or less. Resume overdue deadlines on startup and unlock.
+  Use the same single-flight operation as interactive requests (R2173).
 - Token and secret-URL accounts are probed (identity call, or MCP `ping` + `tools/list` when the
   identity is `ask`) at most every 6 h while idle and on any 401/403.
 - `gh`/`glab` accounts read the token on each client creation without caching it (R890); a non-zero

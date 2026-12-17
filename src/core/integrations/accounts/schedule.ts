@@ -5,29 +5,32 @@ import type { IntegrationAccountDeps as Deps } from './ports';
 import type { AccountLifetime } from './lifetime';
 import { activity } from './activity';
 import { load, type Account } from './views';
-import { refreshDevice } from './refresh';
+import { refreshGrant } from './refresh';
 
 const interval = 6 * 3600000;
 const stagger = 1000;
 const retry = 60000;
 const maxTimer = 2147483647;
-const deadline = z.strictObject({ id: z.string(), kind: z.enum(['idle', 'device']), at: z.int() });
+const deadline = z.strictObject({ id: z.string(), kind: z.enum(['idle', 'grant']), at: z.int() });
 type Deadline = z.infer<typeof deadline>;
 
 // SQLite integer division rounds down. Round the four-fifths boundary up
 // so a partial millisecond never triggers an early rotation.
-const query = `SELECT a.id, CASE WHEN a.auth_method='device' THEN 'device' ELSE 'idle' END AS kind,
+const query = `SELECT a.id, CASE WHEN a.grant_id IS NULL THEN 'idle' ELSE 'grant' END AS kind,
  CASE WHEN a.auth_method='device' THEN g.updated_at + ((g.expires_at-g.updated_at)*4+4)/5
+ WHEN g.expires_at-g.updated_at <= 300000 THEN g.updated_at + (g.expires_at-g.updated_at)/2
+ WHEN g.expires_at IS NOT NULL THEN g.expires_at - 300000
  ELSE max(a.connected_at,coalesce(a.checked_at,0),coalesce(a.last_used_at,0))+? END AS at
  FROM integration_accounts a LEFT JOIN mcp_oauth_grants g ON g.id=a.grant_id
  WHERE ((a.auth_method IN ('token','secret-url','cli') AND a.status<>'expired')
- OR (a.integration_id='gitlab' AND a.auth_method='device' AND a.status='connected'
+ OR (((a.integration_id='gitlab' AND a.auth_method='device')
+ OR a.auth_method IN ('oauth-pkce','oauth-mcp','byo-oauth')) AND a.status='connected'
  AND g.status IN ('valid','refreshing') AND g.refresh_token_ref IS NOT NULL AND g.expires_at IS NOT NULL))`;
 
 type Start = { safeMode: boolean; vault: Pick<Vault, 'onUnlocked' | 'state'> };
 
 function priority(a: Deadline, b: Deadline) {
-  if (a.kind !== b.kind) return a.kind === 'device' ? -1 : 1;
+  if (a.kind !== b.kind) return a.kind === 'grant' ? -1 : 1;
   if (a.at !== b.at) return a.at - b.at;
   return a.id === b.id ? 0 : a.id < b.id ? -1 : 1;
 }
@@ -68,19 +71,20 @@ export function schedule(
     if (!row || row.at > clock.now() || lifetime.blocked(id)) return Promise.resolve();
     const account = load(db, id);
     const work =
-      row.kind === 'device'
-        ? refreshDevice(d, lifetime, account, check, unlocked)
+      row.kind === 'grant'
+        ? refreshGrant(d, lifetime, account, check, unlocked)
         : check(account, 'system');
     const job = work.finally(() => running.delete(id));
     running.set(id, job);
     return job;
   }
   async function checkIdle() {
-    if (closed) return;
+    if (!enabled()) return;
     activity(d).prune();
     for (const row of all().sort(priority)) {
-      if (closed) return;
-      if (row.at <= clock.now()) await run(row.id);
+      if (!enabled()) return;
+      // The refresh start time can shift a short grant's computed deadline during this pass.
+      if (running.has(row.id) || row.at <= clock.now()) await run(row.id);
     }
   }
   function unlocked() {
