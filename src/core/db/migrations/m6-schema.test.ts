@@ -40,6 +40,15 @@ const tree = `insert into worktrees(id,repo_id,name,path,branch,base_branch,orig
    values(?,'r',?,'/project','main','main',?,?,?,0,0)`;
 
 describe('M5 to M6 schema', () => {
+  it('L20 AC 25: preserve approved hashes and reject malformed comparison records', () => {
+    upgrade([...old, ...additions.slice(0, 8)]);
+    exec(repo + 'update repos set git_config_hash=lower(hex(zeroblob(32)))');
+    expect(upgrade().applied).toEqual(['20261224000800_code_review']);
+    expect(scalar('select git_config_hash from repos')).toBe('0'.repeat(64));
+    expect(scalar('select git_review from repos')).toBeNull();
+    for (const value of ['{}', 'bad', 'null'])
+      expect(() => exec("update repos set git_review='" + value + "'")).toThrow();
+  });
   it('preserves a populated M6 checkout and an old checkpoint when adding individual retention', () => {
     upgrade([...old, ...additions.slice(0, 6)]);
     exec(repo);
@@ -53,6 +62,7 @@ describe('M5 to M6 schema', () => {
     expect(upgrade().applied).toEqual([
       '20261224000600_code_retention',
       '20261224000700_runtime_authority',
+      '20261224000800_code_review',
     ]);
     expect(
       t.db.conn.prepare('select keep_after_merge,cleanup_resumed_at from worktrees').get(),
@@ -69,7 +79,10 @@ describe('M5 to M6 schema', () => {
     upgrade([...old, ...additions.slice(0, 7)]);
     exec(provider);
     t.db.conn.prepare(login).run('local', 'Mac', null);
-    expect(upgrade().applied).toEqual(['20261224000700_runtime_authority']);
+    expect(upgrade().applied).toEqual([
+      '20261224000700_runtime_authority',
+      '20261224000800_code_review',
+    ]);
     expect(scalar("select host_id from provider_credentials where id='local'")).toBeNull();
     expect(() => t.db.conn.prepare(login).run('second', 'Local', null)).toThrow(/unique/i);
     const remote = t.db.conn.prepare(
@@ -88,7 +101,7 @@ describe('M5 to M6 schema', () => {
   it('upgrades a populated workspace exactly once, backs up and keeps every table strict', () => {
     const { sessionId } = seedSession(t.db, t.ids);
     exec(provider);
-    expect(additions).toHaveLength(8);
+    expect(additions).toHaveLength(9);
     const result = upgrade();
     expect(result.applied).toEqual(additions.map((m) => m.id));
     expect(result.backupPath && existsSync(result.backupPath)).toBe(true);

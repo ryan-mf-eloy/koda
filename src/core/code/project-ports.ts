@@ -51,7 +51,12 @@ export interface ProjectGit {
   inspect(
     cwd: string,
     signal: AbortSignal,
-  ): Promise<Pick<TrustPreview, 'gitConfigHash' | 'entries'> & { remoteHosts?: string[] }>;
+  ): Promise<
+    Pick<TrustPreview, 'gitConfigHash' | 'entries'> & {
+      remoteHosts?: string[];
+      observations?: [string, string][];
+    }
+  >;
   validate(value: string, kind: 'branch' | 'ref' | 'remote' | 'path' | 'url'): void;
   oid(value: string, format: ObjectFormat): GitOid;
 }

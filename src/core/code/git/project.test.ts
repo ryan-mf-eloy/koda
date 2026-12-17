@@ -73,6 +73,15 @@ describe.each(['sha1', 'sha256'] as const)('%s', (format) => {
     await appendFile(hook, '# edit\n');
     const b = await inspect();
     expect(b.gitConfigHash).not.toBe(a.gitConfigHash);
+    const first = new Map(a.observations);
+    expect(first.get('pre-commit')).toMatch(/^[0-9a-f]{64}$/);
+    expect(new Map(b.observations).get('pre-commit')).not.toBe(first.get('pre-commit'));
+    expect(first.get('http.proxy')).toMatch(/^[0-9a-f]{64}$/);
+    await appendFile(included, '[http]\nproxy = changed\n');
+    const revised = await inspect();
+    await writeFile(included, '[http]\nproxy = sensitive\n');
+    expect(new Map(revised.observations).get('http.proxy')).not.toBe(first.get('http.proxy'));
+    expect(revised.observations?.filter(([key]) => key === 'http.proxy')).toHaveLength(2);
     await appendFile(included, '[core]\naskPass = changed\n');
     for (const argv of [
       ['commit', '--allow-empty', '-m', 'test'],

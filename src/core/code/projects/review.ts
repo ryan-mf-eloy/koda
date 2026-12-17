@@ -5,6 +5,7 @@ import { publishEvent } from '../../db';
 import type { ProjectService } from '../ports';
 import type { ProjectsDeps } from './ports';
 import { grant, type Catalog, type Repo } from './catalog';
+import { comparison } from './observations';
 import { contained, hash } from './shared';
 const entries = z.array(
   z
@@ -34,7 +35,10 @@ export async function configuration(d: ProjectsDeps, root: string) {
     throw new KodaError('code.script_not_approved');
   }
 }
-export async function preview(
+export async function preview(...args: Parameters<typeof reviewed>) {
+  return (await reviewed(...args)).preview;
+}
+async function reviewed(
   d: ProjectsDeps,
   c: Catalog,
   r: Repo,
@@ -66,17 +70,29 @@ export async function preview(
         }
       : undefined;
   }
-  return TrustPreviewSchema.parse({
-    gitConfigHash: info.gitConfigHash,
-    entries: [
-      ...info.entries,
-      ...configFiles.map((name) => ({ kind: 'file', name, display: name })),
-    ],
-    realpath: w.root,
-    reviewHash,
-    setup: view(scripts.setup, r.setup_script_hash_ok),
-    archive: view(scripts.archive, r.archive_script_hash_ok),
-  });
+  const { basis, changedKeys } = comparison(
+    info.observations,
+    c.trusted(r) ? r.git_review : null,
+    d.redact,
+  );
+  return {
+    basis,
+    preview: TrustPreviewSchema.parse({
+      ...(changedKeys ? { changedKeys } : {}),
+      gitConfigHash: info.gitConfigHash,
+      entries: [
+        ...info.entries.map((entry) => ({
+          ...entry,
+          name: d.redact(entry.name).slice(0, 4096) || '[redacted]',
+        })),
+        ...configFiles.map((name) => ({ kind: 'file', name, display: name })),
+      ],
+      realpath: w.root,
+      reviewHash,
+      setup: view(scripts.setup, r.setup_script_hash_ok),
+      archive: view(scripts.archive, r.archive_script_hash_ok),
+    }),
+  };
 }
 export function approvals(
   d: ProjectsDeps,
@@ -96,7 +112,7 @@ export function approvals(
       const prior = d.trust.current(r.path);
       c.primary(r.id);
       const folder = await d.trust.preview(r.path);
-      const current = await preview(d, c, r, caller.signal, folder);
+      const { preview: current, basis } = await reviewed(d, c, r, caller.signal, folder);
       if (prior !== d.trust.current(r.path)) throw new KodaError('code.hash_stale');
       if (
         (input.reviewHash && input.reviewHash !== current.reviewHash) ||
@@ -107,6 +123,7 @@ export function approvals(
         throw new KodaError('code.hash_stale');
       const next = {
         ...r,
+        git_review: input.reviewHash || input.gitConfigHash ? basis : r.git_review,
         git_config_hash:
           input.reviewHash || input.gitConfigHash ? current.gitConfigHash : r.git_config_hash,
         setup_script_hash_ok: input.reviewHash ? null : (input.setupHash ?? r.setup_script_hash_ok),
@@ -123,10 +140,11 @@ export function approvals(
           if (grant(r) !== grant(c.row(r.id))) throw new KodaError('code.hash_stale');
           tx.conn
             .prepare(
-              "update repos set trust='trusted',git_config_hash=?,trusted_at=?,updated_at=?,setup_script_hash_ok=?,archive_script_hash_ok=? where id=?",
+              "update repos set trust='trusted',git_config_hash=?,git_review=?,trusted_at=?,updated_at=?,setup_script_hash_ok=?,archive_script_hash_ok=? where id=?",
             )
             .run(
               next.git_config_hash,
+              next.git_review,
               now,
               now,
               next.setup_script_hash_ok,

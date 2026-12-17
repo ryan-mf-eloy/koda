@@ -1139,6 +1139,12 @@ separately in the M3 exit gate.
 | ----- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | R2487 | Startup race | Wait up to ten seconds for a transferred desktop channel. Cancel pending starts before delivery and never retry an already dispatched spawn. A lost generation settles its pending screen reads and exits. |
 
+### M6 signed Git review baseline
+
+| #     | Topic               | Decision                                                                                                                                                                   | Documents                      |
+| ----- | ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| R2379 | Review changed keys | Compare confirmed redacted labels and ordered digests inside the signed grant. Preserve older grants without claiming a comparison. Keep individual value digests private. | L02 §5, L20 §§2, 4.1, ADR 0135 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

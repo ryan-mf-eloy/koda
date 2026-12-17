@@ -90,14 +90,20 @@ export async function review(cwd: string, settings: Setting[]) {
   const local = settings.filter((s) => s.local);
   const entries: Entries = [];
   const hash = createHash('sha256');
+  const observations: [string, string][] = [];
+  function record(name: string, serialized: string) {
+    hash.update(serialized);
+    observations.push([name, createHash('sha256').update(serialized).digest('hex')]);
+  }
   const config = local.find((s) => s.origin.startsWith('file:') && s.origin.endsWith('/config'));
   const common = config ? dirname(resolve(cwd, config.origin.slice(5))) : join(cwd, '.git');
   for (const s of local) {
-    hash.update(
+    const name = label(s.key);
+    record(
+      name,
       JSON.stringify([relative(common, resolve(cwd, s.origin.slice(5))), s.key, s.value]),
     );
-    if (classification(s.key))
-      entries.push({ kind: 'config', name: label(s.key), display: display(s) });
+    if (classification(s.key)) entries.push({ kind: 'config', name, display: display(s) });
   }
   const configured = local.findLast((s) => s.key === 'core.hookspath')?.value;
   const directory = configured ? resolve(cwd, configured) : join(common, 'hooks');
@@ -106,7 +112,10 @@ export async function review(cwd: string, settings: Setting[]) {
   for (const folder of new Set([directory, join(cwd, '.husky')])) {
     const hooks = await hookFiles(folder, [cwd, common]);
     for (const hook of hooks) {
-      hash.update(JSON.stringify([relative(folder === directory ? common : cwd, folder), hook]));
+      record(
+        hook.name,
+        JSON.stringify([relative(folder === directory ? common : cwd, folder), hook]),
+      );
       entries.push({ kind: 'hook', name: hook.name, display: hook.digest });
       if (
         commitHook.test(hook.name) &&
@@ -117,5 +126,10 @@ export async function review(cwd: string, settings: Setting[]) {
     }
   }
   if (entries.length > maxEntries) throw denied();
-  return { gitConfigHash: hash.digest('hex'), entries, hooksPath };
+  return {
+    gitConfigHash: hash.digest('hex'),
+    entries,
+    hooksPath,
+    ...(observations.length <= maxEntries ? { observations } : {}),
+  };
 }

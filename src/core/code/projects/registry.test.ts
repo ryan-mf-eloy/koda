@@ -9,6 +9,43 @@ import { registry } from './registry';
 import { notes } from './notes';
 
 describe.each(['sha1', 'sha256'] as const)('%s project', (format) => {
+  it('L20 AC 25: compare signed Git observations without returning any individual digests', async ({
+    onTestFinished,
+  }) => {
+    const { deps, t, api, repoId, approve } = await setup(migratedTestDb(), format, onTestFinished);
+    const preview = async () => (await api.getRepo({ repoId, preview: true }, caller)).preview;
+    expect((await preview())?.changedKeys).toBeUndefined();
+    const observations: [string, string][] = [
+      ['http.proxy', '1'.repeat(64)],
+      ['http.proxy', '2'.repeat(64)],
+      ['FAKE_TOKEN', '3'.repeat(64)],
+      ['pre-commit', '4'.repeat(64)],
+    ];
+    let gitConfigHash = 'a'.repeat(64);
+    deps.git.inspect = async () => ({ gitConfigHash, entries: [], observations });
+    const confirm = () => api.confirmGitConfig({ repoId, gitConfigHash }, caller);
+    await confirm();
+    await approve();
+    const before = await preview();
+    expect(before?.changedKeys).toEqual([]);
+    expect(JSON.stringify(before)).not.toContain('1'.repeat(64));
+    expect(t.db.conn.prepare('select git_review from repos').pluck().get()).not.toContain(
+      'FAKE_TOKEN',
+    );
+    observations.splice(1, 2, ['http.proxy', '5'.repeat(64)], ['core.sshcommand', '6'.repeat(64)]);
+    gitConfigHash = 'b'.repeat(64);
+    await expect(
+      api.confirmGitConfig({ repoId, gitConfigHash: before?.gitConfigHash ?? '' }, caller),
+    ).rejects.toMatchObject({ code: 'code.hash_stale' });
+    expect((await preview())?.changedKeys).toEqual(['***', 'core.sshcommand', 'http.proxy']);
+    await confirm();
+    expect((await preview())?.changedKeys).toEqual([]);
+    t.db.write(({ conn }) => {
+      conn.prepare("update repos set git_review='[]' where id=?").run(repoId);
+    });
+    expect((await preview())?.changedKeys).toBeUndefined();
+    await expect(confirm()).rejects.toMatchObject({ code: 'code.untrusted' });
+  });
   it('L20 §5.15: a session receives only verified Git hosts and loses them on revocation', async ({
     onTestFinished,
   }) => {

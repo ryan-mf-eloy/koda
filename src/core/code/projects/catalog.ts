@@ -29,6 +29,7 @@ export type Repo = {
   ci_agent_id: string | null;
   trust: RepoView['trust'];
   git_config_hash: string | null;
+  git_review: string | null;
   setup_script_hash_ok: string | null;
   archive_script_hash_ok: string | null;
 };
@@ -60,6 +61,7 @@ export function grant(r: Repo) {
     r.git_config_hash,
     r.setup_script_hash_ok,
     r.archive_script_hash_ok,
+    ...(r.git_review === null ? [] : [r.git_review]),
   ]);
 }
 export function catalog(d: ProjectsDeps) {

@@ -29,7 +29,7 @@ export function createProjectGit(d: ProjectGitDeps): ProjectGit {
     async inspect(cwd, signal) {
       const exec = await prepare({ cwd, signal, argv: ['version'] });
       const settings = await configuration(exec);
-      const { gitConfigHash, entries } = await review(cwd, settings);
+      const { gitConfigHash, entries, observations } = await review(cwd, settings);
       const hosts = new Set<string>();
       for (const setting of settings) {
         if (!setting.local || !/^remote\..+\.(?:push)?url$/i.test(setting.key)) continue;
@@ -39,7 +39,12 @@ export function createProjectGit(d: ProjectGitDeps): ProjectGit {
           // A local-only remote may be reviewed. It grants no network destination.
         }
       }
-      return { gitConfigHash, entries, remoteHosts: [...hosts].sort() };
+      return {
+        gitConfigHash,
+        entries,
+        remoteHosts: [...hosts].sort(),
+        ...(observations ? { observations } : {}),
+      };
     },
     async run(i) {
       checkInvocation(i);

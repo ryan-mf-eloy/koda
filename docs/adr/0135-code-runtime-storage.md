@@ -38,6 +38,11 @@ timeout. Keep observed role capability nullable and informational. Seal the
 registered tables present at the validated source schema before a replacement
 is published, including when the source predates new grant tables.
 
+For Git configuration reviews, sign an optional array of redacted labels
+and SHA-256 digests alongside the existing aggregate hash (R2379).
+An absent array preserves the original grant format. Never derive a new
+baseline from a changed checkout until its owner confirms the review.
+
 ## Consequences
 
 A disconnected account can be identified and reconnected. Fresh consent is
@@ -47,6 +52,9 @@ selecting or deleting an identity. A removed tree leaves its conversation
 readable. Sign-in terminals cannot persist a scrollback blob.
 
 ## Alternatives considered
+
+The aggregate digest alone cannot identify removed keys. Storing original
+values would persist sensitive configuration.
 
 Cascading checkout deletion into sessions destroys history. Trusting flags
 or configuration paths on import would transfer authority across machines.

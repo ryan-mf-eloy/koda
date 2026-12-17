@@ -51,6 +51,7 @@ Pipelines (list and detail), Terminal, Settings → Git (profiles and global git
 | `ci_agent_id`                                     | TEXT    | yes  |               | FK agents ON DELETE SET NULL (§5.11)                                                                                                                                                                                                 |
 | `trust`                                           | TEXT    | no   | `'untrusted'` | `untrusted` \| `trusted`; cached copy of L03 `trusted_folders` (§4.1), never set on its own                                                                                                                                          |
 | `trusted_at`                                      | INTEGER | yes  |               |                                                                                                                                                                                                                                      |
+| `git_review`                                      | TEXT    | yes  |               | Signed JSON pairs of redacted labels and SHA-256 digests from the last local configuration review (R2379)                                                                                                                            |
 | `git_config_hash`                                 | TEXT    | yes  |               | sha256 of the repository-local configuration (`.git/config`, `config.worktree` files and files they include) + the hooks dir listing and contents at trust/last confirm (§4.1); covers every key of L08 §5.12's git program-key list |
 | `setup_script_hash_ok` / `archive_script_hash_ok` | TEXT    | yes  |               | sha256 of the approved `.koda/worktree.json` script lists                                                                                                                                                                            |
 | `last_fetch_at`                                   | INTEGER | yes  |               |                                                                                                                                                                                                                                      |
@@ -258,7 +259,10 @@ and the separately paged detail requests during migration.
 Optional display fields (R2376) never grant permission for an action.
 
 - `TrustPreview.changedKeys` lists changed, added or removed configuration
-  keys and hook names. Omit it without a verified prior comparison.
+  keys and hook names. Preserve duplicate key order and compare hook mode
+  and content. Omit it without a verified prior comparison or when more
+  than 5,000 observations would be needed. Sign the comparison record with
+  the project grant. Keep individual value digests in the Core (R2379).
 - `FileStat.revealOnly` reports the observed file policy. Check the file
   again when the user requests an open. The list uses available status
   metadata, filename and already-read bytes. The local diff inspects the
