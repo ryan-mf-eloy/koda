@@ -286,6 +286,13 @@ Artifact hits require a present file record and a visible owner at query time, i
 the interval before an outstanding index deletion is consumed. Artifact feed changes
 invalidate cached search queries along with agent and conversation changes.
 
+Project hits (R2371) use one group for repository names and cached pulls.
+Index at most the first 4,096 bytes of each pull body at a UTF-8 boundary.
+Recheck the current account and document before returning text or a snippet.
+The compound key `repoId#number` keeps equal numbers from different repositories
+distinct. Treat an unscoped exact `#number` as a pull lookup. Other hash
+prefixes keep the channel shortcut. Explicit scopes take precedence.
+
 1. Normalise the query (NFD, strip marks, lowercase) and read a scope prefix (`@ # > /`) as the UI
    does; `>` and `/` are answered by the renderer only.
 2. Exact key hits first: `KODA-\d+` and `#\d+` resolve to the task or PR directly (score 1,000).

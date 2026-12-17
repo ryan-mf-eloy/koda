@@ -1,3 +1,4 @@
+import { SEARCH_TOPICS } from '@koda/contracts/topics';
 import { codeMeta } from '@koda/contracts/code-meta';
 import { connectionMeta } from '@koda/contracts/connection-meta';
 import { contextDataMeta } from '@koda/contracts/context-data-meta';
@@ -201,7 +202,7 @@ export const PROCEDURES: RuntimeTable = {
   'app.about': q,
   'app.revealPath': c,
   'app.chooseFolder': c,
-  'search.query': { ...q, topics: fixed('agents', 'conversations', 'artifacts') },
+  'search.query': { ...q, topics: fixed(...SEARCH_TOPICS) },
   'search.rebuild': c,
   'inbox.list': { ...q, topics: fixed('inbox') },
   'inbox.counts': { ...q, topics: fixed('inbox') },

@@ -56,6 +56,9 @@ export const PLAIN_COLLECTIONS = [
   'tools',
   'guardrails',
   'git-profiles',
+  'pulls',
+  'issues',
+  'pipelines',
   'devices',
   'remote',
   'computer',
@@ -73,6 +76,18 @@ export type TopicCollection =
   | (typeof ENTITY_PREFIXES)[EntityPrefix]
   | (typeof SCOPED_PREFIXES)[ScopedPrefix]
   | (typeof PLAIN_COLLECTIONS)[number];
+
+/** Search reacts to index edits and to changes in the account allowed to view a pull. */
+export const SEARCH_TOPICS = [
+  'agents',
+  'conversations',
+  'artifacts',
+  'repos',
+  'worktrees',
+  'pulls',
+  'integrations',
+  'git-profiles',
+] as const satisfies readonly TopicCollection[];
 
 /** Every collection name: the only values the `change_feed.topic` column may hold. */
 export const TOPIC_COLLECTIONS: readonly TopicCollection[] = [

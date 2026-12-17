@@ -1,3 +1,4 @@
+import { isPullQuery } from '@koda/contracts/lib/pull-query';
 import type { SearchScope } from '@koda/contracts/entities/search';
 import { normalize } from '@koda/contracts/lib/fuzzy';
 
@@ -26,6 +27,7 @@ const PREFIX_SCOPES: Record<string, ReadQuery['scope']> = {
 /** Reads a leading scope prefix (`@ # > /`) unless the caller already chose a scope. */
 export function readQuery(q: string, scope: SearchScope | undefined): ReadQuery {
   const trimmed = q.trim();
+  if (scope === undefined && isPullQuery(trimmed)) return { text: trimmed, scope: 'projects' };
   const prefix = PREFIX_SCOPES[trimmed.charAt(0)];
   if (scope !== undefined || prefix === undefined) return { text: trimmed, scope };
   return { text: trimmed.slice(1).trim(), scope: prefix };

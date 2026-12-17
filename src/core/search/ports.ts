@@ -11,7 +11,7 @@ import type { CommandResult } from '../db';
  */
 
 /** `search_docs.kind` values indexed so far (L25 §2.1). */
-export type SearchDocKind = 'agent' | 'conversation' | 'message' | 'artifact';
+export type SearchDocKind = 'agent' | 'conversation' | 'message' | 'artifact' | 'repo' | 'pull';
 
 /** What an owner returns for one entity (L25 §2.1); times are UTC ms. */
 export interface SearchDocument {

@@ -271,6 +271,7 @@ const CONTRACT_VALUE_IMPORTS = [
   'shortcuts',
   'lib/fuzzy',
   'lib/git-profiles',
+  'lib/pull-query',
   'lib/attachment-input',
   'lib/form-answer',
   'lib/usage-cost',

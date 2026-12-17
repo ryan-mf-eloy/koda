@@ -3,6 +3,7 @@ import type { SearchHitKind } from '@koda/contracts/entities/search';
 import type { Clock, Logger } from '../kernel';
 import { KodaError } from '../kernel';
 import type { ChangeFeed, Db, KernelMeta } from '../db';
+import { currentDocument } from './documents';
 import { createIndexer } from './indexer';
 import type { SearchService, SearchSource } from './ports';
 import { messageMatches } from './messages';
@@ -46,14 +47,19 @@ export function createSearch(deps: SearchDeps): SearchService {
       unsubscribe = deps.onFeedAppended(() => indexer.sync());
     },
     query: (input, principal) =>
-      runQuery(
-        deps.db,
-        deps.clock.now(),
-        input,
-        (kind, id) =>
+      runQuery(deps.db, deps.clock.now(), input, (kind, id) => {
+        const canRead =
           deps.visible?.(principal, kind, id) ??
-          (principal === 'local-desktop' || principal === 'system'),
-      ),
+          (principal === 'local-desktop' || principal === 'system');
+        if (!canRead || kind !== 'pull') return canRead;
+        // A number is stable across account changes. A stale index must not return another account's text.
+        const source = sources.find((s) => s.kind === 'pull');
+        try {
+          return !!source && currentDocument(deps.db, source, id);
+        } catch {
+          return false;
+        }
+      }),
     messageMatches: (conversationId, q, limit) => messageMatches(deps.db, conversationId, q, limit),
     rebuild() {
       indexer.rebuild();

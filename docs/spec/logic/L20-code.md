@@ -208,28 +208,28 @@ and the separately paged detail requests during migration.
 
 ### 3.1 Queries
 
-| Name                   | Input                                                             | Output                                                                                    | P                | Errors                 |
-| ---------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------- | ---------------------- |
-| `code.listHosts`       | `{}`                                                              | `Host[]` (this machine + L24b hosts)                                                      | R                |                        |
-| `code.listRepos`       | `{ cursor?, limit≤100 }`                                          | page of `Repo` (worktrees embedded, ≤ 50 per repo)                                        | R                |                        |
-| `code.getRepo`         | `{ repoId, preview? }`                                            | `Repo` + `{ forgeStatus, preview? }`                                                      | R, L for preview |                        |
-| `code.sourceControl`   | `{ worktreeId }`                                                  | `SourceControlState` without `diffs` (§9)                                                 | R                | `git.not_a_repository` |
-| `code.diff`            | `{ worktreeId, path, staged, contextLines? = 3 }`                 | `DiffFile` (+ `binary`, `truncated`)                                                      | R                | `git.path_not_changed` |
-| `code.log`             | `{ worktreeId, cursor?, limit≤100 }`                              | page of `{ sha, message, author, at }`                                                    | R                |                        |
-| `code.stashList`       | `{ worktreeId }`                                                  | `{ index, message, at, files }[]` (≤ 100)                                                 | R                |                        |
-| `code.listNotes`       | `{ scope }`                                                       | `DiffNote[]`                                                                              | R                |                        |
-| `code.listPulls`       | `{ repoId, state: 'open'\|'draft'\|'merged'\|'closed', cursor? }` | page of `PullRequest` summaries (no `files`, ≤ 3 `comments`)                              | R                | `forge.unavailable`    |
-| `code.getPull`         | `{ repoId, number }`                                              | `PullRequest` without `files`; `comments` first page                                      | R                | `forge.not_found`      |
-| `code.pullFiles`       | `{ repoId, number, cursor? }`                                     | page of `{ path, status, added, removed }`                                                | R                |                        |
-| `code.pullDiff`        | `{ repoId, number, path }`                                        | `DiffFile`                                                                                | R                |                        |
-| `code.pullTimeline`    | `{ repoId, number, cursor? }`                                     | page of `ReviewComment` (threads with replies)                                            | R                |                        |
-| `code.listIssues`      | `{ repoId, state?, cursor? }`                                     | page of `Issue` (comments omitted)                                                        | R                |                        |
-| `code.getIssue`        | `{ repoId, number }`                                              | `Issue` with first 50 comments                                                            | R                |                        |
-| `code.listPipelines`   | `{ repoId, branch?, cursor? }`                                    | page of `Pipeline` (jobs without logs)                                                    | R                |                        |
-| `code.getPipeline`     | `{ repoId, pipelineId }`                                          | `Pipeline` (job `log` = last 64 KiB tail when available)                                  | R                |                        |
-| `code.listTerminals`   | `{ worktreeId? }`                                                 | `TerminalView[]`                                                                          | R                |                        |
-| `code.listGitProfiles` | `{}`                                                              | `GitProfile[]` + `usage: Record<id, number>` + per profile `accountState`                 | R                |                        |
-| `code.forgeStatus`     | `{ repoId }`                                                      | `{ account?, state: 'ok'\|'no-account'\|'expired'\|'rate-limited'\|'offline', resetAt? }` | R                |                        |
+| Name                   | Input                                                                       | Output                                                                                    | P                | Errors                 |
+| ---------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------- | ---------------------- |
+| `code.listHosts`       | `{}`                                                                        | `Host[]` (this machine + L24b hosts)                                                      | R                |                        |
+| `code.listRepos`       | `{ cursor?, limit≤100 }`                                                    | page of `Repo` (worktrees embedded, ≤ 50 per repo)                                        | R                |                        |
+| `code.getRepo`         | `{ repoId, preview? }`                                                      | `Repo` + `{ forgeStatus, preview? }`                                                      | R, L for preview |                        |
+| `code.sourceControl`   | `{ worktreeId }`                                                            | `SourceControlState` without `diffs` (§9)                                                 | R                | `git.not_a_repository` |
+| `code.diff`            | `{ worktreeId, path, staged, contextLines? = 3 }`                           | `DiffFile` (+ `binary`, `truncated`)                                                      | R                | `git.path_not_changed` |
+| `code.log`             | `{ worktreeId, cursor?, limit≤100 }`                                        | page of `{ sha, message, author, at }`                                                    | R                |                        |
+| `code.stashList`       | `{ worktreeId }`                                                            | `{ index, message, at, files }[]` (≤ 100)                                                 | R                |                        |
+| `code.listNotes`       | `{ scope }`                                                                 | `DiffNote[]`                                                                              | R                |                        |
+| `code.listPulls`       | `{ repoId, state: 'open'\|'draft'\|'merged'\|'closed', cursor? }` or §5.8.1 | page of `PullRequest` summaries (no `files`, ≤ 3 `comments`)                              | R                | `forge.unavailable`    |
+| `code.getPull`         | `{ repoId, number }`                                                        | `PullRequest` without `files`; `comments` first page                                      | R                | `forge.not_found`      |
+| `code.pullFiles`       | `{ repoId, number, cursor? }`                                               | page of `{ path, status, added, removed }`                                                | R                |                        |
+| `code.pullDiff`        | `{ repoId, number, path }`                                                  | `DiffFile`                                                                                | R                |                        |
+| `code.pullTimeline`    | `{ repoId, number, cursor? }`                                               | page of `ReviewComment` (threads with replies)                                            | R                |                        |
+| `code.listIssues`      | `{ repoId, state?, cursor? }`                                               | page of `Issue` (comments omitted)                                                        | R                |                        |
+| `code.getIssue`        | `{ repoId, number }`                                                        | `Issue` with first 50 comments                                                            | R                |                        |
+| `code.listPipelines`   | `{ repoId, branch?, cursor? }`                                              | page of `Pipeline` (jobs without logs)                                                    | R                |                        |
+| `code.getPipeline`     | `{ repoId, pipelineId }`                                                    | `Pipeline` (job `log` = last 64 KiB tail when available)                                  | R                |                        |
+| `code.listTerminals`   | `{ worktreeId? }`                                                           | `TerminalView[]`                                                                          | R                |                        |
+| `code.listGitProfiles` | `{}`                                                                        | `GitProfile[]` + `usage: Record<id, number>` + per profile `accountState`                 | R                |                        |
+| `code.forgeStatus`     | `{ repoId }`                                                                | `{ account?, state: 'ok'\|'no-account'\|'expired'\|'rate-limited'\|'offline', resetAt? }` | R                |                        |
 
 ### 3.2 Commands — projects, worktrees, git
 
@@ -358,7 +358,9 @@ Its caller also supplies the reviewed configuration digest (R2358).
 ### 3.6 Events
 
 Change-feed topics: `repos`, `repo:<id>`, `worktrees`, `worktree:<id>`, `git-profiles`,
-`terminal:<id>`.
+`terminal:<id>`, `pulls`, `issues`, `pipelines`. The last three are collections. A changed
+forge record carries the repository id and object key, separated by `#`. Each query watches
+its collection as well as the repository and its account selection (R3250).
 
 **Persisted** domain events use the names of the L18 §2.6 catalogue (the single list of names and
 of what is stored, R44). Payload: `{ repoId, number?, branch?, headSha?, state?, draft?,
@@ -959,6 +961,14 @@ A response that only marks a review as read cannot establish a change request.
   GitLab and [Bitbucket](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-refs/)
   document deletion by name with HTTP 204. Never report a missing branch or
   pending response as a confirmed deletion. Block repeats of an uncertain write.
+
+#### 5.8.1 Cached pull history (R2371)
+
+The palette requests `code.listPulls({ repoId, state: 'all', cacheOnly: true, cursor? })`
+to resolve recent items across states. This input returns at most 30 summaries
+per page and performs no polling or network calls. Resolve the current account
+before every page. An empty cache yields an empty page, and a cursor cannot
+cross accounts. The normal state filters retain their regular refresh policy.
 
 ### 5.9 Checks and pipelines
 

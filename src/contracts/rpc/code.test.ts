@@ -41,6 +41,16 @@ it('L05 §3.3 refreshes target capabilities after an agent edit or conversation 
     expect.arrayContaining(['providers', 'agents', 'conversations', 'guardrails', 'settings']),
   );
 });
+it.each([
+  ['listPulls', 'pulls'],
+  ['getPull', 'pulls'],
+  ['listIssues', 'issues'],
+  ['listPipelines', 'pipelines'],
+] as const)('L20 §3.1 refreshes %s after a forge cache write', (path, collection) => {
+  expect(all['code.' + path]?.topics?.({ repoId: 'rep_test' })).toEqual(
+    expect.arrayContaining(['repo:rep_test', 'integrations', 'git-profiles', collection]),
+  );
+});
 const L = 'local-only';
 const A = 'remote-with-approval';
 const R = 'remote-allowed';
@@ -250,6 +260,13 @@ describe('Code and external runtimes at the RPC boundary', () => {
       { branch: 'other' },
     ])
       expect(schema?.safeParse({ ...accepted, ...overrides }).success).toBe(false);
+  });
+  it('keeps cross-state pull history explicitly cache-only', () => {
+    const list = contract.code.listPulls['~orpc'].inputSchema;
+    const i = { repoId, state: 'all' };
+    expect(list?.safeParse({ ...i, cacheOnly: true }).success).toBe(true);
+    for (const bad of [i, { ...i, cacheOnly: false }, { repoId, state: 'merged', cacheOnly: true }])
+      expect(list?.safeParse(bad).success).toBe(false);
   });
   it('accepts both complete object IDs and rejects abbreviated or malformed merge heads', () => {
     const merge = contract.code.merge['~orpc'].inputSchema;

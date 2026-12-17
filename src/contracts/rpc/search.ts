@@ -8,6 +8,7 @@ import {
   SearchScopeSchema,
 } from '../entities/search';
 import { defineTopics, type ProcedureMeta } from '../procedure-meta';
+import { SEARCH_TOPICS } from '../topics';
 import { idSchema } from '../schemas/ids';
 import { CursorSchema, OkResultSchema, commandInput, commandResult, page } from './common';
 
@@ -136,7 +137,7 @@ export const searchMeta = {
     scope: 'read',
     since: '0.2',
     heavy: true,
-    topics: defineTopics<unknown>(() => ['agents', 'conversations', 'artifacts']),
+    topics: defineTopics<unknown>(() => SEARCH_TOPICS),
     maxInputBytes: SMALL_INPUT,
   },
   'search.rebuild': {

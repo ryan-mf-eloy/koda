@@ -18,7 +18,7 @@ function records(c: Client, kind: string) {
 export function pullList(c: Client, state: string, cursor?: string) {
   const items = records(c, 'pull')
     .map((v) => parse(PullRequestSchema, v))
-    .filter((x) => x.state === state)
+    .filter((x) => state === 'all' || x.state === state)
     .map((p) => ({
       ...p,
       fixAgentId: parse(
@@ -28,7 +28,7 @@ export function pullList(c: Client, state: string, cursor?: string) {
       comments: p.comments.slice(-3),
       checks: p.checks.map(({ log: _log, ...check }) => check),
     }));
-  return items.length ? slice(c, 'pulls:' + state, items, cursor, 30) : null;
+  return items.length || state === 'all' ? slice(c, 'pulls:' + state, items, cursor, 30) : null;
 }
 export function issueList(c: Client, state?: string, cursor?: string) {
   const items = records(c, 'issue')

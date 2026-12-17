@@ -72,7 +72,12 @@ const values = z.record(label, z.union([z.string().max(65536), z.boolean(), z.nu
 export const forgeContract = {
   forgeStatus: oc.input(z.strictObject(repo)).output(ForgeStatusSchema),
   listPulls: oc
-    .input(z.strictObject({ ...repo, state: PullStateSchema, cursor }))
+    .input(
+      z.union([
+        z.strictObject({ ...repo, state: PullStateSchema, cursor }),
+        z.strictObject({ ...repo, state: z.literal('all'), cacheOnly: z.literal(true), cursor }),
+      ]),
+    )
     .output(page(PullSummarySchema, 30)),
   getPull: oc.input(z.strictObject(subject)).output(PullRequestSchema),
   pullFiles: oc.input(z.strictObject({ ...subject, cursor })).output(page(FileStatSchema, 100)),

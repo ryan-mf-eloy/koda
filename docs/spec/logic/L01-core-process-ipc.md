@@ -680,7 +680,7 @@ scoped table, it is a scoped topic; anything else is invalid (contract test over
 | `jobs:`       | `<ses_id>`                    | L08   |
 
 Collections with no entity or scoped form: `workflow`, `taskSources`, `inbox`, `providers`, `mcp`, `skills`,
-`templates`, `tools`, `guardrails`, `git-profiles`, `devices`, `remote`, `computer`, `settings`,
+`templates`, `tools`, `guardrails`, `git-profiles`, `pulls`, `issues`, `pipelines`, `devices`, `remote`, `computer`, `settings`,
 `profile`, `usage`, `status`, `app`, `vault`. Their rows may still carry an `entity_id` (the changed row);
 subscribers filter them by collection only. `src/contracts/topics.ts` is generated from these
 tables and L00 §4.6.

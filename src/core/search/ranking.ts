@@ -5,6 +5,7 @@ import type {
   SearchHit,
   SearchResult,
 } from '@koda/contracts/entities/search';
+import { isPullQuery, pullSearchTarget } from '@koda/contracts/lib/pull-query';
 import { rawText } from '@koda/contracts/text';
 import { snippetOf } from './snippet';
 import { isId } from '@koda/contracts/ids';
@@ -29,6 +30,7 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Candidates read per kind and tier before re-scoring. */
+const EXACT = 1000;
 const CANDIDATES = 500;
 const SCOPED_DEFAULT = 50;
 const UNSCOPED_DEFAULT = 5;
@@ -39,18 +41,26 @@ const WEIGHT: Record<SearchDocKind, number> = {
   conversation: 1.0,
   message: MESSAGE_WEIGHT,
   artifact: 0.9,
+  repo: 0.9,
+  pull: 0.9,
 };
 
 type GroupKind = Exclude<SearchDocKind, 'message'>;
 
-/** The groups in the UI order (rule 6) and the kind each holds. */
-const GROUPS: readonly { id: SearchGroupId; kind: GroupKind }[] = [
-  { id: 'agents', kind: 'agent' },
-  { id: 'conversations', kind: 'conversation' },
-  { id: 'artifacts', kind: 'artifact' },
+interface Group {
+  id: SearchGroupId;
+  kinds: GroupKind[];
+}
+const GROUPS: readonly Group[] = [
+  { id: 'agents', kinds: ['agent'] },
+  { id: 'conversations', kinds: ['conversation'] },
+  { id: 'artifacts', kinds: ['artifact'] },
+  { id: 'projects', kinds: ['repo', 'pull'] },
 ];
 
 const HREF: Record<GroupKind, (id: string, parent: string | null) => string> = {
+  repo: (id) => '/code/' + id,
+  pull: (id, parent) => '/code/' + parent + '/pulls/' + id.split('#')[1],
   artifact: (id, parent) => `/agents/${parent}?artifact=${id}`,
   agent: (id) => `/agents/${id}`,
   conversation: (id) => `/chat/${id}`,
@@ -66,7 +76,7 @@ interface DocRow {
 
 interface Scored {
   row: DocRow;
-  tier: number;
+  tier: number | 'exact';
   ranges: MatchRange[];
 }
 
@@ -78,7 +88,7 @@ export function recency(updatedAt: number, now: number): number {
   return 1 - (0.4 * (days - 7)) / (365 - 7);
 }
 
-function wantedGroups(scope: ReadQuery['scope']): { id: SearchGroupId; kind: GroupKind }[] {
+function wantedGroups(scope: ReadQuery['scope']): Group[] {
   if (scope === undefined) return [...GROUPS];
   if (scope === 'channels' || scope === 'messages') {
     return GROUPS.filter((group) => group.id === 'conversations');
@@ -109,12 +119,14 @@ export function runQuery(
   const groups: SearchGroup[] = [];
   const onlyMessages = read.scope === 'messages';
   for (const group of wantedGroups(read.scope)) {
-    const scored = new Map<string, Scored>();
-    if (!onlyMessages) score(group.kind, scored);
-    const folded = group.kind === 'conversation' ? foldMessages() : new Map<string, FoldedHit>();
-    const own = [...scored.values()].flatMap(
-      ({ row, tier, ranges }) => toHit(group.kind, row, ranges, tier, now) ?? [],
-    );
+    const own = group.kinds.flatMap((kind) => {
+      const scored = new Map<string, Scored>();
+      if (!onlyMessages) score(kind, scored);
+      return [...scored.values()].flatMap(
+        ({ row, tier, ranges }) => toHit(kind, row, ranges, tier, now) ?? [],
+      );
+    });
+    const folded = group.id === 'conversations' ? foldMessages() : new Map<string, FoldedHit>();
     const merged = new Map(own.map((h) => [h.hit.id, h]));
     for (const message of folded.values()) {
       const known = merged.get(message.hit.id);
@@ -139,6 +151,14 @@ export function runQuery(
   }
 
   function score(kind: GroupKind, scored: Map<string, Scored>): void {
+    if (kind === 'pull' && isPullQuery(read.text)) {
+      const exact = db.conn
+        .prepare<[string], DocRow>(
+          "select entity_id,parent_id,title,updated_at from search_docs where kind='pull' and hidden=0 and entity_id glob ? order by updated_at desc,entity_id",
+        )
+        .all('*' + read.text);
+      for (const row of exact) scored.set(row.entity_id, { row, tier: 'exact', ranges: [] });
+    }
     // Title tier (rule 3): prefix tokens, plus trigram infix for 3+ characters; fuzzy re-score.
     const titlePrefix = prefixQuery(read.text, ['title']);
     const trigram = trigramQuery(read.text);
@@ -166,11 +186,11 @@ export function runQuery(
 
 // Read bodies only for the visible page, after folding and ranking (L25 §8).
 function withSnippet(db: Db, { hit, messageId }: FoldedHit, query: string): SearchHit {
-  if (!messageId && hit.kind !== 'artifact') return hit;
+  if (!messageId && hit.kind !== 'artifact' && hit.kind !== 'pull') return hit;
   const body = db.conn
     .prepare('select body from search_docs where kind=? and entity_id=?')
     .pluck()
-    .get(messageId ? 'message' : 'artifact', messageId ?? hit.entityId) as string | undefined;
+    .get(messageId ? 'message' : hit.kind, messageId ?? hit.entityId) as string | undefined;
   if (!body) return hit;
   const { snippet, ranges: snippetRanges } = snippetOf(body, query);
   if (messageId) return { ...hit, snippet, snippetRanges, subtitle: rawText(snippet) };
@@ -181,7 +201,7 @@ function toHit(
   kind: GroupKind,
   row: DocRow,
   ranges: MatchRange[],
-  tier: number,
+  tier: number | 'exact',
   now: number,
 ): { hit: SearchHit; at: number } | null {
   const base = {
@@ -190,10 +210,18 @@ function toHit(
     ranges,
     at: toIso(row.updated_at),
     href: HREF[kind](row.entity_id, row.parent_id),
-    score: tier * WEIGHT[kind] * recency(row.updated_at, now),
+    score: tier === 'exact' ? EXACT : tier * WEIGHT[kind] * recency(row.updated_at, now),
   };
   const id = row.entity_id;
   // A row whose id does not carry its kind's prefix is not served (the index is data, L25 §7).
+  if (kind === 'repo')
+    return isId('rep', id) ? { hit: { ...base, kind, entityId: id }, at: row.updated_at } : null;
+  if (kind === 'pull') {
+    const target = pullSearchTarget(id);
+    return target && target.repoId === row.parent_id
+      ? { hit: { ...base, kind, entityId: id }, at: row.updated_at }
+      : null;
+  }
   if (kind === 'artifact') {
     return isId('art', id) && row.parent_id && isId('agt', row.parent_id)
       ? { hit: { ...base, kind, entityId: id }, at: row.updated_at }

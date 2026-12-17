@@ -128,9 +128,16 @@ export function createIndexer(deps: IndexerDeps): Indexer {
     const artifacts = rows.some((row) => row.topic === 'artifacts')
       ? deps.sources().find((s) => s.kind === 'artifact')
       : undefined;
-    if (work.length > 0 || artifacts) {
+    const refreshPulls = rows.some((row) => row.topic === 'pulls' && row.entityId === null)
+      ? byTopic.get('pulls')
+      : undefined;
+    if (work.length > 0 || artifacts || refreshPulls) {
       db.write((tx) => {
         if (artifacts) indexArtifacts(tx, artifacts);
+        if (refreshPulls) {
+          tx.conn.prepare("delete from search_docs where kind='pull'").run();
+          for (const key of refreshPulls.entityIds()) reindex(tx, refreshPulls, key);
+        }
         for (const { source, entityId } of work) reindex(tx, source, entityId);
         meta.set(tx, CURSOR_KEY, to);
       });

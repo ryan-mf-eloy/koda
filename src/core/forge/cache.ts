@@ -223,8 +223,15 @@ export function search(d: ForgeDeps): Omit<SearchSource, 'kind'> & { kind: 'pull
       if (!p.success) return null;
       return {
         title: p.data.title,
-        body: p.data.body,
-        keywords: p.data.labels.join(' '),
+        body: new TextDecoder().decode(Buffer.from(p.data.body).subarray(0, 4096), {
+          stream: true,
+        }),
+        keywords: [
+          '#' + p.data.number,
+          p.data.author.name,
+          p.data.sourceBranch,
+          ...p.data.labels,
+        ].join(' '),
         parentId: repo,
         updatedAt: Date.parse(p.data.updatedAt),
         hidden: false,

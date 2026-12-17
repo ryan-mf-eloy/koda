@@ -60,6 +60,7 @@ export function createForge(d: ForgeDeps) {
     forgeStatus: (i) => projects.status(i.repoId),
     async listPulls(i, a) {
       const c = client(i, a);
+      if (i.state === 'all') return pullList(c, 'all', i.cursor) ?? { items: [], nextCursor: null };
       if (events.watching(i.repoId)) {
         const cached = pullList(c, i.state, i.cursor);
         if (cached) return cached;

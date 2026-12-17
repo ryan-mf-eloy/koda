@@ -68,6 +68,7 @@ export function buildSearch(
     engine: ConversationsModule;
     messages?: SearchSource;
     artifacts: SearchSource;
+    projects?: { repos: SearchSource; pulls: SearchSource };
   },
 ) {
   const visibility = contentVisibility(k.db);
@@ -78,6 +79,8 @@ export function buildSearch(
     visible(principal, kind, id) {
       if (kind === 'agent') return visibility.agent(principal, id);
       if (kind === 'conversation') return visibility.conversation(principal, id);
+      if (kind === 'repo' || kind === 'pull')
+        return !!deps.projects && (principal === 'local-desktop' || principal === 'system');
       if (kind !== 'artifact') return false;
       const agent = owner.get(id);
       return typeof agent === 'string' && visibility.agent(principal, agent);
@@ -103,6 +106,10 @@ export function buildSearch(
   // M3 (S2): L06 §5.19 message documents, reached through their conversation's feed rows.
   if (deps.messages) search.register(deps.messages);
   search.register(deps.artifacts);
+  if (deps.projects) {
+    search.register(deps.projects.repos);
+    search.register(deps.projects.pulls);
+  }
   search.start();
   // L01 §5.3: search indexing runs in safe mode; the inbox wake timer is not armed.
   const inbox = createInbox({

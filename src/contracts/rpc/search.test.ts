@@ -83,6 +83,11 @@ describe('searchMeta (L01 §3.2, L25 §3)', () => {
       'agents',
       'conversations',
       'artifacts',
+      'repos',
+      'worktrees',
+      'pulls',
+      'integrations',
+      'git-profiles',
     ]);
     expect(resolveMeta(searchMeta['inbox.list']).topics({ filter: 'all' })).toEqual(['inbox']);
   });

@@ -1382,6 +1382,18 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
 | R2396 | Pin local review notes to their head | Check the saved commit before quoting a local PR note. Attach up to three lines from the matching side, using the same worktree and agent selection as remote discussion. | L20 §§2.4, 5.8 |
 
+### M6 account-scoped project search
+
+| #     | Topic                                            | Decision                                                                                                                                                                              | Documents                        |
+| ----- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| R2371 | Index visible projects and cached pulls together | Rank #number matches first and keep repository-scoped routes separate. Revalidate the indexed content against the active account. Resolving recent pull entries never polls a remote. | L20 §§3.1, 5.8.1, L25 §§2.1, 5.1 |
+
+### M6 forge cache notifications
+
+| #     | Topic                                                     | Decision                                                                                                                                                                                                                | Documents                              |
+| ----- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| R3250 | Deliver the forge change notifications to their consumers | Register pulls, issues and pipelines as collection topics. The Core emits repository and object identifiers on changes. Queries retain repository and account invalidation while watching the corresponding collection. | L00 §4.6, L01 §5.8, L20 §3.1, L25 §2.1 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -186,7 +186,7 @@ source and checks both.
   `conversation:<id>`, `tasks`, `task:<id>`, `workflow`, `taskSources`, `automations`, `automation:<id>`, `inbox`,
   `providers`, `integrations`, `integration:<id>`, `mcp`, `skills`, `templates`, `tools`,
   `guardrails`, `memory:agent:<id>`, `memory:workspace`, `knowledge:<agentId>`,
-  `artifacts:<agentId>`, `repos`, `repo:<id>`, `worktrees`, `worktree:<id>`, `git-profiles`,
+  `artifacts:<agentId>`, `repos`, `repo:<id>`, `worktrees`, `worktree:<id>`, `git-profiles`, `pulls`, `issues`, `pipelines`,
   `terminals`, `terminal:<id>`, `jobs:<sessionId>`, `hosts`, `host:<id>`, `devices`, `remote`,
   `computer`, `settings`, `profile`, `usage`, `status`, `app`, `vault`. `vault` carries vault state,
   the secrets list (labels and status, never values), trusted folders and image hosts (L03 §3). A topic has one of three forms

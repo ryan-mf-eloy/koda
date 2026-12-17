@@ -12,6 +12,7 @@ import type { KnowledgeGitDeps, RepositoryReader } from './ports';
 export type * from './ports';
 export { httpsRepository, validateRef };
 export { createProjectGit, type ProjectGitDeps } from './git';
+export { projectSearch } from './projects/search';
 export { createProjects, type ProjectsDeps } from './projects';
 export { matchesGitCredential } from './git/credential';
 

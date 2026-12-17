@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { pullSearchTarget } from '../lib/pull-query';
 import { idSchema } from '../schemas/ids';
 import { TextSchema } from '../text';
 
@@ -70,12 +71,21 @@ const SearchHitBase = {
 
 /** L25 §3.1. Excerpt offsets are relative to the excerpt, independent of title offsets. */
 export const SearchHitSchema = z.discriminatedUnion('kind', [
+  z.object({ ...SearchHitBase, kind: z.literal('repo'), entityId: idSchema('rep') }),
+  z.object({
+    ...SearchHitBase,
+    kind: z.literal('pull'),
+    entityId: z
+      .string()
+      .max(64)
+      .refine((id) => !!pullSearchTarget(id)),
+  }),
   z.object({ ...SearchHitBase, kind: z.literal('artifact'), entityId: idSchema('art') }),
   z.object({ ...SearchHitBase, kind: z.literal('agent'), entityId: idSchema('agt') }),
   z.object({ ...SearchHitBase, kind: z.literal('conversation'), entityId: idSchema('cnv') }),
 ]);
 
-export const SearchHitKindSchema = z.enum(['agent', 'conversation', 'artifact']);
+export const SearchHitKindSchema = z.enum(['agent', 'conversation', 'artifact', 'repo', 'pull']);
 
 /** One result group: `total` counts every match, `items` the returned ones (≤ `limit`). */
 export const SearchGroupSchema = z.object({

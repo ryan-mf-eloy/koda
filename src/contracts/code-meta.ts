@@ -15,6 +15,13 @@ const repository = defineTopics<{ repoId?: string }>(({ repoId }) =>
   repoId ? [entityTopic('repo', repoId), 'integrations', 'git-profiles'] : ['repos'],
 );
 const repo = { ...query, topics: repository };
+const forgeQuery = (collection: 'pulls' | 'issues' | 'pipelines') => ({
+  ...query,
+  topics: (input: unknown) => [...repository(input), collection],
+});
+const pulls = forgeQuery('pulls');
+const issues = forgeQuery('issues');
+const pipelines = forgeQuery('pipelines');
 const tree = {
   ...query,
   topics: defineTopics<{ worktreeId?: string }>(({ worktreeId }) =>
@@ -43,15 +50,15 @@ export const codeMeta = {
   'code.log': tree,
   'code.stashList': tree,
   'code.listNotes': { ...query, topics: () => ['repos', 'worktrees'] },
-  'code.listPulls': repo,
-  'code.getPull': repo,
-  'code.pullFiles': repo,
-  'code.pullDiff': repo,
-  'code.pullTimeline': repo,
-  'code.listIssues': repo,
-  'code.getIssue': repo,
-  'code.listPipelines': repo,
-  'code.getPipeline': repo,
+  'code.listPulls': pulls,
+  'code.getPull': pulls,
+  'code.pullFiles': pulls,
+  'code.pullDiff': pulls,
+  'code.pullTimeline': pulls,
+  'code.listIssues': issues,
+  'code.getIssue': issues,
+  'code.listPipelines': pipelines,
+  'code.getPipeline': pipelines,
   'code.listTerminals': { ...query, topics: () => ['terminals'] },
   'code.listGitProfiles': { ...query, topics: () => ['git-profiles', 'repos', 'integrations'] },
   'code.forgeStatus': repo,

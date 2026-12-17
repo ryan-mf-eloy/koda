@@ -1,5 +1,5 @@
-import type { WriteTx } from '../db';
-import type { SearchDocKind, SearchDocument } from './ports';
+import type { Db, WriteTx } from '../db';
+import type { SearchSource, SearchDocKind, SearchDocument } from './ports';
 
 /** Writes of `search_docs` (L25 §2.1); triggers keep `search_fts` and `search_titles_tri` in step. */
 
@@ -30,6 +30,24 @@ export function upsertDocument(
       doc.keywords.slice(0, BODY_MAX),
       doc.updatedAt,
       doc.hidden ? 1 : 0,
+    );
+}
+
+export function currentDocument(db: Db, source: SearchSource, id: string) {
+  const doc = source.document(id);
+  if (!doc || doc.hidden) return false;
+  return !!db.conn
+    .prepare(
+      'select 1 from search_docs where kind=? and entity_id=? and hidden=0 and parent_id is ? and title=? and body=? and keywords=? and updated_at=?',
+    )
+    .get(
+      source.kind,
+      id,
+      doc.parentId,
+      doc.title.slice(0, TITLE_MAX),
+      doc.body.slice(0, BODY_MAX),
+      doc.keywords.slice(0, BODY_MAX),
+      doc.updatedAt,
     );
 }
 
