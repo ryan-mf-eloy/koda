@@ -1,5 +1,5 @@
 import { expiring, same, transition, rejected } from './expiry';
-import { refreshDevices } from './refresh';
+import { schedule } from './schedule';
 import type { AccountLifetime } from './lifetime';
 import { isMcp } from './destination';
 import * as z from 'zod';
@@ -13,11 +13,11 @@ import { changed, activity, type ActivityInput } from './activity';
 import { context, stored, connected } from './credentials';
 import { bounded } from './adoption';
 
-const day = 86400000;
-const healthInterval = day / 4;
-async function probe(d: Deps, row: Account, signal: AbortSignal) {
+async function probe(d: Deps, row: Account, signal: AbortSignal, unlocked: () => boolean) {
   const { entry, method, target } = stored(d, row);
   const ctx = await context(d, row, signal);
+  signal.throwIfAborted();
+  if (!unlocked()) throw new KodaError('vault.locked');
   const identity = isMcp(entry, method)
     ? await d.mcp.test(ctx, target.resource, signal)
     : await d.native.identity(ctx);
@@ -77,13 +77,14 @@ export function health(
       return;
     const soon = !row.grant_id && expiring(d.clock.now(), expiresAt ?? row.expires_at);
     transition(d, row, soon ? 'token_expiring' : null, actor, expiresAt);
+    if (row.status !== 'connected' || row.auth_method === 'device') background.checked(row.id);
   }
   async function check(row: Account, actor: Principal, signal?: AbortSignal) {
     if (lifetime.blocked(row.id)) return;
     const parent = lifetime.signal(row.id, signal);
     let expiry: number | undefined;
     try {
-      expiry = await bounded(d.clock, parent, 15000, (s) => probe(d, row, s));
+      expiry = await bounded(d.clock, parent, 15000, (s) => probe(d, row, s, background.unlocked));
     } catch (error) {
       if (!parent.aborted && !lifetime.blocked(row.id)) failed(load(d.db, row.id), error, actor);
       return;
@@ -101,20 +102,7 @@ export function health(
     running.set(row.id, job);
     return job;
   }
-  async function checkIdle() {
-    activity(d).prune();
-    await refreshDevices(d, lifetime, once);
-    const ids = z.array(z.string()).parse(
-      d.db.conn
-        .prepare(
-          `SELECT id FROM integration_accounts
- WHERE auth_method IN ('token','secret-url','cli') AND status<>'expired' AND coalesce(max(checked_at,coalesce(last_used_at,0)),0)<=?`,
-        )
-        .pluck()
-        .all(d.clock.now() - healthInterval),
-    );
-    for (const id of ids) await once(load(d.db, id), 'system');
-  }
+  const background = schedule(d, lifetime, once);
   function review(accountId: string, document: unknown) {
     const row = load(d.db, accountId);
     const entry = d.catalogue.get(row.integration_id);
@@ -205,11 +193,12 @@ export function health(
   return {
     once,
     credential,
-    checkIdle,
+    checkIdle: background.checkIdle,
+    startHealth: background.startHealth,
     review,
     withActivity,
     close: async () => {
-      await Promise.allSettled(running.values());
+      await Promise.all([background.close(), Promise.allSettled(running.values())]);
     },
   };
 }

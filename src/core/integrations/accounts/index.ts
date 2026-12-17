@@ -13,7 +13,9 @@ export type * from './ports';
 export { expireAccountGrant } from './expiry';
 export type { ActivityInput } from './activity';
 
-export function createIntegrationAccounts(d: IntegrationAccountDeps): AccountManager {
+export function createIntegrationAccounts(
+  d: IntegrationAccountDeps,
+): AccountManager & Pick<ReturnType<typeof health>, 'startHealth'> {
   const lifetime = new AccountLifetime();
   const { list, view, account } = projections(d);
   const history = activity(d);
@@ -90,6 +92,7 @@ export function createIntegrationAccounts(d: IntegrationAccountDeps): AccountMan
       );
     },
     checkIdle: checks.checkIdle,
+    startHealth: checks.startHealth,
     review: checks.review,
     withActivity: checks.withActivity,
     revokeAll,
