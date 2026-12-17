@@ -1300,6 +1300,12 @@ separately in the M3 exit gate.
 | R2733 | Database sessions    | Serialize per account and credential generation. Roll back and discard state after reads. Close after writes and failure. A lost commit is never replayed.                                                                     | L16 §5.12, ADR 0147     |
 | R2734 | Database authority   | Claim and sign the transport with the probed account. Recheck the live reference, identity, settings and requested scope through execution and before commit. Keep host copies closed until M10 can enforce the same decision. | L03 §5.4, L16 §§2, 5.12 |
 
+### M6 bounded handoff history
+
+| #     | Topic                                               | Decision                                                                                                                                                                                               | Documents           |
+| ----- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
+| R3234 | Keep the handoff tail within its recorded snapshots | Follow inherited and transferred sessions of the same conversation. Apply each sequence bound and visibility rule before counting up to six predecessor messages. Recover tools only for visible rows. | L06 §5.8, L07 §5.13 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

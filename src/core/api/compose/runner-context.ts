@@ -21,6 +21,7 @@ import type { Providers } from '../../providers';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
 import { envelopeId, recoverModelResult, wrapUntrusted, type ToolsModule } from '../../tools';
+import { historyWindows } from './runner-history';
 import type { Late } from './late';
 import type { Kernel } from './types';
 
@@ -195,6 +196,7 @@ export function assemblerPortsOf(
        join steps s on s.id = c.step_id
        join messages m on m.id = s.message_id and m.session_id = c.session_id
       where c.session_id = ? and c.result_blob is not null and m.author_kind = 'agent'
+        and m.id in (select value from json_each(?))
         and ${visible}
         and not exists (select 1 from context_sent_results r where r.step_id = c.step_id)`,
     )
@@ -205,9 +207,10 @@ export function assemblerPortsOf(
       from messages m left join session_events e on e.session_id=m.session_id
         and e.seq=m.first_seq and e.type='message.created' and e.message_id=m.id
       where m.session_id = ? and m.author_kind <> 'system' and ${visible}
+        and m.first_seq<=? and m.last_seq<=?
         and not exists (select 1 from runs q where q.session_id=m.session_id and q.input_message_id=m.id
           and q.started_at is null and q.status in ('queued','held','paused'))
-        order by m.ord`,
+        order by m.ord desc limit ?`,
   );
   const triggered = db.conn
     .prepare('select id from runs where input_message_id = ? order by queue_ord limit 1')
@@ -253,9 +256,9 @@ export function assemblerPortsOf(
       origin: null,
     });
   };
-  const recover = async (sessionId: string) => {
+  const recover = async (sessionId: string, ids: string[]) => {
     const results = new Map<string, string>();
-    for (const stepId of missingResults.all(sessionId) as string[]) {
+    for (const stepId of missingResults.all(sessionId, JSON.stringify(ids)) as string[]) {
       const text = await recoverModelResult(
         { db, registry: deps.tools.registry, results: deps.tools.results },
         stepId,
@@ -285,39 +288,9 @@ export function assemblerPortsOf(
     };
   };
 
-  const historyRanges = (id: string) => {
-    const seen = new Set<string>(),
-      ranges: { session: string; end: number; lastSix: boolean }[] = [];
-    const parent = db.conn.prepare(
-      'select seed,parent_session_id,parent_seq,predecessor_session_id from sessions where id=?',
-    );
-    let end = Number.MAX_SAFE_INTEGER;
-    while (id && !seen.has(id)) {
-      seen.add(id);
-      ranges.unshift({ session: id, end, lastSix: false });
-      const p = parent.get(id) as
-        | {
-            seed: string;
-            parent_session_id: string;
-            parent_seq: number;
-            predecessor_session_id: string;
-          }
-        | undefined;
-      if (!p) break;
-      if (p.seed === 'handoff' && p.predecessor_session_id) {
-        ranges.unshift({
-          session: p.predecessor_session_id,
-          end: Number.MAX_SAFE_INTEGER,
-          lastSix: true,
-        });
-        break;
-      }
-      if (p.seed !== 'inherit') break;
-      id = p.parent_session_id;
-      end = p.parent_seq;
-    }
-    return ranges;
-  };
+  const windows = historyWindows(db, (sessionId, end, limit) =>
+    (messageRows.all(sessionId, end, end, limit) as MessageRow[]).reverse(),
+  );
   return {
     ...(deps.resources ? { resources: deps.resources } : {}),
     ...(deps.compactions ? { compactions: deps.compactions } : {}),
@@ -426,12 +399,20 @@ export function assemblerPortsOf(
         const out: HistoryEntry[] = [];
         // A message may be deleted while its blob is read. Only the fresh visible rows below
         // can publish a recovered result or restore its history copy.
-        for (const { session, end, lastSix } of historyRanges(sessionId)) {
-          const recovered = await recover(session);
-          const rows = (messageRows.all(session) as MessageRow[]).filter(
-            (row) => row.first_seq <= end,
-          );
-          for (const row of lastSix ? rows.slice(-6) : rows) {
+        const restored = new Map<string, ReadonlyMap<string, string>>();
+        for (const { session, rows } of windows(sessionId)) {
+          if (rows.some((row) => row.author_kind === 'agent'))
+            restored.set(
+              session,
+              await recover(
+                session,
+                rows.map((r) => r.id),
+              ),
+            );
+        }
+        for (const { session, rows } of windows(sessionId)) {
+          const recovered = restored.get(session) ?? new Map<string, string>();
+          for (const row of rows) {
             const status = STATUS.parse(row.status);
             const branch = BRANCH.parse(row.branch);
             if (row.author_kind === 'user') {

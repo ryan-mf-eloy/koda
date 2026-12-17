@@ -690,6 +690,12 @@ A session's model-visible history depends on its `seed` (L06 §2.2):
 | `inherit` | (rewind; same conversation) the parent session's history up to `parent_seq`, resolved recursively, followed by its own events                                                                                                                                                                                                                                        |
 | `handoff` | the handoff summary in section 11, the last 6 messages of the predecessor (L06 §5.8), then its own events. A fork of a `handoff` session copies the predecessor's events first and the handoff summary as an applied compaction row (`trigger = 'inherited'`) whose tail starts at those last 6 messages (L06 §5.6), so the fork's first request equals the source's |
 
+R3234. Apply each recorded parent sequence before counting a handoff tail.
+Count at most six visible predecessor messages across the chain, including
+earlier inherited or transferred history. Filter queued inputs and hidden or
+superseded rows before counting. A missing boundary grants no access to an
+earlier session. Count messages before expanding their tool steps.
+
 **Taint of seeded text** (R56; work3#5; L09 §4.3 owns the rule). A `copy`, `inherit` or `handoff`
 session copies the source's `session_taint` (L06 §2.2). When the source was tainted, the handoff
 summary in section 11 and the summary of an inherited compaction row are each wrapped in an
