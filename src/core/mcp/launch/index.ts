@@ -1,3 +1,4 @@
+import { editNamespace, removeNamespace } from './namespace';
 import { createInstallations, discard } from './installation';
 import {
   McpServerIdSchema,
@@ -19,6 +20,7 @@ import {
   serverDetails,
   serverView,
   saveServer,
+  storeServer,
   acceptServer,
   serverRecord,
   type Server,
@@ -52,7 +54,8 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
   }
   async function persist(prepared: Awaited<ReturnType<typeof prepare>>, current?: Server) {
     const { row, preview } = prepared;
-    saveServer(d, row, current);
+    if (current) await editNamespace(d, current, row, (tx) => storeServer(tx, d, row, current));
+    else saveServer(d, row);
     if (preview && !row.config.runInstallScripts) {
       await d.installations.remember(row.id, preview).catch(() => {});
       prepared.preview = undefined;
@@ -135,7 +138,7 @@ export function createMcpLauncher(deps: McpLauncherDeps): LaunchManager {
         return life.mutate(id, async () => {
           await d.authorization.revoke({ serverId: id });
           await d.installations.drop(id);
-          const changeSeq = db.write((tx) => {
+          const changeSeq = await removeNamespace(d, current, (tx) => {
             tx.conn.prepare('DELETE FROM mcp_servers WHERE id=?').run(id);
             d.secrets.deleteOwned(tx, 'mcp', id, 'local-desktop');
             if (current.pins.lockId) d.locks.drop(tx, current.pins.lockId, id);

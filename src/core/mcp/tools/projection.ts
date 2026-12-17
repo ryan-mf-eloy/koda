@@ -11,6 +11,7 @@ import type { Observed, ServerRow } from './records';
 const TABLE = 'tool_definitions';
 export interface IndexSigning {
   unlocked(): boolean;
+  effective?(table: string, key: string): Record<string, string | number | null> | null | undefined;
   write<T>(changes: readonly CoveredChange[], fn: (tx: WriteTx, ticket: unknown) => T): Promise<T>;
   signStored(tx: WriteTx, table: string, key: string, ticket: unknown): string;
   apply(tx: WriteTx, ticket: unknown): void;
@@ -145,17 +146,17 @@ export async function updateIndex<T>(
   rows: ToolIndex,
   now: number,
   by: Principal,
-  commit: (tx: WriteTx) => T,
+  commit: (tx: WriteTx, signed: boolean) => T,
 ) {
   const expected = plan(db.conn, server, rows);
-  function write(tx: WriteTx) {
+  function write(tx: WriteTx, signed = false) {
     const actual = plan(tx.conn, server, rows);
     if (
       canonicalJson(actual.additions) !== canonicalJson(expected.additions) ||
       canonicalJson(actual.removed) !== canonicalJson(expected.removed)
     )
       stale();
-    const result = commit(tx);
+    const result = commit(tx, signed);
     materialize(tx, actual, now);
     return result;
   }
@@ -168,7 +169,7 @@ export async function updateIndex<T>(
     ];
     try {
       return await sign.write(changes, (tx, ticket) => {
-        const result = write(tx);
+        const result = write(tx, true);
         if (!additions.length) sign.apply(tx, ticket);
         for (const key of additions) sign.signStored(tx, TABLE, key, ticket);
         return result;

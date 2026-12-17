@@ -77,8 +77,10 @@ export function createInventory(d: ReviewDeps) {
       `SELECT s.id FROM mcp_servers s LEFT JOIN integration_accounts a ON a.id=s.integration_account_id
     WHERE s.enabled=1 AND s.consented_hash=s.config_hash AND (@id IS NULL OR s.id=@id)
     AND (s.integration_account_id IS NULL OR (a.id IS NOT NULL AND (@scoped=0 OR a.status='connected')))
-    AND (@integration IS NULL OR a.integration_id=@integration) AND (@name IS NULL OR EXISTS
-    (SELECT 1 FROM mcp_tools t WHERE t.server_id=s.id AND t.exposed_name=@name))
+    AND (@integration IS NULL OR a.integration_id=@integration) AND (@name IS NULL OR
+      (s.integration_account_id IS NULL AND instr(@name,'mcp__'||replace(s.name,'-','_')||'__')=1)
+      OR (s.integration_account_id IS NOT NULL AND EXISTS
+        (SELECT 1 FROM mcp_tools t WHERE t.server_id=s.id AND t.exposed_name=@name)))
     ORDER BY a.is_default DESC,a.connected_at,a.id,s.id`,
     );
     const { owner, name } = input;

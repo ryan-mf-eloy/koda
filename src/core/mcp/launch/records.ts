@@ -178,9 +178,11 @@ function writeData(
     ...(prior ? {} : { created_at: now }),
   };
 }
+function checkCapacity(tx: WriteTx) {
+  if (Number(tx.conn.prepare('SELECT count(*) FROM mcp_servers').pluck().get()) >= 100) invalid();
+}
 export function adoptServer(d: Store & { locks: Locks }, tx: WriteTx, row: Server, prior?: Server) {
-  if (!prior && Number(tx.conn.prepare('SELECT count(*) FROM mcp_servers').pluck().get()) >= 100)
-    invalid();
+  if (!prior) checkCapacity(tx);
   const data = writeData(row, prior, false, true, d.clock.now());
   persist(tx, { ...data, enabled: 1 }, !!prior);
   if (prior?.pins.lockId && prior.pins.lockId !== row.pins.lockId)
@@ -195,22 +197,27 @@ export function saveServer(
   prior?: Server,
   confirm = false,
 ) {
-  return d.db.write((tx) => {
-    const same = prior?.hash === s.hash;
-    if (prior && readServer(d, s.id).hash !== prior.hash) throw new KodaError('mcp.hash_stale');
-    if (!prior && Number(tx.conn.prepare('SELECT count(*) FROM mcp_servers').pluck().get()) >= 100)
-      invalid();
-    const now = d.clock.now();
-    persist(tx, writeData(s, prior, same, confirm, now), Boolean(prior));
-    s.claim(tx, s.id);
-    if (prior?.pins.lockId && prior.pins.lockId !== s.pins.lockId)
-      d.locks?.drop(tx, prior.pins.lockId, s.id);
-    if (s.pins.lockId) d.locks?.retain(tx, s.pins.lockId, s.id);
-    if (!prior) publishEvent(d, tx, 'mcp.server_added', 'local-desktop', { serverId: s.id });
-    if (!same && !confirm)
-      publishEvent(d, tx, 'mcp.consent_required', 'system', { serverId: s.id });
-    return d.feed.append(tx, [{ topic: 'mcp', entityId: s.id, op: 'upsert' }]);
-  });
+  return d.db.write((tx) => storeServer(tx, d, s, prior, confirm));
+}
+export function storeServer(
+  tx: WriteTx,
+  d: Store & { locks?: Locks },
+  s: Server,
+  prior?: Server,
+  confirm = false,
+) {
+  const same = prior?.hash === s.hash;
+  if (prior && readServer(d, s.id).hash !== prior.hash) throw new KodaError('mcp.hash_stale');
+  if (!prior) checkCapacity(tx);
+  const now = d.clock.now();
+  persist(tx, writeData(s, prior, same, confirm, now), Boolean(prior));
+  s.claim(tx, s.id);
+  if (prior?.pins.lockId && prior.pins.lockId !== s.pins.lockId)
+    d.locks?.drop(tx, prior.pins.lockId, s.id);
+  if (s.pins.lockId) d.locks?.retain(tx, s.pins.lockId, s.id);
+  if (!prior) publishEvent(d, tx, 'mcp.server_added', 'local-desktop', { serverId: s.id });
+  if (!same && !confirm) publishEvent(d, tx, 'mcp.consent_required', 'system', { serverId: s.id });
+  return d.feed.append(tx, [{ topic: 'mcp', entityId: s.id, op: 'upsert' }]);
 }
 export function acceptServer(d: Store, id: string, hash: string) {
   const s = readServer(d, id);

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { timed } from '../../../../test/fixtures/m5-workload';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { createEventStore } from '../../db';
+import { KodaError } from '../../kernel';
 import { createInbox } from '../../inbox';
 import { definition } from './definition';
 import { createInventory } from './inventory';
@@ -135,10 +136,29 @@ it('L15 AC 39: observes switches and removals, including rollback, without shari
   expect(approved({ scope: { ...scope, projectId: 'rep_one' } })[0]?.row.name).toBe(
     'mcp__renamed__find_0',
   );
+  const requested = 'mcp__renamed__find_0';
+  for (const projectId of ['rep_other', undefined]) {
+    const current = projectId ? { ...scope, projectId } : { ...scope };
+    expect(approved({ scope: current })).toEqual([]);
+    expect(approved({ scope: current, name: requested })).toEqual([]);
+  }
+  expect(approved({ scope: { ...scope, projectId: 'rep_one' }, name: requested })).toHaveLength(1);
   t.db.conn.prepare("UPDATE mcp_tools SET state='removed'").run();
   expect(approved()).toEqual([]);
   t.db.conn.prepare('DELETE FROM mcp_servers').run();
   expect(approved()).toEqual([]);
+});
+
+it('L15 AC 5 isolates a withdrawn catalogue entry but refuses to reindex its old grants', () => {
+  seed('ordinary');
+  seed('withdrawn', 1, 'acc_retired');
+  const { approved } = inventory(() => {
+    throw new KodaError('integrations.not_found');
+  });
+  expect(approved({ scope }).map((item) => item.server.name)).toEqual(['ordinary']);
+  expect(() => approved({ owner: { origin: 'integration', ref: 'demo' } })).toThrow(
+    expect.objectContaining({ code: 'mcp.hash_stale' }),
+  );
 });
 
 it('L15 §8 rechecks live integration policy and connected default order, keeping owner reindex independent', () => {

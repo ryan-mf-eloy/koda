@@ -613,6 +613,13 @@ because most servers need network; the consent dialog states "not sandboxed".
 
 ### 5.5 Namespacing
 
+A consent-preserving rename of a standalone server replaces the exposed names in the
+stored review and signed inventory in the same write. Verify each old override against
+the original server and definition hash and sign the replacement. Conflicting names,
+a changed owner, missing signatures or unapplied restrictions abort the move. Changing
+only the timeout updates the active index as well. Removing a server releases its aliases,
+including when removal uses the locked-vault overlay (R2080).
+
 Exposed tool name = `mcp__<server-slug>__<tool>`, built by L08's naming rule (L08 §5.1: lower-cased,
 characters outside `[a-z0-9_]` replaced by `_`, names over 64 characters keep the first 57 and
 append `_` + 6 hex of sha256; a collision rejects the later definition with `tool.name_conflict`,
@@ -818,6 +825,11 @@ simulated peers and sentinel environment values in the fixture tree (R588).
   including its path, under the same matching rules as discovery (R738).
 
 ### 5.9 Exposure to sessions
+
+Disabling the standalone server or editing it in a way that requires new consent
+withdraws its index. Preserve disabled tools and extra risk classes in the saved
+review. A future configuration cannot inherit exemptions from that index. Keep
+account-managed entries under their own integration's lifecycle (R2080).
 
 The launcher owns the process and peer lifetime. The dialer negotiates one live peer over
 the supplied endpoint. Acquire a lease for preview or enabled use and release it in a

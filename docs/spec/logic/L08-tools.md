@@ -50,6 +50,9 @@ verified a disabled switch or added class restrictions, recovery rebuilds the de
 registered code with those restrictions before the next boot can apply fresh defaults. A dropped
 external tool remains absent. Every write of a covered column goes through L03's covered-write protocol (`vault.prepareCovered`
 awaited before the `db.write`, `vault.rowMac(…, tx, ticket)` inside it; L03 §3.1, §5.14).
+When a standalone MCP server changes its name, transfer verified overrides only for
+the same server and tool. A new owner reusing an old name starts with its own defaults
+(R2080, L15 §5.5).
 A row that a sync removes (an MCP server drops a tool, an integration is removed) while a signed
 delete is not possible (vault not `unlocked`, or the anchor call does not answer) takes L03
 §5.14's revocation overlay (`col = '*'`, `value = 'revoked'`): the tool is no longer exposed at

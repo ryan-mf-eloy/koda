@@ -1,3 +1,4 @@
+import type { IndexSigning } from '../tools/projection';
 import type { WriteTx } from '../../db';
 import type { McpServerDraft } from '@koda/contracts/entities/mcp';
 import type { RandomSource, IdGenerator } from '../../kernel';
@@ -49,6 +50,10 @@ export interface HostLaunch {
   ): Promise<SpawnedProcess>;
 }
 export interface McpLauncherDeps extends CommandDeps, Store, Credentials {
+  signing?: IndexSigning &
+    Required<Pick<IndexSigning, 'effective'>> & {
+      verifyStored(table: string, key: string): boolean;
+    };
   accountBinding?(id: string, signal: AbortSignal): Promise<AccountBinding>;
   ids: IdGenerator;
   random: RandomSource;

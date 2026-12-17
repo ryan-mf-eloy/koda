@@ -1,3 +1,4 @@
+import { editNamespace } from './namespace';
 import { KodaError, type CancelTimer } from '../../kernel';
 import { publishEvent } from '../../db';
 import type { McpLauncher } from '../ports';
@@ -92,7 +93,7 @@ export function createLifecycle(d: Deps) {
     e.state = { status: 'error', error: error.messageRef };
     logs(id).append(error.code);
     if (error.code === 'mcp.consent_required') {
-      d.db.write((tx) => {
+      await editNamespace(d, row, undefined, (tx) => {
         tx.conn
           .prepare(
             'UPDATE mcp_servers SET enabled=0,consented_hash=NULL WHERE id=? AND config_hash=?',

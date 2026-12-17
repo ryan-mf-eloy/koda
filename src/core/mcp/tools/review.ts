@@ -1,3 +1,4 @@
+import { retainRestrictions } from './restrictions';
 import type { Principal } from '@koda/contracts/principal';
 import type { KodaInputs } from '@koda/contracts/rpc';
 import type { Db, WriteTx, ChangeFeed, EventStore } from '../../db';
@@ -18,6 +19,7 @@ import {
 } from './records';
 import { compare, revise, stale, type ReviewAction } from './plan';
 import {
+  available,
   project,
   updateIndex,
   includeNative,
@@ -205,6 +207,9 @@ export function createReviews(deps: ReviewDeps) {
     const index = includeNative(project(server, delta.next, enabled, alternatives), native);
     return updateIndex(db, signing, server, index, now, by, (tx) => {
       if (!guard() || state(deps, id).version !== version) stale();
+      if (server.enabled && !enabled && !server.integration_account_id)
+        for (const row of delta.next)
+          if (available(row, 'index')) retainRestrictions(signing, id, row, row);
       if (action.type === 'server')
         tx.conn
           .prepare('UPDATE mcp_servers SET enabled=?,updated_at=? WHERE id=?')
