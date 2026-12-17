@@ -62,14 +62,32 @@ describe('L03 §5.10 opaque frame documents', () => {
 
 it('L15 AC 17: captures the native sender and ignores synthetic frame input', () => {
   const sent: unknown[] = [];
-  const listeners = new Map<string, (event: { isTrusted: boolean }) => void>();
+  type Input = { isTrusted: boolean; key?: string; repeat?: boolean; detail?: number };
+  const listeners = new Map<string, (event: Input) => void>();
+  const pending: (() => void)[] = [];
+  const native = Object.defineProperties(
+    {},
+    Object.fromEntries(
+      ['key', 'detail', 'repeat'].map((k) => [
+        k,
+        {
+          get(this: Record<string, unknown>) {
+            return this[k];
+          },
+        },
+      ]),
+    ),
+  );
   const parent = { postMessage: (data: unknown) => void sent.push(data) };
   const realm = {
     document: document.implementation.createHTMLDocument(),
     MutationObserver,
     crypto,
     parent,
-    addEventListener: (name: string, callback: (event: { isTrusted: boolean }) => void) =>
+    UIEvent: { prototype: native },
+    KeyboardEvent: { prototype: native },
+    setTimeout: (run: () => void) => pending.push(run),
+    addEventListener: (name: string, callback: (event: Input) => void) =>
       listeners.set(name, callback),
   };
   runInNewContext(FRAME_BOOTSTRAP, realm);
@@ -82,4 +100,15 @@ it('L15 AC 17: captures the native sender and ignores synthetic frame input', ()
     expect(sent.at(-1)).toEqual({ ...Object(sent[0]), at: expect.any(Number) });
   }
   expect(sent).toHaveLength(3);
+  const enter = { isTrusted: true, key: 'Enter' };
+  listeners.get('keydown')?.(enter);
+  listeners.get('click')?.({ isTrusted: true, detail: 0 });
+  listeners.get('keydown')?.({ ...enter, repeat: true });
+  expect(sent).toHaveLength(4);
+  listeners.get('click')?.({ isTrusted: true, detail: 1 });
+  expect(sent).toHaveLength(5);
+  listeners.get('keyup')?.(enter);
+  pending.forEach((run) => run());
+  listeners.get('click')?.({ isTrusted: true, detail: 0 });
+  expect(sent).toHaveLength(6);
 });

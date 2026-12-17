@@ -47,13 +47,20 @@ export interface FormBlockProps {
 }
 
 /** The answers as the Core takes them: no empty entries. */
-function answersOf(values: FormValues, fields: FormBlockData['fields']) {
+function answersOf(values: FormValues, fields: FormBlockData['fields'], elicitation: boolean) {
   const answers: Record<string, string | number | boolean | string[]> = {};
   for (const [id, value] of Object.entries(values)) {
     if (value === undefined || value === '') continue;
-    const dateTime = fields.some(
-      (field) => field.id === id && field.kind === 'date' && field.dateTime,
-    );
+    const field = fields.find((f) => f.id === id);
+    if (
+      elicitation &&
+      field?.kind === 'checkbox' &&
+      !field.required &&
+      Array.isArray(value) &&
+      value.length === 0
+    )
+      continue;
+    const dateTime = field?.kind === 'date' && field.dateTime;
     answers[id] = dateTime && typeof value === 'string' ? new Date(value).toISOString() : value;
   }
   return answers;
@@ -119,13 +126,18 @@ export function FormBlock({
     }
     if (sending || unavailable || answer) return;
     if (deferred) {
-      holdAnswer(block.id, { values }, () => onSubmit(answersOf(values, block.fields)), {
-        expiresAt: expiresAt?.() ?? block.expiresAt,
-      });
+      holdAnswer(
+        block.id,
+        { values },
+        () => onSubmit(answersOf(values, block.fields, elicitation)),
+        {
+          expiresAt: expiresAt?.() ?? block.expiresAt,
+        },
+      );
       return;
     }
     setSending(true);
-    void onSubmit(answersOf(values, block.fields)).then((accepted) => {
+    void onSubmit(answersOf(values, block.fields, elicitation)).then((accepted) => {
       setSending(false);
       if (!accepted) return;
       // A secret is typed once: it is gone from this form as soon as the Core has it.

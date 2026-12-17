@@ -1,5 +1,6 @@
 export const html = `<main>SDK widget</main>
 <button id="review">Review link</button><button id="other">Foreign</button><button id="commit">Save</button>
+<button id="hold">Hold</button><output id="down"></output><output id="repeat"></output><output id="up"></output>
 <output id="initial"></output><output id="link"></output><output id="foreign"></output>
 <output id="save"></output><output id="replay"></output>
 <script>
@@ -22,6 +23,8 @@ addEventListener('message', ({source, data}) => {
     element(data.id).textContent = data.error?.message ?? JSON.stringify(data.result);
   }
 });
+element('hold').onkeydown = event => call(event.repeat ? 'repeat' : 'down','mcp__other__save');
+element('hold').onclick = () => call('up','mcp__other__save');
 element('review').onclick = () => send('link','ui/open-link',{url:'https://allowed.test/details'});
 element('other').onclick = () => call('foreign','mcp__other__save');
 element('commit').onclick = () => {

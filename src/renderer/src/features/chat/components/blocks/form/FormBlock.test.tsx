@@ -285,3 +285,28 @@ it('L15 AC 16: collects a local time and sends an unambiguous timestamp', async 
   fireEvent.submit(screen.getByRole('form'));
   await waitFor(() => expect(onSubmit).toHaveBeenCalledWith({ when: new Date(at).toISOString() }));
 });
+
+it('L15 AC 16: an untouched optional multi-select is absent from elicitation answers', async () => {
+  const onSubmit = vi.fn(async () => true);
+  render(
+    <FormBlock
+      block={{
+        ...block,
+        id: 'eli_optional',
+        fields: [
+          {
+            id: 'ports',
+            kind: 'checkbox',
+            label: 'Ports',
+            required: false,
+            options: [{ label: 'Central', value: 'central' }],
+          },
+        ],
+      }}
+      onSubmit={onSubmit}
+    />,
+  );
+  fireEvent.submit(screen.getByRole('form'));
+  await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+  expect(onSubmit).toHaveBeenCalledWith({});
+});

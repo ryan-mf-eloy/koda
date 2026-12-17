@@ -19,7 +19,7 @@ import { terminalRun } from './testing-run';
 const name = 'mcp__booking__ask';
 const values = { 'shipping address': 'Ferry Wharf', 'passenger name': 'River Guest' };
 
-async function ask(scenario: 'form' | 'sensitive' | 'blocked' | 'url') {
+async function ask(scenario: 'form' | 'sensitive' | 'blocked' | 'url', chat = false) {
   const provider = await startFakeProviderServer([...defaultRoutes]);
   onTestFinished(() => provider.close());
   const home = tempDir('s8-elicit-');
@@ -30,7 +30,7 @@ async function ask(scenario: 'form' | 'sensitive' | 'blocked' | 'url') {
   });
   const t = openTestCore({ flavour: 'desktop' }, undefined, {
     storage: { osTmpDir: home.path },
-    guards: { scopes: { scopesOf: () => ['read'] } },
+    guards: { scopes: { scopesOf: () => (chat ? ['read', 'chat'] : ['read']) } },
     ports: {
       runtime: { platform: process.platform, node: process.versions.node },
       hostBridge,
@@ -227,22 +227,26 @@ it.each([
   expect(t.opened()).toEqual([]);
 });
 
-it('L15 AC 38: only an explicit decision opens the peer URL once', async () => {
-  const t = await ask('url');
-  const block = await t.waiting();
-  expect(block).toMatchObject({ type: 'decision', description: 'https://booking.test' });
-  const input = { id: block.id, action: 'accept' as const };
-  expect(await t.device.mcp.respondElicitation(input).catch(toKodaError)).toMatchObject({
-    code: 'rpc.forbidden',
-  });
-  expect(t.opened()).toEqual([]);
-  await t.mcp.respondElicitation(input);
-  expect(await t.mcp.respondElicitation(input).catch(toKodaError)).toMatchObject({
-    code: 'mcp.elicitation_expired',
-  });
-  await t.finish('accept');
-  expect(t.opened()).toMatchObject([
-    { params: { url: 'https://booking.test/verify-trip', source: 'server' } },
-  ]);
-  expect(await t.questions()).toMatchObject([{ resolvedOptionId: 'accept' }]);
-});
+it.each([false, true])(
+  'L15 AC 38: only a local decision opens the peer URL once, chat scope %s',
+  async (chat) => {
+    const t = await ask('url', chat);
+    const block = await t.waiting();
+    expect(block).toMatchObject({ type: 'decision', description: 'https://booking.test' });
+    const input = { id: block.id, action: 'accept' as const };
+    const remote = await t.device.mcp.respondElicitation(input).catch(toKodaError);
+    expect(remote).toMatchObject({
+      code: 'rpc.forbidden',
+    });
+    expect(t.opened()).toEqual([]);
+    await t.mcp.respondElicitation(input);
+    expect(await t.mcp.respondElicitation(input).catch(toKodaError)).toMatchObject({
+      code: 'mcp.elicitation_expired',
+    });
+    await t.finish('accept');
+    expect(t.opened()).toMatchObject([
+      { params: { url: 'https://booking.test/verify-trip', source: 'server' } },
+    ]);
+    expect(await t.questions()).toMatchObject([{ resolvedOptionId: 'accept' }]);
+  },
+);

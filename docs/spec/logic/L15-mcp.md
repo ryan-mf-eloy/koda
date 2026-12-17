@@ -933,6 +933,9 @@ shows the localized closure in the transcript even when the device clock is behi
 
 For a URL ask, validate the destination at the MCP boundary and open it only after a
 local decision. The host applies the server-provided URL policy again (R2040).
+A paired chat principal cannot approve a desktop URL launch. Reject that
+action before consuming the question. Leave an untouched optional group
+of checkboxes out of an answer, preserving required-field checks (R2185).
 
 R1382. Write the input event and its validated form or decision with the transition
 to waiting for input, releasing the native slot and suspending the running timer.
@@ -999,7 +1002,10 @@ by the same amount before dropping or storing the original values (R2180).
 
 Verify these rules with a reviewed stdio tool in a desktop conversation (R2020).
 Keep only declared and reviewed connect origins. Reload with a fresh origin.
-A keyboard gesture permits at most one approval request. Stopping the server
+A keyboard gesture permits at most one approval request. Repeated keydown
+events and the click produced by that same key do not mint fresh gesture
+evidence. Independent pointer and accessibility activations still count
+(R2186). Stopping the server
 cancels a pending save and prevents remounting. With Apps off, keep the text
 and localized notice without reading the resource.
 
