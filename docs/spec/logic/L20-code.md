@@ -1035,6 +1035,15 @@ an interrupted add becomes ready. A live user terminal blocks cleanup. Removing 
 revokes only its own signed decision, including when it is temporarily
 ineffective, and preserves the user's checkouts (R2446).
 
+### 5.20 Large status listings
+
+When porcelain or numstat output contains more than 2,000 NUL records
+or exceeds 1 MiB, parse it on a worker with an empty environment, a
+bounded heap and a 15-second deadline. The same parser serves small
+requests in Core. Status, diff lookup and discard use the same rule.
+Cancelling a request stops the worker. A worker failure never retries
+large input on the main thread (R2447).
+
 ## 6. Failure and recovery
 
 | Failure                                             | User sees                                                                                                           | Retry                               |

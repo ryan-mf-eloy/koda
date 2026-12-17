@@ -5,7 +5,7 @@ import type { ProjectService, WorkingCopy } from '../ports';
 import type { ProjectsDeps } from './ports';
 import { commands, contained } from './shared';
 import type { Catalog } from './catalog';
-import { porcelain } from './status';
+import { parseStatus } from './parse-status';
 const languages: Record<string, string> = {
   ts: 'typescript',
   tsx: 'tsx',
@@ -86,7 +86,7 @@ export function details(
         run = commands(d, w.root, signal);
       const file = await contained(d, w.root, path);
       const listing = await run(['status', '--porcelain=v2', '-z', '--untracked-files=all']);
-      const change = porcelain(listing.data).changes.find(
+      const change = (await parseStatus(d.clock, listing.data, signal)).changes.find(
         (v) => v.staged === staged && v.path === path,
       );
       if (!change) throw new KodaError('git.path_not_changed');

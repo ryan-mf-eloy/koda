@@ -6,15 +6,18 @@ import type { ProjectService, WorkingCopy } from '../ports';
 import { commands, contained, checked, paths } from './shared';
 import { fetchRemote, resolveRef, transfer } from './start';
 import { identity } from './profiles';
-import { history, porcelain } from './status';
+import { history } from './status';
+import { parseStatus } from './parse-status';
 import { details } from './diff';
 import type { Monitor } from './watch';
 import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 
 async function discard(d: ProjectsDeps, w: WorkingCopy, selected: string[], signal?: AbortSignal) {
   const run = commands(d, w.root, signal);
-  const { changes } = porcelain(
+  const { changes } = await parseStatus(
+    d.clock,
     (await run(['status', '--porcelain=v2', '--untracked-files=all', '-z'])).data,
+    signal,
   );
   const tracked: string[] = [],
     untracked: string[] = [];

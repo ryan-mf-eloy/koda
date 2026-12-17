@@ -10,58 +10,7 @@ import { commands, contained } from './shared';
 import { listNotes } from './notes';
 import type { Catalog } from './catalog';
 
-type Change = SourceControlView['changes'][number];
-export function porcelain(data: string) {
-  const changes: Change[] = [],
-    ignored: string[] = [];
-  let head = '',
-    branch = '',
-    ahead = 0,
-    behind = 0,
-    upstream = false;
-  const records = data.split('\0');
-  for (let i = 0; i < records.length; i++) {
-    const line = records[i];
-    if (!line) continue;
-    if (line.startsWith('# ')) {
-      const [, key, val, minus] = line.split(' ');
-      if (key === 'branch.oid' && val !== '(initial)') head = val ?? '';
-      if (key === 'branch.head') branch = val === '(detached)' ? 'HEAD' : (val ?? '');
-      if (key === 'branch.upstream') upstream = true;
-      if (key === 'branch.ab') {
-        ahead = Number(val);
-        behind = -Number(minus);
-      }
-      continue;
-    }
-    if (line.startsWith('! ')) {
-      ignored.push(line.slice(2));
-      continue;
-    }
-    const fields = line.split(' ');
-    const kind = fields[0];
-    const path = fields
-      .slice(kind === '?' ? 1 : kind === '1' ? 8 : kind === '2' ? 9 : 10)
-      .join(' ');
-    const previousPath = kind === '2' ? records[++i] : undefined;
-    if (!path) throw new KodaError('git.path_not_changed');
-    const basic = { path, added: 0, removed: 0, ...(previousPath ? { previousPath } : {}) };
-    if (kind === '?' || kind === 'u') {
-      changes.push({ ...basic, staged: false, status: kind === '?' ? 'untracked' : 'conflicted' });
-      continue;
-    }
-    for (const [index, flag] of [...(fields[1] ?? '')].entries()) {
-      if (flag === '.') continue;
-      changes.push({
-        ...basic,
-        staged: index === 0,
-        status:
-          flag === 'A' ? 'added' : flag === 'D' ? 'deleted' : flag === 'R' ? 'renamed' : 'modified',
-      });
-    }
-  }
-  return { changes, ignored, head, branch, ahead, behind, upstream };
-}
+import { parseStatus, parseStats } from './parse-status';
 export async function history(
   d: ProjectsDeps,
   w: WorkingCopy,
@@ -106,19 +55,17 @@ export async function history(
   }
   return { items, nextCursor: lines.length > limit * 4 + 1 ? String(offset + limit) : null };
 }
-async function stats(run: ReturnType<typeof commands>, args: string[]) {
+async function stats(
+  d: ProjectsDeps,
+  signal: AbortSignal,
+  run: ReturnType<typeof commands>,
+  args: string[],
+) {
   const { data } = await run(
     ['diff', '--no-ext-diff', '--no-textconv', '--numstat', '-z', ...args, '--'],
     { maxBytes: 16777216 },
   );
-  const rows = data.split('\0');
-  const map = new Map<string, { added: number; removed: number }>();
-  for (let i = 0; i < rows.length - 1; i++) {
-    const [plus, minus, ...rest] = (rows[i] ?? '').split('\t');
-    const name = rest.join('\t') || rows[(i += 2)];
-    if (name) map.set(name, { added: Number(plus) || 0, removed: Number(minus) || 0 });
-  }
-  return map;
+  return new Map(await parseStats(d.clock, data, signal));
 }
 export async function status(
   d: ProjectsDeps,
@@ -140,7 +87,7 @@ export async function status(
     ],
     { maxBytes: 32 * 1024 * 1024 },
   );
-  const s = porcelain(out.data);
+  const s = await parseStatus(d.clock, out.data, signal);
   const tree = c.tree(w.worktreeId);
   const repo = c.row(w.repoId);
   const baseBranch = tree.base_branch;
@@ -162,13 +109,13 @@ export async function status(
     }
   }
   const staged = s.changes.some((v) => v.staged)
-    ? await stats(run, ['--cached'])
+    ? await stats(d, signal, run, ['--cached'])
     : new Map<string, { added: number; removed: number }>();
   const unstaged = s.changes.some((v) => !v.staged && v.status !== 'untracked')
-    ? await stats(run, [])
+    ? await stats(d, signal, run, [])
     : new Map<string, { added: number; removed: number }>();
   const totals = base
-    ? await stats(run, [base])
+    ? await stats(d, signal, run, [base])
     : new Map<string, { added: number; removed: number }>();
   let added = 0,
     removed = 0;

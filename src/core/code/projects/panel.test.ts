@@ -124,7 +124,7 @@ describe.each(['sha1', 'sha256'] as const)('%s panel', (format) => {
 
 it('L20 §5.5: a binary diff stays opaque, large line counts are truncated, status retains rename sources', async () => {
   const { parseDiff } = await import('./diff');
-  const { porcelain } = await import('./status');
+  const { porcelain } = await import('./porcelain');
   const change = {
     path: 'new name.md',
     status: 'modified' as const,

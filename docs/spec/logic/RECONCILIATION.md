@@ -970,6 +970,7 @@ separately in the M3 exit gate.
 | R2444 | Checkout lifecycle | Resolve the fetched head and compare the forge id before creating the local branch. Store the source of a pull and block implicit push from forks. Revalidate registered checkout paths before use.                                           | L20 §§4.2, 5.4                |
 | R2445 | Source control     | Read NUL-delimited Git output, use literal pathspec files for bulk writes, and reserve a durable command receipt before a commit or push. Poll status after loss of native watching.                                                          | L20 §§5.1, 5.5, 5.6           |
 | R2446 | Interrupted work   | On restart never replay scripts. Restore the worktree state, leave interrupted setup marked failed, and reconcile missing checkouts on open. Forget a previously signed grant by exact digest even when the vault cannot currently verify it. | L20 §§4.1, 4.2, 6             |
+| R2447 | Large listings     | Apply the same porcelain and numstat parser to small and large listings. Offload more than 2,000 records or over 1 MiB and terminate the worker on cancellation.                                                                              | L20 §§5.20, 8                 |
 
 ## How to apply
 
