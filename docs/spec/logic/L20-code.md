@@ -467,9 +467,10 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
   the fixed `-c` set, the per-repository enumeration (filter, diff and merge drivers, credential and
   transport keys) and the environment (`GIT_ASKPASS`, `SSH_ASKPASS`, `GIT_PROXY_COMMAND` empty); this
   document does not restate them. The URL Koda validates before a fetch or push is the effective
-  one (`ls-remote --get-url <remote>`, hardened, after any `insteadOf` rewrite), not the stored one
-  (L08 §5.12). On clone, fetch, pull and worktree add this module also passes
-  `-c protocol.file.allow=user` and `--no-recurse-submodules` (command map below). Network calls add
+  one after rewrites. Validate the fetch target with `ls-remote --get-url` and **all** push
+  targets with `remote get-url --push --all`. Check each against account scope. On clone, fetch,
+  pull and worktree add use `-c protocol.file.allow=user`. Disable recursion with the flag on
+  clone, fetch, pull and push and with `-c submodule.recurse=false` on worktree add. Network calls add
   the credential helper of §5.6 after L08's `credential.helper=`. The only call that runs repository
   hooks is the explicit `execute`-class commit of §5.6, under L08 §5.12's hook rule.
 - **Argument and URL injection** (edge#12). Every user-, agent-, forge- or file-supplied ref,
@@ -544,9 +545,10 @@ reviewable from its diff only.
 - `object_format` is read at `addProject`. All SHA columns are `TEXT` validated by
   `^[0-9a-f]{40}$|^[0-9a-f]{64}$` matching the repo's format; parsers never assume 40 characters.
 - Display uses the first 7 characters; ambiguity checks use `rev-parse --short` on the host.
-- Forge payloads are SHA-1 for GitHub/GitLab today; a SHA-256 local repo with a SHA-1 forge is
-  impossible (the push would fail), so forge features for such a repo report
-  `forge.object_format_mismatch` and stay off.
+- Compare the local format with the forge's actual object format. GitLab can return
+  `repository_object_format = sha256`. A confirmed mismatch reports
+  `forge.object_format_mismatch` for the affected operations. Missing format information
+  stays unknown until verified. Preserve local operations.
 - Test fixtures create repos with `git init --object-format=sha256` and `sha1` and run every git
   test on both.
 
@@ -742,12 +744,12 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   draft from the PR's `draft` flag (m6-verify); `reviewDecision` from participants' `approved` and
   `changes_requested` states; `mergeable` from the merge-check result (no checks → `checking`);
   checks = commit statuses; pipelines = Bitbucket Pipelines with steps as jobs and one stage per
-  pipeline; issues = the repository issue tracker when enabled (else the Issues tab says the
-  tracker is off for this repo); inline comments use `inline: { path, to | from }`; merge methods
-  `merge_commit`, `squash`, `fast_forward` as the repo allows; "Merge when ready" is not a
-  Bitbucket feature, so the toggle shows the vendor's limit (`forge.auto_merge_unavailable`) and
-  is disabled. Push credentials: `getForgeCredential` for `bitbucket.org` (username per the
-  token kind, recorded by m6-verify).
+  pipeline. The [native tracker](../../research/integrations/bitbucket-code.md) retired on
+  August 20, 2026. Show that state and keep independently linked trackers available.
+  Use `inline: { path, to | from }`. Offer supported merge strategies only. Fast-forward
+  and rebase have different effects. No verified reversible per-PR auto-merge API is
+  available (`forge.auto_merge_unavailable`). Use `getForgeCredential` for `bitbucket.org`,
+  with `x-token-auth` for OAuth and `x-bitbucket-api-token-auth` for API tokens (m6-verify).
 - Account for a repo: the profile's account when it is on the repo's forge host, else the
   integration's default account on that host, else none (`forgeStatus.state = 'no-account'`, the
   tabs show "Connect GitHub/GitLab/Bitbucket" empty states).
@@ -767,8 +769,9 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   `issue_links` and task development (L17) are appended as `Closes #n` only when the user keeps the
   prefilled line. "Opening as @handle" = the resolved account's handle.
 - Review: approve is refused when the PR author is the same account (`forge.cannot_review_own`).
-  Notes selected in `submitReview.notes` are posted as inline comments of that review, then marked
-  sent.
+  Publish only the requested `submitReview.notes` and mark only confirmed effects sent.
+  On GitLab require verified selective publication, or send individual selected notes.
+  Keep approval as a distinct operation. Reconcile partial outcomes before any retry.
 - Inline comments: GitHub needs `commit_id` = current head SHA, `path`, `line`, `side`
   (`LEFT`/`RIGHT`); GitLab needs a position with base/start/head SHAs. A line no longer in the diff
   → `forge.line_outdated`.
@@ -783,7 +786,11 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   must match (`forge.head_changed`); `deleteBranch` default true for PRs in `koda_pulls`.
   "Merge when ready": GitHub GraphQL `enablePullRequestAutoMerge` (requires the repo's auto-merge
   setting; otherwise the toggle is disabled with `forge.auto_merge_disabled`), GitLab
-  `merge_when_pipeline_succeeds`. No Koda-side auto-merge watcher.
+  `auto_merge` with the expected SHA on supported versions. No Koda-side auto-merge watcher.
+  For Bitbucket Cloud disclose that the remote cannot atomically guard the approved head.
+  Require `acceptNonAtomicHead: true` for this head and method, recheck immediately before
+  submission and refuse drift. Follow a validated 202 task link and refresh the PR. Only a
+  verified merge permits cleanup. Reconcile an uncertain result before retrying.
 
 ### 5.9 Checks and pipelines
 
