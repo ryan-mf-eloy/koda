@@ -79,6 +79,7 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
     runFacts: RunPolicyFacts,
     input: {
       toolName: string;
+      stepId?: string;
       classes: readonly ToolClass[];
       args: Readonly<Record<string, unknown>>;
       facts?: DecisionInput['facts'];
@@ -97,7 +98,7 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
     const tool = input.mcpApp
       ? deps.tools.lookup(input.toolName, facts, input.appServerId)
       : deps.tools.lookup(input.toolName, facts);
-    const decision = tool?.integration?.(input.args, facts);
+    const decision = tool?.integration?.(input.args, facts, input.stepId);
     const { ctx } = policyContextFor(facts, deps, {
       grant: decision?.grant ?? null,
       scopeFacts: runFacts,

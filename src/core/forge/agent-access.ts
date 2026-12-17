@@ -22,6 +22,9 @@ function required(name: ForgeToolName, provider: ForgeTarget['provider']) {
     return reads(name) ? 'read' : 'write';
   }
   if (provider === 'gitlab') return reads(name) ? 'read_repository' : 'api';
+  return githubScope(name);
+}
+function githubScope(name: ForgeToolName) {
   if (reads(name)) return 'repo:read';
   if (name.startsWith('issue_')) return 'issues:write';
   if (name.startsWith('ci_')) return 'actions:write';
@@ -45,6 +48,9 @@ function permits(t: ForgeTarget, name: ForgeToolName, list: string) {
   if (t.provider === 'github')
     return held.has('repo') || (name !== 'ci_dispatch' && held.has('public_repo'));
   if (t.provider === 'gitlab') return held.has('api') || (reads(name) && held.has('read_api'));
+  return bitbucketScope(held, name);
+}
+function bitbucketScope(held: Set<string>, name: ForgeToolName) {
   const group = name.startsWith('ci_') ? 'pipeline' : 'pullrequest';
   const write = !reads(name) && name !== 'pr_comment' && name !== 'pr_reply';
   return (
@@ -53,6 +59,16 @@ function permits(t: ForgeTarget, name: ForgeToolName, list: string) {
     (held.has('read:' + group + ':bitbucket') &&
       (!write || held.has('write:' + group + ':bitbucket')))
   );
+}
+
+function checkMethod(t: ForgeTarget, row: z.infer<typeof account>) {
+  const method = row.auth_method;
+  const matches =
+    t.provider === 'bitbucket'
+      ? row.base_url === null && (method === 'byo-oauth' || method === 'token')
+      : method !== 'byo-oauth';
+  if (!matches || (method === 'device' || method === 'byo-oauth') !== (row.grant_id !== null))
+    fail('integrations.account_expired');
 }
 
 function principal(pool: Pool, t: ForgeTarget, name: ForgeToolName, agentId: string) {
@@ -66,13 +82,7 @@ function principal(pool: Pool, t: ForgeTarget, name: ForgeToolName, agentId: str
     .get(agentId, t.accountId, t.provider, d.clock.now());
   if (!raw) fail('integrations.account_expired');
   const row = parse(account, raw);
-  const method = row.auth_method;
-  const matches =
-    t.provider === 'bitbucket'
-      ? row.base_url === null && (method === 'byo-oauth' || method === 'token')
-      : method !== 'byo-oauth';
-  if (!matches || (method === 'device' || method === 'byo-oauth') !== (row.grant_id !== null))
-    fail('integrations.account_expired');
+  checkMethod(t, row);
   const base =
     row.base_url ??
     'https://' + (t.provider === 'bitbucket' ? 'bitbucket.org' : t.provider + '.com');
@@ -86,22 +96,27 @@ function principal(pool: Pool, t: ForgeTarget, name: ForgeToolName, agentId: str
   return row;
 }
 
-export function authority(
+function priorStep(
   pool: Pool,
-  git: ProjectGitTools,
-  policy: ForgePolicy,
-  name: ForgeToolName,
   owner: GitToolOwner,
+  stepId: string,
+  name: ForgeToolName,
+  accountId: string,
 ) {
-  const checkout = git.forge?.(owner) ?? fail('tool.unavailable');
-  const { repoId, worktreeId } = checkout;
-  const t = pool.deps.resolve(repoId, worktreeId) ?? fail('forge.unavailable');
-  if (pool.cacheScope(repoId, worktreeId) !== scope(t) || t.repoId !== repoId || t.expired)
-    fail('integrations.account_expired');
-  const { origin } = route(t);
+  // Initial admission precedes insertion. A prior step, including an expired approval,
+  // can be evaluated only for its original owner, definition and selected account.
+  const same = pool.deps.db.conn
+    .prepare(
+      `select (run_id=? and session_id=? and agent_id=? and tool_name=?
+    and integration_account_id is ? and executor='koda') from tool_calls where step_id=?`,
+    )
+    .pluck()
+    .get(owner.runId ?? null, owner.sessionId, owner.agentId, name, accountId, stepId);
+  if (same !== undefined && same !== 1) fail('guardrail.denied');
+}
+
+function activeGrant(policy: ForgePolicy, t: ForgeTarget, name: ForgeToolName, agentId: string) {
   const { provider: integrationId, accountId } = t;
-  const { agentId } = owner;
-  const permission = required(name, t.provider);
   const granted = policy.grant(integrationId, agentId);
   if (
     !granted ||
@@ -111,6 +126,28 @@ export function authority(
     !policy.membership(integrationId, accountId)?.agentIds.includes(agentId)
   )
     fail('guardrail.denied');
+  return granted;
+}
+
+export function authority(
+  pool: Pool,
+  git: ProjectGitTools,
+  policy: ForgePolicy,
+  name: ForgeToolName,
+  owner: GitToolOwner,
+  stepId?: string,
+) {
+  const checkout = git.forge?.(owner) ?? fail('tool.unavailable');
+  const { repoId, worktreeId } = checkout;
+  const t = pool.deps.resolve(repoId, worktreeId) ?? fail('forge.unavailable');
+  if (pool.cacheScope(repoId, worktreeId) !== scope(t) || t.repoId !== repoId || t.expired)
+    fail('integrations.account_expired');
+  const { origin } = route(t);
+  const { provider: integrationId, accountId } = t;
+  const { agentId } = owner;
+  if (stepId) priorStep(pool, owner, stepId, name, accountId);
+  const permission = required(name, t.provider);
+  const granted = activeGrant(policy, t, name, agentId);
   if (!policy.scopeEnabled(integrationId, permission)) fail('integrations.scope_missing');
   const row = principal(pool, t, name, agentId);
   const grant = {

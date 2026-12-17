@@ -59,16 +59,20 @@ export async function recoverModelResult(
 }
 
 function shapeStored(deps: StoredDeps, row: CallRow, stored: StoredText, id: () => string): string {
-  const maxTokens = deps.registry.spec(row.tool_name)?.maxResultTokens ?? DEFAULT_MAX_RESULT_TOKENS;
+  const spec = deps.registry.spec(row.tool_name);
+  const maxTokens = spec?.maxResultTokens ?? DEFAULT_MAX_RESULT_TOKENS;
   let model = stored.text;
   if (overBudget(stored.text, maxTokens)) {
     model = headTail(stored.text, maxTokens, row.result_blob ?? 'none', stored.totalBytes);
   }
   if (row.untrusted === 1) {
+    const nativeForge = spec?.origin === 'native' && spec.group === 'forge';
     model = wrapUntrusted(model, {
       id: id(),
       source:
-        row.integration_account_id || row.tool_name.startsWith('mcp__') ? 'mcp' : row.tool_name,
+        (!nativeForge && row.integration_account_id) || row.tool_name.startsWith('mcp__')
+          ? 'mcp'
+          : row.tool_name,
       origin: row.target,
     });
   }

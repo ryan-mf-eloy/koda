@@ -46,6 +46,7 @@ export const ALWAYS_LOADED_GROUPS: ReadonlySet<string> = new Set([
   'artifacts',
   'tasks',
   'git',
+  'forge',
   'secrets',
   'meta',
 ]);

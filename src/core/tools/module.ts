@@ -1,4 +1,6 @@
 import type { ProjectGitTools } from '../code';
+import type { ForgeAgentTools, ForgePolicy } from '../forge';
+import { forgeTools } from './forge/catalogue';
 import { gitTools, type GitEgress } from './git/catalogue';
 import { join } from 'node:path';
 import type { ChangeFeed, Db, EventStore, SettingsRepository } from '../db';
@@ -90,6 +92,7 @@ export interface PipelinePorts {
 export interface ToolsModule {
   registry: Registry;
   registerGit(git: ProjectGitTools, egress: GitEgress): void;
+  registerForge(forge: ForgeAgentTools, git: ProjectGitTools, policy: ForgePolicy): void;
   registerContext(owners: ContextToolDeps & Omit<OutputOwner & FileMedia, 'db'>): void;
   toolImage(input: ToolImageRequest): ReturnType<typeof imageForStep>;
   results: ResultStore;
@@ -156,6 +159,10 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
     jobs,
     async toolImage(input) {
       return output ? imageForStep(output, input) : undefined;
+    },
+    registerForge(forge, git, policy) {
+      for (const spec of forgeTools(forge(git, policy))) registry.register(spec);
+      registry.sync();
     },
     registerGit(git, egress) {
       for (const spec of gitTools(git, egress)) registry.register(spec);

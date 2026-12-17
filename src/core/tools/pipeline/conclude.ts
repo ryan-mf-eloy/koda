@@ -140,7 +140,9 @@ export async function conclude(
         : taints
           ? { source: prepared.spec.name, origin: prepared.target }
           : null;
-    return finishCall(deps, {
+    const blocks =
+      prepared.spec.group === 'forge' && prepared.operation?.accountId ? result.blocks : undefined;
+    const final = await finishCall(deps, {
       ...base,
       status: 'done',
       errorCode: null,
@@ -153,7 +155,10 @@ export async function conclude(
         exitCode: result.exitCode ?? null,
         viewKind: result.viewKind ?? null,
       },
-      ...(prepared.onFinish ? { alsoInTx: prepared.onFinish } : {}),
+      alsoInTx(tx) {
+        prepared.onFinish?.(tx);
+        if (blocks?.length) deps.log.recordBlocks?.(tx, call, blocks);
+      },
       event: {
         type: 'tool.finished',
         payload: prepared.operation?.accountId
@@ -161,6 +166,7 @@ export async function conclude(
           : {},
       },
     });
+    return blocks?.length ? { ...final, blocks } : final;
   }
   // Partial output is shown as the tool printed it, without terminal escapes (L08 §5.4).
   const partial = stripAnsi(outcome.partial);

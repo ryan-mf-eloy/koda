@@ -2,7 +2,7 @@ import type { ConnectedSearch } from '../web/connected';
 import type * as z from 'zod';
 import type { ToolCallKind } from '@koda/contracts/entities/message-blocks';
 import type { ToolClass, ToolGroup, ToolOrigin } from '@koda/contracts/entities/tool';
-import type { DecisionFacts } from '../../guardrails';
+import type { DecisionFacts, ToolFacts } from '../../guardrails';
 import type { Clock } from '../../kernel';
 import type { ToolCallOutcome, ToolScope } from '../ports';
 
@@ -87,6 +87,7 @@ export interface NativeOperation {
 
 export interface ToolSpec<I = unknown, O = unknown> {
   operation?: (input: I, ctx: ToolCtx) => Promise<NativeOperation>;
+  integration?: ToolFacts['integration'];
   connectedSearch?: ConnectedSearch;
   name: string;
   group: ToolGroup;
@@ -147,6 +148,7 @@ export function defineTool<I, O>(spec: ToolSpec<I, O>): AnyToolSpec {
 /** L08 §5.6 timeouts per group. */
 export const GROUP_TIMEOUTS = {
   git: { defaultMs: 60_000, maxMs: 300_000 },
+  forge: { defaultMs: 60_000, maxMs: 300_000 },
   files: { defaultMs: 30_000, maxMs: 120_000 },
   shell: { defaultMs: 120_000, maxMs: 600_000 },
   meta: { defaultMs: 30_000, maxMs: 120_000 },

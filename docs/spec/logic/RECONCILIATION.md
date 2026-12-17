@@ -1268,13 +1268,15 @@ separately in the M3 exit gate.
 
 ### M6 agent forge tools
 
-| ID    | Decision          | Resolution                                                                                                                           | Applies to         |
-| ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
-| R3030 | Coding session    | Bind forge calls to the signed checkout, profile, actual local branch and full object id. Inspect only local state before admission. | L20 §5.7, ADR 0153 |
-| R3031 | Forge account     | Require account membership, effective access, enabled scope and active matching credentials. Recheck after each exchange.            | L20 §5.7           |
-| R3032 | Write identity    | Bind decisions to the current head, issue revision, thread owner or run attempt. Select no unrelated review drafts.                  | L20 §5.7           |
-| R3033 | Provider outcomes | Reconcile uniquely identifiable pending writes. Reject unsupported rerun semantics. Preserve unknown outcomes after partial effects. | L20 §5.7           |
-| R3034 | Bitbucket consent | Keep the complete reviewed head, merge method and non-atomic warning on the transcript, pinned approval and native Retry.            | L09 §5.6, L20 §5.8 |
+| ID    | Decision          | Resolution                                                                                                                                                | Applies to                  |
+| ----- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| R3030 | Coding session    | Bind forge calls to the signed checkout, profile, actual local branch and full object id. Inspect only local state before admission.                      | L20 §5.7, ADR 0153          |
+| R3031 | Forge account     | Require account membership, effective access, enabled scope and active matching credentials. Recheck after each exchange.                                 | L20 §5.7                    |
+| R3032 | Write identity    | Bind decisions to the current head, issue revision, thread owner or run attempt. Select no unrelated review drafts.                                       | L20 §5.7                    |
+| R3033 | Provider outcomes | Reconcile uniquely identifiable pending writes. Reject unsupported rerun semantics. Preserve unknown outcomes after partial effects.                      | L20 §5.7                    |
+| R3034 | Bitbucket consent | Keep the complete reviewed head, merge method and non-atomic warning on the transcript, pinned approval and native Retry.                                 | L09 §5.6, L20 §5.8          |
+| R3035 | Native grants     | Apply the integration grant and effective classes to the native tools. Recheck any prior step against its original agent, run, session, tool and account. | L08 §5.10, L09 §5.6, L16 §3 |
+| R3036 | Scoped results    | Validate referenced cards against their tool, project and producing step. Record them only with the finished call and its untrusted result.               | L08 §5.10                   |
 
 ## How to apply
 

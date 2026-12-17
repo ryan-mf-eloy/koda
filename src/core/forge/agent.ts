@@ -64,15 +64,15 @@ async function execute(
 }
 export function agentTools(pool: Pool): ForgeAgentTools {
   return (git, policy) => ({
-    access(name, owner) {
+    access(name, owner, stepId) {
       try {
-        return authority(pool, git, policy, name, owner).access;
+        return authority(pool, git, policy, name, owner, stepId).access;
       } catch {
         return null;
       }
     },
     async prepare(a, ctx, signal) {
-      const resolve = () => authority(pool, git, policy, a.kind, ctx);
+      const resolve = () => authority(pool, git, policy, a.kind, ctx, ctx.stepId);
       const initial = resolve();
       const w = await inspect(git, a, ctx, signal);
       const { repoId, worktreeId } = initial.checkout;

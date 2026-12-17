@@ -676,6 +676,11 @@ card as well. If a Retry must rebuild the decision without its in-memory
 facts, carry the warning from the original approval. The current policy
 can still deny the call. A new decision creates no reusable permission.
 
+A native forge definition supplies its signed integration policy on the
+first call and every later decision. If there is already a recorded call,
+require the same account, tool, session, agent and run (R3035). A later
+dispatch must still match the sealed operation.
+
 #### 5.6.4 Reply in place
 
 The policy reads the conversation ID from the run or session itself. External file scope

@@ -206,6 +206,7 @@ export interface ToolFacts {
   integration?(
     args: Readonly<Record<string, unknown>>,
     run: RunPolicyFacts,
+    stepId?: string,
   ): IntegrationDecision | null;
 
   /** The spec's persistence (L08 §2.1), for calls decided without T's facts (a retry). */

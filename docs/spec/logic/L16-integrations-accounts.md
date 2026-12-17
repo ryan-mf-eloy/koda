@@ -368,8 +368,8 @@ both operations. For [Bitbucket](../research/integrations/bitbucket-code.md)
 use the repository read permission for fetch and both permissions for
 API token pushes. OAuth `repository:write` includes read. An absent list
 on a native credential leaves repository permission enforcement to the
-forge. It conveys no extra agent permissions. Retain the local policy
-checks for agent tools and knowledge sources.
+forge. Retain policy checks for agent tools and knowledge sources. An agent needs a live grant, enabled scope
+and membership on the chosen account. An existing forge step cannot switch owners or accounts on Retry (R3035).
 
 ## 4. State machines
 

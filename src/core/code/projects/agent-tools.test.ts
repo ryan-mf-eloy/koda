@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../../db/testing';
 import { gitFixture } from '../testing';
+import { createForge } from '../../forge';
+import { idSchema } from '@koda/contracts/schemas/ids';
 import { KodaError } from '../../kernel';
 import { createProjectGit, type ProjectGitDeps } from '../git';
 import { fixture, caller } from './fixture';
@@ -134,7 +136,7 @@ async function project(
 }
 
 describe.each(['sha1', 'sha256'] as const)('%s agent tools', (format) => {
-  it('L08 AC 23, 29 / L20 AC 1, 3: a forge plan pins a physical branch and head without transfer', async ({
+  it('L08 §5.12 / L20 AC 1: a forge plan pins a physical branch and head without transfer', async ({
     onTestFinished,
   }) => {
     const { p, ids, ctx, signal, transfers, calls, git, repoId, worktreeId, t } = await project(
@@ -512,5 +514,81 @@ describe.each(['sha1', 'sha256'] as const)('%s agent tools', (format) => {
     });
     expect(accounts).toHaveLength(2);
     expect(transfers).toHaveLength(0);
+  });
+  it('L20 AC 1 / R3030: the native forge owner and real signed checkout reject a branch switch at an unchanged commit', async ({
+    onTestFinished,
+  }) => {
+    const f = await project(format, onTestFinished);
+    const { t, ctx, repoId, signal } = f;
+    const accountId = t.ids.next('acc');
+    t.db.conn
+      .prepare(
+        "insert into integration_accounts(id,integration_id,external_id,name,handle,auth_method,base_url,connected_at) values(?,'github','1','test','bob','token','https://forge.invalid',0)",
+      )
+      .run(accountId);
+    const sent: string[] = [];
+    const forge = createForge({
+      ...t,
+      events: f.deps.events,
+      domainBus: f.deps.domainBus,
+      resolve: () => ({
+        repoId,
+        accountId,
+        provider: 'github',
+        host: 'forge.invalid',
+        path: 'org/repo',
+        format,
+        handle: 'bob',
+      }),
+      authorize: async (_target, signal) => ({
+        origin: 'https://forge.invalid',
+        signal,
+        headers: {},
+        clean: (v) => v,
+      }),
+      transport: {
+        send: async (request) => {
+          sent.push(request.url);
+          return Response.json([]);
+        },
+        checkOAuth: async () => {},
+      },
+      draftPrs: () => false,
+      pushed: async () => {
+        throw new Error('unexpected transfer');
+      },
+      run: async () => {
+        throw new Error('unexpected run');
+      },
+    });
+    try {
+      const owner = forge.agentTools(f.p.gitTools, {
+        grant: () => ({
+          agentId: idSchema('agt').parse(ctx.agentId),
+          access: 'read',
+          askFirst: false,
+          replyInPlace: false,
+        }),
+        membership: () => ({ agentIds: [ctx.agentId] }),
+        scopeEnabled: (_integration, scope) => scope === 'repo:read',
+      });
+      const plan = () => owner.prepare({ kind: 'pr_list', state: 'open' }, ctx, signal);
+      const first = await plan();
+      expect(sent).toHaveLength(0);
+      await f.git('switch', '-c', 'changed');
+      await expect(first.perform(signal, () => {}, false)).rejects.toMatchObject({
+        code: 'code.hash_stale',
+      });
+      expect(sent).toHaveLength(0);
+      const current = await plan();
+      expect(current.binding).not.toBe(first.binding);
+      expect((await current.perform(signal, () => {}, false)).output).toEqual({ items: [] });
+      expect(sent).toEqual([
+        'https://forge.invalid/api/v3/repos/org/repo/pulls?state=all&per_page=100',
+      ]);
+      expect(f.transfers).toEqual([]);
+    } finally {
+      await forge.close();
+    }
   });
 });

@@ -57,7 +57,7 @@ export interface ForgePlan extends ForgeAccess {
   perform(signal: AbortSignal, check: () => void, retry: boolean): Promise<ForgeToolResult>;
 }
 export interface AgentForge {
-  access(name: ForgeToolName, owner: GitToolOwner): ForgeAccess | null;
+  access(name: ForgeToolName, owner: GitToolOwner, stepId?: string): ForgeAccess | null;
   prepare(action: ForgeAction, ctx: ForgeToolContext, signal: AbortSignal): Promise<ForgePlan>;
 }
 export type ForgeAgentTools = (git: ProjectGitTools, policy: ForgePolicy) => AgentForge;
