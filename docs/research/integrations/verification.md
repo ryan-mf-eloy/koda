@@ -46,6 +46,30 @@ token index 2, Linear, Notion and Sentry selected MCP OAuth index 0, and Hugging
 Face selected token index 0. This run used public HTTPS, no credentials and no
 redirects. It establishes no account acceptance, weekly schedule or publication.
 
+At 13:04 UTC the live release command completed in 23.9 s with no differences
+across the 39 account records. It wrote a separate review candidate. Among
+the 40 entries, 17 had a supported method index and 23 remained unverified.
+The six required paths matched the earlier run. Apart from verification fields
+the candidate matched the bundled data, including the original method order.
+The checked-in bundle remained unchanged. An offline attempt to generate a
+release candidate exited with code 2 and wrote no file.
+
+```sh
+pnpm check:integrations --release --live --candidate="$candidate"
+```
+
+Set `candidate` to an unused path outside the source tree. Review any change
+before adopting it. The [release tests](../../../src/core/api/compose/m5-release.test.ts)
+use fixtures to exercise a reviewed selection. A live probe cannot establish
+whether an authenticated operation will succeed. Deployment, scheduling,
+issue creation and signed release inclusion still need separate evidence.
+
+At 13:31 UTC a manual invocation of
+`pnpm check:integrations --weekly --live` completed in 24.1 s. It compared
+the same 39 records and selected the same six required method indexes without
+drift. No issue was proposed. This checks the weekly mode with live metadata,
+independently of a scheduler.
+
 ## Knowledge reads
 
 The documented pairs are [Notion](notion.md) `notion-search` and `notion-fetch`,
