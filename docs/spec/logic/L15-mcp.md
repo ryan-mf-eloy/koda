@@ -565,6 +565,9 @@ and bind the count to the consent digest when present. An unknown count
 on an earlier profile remains absent. Carry `lockedDependencies` and the
 reviewed authorization server origins (`authOrigins`) in the masked summary
 used for both draft tests and stored reviews (R2184, ADR 0119).
+Display the count even when it is zero. Omit the field if the count was
+never recorded. Docker labels abbreviate the digest to twelve hexadecimal
+characters and retain the complete digest in the integrity field (R2188).
 
 Consent shows: launch kind, package and exact version with the number of locked dependencies (or
 absolute binary path + hash and the hashed argv files), args (a secret arg as `•••`), cwd, env

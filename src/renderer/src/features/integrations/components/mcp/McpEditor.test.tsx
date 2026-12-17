@@ -183,3 +183,18 @@ it('L15 AC 4: clearing the working directory saves the default', async () => {
     patch: expect.objectContaining({ cwd: null }),
   });
 });
+
+it('L15 §5.2: shows the reviewed dependency count and approved sign-in origins', () => {
+  const review = {
+    ...summary,
+    lockedDependencies: 12,
+    authOrigins: ['https://approved.example.test'],
+  };
+  const { rerender } = render(<McpConsent summary={review} />);
+  expect(screen.queryByText('12')).toBeVisible();
+  expect(screen.queryByText('https://approved.example.test')).toBeVisible();
+  rerender(<McpConsent summary={{ ...summary, lockedDependencies: 0 }} />);
+  expect(screen.getByText('0')).toBeVisible();
+  rerender(<McpConsent summary={summary} />);
+  expect(screen.queryByText('0')).not.toBeInTheDocument();
+});
