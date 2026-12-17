@@ -2,6 +2,8 @@ import { idSchema } from '@koda/contracts/schemas/ids';
 import * as z from 'zod';
 import {
   PullRequestSchema,
+  IssueSchema,
+  PipelineSchema,
   type PullRequestView,
   type PipelineView,
   type IssueView,
@@ -79,6 +81,27 @@ export function attribution(c: Client, n: number) {
 export function cachedPull(c: Client, n: number) {
   const data = read(c.d, c.t.repoId, 'pull', key(c, n));
   return data ? parse(PullRequestSchema, data) : null;
+}
+export function cachedIssue(c: Client, n: number) {
+  const data = read(c.d, c.t.repoId, 'issue', key(c, n));
+  return data ? parse(IssueSchema.extend({ at: z.string() }), data) : null;
+}
+export function cachedPipeline(c: Client, id: string) {
+  const data = read(c.d, c.t.repoId, 'pipeline', key(c, id));
+  return data ? parse(PipelineSchema.extend({ attempt: z.string() }), data) : null;
+}
+export function cachedThread(c: Client, threadId: string) {
+  const rows = c.d.db.conn
+    .prepare(
+      `select key from forge_objects as f
+ where repo_id=? and kind='pull' and key glob ? and exists(
+ select 1 from json_each(f.payload_json,'$.comments') as t where json_extract(t.value,'$.threadId')=?
+ ) limit 2`,
+    )
+    .pluck()
+    .all(c.t.repoId, scope(c.t) + ':*', threadId);
+  if (rows.length !== 1 || typeof rows[0] !== 'string') return null;
+  return cachedPull(c, Number(rows[0].split(':')[1]));
 }
 export function savePull(c: Client, p: PullRequestView, finished?: string) {
   c.check();

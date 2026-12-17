@@ -31,7 +31,7 @@ async function resolve(c: Client, value: string, sha?: string) {
     fail('forge.log_unavailable');
   return job;
 }
-async function snapshot(c: Client, input: string, sha?: string) {
+async function snapshot(c: Client, input: string, sha?: string, pipelineId?: string) {
   const jobId = await resolve(c, input, sha);
   const [first, second] = jobId.split(':');
   const path = c.bb
@@ -39,6 +39,11 @@ async function snapshot(c: Client, input: string, sha?: string) {
     : (c.gh ? '/actions/jobs/' : '/jobs/') + segment(jobId);
   const value = row(await c.get(path));
   if (id(value.id ?? value.uuid) !== (c.bb ? second : jobId)) fail('forge.log_unavailable');
+  if (sha && value.head_sha !== undefined && value.head_sha !== sha) fail('forge.log_unavailable');
+  if (pipelineId) {
+    const runId = c.gl && value.pipeline ? row(value.pipeline).id : value.run_id;
+    if (runId !== undefined && id(runId) !== pipelineId) fail('forge.log_unavailable');
+  }
   const running = ['running', 'queued'].includes(status(value));
   if (c.gh && running) fail('forge.log_unavailable');
   const r = await c.request(path + (c.gh ? '/logs' : c.gl ? '/trace' : '/log'), {
@@ -53,8 +58,14 @@ async function snapshot(c: Client, input: string, sha?: string) {
         : fail('forge.log_unavailable');
   return { running, data };
 }
-export async function logTail(c: Client, jobId: string, size: number, sha?: string) {
-  const { data } = await snapshot(c, jobId, sha);
+export async function logTail(
+  c: Client,
+  jobId: string,
+  size: number,
+  sha?: string,
+  pipelineId?: string,
+) {
+  const { data } = await snapshot(c, jobId, sha, pipelineId);
   return tail(stripVTControlCharacters(data.toString('utf8')), size);
 }
 export async function* log(c: Client, jobId: string, after = 0) {

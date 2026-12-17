@@ -67,11 +67,16 @@ export async function inlineNote(c: Client, i: Code['addReviewComment']) {
   context(await files(c, i.number), i);
   return post(c, i.number, v, i);
 }
-export async function thread(c: Client, i: Code['resolveThread'] | Code['replyThread']) {
+export async function thread(
+  c: Client,
+  i: Code['resolveThread'] | Code['replyThread'],
+  expectedRoot?: string,
+) {
   const path = c.pulls + '/' + i.number;
   const item =
     (await timeline(c, i.number)).items.find((r) => r.threadId === i.threadId) ??
     fail('forge.not_found');
+  if (expectedRoot && item.id !== expectedRoot) fail('forge.not_found');
   const root = segment(item.id);
   const discussion = path + '/discussions/' + segment(i.threadId);
   if ('body' in i) {

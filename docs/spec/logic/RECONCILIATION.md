@@ -1268,9 +1268,12 @@ separately in the M3 exit gate.
 
 ### M6 agent forge tools
 
-| ID    | Decision       | Resolution                                                                                                                           | Applies to         |
-| ----- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
-| R3030 | Coding session | Bind forge calls to the signed checkout, profile, actual local branch and full object id. Inspect only local state before admission. | L20 §5.7, ADR 0153 |
+| ID    | Decision          | Resolution                                                                                                                           | Applies to         |
+| ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| R3030 | Coding session    | Bind forge calls to the signed checkout, profile, actual local branch and full object id. Inspect only local state before admission. | L20 §5.7, ADR 0153 |
+| R3031 | Forge account     | Require account membership, effective access, enabled scope and active matching credentials. Recheck after each exchange.            | L20 §5.7           |
+| R3032 | Write identity    | Bind decisions to the current head, issue revision, thread owner or run attempt. Select no unrelated review drafts.                  | L20 §5.7           |
+| R3033 | Provider outcomes | Reconcile uniquely identifiable pending writes. Reject unsupported rerun semantics. Preserve unknown outcomes after partial effects. | L20 §5.7           |
 
 ## How to apply
 

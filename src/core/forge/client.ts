@@ -27,6 +27,11 @@ type Call = {
   query?: boolean;
   stale?: boolean;
 };
+export interface AgentGuard {
+  check(): void;
+  refresh(c: Client): Promise<void>;
+  checkout(): Promise<void>;
+}
 export class Client {
   readonly signal: AbortSignal;
   readonly t: ForgeTarget;
@@ -41,6 +46,7 @@ export class Client {
     repoId: string,
     signal?: AbortSignal,
     private tree?: string,
+    readonly agent?: AgentGuard,
   ) {
     this.d = pool.deps;
     this.signal = AbortSignal.any([pool.closed.signal, ...(signal ? [signal] : [])]);
@@ -63,6 +69,7 @@ export class Client {
   }
   check() {
     if (this.signal.aborted) fail('rpc.cancelled');
+    this.agent?.check();
     const current = this.d.resolve(this.t.repoId, this.tree);
     if (!current || current.expired || scope(current) !== scope(this.t))
       fail('integrations.account_expired');
@@ -97,7 +104,9 @@ export class Client {
     if (data.errors) fail();
     return row(data.data);
   }
-  request(path: string, call: Call = {}) {
+  async request(path: string, call: Call = {}): Promise<Page> {
+    // The precondition may itself need the same pool. Never wait for a second slot while holding one.
+    if (this.agent && call.method && !call.query) await this.agent.refresh(this);
     return this.pool.slot(this.t, this.signal, () => this.exchange(path, call));
   }
   private async exchange(path: string, call: Call): Promise<Page> {
@@ -127,6 +136,7 @@ export class Client {
       if (this.pool.until(this.t)) fail('rpc.rate_limited');
       const signal = AbortSignal.any([timeout.signal, this.signal]);
       const auth = await this.d.authorize(this.t, signal);
+      if (this.agent && call.method && !call.query) await this.agent.checkout();
       this.check();
       if (origin !== auth.origin) fail('integrations.host_not_allowed');
       const headers = new Headers(auth.headers);

@@ -45,7 +45,7 @@ async function labels(c: Client, list: Row[]) {
     });
   };
 }
-async function present(c: Client, list: Row[], n?: number) {
+export async function present(c: Client, list: Row[], n?: number) {
   const getLabels = await labels(c, list);
   const comments = n
     ? (await all(c, '/issues/' + n + (c.gl ? '/notes' : '/comments')))

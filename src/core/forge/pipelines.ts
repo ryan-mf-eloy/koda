@@ -75,7 +75,7 @@ async function view(c: Client, v: Row, full: boolean) {
   });
   const answer = summary(c, p.id, attempt);
   if (typeof answer === 'string') p.failureSummary = answer;
-  if (c.gh && full && v.path && stages.length) enrich(c, text(v.path), p, attempt);
+  if (!c.agent && c.gh && full && v.path && stages.length) enrich(c, text(v.path), p, attempt);
   savePipeline(c, p, attempt);
   return p;
 }
