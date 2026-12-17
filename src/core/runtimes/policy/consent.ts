@@ -1,4 +1,5 @@
 import { RuntimeAckRowsSchema, type FullAccessRow } from '@koda/contracts/entities/runtime-access';
+import { parseEventPayload } from '@koda/contracts/events';
 import { isId } from '@koda/contracts/ids';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
@@ -76,12 +77,10 @@ export function createRuntimePolicy(d: PolicyDeps) {
     grant?: { ackId: string; rows: FullAccessRow[] },
   ) {
     const { runtime, targetKey } = scope;
-    d.events.append(tx, {
-      name: grant ? 'runtime.full_access_acknowledged' : 'runtime.full_access_revoked',
-      principal,
-      audit: true,
-      payload: { runtime, targetKey, ...grant },
-    });
+    const name = grant ? 'runtime.full_access_acknowledged' : 'runtime.full_access_revoked';
+    const payload = { runtime, targetKey, ...grant };
+    if (!parseEventPayload(name, payload).success) throw stale();
+    d.events.append(tx, { name, principal, audit: true, payload });
     return d.feed.append(tx, [{ topic: 'guardrails', entityId: null, op: 'invalidate' }]);
   }
   function sandboxRow(key: string) {
@@ -224,7 +223,12 @@ export function createRuntimePolicy(d: PolicyDeps) {
     service,
     view,
     dispatch,
-    enforcement: (agentId: string, hostId?: string) =>
-      view(resolve({ agentId, ...(hostId ? { hostId } : {}) })),
+    enforcement(agentId: string, hostId?: string, sessionId?: string) {
+      const facts = resolve(
+        sessionId ? { agentId, sessionId } : { agentId, ...(hostId ? { hostId } : {}) },
+      );
+      if (hostId !== undefined && targetKey(hostId) !== facts.targetKey) throw stale();
+      return view(facts);
+    },
   };
 }

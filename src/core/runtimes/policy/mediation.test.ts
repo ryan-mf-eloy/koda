@@ -1,0 +1,186 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { it, expect, vi, onTestFinished } from 'vitest';
+import { migratedTestDb } from '../../db/testing';
+import { createLocalWorkspace } from '../../workspace';
+import type { Decision, DecisionInput } from '../../guardrails';
+import type { ExternalStart, ExternalTurn } from '../ports';
+import { createRuntimeMediation } from './mediation';
+
+function fixture() {
+  const t = migratedTestDb();
+  onTestFinished(t.close);
+  const workspace = createLocalWorkspace({
+    clock: t.clock,
+    guard: () => 'ok',
+    sandbox: 'unavailable',
+    trashDir: join(t.dir, 'trash'),
+    token: t.ids.ulid,
+  });
+  const abort = new AbortController();
+  const start: ExternalStart = {
+    sessionId: t.ids.next('ses'),
+    agentId: t.ids.next('agt'),
+    credentialId: null,
+    installation: 'claude-cli',
+    cwd: t.dir,
+    hostId: null,
+    drive: 'local',
+    workspace,
+    model: { slug: 'test', effort: null },
+    permissionMode: 'ask',
+    instructions: '',
+    bridge: null,
+    signal: abort.signal,
+  };
+  const turn: ExternalTurn = {
+    runId: t.ids.next('run'),
+    turnId: 'turn',
+    message: '',
+    signal: abort.signal,
+  };
+  const decision: Decision = {
+    decision: 'ask',
+    effectiveMode: 'ask',
+    taint: 'tainted',
+    reasonCodes: [],
+    ruleId: null,
+    details: null,
+  };
+  const decide = vi.fn<(input: DecisionInput) => Decision>(() => decision);
+  const ask = vi.fn(async () => true),
+    active = vi.fn(() => true),
+    run = vi.fn(async () => ({ modelResult: 'shown', private: 'hidden' })),
+    markFile = vi.fn();
+  const definitions = vi.fn(() => [
+    { name: 'echo', description: 'test', inputSchema: { type: 'object' } },
+  ]);
+  const audit = vi.fn();
+  const m = createRuntimeMediation({
+    ...t,
+    guardrails: { decide, effectiveMode: () => 'ask', visibleClasses: () => [] },
+    taint: { state: () => 'tainted', markFile, seed: vi.fn() },
+    audit,
+    ask,
+    active,
+    run,
+    clientTool: vi.fn(),
+    definitions,
+    classes: () => ['read'],
+  });
+  const request = { pid: 42, callId: 'one', tool: 'Bash', input: { command: 'echo local' } };
+  return {
+    m,
+    t,
+    start,
+    turn,
+    request,
+    abort,
+    decision,
+    decide,
+    audit,
+    ask,
+    active,
+    run,
+    markFile,
+    definitions,
+  };
+}
+it('L05 AC 24, L05 AC 27 runs every approval through guardrails with conservative fallback', async () => {
+  const { m, start, turn, request, abort, decide, ask } = fixture();
+  for (const [tool, classes] of [
+    ['Bash', ['execute']],
+    ['other', ['execute', 'write', 'network']],
+  ] as const) {
+    expect(await m.permission(start, turn, { ...request, tool, callId: tool }, abort.signal)).toBe(
+      true,
+    );
+    expect(decide).toHaveBeenLastCalledWith(expect.objectContaining({ classes }));
+  }
+  expect(ask).toHaveBeenCalledTimes(2);
+  expect(m.riskClasses('claude-cli', 'mcp__koda__echo', {})).toEqual(['read']);
+  expect(m.riskClasses('acp', 'delete', {})).toEqual(['delete']);
+  expect(m.riskClasses('copilot', 'url', {})).toEqual(['network']);
+  expect(m.riskClasses('codex', 'fileChange', {})).toEqual(['write']);
+});
+it('L05 AC 41 denies changed decisions, cancellation and lost turn authority', async () => {
+  const { m, start, turn, request, abort, ask, active, decide, decision } = fixture();
+  decide.mockReturnValueOnce(decision).mockReturnValueOnce({ ...decision, decision: 'deny' });
+  expect(await m.permission(start, turn, request, abort.signal)).toBe(false);
+  ask.mockImplementationOnce(async () => {
+    active.mockReturnValue(false);
+    return true;
+  });
+  expect(await m.permission(start, turn, { ...request, callId: 'two' }, abort.signal)).toBe(false);
+  active.mockReturnValue(true);
+  ask.mockImplementationOnce(async () => {
+    abort.abort();
+    return true;
+  });
+  expect(await m.permission(start, turn, { ...request, callId: 'three' }, abort.signal)).toBe(
+    false,
+  );
+});
+it('L05 AC 42 marks a tainted mediated write once with the post-call hash', async () => {
+  const { m, t, start, turn, request, abort, markFile } = fixture();
+  const path = join(t.dir, 'notes.md');
+  const call = { ...request, tool: 'Write', input: { file_path: path } };
+  expect(await m.permission(start, turn, call, abort.signal)).toBe(true);
+  expect(markFile).not.toHaveBeenCalled();
+  writeFileSync(path, 'after');
+  await m.finished(start, turn, request.callId);
+  await m.finished(start, turn, request.callId);
+  expect(markFile).toHaveBeenCalledTimes(1);
+  expect(markFile).toHaveBeenCalledWith(
+    expect.objectContaining({
+      sha256: createHash('sha256').update('after').digest('hex'),
+      sessionId: start.sessionId,
+    }),
+    expect.anything(),
+  );
+});
+it('L05 AC 19 rechecks tool exposure at execution and exposes only model results', async () => {
+  const { m, start, turn, request, abort, run, definitions } = fixture();
+  const call = { ...request, tool: 'echo', input: {} };
+  expect(await m.call(start, turn, call, abort.signal)).toBe('shown');
+  definitions.mockReturnValue([]);
+  await expect(m.call(start, turn, call, abort.signal)).rejects.toThrow();
+  expect(run).toHaveBeenCalledTimes(1);
+});
+it('L05 AC 24 records unasked decisions without arguments or path facts', async () => {
+  const { m, start, turn, request, abort, audit, decision, decide } = fixture();
+  for (const result of ['deny', 'allow'] as const) {
+    decide.mockReturnValueOnce({ ...decision, decision: result });
+    expect(await m.permission(start, turn, request, abort.signal)).toBe(result === 'allow');
+  }
+  expect(audit).toHaveBeenCalledTimes(2);
+  expect(audit.mock.calls[0]?.[0]).toMatchObject({ args: {}, toolName: 'Bash' });
+  expect(audit.mock.calls[0]?.[0]).not.toHaveProperty('facts');
+});
+it('L05 AC 41 releases an approval on cancellation even if its owner has not answered', async () => {
+  const { m, start, turn, request, abort, ask, t } = fixture();
+  ask.mockImplementationOnce(() => new Promise<boolean>(() => undefined));
+  const pending = m.permission(start, turn, request, abort.signal);
+  await vi.waitFor(() => expect(ask).toHaveBeenCalled());
+  t.clock.advance(12000);
+  abort.abort();
+  expect(await pending).toBe(false);
+});
+it('L05 AC 41 denies a stalled path check before asking anyone', async () => {
+  const { m, start, turn, request, abort, ask, t } = fixture();
+  vi.spyOn(start.workspace, 'realpath').mockImplementationOnce(
+    () => new Promise<string>(() => undefined),
+  );
+  const pending = m.permission(start, turn, request, abort.signal);
+  t.clock.advance(10000);
+  expect(await pending).toBe(false);
+  expect(ask).not.toHaveBeenCalled();
+});
+it('L05 AC 24 never treats an unregistered CLI tool as a same-name native grant', async () => {
+  const { m, start, turn, request, abort, decide } = fixture();
+  await m.permission(start, turn, { ...request, tool: 'read_file', input: {} }, abort.signal);
+  const actual = decide.mock.calls[0]?.[0];
+  expect(actual?.toolName).not.toBe('read_file');
+  expect(actual?.classes).toEqual(['execute', 'write', 'network']);
+});

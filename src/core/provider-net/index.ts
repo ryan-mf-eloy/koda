@@ -183,3 +183,5 @@ export {
 } from './connections';
 
 export { credentialChannel } from './credential-channel';
+export { listenRuntimeBridge } from './runtime-bridge/listener';
+export { sendRuntimeRequest, type BridgeEndpoint } from './runtime-bridge/client';

@@ -47,7 +47,7 @@ export interface GuardrailsService extends Guardrails {
     toolName: string,
     args: Readonly<Record<string, unknown>>,
   ): DecisionExplain;
-  enforcement(agentId: string, hostId: string | undefined): EnforcementView;
+  enforcement(agentId: string, hostId: string | undefined, sessionId?: string): EnforcementView;
   /** The `guardrail_decisions` row of an executed call, in its start transaction (AC 33). */
   recordDecision(
     tx: WriteTx,
@@ -195,11 +195,11 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
       );
     },
 
-    enforcement(agentId, hostId) {
+    enforcement(agentId, hostId, sessionId) {
       const runtime = deps.runs.agentRuntime(agentId);
       if (runtime === undefined) throw new KodaError('agent.not_found');
       return (
-        deps.env.runtimeEnforcement?.(agentId, hostId) ??
+        deps.env.runtimeEnforcement?.(agentId, hostId, sessionId) ??
         enforcementView(agentId as Id<'agt'>, runtime, hostId ?? 'local')
       );
     },

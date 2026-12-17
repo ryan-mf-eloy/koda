@@ -231,7 +231,11 @@ export interface ToolClassesSource {
 
 /** Facts of other packages `decide` reads every call (each defaults to the safe value). */
 export interface PolicyEnvironment {
-  runtimeEnforcement?(agentId: string, hostId?: string): EnforcementView | undefined;
+  runtimeEnforcement?(
+    agentId: string,
+    hostId?: string,
+    sessionId?: string,
+  ): EnforcementView | undefined;
   killEngaged(): boolean;
   /**
    * P: whether the sandbox is required and active for a target, its `allowUnsandboxed` switch,

@@ -1731,6 +1731,16 @@ column for native runs. An unknown column has no rows, guarantee `none` and
 both acknowledgements required. Pass the effective runtime cap into §5.1 on
 every decision. Other applicable caps can further restrict it.
 
+**CLI decisions (R2643).** Bind each request to the live process, agent,
+session and turn. Before releasing a waiting action, recheck the decision
+and the exact targets after path resolution. A failed or cancelled check
+denies the action. Keep transient arguments out of decision audit rows.
+An unknown CLI tool receives a runtime-scoped digest as its policy name
+and the conservative execution, write and network classes. This prevents
+an unrecognized name from matching a grant for a native tool.
+When a tainted CLI write completes, mark the verified content digest only
+on the initiating target and session (§5.15).
+
 **`full-access` on CLI runtimes (R63, R72).** Every runtime offers `full-access`. Where the
 session's L05 column has a counted `A` or `N` row, the mode is effective only when an L05 §5.15
 acknowledgement **for that runtime on that execution target** covers those rows (coverage order

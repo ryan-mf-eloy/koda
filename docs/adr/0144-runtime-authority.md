@@ -17,6 +17,13 @@ the existing covered-row reader at every decision and its write protocol
 for the grant and any matching sandbox acknowledgement together. Preserve
 the target's independent switch for allowing unsandboxed execution.
 
+Keep local sockets and the helper proof protocol in the network module.
+The protocol carries bounded application messages and has no knowledge of
+agent permissions. The runtime binds each process to an active turn and
+answers requests through guardrails and the existing tool pipeline.
+Use one request per proved connection so concurrent calls cannot share
+sequence state or credentials across turns.
+
 ## Consequences
 
 A change in mediation can require another decision even within one version.

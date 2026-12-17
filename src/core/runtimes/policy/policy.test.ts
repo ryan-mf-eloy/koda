@@ -208,3 +208,21 @@ it('L05 AC 31 rejects agent or host mismatch and resolution drift while signing'
   await expect(pending).rejects.toMatchObject({ code: 'runtime.ack_stale' });
   expect(t.db.conn.prepare('select count(*) from runtime_full_access_acks').pluck().get()).toBe(0);
 });
+it('L05 AC 31 carries the selected session through enforcement and rejects conflicting target facts', () => {
+  const sessionId = t.ids.next('ses'),
+    hostId = t.ids.next('hst');
+  const resolve = vi.fn(() => ({ ...facts, targetKey: hostId }));
+  const scoped = createRuntimePolicy({
+    ...t,
+    events: createEventStore(t),
+    platform: 'linux',
+    rowMac: secrets.rowMac,
+    resolve,
+    revoked,
+  });
+  expect(scoped.enforcement(facts.agentId, undefined, sessionId).target).toBe(hostId);
+  expect(resolve).toHaveBeenCalledWith({ sessionId, agentId: facts.agentId });
+  expect(() => scoped.enforcement(facts.agentId, 'hst_local', sessionId)).toThrow(
+    /runtime.ack_stale/,
+  );
+});

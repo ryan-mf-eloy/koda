@@ -530,15 +530,18 @@ describe('guardrails policy over the database (L09)', () => {
     const base = g.guardrails.enforcement('agt_01', undefined);
     runs.runtimes.set('agt_01', 'codex');
     Object.assign(env, {
-      runtimeEnforcement: (agentId: string, hostId?: string) => ({
-        ...base,
-        agentId,
-        runtime: 'codex',
-        target: hostId,
-        guarantee: 'partial',
-      }),
+      runtimeEnforcement: (agentId: string, hostId?: string, sessionId?: string) =>
+        sessionId === S1
+          ? {
+              ...base,
+              agentId,
+              runtime: 'codex',
+              target: hostId,
+              guarantee: 'partial',
+            }
+          : undefined,
     });
-    expect(g.guardrails.enforcement('agt_01', 'hst_01')).toMatchObject({
+    expect(g.guardrails.enforcement('agt_01', 'hst_01', S1)).toMatchObject({
       runtime: 'codex',
       target: 'hst_01',
       guarantee: 'partial',
