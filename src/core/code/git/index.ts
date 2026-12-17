@@ -2,9 +2,9 @@ import { KodaError } from '../../kernel';
 import type { GitInvocation, ProjectGit } from '../ports';
 import { checkInvocation, command, destination, oid, validate } from './arguments';
 import { executor, type ProjectGitDeps } from './process';
-import { policy } from './registry';
+import { mergeDriver, policy } from './registry';
 import { configuration, review } from './review';
-import { transfer } from './transfer';
+import { endpoint, transfer } from './transfer';
 
 export type { ProjectGitDeps } from './process';
 
@@ -26,10 +26,18 @@ export function createProjectGit(d: ProjectGitDeps): ProjectGit {
   return {
     oid,
     validate,
+    async endpoint({ cwd, signal, transfer, trustedHash }) {
+      validate(transfer.remote, 'remote');
+      const exec = await prepare({ cwd, signal, argv: ['version'] });
+      const settings = await configuration(exec);
+      if ((await review(cwd, settings)).gitConfigHash !== trustedHash)
+        throw new KodaError('code.git_config_changed');
+      return endpoint(exec, transfer, settings);
+    },
     async inspect(cwd, signal) {
       const exec = await prepare({ cwd, signal, argv: ['version'] });
       const settings = await configuration(exec);
-      const { gitConfigHash, entries } = await review(cwd, settings);
+      const { gitConfigHash, entries, hooksPath } = await review(cwd, settings);
       const hosts = new Set<string>();
       for (const setting of settings) {
         if (!setting.local || !/^remote\..+\.(?:push)?url$/i.test(setting.key)) continue;
@@ -39,7 +47,11 @@ export function createProjectGit(d: ProjectGitDeps): ProjectGit {
           // A local-only remote may be reviewed. It grants no network destination.
         }
       }
-      return { gitConfigHash, entries, remoteHosts: [...hosts].sort() };
+      const programs = {
+        commitHooks: !!hooksPath,
+        mergeDriver: settings.some((s) => s.local && mergeDriver.test(s.key)),
+      };
+      return { gitConfigHash, entries, programs, remoteHosts: [...hosts].sort() };
     },
     async run(i) {
       checkInvocation(i);
@@ -49,13 +61,15 @@ export function createProjectGit(d: ProjectGitDeps): ProjectGit {
       if (settings.some((s) => s.local && /^core\.(worktree|unsetenvvars)$/i.test(s.key)))
         throw new KodaError('code.path_denied');
       let hooksPath;
-      if (i.trustedHash && (i.transfer || cmd === 'commit' || cmd === 'stash')) {
+      if (i.agent && !i.trustedHash) throw new KodaError('code.untrusted');
+      if (i.trustedHash && (i.agent || i.transfer || cmd === 'commit' || cmd === 'stash')) {
         const snapshot = await review(i.cwd, settings);
         if (i.trustedHash !== snapshot.gitConfigHash)
           throw new KodaError('code.git_config_changed');
         hooksPath = snapshot.hooksPath;
       }
       const { args, sandboxed } = policy(settings, i, hooksPath);
+      if (i.agent && i.agent.execute !== sandboxed) throw new KodaError('guardrail.denied');
       if (i.transfer) return transfer(d, i, i.transfer, exec, settings, args, sandboxed);
       return exec(command(i.argv), { primary: true, overrides: args, sandboxed });
     },

@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto';
 import { lfsUpload } from './lfs';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
-import type { GitInvocation } from '../ports';
+import type { GitEndpoint, GitInvocation } from '../ports';
 import { authorized } from '../policy';
 import { command, destination, refused } from './arguments';
 import type { Execute, ProjectGitDeps } from './process';
@@ -53,6 +54,33 @@ async function effective(exec: Execute, t: Transfer, overrides: string[]) {
   if (t.accountId && url.protocol === 'https:' && fetched.origin !== url.origin) throw mismatch();
   return { url, raw: result.data[0]! };
 }
+function describe(url: URL): GitEndpoint {
+  const protocol = url.protocol === 'ssh:' ? 'ssh' : 'https';
+  return {
+    host: url.hostname.toLowerCase().replace(/\.$/, ''),
+    port: Number(url.port || (protocol === 'ssh' ? 22 : 443)),
+    protocol,
+    digest: createHash('sha256').update(url.href).digest('hex'),
+  };
+}
+export async function endpoint(exec: Execute, t: Transfer, settings: Setting[]) {
+  restrictions(settings);
+  return describe((await effective(exec, t, [])).url);
+}
+function assertTarget(i: GitInvocation, url: URL) {
+  if (!i.agent) return;
+  const target = i.agent.target;
+  const current = describe(url);
+  if (
+    !target ||
+    target.digest !== current.digest ||
+    target.host !== current.host ||
+    target.port !== current.port ||
+    target.protocol !== current.protocol
+  )
+    throw new KodaError('code.git_config_changed');
+  i.agent.check();
+}
 export async function transfer(
   d: ProjectGitDeps,
   i: GitInvocation,
@@ -64,6 +92,7 @@ export async function transfer(
 ) {
   restrictions(settings);
   const { url, raw } = await effective(exec, t, args);
+  assertTarget(i, url);
   if (url.protocol === 'https:') {
     const help = await exec(['help', '--config'], { overrides: args });
     if (!/^http\.curloptresolve\r?$/im.test(help.stdout.toString()))
@@ -82,7 +111,9 @@ export async function transfer(
     )
       throw new KodaError('code.git_config_changed');
     if ((await effective(exec, t, args)).raw !== raw) throw mismatch();
+    assertTarget(i, url);
   }
+  assertTarget(i, url);
   const grant =
     url.protocol === 'https:'
       ? await d.authorize({
@@ -100,7 +131,14 @@ export async function transfer(
     const overrides = [...args, ...(grant ? await authorized(url, accountId, grant) : [])];
     const protocol = grant ? 'https' : 'ssh';
     await recheck();
+    if (t.direction === 'push' && i.argv[0] === 'ls-remote') {
+      // A push URL can differ from the fetch URL. Never reconcile against the wrong repository.
+      const probe = command(i.argv);
+      probe[probe.indexOf('--end-of-options') + 1] = raw;
+      return await exec(probe, { overrides, protocol, primary: true });
+    }
     if (t.direction === 'push') {
+      if (i.agent) overrides.push('push.followTags=false', 'push.pushOption=');
       await lfsUpload(exec, settings, i.cwd, url, t.remote, i.argv.at(-1)!, overrides);
       await recheck();
     }

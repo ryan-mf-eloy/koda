@@ -773,6 +773,12 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   status, stage, discard and checkpoints see pointers as git does.
 - SSH remotes use the user's own SSH setup through the agent socket (§5.1); Koda supplies no key.
   A `local` profile pushes with the user's ambient credentials and cannot use forge features.
+- Agent transfers bind a reviewed remote name, its effective endpoint and the current
+  checkout. A permission for the fetch URL cannot authorize a different push URL. Check
+  the latter with a read of the exact remote ref before replaying a push. The read uses
+  the same account and destination checks and never uploads LFS objects. Agent processes
+  carry the run and step ids, including sandboxed hooks and drivers (R2830–R2831).
+
 - Risk classes: the panel commands above are the user's own actions (a device reaches them only
   through the principal rules of §3). Agents act through L08's git and forge tools, whose classes
   are L08 §5.10's (pushing a feature branch is `write` + `network`; `publish` only for the default

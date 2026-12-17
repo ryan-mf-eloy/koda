@@ -85,3 +85,32 @@ describe.each(['sha1', 'sha256'] as const)('%s', (format) => {
     await expect(access(join(cwd, 'marker'))).rejects.toThrow();
   });
 });
+
+describe.each(['sha1', 'sha256'] as const)('%s approved executor', (format) => {
+  it('L08 AC 23, L08 AC 42: the reviewed hook and driver require execute before a process can start', async () => {
+    const { cwd, config, inspect, calls, run } = await setup(format, migratedTestDb());
+    expect((await inspect()).programs).toEqual({ commitHooks: false, mergeDriver: false });
+    await appendFile(config, setting('merge.X.driver'));
+    const hooks = join(cwd, '.git/hooks');
+    await mkdir(hooks, { recursive: true });
+    await writeFile(join(hooks, 'pre-commit'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    const { gitConfigHash: trustedHash, programs } = await inspect();
+    expect(programs).toEqual({ commitHooks: true, mergeDriver: true });
+    const agent = { runId: 'run_one', stepId: 'stp_one', execute: false, check() {} };
+    for (const argv of [
+      ['commit', '-F', '-'],
+      ['stash', 'pop'],
+    ] as const)
+      await expect(
+        run(argv, { trustedHash, agent, runHooks: argv[0] === 'commit' }),
+      ).rejects.toMatchObject({ code: 'guardrail.denied' });
+    await expect(run(['status'], { agent })).rejects.toMatchObject({ code: 'code.untrusted' });
+    await appendFile(config, setting('merge.Y.driver'));
+    await expect(run(['status'], { agent, trustedHash })).rejects.toMatchObject({
+      code: 'code.git_config_changed',
+    });
+    expect(
+      calls.some(([, a]) => a.includes('commit') || a.includes('stash') || a.includes('status')),
+    ).toBe(false);
+  });
+});

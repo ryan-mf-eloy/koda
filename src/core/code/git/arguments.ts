@@ -54,16 +54,17 @@ const disallowed =
   /^(?:--(?:out(?:put)?(?:=|$)|ext-diff|textconv|exec|upload|receive|trailer|recurse-submodules|config|filter=|bundle-uri|reflog-action|pathspec-from-file=(?!-$)|git-dir|work-tree|no-index|submodule=|show-signature|signoff-program|gpg-sign|edit$|interactive|patch$|paginate|rebase|strategy|reference|separate-git-dir)|-c(?:$|[^a-z])|-S|-u[^\d])/;
 const allowedNetwork =
   /^(?:--(?:no-recurse-submodules|template=|quiet|porcelain|prune|ff-only|no-tags|tags|no-write-fetch-head|no-auto-maintenance|set-upstream|no-progress|heads|refs|exit-code|single-branch|depth=[1-9]\d*|force-with-lease=refs\/heads\/[^:]+:(?:[a-f0-9]{40}|[a-f0-9]{64}))|-u)$/;
+function direction(i: GitInvocation) {
+  const cmd = i.argv[0];
+  if (cmd === 'pull') return 'fetch';
+  if (cmd === 'ls-remote') return i.agent && i.transfer?.direction === 'push' ? 'push' : 'fetch';
+  return cmd;
+}
 function validateTransfer(i: GitInvocation) {
   const [cmd, ...args] = i.argv;
   const split = args.indexOf('--end-of-options');
   const t = i.transfer;
-  if (
-    !t ||
-    split < 0 ||
-    args[split + 1] !== t.remote ||
-    t.direction !== (cmd === 'pull' || cmd === 'ls-remote' ? 'fetch' : cmd)
-  )
+  if (!t || split < 0 || args[split + 1] !== t.remote || t.direction !== direction(i))
     throw refused();
   if (args.slice(0, split).some((opt) => !allowedNetwork.test(opt))) throw refused();
   for (const opt of args.slice(0, split)) {

@@ -100,9 +100,11 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
     ];
     const limit = protocol === 'ssh' ? 7000 : (TIMEOUTS[cmd] ?? 60000);
     const timeoutMs = Math.max(1, Math.min(i.timeoutMs ?? limit, limit));
+    if (primary || protocol) i.agent?.check();
     const proc = await d.workspace
       .exec('git', args, {
         owner: 'git',
+        ...(i.agent ? { runId: i.agent.runId, stepId: i.agent.stepId } : {}),
         cwd: i.cwd,
         env: environment(d, i, options),
         signal: i.signal,
@@ -115,6 +117,7 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
         if (error instanceof KodaError) throw error;
         throw failure(i, cmd, options);
       });
+    if (primary) i.agent?.dispatched?.();
     const chunks: Uint8Array[] = [];
     const cap = Math.min(OUTPUT_BYTES, primary ? (i.maxBytes ?? OUTPUT_BYTES) : OUTPUT_BYTES);
     let size = 0;

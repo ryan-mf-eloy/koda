@@ -1075,6 +1075,13 @@ separately in the M3 exit gate.
 | R2448 | Retained trees     | Resolve the start ref and check both tree ids against retained records of the same checkout. Preserve an end ref by session and tree when only the start ref was stored.                                                                      | L20 §§5.6, 5.21               |
 | R2449 | Git child policy   | The Git consumer allows Core's private alternate index and explicit LFS smudge control. Real checkpoint fixtures enforce the same environment allowlist as production.                                                                        | L20 §§5.1, 5.6                |
 
+### M6 native Git tools
+
+| ID    | Topic               | Decision                                                                                                                                                                                                                                       | Documents           |
+| ----- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R2830 | Execution authority | Derive hook and driver activity from the Git review. Require the reviewed digest and the same execution class at dispatch. Associate each process with the calling run and step.                                                               | L08 §5.12, L20 §5.6 |
+| R2831 | Git destination     | Use one resolution of the effective destination for planning, egress, credentials and transfer. A retry reads the push endpoint even when it differs from the fetch endpoint. Each network operation checks the current connection permission. | L08 §5.12, L20 §5.6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

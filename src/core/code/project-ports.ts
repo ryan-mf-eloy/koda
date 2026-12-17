@@ -22,7 +22,23 @@ export interface WorkingCopy {
   hostId: string | null;
 }
 
+export interface GitEndpoint {
+  host: string;
+  port: number;
+  protocol: 'ssh' | 'https';
+  digest: string;
+}
+
 export type GitInvocation = {
+  /** Only the agent executor attaches its reviewed destination and current policy check. */
+  agent?: {
+    runId: string;
+    stepId: string;
+    execute: boolean;
+    target?: GitEndpoint;
+    check(): void;
+    dispatched?(): void;
+  };
   cwd: string;
   signal: AbortSignal;
   /** Core-built arguments starting at the subcommand. No shell, environment or user options. */
@@ -47,11 +63,22 @@ export type GitInvocation = {
 };
 
 export interface ProjectGit {
+  endpoint?(
+    input: Pick<GitInvocation, 'cwd' | 'signal'> & {
+      trustedHash: string;
+      transfer: NonNullable<GitInvocation['transfer']>;
+    },
+  ): Promise<GitEndpoint>;
   run(input: GitInvocation): Promise<{ stdout: Buffer; exitCode: number }>;
   inspect(
     cwd: string,
     signal: AbortSignal,
-  ): Promise<Pick<TrustPreview, 'gitConfigHash' | 'entries'> & { remoteHosts?: string[] }>;
+  ): Promise<
+    Pick<TrustPreview, 'gitConfigHash' | 'entries'> & {
+      remoteHosts?: string[];
+      programs?: { commitHooks: boolean; mergeDriver: boolean };
+    }
+  >;
   validate(value: string, kind: 'branch' | 'ref' | 'remote' | 'path' | 'url'): void;
   oid(value: string, format: ObjectFormat): GitOid;
 }

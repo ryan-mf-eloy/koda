@@ -1404,6 +1404,14 @@ repository, or when the call is not run that way, the driver is overridden with
 merge (`git merge-file` on `%A %O %B` with `--marker-size=%L`; the exact value is m6-verify), so
 the repository's program never runs.
 
+**Agent authority (R2830–R2831).** The local review reports whether the effective directory
+or configured events activate a commit hook and whether the repository defines a merge
+driver. An agent call supplies its run and step. The command builder checks the actual
+sandbox requirement against the decision and refuses any difference before starting the
+command. A transfer binds the effective URL by digest. Recheck the run's permission for
+its hostname and port before an account request, helper response, object upload and ref
+transfer. Disable automatic promotion of extra tags on an agent push.
+
 **Git LFS** (edge6#8). LFS objects are uploaded by its `pre-push` hook, which Koda's push never
 runs. When the repository's `.gitattributes` uses `filter=lfs` (in the tree being pushed), a push
 (`code.push`, `git_push`) is preceded by `git lfs push -- <remote>
