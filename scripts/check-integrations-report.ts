@@ -39,13 +39,26 @@ z.literal('284b4362c2693832946433577d46268f009f12cfc250ef93c2b92f024e61f383').pa
 );
 const { checked, observations } = snapshot.parse(JSON.parse(source));
 export const snapshotDate = checked;
-const catalogue = z
-  .object({ entries: z.array(entry).length(40) })
+const bundled = z
+  .looseObject({
+    version: z.int().positive(),
+    entries: z
+      .array(
+        z.looseObject({
+          id: entry.shape.id,
+          auth: z.array(z.unknown()),
+          verification: z.enum(['verified', 'failed', 'unverified']).optional(),
+          verifiedMethod: z.int().nonnegative().optional(),
+        }),
+      )
+      .length(40),
+  })
   .parse(
     JSON.parse(
       readFileSync(new URL('../resources/catalogue/integrations.json', import.meta.url), 'utf8'),
     ),
   );
+const catalogue = z.object({ entries: z.array(entry) }).parse(bundled);
 const required = new Set(['github', 'gitlab', 'notion', 'linear', 'sentry', 'hugging-face']);
 const google = new Set(['gmail', 'google-drive', 'google-calendar', 'youtube']);
 const atlassian = new Set(['jira', 'confluence', 'bitbucket']);
@@ -191,6 +204,23 @@ export async function checkIntegrations(read: PublicProbe) {
 }
 
 type Report = Awaited<ReturnType<typeof checkIntegrations>>;
+export function releaseCatalogue(report: Report) {
+  const paths = new Map(report.entries.map(({ id, publicPath }) => [id, publicPath]));
+  const candidate = structuredClone(bundled);
+  for (const row of candidate.entries) {
+    if (row.id === 'webhook') continue;
+    const path = paths.get(row.id);
+    if (!path) throw new Error('Incomplete public check');
+    delete row.verifiedMethod;
+    row.verification = path.verification;
+    if (path.verification === 'verified') {
+      if (!row.auth[path.index]) throw new Error('Unknown authentication method');
+      row.verifiedMethod = path.index;
+    }
+  }
+  return candidate;
+}
+
 export function renderIssue(report: Report) {
   if (!report.failures.length) return;
   return [

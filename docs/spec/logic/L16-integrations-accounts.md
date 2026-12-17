@@ -591,7 +591,11 @@ Do not repeat certificate errors, HTTP responses or invalid metadata (R2241).
 A change in a required public capability fails the check. Report release choices
 by original method index, preserving R64 order. Missing evidence and a network outage
 cannot count as a verified fallback. The report includes a proposed issue for the
-release operator. Publishing, scheduling and authenticated smoke are separate steps.
+release operator. With `--release --live --candidate=<new-file.json>`, create a separate
+catalogue for review (R2242). Preserve all original methods, links and endpoints. Set
+`verifiedMethod` only for a supported public path, clear stale selections and mark failed
+entries. Never overwrite a file. Retain the failing exit code on drift. Publishing,
+scheduling, inclusion in a signed build and authenticated smoke are separate steps.
 On discovery for an existing grant, compare the actual registration method against
 the expected issuer and capabilities. A failed registration binding requires the
 account error and add-server recovery of §6.
