@@ -47,6 +47,7 @@ import { engineWorktree } from './20261224000200_engine_worktree';
 import { forgeInit } from './20261224000300_forge_init';
 import { terminalsInit } from './20261224000400_terminals_init';
 import { integrationsPostgres } from './20261224000500_integrations_postgres';
+import { codePurpose } from './20261224000900_code_purpose';
 import { codeReview } from './20261224000800_code_review';
 import { runtimeAuthority } from './20261224000700_runtime_authority';
 import { codeRetention } from './20261224000600_code_retention';
@@ -114,6 +115,7 @@ export const MIGRATIONS: readonly Migration[] = [
   codeRetention,
   runtimeAuthority,
   codeReview,
+  codePurpose,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */

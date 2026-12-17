@@ -6,6 +6,7 @@ import { KodaError, seededRandom } from '../../kernel';
 import { createRunRetry } from '../../provider-net';
 import { migratedTestDb } from '../../db/testing';
 import { engineHarness, type EngineHarness } from '../runs/testing';
+import { sendIn } from '../queue/send';
 import { createRunDriver } from './driver';
 import type { LimitVerdict, RunnerPorts } from './ports';
 
@@ -340,6 +341,31 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     expect(s.h.run(sent.runId)).toMatchObject({ status: 'failed', error_code: 'code.untrusted' });
     expect(order).toEqual(['begin', 'finish', 'leave']);
   });
+  it.each(['review', 'explain-failure'] as const)(
+    'L20 §§5.9, 5.11: the queued %s purpose reaches the model',
+    async (purpose) => {
+      const s = setup([{ text: ['reviewed'] }]);
+      const sent = s.h.db.write((tx) => {
+        const queued = sendIn(
+          s.h.ctx,
+          s.h.core.transitions,
+          tx,
+          { conversationId: s.conversationId, text: 'reply', uploadIds: [], delivery: 'queue' },
+          'local-desktop',
+          'send',
+        );
+        tx.conn
+          .prepare("update runs set permission_mode='plan',code_purpose=? where id=?")
+          .run(purpose, queued.runId);
+        return queued;
+      });
+      expect(s.h.status(sent.runId)).toBe('queued');
+      s.h.core.scheduler.pass();
+      await s.driver.start(sent.runId);
+      expect(s.h.run(sent.runId)).toMatchObject({ status: 'completed' });
+      expect(s.script.seen[0]?.purpose).toBe(purpose);
+    },
+  );
   it('drives a text reply to `completed`: one model step row, the ledger row on it', async () => {
     const s = setup([{ text: ['Hello ', 'there'] }]);
     const sent = s.h.send(s.conversationId, 'hi');

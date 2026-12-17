@@ -37,6 +37,7 @@ interface RunRow {
   root_run_id: string | null;
   parent_run_id: string | null;
   steps_count: number;
+  code_purpose: RunFacts['codePurpose'] | null;
 }
 
 export interface DriverDeps {
@@ -70,7 +71,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
   });
   const readRun = ctx.db.conn.prepare(
     `select id, status, session_id, conversation_id, agent_id, model_id, effort, unattended,
-       root_run_id, parent_run_id, steps_count from runs where id = ?`,
+       root_run_id, parent_run_id, steps_count, code_purpose from runs where id = ?`,
   );
   const statusOf = (runId: string) =>
     (ctx.db.conn.prepare('select status from runs where id = ?').pluck().get(runId) as
@@ -84,6 +85,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     return {
       runId: row.id,
       rootRunId: row.root_run_id ?? row.id,
+      ...(row.code_purpose ? { codePurpose: row.code_purpose } : {}),
       parentRunId: row.parent_run_id,
       sessionId: row.session_id,
       conversationId: row.conversation_id,

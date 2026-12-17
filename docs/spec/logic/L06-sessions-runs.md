@@ -105,6 +105,10 @@ L05's `runtime_sessions`, keyed `(session_id, agent_id)`; L06 has no table of it
 
 ### 2.3 `runs` and `steps` (source)
 
+R2389. The nullable `runs.code_purpose` stores `review` or `explain-failure`
+only for plan-mode runs created internally for L20. Preserve this L21 purpose
+across model attempts and recovery. Existing runs and ordinary chat leave it null.
+
 `runs`:
 
 | Column                                                                              | Type        | Null | Default    | FK / index                                                                                                                                             |

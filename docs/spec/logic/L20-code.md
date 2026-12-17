@@ -959,6 +959,9 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
 
 ### 5.11 Agent roles per project
 
+Record the ephemeral model purpose with the queued plan run (L06 §2.3, R2389).
+A retry of the model call keeps the original classification.
+
 `reviewer_agent_id` feeds "Ask <agent> to review" and `TaskDevelopment.pull.reviewerAgentId`: the
 review run reads the PR diff and posts a `comment` review through the profile's account (never
 `approve`, which would be self-approval for agent-opened PRs); its model calls are recorded with

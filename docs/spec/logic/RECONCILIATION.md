@@ -1218,6 +1218,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
 | R2388 | Show measured runtime and login capabilities | Model views expose their actual runtime. List installation support and login facts without account values or paths. Only the local desktop gets ACP review details on this machine. Scope agent capabilities to the requested session and verify host ownership. | L04 §3, L05 §3.3, L06 §5.8 |
 
+### M6 code usage accounting
+
+| #     | Topic                                   | Decision                                                                                                                                    | Documents                                     |
+| ----- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| R2389 | Keep plan run purposes through recovery | Persist a constrained code purpose on the queued run for review and explanation calls. The trigger still identifies who initiated the work. | L06 §2.3, L20 §§5.9, 5.11, L21 §5.1, ADR 0155 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

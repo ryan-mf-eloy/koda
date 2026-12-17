@@ -18,6 +18,7 @@ import { finishModelStep, linkUsage, openModelStep } from './step-rows';
  */
 
 export interface RunFacts {
+  codePurpose?: 'review' | 'explain-failure';
   runId: string;
   rootRunId: string;
   parentRunId: string | null;

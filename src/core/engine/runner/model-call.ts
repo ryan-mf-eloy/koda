@@ -75,7 +75,7 @@ export async function stream(
       ...(run.parentRunId === null ? {} : { parentRunId: run.parentRunId }),
     },
     idempotencyKey: `${run.runId}:${input.stepId}:${input.attempt}:${slug}:0`,
-    purpose: 'chat',
+    purpose: run.codePurpose ?? 'chat',
   })) {
     switch (event.type) {
       case 'text.delta':
