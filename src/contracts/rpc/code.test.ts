@@ -36,6 +36,11 @@ it('L20 §5.9: an unclassified pipeline trigger stays visible without impersonat
 });
 
 const all: Record<string, ProcedureMeta> = meta;
+it('L05 §3.3 refreshes target capabilities after an agent edit or conversation handoff', () => {
+  expect(all['runtimes.capabilities']?.topics?.({})).toEqual(
+    expect.arrayContaining(['providers', 'agents', 'conversations', 'guardrails', 'settings']),
+  );
+});
 const L = 'local-only';
 const A = 'remote-with-approval';
 const R = 'remote-allowed';

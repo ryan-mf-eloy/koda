@@ -64,7 +64,12 @@ export const runtimesContract = {
   openInstaller: oc.input(commandInput({ kind, hostId })).output(terminal),
   probe: oc.input(commandInput(credential)).output(commandResult(RuntimeProbeSchema)),
   capabilities: oc
-    .input(z.union([agent, z.strictObject(credential)]))
+    .input(
+      z.union([
+        agent.extend({ sessionId: session.shape.sessionId.optional() }),
+        z.strictObject(credential),
+      ]),
+    )
     .output(RuntimeCapabilitiesSchema.omit({ enforcement: true })),
   acknowledgeFullAccess: oc
     .input(

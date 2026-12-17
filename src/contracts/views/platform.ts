@@ -1,3 +1,4 @@
+import type { ModelRuntime } from '../entities/model';
 import type { ReasoningEffort } from './agent';
 import type { ID, ISODate } from './common';
 
@@ -57,6 +58,7 @@ export interface Model {
   /** false = the last sync did not list it (kept so references still render). */
   available: boolean;
   profileSource: ModelProfileSource;
+  runtime?: ModelRuntime | undefined;
   kind: ModelKind;
   /** The catalogue or an override marks it deprecated (L04 §2.6); shown as a badge. */
   deprecated?: boolean;

@@ -15,6 +15,7 @@ export function accounts(d: InstallDeps, s: Discovery) {
     string,
     { at: number; revision: string; listing: ProbeResult['listing'] }
   >();
+  const interactive = new Map<string, boolean>();
   const pending = new Map<string, Promise<ProbeResult>>();
   const epoch = new Map<string, number>();
   let closed = false;
@@ -65,6 +66,7 @@ export function accounts(d: InstallDeps, s: Discovery) {
   function invalidate(id: string) {
     epoch.set(id, (epoch.get(id) ?? 0) + 1);
     pending.delete(id);
+    interactive.delete(id);
     tested.delete(id);
   }
   function expired(id: string) {
@@ -92,6 +94,8 @@ export function accounts(d: InstallDeps, s: Discovery) {
       if (d.redactor.containsSecret(JSON.stringify(result)))
         throw new KodaError('runtime.protocol_error');
       save(row, result, d.clock.now() - start);
+      if (row.installation.startsWith('acp:'))
+        interactive.set(id, result.terminalArgs !== undefined);
       tested.delete(id);
       if (result.signedIn) {
         tested.set(id, {
@@ -230,6 +234,7 @@ export function accounts(d: InstallDeps, s: Discovery) {
     create,
     ready,
     tested,
+    interactive,
     close: () => {
       closed = true;
     },

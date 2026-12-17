@@ -8,6 +8,7 @@ import {
 import { KodaError } from '../../kernel';
 import { authorized, changed, digest, sign } from './authority';
 import { reviewed } from './acp';
+import { loginViews } from './login-views';
 import { builtins, compare, family, registry, runtime, setting } from './registry';
 import type { Executable, InstallDeps, Machine } from './ports';
 import { isolatedEnv } from './local';
@@ -51,11 +52,8 @@ export function discovery(d: InstallDeps, local: Machine) {
         "select case when json_extract(features_json,'$.installed')=0 then null else path end as path,version,supported from runtime_installs where host_id=? and kind=?",
       )
       .get(hostId, kind);
-    const credentials = d.db.conn
-      .prepare<[string, string | null], Omit<RuntimeEntry['credentials'][number], 'hostId'>>(
-        "select id,label,status from provider_credentials where kind='cli' and installation=? and host_id is ? order by created_at,id",
-      )
-      .all(kind, host);
+    const entry = definition(kind);
+    const platform = host ? d.remote?.(host)?.platform : local.platform;
     const accepted = disclosure(kind),
       blocked = definition(kind).blocked;
     return {
@@ -66,7 +64,12 @@ export function discovery(d: InstallDeps, local: Machine) {
       supported: !blocked && row?.supported === 1,
       flagEnabled: !blocked && accepted && d.settings.get(setting(kind)) === true,
       disclosureAccepted: accepted,
-      credentials: credentials.map((c) => ({ ...c, hostId })),
+      disclosureVersion: entry.disclosureVersion,
+      ...(platform ? { installable: !blocked && !!entry.installCommand[platform] } : {}),
+      ...(!kind.startsWith('acp:') ? { loginAvailable: !blocked && entry.login.length > 0 } : {}),
+      oneShot:
+        !blocked && entry.oneShot && !!cache.get(key(kind, host))?.tested && row?.supported === 1,
+      credentials: loginViews(d, kind, host, hostId),
     };
   }
   function selected(kind: InstallKind, host: string | null) {

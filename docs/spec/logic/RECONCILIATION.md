@@ -1212,6 +1212,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- |
 | R2385 | Use the same ACP variable names across transports | Share static child-process names and the ACP predicate without Zod or process values. Reject names reserved by any platform or consumer regardless of case. Core retains launch authority. | L03 §5.5, L05 §5, L30 §5.12 |
 
+### M6 runtime selection and review
+
+| #     | Topic                                        | Decision                                                                                                                                                                                                                                                         | Documents                  |
+| ----- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| R2388 | Show measured runtime and login capabilities | Model views expose their actual runtime. List installation support and login facts without account values or paths. Only the local desktop gets ACP review details on this machine. Scope agent capabilities to the requested session and verify host ownership. | L04 §3, L05 §3.3, L06 §5.8 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -58,6 +58,7 @@ export function modelView(ctx: ProvidersContext, row: ModelRow): ModelView {
     name: profile.name,
     slug: row.slug,
     contextWindow: profile.contextWindow,
+    runtime: profile.runtime,
     inputPricePerMTok: price(rule?.rule.base.input),
     outputPricePerMTok: price(rule?.rule.base.output),
     capabilities: caps,

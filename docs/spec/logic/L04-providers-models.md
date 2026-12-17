@@ -335,6 +335,10 @@ singleton at those defaults. No model selection or consent is inferred from othe
 
 ## 3. Contract
 
+R2388. Each model in a catalogue or provider view can carry the merged profile's
+`runtime`. Use this field to select the CLI controls. A brand can serve multiple runtimes,
+so an absent value is unknown.
+
 Principal rules per L00 §4.2. Every command emits a change on topic `providers`.
 
 | Name                             | Kind    | Input                                                                                              | Output                                                                                                              | Principal                                                                                                                                                                                                                                               | Errors                                                                                                                                             |

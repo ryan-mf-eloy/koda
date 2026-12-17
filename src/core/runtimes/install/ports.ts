@@ -81,8 +81,13 @@ export interface InstallDeps {
   enforcement(
     facts: InstallFacts,
     agentId?: string,
+    sessionId?: string,
   ): Pick<RuntimeCapabilities, 'enforcement' | 'fullAccess'>;
   agentCredential(agentId: string): string | null;
+  sessionCredential?(
+    agentId: string,
+    sessionId: string,
+  ): { id: string; hostId: string | null } | null;
   remote?(hostId: string): Machine;
   notice?(
     key: 'runtime.blocked_by_policy' | 'provider.cli_signed_out',

@@ -224,7 +224,7 @@ describe('catalogue refresh (L04 §5.3)', () => {
     await module.refresh();
     const views = module.api.catalogue({ brand: 'anthropic' });
     const added = views.find((v) => v.slug === 'opus-next');
-    expect(added).toMatchObject({ enabled: false, tier: 'flagship' });
+    expect(added).toMatchObject({ enabled: false, tier: 'flagship', runtime: 'native' });
     expect(views.every((v) => !v.enabled)).toBe(true);
   });
 

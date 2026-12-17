@@ -204,6 +204,7 @@ export class MockProviders {
       name: profile.name,
       slug: profile.slug,
       contextWindow: profile.contextWindow,
+      runtime: profile.runtime,
       inputPricePerMTok: local ? 0 : perMTok(price?.base.input),
       outputPricePerMTok: local ? 0 : perMTok(price?.base.output),
       capabilities,

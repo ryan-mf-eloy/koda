@@ -5,6 +5,7 @@ import { EffortLevelSchema } from './common';
 import {
   ModelIdSchema,
   ModelKindSchema,
+  ModelRuntimeSchema,
   ModelSlugSchema,
   ModelTierSchema,
   ProfileSourceSchema,
@@ -174,6 +175,7 @@ export const ModelViewSchema = z.strictObject({
   efforts: z.array(EffortLevelSchema).max(7),
   available: z.boolean(),
   profileSource: ProfileSourceSchema,
+  runtime: ModelRuntimeSchema.optional(),
   kind: ModelKindSchema,
   /** The profile's `deprecated` (L04 §2.6): the Models list marks it; a first connect skips it. */
   deprecated: z.boolean(),

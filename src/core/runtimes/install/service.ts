@@ -1,7 +1,7 @@
 import type { RuntimeCapabilities } from '@koda/contracts/entities/runtime';
 import { KodaError, type CancelTimer } from '../../kernel';
 import type { ExternalKind, ExternalStart, RuntimesService, SubscriptionService } from '../ports';
-import { acp } from './acp';
+import { acp, agent } from './acp';
 import { accounts } from './accounts';
 import { digest, sign } from './authority';
 import { credential, select, seed } from './credentials';
@@ -18,10 +18,15 @@ export function createRuntimeInstalls(d: InstallDeps) {
   const a = accounts(d, s);
   let closed = false,
     cancel: CancelTimer | undefined;
-  function capabilities(id: string, host?: string | null, agentId?: string): RuntimeCapabilities {
+  function capabilities(
+    id: string,
+    host?: string | null,
+    agentId?: string,
+    sessionId?: string,
+  ): RuntimeCapabilities {
     const row = host === undefined ? credential(d, id) : select(d, id, host);
     const f = facts(s, row, false);
-    const { enforcement, fullAccess } = d.enforcement(f, agentId);
+    const { enforcement, fullAccess } = d.enforcement(f, agentId, sessionId);
     const models =
       a.tested
         .get(row.id)
@@ -44,8 +49,18 @@ export function createRuntimeInstalls(d: InstallDeps) {
   const service: Omit<RuntimesService, 'acknowledgeFullAccess' | 'revokeFullAccess'> = {
     ...acp(d, local),
     ...terminals(d, s, a.probe, () => closed),
-    list({ hostId }) {
-      return s.kinds().map((kind) => s.view(kind, canonicalHost(hostId)));
+    list({ hostId }, caller) {
+      const host = canonicalHost(hostId);
+      return s.kinds().map((kind) => {
+        const view = s.view(kind, host);
+        if (!kind.startsWith('acp:')) return view;
+        if (!host && caller.principal === 'local-desktop')
+          view.acpAgent = agent(d, kind.slice(4)).view;
+        const methods = view.credentials.map((c) => a.interactive.get(c.id));
+        if (methods.includes(true)) view.loginAvailable = true;
+        else if (methods.length && !methods.includes(undefined)) view.loginAvailable = false;
+        return view;
+      });
     },
     async detect({ kind, hostId }) {
       const host = canonicalHost(hostId);
@@ -112,12 +127,23 @@ export function createRuntimeInstalls(d: InstallDeps) {
       };
     },
     capabilities(input) {
-      const id = 'agentId' in input ? d.agentCredential(input.agentId) : input.credentialId;
+      if ('credentialId' in input) {
+        const { enforcement: _, ...result } = capabilities(input.credentialId);
+        return result;
+      }
+      const { agentId, sessionId, hostId } = input;
+      const active = sessionId ? d.sessionCredential?.(agentId, sessionId) : null;
+      if (sessionId && !active) throw new KodaError('provider.not_found');
+      const host = canonicalHost(hostId);
+      if (active && hostId && host !== active.hostId)
+        throw new KodaError('runtime.blocked_by_policy');
+      const id = active?.id ?? d.agentCredential(agentId);
       if (!id) throw new KodaError('provider.not_found');
       const { enforcement: _, ...result } = capabilities(
         id,
-        'agentId' in input ? canonicalHost(input.hostId) : undefined,
-        'agentId' in input ? input.agentId : undefined,
+        active ? active.hostId : host,
+        agentId,
+        sessionId,
       );
       return result;
     },

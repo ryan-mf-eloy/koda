@@ -28,12 +28,19 @@ export const RuntimeEntrySchema = z.strictObject({
   supported: z.boolean(),
   flagEnabled: z.boolean(),
   disclosureAccepted: z.boolean(),
+  disclosureVersion: z.int().positive().optional(),
+  installable: z.boolean().optional(),
+  loginAvailable: z.boolean().optional(),
+  oneShot: z.boolean().optional(),
+  acpAgent: z.lazy(() => AcpAgentSchema).optional(),
   credentials: z
     .array(
       z.strictObject({
         id: CredentialIdSchema,
         label: CredentialLabelSchema,
         status: CredentialStatusSchema,
+        isolated: z.boolean().optional(),
+        sameAccountAsSystem: z.boolean().optional(),
         hostId: idSchema('hst'),
       }),
     )

@@ -109,7 +109,10 @@ export const codeMeta = {
   'code.jobLog': stream,
   'code.explanation': stream,
   'runtimes.list': providers,
-  'runtimes.capabilities': providers,
+  'runtimes.capabilities': {
+    ...providers,
+    topics: () => [...providers.topics(), 'agents', 'conversations'],
+  },
   'runtimes.detect': local,
   'runtimes.setPath': { ...local, sensitive: true },
   'runtimes.setFlag': local,

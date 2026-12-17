@@ -120,6 +120,62 @@ it.skipIf(process.platform === 'win32')(
     );
   },
 );
+it.skipIf(process.platform === 'win32')(
+  'L05 §5 account comparison is installation-bound, measured and revoked on logout',
+  async () => {
+    peer();
+    await detect();
+    await flag();
+    const isolated = await login();
+    const system = await login(false);
+    const listing = async () =>
+      (await installs.service.list({}, caller)).find((entry) => entry.kind === kind);
+    const entry = await listing();
+    expect(entry).toMatchObject({
+      disclosureVersion: 1,
+      installable: true,
+      loginAvailable: true,
+      oneShot: false,
+    });
+    expect(entry?.credentials).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: isolated, isolated: true, sameAccountAsSystem: true }),
+        expect.objectContaining({ id: system, isolated: false }),
+      ]),
+    );
+    expect(JSON.stringify(entry)).not.toContain('a@example.test');
+    expect(JSON.stringify(entry)).not.toContain(dir.path);
+    installs.expired(system);
+    expect((await listing())?.credentials.find((c) => c.id === isolated)).not.toHaveProperty(
+      'sameAccountAsSystem',
+    );
+  },
+);
+it.skipIf(process.platform === 'win32')(
+  'L06 §5.8 switched session capabilities do not inherit the saved agent credential',
+  async () => {
+    peer();
+    await detect();
+    await flag();
+    const id = await login();
+    const agentId = t.ids.next('agt'),
+      sessionId = t.ids.next('ses');
+    const resolve = vi.fn(() => ({ id, hostId: null }));
+    deps.sessionCredential = resolve;
+    expect(
+      (await installs.service.capabilities({ agentId, sessionId }, caller)).permissionModes,
+    ).toEqual(['plan', 'full-access']);
+    expect(resolve).toHaveBeenCalledWith(agentId, sessionId);
+    await expect(async () =>
+      installs.service.capabilities({ agentId, sessionId, hostId: t.ids.next('hst') }, caller),
+    ).rejects.toMatchObject({ code: 'runtime.blocked_by_policy' });
+    deps.agentCredential = () => id;
+    delete deps.sessionCredential;
+    await expect(async () =>
+      installs.service.capabilities({ agentId, sessionId }, caller),
+    ).rejects.toMatchObject({ code: 'provider.not_found' });
+  },
+);
 it('L05 AC 34 installer prefills without Enter', async () => {
   await installs.service.openInstaller({ kind }, caller);
   const prefill = terminal.mock.calls[0]?.[0].prefill;
@@ -147,6 +203,12 @@ it.skipIf(process.platform === 'win32')(
       caller,
     );
     const custom = `acp:acp_${agent.id.slice(4)}` as const;
+    const entries = async (principal: 'local-desktop' | 'device:test') =>
+      (await installs.service.list({}, { ...caller, principal })).find(
+        (entry) => entry.kind === custom,
+      );
+    expect((await entries(caller.principal))?.acpAgent).toEqual(agent);
+    expect(await entries('device:test')).not.toHaveProperty('acpAgent');
     await expect(installs.service.detect({ kind: custom }, caller)).rejects.toMatchObject({
       code: 'runtime.blocked_by_policy',
     });
@@ -420,8 +482,13 @@ it('L05 AC 12 L05 AC 17 interactive ACP login requires the advertised terminal m
     code: 'runtime.blocked_by_policy',
   });
   expect(terminal).not.toHaveBeenCalled();
+  const available = async () =>
+    (await installs.service.list({}, caller)).find((entry) => entry.kind === runtime)
+      ?.loginAvailable;
+  expect(await available()).toBe(false);
   peerScript(false);
   await installs.service.signIn({ credentialId }, caller);
+  expect(await available()).toBe(true);
   expect(terminal.mock.calls[0]?.[0].argv).toEqual([agent.command, script, 'auth', 'login']);
 });
 it.skipIf(process.platform === 'win32')(
