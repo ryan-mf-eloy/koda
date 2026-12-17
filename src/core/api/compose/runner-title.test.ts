@@ -9,55 +9,68 @@ import type { Kernel } from './types';
 let t: MigratedTestDb | undefined;
 afterEach(() => t?.close());
 
-describe('title role call', () => {
-  it('is attributed to the conversation, the agent, the run and its root (agent-day and run spend)', async () => {
-    t = migratedTestDb();
-    const agentId = 'agt_00000000000000000000000001';
-    const conversationId = 'cnv_00000000000000000000000001';
-    const runId = 'run_00000000000000000000000002';
-    const rootRunId = 'run_00000000000000000000000001';
-    const conn = t.db.conn;
-    conn.pragma('foreign_keys = OFF');
-    conn
-      .prepare(
-        `insert into agents (id, name, name_key, role, mascot_seed, mascot_shape, mascot_hue,
+function fixture() {
+  t = migratedTestDb();
+  const agentId = 'agt_00000000000000000000000001';
+  const conversationId = 'cnv_00000000000000000000000001';
+  const runId = 'run_00000000000000000000000002';
+  const rootRunId = 'run_00000000000000000000000001';
+  const conn = t.db.conn;
+  conn.pragma('foreign_keys = OFF');
+  conn
+    .prepare(
+      `insert into agents (id, name, name_key, role, mascot_seed, mascot_shape, mascot_hue,
            output_dir, sort_key, created_at, updated_at)
          values (?, 'Rune', 'rune', 'Writer', 's', 'bean', 'fog', '/out', 1, 0, 0)`,
-      )
-      .run(agentId);
-    conn
-      .prepare(
-        `insert into conversations (id, kind, title, title_source, lead_agent_id, created_at,
+    )
+    .run(agentId);
+  conn
+    .prepare(
+      `insert into conversations (id, kind, title, title_source, lead_agent_id, created_at,
            updated_at) values (?, 'channel', 'Rune', 'derived', ?, 0, 0)`,
-      )
-      .run(conversationId, agentId);
-    conn
-      .prepare(
-        `insert into messages (id, conversation_id, session_id, ord, author_kind, status, blocks,
+    )
+    .run(conversationId, agentId);
+  conn
+    .prepare(
+      `insert into messages (id, conversation_id, session_id, ord, author_kind, status, blocks,
            text, first_seq, last_seq, created_at, updated_at)
          values ('msg_1', ?, 'ses_1', 1, 'user', 'complete', '[]', 'Plan the launch', 1, 1, 0, 0)`,
-      )
-      .run(conversationId);
-    conn
-      .prepare(
-        `insert into runs (id, session_id, conversation_id, agent_id, status, trigger,
+    )
+    .run(conversationId);
+  conn
+    .prepare(
+      `insert into runs (id, session_id, conversation_id, agent_id, status, trigger,
            initiating_principal, queue_ord, runtime, model_id, provider_connection_id, effort,
            permission_mode, root_run_id, input_message_id, queued_at, updated_at)
          values (?, 'ses_1', ?, ?, 'completed', 'user', 'local-desktop', 1, 'native', 'prv_1:m',
            'prv_1', 'medium', 'ask', ?, 'msg_1', 0, 0)`,
-      )
-      .run(runId, conversationId, agentId, rootRunId);
-    const calls: Parameters<NativeRuntime['oneShot']>[0][] = [];
-    const titles = titlesOf({ db: t.db, clock: t.clock, feed: t.feed } as unknown as Kernel, {
-      runtime: {
-        oneShot: (input) => {
-          calls.push(input);
-          return Promise.resolve({ text: 'Launch plan', usage: null });
-        },
+    )
+    .run(runId, conversationId, agentId, rootRunId);
+  const calls: Parameters<NativeRuntime['oneShot']>[0][] = [];
+  const setInput = (value: string) =>
+    conn.prepare("UPDATE messages SET text=? WHERE id='msg_1'").run(value);
+  const read = () =>
+    conn.prepare('SELECT title FROM conversations WHERE id=?').pluck().get(conversationId);
+  const state = { kill: false, output: 'Launch plan', callable: true };
+  const titles = titlesOf({ db: t.db, clock: t.clock, feed: t.feed } as unknown as Kernel, {
+    runtime: {
+      oneShot: (input) => {
+        calls.push(input);
+        return Promise.resolve({ text: state.output, usage: null });
       },
-      policy: { resolveRole: () => ({ runtime: 'native', modelId: 'prv_1:small' }) as never },
-      killSwitch: { isEngaged: () => false },
-    });
+    },
+    policy: {
+      resolveRole: () => (state.callable ? { runtime: 'native', modelId: 'prv_1:small' } : null),
+    },
+    killSwitch: { isEngaged: () => state.kill },
+  });
+
+  return { titles, runId, rootRunId, conversationId, agentId, calls, read, setInput, state, conn };
+}
+
+describe('title role call', () => {
+  it('is attributed to the conversation, the agent, the run and its root (agent-day and run spend)', async () => {
+    const { titles, runId, rootRunId, conversationId, agentId, calls } = fixture();
     await titles.afterFirstReply(runId);
     expect(calls[0]?.attribution).toEqual({
       conversationId,
@@ -65,5 +78,55 @@ describe('title role call', () => {
       rootRunId,
       agentId,
     });
+  });
+
+  it.each([false, true])(
+    'L04 §5.8 and L06 §5.10: stop at a complete word, callable=%s',
+    async (callable) => {
+      const first = 'a'.repeat(54);
+      const second = 'b'.repeat(8);
+      const { state, titles, runId, read, setInput } = fixture();
+      state.callable = callable;
+      state.output = first + ' ' + second;
+      setInput(first + ' \n ' + second);
+      await titles.afterFirstReply(runId);
+      expect(read()).toBe(first);
+    },
+  );
+  it('never splits a surrogate pair or leaves a one-word title empty', async () => {
+    const { state, titles, runId, read, setInput } = fixture();
+    state.callable = false;
+    setInput('𐐷'.repeat(65));
+    await titles.afterFirstReply(runId);
+    expect(read()).toBe('𐐷'.repeat(60));
+  });
+  it('uses the first current user message after the kill switch releases and issues a single call for overlapping replies', async () => {
+    const { state, conn, calls, titles, runId, read, conversationId, agentId } = fixture();
+    state.kill = true;
+    await titles.afterFirstReply(runId);
+    expect(calls).toHaveLength(0);
+    state.kill = false;
+    conn
+      .prepare(
+        `INSERT INTO messages(id,conversation_id,session_id,ord,author_kind,status,blocks,text,first_seq,last_seq,created_at,updated_at)
+      VALUES('msg_2',?,'ses_1',2,'user','complete','[]','Later instructions',2,2,1,1)`,
+      )
+      .run(conversationId);
+    conn
+      .prepare(
+        `INSERT INTO runs(id,session_id,conversation_id,agent_id,status,trigger,initiating_principal,queue_ord,runtime,model_id,provider_connection_id,effort,permission_mode,root_run_id,input_message_id,queued_at,updated_at)
+      VALUES('run_b','ses_1',?,?,'completed','user','local-desktop',2,'native','prv_1:m','prv_1','medium','ask','run_b','msg_2',1,1)`,
+      )
+      .run(conversationId, agentId);
+    await Promise.all([titles.afterFirstReply('run_b'), titles.afterFirstReply('run_b')]);
+    expect(calls.map((c) => c.prompt)).toEqual(['Plan the launch']);
+    expect(read()).toBe('Launch plan');
+  });
+  it('leaves a manual rename made while the title request was pending untouched', async () => {
+    const { conn, titles, runId, read } = fixture();
+    const pending = titles.afterFirstReply(runId);
+    conn.prepare("UPDATE conversations SET title='My title',title_source='user'").run();
+    await pending;
+    expect(read()).toBe('My title');
   });
 });

@@ -1097,7 +1097,11 @@ through `resolveRole('title', { forModelId: <session's current model> })`, limit
 reachable from the session's model (L04 §5.8 "Boundary for one-shot calls", as for the handoff, §5.8). With no
 callable or reachable title model (L05 §5.13), the title is the first 60 characters of the first
 user message (L04 degraded rule). While the kill switch is engaged no title call is made; the
-title is generated after release, at the next agent reply.
+title is generated after release, at the next agent reply. Select the first
+current, completed user message, ordered by conversation ordinal. Allow a
+single pending call per conversation. Write only while the title is still
+derived. Count Unicode code points, prefer the last complete word within
+60 characters and retain a prefix of a single long word (R2359).
 
 **Delivered messages** (work4#2; the rule is L09 §4.3's). A message written into a conversation
 from another run — an automation's or routine's result in its destination conversation or the

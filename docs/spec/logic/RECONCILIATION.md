@@ -989,6 +989,12 @@ separately in the M3 exit gate.
 | ----- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | R2358 | Worktree decisions | Report a known upstream separately from commit counts, return nonfatal creation warnings and accept a per-checkout cleanup preference. Distinguish session and script access. Require explicit Git hook permission and carry the restore review to the writer. | L20 §3.2, §4.2, §5.4, L06 §5.13 |
 
+### M6 conversation titles
+
+| #     | Topic                | Decision                                                                                                                                                                                                    | Documents           |
+| ----- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R2359 | First eligible reply | Use the first completed user input on the current branch even after a kill switch. Coalesce title calls per conversation and preserve a manual rename. Prefer complete words within 60 Unicode code points. | L04 §5.8, L06 §5.10 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
