@@ -237,7 +237,7 @@ export interface StreamingSpawner {
   spawn(
     request: Omit<SpawnRequest, 'stdin'> & {
       stdin: 'pipe' | 'null';
-      pty?: { cols: number; rows: number; term: string; scrollback?: number };
+      pty?: { cols: number; rows: number; term: string; scrollback?: number; signal?: AbortSignal };
     },
   ): Promise<StreamingProcess>;
 }

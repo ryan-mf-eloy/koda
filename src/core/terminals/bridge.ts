@@ -139,6 +139,24 @@ export function createDesktopPtyBridge(clock: Clock, open?: () => PtyPort) {
     id = 0,
     stopped = false;
   const sessions = new Map<number, ReturnType<typeof session>>();
+  const waiting = new Set<() => void>();
+  function wake() {
+    for (const resume of waiting) resume();
+    waiting.clear();
+  }
+  function waitForPort(signal?: AbortSignal) {
+    return new Promise<void>((resolve) => {
+      const resume = () => {
+        cancel();
+        signal?.removeEventListener('abort', resume);
+        waiting.delete(resume);
+        resolve();
+      };
+      const cancel = clock.setTimer(10000, resume);
+      waiting.add(resume);
+      signal?.addEventListener('abort', resume, { once: true });
+    });
+  }
   function drop() {
     const port = current;
     current = undefined;
@@ -167,12 +185,15 @@ export function createDesktopPtyBridge(clock: Clock, open?: () => PtyPort) {
       else sessions.get(msg.data.id)?.receive(msg.data);
     });
     port.start?.();
+    wake();
   }
   async function spawn(request: Request) {
     if (!request.pty || request.sandboxed || request.profile || request.owner !== 'terminal')
       throw new KodaError('tool.invalid_input');
+    if (request.pty.signal?.aborted) throw failure();
     if (!current && !stopped && open) attach(epoch + 1, open());
-    if (!current) throw failure();
+    if (!current && !stopped) await waitForPort(request.pty.signal);
+    if (!current || request.pty.signal?.aborted) throw failure();
     const key = ++id;
     const {
       command,
@@ -208,6 +229,7 @@ export function createDesktopPtyBridge(clock: Clock, open?: () => PtyPort) {
     attach,
     close() {
       stopped = true;
+      wake();
       drop();
     },
   };

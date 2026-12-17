@@ -952,6 +952,9 @@ provide a path around a tool's sandbox.
 
 #### 5.13.1 Session lifetime (R2482–2484)
 
+A desktop spawn may wait up to ten seconds for port delivery (R2487).
+Abort a cancelled start before posting to a newly connected host. Never
+redispatch an earlier generation's request after a crash.
 A terminal row reserves a tab until close. Metadata publishes on the collection
 and its entity topic together. Keep byte delivery on the attach stream.
 An identified reader acknowledges numeric cursors per L01. Subscribe before

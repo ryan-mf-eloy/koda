@@ -981,6 +981,12 @@ separately in the M3 exit gate.
 | R2485 | Port observations | Invoke desktop listeners through the terminal workspace only. The web fetch loopback exception still needs Linux inode proof. An unavailable probe returns null. A URL in output prompts validation and never adds a port by itself. |
 | R2486 | Sampling lifetime | Coalesce requests, discard stale membership and associate each result with the owning worktree and host. Resample while terminals or background jobs have live PIDs. Stop the Windows helper at idle.                                |
 
+### M6 PTY startup ordering
+
+| ID    | Area         | Decision                                                                                                                                                                                                   |
+| ----- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R2487 | Startup race | Wait up to ten seconds for a transferred desktop channel. Cancel pending starts before delivery and never retry an already dispatched spawn. A lost generation settles its pending screen reads and exits. |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
