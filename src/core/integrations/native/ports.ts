@@ -35,6 +35,7 @@ export interface NativeContext {
     signal: AbortSignal;
   }) => Promise<string>;
   environmentValue?: (input: {
+    origin: string;
     accountId: string;
     teamId: string;
     projectId: string;

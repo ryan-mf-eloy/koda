@@ -100,7 +100,13 @@ export const projects = {
     name,
     async (c, a) => {
       if (!c.environmentValue) return unavailable();
-      const value = await c.environmentValue({ ...a, accountId: c.accountId, signal: c.signal });
+      c.clean(a);
+      const value = await c.environmentValue({
+        ...a,
+        origin: c.origin,
+        accountId: c.accountId,
+        signal: c.signal,
+      });
       if (!value || value.trimStart().startsWith('secret://')) return invalid();
       c.clean(value);
       const reply = await c.json('/v10/projects/' + a.projectId + '/env' + query(a.teamId), {

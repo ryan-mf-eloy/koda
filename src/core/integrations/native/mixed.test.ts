@@ -111,7 +111,11 @@ it('L16 AC 27 limits Vercel environment reads to names and binds a form to the w
     {
       ...ctx,
       environmentValue: async (bound) => {
-        expect(bound).toMatchObject({ ...input, accountId: ctx.accountId });
+        expect(bound).toMatchObject({
+          ...input,
+          accountId: ctx.accountId,
+          origin: 'https://api.vercel.com',
+        });
         return 'never';
       },
     },
