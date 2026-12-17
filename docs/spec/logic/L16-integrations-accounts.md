@@ -763,9 +763,12 @@ still apply (R749).
 - `Integration.scopes` = catalogue scopes; `granted` = the scope policy (catalogue
   `defaultEnabled` overridden by `integration_scope_policy`). A disabled scope removes its tools
   (glob match on tool names) for every agent at once.
-- Enabling a scope whose `oauthScopes` some account lacks (per `granted_scopes`) marks those
-  accounts `expired` with reason `missing_scope`; the dialog opens in reconnect mode for the default
-  one; the new authorization requests the union of enabled scopes.
+- If an OAuth account lacks a required scope, enabling it marks the account
+  `expired` with reason `missing_scope`. A detached account still belongs in
+  the reconnect list but keeps `secrets_unreadable` until reconnect (R2272).
+  Changing permissions cannot restore the missing connection details or
+  trigger another expiry event for that account. The dialog opens for the
+  default affected account. Authorization requests the union of enabled scopes.
 - Access mapping: `read` exposes tools of enabled scopes with `access: 'read'`; `write` exposes all
   enabled scopes' tools. A vendor tool matched by no catalogue scope's `tools` patterns is exposed to
   no agent (deny by default, L00 principle 7) and is listed in the drawer as "not covered by a

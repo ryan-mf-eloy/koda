@@ -69,6 +69,26 @@ async function forge(id: 'github' | 'gitlab', avatar?: unknown) {
   throw new Error('Missing connection');
 }
 
+it('L16 AC 9 and L16 AC 24: a scope change keeps restored OAuth accounts detached until reconnect', async () => {
+  const { add, state, deps, send } = await fixture();
+  const id = 'slack';
+  const accountId = add(id, []);
+  state.k.db.write((tx) => transientContent.sanitize(tx.conn));
+
+  const change = await state.policy.setScopeEnabled(
+    { id, scopeId: 'chat:write', enabled: true },
+    local,
+  );
+  expect(change.value.reconsent).toEqual([accountId]);
+  const result = await state.accounts.checkAccount({ id, accountId }, local);
+  expect(result.value).toMatchObject({
+    status: 'expired',
+    statusReason: { key: 'integrations.secrets_unreadable' },
+  });
+  expect(deps.mcp.test).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
 it('L02 AC 22 and L16 AC 24: a detached account stays expired on check until reconnect', async () => {
   const { accounts, id, accountId, state, send } = await forge('github');
   state.k.db.write((tx) => transientContent.sanitize(tx.conn));

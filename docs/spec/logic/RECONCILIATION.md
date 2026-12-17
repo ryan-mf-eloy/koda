@@ -889,3 +889,4 @@ For each document you own: apply every row that lists it, resolve every "Open co
 entry addressed **to** your document by another one (search the other documents' §11 for your
 number), then delete from your own §11 the entries that are now resolved. What remains in §11 must
 be a real open item with an owner.
+| R2272 | Restored OAuth permissions | Include detached OAuth accounts in scope reconsent without replacing the reason that prevents a probe until reconnect. Keep existing failure handling for connected accounts. | L16 §5.4, §5.5 |
