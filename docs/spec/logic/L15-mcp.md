@@ -990,6 +990,12 @@ result is shown per field, and the user can mark any other arg as secret in the 
 
 ### 5.13 MCP Apps
 
+Verify these rules with a reviewed stdio tool in a desktop conversation (R2020).
+Keep only declared and reviewed connect origins. Reload with a fresh origin.
+A keyboard gesture permits at most one approval request. Stopping the server
+cancels a pending save and prevents remounting. With Apps off, keep the text
+and localized notice without reading the resource.
+
 R1380. Attach the validated UI block to the generating tool step in the same
 transaction as its sanitized result, after the result event. Require the original
 agent message in the live session. Ignore UI from failed or displaced calls.
@@ -1258,6 +1264,11 @@ request reached the server (sent bytes) so L08 can classify an aborted call.
 - Registry search answers from cache in ≤ 50 ms; network refresh in the background.
 
 ## 9. UI mapping
+
+A desktop draft test clears the Secure Form value and asks for one-time consent before
+launching. Saving a configuration requires a separate review and tool preview. Replacing
+the value for an existing environment key preserves consent. Adding a new argument
+requires a new review (R2120).
 
 The agent editor uses the same review as Integrations before enabling a
 server. Disabling an ordinary server is immediate. Managed accounts offer
