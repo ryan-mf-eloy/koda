@@ -146,6 +146,105 @@ describe('folder trust (L03 §4.3, §5.13)', () => {
     expect(m.folders.isTrusted(project)).toBe(false);
   });
 
+  it('commits a reviewed project and exact MAC-bound authority together, with no inherited project grants', async () => {
+    const m = start({ keyWrapper: testKeyWrapper() });
+    await m.vault.ready();
+    const auth = m.projectTrust;
+    const review = await auth.preview(project);
+    const digest = '1'.repeat(64);
+    expect(review.configFiles).toContain('AGENTS.md');
+    expect(auth.current(project)).toBeUndefined();
+    const grant = () =>
+      auth.sign(
+        project,
+        digest,
+        P,
+        (tx) => {
+          tx.conn
+            .prepare(
+              "insert into repos(id,path,name,owner,object_format,default_branch,trust,created_at,updated_at) values ('r',?,'demo','local','sha1','main','trusted',0,0)",
+            )
+            .run(project);
+          return 'created';
+        },
+        { configHash: review.configHash, prior: undefined },
+      );
+    const before = t.feed.head();
+    await expect(
+      auth.sign(
+        project,
+        digest,
+        P,
+        () => {
+          throw new KodaError('code.hash_stale');
+        },
+        { configHash: review.configHash, prior: undefined },
+      ),
+    ).rejects.toMatchObject({ code: 'code.hash_stale' });
+    expect(auth.current(project)).toBeUndefined();
+    expect(t.feed.head()).toBe(before);
+    expect(await grant()).toBe('created');
+    expect(m.folders.isTrusted(project)).toBe(true);
+    expect(auth.current(project)).toBe(digest);
+    expect(auth.current(join(project, '.claude'))).toBeUndefined();
+    await expect(grant()).rejects.toMatchObject({ code: 'code.hash_stale' });
+    t.db.write((tx) =>
+      tx.conn
+        .prepare('update trusted_folders set config_hash=replace(config_hash,?,?) where path=?')
+        .run(digest, 'a'.repeat(64), project),
+    );
+    expect(auth.current(project)).toBeUndefined();
+    expect(m.folders.isTrusted(project)).toBe(false);
+  });
+  it('rejects changes to reviewed config and stale approval after folder revocation', async () => {
+    const m = start({ keyWrapper: testKeyWrapper() });
+    await m.vault.ready();
+    const auth = m.projectTrust;
+    const read = async () => ({
+      configHash: (await auth.preview(project)).configHash,
+      prior: auth.current(project),
+    });
+    const digest = '1'.repeat(64);
+    const original = await read();
+    writeFileSync(join(project, 'AGENTS.md'), 'changed');
+    await expect(auth.sign(project, digest, P, () => 1, original)).rejects.toMatchObject({
+      code: 'code.hash_stale',
+    });
+    expect(auth.current(project)).toBeUndefined();
+    await auth.sign(project, digest, P, () => 1, await read());
+    const reviewed = await read();
+    await m.api.untrustFolder({ path: project }, P);
+    await expect(auth.sign(project, '2'.repeat(64), P, () => 1, reviewed)).rejects.toMatchObject({
+      code: 'code.hash_stale',
+    });
+    await m.api.trustFolder({ path: project }, P);
+    expect(auth.current(project)).toBeUndefined();
+  });
+  it('rolls back a project revocation with its owner and honors locked revocation before unlock', async () => {
+    let m = start();
+    await m.api.vaultSetup({ method: 'passphrase', passphrase: PASS }, P);
+    const digest = '3'.repeat(64);
+    const { configHash } = await m.projectTrust.preview(project);
+    await m.projectTrust.sign(project, digest, P, () => 1, { configHash, prior: undefined });
+    await expect(
+      m.projectTrust.revoke(
+        project,
+        P,
+        () => {
+          throw new KodaError('code.hash_stale');
+        },
+        digest,
+      ),
+    ).rejects.toMatchObject({ code: 'code.hash_stale' });
+    expect(m.projectTrust.current(project)).toBe(digest);
+    m.close();
+    m = start();
+    await m.vault.ready();
+    expect(await m.projectTrust.revoke(project, P, () => 17, digest)).toBe(17);
+    expect(m.projectTrust.current(project)).toBeUndefined();
+    expect(m.folders.isTrusted(project)).toBe(false);
+    expect(m.folders.list()).toHaveLength(0);
+  });
   it('L03 AC 58: a client subscribed to vault sees folders.trust', async () => {
     const m = start({ keyWrapper: testKeyWrapper() });
     await m.vault.ready();

@@ -10,6 +10,7 @@ import { DEFAULT_SCRYPT_COST, type RandomBytes, type ScryptCost } from './crypto
 import { createEmitter, distinctEntries, ownerTopic } from './emit';
 import { createExternalOpener } from './external-url';
 import { createFolderTrust } from './folder-trust';
+import type { ProjectTrust } from './project-trust';
 import { createPathGrants } from './path-grants';
 import type {
   AgentForms,
@@ -76,6 +77,7 @@ export interface Secrets {
   info: SecretInfo;
   redactor: SecretRedactor;
   folders: FolderTrust;
+  projectTrust: ProjectTrust;
   paths: PathGrants;
   audit: AuditLog;
   openExternal(url: string, source: ExternalUrlSource): Promise<void>;
@@ -165,6 +167,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     confirm,
   });
   const folders = createFolderTrust({
+    random,
     db,
     feed,
     clock,
@@ -224,6 +227,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     info: createSecretInfo({ db, vault }),
     redactor,
     folders: folders.port,
+    projectTrust: folders.projectTrust,
     paths: createPathGrants({ clock, random }),
     audit,
     openExternal: createExternalOpener(deps.bridge),

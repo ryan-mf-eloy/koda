@@ -1,13 +1,15 @@
 import { createHash, type Hash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open, readdir, readlink } from 'node:fs/promises';
+import { lstat, open, opendir, readlink } from 'node:fs/promises';
+import { KodaError } from '../kernel';
+import type { RandomBytes } from './crypto';
 import type { PathApi } from './folder-paths';
 
 /**
  * The project config a trust dialog shows (L03 §5.13) and `config_hash`, the sha256 of what it
  * holds. Read within limits and without following links (review M1 #14): a link is listed and its
  * target text hashed, never read; a file or folder past the limits makes the hash unique to this
- * trust (`nonce`), so it never matches again and the next check re-prompts ("changed").
+ * trust (a random nonce), so it never matches again and the next check re-prompts ("changed").
  */
 
 export const PROJECT_CONFIG_ENTRIES = [
@@ -25,12 +27,13 @@ export const CONFIG_LIMITS = {
   files: 2_000,
 } as const;
 
-const NO_FOLLOW = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
+const NO_FOLLOW = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
 
 interface Budget {
   bytes: number;
   files: number;
   over: boolean;
+  entries: number;
 }
 
 /** Hashes a regular file's bytes, at most up to the limits; past them marks the budget over. */
@@ -43,6 +46,10 @@ async function hashFile(hash: Hash, path: string, budget: Budget): Promise<void>
   }
   const handle = await open(path, NO_FOLLOW);
   try {
+    const stat = await handle.stat();
+    if (!stat.isFile()) throw new KodaError('folder.forbidden');
+    // File bytes may themselves contain the delimiters and names of other entries.
+    const content = createHash('sha256');
     const chunk = Buffer.alloc(64 * 1024);
     let read = 0;
     for (;;) {
@@ -53,8 +60,9 @@ async function hashFile(hash: Hash, path: string, budget: Budget): Promise<void>
         budget.over = true;
         break;
       }
-      hash.update(chunk.subarray(0, bytesRead));
+      content.update(chunk.subarray(0, bytesRead));
     }
+    hash.update(`file\0${stat.size}\0`).update(content.digest());
     budget.bytes += Math.min(read, limit);
   } finally {
     await handle.close();
@@ -69,9 +77,12 @@ async function hashLink(hash: Hash, path: string): Promise<void> {
 async function listTree(dir: string, api: PathApi, budget: Budget): Promise<string[]> {
   const out: string[] = [];
   const walk = async (current: string, prefix: string): Promise<void> => {
-    const entries = await readdir(current, { withFileTypes: true });
-    for (const entry of entries) {
-      if (out.length >= CONFIG_LIMITS.files) {
+    if (budget.over) return;
+    for await (const entry of await opendir(current)) {
+      if (
+        ++budget.entries > 2 * CONFIG_LIMITS.files ||
+        out.length + budget.files >= CONFIG_LIMITS.files
+      ) {
         budget.over = true;
         return;
       }
@@ -84,36 +95,61 @@ async function listTree(dir: string, api: PathApi, budget: Budget): Promise<stri
   return out.sort();
 }
 
-export async function projectConfig(
-  folder: string,
-  api: PathApi,
-  nonce: string,
-): Promise<{ configFiles: string[]; configHash: string | null }> {
+/** A directory slash would make lstat dereference a link, as would a linked parent. */
+async function locate(folder: string, entry: string, api: PathApi) {
+  let full = folder;
+  for (const part of entry.replace(/\/$/, '').split('/')) {
+    full = api.join(full, part);
+    const stat = await lstat(full).catch((error: unknown) => {
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        (error.code === 'ENOENT' || error.code === 'ENOTDIR')
+      )
+        return undefined;
+      throw new KodaError('folder.forbidden');
+    });
+    if (!stat) return undefined;
+    if (stat.isSymbolicLink()) return { full, kind: 'link' } as const;
+    if (!stat.isDirectory()) {
+      return stat.isFile() && !entry.endsWith('/') ? ({ full, kind: 'file' } as const) : undefined;
+    }
+  }
+  return entry.endsWith('/') ? ({ full, kind: 'directory' } as const) : undefined;
+}
+
+export async function projectConfig(folder: string, api: PathApi, random: RandomBytes) {
   const hash = createHash('sha256');
-  const found: string[] = [];
-  const budget: Budget = { bytes: 0, files: 0, over: false };
+  const configFiles: string[] = [];
+  const budget: Budget = { bytes: 0, files: 0, entries: 0, over: false };
   for (const entry of PROJECT_CONFIG_ENTRIES) {
-    const full = api.join(folder, entry);
-    const stat = await lstat(full).catch(() => undefined);
-    if (!stat) continue;
-    const wantDir = entry.endsWith('/');
-    if (!stat.isSymbolicLink() && (wantDir ? !stat.isDirectory() : !stat.isFile())) continue;
-    found.push(entry);
-    hash.update(`${entry}\0`);
-    if (stat.isSymbolicLink()) {
+    const location = await locate(folder, entry, api);
+    if (!location) continue;
+    const { full, kind } = location;
+    configFiles.push(entry);
+    hash.update(`${entry}\0${kind}\0`);
+    if (kind === 'link') {
+      hash.update(`${api.relative(folder, full)}\0`);
       await hashLink(hash, full);
-    } else if (stat.isFile()) {
+    } else if (kind === 'file') {
       await hashFile(hash, full, budget);
     } else {
       for (const file of await listTree(full, api, budget)) {
         const path = api.join(full, file);
         hash.update(`${file}\0`);
-        if ((await lstat(path)).isSymbolicLink()) await hashLink(hash, path);
-        else await hashFile(hash, path, budget);
+        const stat = await lstat(path);
+        if (stat.isSymbolicLink()) await hashLink(hash, path);
+        else if (stat.isFile()) await hashFile(hash, path, budget);
+        else throw new KodaError('folder.forbidden');
       }
     }
     hash.update('\0');
   }
-  if (budget.over) hash.update(`over-limit\0${nonce}`);
-  return { configFiles: found, configHash: found.length > 0 ? hash.digest('hex') : null };
+  if (configFiles.length === 0) return { configFiles, configHash: null, reviewHash: null };
+  // Compare only the bounded inventory during consent. A partial snapshot
+  // can never serve as proof that the uninspected content is still current.
+  if (budget.over) hash.update('over-limit\0');
+  const reviewHash = hash.copy().digest('hex');
+  const configHash = budget.over ? hash.update(random(16)).digest('hex') : reviewHash;
+  return { configFiles, configHash, reviewHash };
 }

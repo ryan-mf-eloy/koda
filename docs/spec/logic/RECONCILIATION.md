@@ -971,6 +971,18 @@ separately in the M3 exit gate.
 | ----- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
 | R2355 | Coding sessions | Create distinct session conversations through the same single-lead operation used internally. Bind only a resolved worktree in the same transaction as the feed change. Keep a derived untitled value language-neutral. | L06 §3.2, §5.10, L20 §5.15 |
 
+### M6 signed project authority
+
+| #     | Topic             | Decision                                                                                                                                                                                                                                                         | Documents                     |
+| ----- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| R2356 | Project approvals | Bind the project digest and reviewed configuration to the exact MAC-covered folder row. Check previous authority when signing and commit both owners in the same write, including offline revocation. A broader folder grant does not confer execution approval. | L03 §5.13, L20 §4.1, ADR 0140 |
+
+### M6 bounded project review
+
+| #     | Topic           | Decision                                                                                                                                                                                                                   | Documents                     |
+| ----- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| R2357 | Review identity | Keep typed file boundaries and stop at linked parents. Compare the bounded inventory at confirmation, then salt an incomplete snapshot with a fresh nonce. When removing stale project state, preserve replacement grants. | L03 §5.13, L20 §4.1, ADR 0140 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

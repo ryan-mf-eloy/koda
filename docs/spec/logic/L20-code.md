@@ -405,7 +405,12 @@ Consumed: `integration.account_removed`, `integration.account_expired`,
 | any         | `removeProject`                                                                                                                                                                          | removed                                                                           | local-desktop |
 
 `trustProject` writes the repo realpath to L03's `trusted_folders` and `repos.trust` in the same
-transaction; tools check `trusted_folders` only (L03 §4.3).
+transaction. Ordinary folder decisions use L03. For project execution,
+require an exact match with the current signed project digest in that
+row. A parent folder grant alone cannot approve repository programs.
+Show the L03 configuration inventory and bind its digest to the review
+before signing. Project removal revokes the recorded grant in the same
+write as the owner change, including a locked-vault overlay (R2356).
 
 Trust decides only whether the repository's **own code** may run (hooks, setup/archive scripts,
 repository merge drivers, agent sessions) and whether Koda's credential may be used under

@@ -41,14 +41,14 @@ to their owning milestone (R98)". Tables defined here:
 
 **`trusted_folders`**
 
-| Column      | Type    | Null | Default      | Notes                                                   |
-| ----------- | ------- | ---- | ------------ | ------------------------------------------------------- |
-| path        | TEXT    | no   | —            | PK; realpath, NFC, no trailing separator                |
-| granted_at  | INTEGER | no   | —            |                                                         |
-| granted_by  | TEXT    | no   | —            | principal (always `local-desktop` today)                |
-| config_hash | TEXT    | yes  | —            | sha256 of the project config files consented to (§5.13) |
-| revoked_at  | INTEGER | yes  | —            |                                                         |
-| mac         | TEXT    | no   | `'unsigned'` | row MAC (§5.14); `'unsigned'` until M3 seals it (§11)   |
+| Column      | Type    | Null | Default      | Notes                                                 |
+| ----------- | ------- | ---- | ------------ | ----------------------------------------------------- |
+| path        | TEXT    | no   | —            | PK; realpath, NFC, no trailing separator              |
+| granted_at  | INTEGER | no   | —            |                                                       |
+| granted_by  | TEXT    | no   | —            | principal (always `local-desktop` today)              |
+| config_hash | TEXT    | yes  | —            | config digest or signed Code review envelope (§5.13)  |
+| revoked_at  | INTEGER | yes  | —            |                                                       |
+| mac         | TEXT    | no   | `'unsigned'` | row MAC (§5.14); `'unsigned'` until M3 seals it (§11) |
 
 **`media_allowlist`**
 
@@ -1102,10 +1102,24 @@ redirect metadata for manual runtime downloads only. Never follow a redirect imp
 
 ### 5.13 Folder trust
 
-- A folder must be trusted before it becomes a project (L20), an agent `outputDir` or
+- A folder must be trusted before it becomes an active project (L20), an agent `outputDir` or
   `extraDirs` entry outside the workspace folder (L10), or a working directory for a session.
   `trusted_folders` is the source of truth; L20's `repos.trust` is a cached copy written in the same
-  transaction by `code.trustProject`.
+  transaction by `code.trustProject`. Registration can create a passive
+  repository record before review. It confers no permission to execute
+  project code or open the directory for an agent session.
+- For a reviewed repository, the MAC-covered `config_hash` contains
+  `project:v1:<project digest>:<config digest or ->` (R2356).
+  The project digest covers the repository id and path, Git review and
+  independently approved setup and archive scripts. A folder-only grant
+  keeps the existing nullable digest. Only an exact verified project row
+  can attest to these approvals. Resolve the reviewed root again, compare
+  the configuration snapshot and check previous authority when signing.
+  Register the covered ticket with the transaction before checking the
+  decision again. Rejection releases the writer on rollback immediately.
+  A failed owner write rolls back the grant or revocation and both feeds.
+  Removing a project addresses its recorded path even if a link now
+  points to a different trusted root.
 - Trust is granted from a dialog that shows the realpath and the project config files found:
   `AGENTS.md`, `CLAUDE.md`, `.mcp.json`, `.agents/skills/`, `.claude/skills/`, `.koda/` scripts.
   Trusting lets tools work there (within L09 scope) and lets `AGENTS.md`/`CLAUDE.md` enter context
@@ -1114,7 +1128,14 @@ redirect metadata for manual runtime downloads only. Never follow a redirect imp
   changed hash re-prompts for the changed items only. The files are read without following links
   (a link is listed and its target text hashed, never read) and within limits (1 MiB per file,
   16 MiB and 2 000 files in all); past a limit the hash is made unique to that trust, so it reads
-  as changed at the next check.
+  as changed at the next check. The inventory checks every component
+  for links, including directory entries, and hashes each file with typed
+  boundaries. When content exceeds the limits, the bounded inventory
+  fingerprint can still match the review shown to the user. The signed
+  record uses a fresh nonce in this case. It cannot establish that
+  uninspected data is unchanged or approve execution of that content.
+  Project removal matches the expected project digest before revocation,
+  preserving a later folder or project grant (R2357).
 - Cannot be trusted (`folder.forbidden`): filesystem root, the home directory itself, any path in
   L09's denylist, the Koda data dir, `/etc`, `/usr`, `/System`, `/Library`, `C:\Windows`,
   `C:\Program Files*`. Trusting a folder covers its descendants.

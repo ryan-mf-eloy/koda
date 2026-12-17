@@ -4,6 +4,7 @@ import type { KodaOutputs } from '@koda/contracts/rpc';
 import type { ChangeFeed, Db, WriteTx } from '../db';
 import { KodaError, isKodaError, toIso, type Clock } from '../kernel';
 import { canonicalRow } from './covered-rows';
+import type { RandomBytes } from './crypto';
 import { vaultTopic, type Emitter } from './emit';
 import {
   canonical,
@@ -15,6 +16,7 @@ import {
 } from './folder-paths';
 import type { FolderTrust } from './ports';
 import { projectConfig } from './project-config';
+import { createProjectTrust } from './project-trust';
 import { trustedFoldersEntry } from './row-mac/entries/others';
 import type { Vault } from './vault';
 
@@ -32,6 +34,7 @@ interface Row {
 
 export interface FolderTrustDeps {
   db: Db;
+  random: RandomBytes;
   feed: ChangeFeed;
   clock: Clock;
   emit: Emitter;
@@ -55,7 +58,11 @@ async function signedWrite<T>(
   for (let attempt = 0; ; attempt++) {
     const ticket = await deps.vault.prepareCovered(changes);
     try {
-      return deps.db.write((tx) => fn(tx, ticket));
+      return deps.db.write((tx) => {
+        // Bind the ticket to rollback before any owner recheck can reject the write.
+        deps.vault.applyCovered(tx, ticket);
+        return fn(tx, ticket);
+      });
     } catch (error) {
       if (attempt === 0 && isKodaError(error) && error.code === 'db.conflict') continue;
       throw error;
@@ -107,44 +114,56 @@ export function createFolderTrust(deps: FolderTrustDeps) {
       throw new KodaError('folder.forbidden');
     }
     deps.vault.requireSigning();
-    const { configFiles, configHash } = await projectConfig(path, api, String(deps.clock.now()));
+    const { configFiles, configHash } = await projectConfig(path, api, deps.random);
     deps.vault.requireSigning(); // the vault may have locked while the files were read
-    const changeSeq = await signedWrite(
-      deps,
-      [{ table: TABLE, key: path, op: 'update' }],
-      (tx, ticket) => {
-        const row = {
-          path,
-          granted_at: deps.clock.now(),
-          granted_by: principal,
-          config_hash: configHash,
-          revoked_at: null,
-        };
-        const mac = deps.vault.rowMac(
-          TABLE,
-          path,
-          canonicalRow(trustedFoldersEntry, row),
-          tx,
-          ticket,
-        );
-        tx.conn
-          .prepare(
-            `insert into trusted_folders (path, granted_at, granted_by, config_hash, revoked_at, mac)
+    return grant(path, principal, { configFiles, configHash }, (_tx, changeSeq) => ({
+      value: { path, configFiles },
+      changeSeq,
+    }));
+  }
+
+  async function grant<T>(
+    path: string,
+    principal: Principal,
+    {
+      configFiles,
+      configHash,
+    }: Pick<Awaited<ReturnType<typeof projectConfig>>, 'configFiles' | 'configHash'>,
+    write: (tx: WriteTx, changeSeq: number) => T,
+    recheck?: () => void,
+  ): Promise<T> {
+    return signedWrite(deps, [{ table: TABLE, key: path, op: 'update' }], (tx, ticket) => {
+      recheck?.();
+      const row = {
+        path,
+        granted_at: deps.clock.now(),
+        granted_by: principal,
+        config_hash: configHash,
+        revoked_at: null,
+      };
+      const mac = deps.vault.rowMac(
+        TABLE,
+        path,
+        canonicalRow(trustedFoldersEntry, row),
+        tx,
+        ticket,
+      );
+      tx.conn
+        .prepare(
+          `insert into trusted_folders (path, granted_at, granted_by, config_hash, revoked_at, mac)
            values (?, ?, ?, ?, null, ?)
            on conflict (path) do update set granted_at = excluded.granted_at,
              granted_by = excluded.granted_by, config_hash = excluded.config_hash,
              revoked_at = null, mac = excluded.mac`,
-          )
-          .run(path, row.granted_at, principal, configHash, mac);
-        // A signed grant supersedes an earlier revocation still waiting in the overlay.
-        tx.conn
-          .prepare('delete from guardrail_narrowings where tbl = ? and row_key = ?')
-          .run(TABLE, path);
-        deps.emit.emit(tx, 'folder.trusted', principal, { path, configFiles });
-        return deps.feed.append(tx, [vaultTopic(path)]);
-      },
-    );
-    return { value: { path, configFiles }, changeSeq };
+        )
+        .run(path, row.granted_at, principal, configHash, mac);
+      // A signed grant supersedes an earlier revocation still waiting in the overlay.
+      tx.conn
+        .prepare('delete from guardrail_narrowings where tbl = ? and row_key = ?')
+        .run(TABLE, path);
+      deps.emit.emit(tx, 'folder.trusted', principal, { path, configFiles });
+      return write(tx, deps.feed.append(tx, [vaultTopic(path)]));
+    });
   }
 
   /**
@@ -160,39 +179,55 @@ export function createFolderTrust(deps: FolderTrustDeps) {
     if (real) candidates.add(real);
     const present = [...candidates].filter((p) => visible(p));
     if (present.length === 0) return { value: { ok: true }, changeSeq: deps.feed.head() };
+    return revoke(present, principal, (_tx, changeSeq) => ({
+      value: { ok: true as const },
+      changeSeq,
+    }));
+  }
+
+  async function revoke<T>(
+    present: string[],
+    principal: Principal,
+    write: (tx: WriteTx, changeSeq: number) => T,
+    recheck?: () => void,
+  ): Promise<T> {
+    let ownerStarted = false;
     const finish = (tx: WriteTx) => {
       for (const path of present) deps.emit.emit(tx, 'folder.untrusted', principal, { path });
-      return deps.feed.append(
+      const seq = deps.feed.append(
         tx,
         present.map((p) => ({ topic: 'vault', entityId: p, op: 'delete' as const })),
       );
+      ownerStarted = true;
+      return write(tx, seq);
     };
-    let changeSeq: number;
     try {
-      changeSeq = await signedWrite(
+      return await signedWrite(
         deps,
         present.map((key) => ({ table: TABLE, key, op: 'delete' as const })),
-        (tx, ticket) => {
+        (tx) => {
+          recheck?.();
           const del = tx.conn.prepare('delete from trusted_folders where path = ?');
           for (const path of present) del.run(path);
-          deps.vault.applyCovered(tx, ticket);
           return finish(tx);
         },
       );
     } catch (error) {
       if (
+        ownerStarted ||
         !isKodaError(error) ||
         (error.code !== 'vault.locked' && error.code !== 'vault.unavailable')
       ) {
         throw error;
       }
-      changeSeq = deps.db.write((tx) => {
+      const result = deps.db.write((tx) => {
+        recheck?.();
         for (const path of present) deps.vault.revokeCovered(tx, TABLE, path, principal);
         return finish(tx);
       });
       deps.onOverlay?.();
+      return result;
     }
-    return { value: { ok: true }, changeSeq };
   }
 
   const port: FolderTrust = {
@@ -204,7 +239,8 @@ export function createFolderTrust(deps: FolderTrustDeps) {
     },
   };
 
-  return { trust, untrust, list, port };
+  const projectTrust = createProjectTrust(deps, { forbidden, visible, grant, revoke });
+  return { trust, untrust, list, port, projectTrust };
 }
 
 export type FolderTrustImpl = ReturnType<typeof createFolderTrust>;
