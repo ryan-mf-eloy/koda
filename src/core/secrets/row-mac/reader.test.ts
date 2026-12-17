@@ -267,3 +267,123 @@ it('L03 §5.14 distinguishes an expected revocation from an unreported deleted t
   expect(reader.capAtAsk()).toBe(true);
   await s.rowMac.load();
 });
+
+it('L15 §8 reads the signatures for a large batch in one query without losing duplicate or missing keys', async () => {
+  const sibling = { ...row, name: 'read_sibling' };
+  await insertTool(sibling);
+  const rows = Array.from({ length: 500 }, (_, i) => (i % 3 ? row : sibling));
+  const reader = s.rowMac.reader;
+  const prepare = vi.spyOn(t.db.conn, 'prepare');
+  try {
+    expect(reader.effectiveMany?.(table, rows)).toEqual(rows);
+    const vectors = prepare.mock.calls.filter(
+      ([sql]) => /json_each/i.test(sql) && sql.includes(table),
+    );
+    expect(vectors).toHaveLength(1);
+    expect(reader.capAtAsk()).toBe(false);
+  } finally {
+    prepare.mockRestore();
+  }
+  expect(() =>
+    t.db.write((tx) => {
+      s.rowMac.narrow(tx, table, row.name, 'enabled', 0, P);
+      s.rowMac.revoke(tx, table, sibling.name, P);
+      expect(reader.effectiveMany?.(table, rows)).toEqual(
+        rows.map((r) => (r === row ? { ...row, enabled: 0 } : null)),
+      );
+      throw new Error('rollback');
+    }),
+  ).toThrow('rollback');
+  expect(reader.effectiveMany?.(table, rows)).toEqual(rows);
+  rows[200] = { ...row, name: 'read_missing', enabled: 0 };
+  const changed = reader.effectiveMany?.(table, rows);
+  expect(changed?.[200]?.enabled).toBe(0);
+  expect(changed?.[201]).toEqual(sibling);
+  expect(reader.capAtAsk()).toBe(true);
+  await s.rowMac.load();
+});
+
+it('L03 §5.14 keeps the registered filter when verifying a batch', async () => {
+  const reader = s.rowMac.reader;
+  const rows = Array.from({ length: 100 }, () => row);
+  const get = s.coveredRows.get;
+  const entry = get(table)!;
+  const filtered = { ...entry, where: "name <> 'read_file'" };
+  const spy = vi
+    .spyOn(s.coveredRows, 'get')
+    .mockImplementation((key) => (key === table ? filtered : get(key)));
+  try {
+    expect(reader.capAtAsk()).toBe(false);
+    reader.effectiveMany?.(table, rows);
+    expect(reader.capAtAsk()).toBe(true);
+  } finally {
+    spy.mockRestore();
+  }
+  await s.rowMac.load();
+});
+
+it('L03 §5.14 rejects failed or ambiguous batch lookups and closes the snapshot', () => {
+  const reader = s.rowMac.reader;
+  const rows = Array.from({ length: 100 }, () => row);
+  t.db.conn.function('missing_signature', () => {
+    throw new Error('synthetic failure');
+  });
+  t.db.conn.exec(
+    'CREATE TEMP VIEW tool_definitions AS SELECT name, missing_signature() AS mac FROM main.tool_definitions',
+  );
+  try {
+    expect(() => reader.effectiveMany?.(table, rows)).toThrow('synthetic failure');
+    expect(t.db.conn.inTransaction).toBe(false);
+  } finally {
+    t.db.conn.exec('DROP VIEW temp.tool_definitions');
+  }
+  t.db.conn.exec(`CREATE TEMP VIEW tool_definitions AS SELECT name,mac FROM main.tool_definitions
+      UNION ALL SELECT name,mac FROM main.tool_definitions`);
+  try {
+    expect(() => reader.effectiveMany?.(table, rows)).toThrow(
+      expect.objectContaining({ code: 'core.internal' }),
+    );
+    expect(t.db.conn.inTransaction).toBe(false);
+  } finally {
+    t.db.conn.exec('DROP VIEW temp.tool_definitions');
+  }
+  expect(reader.effectiveMany?.(table, rows)).toEqual(rows);
+});
+
+it('L03 §5.14 rechecks the signed bytes at every position of a repeated key', async () => {
+  const reader = s.rowMac.reader;
+  const rows = Array.from({ length: 100 }, () => row);
+  expect(reader.effectiveMany?.(table, rows)).toEqual(rows);
+  expect(reader.capAtAsk()).toBe(false);
+  rows[30] = { ...row, enabled: 0 };
+  expect(reader.effectiveMany?.(table, rows)).toEqual(rows);
+  expect(reader.capAtAsk()).toBe(true);
+  await s.rowMac.load();
+});
+
+it('L03 §5.14 keeps point semantics for unusual keys and skips signatures when locked', async () => {
+  const unusual = { ...row, name: 'read_file\0suffix' };
+  await insertTool(unusual);
+  const rows = Array.from({ length: 100 }, () => row);
+  rows[10] = unusual;
+  const prepare = vi.spyOn(t.db.conn, 'prepare');
+  try {
+    expect(s.rowMac.reader.effectiveMany?.(table, rows)).toEqual(rows);
+    expect(
+      prepare.mock.calls.some(([sql]) => /from tool_definitions where name = \?/iu.test(sql)),
+    ).toBe(true);
+    expect(s.rowMac.reader.capAtAsk()).toBe(false);
+  } finally {
+    prepare.mockRestore();
+  }
+  s.close();
+  s = await boot(t);
+  rows[10] = row;
+  const locked = vi.spyOn(t.db.conn, 'prepare');
+  try {
+    expect(s.rowMac.reader.effectiveMany?.(table, rows)).toEqual(rows);
+    expect(locked.mock.calls.every(([sql]) => !sql.includes(table))).toBe(true);
+  } finally {
+    locked.mockRestore();
+  }
+});

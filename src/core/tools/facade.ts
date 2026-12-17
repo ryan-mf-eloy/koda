@@ -1,4 +1,4 @@
-import * as z from 'zod';
+import type * as z from 'zod';
 import type {
   ShellJobOutputItemSchema,
   ShellJobView,
@@ -76,22 +76,6 @@ function pageOf<T>(all: readonly T[], cursor: string | undefined, limit: number)
 }
 
 export function createToolsFacade(deps: FacadeDeps): ToolsFacade {
-  const sessionAgent = (sessionId: string) => {
-    const row = z
-      .object({ agent_id: z.string().nullable() })
-      .optional()
-      .parse(
-        deps.db.conn
-          .prepare(
-            `select c.lead_agent_id as agent_id from sessions s join conversations c
-               on c.id = s.conversation_id where s.id = ?`,
-          )
-          .get(sessionId),
-      );
-    if (!row) throw new KodaError('session.not_found', { params: { sessionId } });
-    return row.agent_id ?? '';
-  };
-
   return {
     tools: {
       list(input) {
@@ -106,8 +90,7 @@ export function createToolsFacade(deps: FacadeDeps): ToolsFacade {
         return pageOf(all, input.cursor, input.limit);
       },
       get: (name) => deps.registry.detail(name),
-      forSession: (sessionId) =>
-        sessionTools(deps, { sessionId, agentId: sessionAgent(sessionId) }),
+      forSession: (sessionId) => sessionTools(deps, { sessionId }),
       setOverride: (input) => setOverride(deps, input),
     },
     toolCalls: {

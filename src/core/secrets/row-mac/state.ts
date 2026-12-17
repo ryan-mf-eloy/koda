@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import { Buffer } from 'node:buffer';
+import type { KeyObject } from 'node:crypto';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import type { CoveredRows } from '../covered-rows';
@@ -92,7 +93,7 @@ export function stateHash(state: Omit<StateRow, 'mac'>): string {
   return sha256Hex(canonicalState(state));
 }
 
-export function signState(keyId: string, key: Buffer, state: Omit<StateRow, 'mac'>): string {
+export function signState(keyId: string, key: KeyObject, state: Omit<StateRow, 'mac'>): string {
   return signRow(keyId, key, STATE_TABLE, STATE_KEY, state.epoch, canonicalState(state));
 }
 

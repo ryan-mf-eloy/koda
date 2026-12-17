@@ -13,6 +13,7 @@ export interface ToolScope {
 }
 export interface DefinitionDeps {
   approved(selection: {
+    sessionTotals?: boolean;
     appServerId?: string;
     name?: string;
     scope?: { agentId: string; projectId?: string };
@@ -62,44 +63,66 @@ export function policyTool(op: Operation, scope: ToolScope): PolicyTool {
   };
 }
 
+function eligible(
+  { server, row }: ApprovedMcpTool,
+  scope?: ToolScope,
+  name?: string,
+  appServerId?: string,
+) {
+  if (appServerId && server.id !== appServerId) return false;
+  if (scope?.deliveringAccountId && server.integration_account_id !== scope.deliveringAccountId)
+    return false;
+  if (Boolean(server.integration_id) !== Boolean(server.integration_account_id)) return false;
+  return !name || name === row.name;
+}
+
+function mcpOperation(
+  { server, row }: ApprovedMcpTool,
+  sessionTotals: boolean,
+  appServerId?: string,
+): Operation {
+  const { tool } = row;
+  const resourceUri = tool._meta?.ui['resourceUri'];
+  const op: Operation = {
+    raw: tool.name,
+    integrationId: server.integration_id,
+    target: {
+      serverId: server.id,
+      configHash: server.config_hash,
+      accountId: server.integration_account_id,
+    },
+    schema: tool.inputSchema,
+    description: sessionTotals
+      ? ''
+      : [tool.title, tool.description].filter(Boolean).join('\n') || tool.name,
+    name: row.name,
+    hash: row.hash,
+    declared: row.source.declared,
+    defaults: row.source.defaults,
+    timeoutMs: server.call_timeout_ms,
+    tokenEstimate: row.tokenEstimate,
+  };
+  if (appServerId) op.frameAction = true;
+  if (typeof resourceUri === 'string') op.resourceUri = resourceUri;
+  return op;
+}
+
 export function* operations(
   d: DefinitionDeps,
   scope?: ToolScope,
   name?: string,
   appServerId?: string,
+  sessionTotals = false,
 ): Generator<Operation> {
   const selected = d.approved({
+    ...(sessionTotals ? { sessionTotals } : {}),
     ...(appServerId ? { appServerId } : {}),
     ...(scope ? { scope } : {}),
     ...(name ? { name } : {}),
   });
-  for (const { server, row } of selected) {
-    if (appServerId && server.id !== appServerId) continue;
-    if (scope?.deliveringAccountId && server.integration_account_id !== scope.deliveringAccountId)
-      continue;
-    if (Boolean(server.integration_id) !== Boolean(server.integration_account_id)) continue;
-    if (name && name !== row.name) continue;
-    const { tool } = row;
-    const resourceUri = tool._meta?.ui['resourceUri'];
-    yield {
-      raw: tool.name,
-      ...(appServerId ? { frameAction: true as const } : {}),
-      integrationId: server.integration_id,
-      target: {
-        serverId: server.id,
-        configHash: server.config_hash,
-        accountId: server.integration_account_id,
-      },
-      schema: tool.inputSchema,
-      description: [tool.title, tool.description].filter(Boolean).join('\n') || tool.name,
-      name: row.name,
-      hash: row.hash,
-      declared: row.source.declared,
-      defaults: row.source.defaults,
-      timeoutMs: server.call_timeout_ms,
-      tokenEstimate: row.tokenEstimate,
-      ...(typeof resourceUri === 'string' ? { resourceUri } : {}),
-    };
+  for (const entry of selected) {
+    if (eligible(entry, scope, name, appServerId))
+      yield mcpOperation(entry, sessionTotals, appServerId);
   }
   if (appServerId) return;
   for (const { row, declared, integrationId, timeout } of d.native.list()) {

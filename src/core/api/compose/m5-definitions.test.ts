@@ -71,6 +71,17 @@ it('L16 AC 8 and L08 AC 18: expose only eligible accounts, consume the selector 
   if (!def) throw new Error('missing authorized tool');
   expect(def.inputSchema.properties).toMatchObject({ koda_account: { enum: ids } });
   expect(def.description).toContain('[untrusted]');
+  const totals = () => source.list({ agentId, sessionId, sessionTotals: true });
+  const summary = totals().find((entry) => entry.name === toolName);
+  expect(summary).toMatchObject({
+    name: def.name,
+    declared: def.declared,
+    defaults: def.defaults,
+    tokenEstimate: def.tokenEstimate,
+    inputSchema: def.inputSchema,
+    description: '',
+  });
+  expect(source.lookup(toolName, ctx)?.description).toContain('[untrusted]');
   expect(source.lookup('github__merge_pull_request', ctx)).toBeUndefined();
   const call = {
     ...ctx,
@@ -89,6 +100,7 @@ it('L16 AC 8 and L08 AC 18: expose only eligible accounts, consume the selector 
   expect(() => source.target(def, call)).toThrow();
   deliveringAccountId = undefined;
   access = 'off';
+  expect(totals()).toEqual([]);
   expect(source.list(ctx)).toEqual([]);
   expect(() => source.check(def, target, call)).toThrow();
   expect(source.list()).toHaveLength(13);

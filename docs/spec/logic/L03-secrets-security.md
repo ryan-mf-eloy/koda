@@ -1269,16 +1269,16 @@ that guardrail_state> }` goes in as `pending` of the current anchor (write-proto
   (`uninitialized`, `unavailable`), the `guardrails.*` settings and the R102 consents are read as
   stored, as before M3 (nothing can be signed or verified; the first load treats them).
 
-  A reader may reuse prepared SQL statements for the lifetime of its connection (R1980).
-  Each lookup reads the current overlay for its table and key in insertion order. Every
-  verification reads the stored MAC again, even on consecutive reads of the same key.
-  Neither the query results nor a successful decision can authorize a later read.
+  Reuse prepared statements per connection (R1980) and a prepared MAC key only for its
+  data key buffer (R2260). Each lookup reads the current overlay in insertion order and
+  the stored MAC again. Resolve the current key and recompute each HMAC even for repeated
+  rows. Neither the query results nor a successful decision can authorize a later read.
 
-  For one synchronous tool inventory (R1981), the reader can verify multiple inputs in a
-  single SQLite read transaction. Each position uses the same checks and fallback as an
-  individual lookup. A revoked row returns `null` at its original position. A bad signature
-  signals the normal integrity failure even if the other rows verify. A query failure aborts
-  the whole read. The caller still checks missing keys separately and must start a fresh
+  One synchronous tool inventory may use a single SQLite read transaction (R1981). A query
+  for multiple signatures must preserve positions, duplicates and absent names (R2263).
+  Apply individual checks and fallback at every position. Revocation returns `null`. A bad
+  signature signals the usual integrity failure even if the other rows verify. A query failure
+  aborts the whole read. The caller still checks missing keys separately and must start a fresh
   read for the next inventory or dispatch. Run availability callbacks outside this transaction.
   A cardinality mismatch withholds the full dynamic batch because positions are ambiguous (R788).
 

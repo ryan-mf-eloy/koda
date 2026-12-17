@@ -3,6 +3,7 @@ import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { createEventStore } from '../../db';
 import { createInbox } from '../../inbox';
 import { createInventory } from './inventory';
+import * as records from './records';
 import { createReviews } from './review';
 import type { IndexSigning } from './projection';
 import { KodaError } from '../../kernel';
@@ -84,8 +85,8 @@ beforeEach(() => {
       ]);
     },
   };
-  manager = createReviews(deps);
   inventory = createInventory(deps);
+  manager = createReviews(deps, (...args) => inventory.remember(...args));
 });
 afterEach(() => t.close());
 describe('MCP definition reconciliation', () => {
@@ -351,4 +352,68 @@ it('L15 §5.13 prefers model-visible metadata over an app-only default and falls
   expect(description()).toBe('First');
   await inventory.reindex(owner);
   expect(description()).toBe('First');
+});
+
+it('L15 §8 reuses reviewed inputs on the first read and rejects edits to the same tool', async () => {
+  const restore = vi.spyOn(records, 'restoreEntries');
+  try {
+    await start();
+    restore.mockClear();
+    const entry = () => inventory.approved({ scope: { agentId: 'agt_one' } })[0]?.row;
+    const first = entry();
+    expect(first?.tool.description).toBe('First');
+    expect(restore).not.toHaveBeenCalled();
+    t.db.conn.prepare('UPDATE mcp_tools SET token_estimate=0 WHERE server_id=?').run(id);
+    expect(entry()?.tokenEstimate).toBe(first?.tokenEstimate);
+    expect(restore).toHaveBeenCalledOnce();
+    expect(() =>
+      t.db.write((tx) => {
+        tx.conn.prepare("UPDATE mcp_tools SET description='Different' WHERE server_id=?").run(id);
+        expect(entry()).toBeUndefined();
+        throw new Error('rollback');
+      }),
+    ).toThrow('rollback');
+    expect(entry()?.tool.description).toBe('First');
+    t.db.conn.prepare("UPDATE mcp_servers SET name='second' WHERE id=?").run(id);
+    expect(entry()?.name).toBe('mcp__second__find');
+  } finally {
+    restore.mockRestore();
+  }
+});
+
+it('L15 §8 session totals cannot mutate verified schemas, classes or metadata', async () => {
+  const preview = await observe([tool], true);
+  const active = await manager.enable(id, true, preview.toolsHash, 'local-desktop');
+  const schema = active.tools[0]?.inputSchema;
+  if (!schema) throw new Error('Missing activated schema');
+  schema['properties'] = {};
+  const scope = { agentId: 'agt_one' };
+  const row = inventory.approved({ scope, sessionTotals: true })[0]!.row;
+  expect(row.tool.inputSchema).toEqual(tool.inputSchema);
+  expect(Object.isFrozen(row.tool.inputSchema['properties'])).toBe(true);
+  expect(Object.isFrozen(row.source.declared)).toBe(true);
+  expect(Object.isFrozen(row)).toBe(true);
+  const exposed = inventory.approved({ scope })[0]!.row;
+  exposed.tool.inputSchema['properties'] = {};
+  exposed.source.declared.push('delete');
+  const again = inventory.approved({ scope, sessionTotals: true })[0]!.row;
+  expect(again.tool.inputSchema).toEqual(tool.inputSchema);
+  expect(again.source.declared).not.toContain('delete');
+});
+
+it('L15 §8 rolls back if the inventory cannot prepare an activation', async () => {
+  const first = await observe([tool], true);
+  const activate = () => manager.enable(id, true, first.toolsHash, 'local-desktop');
+  const remember = vi.spyOn(inventory, 'remember').mockImplementationOnce(() => {
+    throw new Error('inventory unavailable');
+  });
+  try {
+    await expect(activate()).rejects.toThrow('inventory unavailable');
+    expect(count('mcp_servers WHERE enabled=1')).toBe(0);
+    expect(count('tool_definitions')).toBe(0);
+  } finally {
+    remember.mockRestore();
+  }
+  await activate();
+  expect(inventory.approved({ scope: { agentId: 'agt_one' } })).toHaveLength(1);
 });
