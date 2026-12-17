@@ -94,6 +94,7 @@ export type JsonValue =
 export interface SettingsRepository {
   get(key: string): JsonValue | undefined;
   all(): Record<string, JsonValue>;
+  setIn(tx: WriteTx, key: string, value: JsonValue, principal: Principal): number;
   set(key: string, value: JsonValue, principal: Principal): CommandResult<JsonValue>;
   /**
    * Installs the read filter of covered keys (L03 §5.14, adv-m3 tools #2): `get` and `all` pass

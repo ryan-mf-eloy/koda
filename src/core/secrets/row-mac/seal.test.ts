@@ -89,6 +89,7 @@ describe('sealing step (L03 §5.14)', () => {
     await setUp(s);
     t.db.conn.exec(`
       insert into runtime_disclosures values ('codex',1,0);
+      insert into runtime_authorizations(id,digest) values ('flag:codex',printf('%064x',1));
       insert into runtime_full_access_acks(id,runtime,target_key,rows_json,ack_version,accepted_at,accepted_by)
         values ('fac_a','codex','local','[]',1,0,'local-desktop');
       insert into integration_accounts(id,integration_id,external_id,name,handle,auth_method,connected_at)
@@ -98,9 +99,18 @@ describe('sealing step (L03 §5.14)', () => {
     `);
     const rows = importInto(s);
     expect(rows.map(({ kind }) => kind)).toEqual(
-      expect.arrayContaining(['runtime_full_access_acks', 'integration_postgres']),
+      expect.arrayContaining([
+        'runtime_full_access_acks',
+        'runtime_authorizations',
+        'integration_postgres',
+      ]),
     );
-    for (const table of ['runtime_disclosures', 'runtime_full_access_acks', 'integration_postgres'])
+    for (const table of [
+      'runtime_disclosures',
+      'runtime_full_access_acks',
+      'runtime_authorizations',
+      'integration_postgres',
+    ])
       expect(count('select count(*) from ' + table)).toBe(0);
   });
   it('seals M5 grants before upgrade even when the live registry also covers M6', async () => {

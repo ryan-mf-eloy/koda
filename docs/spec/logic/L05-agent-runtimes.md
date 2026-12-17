@@ -118,6 +118,15 @@ cannot reattach an external thread (R2347).
 `(runtime TEXT, disclosure_version INTEGER, accepted_at INTEGER, PRIMARY KEY (runtime,
 disclosure_version))` — a flag can be turned on only after the current version is accepted.
 
+The signed grants for launch decisions live in `runtime_authorizations`
+(R2366). Each row binds a decision id to a lowercase SHA-256 digest of
+the reviewed fields and a MAC over both. Recompute the digest and
+verify the current grant before relying on a saved choice. A stale
+digest, replayed row or missing signature cannot authorize a launch.
+The flag change, disclosure acceptance and change-feed write share one
+transaction. On workspace replacement discard these grants and the
+disclosure projections (L03 §5.14).
+
 ### 2.5 `runtime_full_access_acks` (R63, §5.15)
 
 | Column        | Type    | Null | Default | Notes                                                                                                               |

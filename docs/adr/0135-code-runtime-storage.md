@@ -11,8 +11,8 @@ could launch an unreviewed command or send credentials with weaker TLS.
 
 ## Decision
 
-Use seven forward migrations after the M5 head. Keep each change with its owner.
-The last addition preserves both checkpoint refs and the user's per-checkout
+Use eight forward migrations after the M5 head. Keep each change with its owner.
+The seventh preserves both checkpoint refs and the user's per-checkout
 cleanup choice. An event alone may be pruned. Record when automatic cleanup
 resumes so a stale notification cannot cause immediate deletion.
 Store one primary worktree per repository and at most one default Git identity.
@@ -21,11 +21,15 @@ Keep pull authorship separate from the evictable forge cache. Use the existing
 checkpoint rows, including their two object lengths. Task and host references
 acquire their foreign keys when the owning tables land.
 
-Store CLI state by session and agent. Enforce one local system login per
-runtime. Losing a credential invalidates the external thread atomically, even
+Store CLI state by session and agent. Enforce one system login per runtime
+and machine. Use null for existing local logins. Add the host foreign key
+when the host table exists. Store a separate signed digest for reviewed
+execution choices so credential rotation and launch consent can be
+revoked independently. Losing a credential invalidates the external thread atomically, even
 on a cascading delete. A replacement database loses executable approvals,
 live handles and the bindings to the original machine's CLI directories.
-Backups and exports omit install projections.
+Backups and exports omit install projections. On replacement clear launch
+grants and account labels before the operator can sign in again.
 
 Use the existing signed grant protocol for full-access acknowledgements and
 PostgreSQL transport decisions. Bind each database decision to the account,

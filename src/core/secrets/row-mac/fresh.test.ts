@@ -48,6 +48,17 @@ interface Case {
 
 const CASES: Case[] = [
   {
+    table: 'runtime_authorizations',
+    key: 'flag:codex',
+    create() {
+      t.db.conn
+        .prepare("insert into runtime_authorizations(id,digest) values('flag:codex',?)")
+        .run('0'.repeat(64));
+    },
+    wide: { digest: '1'.repeat(64) },
+    narrow: { digest: '2'.repeat(64) },
+  },
+  {
     table: 'runtime_full_access_acks',
     key: 'fac_1',
     create() {

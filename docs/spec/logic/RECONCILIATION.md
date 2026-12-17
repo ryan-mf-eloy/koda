@@ -1030,6 +1030,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
 | R2364 | Bind session access to the reviewed checkout | Resolve canonical session roots via the project service. For each dispatch bind HTTPS and SSH remote hosts from that same review to the active run, carry its repository id through egress policy and check for revocation on each connection. Release the grant on driver exit. | L09 §§5.9, 5.11, L20 §5.15, ADR 0145 |
 
+### M6 CLI login identity and launch grants
+
+| #     | Topic             | Decision                                                                                                                                                                                                                                                                        | Documents                                         |
+| ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| R2366 | CLI login binding | Separate system logins by runtime and machine. Null identifies the local computer. Bind reviewed choices in a dedicated MAC-covered digest row, commit disclosure and settings atomically, and discard grants on replacement. The host foreign key follows the registry in M10. | L02 §5.4, L03 §5.14, L04 §2.2, L05 §2.4, ADR 0135 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

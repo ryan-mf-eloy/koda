@@ -47,6 +47,7 @@ import { engineWorktree } from './20261224000200_engine_worktree';
 import { forgeInit } from './20261224000300_forge_init';
 import { terminalsInit } from './20261224000400_terminals_init';
 import { integrationsPostgres } from './20261224000500_integrations_postgres';
+import { runtimeAuthority } from './20261224000700_runtime_authority';
 import { codeRetention } from './20261224000600_code_retention';
 import { mcpReviewFields } from './20261223000500_mcp_review_fields';
 import { integrationGrantKey } from './20261223000400_integration_grant_key';
@@ -110,6 +111,7 @@ export const MIGRATIONS: readonly Migration[] = [
   terminalsInit,
   integrationsPostgres,
   codeRetention,
+  runtimeAuthority,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */

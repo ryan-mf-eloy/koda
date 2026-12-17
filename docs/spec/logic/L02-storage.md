@@ -757,11 +757,16 @@ message tables of L06 arrive with their milestones' features (M7, M3), not under
 Storage recount includes local artifact versions only. A blob cached for a mirrored version
 belongs to the host for per-agent accounting. Local disk usage still includes the file (R295).
 
-The seven M6 migrations start at `20261224000000_runtimes_init` and end at
-`20261224000600_code_retention`. The final one preserves the existing
+The eight M6 migrations start at `20261224000000_runtimes_init` and end at
+`20261224000700_runtime_authority`. The seventh preserves the existing
 checkout policy on upgrade. It adds a per-checkout exemption and records
 when automatic cleanup resumes. Both Git refs can remain reachable
 until their checkpoint is pruned (R2360, ADR 0135).
+The eighth separates system logins by machine, adds account and
+installation projections, and records signed execution grants (R2366).
+The transaction that records a runtime disclosure also writes the
+setting and its change-feed entry. No partial acceptance survives a
+rollback.
 
 The ten M4 migrations start at `20261222000000_storage_agents` and end at
 `20261222000900_tool_result_images`. They add 25 ordinary STRICT tables plus three FTS5

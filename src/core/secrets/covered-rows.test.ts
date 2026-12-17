@@ -49,6 +49,7 @@ describe('COVERED_ROWS registry (L03 §5.14)', () => {
       ...all,
       'integration_grants',
       'runtime_full_access_acks',
+      'runtime_authorizations',
       'integration_postgres',
     ]);
     expect([...AWAITING_OWNER_SIGNING]).toEqual([]);

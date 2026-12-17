@@ -50,7 +50,10 @@ describe('M5 to M6 schema', () => {
         `insert into checkpoints(id,session_id,run_id,kind,worktree_id,ref,tree_sha,status,created_at) values('start',?,?,'git','side','refs/koda/checkpoints/ses_1/a',?,'ok',0)`,
       )
       .run(sessionId, runId, 'a'.repeat(40));
-    expect(upgrade().applied).toEqual(['20261224000600_code_retention']);
+    expect(upgrade().applied).toEqual([
+      '20261224000600_code_retention',
+      '20261224000700_runtime_authority',
+    ]);
     expect(
       t.db.conn.prepare('select keep_after_merge,cleanup_resumed_at from worktrees').get(),
     ).toEqual({ keep_after_merge: 0, cleanup_resumed_at: null });
@@ -61,10 +64,31 @@ describe('M5 to M6 schema', () => {
     expect(scalar('select keep_after_merge from worktrees')).toBe(1);
     expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
   });
+
+  it('L04 §2.2 / L05 §2.6: preserve the local login and isolate each host and runtime', () => {
+    upgrade([...old, ...additions.slice(0, 7)]);
+    exec(provider);
+    t.db.conn.prepare(login).run('local', 'Mac', null);
+    expect(upgrade().applied).toEqual(['20261224000700_runtime_authority']);
+    expect(scalar("select host_id from provider_credentials where id='local'")).toBeNull();
+    expect(() => t.db.conn.prepare(login).run('second', 'Local', null)).toThrow(/unique/i);
+    const remote = t.db.conn.prepare(
+      `insert into provider_credentials(id,connection_id,label,kind,runtime,host_id,created_at,updated_at) values(?, 'p', ?, 'cli','codex',?,0,0)`,
+    );
+    expect(remote.run('a', 'A', 'hst_a').changes).toBe(1);
+    expect(remote.run('b', 'B', 'hst_b').changes).toBe(1);
+    expect(() => remote.run('other', 'new', 'hst_a')).toThrow(/unique/i);
+    expect(() => remote.run('alias', 'alias', 'hst_local')).toThrow(/check/i);
+    expect(() => remote.run('invalid', 'invalid', '')).toThrow(/check/i);
+    expect(() =>
+      exec("insert into runtime_authorizations(id,digest) values ('path','short')"),
+    ).toThrow(/check/i);
+    expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
+  });
   it('upgrades a populated workspace exactly once, backs up and keeps every table strict', () => {
     const { sessionId } = seedSession(t.db, t.ids);
     exec(provider);
-    expect(additions).toHaveLength(7);
+    expect(additions).toHaveLength(8);
     const result = upgrade();
     expect(result.applied).toEqual(additions.map((m) => m.id));
     expect(result.backupPath && existsSync(result.backupPath)).toBe(true);
@@ -74,6 +98,7 @@ describe('M5 to M6 schema', () => {
     expect(scalar('select worktree_id from conversations')).toBeNull();
     for (const name of [
       'runtime_installs',
+      'runtime_authorizations',
       'acp_agents',
       'runtime_disclosures',
       'runtime_full_access_acks',

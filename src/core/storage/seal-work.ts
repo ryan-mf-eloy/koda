@@ -41,6 +41,9 @@ function sealExecution(conn: Database.Database, has: (table: string) => boolean,
     conn.exec(`UPDATE provider_credentials SET status='signed-out',
       config_dir=CASE WHEN config_dir IS NULL THEN NULL ELSE '' END WHERE kind='cli'`);
   }
+  if (has('runtime_authorizations')) {
+    conn.exec("UPDATE provider_credentials SET account=NULL,installation=NULL WHERE kind='cli'");
+  }
   if (has('repos')) {
     conn.exec(`UPDATE repos SET trust='untrusted',trusted_at=NULL,git_config_hash=NULL,
       setup_script_hash_ok=NULL,archive_script_hash_ok=NULL`);

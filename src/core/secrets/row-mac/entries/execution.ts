@@ -17,6 +17,14 @@ export const runtimeAcksEntry = grantEntry({
   narrower: (_column, a) => a,
 });
 
+export const runtimeInstallEntry = grantEntry({
+  table: 'runtime_authorizations',
+  owner: 'L05 §2.4',
+  key: ['id'],
+  columns: ['id', 'digest'],
+  narrower: (_column, a) => a,
+});
+
 export const postgresEntry = grantEntry({
   table: 'integration_postgres',
   owner: 'L16 §5.12',

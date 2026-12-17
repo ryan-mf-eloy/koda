@@ -1,6 +1,13 @@
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError, type Clock } from '../kernel';
-import type { ChangeFeed, Db, JsonValue, SettingsReadFilter, SettingsRepository } from './ports';
+import type {
+  ChangeFeed,
+  Db,
+  JsonValue,
+  SettingsReadFilter,
+  SettingsRepository,
+  WriteTx,
+} from './ports';
 
 const KEY = /^[a-zA-Z][a-zA-Z0-9]*(\.[a-zA-Z][a-zA-Z0-9]*)*$/;
 
@@ -29,7 +36,13 @@ export function createSettingsRepository(deps: {
   const value = (key: string, raw: string | undefined) =>
     filter?.covers(key) ? filter.read(key, raw) : parse(raw);
 
+  function setIn(tx: WriteTx, key: string, value: JsonValue, principal: Principal) {
+    if (!KEY.test(key)) throw new KodaError('core.internal', { detail: `bad settings key ${key}` });
+    upsert.run(key, JSON.stringify(value), clock.now(), principal);
+    return feed.append(tx, [{ topic: 'settings', entityId: key, op: 'upsert' }]);
+  }
   return {
+    setIn,
     get(key) {
       return value(key, getStmt.get(key) as string | undefined);
     },
@@ -46,12 +59,7 @@ export function createSettingsRepository(deps: {
       filter = next;
     },
     set(key: string, value: JsonValue, principal: Principal) {
-      if (!KEY.test(key))
-        throw new KodaError('core.internal', { detail: `bad settings key ${key}` });
-      const changeSeq = db.write((tx) => {
-        upsert.run(key, JSON.stringify(value), clock.now(), principal);
-        return feed.append(tx, [{ topic: 'settings', entityId: key, op: 'upsert' }]);
-      });
+      const changeSeq = db.write((tx) => setIn(tx, key, value, principal));
       return { value, changeSeq };
     },
   };

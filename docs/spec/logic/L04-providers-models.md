@@ -61,33 +61,37 @@ schema rejects it.
 
 ### 2.2 `provider_credentials`
 
-| Column                      | Type    | Null | Default      | Notes                                                                                                                  |
-| --------------------------- | ------- | ---- | ------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `id`                        | TEXT PK | no   |              | `crd_…`                                                                                                                |
-| `connection_id`             | TEXT    | no   |              | FK `provider_connections.id` ON DELETE CASCADE, indexed                                                                |
-| `kind`                      | TEXT    | no   |              | `api-key` \| `cli` \| `local` \| `none` (custom endpoint without a key)                                                |
-| `label`                     | TEXT    | no   |              | "Work key", "System login", "maya@acme.dev"                                                                            |
-| `secret_id`                 | TEXT    | yes  | null         | `sec_…` (L03) for `api-key`; never the value                                                                           |
-| `masked`                    | TEXT    | yes  | null         | `maskKey()` output, computed once on save                                                                              |
-| `runtime`                   | TEXT    | yes  | null         | `cli` only: `claude-cli` \| `codex` \| `copilot` \| `acp` (L05)                                                        |
-| `config_dir`                | TEXT    | yes  | null         | `cli` only: isolated dir; null = the CLI's own default login ("System login")                                          |
-| `host_id`                   | TEXT    | yes  | null         | `cli` only: FK `hosts.id` ON DELETE CASCADE; the machine whose CLI login this is (L05 §2.6, R59); null = this computer |
-| `status`                    | TEXT    | no   | `'untested'` | `untested` \| `ok` \| `error` \| `signed-out`                                                                          |
-| `last_error`                | TEXT    | yes  | null         | `KodaError.code` of the last failure                                                                                   |
-| `last_tested_at`            | INTEGER | yes  | null         | ms                                                                                                                     |
-| `latency_ms`                | INTEGER | yes  | null         | last successful test                                                                                                   |
-| `plan_key`                  | TEXT    | yes  | null         | `cli` only: key in the bundled plan list (§2.8), if the user picked one                                                |
-| `plan_name`                 | TEXT    | yes  | null         | as shown ("Max 20x")                                                                                                   |
-| `plan_name_source`          | TEXT    | yes  | null         | `runtime` (the CLI reported it) \| `user`                                                                              |
-| `plan_monthly_micro`        | INTEGER | yes  | null         | price the user entered or confirmed, micro-USD; null = unknown (§5.11)                                                 |
-| `rotate_on_limit`           | INTEGER | no   | 0            | 1 = may be used when the default credential hits a limit (§5.9)                                                        |
-| `created_at` / `updated_at` | INTEGER | no   |              | ms                                                                                                                     |
+| Column                      | Type    | Null | Default      | Notes                                                                                           |
+| --------------------------- | ------- | ---- | ------------ | ----------------------------------------------------------------------------------------------- |
+| `id`                        | TEXT PK | no   |              | `crd_…`                                                                                         |
+| `connection_id`             | TEXT    | no   |              | FK `provider_connections.id` ON DELETE CASCADE, indexed                                         |
+| `kind`                      | TEXT    | no   |              | `api-key` \| `cli` \| `local` \| `none` (custom endpoint without a key)                         |
+| `label`                     | TEXT    | no   |              | "Work key", "System login", "maya@acme.dev"                                                     |
+| `secret_id`                 | TEXT    | yes  | null         | `sec_…` (L03) for `api-key`; never the value                                                    |
+| `masked`                    | TEXT    | yes  | null         | `maskKey()` output, computed once on save                                                       |
+| `runtime`                   | TEXT    | yes  | null         | `cli` only: `claude-cli` \| `codex` \| `copilot` \| `acp` (L05)                                 |
+| `config_dir`                | TEXT    | yes  | null         | `cli` only: isolated dir; null = the CLI's own default login ("System login")                   |
+| `host_id`                   | TEXT    | yes  | null         | CLI machine, null for this computer. M10 adds FK `hosts.id` ON DELETE CASCADE (L05 §2.6, R2366) |
+| `account`                   | TEXT    | yes  | null         | Nonsecret CLI account label reported by the login probe                                         |
+| `installation`              | TEXT    | yes  | null         | Installation identifier for the CLI login                                                       |
+| `status`                    | TEXT    | no   | `'untested'` | `untested` \| `ok` \| `error` \| `signed-out`                                                   |
+| `last_error`                | TEXT    | yes  | null         | `KodaError.code` of the last failure                                                            |
+| `last_tested_at`            | INTEGER | yes  | null         | ms                                                                                              |
+| `latency_ms`                | INTEGER | yes  | null         | last successful test                                                                            |
+| `plan_key`                  | TEXT    | yes  | null         | `cli` only: key in the bundled plan list (§2.8), if the user picked one                         |
+| `plan_name`                 | TEXT    | yes  | null         | as shown ("Max 20x")                                                                            |
+| `plan_name_source`          | TEXT    | yes  | null         | `runtime` (the CLI reported it) \| `user`                                                       |
+| `plan_monthly_micro`        | INTEGER | yes  | null         | price the user entered or confirmed, micro-USD; null = unknown (§5.11)                          |
+| `rotate_on_limit`           | INTEGER | no   | 0            | 1 = may be used when the default credential hits a limit (§5.9)                                 |
+| `created_at` / `updated_at` | INTEGER | no   |              | ms                                                                                              |
 
 Indexes: `(connection_id)`; `UNIQUE(connection_id, label)`; one system login per runtime and machine:
 `UNIQUE(runtime, IFNULL(host_id, ''))` where `kind = 'cli' AND config_dir IS NULL` (L05 §5.1).
-By R98 (b), M2 creates the table without `host_id` (its FK target `hosts` is M10) and without the
-system-login index; M6 adds `UNIQUE(runtime) WHERE kind = 'cli' AND config_dir IS NULL`, M10
-rebuilds it with `IFNULL(host_id, '')`. A replaced isolated CLI credential has an empty
+M6 adds `host_id` before the M10 host registry so local logins and
+logins on the test peer can coexist (R2366). Keep the existing local
+rows at null. The `hst_local` installation key has no second spelling
+in credential rows. Clear the account and installation projections on
+replacement. A replaced isolated CLI credential has an empty
 `config_dir` and is signed out until freshly bound. Only null denotes a system login.
 Never use the empty string as a path or fall back to the system login (R2347). The vault secret of an `api-key` credential is owned by it
 (L03 owner `provider`, owner id the `crd_…` id; R102), so removing a credential deletes exactly its

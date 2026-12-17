@@ -1,5 +1,5 @@
 import { integrationGrantsEntry } from './integrations';
-import { runtimeAcksEntry, postgresEntry } from './execution';
+import { runtimeAcksEntry, runtimeInstallEntry, postgresEntry } from './execution';
 import type { CoveredEntry } from '../types';
 import {
   budgetsEntry,
@@ -60,6 +60,7 @@ export function liveCoveredEntries(
     ...m3CoveredEntries(platform, defaultDir),
     integrationGrantsEntry,
     runtimeAcksEntry,
+    runtimeInstallEntry,
     postgresEntry,
   ].filter((e) => !AWAITING_OWNER_SIGNING.has(e.table));
 }

@@ -75,6 +75,7 @@ it.each(['import', 'restore'] as const)(
       insert into provider_credentials(id,connection_id,label,kind,runtime,config_dir,status,created_at,updated_at) values
         ('isolated','p','Private','cli','codex','/fixture/profile','ok',0,0),
         ('system','p','System','cli','codex',null,'ok',0,0);
+      update provider_credentials set account='Ada',installation='codex' where kind='cli';
       insert into forge_sync(repo_id,resource,next_poll_at,interval_ms) values('r','pulls',1,3000);
     `);
     t.db.conn
@@ -110,6 +111,14 @@ it.each(['import', 'restore'] as const)(
       expect(
         staged.prepare('select state,external_id,resumable from runtime_sessions').get(),
       ).toEqual({ state: 'lost', external_id: null, resumable: 0 });
+      expect(
+        staged
+          .prepare(
+            'select count(*) from provider_credentials where account is not null or installation is not null',
+          )
+          .pluck()
+          .get(),
+      ).toBe(0);
       expect(staged.prepare('select count(*) from forge_sync').pluck().get()).toBe(0);
       expect(staged.pragma('foreign_key_check')).toEqual([]);
       expect(staged.prepare('select count(*) from mcp_runtime_failures').pluck().get()).toBe(0);
