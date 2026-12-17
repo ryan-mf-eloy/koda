@@ -1340,6 +1340,12 @@ separately in the M3 exit gate.
 | ----- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
 | R3330 | Git push identity | A prepared push exposes the repository, checkout, branch and full HEAD from the reviewed operation. Consumers compare these fields before calling the same executor. | L20 §5.6   |
 
+### M6 native file retention
+
+| #     | Topic                                        | Decision                                                                                                                                                      | Documents                                   |
+| ----- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| R3245 | Retain native file results by producing step | Bind only during a running call, release failed or uncertain writes and preserve other owners. Keep the private association out of image rendering authority. | L02 §§2.3, 5.4, L08 §5.10, L14 §5, ADR 0166 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

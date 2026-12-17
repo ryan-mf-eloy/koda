@@ -275,6 +275,7 @@ renames or drops a table updates this index in the same change (static test, §1
 | skills, skill_versions, agent_disabled_skills, skill_materializations, skill_writes, skill_external_edits, skills_fts                                                                                                                                              | L12                                                       | skills                                                                                                   | `id` `skl_` / `skill_id`+`version` / …                                                                                 |
 | knowledge_items, knowledge_docs, knowledge_chunks, knowledge_chunks_fts, embedding_cache                                                                                                                                                                           | L13                                                       | knowledge sources, documents, chunks                                                                     | `id` `kno_`, `source_brand`, `source_account_id` / … / chunk `id` INTEGER PK                                           |
 | tool_result_images                                                                                                                                                                                                                                                 | L08                                                       | Ordered image derivatives of tool results                                                                | `step_id` + `ord`                                                                                                      |
+| native_tool_files                                                                                                                                                                                                                                                  | L08                                                       | Private file results of native tool calls                                                                | `step_id` + `blob_id`                                                                                                  |
 | cli_attachment_copies                                                                                                                                                                                                                                              | L14                                                       | local receipts for temporary CLI copies, excluded from backups and exports                               | `dir`                                                                                                                  |
 | artifact_untracked                                                                                                                                                                                                                                                 | L14                                                       | fingerprints of files evicted from tracking                                                              | `agent_id` + `path_hash`                                                                                               |
 | blob_derivatives, uploads_pending, message_attachments, artifacts, artifact_versions                                                                                                                                                                               | L14                                                       | derivatives, uploads, attachments, artifacts                                                             | `source_blob_id`+`kind`+`params` / `id` `upl_` / `message_id`+`ord` / `id` `art_` / …                                  |
@@ -759,8 +760,8 @@ message tables of L06 arrive with their milestones' features (M7, M3), not under
 Storage recount includes local artifact versions only. A blob cached for a mirrored version
 belongs to the host for per-agent accounting. Local disk usage still includes the file (R295).
 
-The thirteen M6 migrations start at `20261224000000_runtimes_init` and end at
-`20261224001200_cli_copies`. The seventh preserves the existing
+The fourteen M6 migrations start at `20261224000000_runtimes_init` and end at
+`20261224001300_native_tool_files`. The seventh preserves the existing
 checkout policy on upgrade. It adds a per-checkout exemption and records
 when automatic cleanup resumes. Both Git refs can remain reachable
 until their checkpoint is pruned (R2360, ADR 0135).
@@ -780,6 +781,8 @@ and records the known leaders of existing channels (R3231, ADR 0159).
 The thirteenth records private CLI attachment copies in `cli_attachment_copies`.
 Backups, exports and sealed replacements exclude these records, skill
 materializations and external edit observations (R3233, ADR 0160).
+The fourteenth binds a native file to a running step and removes the
+association after a failed or uncertain outcome (R3245, ADR 0166).
 
 The ten M4 migrations start at `20261222000000_storage_agents` and end at
 `20261222000900_tool_result_images`. They add 25 ordinary STRICT tables plus three FTS5

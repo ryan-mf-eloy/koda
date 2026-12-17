@@ -40,9 +40,21 @@ const tree = `insert into worktrees(id,repo_id,name,path,branch,base_branch,orig
    values(?,'r',?,'/project','main','main',?,?,?,0,0)`;
 
 describe('M5 to M6 schema', () => {
+  it('L02 AC 5: M6 retains existing CLI receipts while adding native file ownership', () => {
+    upgrade([...old, ...additions.slice(0, 13)]);
+    exec("insert into cli_attachment_copies values('/copy','/root','trusted')");
+    expect(upgrade().applied).toEqual(['20261224001300_native_tool_files']);
+    expect(scalar('select proof from cli_attachment_copies')).toBe('trusted');
+    expect(scalar('select count(*) from native_tool_files')).toBe(0);
+    expect(upgrade().applied).toEqual([]);
+  });
+
   it('L14 §5: crash recovery records a single sealed copy per directory', () => {
     upgrade([...old, ...additions.slice(0, 12)]);
-    expect(upgrade().applied).toEqual(['20261224001200_cli_copies']);
+    expect(upgrade().applied).toEqual([
+      '20261224001200_cli_copies',
+      '20261224001300_native_tool_files',
+    ]);
     const put = t.db.conn.prepare(
       "insert into cli_attachment_copies values('/fixture/copy','/fixture',?)",
     );
@@ -66,6 +78,7 @@ describe('M5 to M6 schema', () => {
     expect(upgrade().applied).toEqual([
       '20261224001100_channel_members',
       '20261224001200_cli_copies',
+      '20261224001300_native_tool_files',
     ]);
     expect(t.db.conn.prepare('select * from conversation_members').all()).toEqual([
       {
@@ -104,6 +117,7 @@ describe('M5 to M6 schema', () => {
       '20261224001000_skill_proofs',
       '20261224001100_channel_members',
       '20261224001200_cli_copies',
+      '20261224001300_native_tool_files',
     ]);
     expect(scalar('select ref_count from skill_materializations')).toBe(2);
     for (const table of ['skill_materializations', 'skill_external_edits']) {
@@ -124,6 +138,7 @@ describe('M5 to M6 schema', () => {
       '20261224001000_skill_proofs',
       '20261224001100_channel_members',
       '20261224001200_cli_copies',
+      '20261224001300_native_tool_files',
     ]);
     expect(scalar('select code_purpose from runs')).toBeNull();
     exec("update runs set permission_mode='ask'");
@@ -143,6 +158,7 @@ describe('M5 to M6 schema', () => {
       '20261224001000_skill_proofs',
       '20261224001100_channel_members',
       '20261224001200_cli_copies',
+      '20261224001300_native_tool_files',
     ]);
     expect(scalar('select git_config_hash from repos')).toBe('0'.repeat(64));
     expect(scalar('select git_review from repos')).toBeNull();
@@ -167,6 +183,7 @@ describe('M5 to M6 schema', () => {
       '20261224001000_skill_proofs',
       '20261224001100_channel_members',
       '20261224001200_cli_copies',
+      '20261224001300_native_tool_files',
     ]);
     expect(
       t.db.conn.prepare('select keep_after_merge,cleanup_resumed_at from worktrees').get(),
@@ -190,6 +207,7 @@ describe('M5 to M6 schema', () => {
       '20261224001000_skill_proofs',
       '20261224001100_channel_members',
       '20261224001200_cli_copies',
+      '20261224001300_native_tool_files',
     ]);
     expect(scalar("select host_id from provider_credentials where id='local'")).toBeNull();
     expect(() => t.db.conn.prepare(login).run('second', 'Local', null)).toThrow(/unique/i);
@@ -209,7 +227,7 @@ describe('M5 to M6 schema', () => {
   it('upgrades a populated workspace exactly once, backs up and keeps every table strict', () => {
     const { sessionId } = seedSession(t.db, t.ids);
     exec(provider);
-    expect(additions).toHaveLength(13);
+    expect(additions).toHaveLength(14);
     const result = upgrade();
     expect(result.applied).toEqual(additions.map((m) => m.id));
     expect(result.backupPath && existsSync(result.backupPath)).toBe(true);
