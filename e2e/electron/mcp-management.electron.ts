@@ -143,6 +143,17 @@ test('L15 AC 4, L15 AC 22, L15 AC 43, L28 I2: test, consent, preview and rotate 
   await button(page, 'Start ' + name).click();
   await expect.poll(() => trace(desktop), timeout).toContain('start\nrotated\nlist\n');
   await expect.poll(async () => (await current(app)).status, timeout).toBe('running');
+  const beforeRestart = trace(desktop);
+  await menu(page, 'Restart');
+  await expect.poll(() => trace(desktop), timeout).toBe(beforeRestart + 'start\nrotated\nlist\n');
+  await expect
+    .poll(() => current(app), timeout)
+    .toMatchObject({
+      id: saved.id,
+      status: 'running',
+      enabled: true,
+      tools: ['inspect'],
+    });
   await menu(page, 'Stop');
   await expect(button(page, 'Start ' + name)).toBeVisible();
   await page.reload();
