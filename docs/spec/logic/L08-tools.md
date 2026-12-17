@@ -1170,6 +1170,10 @@ explicit full lease and never overwrites a known protected or default branch.
 
 **Git and forge** (L20; git runs with `Workspace.exec`, never through a shell, always with §5.12)
 
+R3244. Git pathspecs use slash separators. Resolve them against the checkout with
+native separators before comparing the absolute path to the workspace result.
+An alternate spelling cannot substitute for the approved canonical target.
+
 | Tool                                                                                                             | Classes                                                                                                                                                                                                                                                     |
 | ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `git_status {}`, `git_diff { path?, staged? }`, `git_log { limit?=20 (1–200), path? }`, `git_show { rev }`       | read                                                                                                                                                                                                                                                        |

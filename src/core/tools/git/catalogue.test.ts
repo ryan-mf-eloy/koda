@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GitToolAction, ProjectGitTools } from '../../code';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
@@ -62,7 +63,7 @@ function setup() {
       return {
         target: 'git ' + action.kind,
         binding: (data.changed ? 'f' : 'a').repeat(64),
-        paths: 'path' in action && action.path ? [ctx.root + '/' + action.path] : [],
+        paths: 'path' in action && action.path ? [join(ctx.root, action.path)] : [],
         runsCode: data.runsCode,
         publish: data.publish,
         ...(network ? { endpoint, accountId: data.accountId } : {}),
@@ -159,10 +160,10 @@ describe('Native Git tools', () => {
       'tool.secret_ref_not_accepted',
     );
     expect(h.data.plans).toHaveLength(0);
-    await h.run('git_log', { path: 'named' });
+    expect((await h.run('git_log', { path: 'named' })).errorCode).toBeNull();
     expect(h.data.plans.at(-1)).toMatchObject({ kind: 'log', limit: 20, path: 'named' });
     expect(h.guard.inputs.at(-1)?.facts?.paths).toEqual([
-      { path: h.scopes.root + '/named', access: 'read' },
+      { path: join(h.scopes.root, 'named'), access: 'read' },
     ]);
     expect(h.taint.untrusted.at(-1)?.source).toBe('git_log');
     await h.run('git_branch', { name: 'side', from: 'HEAD' });

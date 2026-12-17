@@ -1346,6 +1346,12 @@ separately in the M3 exit gate.
 | ----- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | R3236 | Route the enabled native catalogue and parse SQL before approval | Propagate catalogue delivery to views, inventory and connect methods. Preserve the effective class floor and recheck SQL args, grants and signed account transport on use. | L08 §5.3, L16 AC 28 |
 
+### M6 Git path spelling
+
+| #     | Topic                                       | Decision                                                                                                                                                                       | Documents           |
+| ----- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
+| R3244 | Use native paths at the Git policy boundary | Match the project planner in the test double. Compare the absolute path with the canonical result using the platform path separator. Keep strict checks on rejected spellings. | L08 §5.10, L20 §5.4 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
