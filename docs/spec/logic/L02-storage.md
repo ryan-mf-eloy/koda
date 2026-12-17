@@ -1283,6 +1283,13 @@ warning and `storage.quota_exceeded { agentId, usedBytes, limitBytes }` are defi
 This document provides the port `storage.assertQuota(agentId, bytes)` that file tools (L08),
 artifact writes (L14) and ingestion (L13) call before writing.
 
+Charge an inert native file once per step and digest to the agent's artifact
+bytes. Read those associations on the recount worker. When a removal
+invalidates a measurement during a recount, retry the affected owner
+before publication. Repair a missing reference from the association and
+preserve the file during garbage collection and version pruning. Never
+infer permission to display a retained file (R3332).
+
 R270 reserves positive growth against measured usage and all outstanding reservations on
 the single writer. An exact fit succeeds. Reservations are in memory, never part of the displayed
 usage. Owners await the initial measurement, reserve before I/O, apply the signed category delta

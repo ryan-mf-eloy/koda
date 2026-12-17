@@ -76,6 +76,9 @@ function ownership(db: Database.Database, agentId: string) {
   const copies = sum(`select sum(b.size_bytes) from artifacts a
     join artifact_versions v on v.artifact_id=a.id join blobs b on b.id=v.blob_id
     where a.agent_id=? and a.host_id is null`);
+  const native = sum(`select sum(b.size_bytes) from tool_calls c
+    join native_tool_files f on f.step_id=c.step_id join blobs b on b.id=f.blob_id
+    where c.agent_id=?`);
   const inbound = sum(`select sum(b.size_bytes) from conversations c
     join messages m on m.conversation_id=c.id join message_attachments ma on ma.message_id=m.id
     join blobs b on b.id=ma.blob_id
@@ -90,7 +93,7 @@ function ownership(db: Database.Database, agentId: string) {
   const revisions = sum(`select sum(length(cast(r.title as blob))+length(cast(r.content as blob)))
     from memory_revisions r join memories m on m.id=r.memory_id where m.agent_id=? and m.scope='agent'`);
   return {
-    artifacts: (copies ?? 0) + (inbound ?? 0),
+    artifacts: (copies ?? 0) + (inbound ?? 0) + (native ?? 0),
     memory: (memories ?? 0) + (revisions ?? 0),
     knowledge: (uploads ?? 0) + (chunks ?? 0),
   };

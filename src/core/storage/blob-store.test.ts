@@ -440,3 +440,25 @@ it.each(['steps', 'agents', 'conversations'] as const)(
     expect(await maint.gc()).toBe(1);
   },
 );
+
+it('L02 §5.6 / L16 AC 27: protects a native file from version pruning and GC until its last owner goes away', async () => {
+  const { blobs, maint } = setup();
+  const { step } = seedImageRead(t, 'running');
+  const tool = { kind: 'tool_result' as const, id: step };
+  const file = await blobs.put(bytes('inert'), tool);
+  const copy = { kind: 'artifact_version' as const, id: 'version:1' };
+  t.db.write((tx) => {
+    tx.conn
+      .prepare('insert into native_tool_files(step_id,blob_id) values(?,?)')
+      .run(step, file.id);
+    blobs.addRef(tx, file.id, copy);
+    blobs.removeRef(tx, file.id, tool);
+    blobs.pruneVersion(tx, file.id, copy.id);
+  });
+  await blobs.dropPrunedVersion(file.id);
+  t.clock.advance(GC_GRACE_MS + 1);
+  expect(await maint.gc()).toBe(0);
+  expect(existsSync(blobs.pathOf(file.id))).toBe(true);
+  t.db.conn.prepare('delete from steps where id=?').run(step);
+  expect(await maint.gc()).toBe(1);
+});
