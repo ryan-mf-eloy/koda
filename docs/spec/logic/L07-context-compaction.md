@@ -113,7 +113,9 @@ an agent message grows while its run streams; `message_token_estimates` holds us
 | `chat.slashCommands`  | `{ conversationId }`          | `SlashCommand[]` for that conversation's runtime and agent                        | remote-allowed | —                        |
 
 `context.usage` replaces `services.chat.contextUsage`. `chat.slashCommands` gains the
-`conversationId` input.
+`conversationId` input. For post-delivery assertions, wait for the run's committed terminal
+state and require `completed` before reading usage and attribution. A queued send receipt or
+elapsed poll interval cannot establish delivery (R1760).
 
 ### 3.2 Commands
 

@@ -1,3 +1,4 @@
+import { terminalRun } from './testing-run';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { SECURE_FORM_TTL_MS, SecureFormIdSchema } from '@koda/contracts/entities/vault';
 import type { CreationForm } from '@koda/contracts/entities/agent';
@@ -91,7 +92,9 @@ function chatBodies() {
 }
 
 describe('chat end to end (composed Core, fake provider)', () => {
-  it('L06 §5.7 and L14 §5.4: an attachment-only send claims the receipt atomically and survives reload', async () => {
+  it('L06 §5.7 and L14 §5.4: an attachment-only send claims the receipt atomically and survives reload', async ({
+    signal,
+  }) => {
     const { client, dm, core } = await open();
     const body = Buffer.from('Submitted in a single transaction.');
     const sha256 = sha256Hex(body);
@@ -115,21 +118,19 @@ describe('chat end to end (composed Core, fake provider)', () => {
     expect(around.items.find((m) => m.id === messageId)).toMatchObject({ attachments });
     await expect(send([uploadId])).rejects.toMatchObject({ code: 'upload.not_found' });
     expect(await users()).toHaveLength(1);
-    await expect
-      .poll(() => core.db.conn.prepare('select status from runs where id=?').pluck().get(runId))
-      .toBe('completed');
+    expect(await terminalRun(core, runId, signal)).toBe('completed');
   });
 
-  it('L07 §3: context queries expose live usage and section attribution after delivery', async () => {
+  it('L07 §3: context queries expose live usage and section attribution after delivery', async ({
+    signal,
+  }) => {
     const { client, dm, core } = await open();
     const key = { conversationId: dm.id };
     expect((await client.context.compactions(key)).items).toEqual([]);
     const { runId } = (
       await client.sessions.send({ ...key, text: 'Measure me', uploadIds: [], delivery: 'queue' })
     ).value;
-    await expect
-      .poll(() => core.db.conn.prepare('select status from runs where id=?').pluck().get(runId))
-      .toBe('completed');
+    expect(await terminalRun(core, runId, signal)).toBe('completed');
     const usage = await client.context.usage(key);
     expect(usage.limitTokens).toBeGreaterThan(0);
     expect(usage.compacting).toBe(false);
