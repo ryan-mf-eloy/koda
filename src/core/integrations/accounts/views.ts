@@ -131,7 +131,7 @@ export function projections(d: IntegrationAccountDeps) {
       group.push(project(d, listed.parse(row)));
       accounts.set(id, group);
     }
-    return integrationViews(d.catalogue, accounts, 'm5', (id, scope) => {
+    return integrationViews(d.catalogue, accounts, d.catalogue.delivery, (id, scope) => {
       const enabled = policy.get(id)?.get(scope);
       return enabled === undefined ? undefined : enabled === 1;
     });

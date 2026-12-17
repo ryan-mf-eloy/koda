@@ -3,7 +3,12 @@ import { TOOL_CLASSES } from '@koda/contracts/entities/tool';
 import { runRoot } from '../../artifacts';
 import type { createAccountWait } from './m5-account-wait';
 import { isKodaError, KodaError } from '../../kernel';
-import type { AccountManager, NativeConnectors } from '../../integrations';
+import {
+  classifyPostgres,
+  type PostgresConnector,
+  type AccountManager,
+  type NativeConnectors,
+} from '../../integrations';
 import type { createMcpTools, createMcpFrames, McpCall, McpOperation } from '../../mcp';
 import {
   canonicalJson,
@@ -22,6 +27,7 @@ export interface DispatchDeps {
   wait(): ReturnType<typeof createAccountWait>;
   accounts: AccountManager;
   native: NativeConnectors;
+  postgres: PostgresConnector;
   tools: Pick<ReturnType<typeof createMcpTools>, 'call'>;
   frames(): Pick<ReturnType<typeof createMcpFrames>, 'enrich'>;
   definitions: DefinitionDeps;
@@ -108,6 +114,8 @@ export function dynamicTools(d: DispatchDeps) {
         const context = await d.accounts.nativeContext(accountId, signal);
         guard();
         if (context.integrationId !== op.integrationId) changed();
+        if (op.integrationId === 'postgres')
+          return d.postgres.execute(context, op.raw, args, guard);
         return d.native.execute(context, op.raw, args);
       });
       return { value: result.data };
@@ -183,6 +191,14 @@ export function dynamicTools(d: DispatchDeps) {
     ...source,
     visible: ({ runId }) =>
       runId ? d.m3.guardrails.policy.guardrails.visibleClasses(runId) : TOOL_CLASSES,
+    async classify(def, target, call) {
+      if (target.serverId || def.origin !== 'integration' || def.originRef !== 'postgres')
+        return [];
+      const { op, args } = source.check(def, target, call);
+      const classes = await classifyPostgres(op.raw, args);
+      source.check(def, target, call);
+      return classes;
+    },
     async execute(def, target, call, signal) {
       const result = await dispatch(def, target, call, signal);
       return {
@@ -201,6 +217,7 @@ export function lateTools(live: () => DynamicToolSource): DynamicToolSource {
     lookup: (name, ctx) => live().lookup(name, ctx),
     visible: (ctx) => live().visible?.(ctx) ?? [],
     target: (def, call) => live().target(def, call),
+    classify: (...args) => live().classify?.(...args) ?? Promise.resolve([]),
     execute: (...args) => live().execute(...args),
   };
 }

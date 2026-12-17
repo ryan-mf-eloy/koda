@@ -21,6 +21,7 @@ export type IntegrationAccountService = Omit<
 >;
 
 export interface IntegrationCataloguePort {
+  readonly delivery?: 'm5' | 'm6' | 'm7';
   entries(): readonly IntegrationEntry[];
   get(id: string): IntegrationEntry;
   methods(id: string, mode: ConnectMode, caller: ConnectionCaller): Promise<ConnectMethod[]>;

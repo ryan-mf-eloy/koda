@@ -1,3 +1,4 @@
+import { sortClasses } from '../registry/effective';
 import { dynamicContext } from '../registry/availability';
 import { toolDescription } from '../registry/dynamic';
 import * as z from 'zod';
@@ -77,13 +78,13 @@ function executable(
   });
 }
 
-export function prepareDynamic(
+export async function prepareDynamic(
   deps: Deps,
   request: ToolCallRequest,
   def: Live,
   cols: { argsJson: string; argsDigest: string },
   secretPaths: readonly string[],
-): PreparedCall | RejectedCall {
+): Promise<PreparedCall | RejectedCall> {
   const reject = (errorCode: RejectedCall['errorCode']): RejectedCall => ({
     kind: 'rejected',
     errorCode,
@@ -108,7 +109,14 @@ export function prepareDynamic(
   }
   if (target && !validate(def.inputSchema, parsed.data)) return reject('tool.invalid_input');
   const binding = target ? fingerprint(def, target) : null;
-  const classes = def.effectiveClasses;
+  let classes = def.effectiveClasses;
+  if (target && source.classify) {
+    try {
+      classes = sortClasses([...classes, ...(await source.classify(def, target, call))]);
+    } catch (error) {
+      return reject(asKodaError(error).code);
+    }
+  }
   return {
     ...cols,
     kind: 'ok',

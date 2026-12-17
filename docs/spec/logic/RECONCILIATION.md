@@ -1340,6 +1340,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | R3235 | Keep destructive PostgreSQL approval single-use | Ask before matching saved allows or applying mode defaults when PostgreSQL execute carries delete. Preserve earlier denials, classify the effective union, and offer no permanent rule. | L09 §5.3, L16 AC 28 |
 
+### M6 PostgreSQL and native dispatch
+
+| #     | Topic                                                            | Decision                                                                                                                                                                   | Documents           |
+| ----- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R3236 | Route the enabled native catalogue and parse SQL before approval | Propagate catalogue delivery to views, inventory and connect methods. Preserve the effective class floor and recheck SQL args, grants and signed account transport on use. | L08 §5.3, L16 AC 28 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

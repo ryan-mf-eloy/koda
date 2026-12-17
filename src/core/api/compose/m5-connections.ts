@@ -8,6 +8,7 @@ import {
   createIntegrationHosts,
   createIntegrationPolicy,
   createNativeConnectors,
+  createPostgres,
 } from '../../integrations';
 import {
   createMcpFrames,
@@ -30,6 +31,7 @@ import { mcpChecks } from './m5-checks';
 import { buildForgeCli } from './m5-cli';
 import { dynamicTools } from './m5-dispatch';
 import { nativeInventory } from './m5-native';
+import { kodaPorts } from './runner-web';
 import { buildMcpPlatform } from './m5-platform';
 import { replyFacts } from './m5-reply';
 import { toolScope } from './m5-scope';
@@ -60,7 +62,7 @@ export function buildConnections(k: Kernel, { storage, content, secrets, signing
   const wait = late<ReturnType<typeof createAccountWait>>('account-wait');
   const active = late<Bound>('mcp-runner');
   const cli = buildForgeCli(k, m3.procs);
-  const catalogue = createIntegrationCatalogue({ cliAvailable: cli.cliAvailable });
+  const catalogue = createIntegrationCatalogue({ delivery: 'm6', cliAvailable: cli.cliAvailable });
   const authorization = buildMcpAuth(k, {
     secrets,
     catalogue,
@@ -87,7 +89,8 @@ export function buildConnections(k: Kernel, { storage, content, secrets, signing
     probeApi: createApiProbe({ db: k.db, catalogue, secrets, transport, native }),
   });
   const hosts = createIntegrationHosts({ ...k, catalogue, view, secrets, random: randomBytes });
-  const inventory = nativeInventory({ db: k.db, catalogue, native });
+  const postgres = createPostgres({ clock: k.clock, kodaPorts });
+  const inventory = nativeInventory({ db: k.db, catalogue, native, postgres });
   const checks = mcpChecks(k, () => ({ ...k, ...knowledge, secrets }), policy, tools.get);
   const challenged = new WeakSet<McpOperation>();
   const client = createMcpTools({
@@ -146,6 +149,8 @@ export function buildConnections(k: Kernel, { storage, content, secrets, signing
     net: transport,
     policy,
     native,
+    postgres,
+    signing,
     cliToken: cli.cliToken,
     blobs: storage.blobs,
     media: { fetchImage: (...a) => active.get().runner.media.fetchImage(...a) },
@@ -171,6 +176,7 @@ export function buildConnections(k: Kernel, { storage, content, secrets, signing
     m3,
     accounts: manager,
     native,
+    postgres,
     tools: client,
     frames: frames.get,
     definitions,

@@ -60,7 +60,27 @@ beforeEach(() => {
     )
     .run(name, live.origin, live.originRef, live.origin, live.hash);
 });
-afterEach(() => t.close());
+afterEach(() => {
+  delete source.classify;
+  t.close();
+});
+
+it('L08 AC 18 and L16 AC 28: classification can only raise live risk and runs before approval', async () => {
+  source.classify = async () => ['delete'];
+  const result = await h.pipeline.run(h.call(name, input), signal());
+  expect(result.status).toBe('done');
+  expect(h.guard.inputs[0]?.classes).toEqual(expect.arrayContaining(['send', 'delete']));
+});
+
+it('L16 AC 28: a refused parse never prompts or executes', async () => {
+  source.classify = async () => {
+    throw new KodaError('integrations.sql_not_read_only');
+  };
+  const result = await h.pipeline.run(h.call(name, input), signal());
+  expect(result.errorCode).toBe('integrations.sql_not_read_only');
+  expect(h.guard.inputs).toHaveLength(0);
+  expect(execute).not.toHaveBeenCalled();
+});
 
 it('L08 AC 18 and L16 AC 6 guard and record the routed account with declared risk despite a stale index', async () => {
   const call = h.call(name, input);

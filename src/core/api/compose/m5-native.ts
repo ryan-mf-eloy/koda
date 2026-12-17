@@ -4,6 +4,7 @@ import type {
   IntegrationCataloguePort,
   NativeConnectors,
   NativeDefinition,
+  PostgresConnector,
 } from '../../integrations';
 import { nativeRequestTimeoutMs } from '../../integrations';
 import {
@@ -19,6 +20,7 @@ interface Deps {
   db: Db;
   catalogue: IntegrationCataloguePort;
   native: Pick<NativeConnectors, 'definitions'>;
+  postgres?: Pick<PostgresConnector, 'definitions'>;
 }
 function compile(id: string, label: string, def: NativeDefinition) {
   const name = normaliseToolName(id + '__' + def.name);
@@ -33,11 +35,16 @@ function compile(id: string, label: string, def: NativeDefinition) {
     tokenEstimate: estimateTokens(json),
     risk: sortClasses([...def.classes, 'network']),
   };
-  return { integrationId: id, row, timeout: nativeRequestTimeoutMs, declared: def.classes };
+  return {
+    integrationId: id,
+    row,
+    timeout: id === 'postgres' ? 320_000 : nativeRequestTimeoutMs,
+    declared: def.classes,
+  };
 }
 export type NativeOperation = ReturnType<typeof compile>;
 
-export function nativeInventory({ db, catalogue, native }: Deps) {
+export function nativeInventory({ db, catalogue, native, postgres }: Deps) {
   const entries = new Map(catalogue.entries().map((entry) => [entry.id, entry]));
   const definitions = new Map<string, ReadonlyMap<string, NativeOperation>>();
   const stored = db.conn.prepare<[], { id: string }>(
@@ -52,8 +59,14 @@ export function nativeInventory({ db, catalogue, native }: Deps) {
     const result = new Map<string, NativeOperation>();
     const entry = entries.get(id);
     if (!entry) return result;
-    if (entry.delivery === 'm5' && entry.kind === 'native') {
-      for (const def of native.definitions(id)) {
+    const delivery = catalogue.delivery ?? 'm5';
+    if (
+      entry.delivery <= delivery &&
+      entry.native &&
+      (entry.kind === 'native' || delivery >= 'm6')
+    ) {
+      const tools = id === 'postgres' ? (postgres?.definitions() ?? []) : native.definitions(id);
+      for (const def of tools) {
         const op = compile(id, entry.name, def);
         if (result.has(op.row.name)) throw new KodaError('tool.name_conflict');
         result.set(op.row.name, op);

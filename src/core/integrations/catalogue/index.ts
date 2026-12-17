@@ -23,6 +23,7 @@ export function createIntegrationCatalogue(
     return structuredClone(row);
   }
   return {
+    delivery: deps.delivery ?? 'm5',
     entries: () => structuredClone(entries),
     get,
     methods: (id, mode, caller) => methodsFor(get(id), deps, mode, caller),
@@ -32,7 +33,7 @@ export function createIntegrationCatalogue(
 export function integrationViews(
   catalogue: IntegrationCataloguePort,
   accounts: ReadonlyMap<string, readonly IntegrationAccountView[]>,
-  delivery: IntegrationCatalogueDeps['delivery'] = 'm5',
+  delivery: IntegrationCatalogueDeps['delivery'] = catalogue.delivery ?? 'm5',
   enabled?: (integration: string, scope: string) => boolean | undefined,
 ): IntegrationView[] {
   const result = IntegrationViewSchema.array().safeParse(

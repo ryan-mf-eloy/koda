@@ -1178,6 +1178,11 @@ rest. Every native connector has the same shape:
     Bind / Execute), which accepts exactly one statement; text containing a second statement is a
     protocol error returned as `integrations.sql_multiple_statements`. The simple query protocol is
     never used, so `COMMIT; DELETE …` cannot be sent.
+  - Account selection precedes SQL parsing. Dynamic preparation parses the routed arguments
+    before guardrail review. Invalid or unsafe reads cannot prompt, acquire a connection or run.
+    The native transport parses again and checks the active agent grant, account, signed
+    settings and enabled scope before issuing the statement. Its outer timeout covers the
+    configured 300-second maximum and 20 seconds of transport overhead.
   - **Parsed before it is sent.** The SQL is parsed with the real PostgreSQL parser (libpg_query
     compiled to WebAssembly, pinned in the lockfile) into a parse tree; a text that does not parse
     is refused (`integrations.sql_unparsable`).

@@ -80,6 +80,11 @@ export interface DynamicToolSource {
   lookup(name: string, ctx?: DynamicToolContext): DynamicToolDefinition | undefined;
   visible?(ctx: DynamicToolContext): readonly ToolClass[];
   target(def: DynamicToolDefinition, call: ToolCallRequest): DynamicToolTarget;
+  classify?(
+    def: EffectiveToolDefinition,
+    target: DynamicToolTarget,
+    call: ToolCallRequest,
+  ): Promise<readonly ToolClass[]>;
   execute(
     def: EffectiveToolDefinition,
     target: DynamicToolTarget,
