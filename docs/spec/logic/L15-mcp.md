@@ -834,6 +834,10 @@ simulated peers and sentinel environment values in the fixture tree (R588).
 
 ### 5.9 Exposure to sessions
 
+When a live refresh withdraws a standalone tool, preserve its signed disable
+and additional risk classes in the retained review. A returning definition
+must respect these restrictions even when its approved hash matches (R2160).
+
 Disabling the standalone server or editing it in a way that requires new consent
 withdraws its index. Preserve disabled tools and extra risk classes in the saved
 review. A future configuration cannot inherit exemptions from that index. Keep
@@ -1089,6 +1093,10 @@ for the composer when `sessionId` is supplied. The uploader must be the caller.
 The Core never sends a message by reading a resource. Prompt material also
 needs review before the owner sends it. Reject content that contains a known
 credential, including a credential in decoded binary data (R752).
+
+For prompts, check image and audio data and embedded resource blobs after
+base64 decoding. Reject the whole response on malformed or sensitive data.
+Check the aggregate wire limit before decoding (R2163).
 
 ### 5.14 Limits
 
