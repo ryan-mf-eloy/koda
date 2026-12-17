@@ -165,7 +165,7 @@ describe('mock providers.* (L04 §3)', () => {
     expect(again.value).toEqual({ added: 0, removed: 0, updated: 0 });
   });
 
-  it('L04 AC 25: a cli credential (and one for google) is refused until M6', async () => {
+  it('L04 AC 25: Google refuses direct subscription credentials', async () => {
     const { client } = core();
     await expect(
       client.providers.addCredential({

@@ -23,12 +23,14 @@ function available(state: MockState, conversationId: string, agentId: RunView['a
 }
 
 export function slashCommands(state: MockState, conversationId: string) {
-  const { native, agent } = conversationModel(state, conversationId);
-  const commands = COMMANDS.filter((id) => native || id !== 'compact').map((id) => ({
-    id,
-    name: '/' + id,
-    description: 'chat.slash.' + id,
-  }));
+  const { native, runtimeCompact, agent } = conversationModel(state, conversationId);
+  const commands = COMMANDS.filter((id) => native || runtimeCompact || id !== 'compact').map(
+    (id) => ({
+      id,
+      name: '/' + id,
+      description: 'chat.slash.' + id,
+    }),
+  );
   return agent ? [...commands, ...available(state, conversationId, agent.id)] : commands;
 }
 

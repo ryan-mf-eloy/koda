@@ -1117,6 +1117,18 @@ separately in the M3 exit gate.
 | ----- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | R2931 | Reviews and CI | Keep account-scoped cached pull pages separate from live lists. Match inline comments to the reviewed head, stream log cursors in bytes and use the existing session simulator for follow-up runs. | L30 §5.2  |
 
+### M6 browser runtime consent
+
+| #     | Topic             | Decision                                                                                                                                                                                                                      | Documents |
+| ----- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R2932 | Runtime selection | Require disclosure before a simulated CLI can run. Scope logins to their installation and enforce Full Access against the selected identity and the current approval rows. Only supported CLIs can compact their own context. | L30 §5.2  |
+
+### M6 browser PostgreSQL connection checks
+
+| #     | Topic           | Decision                                                                                                                                                                                               | Documents |
+| ----- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
+| R2933 | PostgreSQL form | Bind weaker transport choices to the reviewed destination from a private form. Use an identity digest for reconnects. The browser cannot observe database privileges and returns roleCanWrite as null. | L30 §5.2  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -94,10 +94,11 @@ function review(realpath: string, files: { name: string; bytes: Uint8Array }[]):
   }
 }
 function add(i: InputOf<'code.addProject'>, ctx: MockContext) {
-  if (i.hostId && i.hostId !== 'hst_local') fail('core.no_host');
+  if (i.hostId && i.hostId !== 'hst_local') fail('code.path_denied');
   const pick = ctx.state.files.take('path' in i ? i.path : i.into, ctx.clientId);
   if (!('files' in pick) || !pick.name || pick.name.length > 256 || /[/\\\p{Cc}]/u.test(pick.name))
     fail('code.path_denied');
+  safePath(pick.name);
   const code = ctx.state.code;
   const realpath = '/mock/' + pick.name;
   for (const [id, row] of code.reviews)
@@ -144,7 +145,7 @@ function add(i: InputOf<'code.addProject'>, ctx: MockContext) {
       ? []
       : new TextDecoder()
           .decode(bytes.slice(0, 65536))
-          .trimEnd()
+          .replace(/\n$/, '')
           .split('\n')
           .map((content, n) => ({ kind: 'add' as const, content, newNumber: n + 1 }));
     const stat = { path, added: lines.length, removed: 0, revealOnly: reveal(path, bytes) };

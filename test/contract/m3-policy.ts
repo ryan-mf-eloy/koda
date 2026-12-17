@@ -11,13 +11,16 @@ export async function preparePolicyVault(client: KodaClient): Promise<void> {
 }
 
 /** L09 §3. Change covered rows through the public commands and verify their read models. */
-export async function checkPolicy(client: KodaClient): Promise<void> {
+export async function checkPolicy(client: KodaClient, nativeAgentId?: string): Promise<void> {
   const { guardrails } = client;
   await preparePolicyVault(client);
-  const agent = (await client.agents.list({})).items[0];
+  const agent = (await client.agents.list({})).items.find(
+    (a) => !nativeAgentId || a.id === nativeAgentId,
+  );
   if (!agent) throw new Error('the team has an agent');
   const agentId = agent.id;
   const enforcement = await guardrails.enforcement({ agentId });
+  expect(enforcement.runtime).toBe('native');
   expect(enforcement.rows).toEqual(ENFORCEMENT_MATRIX.native);
 
   const rule = { effect: 'ask', matcher: { kind: 'host', host: 'example.test' }, agentId } as const;

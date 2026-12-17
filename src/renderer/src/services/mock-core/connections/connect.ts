@@ -4,6 +4,7 @@ import type { MockContext } from '../handlers/types';
 import { KodaError } from '@koda/contracts/errors';
 import { fail, result } from '../kernel';
 import { account } from './catalogue';
+import { postgresTransport, type Transport } from './postgres';
 import { publish } from './accounts';
 import { Journal } from './stream';
 import type { Probe } from './state';
@@ -19,10 +20,19 @@ function probe(ctx: MockContext, flowId: string, read = false) {
   if (row.events.end && !read) fail('rpc.invalid_input');
   return row;
 }
-function complete(ctx: MockContext, row: Probe, name: string, handle: string) {
+function complete(
+  ctx: MockContext,
+  row: Probe,
+  name: string,
+  handle: string,
+  pg?: { identity: string; transport: Transport },
+) {
   const entry = ctx.state.connections.entry(row.id);
   const { accounts } = entry.view;
-  const existing = accounts.find((a) => (a.handle || a.name) === (handle || name));
+  const identities = ctx.state.connections.postgresIdentity;
+  const existing = accounts.find((a) =>
+    pg ? identities.get(a.id) === pg.identity : (a.handle || a.name) === (handle || name),
+  );
   if (row.mode.kind === 'reconnect' && existing?.id !== row.mode.accountId) {
     row.events.append({
       state: 'failed',
@@ -50,6 +60,10 @@ function complete(ctx: MockContext, row: Probe, name: string, handle: string) {
       apiCredentialSet: false,
       apiScopes: [],
     });
+  if (pg) {
+    identities.set(accountId, pg.identity);
+    account(entry, accountId).postgres = pg.transport;
+  }
   const receipt = publish(ctx, entry);
   row.events.append({
     state: 'completed',
@@ -64,6 +78,7 @@ function complete(ctx: MockContext, row: Probe, name: string, handle: string) {
 
 const allowedOptions = new Set([
   'clientId',
+  'postgres',
   'baseUrl',
   'region',
   'secretFormId',
@@ -77,6 +92,7 @@ type Start = InputOf<'integrations.startConnect'>;
 function begin(ctx: MockContext, { id, method, mode, input }: Start) {
   if (input && Object.keys(input).some((key) => !allowedOptions.has(key)))
     fail('rpc.invalid_input');
+  if (input?.postgres && id !== 'postgres') fail('rpc.invalid_input');
   const { connections } = ctx.state;
   const { view, methods } = connections.entry(id);
 
@@ -100,12 +116,16 @@ function begin(ctx: MockContext, { id, method, mode, input }: Start) {
       )
     : undefined;
 
-  return { connections, manual, original, view, methods, form };
+  const postgres =
+    form?.postgres && !input?.region && !input?.baseUrl
+      ? postgresTransport(form.postgres, input?.postgres)
+      : undefined;
+  return { connections, manual, original, view, methods, form, postgres };
 }
 function advance(
   ctx: MockContext,
   row: Probe,
-  { form, manual, original, view }: ReturnType<typeof begin>,
+  { form, manual, original, view, postgres }: ReturnType<typeof begin>,
 ) {
   const { events, method } = row;
   if (form) form.claimed = true;
@@ -127,6 +147,11 @@ function advance(
       },
       { state: 'exchanging' },
     );
+  if (row.id === 'postgres' && !postgres) {
+    events.append({ state: 'failed', error: new KodaError('rpc.invalid_input').toJSON() });
+    events.finish();
+    return;
+  }
   events.append({ state: 'probing-identity' });
   if (form && form.outcome !== 'ok') {
     events.append({
@@ -134,6 +159,9 @@ function advance(
       error: new KodaError('integrations.api_credential_invalid').toJSON(),
     });
     events.finish();
+  } else if (postgres && form?.postgres) {
+    const { host, port, identity } = form.postgres;
+    complete(ctx, row, view.name, host + ':' + port, { identity, transport: postgres });
   } else if (manual) events.append({ state: 'needs-name' });
   else complete(ctx, row, original?.name ?? view.name, original?.handle ?? '@fixture');
 }

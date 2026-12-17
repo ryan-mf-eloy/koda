@@ -22,6 +22,7 @@ export type Diff = OutputOf<'code.diff'>;
 export type Panel = {
   changes: SourceControlView['changes'];
   diffs: Diff[];
+  committed: Set<string>;
   commits: SourceControlView['recentCommits'];
   stashes: Stash[];
   ahead: number;
@@ -96,5 +97,14 @@ export class MockCode {
   }
 }
 export function cleanPanel(commits: Panel['commits'] = []): Panel {
-  return { changes: [], diffs: [], commits, stashes: [], ahead: 0, behind: 0, pushed: false };
+  return {
+    changes: [],
+    diffs: [],
+    committed: new Set(),
+    commits,
+    stashes: [],
+    ahead: 0,
+    behind: 0,
+    pushed: false,
+  };
 }

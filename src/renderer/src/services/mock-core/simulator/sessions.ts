@@ -30,6 +30,7 @@ export interface StreamingBlock {
 
 /** The event stream follows the active session. The transcript keeps closed sessions too. */
 export interface ConversationLog {
+  notEnforced?: string[];
   conversationId: string;
   sessionId: `ses_${string}`;
   createdAt: string;

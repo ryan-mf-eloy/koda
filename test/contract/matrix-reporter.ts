@@ -28,7 +28,7 @@ function report(modules: readonly TestModule[]) {
   const missing = rows
     .filter(({ real, mock }) => !answered(real) || !answered(mock))
     .map(({ path }) => path);
-  function summaryFor(milestone: 'm4' | 'm5') {
+  function summaryFor(milestone: 'm4' | 'm5' | 'm6') {
     const scope = rows.filter(({ real }) => real[milestone]);
     const typedOnly = (leg: 'mock' | 'real') =>
       scope.filter((row) => !row[leg].validated && answered(row[leg])).map(({ path }) => path);
@@ -41,6 +41,7 @@ function report(modules: readonly TestModule[]) {
   const summary = {
     m4: summaryFor('m4'),
     m5: summaryFor('m5'),
+    m6: summaryFor('m6'),
     registered: rows.length,
     shipped: rows.length,
     deferred: [],

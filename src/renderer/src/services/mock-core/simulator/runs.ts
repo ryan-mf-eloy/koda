@@ -7,6 +7,7 @@ import type { MockApprovals } from './approvals';
 import type { MockLive } from './live';
 import { CredentialHolds } from './credential-holds';
 import { settleCompact } from '../context/usage';
+import { dispatch } from '../runtimes/policy';
 import { restrictedMode } from './directives';
 import { RunPlayer } from './player';
 import type { SimReply } from './replies';
@@ -39,6 +40,7 @@ export interface RunSimDeps {
 export class MockRuns {
   private readonly players = new Map<string, RunPlayer>();
   private readonly replies = new Map<string, SimReply>();
+  private readonly unenforced = new Map<string, string[]>();
   killSwitch = false;
   killSwitchAt: string | null = null;
 
@@ -76,6 +78,18 @@ export class MockRuns {
     const conversation = this.deps.state.conversation(log.conversationId);
     const id = this.deps.kernel.newId('run');
     const at = this.deps.kernel.iso();
+    const policy = dispatch(
+      this.deps.state,
+      agent.id,
+      conversation,
+      reply.plan
+        ? 'plan'
+        : reply.directive
+          ? restrictedMode(conversation.permissionMode, agent.permissions.mode)
+          : (conversation.permissionMode ?? agent.permissions.mode),
+      log.tainted.has(log.sessionId),
+    );
+    if (policy.notEnforced.length) this.unenforced.set(id, policy.notEnforced);
     const run: RunView = {
       id,
       sessionId: log.sessionId,
@@ -91,14 +105,10 @@ export class MockRuns {
       unattended: false,
       inputMessageId: options.inputMessageId,
       queueOrd: log.runs.length + 1,
-      runtime: 'native',
+      runtime: policy.runtime,
       modelId: conversation.modelId ?? agent.modelId ?? 'unknown',
       effort: conversation.effort,
-      permissionMode: reply.plan
-        ? 'plan'
-        : reply.directive
-          ? restrictedMode(conversation.permissionMode, agent.permissions.mode)
-          : (conversation.permissionMode ?? agent.permissions.mode),
+      permissionMode: policy.permissionMode,
       retryOfRunId: options.retryOf ?? null,
       parentRunId: null,
       rootRunId: id,
@@ -131,6 +141,24 @@ export class MockRuns {
     return this.deps.sessions.run(id).run;
   }
 
+  capRuntime(runtime: string) {
+    for (const log of this.deps.sessions.all()) {
+      const current = log.runs.filter((run) => run.sessionId === log.sessionId);
+      const effective = current.findLast((run) => run.state !== 'queued');
+      const active = current.filter(
+        (run) =>
+          run.runtime === runtime && !isTerminal(run) && run.permissionMode === 'full-access',
+      );
+      if (effective?.runtime !== runtime && !active.length) continue;
+      if (effective?.runtime === runtime) delete log.notEnforced;
+      for (const run of active) {
+        this.unenforced.delete(run.id);
+        this.deps.sessions.putRun(log, { ...run, permissionMode: 'auto-edit' });
+      }
+      this.deps.sessions.touch(log);
+    }
+  }
+
   /** Starts the oldest queued run when nothing runs, the queue is open and the switch is off. */
   dispatch(log: ConversationLog): void {
     if (this.killSwitch) return;
@@ -141,6 +169,7 @@ export class MockRuns {
     if (!next) return;
     const reply = this.replies.get(next.id);
     if (!reply) return;
+    log.notEnforced = this.unenforced.get(next.id) ?? [];
     this.transition(log, next, 'running', { startedAt: next.startedAt ?? this.deps.kernel.iso() });
     const parked = this.players.get(next.id);
     if (parked) return parked.proceed();
@@ -177,6 +206,7 @@ export class MockRuns {
       this.credentials.clear(run.id);
       this.players.delete(run.id);
       this.replies.delete(run.id);
+      this.unenforced.delete(run.id);
     }
     return next;
   }

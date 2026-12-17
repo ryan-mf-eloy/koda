@@ -25,16 +25,30 @@ it('L30 AC 2 and L20 §4.1 bind local grants to a window, review and trust one r
   expect((await code.listRepos({})).items).toEqual([]);
   core.state.files.offer({
     name: 'demo',
-    files: [{ name: 'main.ts', bytes: new TextEncoder().encode('hello') }],
+    files: [{ name: 'main.ts', bytes: new TextEncoder().encode('hello  \n\n') }],
   });
   const [path] = (await app.pickGrants({ kind: 'directory' })).value.grants;
   if (!path) throw new Error('Missing picker grant');
+  await expect(code.addProject({ path, hostId: fixtureId('hst', 'remote') })).rejects.toMatchObject(
+    { code: 'code.path_denied' },
+  );
   await expect(core.connect().code.addProject({ path })).rejects.toMatchObject({
     code: 'path.grant_invalid',
   });
   const repo = (await code.addProject({ path })).value;
   await expect(code.addProject({ path })).rejects.toMatchObject({ code: 'path.grant_invalid' });
   expect(repo.trust).toBe('untrusted');
+  const primary = repo.worktrees.find((t) => t.primary);
+  if (!primary) throw new Error('Missing checkout');
+  const diff = await code.diff({ worktreeId: primary.id, path: 'main.ts', staged: false });
+  expect(diff.hunks[0]?.lines.map((line) => line.content)).toEqual(['hello  ', '']);
+  core.state.files.offer({ name: '..', files: [] });
+  const [invalid] = (await app.pickGrants({ kind: 'directory' })).value.grants;
+  if (!invalid) throw new Error('Missing directory selection');
+  await expect(code.addProject({ path: invalid })).rejects.toMatchObject({
+    code: 'code.path_denied',
+  });
+  expect((await code.listRepos({})).items).toHaveLength(1);
   const input = { repoId: repo.id, from: { ref: 'main' } };
   await expect(code.createWorktree(input)).rejects.toMatchObject({ code: 'code.untrusted' });
   const { preview } = await code.getRepo({ repoId: repo.id, preview: true });
@@ -81,45 +95,54 @@ it('L20 §4.2 recreates only a registered missing non-primary tree and preserves
     1,
   );
 });
-it('L20 AC 8 and L20 AC 28 validate a whole write and preserve changes on a failed command', async () => {
-  const {
-    client: { code },
-    kernel,
-  } = open();
-  const input = { worktreeId };
-  const before = await code.sourceControl(input);
-  const staged = before.changes.filter((c) => c.staged).map((c) => c.path);
-  const path = before.changes.find((c) => !c.staged)!.path;
-  await expect(code.stage({ ...input, paths: [path, 'absent'] })).rejects.toMatchObject({
-    code: 'git.path_not_changed',
-  });
-  expect(await code.sourceControl(input)).toEqual(before);
-  await code.unstage({ ...input, paths: staged });
-  await expect(
-    code.commit({ ...input, message: 'only staged', idempotencyKey: mockUlid(25) }),
-  ).rejects.toMatchObject({ code: 'git.nothing_staged' });
-  await code.stage({ ...input, paths: [path] });
-  const command = { ...input, message: 'one', idempotencyKey: mockUlid(26) };
-  const [a, b] = await Promise.all([code.commit(command), code.commit(command)]);
-  expect(a).toEqual(b);
-  expect(a.value.state.recentCommits[0]?.sha).toBe(a.value.sha);
-  expect(a.value.state.changes.map((row) => row.path)).not.toContain(path);
-  expect((await code.log(input)).items.filter((c) => c.message === 'one')).toHaveLength(1);
-  await expect(code.commit({ ...command, message: 'another' })).rejects.toMatchObject({
-    code: 'idempotency.conflict',
-  });
-  const changes = kernel.changesAfter(a.changeSeq - 2);
-  expect(changes).toHaveLength(2);
-  expect(changes.filter((row) => topicMatches('worktree:' + worktreeId, row))).toHaveLength(1);
-  expect(changes.filter((row) => topicMatches('repo:' + repoId, row))).toHaveLength(1);
-  const dirty = await code.sourceControl(input);
-  expect((await code.stash(input)).value.changes).toEqual([]);
-  expect((await code.stashPop({ ...input, index: 0 })).value.changes).toEqual(dirty.changes);
-  await expect(code.stashPop({ ...input, index: 0 })).rejects.toMatchObject({
-    code: 'git.stash_not_found',
-  });
-});
-it('L20 §5.3 ties Git profile restoration to the removing client and unchanged assignments', async () => {
+it.each(['sha1', 'sha256'] as const)(
+  'L20 AC 1, L20 AC 8 and L20 AC 28 validate a whole %s write and preserve changes on a failed command',
+  async (format) => {
+    const {
+      client: { code },
+      kernel,
+      state,
+    } = open();
+    state.code.repo(repoId).objectFormat = format;
+    const input = { worktreeId };
+    const before = await code.sourceControl(input);
+    const staged = before.changes.filter((c) => c.staged).map((c) => c.path);
+    const path = before.changes.find((c) => !c.staged)!.path;
+    await expect(code.stage({ ...input, paths: [path, 'absent'] })).rejects.toMatchObject({
+      code: 'git.path_not_changed',
+    });
+    await expect(code.discard({ ...input, paths: [path, ...staged] })).rejects.toMatchObject({
+      code: 'git.path_not_changed',
+    });
+    expect(await code.sourceControl(input)).toEqual(before);
+    await code.unstage({ ...input, paths: staged });
+    await expect(
+      code.commit({ ...input, message: 'only staged', idempotencyKey: mockUlid(25) }),
+    ).rejects.toMatchObject({ code: 'git.nothing_staged' });
+    await code.stage({ ...input, paths: [path] });
+    const command = { ...input, message: 'one', idempotencyKey: mockUlid(26) };
+    const [a, b] = await Promise.all([code.commit(command), code.commit(command)]);
+    expect(a).toEqual(b);
+    expect(a.value.state.recentCommits[0]?.sha).toBe(a.value.sha);
+    expect(a.value.sha).toHaveLength(format === 'sha1' ? 40 : 64);
+    expect(a.value.state.changes.map((row) => row.path)).not.toContain(path);
+    expect((await code.log(input)).items.filter((c) => c.message === 'one')).toHaveLength(1);
+    await expect(code.commit({ ...command, message: 'another' })).rejects.toMatchObject({
+      code: 'idempotency.conflict',
+    });
+    const changes = kernel.changesAfter(a.changeSeq - 2);
+    expect(changes).toHaveLength(2);
+    expect(changes.filter((row) => topicMatches('worktree:' + worktreeId, row))).toHaveLength(1);
+    expect(changes.filter((row) => topicMatches('repo:' + repoId, row))).toHaveLength(1);
+    const dirty = await code.sourceControl(input);
+    expect((await code.stash(input)).value.changes).toEqual([]);
+    expect((await code.stashPop({ ...input, index: 0 })).value.changes).toEqual(dirty.changes);
+    await expect(code.stashPop({ ...input, index: 0 })).rejects.toMatchObject({
+      code: 'git.stash_not_found',
+    });
+  },
+);
+it('L20 §5.6 ties Git profile restoration to the removing client and unchanged assignments', async () => {
   const core = open();
   const { code } = core.client;
   const id = (await code.createGitProfile(profile)).value.id;
@@ -139,7 +162,7 @@ it('L20 §5.3 ties Git profile restoration to the removing client and unchanged 
     code.restoreGitProfiles({ snapshotToken: remove.value.snapshotToken }),
   ).rejects.toMatchObject({ code: 'profile.undo_expired' });
 });
-it('L20 §5.3 rejects a profile snapshot after thirty seconds', async () => {
+it('L20 §5.6 rejects a profile snapshot after thirty seconds', async () => {
   vi.useFakeTimers();
   const core = createMockCore({ params: new URLSearchParams('seed=empty') });
   onTestFinished(() => {
@@ -158,7 +181,7 @@ it('L20 §5.3 rejects a profile snapshot after thirty seconds', async () => {
     code: 'profile.undo_expired',
   });
 });
-it('L20 AC 28 leaves an unpushed checkout ready for review only once pushed', async () => {
+it('L20 §5.6 leaves an unpushed checkout ready for review only once pushed', async () => {
   const { code } = open().client;
   const worktreeId = fixtureId('wtr', 'wt-handoff');
   const before = await code.sourceControl({ worktreeId });
@@ -179,7 +202,7 @@ it('L20 AC 28 leaves an unpushed checkout ready for review only once pushed', as
     code: 'code.path_denied',
   });
 });
-it('L20 AC 18 rejects stale scripts and records a simulated failed setup without executing the command', async () => {
+it('L20 AC 4 rejects stale scripts and records a simulated failed setup without executing the command', async () => {
   const core = open('empty');
   const { app, code } = core.client;
   const files = [

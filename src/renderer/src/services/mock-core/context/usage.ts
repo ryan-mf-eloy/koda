@@ -6,6 +6,7 @@ import type {
 import type { OutputOf } from '../../procedures';
 import { sha256 } from '../../binary';
 import { fail, result } from '../kernel';
+import { supportsCompact } from '../runtimes/state';
 import type { MockState } from '../state';
 import type { MockContext } from '../handlers/types';
 import type { ConversationLog, MockSessions, StoredMessage } from '../simulator/sessions';
@@ -50,6 +51,7 @@ export function conversationModel(state: MockState, conversationId: string) {
     id,
     c,
     runtime: model?.profile.runtime,
+    runtimeCompact: supportsCompact(model?.profile.runtime) && c.origin !== 'import',
   };
 }
 function bufferFor(limit: number, agent?: number | null, model?: number | null) {
@@ -103,7 +105,7 @@ function content(state: MockState, log: ConversationLog) {
     usedTokens: managed ? count : null,
     ...(!native && profile.runtime ? { managedBy: profile.runtime } : {}),
     source: managed ? 'estimate' : 'unknown',
-    canCompact: managed,
+    canCompact: managed || profile.runtimeCompact,
     pendingCompaction,
   };
   if (applied) snapshot.lastCompaction = lastRecord(applied.data, count);
@@ -115,17 +117,19 @@ function compact(ctx: MockContext, conversationId: string, focus?: string) {
   const log = sim.sessions.log(conversationId);
   const { snapshot, live } = content(state, log);
   if (snapshot.pendingCompaction) fail('context.compaction_running');
-  if (!conversationModel(state, conversationId).native) fail('context.unsupported_by_runtime');
+  const model = conversationModel(state, conversationId);
+  if (model.c.origin === 'import') fail('conversation.read_only');
+  if (!model.native && !model.runtimeCompact) fail('context.unsupported_by_runtime');
   if (!live.length) fail('context.nothing_to_compact');
   if (!snapshot.canCompact) fail('context.unsupported_by_runtime');
   const scheduled = log.runs.some((r) => r.state === 'running');
-  if (!scheduled && live.filter((r) => r.message.author.kind === 'user').length < 2)
+  if (model.native && !scheduled && live.filter((r) => r.message.author.kind === 'user').length < 2)
     fail('context.nothing_to_compact');
   const id = kernel.newId('cmp');
   const data: Compaction = {
     id,
     trigger: 'manual',
-    strategy: 'summary',
+    strategy: model.native ? 'summary' : 'runtime',
     status: 'running',
     tokensBefore: snapshot.usedTokens ?? 0,
     tokensAfter: null,
@@ -157,7 +161,7 @@ export function settleCompact(
   const { live, applied } = content(state, log);
   const tail = live.findLastIndex((row) => row.message.author.kind === 'user');
   const selected = live.slice(0, Math.max(0, tail));
-  const last = selected.at(-1);
+  const last = data.strategy === 'runtime' ? live.at(-1) : selected.at(-1);
   if (cancel || !last) {
     data.status = 'failed';
     sessions.append(
@@ -172,20 +176,22 @@ export function settleCompact(
     );
     return;
   }
-  const markdown = [
-    record.focus,
-    applied?.summary?.markdown,
-    ...selected.map((r) => body(r).trim().slice(0, 180)),
-  ]
-    .filter(Boolean)
-    .join('\n\n')
-    .slice(0, 4096);
+  if (data.strategy !== 'runtime') {
+    const markdown = [
+      record.focus,
+      applied?.summary?.markdown,
+      ...selected.map((r) => body(r).trim().slice(0, 180)),
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+      .slice(0, 4096);
+    record.summary = {
+      markdown,
+      coversFrom: applied?.summary?.coversFrom ?? selected[0]!.createdSeq,
+      coversTo: last.createdSeq,
+    };
+  }
   const boundarySeq = last.createdSeq;
-  record.summary = {
-    markdown,
-    coversFrom: applied?.summary?.coversFrom ?? selected[0]!.createdSeq,
-    coversTo: boundarySeq,
-  };
   data.status = 'applied';
   data.tokensAfter = content(state, log).snapshot.usedTokens ?? 0;
   sessions.append(

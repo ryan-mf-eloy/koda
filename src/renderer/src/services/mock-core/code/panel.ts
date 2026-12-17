@@ -40,9 +40,14 @@ function edit(
   const panel = ctx.state.code.panel(t.id);
   paths.forEach(safePath);
   const selected = new Set(paths);
-  if (paths.some((path) => !panel.changes.some((c) => c.path === path)))
+  if (
+    paths.some(
+      (path) => !panel.changes.some((c) => c.path === path && (kind !== 'discard' || !c.staged)),
+    )
+  )
     fail('git.path_not_changed');
-  if (kind === 'discard') panel.changes = panel.changes.filter((c) => !selected.has(c.path));
+  if (kind === 'discard')
+    panel.changes = panel.changes.filter((c) => c.staged || !selected.has(c.path));
   else
     for (const c of panel.changes) {
       if (!selected.has(c.path)) continue;
@@ -89,6 +94,7 @@ async function commit(i: InputOf<'code.commit'>, ctx: MockContext) {
     author: p.authorName,
     at: ctx.kernel.iso(),
   });
+  for (const c of panel.changes) if (c.staged) panel.committed.add(c.path);
   panel.changes = panel.changes.filter((c) => !c.staged);
   panel.pushed = false;
   if (!i.amend || panel.ahead === 0) panel.ahead++;
@@ -112,6 +118,7 @@ export const panelHandlers = {
   'code.commit': commit,
   'code.fetch': ({ repoId }, ctx) => {
     const r = ctx.state.code.repo(repoId);
+    trusted(r);
     if (forgeStatus(ctx, r).state !== 'ok') fail('git.auth_failed');
     const t = r.worktrees.find((x) => x.primary) ?? fail('code.worktree_not_found');
     return result(ok, change(ctx, r.id, t.id));

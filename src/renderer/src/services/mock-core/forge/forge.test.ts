@@ -11,7 +11,7 @@ function setup() {
   onTestFinished(() => core.dispose());
   return core;
 }
-it('L20 AC 12 binds the cache and continuation to current account, resource and rows', async () => {
+it('L20 §5.7 binds the cache and continuation to current account, resource and rows', async () => {
   const core = setup();
   const { code } = core.client;
   const { pulls, pullAccounts } = core.state.code;
@@ -47,7 +47,7 @@ it('L20 AC 12 binds the cache and continuation to current account, resource and 
   project.trust = 'untrusted';
   await expect(code.getPull(subject)).rejects.toMatchObject({ code: 'forge.unavailable' });
 });
-it('L20 AC 13 rejects all selected notes when one is stale', async () => {
+it('L20 §5.8 rejects all selected notes when one is stale', async () => {
   const core = setup();
   const { code } = core.client;
   const scope = prKey(repoId, subject.number);
@@ -71,7 +71,7 @@ it('L20 AC 13 rejects all selected notes when one is stale', async () => {
   expect(await code.pullTimeline(subject)).toEqual(before);
   expect(await code.listNotes({ scope })).toHaveLength(2);
 });
-it('L20 AC 12 binds a new pull to the published head, including the handoff checkout', async () => {
+it('L20 §5.8 binds a new pull to the published head, including the handoff checkout', async () => {
   const {
     client: { code },
   } = setup();
@@ -80,7 +80,10 @@ it('L20 AC 12 binds a new pull to the published head, including the handoff chec
   const input = { worktreeId, title: 'Handoff', body: 'Summary' };
   await expect(code.createPull(input)).rejects.toMatchObject({ code: 'git.not_pushed' });
   const { changes } = await code.sourceControl({ worktreeId });
-  await code.stage({ worktreeId, paths: changes.map((c) => c.path) });
+  const [selected, rejected] = changes;
+  if (!selected || !rejected) throw new Error('Missing handoff files');
+  await code.discard({ worktreeId, paths: [rejected.path] });
+  await code.stage({ worktreeId, paths: [selected.path] });
   const commit = await code.commit({
     worktreeId,
     message: 'Prepare handoff',
@@ -89,6 +92,9 @@ it('L20 AC 12 binds a new pull to the published head, including the handoff chec
   await code.push({ worktreeId, idempotencyKey: mockUlid(73) });
   const { value: p } = await code.createPull(input);
   expect(p.headSha).toEqual(commit.value.sha);
+  expect(p.filesChanged).toBe(1);
+  const files = await code.pullFiles({ repoId, number: p.number });
+  expect(files.items.map((f) => f.path)).toEqual([selected.path]);
   expect(
     (await code.listPulls({ repoId, state: 'open' })).items.some((row) => row.number === p.number),
   ).toBe(true);
@@ -99,7 +105,7 @@ it('L20 AC 12 binds a new pull to the published head, including the handoff chec
     (await code.getRepo({ repoId })).worktrees.find((w) => w.id === worktreeId)?.pullRequestNumber,
   ).toBe(p.number);
 });
-it('L20 AC 14 refuses stale log offsets and prevents dispatch of unknown checks', async () => {
+it('L20 §5.9 refuses stale log offsets and prevents dispatch of unknown checks', async () => {
   const core = setup();
   const { code } = core.client;
   const job = [...core.state.code.pipelines.values()]

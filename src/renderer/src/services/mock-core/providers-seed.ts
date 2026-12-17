@@ -176,7 +176,7 @@ export function modelRow(
   };
 }
 
-function emptyConnection(brand: ProviderBrand, id: ConnectionId): MockConnection {
+export function emptyConnection(brand: ProviderBrand, id: ConnectionId): MockConnection {
   return {
     id,
     brand,

@@ -1,3 +1,5 @@
+import { addLogin } from '../runtimes/credentials';
+import { forBrand } from '../runtimes/state';
 import { KodaError } from '@koda/contracts/errors';
 import type { CredentialKind, ProviderBrand } from '@koda/contracts/entities/provider';
 import { BRANDS } from '@koda/contracts/providers/brands';
@@ -129,6 +131,11 @@ function removeConnection(input: Record<string, unknown>, ctx: MockContext) {
       params: { agents: pinned.map((a) => a.name).join(', ') },
     });
   const unpinnedAgents = unpin(ctx.state, credentialIds);
+  for (const [id, agent] of ctx.state.runtimes.agents) {
+    if (agent.connectionId !== connection.id) continue;
+    ctx.state.runtimes.agents.delete(id);
+    ctx.state.runtimes.detected.delete(`acp:${agent.id}`);
+  }
   drop(providers.credentials, (row) => row.connectionId === connection.id);
   drop(providers.models, (row) => row.connectionId === connection.id);
   drop(providers.connections, (row) => row.id === connection.id);
@@ -163,7 +170,18 @@ function addCredential(input: Record<string, unknown>, ctx: MockContext) {
   const providers = ctx.state.providers;
   const connection = providers.connection(input.connectionId);
   const kind = str(input, 'kind') as CredentialKind;
-  if (kind === 'cli' || !BRANDS[connection.brand].credentialKinds.includes(kind))
+  if (kind === 'cli') {
+    const runtime = forBrand(connection.brand) ?? fail('provider.subscription_unsupported');
+    const {
+      value: { credentialId },
+      changeSeq,
+    } = addLogin(ctx, { runtime, isolated: false, label: str(input, 'label') }, connection.id);
+    return result(
+      providers.credentialView(providers.credential(credentialId), connection),
+      changeSeq,
+    );
+  }
+  if (!BRANDS[connection.brand].credentialKinds.includes(kind))
     fail('provider.subscription_unsupported', connection.brand);
   const existing = providers.credentialsOf(connection.id);
   if (existing.length >= LIMITS.credentials) limitReached('credentials');

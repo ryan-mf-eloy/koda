@@ -30,9 +30,7 @@ function create(i: InputOf<'code.createPull'>, ctx: MockContext) {
     fail('forge.action_unsupported');
   const number = 1 + Math.max(0, ...existing.map((p) => p.number));
   const key = prKey(t.repoId, number);
-  const diffs = panel.diffs.filter(
-    (file) => !panel.changes.some((c) => c.path === file.path && !c.staged),
-  );
+  const diffs = panel.diffs.filter((file) => panel.committed.has(file.path));
   const p: PullRequestView = {
     repoId: repo.id,
     number,

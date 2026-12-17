@@ -1,3 +1,5 @@
+import type { Destination } from './connections/postgres';
+import type { InstallKind } from '@koda/contracts/entities/runtime-access';
 import type { EffortLevel } from '@koda/contracts/entities/common';
 import type { ModelDefaults, ModelProfile, Role } from '@koda/contracts/entities/model';
 import type { PriceRule } from '@koda/contracts/entities/price';
@@ -54,6 +56,7 @@ export interface MockCredential {
   rotateOnLimit: boolean;
   plan: CredentialView['plan'] | null;
   outcome: ScriptedOutcome;
+  login?: { kind: InstallKind; isolated: boolean; observedAccount?: string };
 }
 
 export interface MockModel {
@@ -80,6 +83,7 @@ export interface MockSecureForm {
   /** After submit: the `masked` hint and the scripted outcome. The value itself is dropped. */
   hint: string | null;
   outcome: ScriptedOutcome | null;
+  postgres?: Destination;
   claimed: boolean;
 }
 

@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { meta } from '@koda/contracts/rpc';
 import { connectionMeta } from '@koda/contracts/connection-meta';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import { m6 } from './matrix';
 import { LEGS } from './transport';
 
 // L28 §5.4. Both test builds include the three test hooks.
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)
-    .filter(([, entry]) => entry.since !== '0.7')
     .map(([path, { since }]) => `${path}@${since}`)
     .sort();
 
@@ -21,7 +21,14 @@ for (const leg of LEGS) {
           client: { kind: 'dev', version: '1' },
         });
         expect(Object.keys(meta)).toHaveLength(447);
-        expect(expected).toHaveLength(361);
+        expect(expected).toHaveLength(447);
+        expect(m6.size).toBe(86);
+        expect(
+          Object.entries(meta)
+            .filter(([, m]) => m.since === '0.7')
+            .map(([name]) => name)
+            .sort(),
+        ).toEqual([...m6].sort());
         expect(connections.size).toBe(55);
         expect(
           Object.entries(meta)

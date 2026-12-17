@@ -128,6 +128,21 @@ export class MockTerminals {
     this.change(row.id);
     return row;
   }
+  restart(id: string, principal: 'local-desktop' | 'remote') {
+    const { remoteInput: _, ...prior } = this.get(id).row;
+    if (prior.kind === 'signin' && principal !== 'local-desktop') fail('rpc.forbidden');
+    if (prior.state !== 'exited') fail('rpc.invalid_input');
+    const row: TerminalView = {
+      ...prior,
+      kind: 'user',
+      shell: 'zsh',
+      state: 'running',
+      exitCode: null,
+    };
+    this.seed(row, '');
+    this.change(id);
+    return row;
+  }
   write(id: string, data: string) {
     const s = this.active(id);
     if (size(data) > 65536) fail('rpc.invalid_input');

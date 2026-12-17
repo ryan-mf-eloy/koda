@@ -77,3 +77,43 @@ it('L30 AC 2 rejects user input for a closed terminal and cancels an idle reader
     code: 'rpc.not_found',
   });
 });
+it.each(['user', 'setup', 'archive', 'signin'] as const)(
+  'L20 AC 17 restarts an exited %s as a new user shell without replaying its input',
+  async (kind) => {
+    const { state, client } = setup();
+    const terminals = state.code.terminals;
+    const original = { title: 'Review', cwd: '/mock/demo', kind, cols: 105, rows: 40 };
+    let invoked = 0;
+    const { id } = terminals.start(original, 'previous output', () => {
+      invoked++;
+      return true;
+    });
+    expect(() => terminals.restart(id, 'local-desktop')).toThrow(
+      expect.objectContaining({ code: 'rpc.invalid_input' }),
+    );
+    terminals.exit(id, 1);
+    if (kind === 'signin')
+      expect(() => terminals.restart(id, 'remote')).toThrow(
+        expect.objectContaining({ code: 'rpc.forbidden' }),
+      );
+    const row = terminals.restart(id, 'local-desktop');
+    expect(row).toMatchObject({
+      ...original,
+      id,
+      kind: 'user',
+      shell: 'zsh',
+      state: 'running',
+      exitCode: null,
+    });
+    expect(terminals.list()).toHaveLength(1);
+    const reader = (await client.code.attachTerminal({ id }))[Symbol.asyncIterator]();
+    expect((await reader.next()).value).toMatchObject({
+      type: 'snapshot',
+      cursor: 0,
+      value: { data: '' },
+    });
+    await client.code.writeTerminal({ id, data: '\r' });
+    expect(invoked).toBe(0);
+    await reader.return?.();
+  },
+);

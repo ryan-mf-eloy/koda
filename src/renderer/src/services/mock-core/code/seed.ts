@@ -15,6 +15,7 @@ function panel(state: MockCode, key: string, tree: WorktreeView) {
   state.panels.set(tree.id, {
     changes: structuredClone(row?.changes ?? []),
     diffs: structuredClone(row?.diffs ?? []),
+    committed: new Set(),
     commits: row?.recentCommits.map((c) => ({ ...c, sha: fixtureSha(c.sha) })) ?? [],
     stashes: [],
     ahead: row?.ahead ?? 0,

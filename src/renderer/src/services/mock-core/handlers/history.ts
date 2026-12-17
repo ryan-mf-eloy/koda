@@ -36,7 +36,7 @@ export function sessionView(log: ConversationLog): SessionView {
     closedAt: log.reason === 'import' ? log.createdAt : null,
     messageCount: log.messages.filter((row) => row.sessionId === log.sessionId).length,
     syncState: null,
-    notEnforced: [],
+    notEnforced: log.notEnforced ?? [],
   };
 }
 
@@ -54,6 +54,7 @@ export function switchSession(ctx: MockContext, log: ConversationLog, target?: S
   sessions.append(log, 'session.closed', { reason }, null);
   log.archived.set(from, log.events);
   log.sessionId = next;
+  delete log.notEnforced;
   log.reason = reason;
   log.createdAt = at;
   log.events = [];

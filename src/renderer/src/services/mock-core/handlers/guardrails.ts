@@ -1,5 +1,6 @@
 import type { GuardrailLimits, GuardrailsState } from '@koda/contracts/entities/guardrails';
 import type { EnforcementRowKey } from '@koda/contracts/entities/runtime';
+import { enforcement } from '../runtimes/policy';
 import { explain } from '../decisions';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import { paginate } from './lists';
@@ -86,15 +87,20 @@ export const guardrailHandlers: MockHandlers = {
       ctx.state.audit('taint.cleared', 'file', null);
       return result({ ok: true }, ctx.kernel.change('guardrails', null));
     }),
-  'guardrails.enforcement': (input, ctx) => ({
-    agentId: ctx.state.agent(str(input, 'agentId')).id,
-    runtime: 'native',
-    target: input.hostId ?? 'local',
-    rows: NATIVE.map((guardrail) => ({ guardrail, level: 'M', noteKey: null })),
-    guarantee: 'full',
-    fullAccess: { ackRequired: false, unenforced: [] },
-    external: { ackRequired: false, unenforced: [] },
-  }),
+  'guardrails.enforcement': (input, ctx) =>
+    enforcement(ctx, {
+      agentId: str(input, 'agentId'),
+      ...(typeof input.hostId === 'string' ? { hostId: input.hostId } : {}),
+      ...(typeof input.sessionId === 'string' ? { sessionId: input.sessionId } : {}),
+    }) ?? {
+      agentId: ctx.state.agent(str(input, 'agentId')).id,
+      runtime: 'native',
+      target: input.hostId ?? 'local',
+      rows: NATIVE.map((guardrail) => ({ guardrail, level: 'M', noteKey: null })),
+      guarantee: 'full',
+      fullAccess: { ackRequired: false, unenforced: [] },
+      external: { ackRequired: false, unenforced: [] },
+    },
   'guardrails.audit': (input, ctx) => {
     const rows = ctx.state.policy.audit
       .filter((row) => input.runId === undefined || input.runId === row.runId)

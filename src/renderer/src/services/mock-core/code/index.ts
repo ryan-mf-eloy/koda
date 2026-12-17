@@ -1,3 +1,7 @@
+import { installHandlers } from '../runtimes/install';
+import { credentialHandlers } from '../runtimes/credentials';
+import { acpHandlers } from '../runtimes/acp';
+import { policyHandlers } from '../runtimes/policy';
 import { codeMeta } from '@koda/contracts/code-meta';
 import { queryKey } from '../../data/keys';
 import type { MockHandler, MockHandlers } from '../handlers/types';
@@ -27,7 +31,11 @@ const handlers = {
   ...pipelineHandlers,
   ...pullHandlers,
   ...listHandlers,
-} satisfies Handlers;
+  ...installHandlers,
+  ...credentialHandlers,
+  ...acpHandlers,
+  ...policyHandlers,
+} satisfies Required<Handlers>;
 
 type Served = keyof typeof handlers;
 const paths = Object.keys(handlers) as Served[];
@@ -38,6 +46,7 @@ export const codeVersions = Object.fromEntries(paths.map((path) => [path, '0.7']
 export const codeHandlers: MockHandlers = Object.fromEntries(
   paths.map((path) => {
     const handle = handlers[path] as MockHandler;
+    if (path === 'providers.subscriptionOptions') return [path, handle];
     const meta = codeMeta[path];
     const run: MockHandler = (input, ctx) => {
       const key = optionalKey(input);

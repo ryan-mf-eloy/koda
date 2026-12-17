@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { loadMockCore } from './transport';
 import { validatingClient } from './validating-client';
 import { contextDataMeta } from '@koda/contracts/context-data-meta';
-import { m4, m5, answered, coverageRows, type RunCase } from './matrix';
+import { m4, m5, m6, answered, coverageRows, type RunCase } from './matrix';
 
 describe('contract coverage accounting (L28 §5.4)', () => {
   it('counts passed helper calls and separates setup, skipped and failed tests from evidence', () => {
@@ -111,4 +111,18 @@ it('L28 AC 2 rejects an injected mock listServers reply missing its required ite
   });
   expect(await client.mcp.listServers({})).toEqual(good);
   expect(list).toHaveBeenCalledTimes(3);
+});
+
+it('L28 §5.4 requires a validated response or domain refusal for each M6 entry', () => {
+  expect(m6.size).toBe(86);
+  const stubs: RunCase = {
+    file: 'missing',
+    state: 'passed',
+    calls: [...m6].map((path) => ({ leg: 'real', path, result: 'error', code: 'rpc.not_found' })),
+  };
+  for (const row of coverageRows(m6, [stubs])) {
+    expect(row.real.called).toBe(1);
+    expect(row.mock.m6 && row.real.m6).toBe(true);
+    expect(answered(row.mock) || answered(row.real)).toBe(false);
+  }
 });
