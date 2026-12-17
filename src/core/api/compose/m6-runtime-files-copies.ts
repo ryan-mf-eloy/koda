@@ -20,6 +20,7 @@ function version(file: Copy, stat: BigIntStats) {
   if (file.stamp && file.stamp !== stamp) refused();
   return stamp;
 }
+const emptyHash = createHash('sha256').digest('hex');
 const named = (path: string) => lstatSync(path, { bigint: true });
 
 async function retire(path: string, item: Copy, check: () => Promise<void>) {
@@ -104,13 +105,17 @@ export function attachmentCopies(k: Kernel, d: RuntimeFilesDeps, cli: SkillCli) 
       const fh = await open(path, 'wx+', 0o600);
       try {
         const key = identity(await fh.stat({ bigint: true }));
-        const file = { name, key, hash, size: bytes.byteLength };
         if (identity(named(path)) !== key) refused();
-        // A crash after writing the bytes must leave an authenticated recovery record.
+        // An abort during open still needs proof of ownership to retire the empty file.
+        const file = { name, key, hash: emptyHash, size: 0 };
         entries.push(file);
-        check();
         proof = journal.save(root, dir, entries, proof);
-        await fh.writeFile(bytes, { signal });
+        check();
+        file.hash = hash;
+        file.size = bytes.byteLength;
+        proof = journal.save(root, dir, entries, proof);
+        // Finish this bounded part before honoring abort. Partial bytes cannot prove ownership.
+        await fh.writeFile(bytes);
         if ((await fingerprintOf(fh)) !== hash) refused();
       } finally {
         await fh.close();

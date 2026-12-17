@@ -376,6 +376,11 @@ and unverifiable files. Remove only the empty owned leaf directory. A local
 restart can retry cleanup after unlock. Copies in a replaced database cannot
 grant removal authority.
 
+An abort during creation still requires proof of the empty file. Once the
+write begins, finish that single buffered part before honoring cancellation.
+Do not start another part or dispatch a cancelled turn. Preserve any partial
+file left by an interrupted write when its digest cannot be verified (R3185).
+
 At context assembly (L07 asks, this module answers), each remaining attachment becomes one of:
 
 | Attachment                | Model capability (L04 profile)            | Sent as                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |

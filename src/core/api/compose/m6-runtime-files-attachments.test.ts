@@ -286,3 +286,27 @@ it('L14 §5.4: rechecks the effective model after staging and withholds a stale 
   await lease.afterTurn(f.runId);
   expect(existsSync(paths[0]!)).toBe(false);
 });
+it.each([2, 3])(
+  'L14 §5.4: cancellation at signed copy checkpoint %i cannot strand an incomplete copy',
+  async (checkpoint) => {
+    const f = await setup();
+    await f.add(['report.txt', Buffer.from('body for a cancelled request')]);
+    const abort = new AbortController();
+    const bound = f.d.secrets.bound;
+    const seal = bound.seal;
+    let receipts = 0;
+    vi.spyOn(bound, 'seal').mockImplementation((purpose, ...rest) => {
+      const token = seal(purpose, ...rest);
+      if (purpose === 'runtime-attachment-v1' && ++receipts === checkpoint) abort.abort();
+      return token;
+    });
+    const lease = f.start();
+    await expect(lease.beforeTurn(f.runId, abort.signal)).rejects.toMatchObject({
+      code: 'rpc.cancelled',
+    });
+    await lease.afterTurn(f.runId);
+    expect(receipts).toBeGreaterThanOrEqual(checkpoint);
+    expect(readdirSync(join(f.cwd, '.koda', 'attachments'))).toEqual([]);
+    expect(f.t.db.prepare('select count(*) from cli_attachment_copies').pluck().get()).toBe(0);
+  },
+);
