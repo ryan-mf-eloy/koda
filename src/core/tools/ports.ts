@@ -69,13 +69,15 @@ export interface DynamicToolTarget {
 }
 
 /** Discovery and routing are synchronous and acquire no leases. Only execute may start a server. */
+export type EffectiveToolDefinition = DynamicToolDefinition & { effectiveClasses: ToolClass[] };
+
 export interface DynamicToolSource {
   list(ctx?: DynamicToolContext): readonly DynamicToolDefinition[];
   lookup(name: string, ctx?: DynamicToolContext): DynamicToolDefinition | undefined;
   visible?(ctx: DynamicToolContext): readonly ToolClass[];
   target(def: DynamicToolDefinition, call: ToolCallRequest): DynamicToolTarget;
   execute(
-    def: DynamicToolDefinition,
+    def: EffectiveToolDefinition,
     target: DynamicToolTarget,
     call: ToolCallRequest,
     signal: AbortSignal,

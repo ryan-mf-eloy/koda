@@ -14,8 +14,8 @@ corresponding live vendor behaviour open where stated. Each unavailable check na
 
 | Marker    | Location | Evidence                                                        | Result                                                                                                                    |
 | --------- | -------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| m3-verify | L03:1428 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11.                            |
-| m3-verify | L08:1455 | [Platform tests](../../src/core/processes/platforms.test.ts)    | Not verifiable here. The Windows fallback can stop a running tree, but Job Objects require a native addon. See M3 item 7. |
+| m3-verify | L03:1436 | [Anchor handoff](../plan/m3-integration-owed.md)                | Not verifiable here. The same-machine branch needs the macOS Keychain addon scheduled for M11.                            |
+| m3-verify | L08:1460 | [Platform tests](../../src/core/processes/platforms.test.ts)    | Not verifiable here. The Windows fallback can stop a running tree, but Job Objects require a native addon. See M3 item 7. |
 | m2-verify | L04:538  | [Catalogue snapshot](../../src/core/catalogue/snapshot.test.ts) | Verified against the models.dev snapshot in M2 item 1.                                                                    |
 | m2-verify | L04:623  | [Provider listing](../../src/core/provider-net/listing.test.ts) | Verified against the fake server. A live probe needs vendor accounts.                                                     |
 | m2-verify | L04:640  | [Provider options](../../src/core/provider-net/sdk.test.ts)     | Verified in pinned SDK payloads. A live request needs vendor accounts.                                                    |

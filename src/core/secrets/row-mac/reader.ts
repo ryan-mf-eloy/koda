@@ -108,6 +108,29 @@ export function createCoveredReader(deps: {
       : (entry.sanitize(narrowed).row ?? narrowed);
   }
 
+  function missingCandidates(entry: CoveredEntry, keys: string[]) {
+    // Unscoped defaults need only key presence here. The owner verifies each row at use.
+    if (entry.kind === 'default' && !entry.scopeOf) {
+      const filter = entry.where ? ` where ${entry.where}` : '';
+      const stored = deps.db.conn
+        .prepare(`select t.${entry.key[0]} from ${entry.table} t${filter}`)
+        .pluck()
+        .all();
+      const present = new Set(stored.map((key) => String(key ?? '')));
+      return { keys: keys.filter((key) => !present.has(key)), rows: undefined };
+    }
+    const rows = new Map(readCoveredRows(deps.db.conn, entry).map((r) => [keyOf(entry, r), r]));
+    return { keys, rows };
+  }
+
+  function priorRestriction(entry: CoveredEntry, key: string): Row | undefined {
+    const known = deps.trusted.known(entry.table, key);
+    if (!known) return undefined;
+    const row: Row = { ...known, [entry.key[0] ?? 'id']: key };
+    const restrictive = entry.restoresDeleted?.(row) ?? entry.kind === 'default';
+    return restrictive ? row : undefined;
+  }
+
   /** A matcher, status or scope change can hide a restriction from the owner's SQL filter. */
   function stillApplies(
     entry: CoveredEntry,
@@ -183,20 +206,15 @@ export function createCoveredReader(deps: {
       const entry = deps.registry.get(table);
       const snap = deps.trusted.get();
       if (!entry || !loaded() || snap?.mode !== 'versions') return [];
-      const keyColumn = entry.key[0] ?? 'id';
       const overlay = readOverlay(deps.db.conn);
       const out: Row[] = [];
-      const present = new Map(
-        readCoveredRows(deps.db.conn, entry).map((r) => [keyOf(entry, r), r]),
-      );
-      for (const key of Object.keys(snap.versions[table] ?? {})) {
+      const { keys, rows } = missingCandidates(entry, Object.keys(snap.versions[table] ?? {}));
+      for (const key of keys) {
         if (isRevoked(overlay, table, key)) continue;
-        const known = deps.trusted.known(table, key);
-        const row: Row = { ...known, [keyColumn]: key };
-        const restrictive = known && (entry.restoresDeleted?.(row) ?? entry.kind === 'default');
-        if (stillApplies(entry, key, present.get(key), restrictive ? row : undefined)) continue;
+        const prior = priorRestriction(entry, key);
+        if (stillApplies(entry, key, rows?.get(key), prior)) continue;
         deps.onUnverified();
-        if (restrictive) out.push(applyOverlay(deps.registry, overlay, table, key, row) ?? row);
+        if (prior) out.push(applyOverlay(deps.registry, overlay, table, key, prior) ?? prior);
       }
       return out;
     },

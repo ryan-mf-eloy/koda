@@ -1280,6 +1280,14 @@ that guardrail_state> }` goes in as `pending` of the current anchor (write-proto
   signals the normal integrity failure even if the other rows verify. A query failure aborts
   the whole read. The caller still checks missing keys separately and must start a fresh
   read for the next inventory or dispatch. Run availability callbacks outside this transaction.
+  A cardinality mismatch withholds the full dynamic batch because positions are ambiguous (R788).
+
+  For default rows without a scope function, the deletion check may select just the registered
+  keys with the entry's filter (R2060). Apply outstanding revocations and restore known
+  restrictions for unexpected gaps. An existing key still needs its own signature and
+  generation check on use. Scoped rows and grants keep the complete projection. The MAC
+  prefix can be encoded in one UTF-8 write, preserving every zero separator, the decimal
+  version and the canonical body bytes. Existing MACs remain valid.
 
   With `guardrail_state` verified, every covered row's MAC verifies and its `(key, ver)` equals the
   entry in `row_versions`. A key in `row_versions` with no row is a **deleted** row, unless a

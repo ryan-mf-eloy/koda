@@ -10,7 +10,6 @@ import { createHash, createHmac, hkdfSync, timingSafeEqual } from 'node:crypto';
 
 export const UNSIGNED = 'unsigned';
 const INFO = 'koda-row-mac-v1';
-const SEP = Buffer.from([0]);
 
 const derived = new WeakMap<Buffer, Buffer>();
 
@@ -28,12 +27,7 @@ export function rowMacKey(dataKey: Buffer): Buffer {
 
 function digest(key: Buffer, table: string, rowKey: string, ver: number, canonical: Buffer) {
   return createHmac('sha256', key)
-    .update(Buffer.from(table, 'utf8'))
-    .update(SEP)
-    .update(Buffer.from(rowKey, 'utf8'))
-    .update(SEP)
-    .update(Buffer.from(String(ver), 'utf8'))
-    .update(SEP)
+    .update(`${table}\0${rowKey}\0${ver}\0`, 'utf8')
     .update(canonical)
     .digest();
 }

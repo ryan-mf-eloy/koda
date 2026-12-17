@@ -163,8 +163,7 @@ for (const count of [500, 5000]) {
       h.covered.covered.checkMissing = () => {
         reader.missing('tool_definitions');
       };
-      h.covered.covered.effective = (row) => {
-        const result = reader.effective('tool_definitions', { ...row });
+      const permission = (result: ReturnType<typeof reader.effective>) => {
         if (!result) return null;
         return {
           classesOverride:
@@ -172,6 +171,11 @@ for (const count of [500, 5000]) {
           enabled: result.enabled === 1 ? 1 : 0,
         };
       };
+      h.covered.covered.effective = (row) =>
+        permission(reader.effective('tool_definitions', { ...row }));
+      const batch = reader.effectiveMany;
+      if (!batch) throw new Error('Covered batch reader unavailable');
+      h.covered.covered.effectiveMany = (rows) => batch('tool_definitions', rows).map(permission);
       if (count === 5000) await searches(fixture, 'signed');
       else {
         await sample(

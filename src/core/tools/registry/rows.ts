@@ -2,7 +2,7 @@ import * as z from 'zod';
 import type { ToolDefinitionView } from '@koda/contracts/entities/tool';
 import { ToolGroupSchema, ToolOriginSchema, type ToolClass } from '@koda/contracts/entities/tool';
 import type { Db } from '../../db';
-import type { ToolCoveredWrites } from '../ports';
+import type { ToolCoveredWrites, ToolPermission, ToolPermissionRow } from '../ports';
 import { effectiveClasses, parseClassList } from './effective';
 import type { AnyToolSpec } from './spec';
 
@@ -41,16 +41,17 @@ export function readRows(db: Db): DefinitionRow[] {
   return DefinitionRows.parse(raw);
 }
 
+export function permissionValues(row: ToolPermissionRow, read: ToolPermission | null) {
+  if (read === null) return { enabled: false, override: parseClassList(row.classes_override) };
+  return { enabled: read.enabled === 1, override: parseClassList(read.classesOverride) };
+}
+
 /**
  * The row's covered values as decisions use them: M's verified read when composed (overlay, MAC
  * and version, adv-m3 tools #2), else L03's not-yet-merged narrowing overlay applied.
  */
-export function coveredValues(row: DefinitionRow, covered: ToolCoveredWrites) {
-  if (covered.effective) {
-    const read = covered.effective(row);
-    if (read === null) return { enabled: false, override: parseClassList(row.classes_override) };
-    return { enabled: read.enabled === 1, override: parseClassList(read.classesOverride) };
-  }
+export function coveredValues(row: ToolPermissionRow, covered: ToolCoveredWrites) {
+  if (covered.effective) return permissionValues(row, covered.effective(row));
   const overlay = covered.overlay(row.name);
   const enabled = overlay?.enabled !== undefined ? overlay.enabled === '1' : row.enabled === 1;
   const stored = parseClassList(row.classes_override);

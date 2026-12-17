@@ -36,6 +36,11 @@ All tables live in `koda.db` (L02). `tool_calls` is the source of truth for tool
 
 ### 2.1 `tool_definitions` — every tool the Core knows
 
+Finish native availability checks before verifying the inventory of candidate external
+tools. Verify each candidate's own authorization at the same position in the complete batch
+and withhold the dynamic batch if its length differs from the requested count. A later call rechecks the current row independently
+(R788, L03 §5.14).
+
 Native rows are upserted at boot from code; MCP rows are written by L15 (one per consented tool of
 an enabled server, from `mcp_tools`) and integration rows by L16. The upsert never touches the
 covered columns `classes_override` and `enabled`; a new row is inserted at their defaults (NULL, 1)

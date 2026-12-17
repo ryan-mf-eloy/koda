@@ -224,3 +224,46 @@ it('L03 §5.14 resolves input getters before opening the inventory snapshot', ()
   };
   expect(s.rowMac.reader.effectiveMany?.(table, [row, last])).toEqual([null, null]);
 });
+
+it('L08 AC 18 checks missing tool keys without projecting signatures before verification', async () => {
+  const reader = s.rowMac.reader;
+  await insertTool({ ...row, name: 'read_other' });
+  let projections = 0;
+  t.db.conn.function('observe_projection', () => {
+    projections++;
+    return 'unsigned';
+  });
+  t.db.conn.exec(`create temp view tool_definitions as
+    select name, classes_override, enabled, classes, origin, observe_projection() as mac
+    from main.tool_definitions`);
+  const prepare = vi.spyOn(t.db.conn, 'prepare');
+  try {
+    expect(reader.missing(table)).toEqual([]);
+    expect(prepare.mock.calls.length).toBeLessThanOrEqual(2);
+    expect(reader.capAtAsk()).toBe(false);
+    expect(projections).toBe(0);
+    reader.effectiveMany?.(table, [row]);
+    expect(projections).toBe(1);
+    expect(reader.capAtAsk()).toBe(true);
+  } finally {
+    prepare.mockRestore();
+    t.db.conn.exec('drop view temp.tool_definitions');
+  }
+  await s.rowMac.load();
+});
+
+it('L03 §5.14 distinguishes an expected revocation from an unreported deleted tool', async () => {
+  const reader = s.rowMac.reader;
+  t.db.conn.prepare('delete from tool_definitions where name = ?').run(row.name);
+  expect(() =>
+    t.db.write((tx) => {
+      s.rowMac.revoke(tx, table, row.name, P);
+      expect(reader.missing(table)).toEqual([]);
+      expect(reader.capAtAsk()).toBe(false);
+      throw new Error('rollback');
+    }),
+  ).toThrow('rollback');
+  expect(reader.missing(table)).toEqual([]);
+  expect(reader.capAtAsk()).toBe(true);
+  await s.rowMac.load();
+});

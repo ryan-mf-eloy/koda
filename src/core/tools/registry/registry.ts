@@ -8,12 +8,20 @@ import type { Db, EventStore, SettingsRepository } from '../../db';
 import { KodaError, type Clock } from '../../kernel';
 import { TOOL_CLASSES } from '@koda/contracts/entities/tool';
 import { layout } from './layout';
-import { matches, dynamicView, visibleTo } from './dynamic';
+import {
+  matches,
+  dynamicCandidate,
+  dynamicView,
+  dynamicViews,
+  entriesFor,
+  visibleTo,
+} from './dynamic';
 import { availability } from './availability';
 import type {
   DynamicToolContext,
   DynamicToolSource,
   DynamicToolDefinition,
+  EffectiveToolDefinition,
   ModelToolDefinition,
   ToolCoveredWrites,
   ToolRegistry,
@@ -62,10 +70,7 @@ export interface Registry extends ToolRegistry {
     name: string,
   ): Pick<DynamicToolDefinition, 'hash' | 'declared' | 'defaults' | 'originRef'>;
   discover(ctx: AvailabilityCtx): ToolDefinitionView[];
-  dynamic(
-    name: string,
-    ctx?: DynamicToolContext,
-  ): (DynamicToolDefinition & { effectiveClasses: ToolClass[] }) | undefined;
+  dynamic(name: string, ctx?: DynamicToolContext): EffectiveToolDefinition | undefined;
   definitionsFor(runId: string, visible: readonly ToolClass[]): readonly ToolDefinitionDetail[];
   /** L07 also needs withheld entries for category totals. */
   contextFor(
@@ -106,8 +111,14 @@ export function createRegistry(deps: RegistryDeps): Registry {
     const spec = specs.get(row.name);
     if (row.origin === 'native' && spec)
       return toView(row, spec, deps.covered, ALWAYS_LOADED_GROUPS);
-    if (!spec && matches(row, def))
-      return dynamicView(row, def, deps.covered, ALWAYS_LOADED_GROUPS);
+    if (!spec && matches(row, def)) {
+      const entry = dynamicCandidate(row, def);
+      return dynamicView(
+        entry,
+        coveredValues(entry.permission, deps.covered),
+        ALWAYS_LOADED_GROUPS,
+      );
+    }
     return undefined;
   }
   const context = (ctx: DynamicToolContext) => {
@@ -139,17 +150,21 @@ export function createRegistry(deps: RegistryDeps): Registry {
     deps.covered.checkMissing?.();
     const live = liveDefinitions(ctx);
     const allowed = ctx ? visibility(ctx) : TOOL_CLASSES;
-    const entries: NonNullable<ReturnType<typeof one>>[] = [];
-    for (const row of readRows(deps.db)) {
-      const def = row.origin === 'native' ? undefined : live.get(row.name);
-      const view = project(row, def);
-      if (!view) continue;
-      if (ctx && (!visibleTo(view, allowed) || specs.get(row.name)?.available(ctx) === false))
-        continue;
-      if (visible && !visibleTo(view, visible)) continue;
-      entries.push({ view, row, def });
+    const rows = readRows(deps.db);
+    const views = new Map<string, ToolDefinitionView>();
+    const pending = [];
+    for (const row of rows) {
+      const def = live.get(row.name);
+      if (!specs.has(row.name) && matches(row, def)) {
+        pending.push(dynamicCandidate(row, def));
+      } else {
+        const view = project(row);
+        if (view && (!ctx || (visibleTo(view, allowed) && specs.get(row.name)?.available(ctx))))
+          views.set(row.name, view);
+      }
     }
-    return entries;
+    dynamicViews(pending, deps.covered, ALWAYS_LOADED_GROUPS, views);
+    return entriesFor(rows, views, live, ctx ? allowed : undefined, visible);
   }
   function detail({ view, row, def }: NonNullable<ReturnType<typeof one>>): ToolDefinitionDetail {
     const inputSchema = def?.inputSchema ?? InputSchema.parse(JSON.parse(row.input_schema));
