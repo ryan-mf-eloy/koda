@@ -11,10 +11,12 @@ import {
   type DynamicToolSource,
   type ToolBlobs,
   type ToolCoveredWrites,
+  type ToolPermission,
+  type ToolPermissionRow,
   type ToolsModule,
 } from '../../tools';
 import type { ConversationsFacade } from '../routes/conversations';
-import type { CoveredSigning } from './covered';
+import type { CoveredSigning, Row } from './covered';
 import type { Kernel } from './types';
 
 /**
@@ -101,8 +103,17 @@ export function localShell(
 export function toolCoveredWrites(
   k: Pick<Kernel, 'db'>,
   signing: CoveredSigning,
-  reader?: Pick<CoveredReader, 'effective'>,
+  reader?: Pick<CoveredReader, 'effective' | 'effectiveMany'>,
 ): ToolCoveredWrites {
+  const batch = reader?.effectiveMany;
+  function permission(read: Row | null): ToolPermission | null {
+    if (read === null) return null;
+    const override = read.classes_override;
+    return {
+      classesOverride: typeof override === 'string' ? override : null,
+      enabled: read.enabled === 1 ? 1 : 0,
+    };
+  }
   const overlayRows = k.db.conn.prepare(
     `select col, value from guardrail_narrowings
       where tbl = 'tool_definitions' and row_key = ? order by id`,
@@ -129,20 +140,14 @@ export function toolCoveredWrites(
       ),
     ...(reader
       ? {
-          effective(row: {
-            name: string;
-            classes: string;
-            classes_override: string | null;
-            enabled: number;
-          }) {
-            const read = reader.effective('tool_definitions', { ...row });
-            if (read === null) return null;
-            const override = read.classes_override;
-            return {
-              classesOverride: typeof override === 'string' ? override : null,
-              enabled: read.enabled === 1 ? 1 : 0,
-            };
-          },
+          effective: (row: ToolPermissionRow) =>
+            permission(reader.effective('tool_definitions', { ...row })),
+        }
+      : {}),
+    ...(batch
+      ? {
+          effectiveMany: (rows: readonly ToolPermissionRow[]) =>
+            batch('tool_definitions', rows).map(permission),
         }
       : {}),
     overlay(key) {

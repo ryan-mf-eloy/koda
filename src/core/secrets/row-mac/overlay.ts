@@ -23,11 +23,23 @@ export interface OverlayRow {
   value: CoveredValue;
 }
 
+const OVERLAY_SELECT = 'select id, tbl, row_key, col, value from guardrail_narrowings';
+type StoredOverlay = Omit<OverlayRow, 'value'> & { value: string };
+
+function decodeOverlay(row: StoredOverlay): OverlayRow {
+  return { ...row, value: parseValue(row.value) };
+}
+
 export function readOverlay(conn: Database.Database): OverlayRow[] {
-  const rows = conn
-    .prepare('select id, tbl, row_key, col, value from guardrail_narrowings order by id')
-    .all() as { id: number; tbl: string; row_key: string; col: string; value: string }[];
-  return rows.map((r) => ({ ...r, value: parseValue(r.value) }));
+  return conn.prepare<[], StoredOverlay>(`${OVERLAY_SELECT} order by id`).all().map(decodeOverlay);
+}
+
+/** Point reads use the (tbl, row_key) index, preserving the merge order of the full overlay. */
+export function createOverlayLookup(conn: Database.Database) {
+  const query = conn.prepare<[string, string], StoredOverlay>(
+    `${OVERLAY_SELECT} where tbl = ? and row_key = ? order by id`,
+  );
+  return (table: string, key: string) => query.all(table, key).map(decodeOverlay);
 }
 
 function parseValue(raw: string): CoveredValue {

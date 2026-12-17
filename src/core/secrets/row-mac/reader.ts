@@ -1,3 +1,4 @@
+import type Database from 'better-sqlite3';
 import type { Buffer } from 'node:buffer';
 import type { VaultState } from '@koda/contracts/entities/vault';
 import type { Db } from '../../db';
@@ -5,7 +6,13 @@ import type { CoveredRows } from '../covered-rows';
 import { canonicalRow, keyOf, macColumnOf, narrowerOf, readCoveredRows } from '../covered-rows';
 import { narrowRow, resetRow } from './entries/helpers';
 import type { Integrity } from './integrity';
-import { applyOverlay, isRevoked, readOverlay } from './overlay';
+import {
+  applyOverlay,
+  createOverlayLookup,
+  isRevoked,
+  readOverlay,
+  type OverlayRow,
+} from './overlay';
 import { stateMacValid, readState } from './state';
 import type { Trusted } from './trusted';
 import type { CoveredEntry, Row } from './types';
@@ -23,6 +30,8 @@ import type { CoveredEntry, Row } from './types';
 export interface CoveredReader {
   /** The row as decisions see it, or `null` when it grants nothing now. */
   effective(table: string, row: Row): Row | null;
+  /** One synchronous inventory, in input order. A later decision needs a fresh read. */
+  effectiveMany?(table: string, rows: readonly Row[]): (Row | null)[];
   /**
    * An absent row of a table whose absent row means its default (`settings`, a target with no
    * `unsandboxed_targets` row): `row` holds the default; only the overlay can narrow it.
@@ -55,16 +64,24 @@ export function createCoveredReader(deps: {
 }): CoveredReader {
   const loaded = () => deps.vaultState() === 'unlocked' && deps.integrity.status() !== 'pending';
 
+  const overlayFor = createOverlayLookup(deps.db.conn);
+  // Owners register entries after reader construction. Keep only the compiled query per entry.
+  const macQueries = new Map<CoveredEntry, Database.Statement<[string]>>();
+
   function storedMac(entry: CoveredEntry, key: string): string | undefined {
-    const keyColumn = entry.key[0] ?? 'id';
-    const mac: unknown = deps.db.conn
-      .prepare(
-        `select ${macColumnOf(entry)} from ${entry.table} where ${keyColumn} = ?${
-          entry.where ? ` and (${entry.where})` : ''
-        }`,
-      )
-      .pluck()
-      .get(key);
+    let query = macQueries.get(entry);
+    if (!query) {
+      const keyColumn = entry.key[0] ?? 'id';
+      query = deps.db.conn
+        .prepare<[string]>(
+          `select ${macColumnOf(entry)} from ${entry.table} where ${keyColumn} = ?${
+            entry.where ? ` and (${entry.where})` : ''
+          }`,
+        )
+        .pluck();
+      macQueries.set(entry, query);
+    }
+    const mac = query.get(key);
     return typeof mac === 'string' ? mac : undefined;
   }
 
@@ -107,30 +124,50 @@ export function createCoveredReader(deps: {
     );
   }
 
+  function effective(table: string, row: Row, overlay?: Map<string, OverlayRow[]>): Row | null {
+    const entry = deps.registry.get(table);
+    if (!entry) return row;
+    const key = keyOf(entry, row);
+    const restrictions = overlay ? (overlay.get(key) ?? []) : overlayFor(table, key);
+    const narrowed = applyOverlay(deps.registry, restrictions, table, key, row);
+    if (narrowed === null) return null;
+    const reset = () => resetRow(entry, narrowed, deps.trusted.known(table, key)).row;
+    if (!loaded()) return reset();
+    if (entry.role === 'state') return stateRow(entry, narrowed);
+    const mac = storedMac(entry, key);
+    // The caller's covered values must be exactly the ones signed at the recorded version.
+    const canonical = canonicalRow(entry, row);
+    if (mac !== undefined && deps.trusted.verify(table, key, canonical, mac, deps.keyFor)) {
+      return narrowed;
+    }
+    deps.onUnverified();
+    return reset();
+  }
+
+  const batch = deps.db.conn.transaction((table: string, rows: readonly Row[]) => {
+    const overlay = new Map<string, OverlayRow[]>();
+    for (const item of readOverlay(deps.db.conn)) {
+      if (item.tbl !== table) continue;
+      const existing = overlay.get(item.row_key);
+      if (existing) existing.push(item);
+      else overlay.set(item.row_key, [item]);
+    }
+    return rows.map((row) => effective(table, row, overlay));
+  });
+
   return {
-    effective(table, row) {
-      const entry = deps.registry.get(table);
-      if (!entry) return row;
-      const key = keyOf(entry, row);
-      const narrowed = applyOverlay(deps.registry, readOverlay(deps.db.conn), table, key, row);
-      if (narrowed === null) return null;
-      const reset = () => resetRow(entry, narrowed, deps.trusted.known(table, key)).row;
-      if (!loaded()) return reset();
-      if (entry.role === 'state') return stateRow(entry, narrowed);
-      const mac = storedMac(entry, key);
-      // The caller's covered values must be exactly the ones signed at the recorded version.
-      const canonical = canonicalRow(entry, row);
-      if (mac !== undefined && deps.trusted.verify(table, key, canonical, mac, deps.keyFor)) {
-        return narrowed;
-      }
-      deps.onUnverified();
-      return reset();
-    },
+    effective: (table, row) => effective(table, row),
+    // Read getters before opening the snapshot. No caller code belongs in the transaction.
+    effectiveMany: (table, rows) =>
+      batch(
+        table,
+        rows.map((row) => ({ ...row })),
+      ),
     absent(table, row) {
       const entry = deps.registry.get(table);
       if (!entry) return row;
       const key = keyOf(entry, row);
-      const overlay = readOverlay(deps.db.conn);
+      const overlay = overlayFor(table, key);
       const narrowed = applyOverlay(deps.registry, overlay, table, key, row);
       // A row this process verified or signed and that is gone now was deleted after the load
       // (N9): read as the narrower of the default and its last verified values, and reload.
