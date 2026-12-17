@@ -15,7 +15,12 @@ to invalidate copies. Connection and throughput limits depend on deployment.
 family, REST token reuse or autonomous grant. L18 schedules a precheck. Webhook signatures, retries,
 retention, hook counts and event cursors do not apply to that path.
 
-**Not verified.** General URL-only environment configuration outside Azure, exact package pin,
+**Pin review.** The [registry observation](discovery.json) for
+[PyPI](https://pypi.org/pypi/redis-mcp-server/json) matches the release catalogue
+version 0.5.1. The projection contains no digest. M11 must check the selected
+distribution against the catalogue integrity value.
+
+**Not verified.** General URL-only environment configuration outside Azure, artifact integrity,
 actual tools and effective ACLs require a controlled runtime. Do not fall back to a
 credential-bearing command line. No account, installation or callback was exercised. This record
 alone cannot pass L16 AC 14.

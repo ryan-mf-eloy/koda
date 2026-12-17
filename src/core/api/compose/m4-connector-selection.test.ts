@@ -50,6 +50,13 @@ it('L13 AC 24: replacing a Drive folder discards its cursor and files, but an em
   const { changes, fetchFile } = drive();
   const t = await desktop();
   const { agent } = await t.chat();
+  t.db
+    .prepare(
+      `INSERT INTO integration_accounts
+       (id,integration_id,external_id,name,handle,auth_method,connected_at,granted_scopes)
+     VALUES(?,?,'atlas','Atlas','atlas','byo-oauth',0,'https://www.googleapis.com/auth/drive.readonly')`,
+    )
+    .run(accountId, brand);
   const k = t.client.knowledge;
   const account = { brand, accountId } as const;
   expect((await k.sourceBrowse(account)).entries).toMatchObject([first, second]);
@@ -76,4 +83,11 @@ it('L13 AC 24: replacing a Drive folder discards its cursor and files, but an em
   expect((await t.client.knowledge.docs({ id })).items.map((d) => d.externalId)).toEqual([
     'east-map',
   ]);
+  t.db.prepare('DELETE FROM integration_accounts WHERE id=?').run(accountId);
+  await t.restart();
+  await expect(t.client.knowledge.syncNow({ id })).rejects.toMatchObject({
+    code: 'integrations.not_connected',
+  });
+  expect(chunks(t, id)).toEqual(current);
+  expect(fetchFile).toHaveBeenCalledTimes(2);
 });

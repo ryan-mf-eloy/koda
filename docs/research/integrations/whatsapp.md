@@ -27,6 +27,11 @@ encoding only.
 retry for up to seven days. Deduplicate inbound message IDs (`wamid`) separately from delivery
 statuses. There is no polling cursor in L18.
 
+**Attachments (L18).** The [media table](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/media)
+sets limits by format, including 5 MB for JPEG and PNG, 16 MB for supported audio
+and 100 MB for PDF. OGG audio must be mono Opus. M7 must check the declared type
+and actual bytes against both vendor and L14 limits.
+
 **Not verified.** Callback count, historical replay, phone permissions, effective expiry and any
 second receiver remain untested. No real signed delivery was collected. No account, installation or
 callback was exercised. This record alone cannot pass L16 AC 14.

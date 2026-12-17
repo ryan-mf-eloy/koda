@@ -256,6 +256,9 @@ consented integration server. Call the internal dispatcher with the account
 ID and page arguments only. Reject failed calls, unsafe output and invalid
 pages before writing the index. A disconnected account cancels work for that
 account alone. The Core retains previously published documents.
+On restart, a source with a missing owner is detached even if the removal
+event was lost. An unchanged Drive selection with its owner still connected
+resumes from the saved cursor (R2140).
 
 Use a creation date lower bound for Notion browsing only when the reviewed
 search schema exposes that date filter. Never restrict the result to pages

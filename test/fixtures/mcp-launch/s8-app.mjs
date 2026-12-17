@@ -1,10 +1,11 @@
+import { argv } from 'node:process';
 import { appendFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/server';
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio';
 
 const server = new McpServer({ name: 'widget', version: '1' });
 const resourceUri = 'ui://widget/panel';
-const html = process.argv.includes('--desktop-fixture')
+const html = argv.includes('--desktop-fixture')
   ? (await import('./s8-app-desktop.mjs')).html
   : '<main>SDK widget</main>';
 const mimeType = 'text/html;profile=mcp-app';

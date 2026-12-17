@@ -991,6 +991,8 @@ result is shown per field, and the user can mark any other arg as secret in the 
 ### 5.13 MCP Apps
 
 Verify these rules with a reviewed stdio tool in a desktop conversation (R2020).
+Only the desktop test passes the explicit fixture argument that selects the widget
+with gesture and save controls (R2021).
 Keep only declared and reviewed connect origins. Reload with a fresh origin.
 A keyboard gesture permits at most one approval request. Stopping the server
 cancels a pending save and prevents remounting. With Apps off, keep the text
