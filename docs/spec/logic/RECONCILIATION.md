@@ -1364,6 +1364,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | R3246 | Ask before repeating an unconfirmed remote mutation | Keep an explicit unknown result for a remote-effect operation unresolved across adapters. Route a lost PostgreSQL commit response through the same one-use resolution. | L08 §4.1, L16 AC 28 |
 
+### M6 project startup and trust
+
+| #     | Topic                                                       | Decision                                                                                                                                                              | Documents              |
+| ----- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| R3237 | Start maintenance after boot and revalidate project imports | Only normal startup performs recovery or schedules Git tasks. Project-scoped MCP discovery checks the signed project and current tracked digest on every enumeration. | L20 §§4.2, 5.4, L15 §5 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -27,7 +27,10 @@ export function createProjects(d: ProjectsDeps) {
     removeWorktree: removal(d, c, watch.forget),
     ...panel(d, c, watch),
   };
-  const cancel = schedule(d, c, service, stop.signal);
+  let cancel: ReturnType<typeof schedule> | undefined;
+  const local = d.db.conn.prepare<[], { id: string; path: string }>(
+    "SELECT id,path FROM repos WHERE trust='trusted' AND host_id IS NULL ORDER BY id",
+  );
   function sessionTarget(id: string) {
     const w = c.resolve(id);
     if (!c.trusted(c.row(w.repoId))) throw new KodaError('code.untrusted');
@@ -92,10 +95,16 @@ export function createProjects(d: ProjectsDeps) {
   return {
     access,
     gitTools: agentGitTools(d, c),
+    trustedProjects() {
+      return local.all().filter(({ id }) => c.trusted(c.row(id)));
+    },
+    start() {
+      if (!stop.signal.aborted) cancel ??= schedule(d, c, service, stop.signal);
+    },
     service,
     async close() {
       stop.abort();
-      await cancel();
+      await cancel?.();
       await watch.close();
     },
   };

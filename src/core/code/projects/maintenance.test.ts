@@ -51,6 +51,14 @@ describe.each(['sha1', 'sha256'] as const)('%s recovery', (format) => {
     );
     const { value } = await api.createWorktree({ repoId, from: { ref: 'main' } }, caller);
     const primary = p.access.primary(repoId).worktreeId;
+    expect(p.trustedProjects()).toEqual([{ id: repoId, path: p.access.primary(repoId).root }]);
+    const original = deps.trust.current;
+    deps.trust.current = () => undefined;
+    try {
+      expect(p.trustedProjects()).toEqual([]);
+    } finally {
+      deps.trust.current = original;
+    }
     await p.close();
     t.db.write((tx) => {
       tx.conn.prepare("update worktrees set state='creating' where id=?").run(value.id);
@@ -60,6 +68,11 @@ describe.each(['sha1', 'sha256'] as const)('%s recovery', (format) => {
     });
     const reopened = createProjects(deps);
     try {
+      const before = t.db.conn.prepare('SELECT state FROM worktrees WHERE id=?').pluck();
+      expect(before.get(primary)).toBe('setup');
+      expect(before.get(value.id)).toBe('creating');
+      reopened.start();
+      reopened.start();
       const repo = await reopened.service.getRepo({ repoId }, caller);
       expect(repo.worktrees).toContainEqual(
         expect.objectContaining({ id: value.id, state: 'ready' }),

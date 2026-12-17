@@ -464,6 +464,11 @@ no credential (L08 §5.12).
 
 ### 4.2 Worktree
 
+Only normal startup begins worktree recovery and schedules maintenance. Construction,
+safe mode and a failed boot leave interrupted operations alone. Start is idempotent.
+MCP import reads local project paths only after checking the current signed trust
+against the stored Git configuration digest (R3237).
+
 | State      | Event                                                                        | Next                                                        |
 | ---------- | ---------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | `creating` | fetch base (≤ 60 s; offline → local ref + warning) and `git worktree add` ok | `copying`                                                   |
