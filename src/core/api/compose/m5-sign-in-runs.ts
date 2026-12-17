@@ -30,7 +30,11 @@ export function signInRuns(k: Kernel, deps: McpSignInDeps) {
       "select seq from events where name='run.waiting' and entity_id=? order by seq desc limit 1",
     )
     .pluck();
-  function open(i: Request, href: string) {
+  function open(
+    i: Request,
+    href: string,
+    titleKey: 'mcp.auth_required' | 'integrations.account_expired' = 'mcp.auth_required',
+  ) {
     const { runId, sessionId, requestId } = i;
     const messageId = runner.driver.messageOf(runId);
     k.db.write((tx) => {
@@ -51,7 +55,7 @@ export function signInRuns(k: Kernel, deps: McpSignInDeps) {
         {
           ...owner,
           kind: 'decision',
-          titleKey: 'mcp.auth_required',
+          titleKey,
           href,
           runId,
           messageId,

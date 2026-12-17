@@ -211,6 +211,7 @@ export function buildRunner(
   const modelOfRun = k.db.conn.prepare('select model_id from runs where id = ?').pluck();
   const holds = wireRunHolds(k, {
     activeCredential: routing.activeCredential,
+    vaultLocked: () => deps.secrets.vault.state() !== 'unlocked',
     m3,
     engineRuns,
     storage: deps.storage,
@@ -229,6 +230,7 @@ export function buildRunner(
       }
     },
   });
+  const offUnlock = deps.secrets.vault.onUnlocked(() => engineRuns.scheduler.poke());
   const offTest = resumeOnTest(
     k,
     providers,
@@ -529,6 +531,7 @@ export function buildRunner(
       await Promise.all([driver.quit(), compactions.close()]);
     },
     close() {
+      offUnlock();
       offTest();
       holds.close();
       driver.close();

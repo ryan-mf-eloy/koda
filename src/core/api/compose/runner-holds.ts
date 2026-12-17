@@ -68,6 +68,7 @@ export function wireRunHolds(
     /** The run's provider answers (reachable); never dispatches the run, writes nothing. */
     reachable(runId: string): Promise<boolean>;
     activeCredential(runId: string): string | null;
+    vaultLocked(): boolean;
   },
 ): RunHolds {
   const held = k.db.conn.prepare('select status, hold_reason, held_since from runs where id = ?');
@@ -142,6 +143,18 @@ export function wireRunHolds(
     return deps.activeCredential(runId) === null ? 'credentials' : null;
   }
 
+  // A local model may need no vault, yet a tool on this same turn did.
+  const lockedCall = k.db.conn.prepare(
+    "select 1 from tool_calls where run_id=? and error_code='vault.locked' and ended_at>=? limit 1",
+  );
+  function recheck(runId: string, reason: string, heldSince: number): HoldReason | null {
+    if (reason === 'credentials' && lockedCall.get(runId, heldSince))
+      return deps.vaultLocked() ? 'credentials' : null;
+    const entry = track(runId, reason, heldSince);
+    if (k.clock.now() < entry.nextAt) return reason as HoldReason;
+    return reason === 'offline' ? probeOffline(runId, entry) : null;
+  }
+
   deps.engineRuns.attachHolds({
     blocking(run): HoldReason | null {
       const row = held.get(run.id) as
@@ -157,9 +170,7 @@ export function wireRunHolds(
       if (row?.status !== 'held' || row.held_since === null || !(reason in HOLD_DWELL_MS)) {
         return null;
       }
-      const entry = track(run.id, reason, row.held_since);
-      if (k.clock.now() < entry.nextAt) return reason as HoldReason;
-      return reason === 'offline' ? probeOffline(run.id, entry) : null;
+      return recheck(run.id, reason, row.held_since);
     },
   });
 
