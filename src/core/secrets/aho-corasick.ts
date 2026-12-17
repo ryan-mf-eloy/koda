@@ -65,9 +65,10 @@ export class AhoCorasick {
     }
   }
 
-  /** Every occurrence, in order of end position. */
-  findAll(text: string): PatternMatch[] {
+  /** Exact matches in order of end position. Presence checks only need one. */
+  findAll(text: string, limit = Infinity): PatternMatch[] {
     const matches: PatternMatch[] = [];
+    if (limit <= 0) return matches;
     let state = 0;
     let index = 0;
     for (const char of text) {
@@ -79,6 +80,7 @@ export class AhoCorasick {
       for (const pattern of this.nodes[state]?.out ?? []) {
         // Lengths are in UTF-16 units, as `index` is, so slicing stays aligned.
         matches.push({ start: index - (this.lengths[pattern] ?? 0), end: index, pattern });
+        if (matches.length >= limit) return matches;
       }
     }
     return matches;

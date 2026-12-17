@@ -1342,6 +1342,7 @@ separately in the M3 exit gate.
 | R3331 | One-use deployment value | Mark the agent form as owned by a single invocation at creation. A submit requires its live in-memory claimant. Return no reference and create no vault entry.       | L03 §5.4, L16 AC 27 |
 | R3332 | Native file accounting   | Charge each step and digest once. Repair retention without granting display rights. Discard an in-flight measurement after a deletion invalidates its owner.         | L02 §5, L14 §5      |
 | R3333 | Native side effects      | Bind GitLab to verified project metadata and publication risk. Keep the deployment answer out of retries and retain uncertainty if a write loses its reply.          | L16 §12             |
+| R3334 | Bounded secret detection | Stop the exact-value presence check at its first match. Keep full matching for substitution and streaming.                                                           | L03 §5.6            |
 
 ### M6 native file retention
 

@@ -149,7 +149,7 @@ export function createRedactor(): SecretRedactor {
     redact,
     redactValue: <T>(value: T) => redactDeep(value, 0) as T,
     stream,
-    containsSecret: (text) => exactMatches(text).length > 0 || matchesPattern(text),
+    containsSecret: (text) => build().findAll(text, 1).length > 0 || matchesPattern(text),
     prime: (scopeId, values, label = 'secret') => set(`scope:${scopeId}`, label, values),
     release: (scopeId) => set(`scope:${scopeId}`, '', []),
     addSecret: (secretId, label, kind: SecretKind, value) =>

@@ -754,6 +754,9 @@ A static test (storage-secrets #18) collects every environment variable name tha
   it, so a secret echoed before its first use in this process is still caught (core#38). Values
   are held only inside the automaton. Scoped primes (`redactor.prime`) add values for one browser
   page or one child process and are released with it (L23, L15).
+- When only presence matters, stop at the first exact match (R3334). A repetitive attachment
+  must not allocate one record per occurrence just to reject the file. If an exact match is
+  absent, check the patterns below. Redaction and streaming still find every match.
 - Layer 2, patterns: PEM private-key blocks, `Authorization:` header values, URL userinfo,
   `sk-…`, `ghp_…`, `github_pat_…`, `glpat-…`, `xox[abprs]-…`, `AKIA[0-9A-Z]{16}`, JWT-shaped tokens;
   replaced with `[redacted:<pattern>]`.
