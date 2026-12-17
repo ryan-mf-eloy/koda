@@ -168,7 +168,7 @@ content, application calls, challenges and authorization events. The additional 
 `mcp.scanImports`, `mcp.createServer`, `mcp.updateServer`,
 `mcp.testDraft`, `mcp.startAuth`, `mcp.provideAuthClient`,
 `mcp.readResource`, `mcp.getPrompt`, `mcp.applyImport`,
-`mcp.respondElicitation`, `mcp.appToolCall`, `mcp.authFlow`,
+`mcp.respondElicitation`, `mcp.appAvailable`, `mcp.appToolCall`, `mcp.authFlow`,
 `integrations.startConnect`, `integrations.setApiCredential`, `integrations.setAllowOnHosts`,
 `integrations.connectFlow`.
 A UI form stores its originating client, target kind and optional target id alongside its

@@ -6,6 +6,9 @@ it('L15 AC 18: a paired device with read alone cannot reach app dispatch or subm
   const t = openTestCore({}, undefined, { guards: { scopes: { scopesOf: () => ['read'] } } });
   onTestFinished(() => t.close());
   const device = createInProcessClient(t.core, 'device:dev_01JF0000000000000000000000');
+  expect(await device.mcp.appAvailable({ frameToken: 'foreign' }).catch(toKodaError)).toMatchObject(
+    { code: 'rpc.forbidden' },
+  );
   const app = await device.mcp
     .appToolCall({ frameToken: 'foreign', gestureToken: 'forged', tool: 'echo', args: {} })
     .catch(toKodaError);

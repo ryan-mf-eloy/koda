@@ -228,16 +228,17 @@ Preflight does not spend a form needed at confirmation or put it in a preview or
 
 ### 3.1 Queries
 
-| Name                 | Input                                         | Output                                                                                                                                                                         | Principal      | Errors                                          |
-| -------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- | ----------------------------------------------- |
-| `mcp.listServers`    | `{ scope?: {kind, id?}, cursor?, limit≤100 }` | page of `McpServer`                                                                                                                                                            | remote-allowed | —                                               |
-| `mcp.getServer`      | `{ id }`                                      | `McpServer` + `config` (args with each secret arg as `•••`, env keys with `set: boolean`, url with a secret URL as its origin + `•••`, sandbox); never a ref or a secret value | remote-allowed | `mcp.not_found`                                 |
-| `mcp.listTools`      | `{ serverId }`                                | `{ tools: McpToolView[], toolsHash }` (name, exposedName, title, description, state, enabled, risk, changedFields?)                                                            | remote-allowed | `mcp.not_found`                                 |
-| `mcp.listResources`  | `{ serverId, cursor? }`                       | page of `{ uri, name, mimeType, size? }`                                                                                                                                       | remote-allowed | `mcp.not_running`, `mcp.auth_required`          |
-| `mcp.listPrompts`    | `{ serverId }`                                | `{ name, title, arguments[] }[]`                                                                                                                                               | remote-allowed | same                                            |
-| `mcp.searchRegistry` | `{ query, cursor? }`                          | page of `RegistryEntry` (§5.10)                                                                                                                                                | remote-allowed | `mcp.registry_unreachable`                      |
-| `mcp.scanImports`    | `{}`                                          | `ImportCandidate[]` (§5.12)                                                                                                                                                    | local-only     | `mcp.import_parse_failed` (per file, non-fatal) |
-| `mcp.listRuntimes`   | `{}`                                          | `{ kind, source: 'system' \| 'managed' \| 'none', version?, path?, pinned }[]` (§5.17)                                                                                         | remote-allowed | —                                               |
+| Name                 | Input                                         | Output                                                                                                                                                                         | Principal                                   | Errors                                          |
+| -------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------- | ----------------------------------------------- |
+| `mcp.listServers`    | `{ scope?: {kind, id?}, cursor?, limit≤100 }` | page of `McpServer`                                                                                                                                                            | remote-allowed                              | —                                               |
+| `mcp.getServer`      | `{ id }`                                      | `McpServer` + `config` (args with each secret arg as `•••`, env keys with `set: boolean`, url with a secret URL as its origin + `•••`, sandbox); never a ref or a secret value | remote-allowed                              | `mcp.not_found`                                 |
+| `mcp.listTools`      | `{ serverId }`                                | `{ tools: McpToolView[], toolsHash }` (name, exposedName, title, description, state, enabled, risk, changedFields?)                                                            | remote-allowed                              | `mcp.not_found`                                 |
+| `mcp.listResources`  | `{ serverId, cursor? }`                       | page of `{ uri, name, mimeType, size? }`                                                                                                                                       | remote-allowed                              | `mcp.not_running`, `mcp.auth_required`          |
+| `mcp.listPrompts`    | `{ serverId }`                                | `{ name, title, arguments[] }[]`                                                                                                                                               | remote-allowed                              | same                                            |
+| `mcp.searchRegistry` | `{ query, cursor? }`                          | page of `RegistryEntry` (§5.10)                                                                                                                                                | remote-allowed                              | `mcp.registry_unreachable`                      |
+| `mcp.scanImports`    | `{}`                                          | `ImportCandidate[]` (§5.12)                                                                                                                                                    | local-only                                  | `mcp.import_parse_failed` (per file, non-fatal) |
+| `mcp.listRuntimes`   | `{}`                                          | `{ kind, source: 'system' \| 'managed' \| 'none', version?, path?, pinned }[]` (§5.17)                                                                                         | remote-allowed                              | —                                               |
+| `mcp.appAvailable`   | `{ frameToken }`                              | `{ available }`                                                                                                                                                                | local desktop or a device with scope `chat` | —                                               |
 
 ### 3.2 Commands
 
@@ -329,7 +330,7 @@ cursor, an oversized response or a credential-bearing definition fails closed (R
 ### 4.2 Runtime (per server, per execution target, per account for integration servers)
 
 The desktop and headless router use the same per-Core server, tool, OAuth, account and
-app services. Advertise all 54 connection procedures at version 0.6. Apply the transport's
+app services. Advertise all 55 connection procedures at version 0.6. Apply the transport's
 access and secure form rules on each call. Reuse the same signed inventory for the agent
 editor, discovery and execution. An app supplies its producing server as an additional
 restriction on lookup and approval replay. Consume the session and client identity from
@@ -1091,6 +1092,14 @@ The registration and tool RPC identify that exact pair. They cannot select a ser
 agent. Re-check authority before and after asynchronous reads and invocations. Stop,
 shutdown or loss of authorization makes a stale block fall back to text. Reconciliation
 retains an app blob for a matching message block but never grants access by digest alone.
+
+R2273. A mounted block observes `mcp.appAvailable` for the same step and blob.
+The query checks the caller and the live binding without issuing a new origin,
+reading the document or consuming a gesture. A missing or revoked binding
+returns `available: false`. Recheck on server, account, agent, conversation and
+permission changes. On loss of authority remove the frame and its link
+dialog, retain the text result and display the unavailable notice without
+requiring a reload. Every action still checks its own authority.
 
 MCP Apps ship in M5 behind the setting `labs.mcpApps` (default off, local-only; R32). It is an
 opt-in the user can turn on; the Labs row states that server-supplied code runs in an isolated

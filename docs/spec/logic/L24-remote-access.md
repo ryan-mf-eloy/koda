@@ -628,7 +628,8 @@ the srcdoc policy.
   `allow-scripts` only (no `allow-same-origin`, `allow-top-navigation`, `allow-popups`,
   `allow-forms`), so the frame has an opaque origin, cannot read the PWA's storage or keys and
   cannot navigate the app. The HTML arrives with `blobs.read` over the encrypted channel; the relay
-  serves none of it (R51). Artifacts need scope `read`; MCP App tool calls go through
+  serves none of it (R51). Artifacts need scope `read`. A device must have scope `chat` to check the current step and blob with
+  `mcp.appAvailable`. Remove the frame when that binding expires. MCP App tool calls go through
   `mcp.appToolCall` with scope `chat` and L15 §5.13's rules (same server, gesture, tainted). The
   residual (a browser cannot cancel a frame's self-navigation) is stated on the Labs row and in
   §7. "Open on your computer" stays available.

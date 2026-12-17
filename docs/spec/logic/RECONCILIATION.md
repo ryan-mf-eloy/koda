@@ -889,3 +889,4 @@ For each document you own: apply every row that lists it, resolve every "Open co
 entry addressed **to** your document by another one (search the other documents' §11 for your
 number), then delete from your own §11 the entries that are now resolved. What remains in §11 must
 be a real open item with an owner.
+| R2273 | Mounted MCP app lifetime | Add a read-only availability query to 0.6, extending R575 to 35 MCP procedures. Observe the original step and blob on each authority change. Unmount stale frames, clear client-bound availability on disconnect and keep the text result. | L01 §3, L15 §5.13, L30 §5.2 and §5.5 |

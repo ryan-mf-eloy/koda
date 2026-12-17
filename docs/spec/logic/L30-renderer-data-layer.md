@@ -217,7 +217,7 @@ Rules:
 
 ### 5.2 Mock Core
 
-M5 adds the 34 MCP and 20 integration procedures through one complete typed handler map (R1070). The empty seed contains catalogue metadata but no accounts or configured servers. The demo seed maps fixture slugs to stable ids. No mock launches a process, dials a service or sends a credential.
+M5 adds the 35 MCP and 20 integration procedures through one complete typed handler map (R1070). The empty seed contains catalogue metadata but no accounts or configured servers. The demo seed maps fixture slugs to stable ids. No mock launches a process, dials a service or sends a credential.
 
 Location `src/renderer/src/services/mock-core/` (layer `services`, may import `mocks`).
 
@@ -230,6 +230,13 @@ an unexpected field or a wrong type leaves the question pending. A valid answer,
 cancellation closes it once. The transcript and audit retain no submitted values. Changing
 the server, stopping the run, engaging the kill switch or reaching ten minutes expires the
 question. A stopped run stays stopped and a parked run still needs manual resume.
+
+**Mounted frame (R2273).** The desktop, web preview and PWA observe the current
+step and blob through `mcp.appAvailable`. A positive refresh leaves the existing
+document in place. A negative result or failed authorization closes the
+widget and its link review in the current view. A matching feed change supersedes
+an outstanding availability reply. A response sent before revocation must
+never restore access after that change.
 
 **MCP app fixture (R2271).** An accepted read keeps the tool text. With Apps off it also
 shows the disabled notice. With Apps on it emits an `mcp-app` block for inert document bytes.
@@ -500,7 +507,8 @@ Every write from every feature goes through `runCommand` (state machine §4.2). 
 ### 5.5 Reconnect and resync
 
 When a port closes, immediately discard its cached `artifacts.frameUrl` grants
-and cancel their outstanding requests and retry timers. Ignore a reply queued by
+and `mcp.appAvailable` results (R2273). Cancel their outstanding requests and retry timers.
+An MCP app can mount again after a fresh check by the new client. Ignore a reply queued by
 the previous client. A pending viewer can obtain a new grant when the replacement
 port is ready. Reopening a closed viewer must mint a new grant even when the
 profile, data epoch, Core epoch and feed head are unchanged. Preserve ordinary

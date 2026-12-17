@@ -39,6 +39,7 @@ const L03_SENSITIVE = [
   'mcp.getPrompt',
   'mcp.applyImport',
   'mcp.respondElicitation',
+  'mcp.appAvailable',
   'mcp.appToolCall',
   'mcp.authFlow',
   'integrations.startConnect',

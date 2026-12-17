@@ -217,7 +217,9 @@ test('L15 AC 17: the SDK app in the conversation requires a new gesture and live
   await button.press('Enter');
   const stale = await pending(app, save);
   await rpc(app, 'mcp.stop', { id });
-  await expect(child.locator('#save')).toHaveText('Tool call failed');
+  await expect(page.getByText('This interactive app is unavailable.')).toBeVisible(poll);
+  await expect(widget).toHaveCount(0);
+  await expect(page.getByRole('main').getByText('Inspection complete.')).toBeVisible(poll);
   expect(await rpc(app, 'approvals.get', { approvalId: stale.id })).toMatchObject({
     state: 'cancelled',
   });

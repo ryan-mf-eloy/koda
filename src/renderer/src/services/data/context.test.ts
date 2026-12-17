@@ -140,3 +140,114 @@ it('L30 AC 6 and L15 AC 4: an in-flight server detail cannot discard a change fr
   expect(confirmed.config.cwd).toBeUndefined();
   expect(cached.snapshot.data).toEqual(confirmed);
 });
+
+function appObserver() {
+  const path = 'mcp.appAvailable' as const;
+  const binding = { frameToken: 'step:blob' };
+  let available = true;
+  const check = vi.fn(async () => ({ available }));
+  const h = createHarness({
+    client: ({ client }) =>
+      delayReplies(
+        wrapClient(client, (name, call) => (name === path ? check : call)),
+        [path],
+        175,
+      ),
+  });
+  return {
+    h,
+    path,
+    binding,
+    check,
+    revoke: () => {
+      available = false;
+    },
+  };
+}
+
+it.each([
+  'mcp',
+  'integrations',
+  'agents',
+  'conversations',
+  'settings',
+  'guardrails',
+  'vault',
+] as const)(
+  'L30 AC 6 / L15 AC 17: a late app response cannot override a %s revocation',
+  async (topic) => {
+    const { h, path, binding, check, revoke } = appObserver();
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      const { cache } = h.layer;
+      cache.subscribe(path, binding, () => {});
+      await vi.advanceTimersByTimeAsync(25);
+      expect(check.mock.calls).toHaveLength(1);
+      revoke();
+      h.layer.applyFeedItem({
+        seq: h.layer.feedPosition + 1,
+        topic,
+        entityId: 'changed',
+        op: 'invalidate',
+      });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(cache.entry(path, binding).snapshot.data).toEqual({ available: false });
+      expect(check.mock.calls).toHaveLength(2);
+    } finally {
+      h.layer.dispose();
+      h.core.dispose();
+    }
+  },
+);
+
+it.each([25, 250])(
+  'L30 AC 12 / L15 AC 17: closing a port after %d ms clears the app check before a new hello',
+  async (delay) => {
+    const { h, path, binding, check, revoke } = appObserver();
+    try {
+      await vi.advanceTimersByTimeAsync(0);
+      const { cache } = h.layer;
+      cache.subscribe(path, binding, () => {});
+      await vi.advanceTimersByTimeAsync(delay);
+      expect(check).toHaveBeenCalledTimes(1);
+      const entry = cache.entry(path, binding);
+      if (delay > 175) expect(entry.snapshot.data).toEqual({ available: true });
+      h.transport.close();
+      revoke();
+      await vi.advanceTimersByTimeAsync(200);
+      expect(entry.snapshot.data).toBeUndefined();
+      h.transport.open(h.client, 2);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(check).toHaveBeenCalledTimes(2);
+      expect(entry.snapshot.data).toEqual({ available: false });
+    } finally {
+      h.layer.dispose();
+      h.core.dispose();
+    }
+  },
+);
+
+it('L30 AC 12 / L15 AC 17: a released app must obtain fresh access after a port change', async () => {
+  const { h, path, binding, check, revoke } = appObserver();
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    const { cache } = h.layer;
+    const release = cache.subscribe(path, binding, () => {});
+    await vi.advanceTimersByTimeAsync(200);
+    const { key, snapshot } = cache.entry(path, binding);
+    expect(snapshot.data).toEqual({ available: true });
+    release();
+    h.transport.close();
+    revoke();
+    expect(cache.peek(key)).toBeUndefined();
+    h.transport.open(h.client, 2);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(check).toHaveBeenCalledTimes(1);
+    cache.subscribe(path, binding, () => {});
+    await vi.advanceTimersByTimeAsync(200);
+    expect(cache.entry(path, binding).snapshot.data).toEqual({ available: false });
+  } finally {
+    h.layer.dispose();
+    h.core.dispose();
+  }
+});

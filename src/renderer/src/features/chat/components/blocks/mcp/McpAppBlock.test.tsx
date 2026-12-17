@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { DataLayerProvider } from '@/services';
 import { createHarness, wrapClient } from '@/services/data/test-harness';
 import { setDataLayerForTests } from '@/services/data/runtime';
@@ -18,6 +18,10 @@ it.each(['desktop', 'pwa'] as const)(
   'L15 AC 18: mounts the %s block with the approved policy and isolated sandbox',
   async (target) => {
     const html = '<main>widget</main>';
+    let available = true;
+    const check = vi.fn<(input: unknown) => Promise<{ available: boolean }>>(async () => ({
+      available,
+    }));
     const register = vi.fn(async () => ({
       value: { url: 'koda-frame://' + 'a'.repeat(32) + '/' },
       changeSeq: 0,
@@ -50,6 +54,7 @@ it.each(['desktop', 'pwa'] as const)(
           },
         };
         return wrapClient(client, (path, call) => {
+          if (path === 'mcp.appAvailable') return check;
           if (path === 'frames.register') return register;
           if (path === 'blobs.read')
             return async () => ({ bytes: btoa(html), totalBytes: html.length, mime: 'text/html' });
@@ -73,6 +78,27 @@ it.each(['desktop', 'pwa'] as const)(
         );
         expect(register).not.toHaveBeenCalled();
       }
+      const changed = (entityId: string) =>
+        act(() =>
+          h.layer.applyFeedItem({
+            seq: h.layer.feedPosition + 1,
+            topic: 'mcp',
+            entityId,
+            op: 'upsert',
+          }),
+        );
+      expect(check.mock.calls[0]?.[0]).toEqual({
+        frameToken: block.toolCallId + ':' + block.frameBlobId,
+      });
+      const initial = check.mock.calls.length;
+      changed('mcp_other');
+      await waitFor(() => expect(check.mock.calls.length).toBeGreaterThan(initial));
+      expect(screen.getByTitle(block.resourceUri)).toBe(iframe);
+      available = false;
+      changed(block.serverId);
+      expect(await screen.findByText('This interactive app is unavailable.')).toBeVisible();
+      expect(screen.queryByTitle(block.resourceUri)).toBeNull();
+      expect(register).toHaveBeenCalledTimes(target === 'desktop' ? 1 : 0);
     } finally {
       setDataLayerForTests(undefined);
       h.layer.dispose();

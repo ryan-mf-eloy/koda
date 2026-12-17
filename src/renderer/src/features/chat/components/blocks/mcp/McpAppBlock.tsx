@@ -21,10 +21,23 @@ export function McpAppBlock({ block }: Props) {
   if (settings.data?.workspace['labs.mcpApps'] !== true || !block.toolCallId)
     return <p>{t('mcp.app_available_off')}</p>;
   const frameToken = block.toolCallId + ':' + block.frameBlobId;
-  return <Active key={frameToken} block={block} frameToken={frameToken} />;
+  return <Observed key={frameToken} block={block} frameToken={frameToken} />;
 }
 
-function Active({ block, frameToken }: Props & { frameToken: string }) {
+interface FrameProps extends Props {
+  frameToken: string;
+}
+
+function Observed(props: FrameProps) {
+  const { t } = useTranslation('common');
+  const binding = useQuery('mcp.appAvailable', { frameToken: props.frameToken });
+  if (binding.status === 'loading') return null;
+  if (binding.status !== 'ready' || !binding.data?.available)
+    return <p>{t('mcp.app_unavailable')}</p>;
+  return <Active {...props} />;
+}
+
+function Active({ block, frameToken }: FrameProps) {
   const { t } = useTranslation(['common', 'chat']);
   const layer = useDataLayer();
   const desktop = layer.target === 'desktop';

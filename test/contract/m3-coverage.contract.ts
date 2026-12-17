@@ -19,8 +19,8 @@ for (const leg of LEGS) {
           contractVersion: CONTRACT_VERSION,
           client: { kind: 'dev', version: '1' },
         });
-        expect(expected).toHaveLength(360);
-        expect(connections.size).toBe(54);
+        expect(expected).toHaveLength(361);
+        expect(connections.size).toBe(55);
         expect(
           Object.entries(meta)
             .filter(([, m]) => m.since === '0.6')
