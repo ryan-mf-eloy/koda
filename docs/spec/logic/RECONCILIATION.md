@@ -961,9 +961,12 @@ separately in the M3 exit gate.
 
 ### M6 project operations
 
-| ID    | Topic      | Decision                                                                                                                                                                                                                               | Affected sections             |
-| ----- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
-| R2440 | Git rewind | Keep separate worktree and index queues. Check the current content digest twice and restore only literal paths in the selected delta using a private index. Keep 200 pairs per session for up to 30 days and preserve live references. | L06 §5.13, L20 §5.6, ADR 0138 |
+| ID    | Topic           | Decision                                                                                                                                                                                                                               | Affected sections             |
+| ----- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| R2440 | Git rewind      | Keep separate worktree and index queues. Check the current content digest twice and restore only literal paths in the selected delta using a private index. Keep 200 pairs per session for up to 30 days and preserve live references. | L06 §5.13, L20 §5.6, ADR 0138 |
+| R2441 | Project consent | Use the signed folder digest to bind repository identity, root, Git review and separate script approvals. Clear script decisions on a fresh grant.                                                                                     | L20 §4.1                      |
+| R2442 | Profile undo    | Scope undo to the removing client and unchanged profiles and assignments. Expire it after 30 seconds or a restart.                                                                                                                     | L20 §3.3                      |
+| R2443 | Review notes    | Resolve the head from the checkout or cached pull. Send only the selected ids in one scope and mark them after the session accepts them.                                                                                               | L20 §2.4                      |
 
 ## How to apply
 

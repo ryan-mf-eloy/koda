@@ -21,12 +21,14 @@ export interface ProjectsDeps extends EventPublisher {
   terminals: Pick<TerminalSessions, 'runScript'>;
   grants: Pick<PathGrants, 'redeem'>;
   trust: {
+    preview(path: string): Promise<{ configFiles: string[]; configHash: string | null }>;
     current(path: string): string | undefined;
     sign<T>(
       path: string,
       digest: string,
       principal: Principal,
       write: (tx: WriteTx) => T,
+      review: { configHash: string | null; prior: string | undefined },
     ): Promise<T>;
     revoke<T>(path: string, principal: Principal, write: (tx: WriteTx) => T): Promise<T>;
   };
@@ -35,6 +37,7 @@ export interface ProjectsDeps extends EventPublisher {
   runTempRoot: string;
   worktreePath: string;
   localName: string;
+  userName(): string;
   account(
     id: string,
   ): Pick<GitProfileView, 'accountState' | 'handle' | 'integrationId' | 'provider'> | undefined;

@@ -87,6 +87,7 @@ export async function fixture(
     events: createEventStore(t),
     domainBus: createDomainBus(),
     localName: 'test',
+    userName: () => 'Tester',
     settings: { get: () => undefined },
     workspace: createLocalWorkspace({
       guard: rootsGuard({ readRoots: [], writeRoots: [t.dir], denylist: [] }),
@@ -110,8 +111,10 @@ export async function fixture(
     },
     grants: { redeem: () => ({ kind: 'directory', path: root }) },
     trust: {
+      preview: async () => ({ configFiles: ['AGENTS.md'], configHash: null }),
       current: (path) => grants.get(path),
-      async sign(path, digest, _p, write) {
+      async sign(path, digest, _p, write, review) {
+        if (grants.get(path) !== review.prior) throw new KodaError('code.hash_stale');
         const result = t.db.write((tx) => {
           grants.set(path, digest);
           return write(tx);

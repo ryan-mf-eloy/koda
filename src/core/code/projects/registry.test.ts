@@ -1,0 +1,98 @@
+import { mkdir, writeFile, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { describe, it, expect } from 'vitest';
+import { migratedTestDb, seedToolRun } from '../../db/testing';
+import { KodaError } from '../../kernel';
+import { fixture, caller } from './fixture';
+import { catalog } from './catalog';
+import { registry } from './registry';
+import { notes } from './notes';
+
+describe.each(['sha1', 'sha256'] as const)('%s project', (format) => {
+  it('L20 AC 25: stale config, locked vault, tampered row and revoked grant cannot authorize scripts', async ({
+    onTestFinished,
+  }) => {
+    const t = migratedTestDb();
+    onTestFinished(() => t.close());
+    const { deps, root, git, grants } = await fixture(t, format);
+    await git('remote', 'add', 'origin', 'https://github.com/example/demo.git');
+    await mkdir(join(root, '.koda'));
+    const file = join(root, '.koda/worktree.json');
+    await writeFile(file, JSON.stringify({ setup: ['echo FAKE_TOKEN'] }));
+    const store = catalog(deps),
+      api = registry(deps, store);
+    const added = await api.addProject({ path: 'a'.repeat(22) }, caller);
+    const repoId = added.value.id;
+    expect(added.value).toMatchObject({
+      host: 'github',
+      trust: 'untrusted',
+      owner: 'example',
+      objectFormat: format,
+    });
+    const preview = async () => (await api.getRepo({ repoId, preview: true }, caller)).preview;
+    const before = await preview();
+    expect(JSON.stringify(before)).not.toContain('FAKE_TOKEN');
+    const confirm = () =>
+      api.trustProject({ repoId, reviewHash: before?.reviewHash ?? '' }, caller);
+    expect(before?.entries).toContainEqual({
+      kind: 'file',
+      name: 'AGENTS.md',
+      display: 'AGENTS.md',
+    });
+    const inspect = deps.trust.preview;
+    deps.trust.preview = async () => ({ configFiles: ['AGENTS.md'], configHash: 'f'.repeat(64) });
+    await expect(confirm()).rejects.toMatchObject({ code: 'code.hash_stale' });
+    deps.trust.preview = inspect;
+    const sign = deps.trust.sign;
+    deps.trust.sign = async () => {
+      throw new KodaError('vault.locked');
+    };
+    await expect(confirm()).rejects.toMatchObject({ code: 'vault.locked' });
+    expect(store.repo(repoId).trust).toBe('untrusted');
+    deps.trust.sign = sign;
+    await writeFile(file, JSON.stringify({ setup: ['changed'] }));
+    await expect(confirm()).rejects.toMatchObject({ code: 'code.hash_stale' });
+    const fresh = await preview();
+    await api.trustProject({ repoId, reviewHash: fresh?.reviewHash ?? '' }, caller);
+    await api.approveScripts({ repoId, setupHash: fresh?.setup?.hash ?? '' }, caller);
+    expect((await preview())?.setup?.approved).toBe(true);
+    deps.git.inspect = async () => ({ entries: [], gitConfigHash: 'b'.repeat(64) });
+    await expect(store.authority(store.primary(repoId))).rejects.toMatchObject({
+      code: 'code.git_config_changed',
+    });
+    await api.confirmGitConfig({ repoId, gitConfigHash: 'b'.repeat(64) }, caller);
+    expect(await store.authority(store.primary(repoId))).toBe('b'.repeat(64));
+    t.db.write(({ conn }) => conn.prepare('update repos set setup_script_hash_ok=null').run());
+    expect(store.repo(repoId).trust).toBe('untrusted');
+    grants.clear();
+    await api.removeProject({ repoId }, caller);
+    expect(await readFile(file, 'utf8')).toContain('changed');
+  });
+  it('L20 §2.4: notes keep the selected head and send only the selected ids', async ({
+    onTestFinished,
+  }) => {
+    const t = migratedTestDb();
+    onTestFinished(() => t.close());
+    const { deps, git } = await fixture(t, format);
+    const store = catalog(deps);
+    const { value } = await registry(deps, store).addProject({ path: 'a'.repeat(22) }, caller);
+    const api = notes(deps, store);
+    const scope = value.worktrees[0]?.id ?? '';
+    const input = { scope, path: 'a.md', line: 1, side: 'new' as const, body: 'one' };
+    const first = await api.addNote(input, caller);
+    await api.addNote({ ...input, body: 'two' }, caller);
+    expect(first.value.commitSha).toBe(await git('rev-parse', 'HEAD'));
+    const { sessionId } = seedToolRun(t);
+    deps.sendNotes = async (_, selected) => {
+      expect(selected.map((n) => n.body)).toEqual(['one']);
+      return sessionId;
+    };
+    await api.sendNotes({ scope, noteIds: [first.value.id] }, caller);
+    expect((await api.listNotes({ scope }, caller)).map((n) => n.sentToAgent)).toEqual([
+      true,
+      false,
+    ]);
+    await api.deleteNote({ id: first.value.id }, caller);
+    expect(await api.listNotes({ scope }, caller)).toHaveLength(1);
+  });
+});

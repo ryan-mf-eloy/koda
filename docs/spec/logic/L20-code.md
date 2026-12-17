@@ -995,6 +995,20 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
 | PR list page                 | 30                                            |
 | Job log in view / stream     | 64 KiB tail / 10 MiB                          |
 
+### 5.18 Project approval and review state
+
+A desktop review includes the canonical folder identity, Git review and
+the worktree sharing and script configuration. A new trust decision clears
+script approvals. Signing binds the repository id and path to the Git hash
+and both approved script hashes. A missing, revoked or mismatched signed
+folder grant disables execution even if the cached row says trusted (R2441).
+
+A profile undo token belongs to one client for 30 seconds and one unchanged
+set of identities and assignments. It does not survive a restart (R2442).
+A review note records the checkout or cached pull head when available.
+The session receives only selected notes of the specified scope. Acceptance
+precedes recording the session id and sent time (R2443).
+
 ## 6. Failure and recovery
 
 | Failure                                             | User sees                                                                                                           | Retry                               |
