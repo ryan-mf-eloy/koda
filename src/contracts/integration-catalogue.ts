@@ -201,6 +201,7 @@ const entry = z.strictObject({
   gate: z.literal('m5-verify').optional(),
   delivery: z.enum(['m5', 'm6', 'm7']),
   verification: z.enum(['verified', 'failed', 'unverified']).optional(),
+  verifiedMethod: z.int().nonnegative().optional(),
   evidence: z
     .string()
     .regex(/^(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:md|json)$/)
@@ -247,6 +248,12 @@ function validTokenBinding(row: Entry) {
 }
 export const IntegrationEntrySchema = entry
   .refine(validTokenBinding, { message: 'Invalid credential binding' })
+  .refine(
+    (row) =>
+      row.verifiedMethod === undefined ||
+      (row.verification === 'verified' && row.verifiedMethod < row.auth.length),
+    { message: 'Invalid preferred authentication method' },
+  )
   .refine(validTarget, { message: 'Invalid connector target' })
   .refine((value) => unique(value.scopes) && unique(value.regions ?? []), {
     message: 'Duplicate scope or region',

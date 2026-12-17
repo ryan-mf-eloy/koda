@@ -40,6 +40,7 @@ export const ConnectionOptionsSchema = z.strictObject({
 export const ConnectMethodSchema = z.strictObject({
   type: ConnectMethodTypeSchema,
   available: z.boolean(),
+  preferred: z.literal(true).optional(),
   detected: z.string().optional(),
   reason: MessageRefSchema.optional(),
   guideUrl: z.string().optional(),

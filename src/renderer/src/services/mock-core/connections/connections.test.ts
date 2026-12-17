@@ -229,3 +229,44 @@ it('L16 AC 8 updates the agent and retires the grant on removing its last member
     (await integrations.get({ id })).grants.find((row) => row.agentId === agentId)?.access,
   ).toBe('off');
 });
+
+it('L16 AC 1 accepts the two-field Datadog form without confusing its other token method', async () => {
+  const { client } = fixture();
+  const id = 'datadog';
+  const methods = await client.integrations.connectMethods({ id, mode: { kind: 'new' } });
+  expect(methods.map((m) => m.fields?.map((f) => f.name))).toEqual([
+    [],
+    ['token'],
+    ['token', 'applicationKey'],
+  ]);
+  const {
+    value: { requestId },
+  } = await client.secrets.createForm({
+    purposeKey: 'integrations.connect',
+    target: { kind: 'integration-connect', id },
+    fields: ['token', 'applicationKey'].map((name) => ({
+      name,
+      label: name,
+      required: true,
+      kind: 'secret' as const,
+      secretKind: 'api-key' as const,
+    })),
+  });
+  await client.secrets.submitRequested({
+    requestId,
+    values: { token: 'fixture', applicationKey: 'fixture' },
+  });
+  const { value } = await client.integrations.startConnect({
+    id,
+    mode: { kind: 'new' },
+    method: 'token',
+    input: { secretFormId: requestId },
+  });
+  const stream = await client.integrations.connectFlow(value);
+  const first = await stream[Symbol.asyncIterator]().next();
+  expect(first.value).toMatchObject({
+    type: 'items',
+    items: [{ state: 'probing-identity' }, { state: 'needs-name' }],
+  });
+  await client.integrations.cancelConnect(value);
+});

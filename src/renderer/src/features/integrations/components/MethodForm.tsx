@@ -19,7 +19,7 @@ interface Props {
 export function MethodForm({ integration, mode, start, pending }: Props) {
   const { t } = useTranslation('integrations');
   const { capabilities } = useConnection();
-  const [choice, setChoice] = useState<string>();
+  const [choice, setChoice] = useState<number>();
   const { data, status, error, refetch } = useQuery(
     'integrations.connectMethods',
     { id: integration.id, mode },
@@ -28,12 +28,8 @@ export function MethodForm({ integration, mode, start, pending }: Props) {
   if (!integration.available || !canStart(capabilities)) return <ComingSoon />;
   if (status === 'loading') return <Skeleton lines={3} />;
   if (!data?.length) return <ComingSoon errorKey={error?.code} onRetry={refetch} />;
-  const method =
-    data.find((item) => item.type === choice && supported(item)) ?? data.find(supported);
-  const target =
-    mode.kind === 'reconnect'
-      ? integration.accounts.find((account) => account.id === mode.accountId)
-      : undefined;
+  const { selection, method } = selectedMethod(data, choice);
+  const target = reconnectTarget(integration, mode);
   return (
     <form
       className="flex flex-col gap-4"
@@ -52,21 +48,28 @@ export function MethodForm({ integration, mode, start, pending }: Props) {
       <ConnectScopesStep
         integration={integration}
         reconnect={mode.kind === 'reconnect'}
-        accountHandle={target?.handle}
+        accountHandle={target.handle}
       />
       <fieldset className="flex flex-col gap-2" disabled={pending}>
         <legend className="mb-2 text-sm font-medium">{t('core.method')}</legend>
-        {data.map((option) => (
-          <label key={option.type} className="flex items-center gap-2 text-sm">
+        {data.map((option, index) => (
+          <label key={index} className="flex items-center gap-2 text-sm">
             <input
               type="radio"
               name="method"
-              value={option.type}
+              value={index}
               checked={method === option}
               disabled={!supported(option)}
-              onChange={() => setChoice(option.type)}
+              onChange={() => setChoice(index)}
             />
             {t(`core.methods.${option.type}`)}
+            {option.fields?.some((f) => f.name === 'applicationKey') ? (
+              <span>{t('core.applicationKey')}</span>
+            ) : null}
+            {option.type === 'authorize-token' &&
+            option.fields?.some((f) => f.name === 'apiKey') ? (
+              <span>{t('core.ownApiKey')}</span>
+            ) : null}
             {option.reason ? (
               <span className="text-xs text-fg-muted">{translateMessage(option.reason)}</span>
             ) : !supported(option) ? (
@@ -76,10 +79,10 @@ export function MethodForm({ integration, mode, start, pending }: Props) {
         ))}
         {method ? (
           <ConnectionFields
-            key={method.type}
+            key={selection}
             integration={integration}
             method={method}
-            accountId={target?.id}
+            accountId={target.id}
           />
         ) : null}
       </fieldset>
@@ -90,6 +93,21 @@ export function MethodForm({ integration, mode, start, pending }: Props) {
       </Button>
     </form>
   );
+}
+
+function reconnectTarget(integration: CatalogueItem, mode: ConnectMode) {
+  const account =
+    mode.kind === 'reconnect'
+      ? integration.accounts.find((row) => row.id === mode.accountId)
+      : undefined;
+  return { id: account?.id, handle: account?.handle };
+}
+
+function selectedMethod(methods: ConnectMethod[], choice?: number) {
+  const preferred = methods.findIndex((item) => item.preferred && supported(item));
+  const selection = choice ?? (preferred >= 0 ? preferred : methods.findIndex(supported));
+  const method = methods[selection];
+  return { selection, method: method && supported(method) ? method : undefined };
 }
 
 function canStart(capabilities: ReadonlySet<string> | null) {

@@ -46,6 +46,8 @@
       "revoke_owed": "Revogação pendente",
       "revoked": "Revogado"
     },
+    "applicationKey": "com chave de aplicativo",
+    "ownApiKey": "com sua própria chave de API",
     "methods": {
       "oauth-mcp": "Login MCP",
       "device": "Código de dispositivo",

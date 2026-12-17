@@ -95,7 +95,8 @@ for an owner-installed binary (R730). Schema (abridged):
     multiAccount: boolean;                  // false for "this computer" entries
     gate?: 'm5-verify';                     // see §5.2
     delivery: 'm5' | 'm6' | 'm7';           // milestone the entry ships in (§5.2); never 'cut'
-    verification?: 'failed';                // set by the release job when no path verified (§5.2)
+    verification?: 'verified' | 'failed' | 'unverified';
+    verifiedMethod?: number;               // zero-based index into the original auth array, §5.2
     evidence?: string;                      // path under docs/research/ of the verification record (§5.2)
   }[] }
 ```
@@ -429,6 +430,14 @@ exists. A missing project registration makes only the dependent option unavailab
 Retain the rest of that entry's ordered methods and guides. If none verifies, keep the
 entry and show the §5.2 notice before an explicit attempt. A missing required parameter
 never becomes a placeholder on the wire (R553, R559).
+
+**Reviewed selection (R2240).** A reviewed release may set `verifiedMethod` only on a
+verified entry and within its own ordered list. Expose `preferred: true` on that method
+only when available. A different available method keeps the unverified notice. Select the
+preferred usable option first unless the user already chose one. Keep separate radio
+choices and clear private inputs on every variant change, including the two Datadog token
+variants and the two Trello key owners. Resolve each submitted variant against the exact
+secure field names before dispatch. A selection does not change an existing account.
 
 **Bundled policy (R690).** Validate the ordered methods, release targets, evidence references,
 native risk floors, grant coverage and region keys when constructing the catalogue. Use the
