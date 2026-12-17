@@ -1,6 +1,7 @@
 import { lstatSync } from 'node:fs';
 import { basename, dirname, join, normalize } from 'node:path';
 import { isId } from '@koda/contracts/ids';
+import type { WriteTx } from '../../db';
 import type { ProjectAccess } from '../../code';
 import type { EngineRuns } from '../../engine';
 import { realpathAll } from '../../guardrails';
@@ -17,6 +18,11 @@ import type { M3Area } from './m3';
 import type { Kernel } from './types';
 
 export interface RuntimeFilesDeps {
+  triggerSession?(
+    db: Pick<WriteTx, 'conn'>,
+    sessionId: string,
+    messageId: string,
+  ): string | undefined;
   content: ReturnType<typeof buildContent>;
   m3: M3Area;
   runs: Late<EngineRuns>;

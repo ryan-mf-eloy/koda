@@ -174,7 +174,7 @@ export function buildLibraries(k: Kernel, d: Deps) {
     },
     async recover() {
       if (k.config.safeMode) return;
-      runtimeFiles.start();
+      await runtimeFiles.start();
       await skills.boot();
       await embeddings.start();
     },

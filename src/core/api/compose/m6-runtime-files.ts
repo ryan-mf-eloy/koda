@@ -7,15 +7,24 @@ import {
   type RuntimeFileRequest,
   type RuntimeFilesDeps,
 } from './m6-runtime-files-scope';
+import { turnInputs } from './m6-runtime-files-input';
+import { attachmentCopies } from './m6-runtime-files-copies';
 import { observeTurn } from './m6-runtime-files-journal';
 import { cliSkills, watchSkills, type Reader } from './m6-runtime-files-skills';
 import type { Kernel } from './types';
+
+// Native filesystem errors can include workspace paths and original upload names.
+function turnFailure(error: unknown): never {
+  throw new KodaError(error instanceof KodaError ? error.code : 'guardrail.denied');
+}
 
 export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => SkillsModule) {
   const readers = new Map<string, Reader>();
   const mutex = createKeyedMutex();
   const authority = fileAuthority(k, d);
   const cli = cliSkills(k, d, authority, readers);
+  const inputs = turnInputs(k, d);
+  const copies = attachmentCopies(k, d, cli);
   let closing = false;
   let off: (() => void) | undefined;
   let recovery = Promise.resolve();
@@ -27,6 +36,8 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
     let skill: SkillLease | undefined;
     let stopWatching: (() => void) | undefined;
     let current: string | undefined;
+    let staged: Awaited<ReturnType<typeof copies.stage>> | undefined;
+    let paths: (() => readonly string[]) | undefined;
     let finish: (() => Promise<void>) | undefined;
     let released: Promise<void> | undefined;
     const reader: Reader = {
@@ -36,10 +47,19 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
       valid: () => scope.valid(current),
       release,
     };
-    const valid = () => !closing && !released && reader.valid();
+    const authorized = () => !closing && !released && reader.valid();
+    function valid() {
+      if (!authorized()) return false;
+      try {
+        paths?.();
+        return true;
+      } catch {
+        return false;
+      }
+    }
     const check = (signal: AbortSignal) => {
       if (signal.aborted) throw new KodaError('rpc.cancelled');
-      if (!valid()) refused();
+      if (!authorized()) refused();
     };
     async function refresh() {
       if (skill && reader.valid()) await skill.beforeTurn();
@@ -57,43 +77,69 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
           stopWatching = watchSkills(k, reader, skill, () => mutex.run(sessionId, refresh));
       }
       check(signal);
+      const { items, verify } = await inputs.prepare(input, runId, signal, () => check(signal));
+      if (items.length) staged = await copies.stage(cwd, items, verify, signal);
+      verify();
       finish = await observeTurn(k, d, input, scope, runId);
-      check(signal);
+      verify();
+      paths =
+        staged?.paths ??
+        (() => {
+          verify();
+          return [];
+        });
     }
     async function after(runId: string) {
       if (current !== runId) return;
+      paths = undefined;
       try {
         await refresh().finally(() => finish?.());
       } finally {
-        finish = undefined;
-        current = undefined;
+        try {
+          inputs.end(runId);
+          await staged?.remove();
+        } finally {
+          staged = undefined;
+          finish = undefined;
+          current = undefined;
+        }
       }
     }
     function release() {
-      return (released ??= mutex.run(sessionId, async () => {
-        stopWatching?.();
-        try {
-          if (current) await after(current);
-        } finally {
+      return (released ??= mutex
+        .run(sessionId, async () => {
+          stopWatching?.();
           try {
-            await skill?.release();
+            if (current) await after(current);
           } finally {
-            skill = undefined;
-            readers.delete(sessionId);
+            try {
+              await skill?.release();
+            } finally {
+              skill = undefined;
+              readers.delete(sessionId);
+            }
           }
-        }
-      }));
+        })
+        .catch(turnFailure));
     }
     readers.set(sessionId, reader);
     return {
       outputDir: scope.outputDir,
+      attachments(runId: string) {
+        if (!paths || runId !== current || !authorized()) refused();
+        try {
+          return paths();
+        } catch {
+          refused();
+        }
+      },
       cwd,
       workspace,
       valid,
       release,
       beforeTurn: (runId: string, signal: AbortSignal) =>
-        mutex.run(sessionId, () => before(runId, signal)),
-      afterTurn: (runId: string) => mutex.run(sessionId, () => after(runId)),
+        mutex.run(sessionId, () => before(runId, signal)).catch(turnFailure),
+      afterTurn: (runId: string) => mutex.run(sessionId, () => after(runId)).catch(turnFailure),
     };
   }
 
@@ -106,17 +152,23 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
           !closing &&
           load === d.secrets.rowMac.unlockLoad() &&
           d.secrets.vault.state() === 'unlocked'
-        )
+        ) {
+          await copies.recover();
           await skills().recoverCheckouts();
+        }
       })
-      .catch(() => k.logger.warn('Skill checkout recovery deferred.'));
+      .catch(() => k.logger.warn('Runtime file recovery deferred.'));
   }
   return {
     cli,
     lease,
     recovered: () => recovery,
-    start() {
+    async start() {
       off ??= d.secrets.vault.onUnlocked(resume);
+      if (d.secrets.vault.state() === 'unlocked') {
+        await d.secrets.rowMac.unlockLoad();
+        if (!closing) await copies.recover();
+      }
     },
     async close() {
       closing = true;

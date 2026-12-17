@@ -356,6 +356,26 @@ Keep the other attachments in their original order. A later model change cannot 
 a charge for the pruned file. The original remains available through an authorized
 explicit read (L07 §5.5, R472).
 
+**Local CLI copies (R3183).** Adapt only the current input message in the
+run's active branch. A message inherited through a same-conversation handoff
+requires the engine's check of the predecessor chain and sequence limits.
+Check the sender, reader, retained attachment
+references, compaction positions and current model again before dispatch.
+Write the adapted parts under `.koda/attachments/<ULID>/` relative to the
+authorized working root. A generated ordinal and media extension name each
+file. Unsupported binary content stays a text placeholder. A copy never
+grants access to an upload directory or blob store.
+
+Store only a temporary local receipt in `cli_attachment_copies`. Bind its
+purpose, root, generated directory, physical identities and generated file
+manifest to the vault. Each file has an expected digest and size before its
+bytes are written and a version stamp once complete. The receipt contains no
+source filename or body. Recheck authority, identities and digest before
+removing an unchanged copy. Preserve replacements, links, unknown entries
+and unverifiable files. Remove only the empty owned leaf directory. A local
+restart can retry cleanup after unlock. Copies in a replaced database cannot
+grant removal authority.
+
 At context assembly (L07 asks, this module answers), each remaining attachment becomes one of:
 
 | Attachment                | Model capability (L04 profile)            | Sent as                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |

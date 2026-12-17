@@ -23,6 +23,12 @@ the last overlapping inventory finishes, then compare the observed versions
 before giving a run credit for a file. Retain the existing instruction review
 and hash-based marks. Reuse the original artifact rules on scope and depth.
 
+A local CLI input has the shorter lifetime of one turn. Reuse the per-model
+attachment adaptation, including compaction and exposure checks. Give its
+temporary files a separate, authenticated receipt. Record the expected
+digest before writing, verify it again on cleanup and never delete by prefix.
+The local journal survives a restart. It carries no portable file authority.
+
 ## Consequences
 
 Missing or unverifiable receipts withhold authority. A locked vault can postpone

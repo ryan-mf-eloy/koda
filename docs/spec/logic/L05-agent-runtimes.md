@@ -263,6 +263,11 @@ the pinned runtime, physical working directory and signed L09 scope for that run
 A closed session, revoked worktree or replaced directory invalidates the lease.
 Release it once when the handle retires, including after a failed start (R3181).
 
+Local CLI turns use the L14 adaptation for their current message (R3183).
+The turn exposes only generated, relative paths as untrusted input. Retire the
+temporary copies at the end of that turn, including failed starts. The next
+turn of a reused process obtains its own paths.
+
 There is no `mcpServers` input: a CLI runtime never receives the user's MCP servers (R7, core#11).
 
 ### 3.2 Normalised `RuntimeEvent`

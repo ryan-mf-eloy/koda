@@ -4,6 +4,7 @@ import { onTestFinished, vi } from 'vitest';
 import type { ProjectAccess, WorkingCopy } from '../../code';
 import { KodaError } from '../../kernel';
 import type { ExternalKind } from '../../runtimes';
+import type { AttachmentModel } from '../../uploads';
 import { createLocalWorkspace, rootsGuard } from '../../workspace';
 import * as guardrails from './guardrails';
 import * as libraries from './libraries';
@@ -22,15 +23,22 @@ export const skillForm = {
 // Substitute only the verified project lookup and engine scheduling. Composition and storage are real.
 export async function fileDesktop(start: Parameters<typeof desktopFixture>[0]) {
   let checkout: WorkingCopy | undefined;
+  let profile: AttachmentModel = { input: ['text'] };
+  let trigger: (sessionId: string, messageId: string) => string | undefined = () => undefined;
   const sessionTarget: ProjectAccess['sessionTarget'] = (id) => {
     if (!checkout || checkout.worktreeId !== id) throw new KodaError('code.untrusted');
     return checkout;
   };
   const build = libraries.buildLibraries;
   const policy = guardrails.buildGuardrails;
-  const setup = vi
-    .spyOn(libraries, 'buildLibraries')
-    .mockImplementation((k, d) => build(k, { ...d, sessionTarget }));
+  const setup = vi.spyOn(libraries, 'buildLibraries').mockImplementation((k, d) =>
+    build(k, {
+      ...d,
+      sessionTarget,
+      profileOf: () => profile,
+      triggerSession: (_db, sessionId, messageId) => trigger(sessionId, messageId),
+    }),
+  );
   vi.spyOn(guardrails, 'buildGuardrails').mockImplementation((k, d) =>
     policy(k, { ...d, sessionTarget }),
   );
@@ -150,6 +158,12 @@ export async function fileDesktop(start: Parameters<typeof desktopFixture>[0]) {
     turn,
     extra,
     link,
+    handoff(resolve: typeof trigger) {
+      trigger = resolve;
+    },
+    profile(next: AttachmentModel) {
+      profile = next;
+    },
     revoke() {
       checkout = undefined;
     },
