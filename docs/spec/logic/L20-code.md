@@ -239,7 +239,7 @@ and the separately paged detail requests during migration.
 | `code.confirmGitConfig`            | `{ repoId, gitConfigHash }` (re-confirm after `.git/config` or hooks changed)                                                                | `Repo`                                                                                                                                                                                              | L                                  | `code.hash_stale`                                                                                                                                                                                                                                  |
 | `code.removeProject`               | `{ repoId }`                                                                                                                                 | `{ ok }` — forgets it; never deletes files                                                                                                                                                          | L                                  | `code.worktrees_active`                                                                                                                                                                                                                            |
 | `code.updateProject`               | `{ repoId, gitProfileId?: ID\|null, reviewerAgentId?, ciAgentId?, remoteName? }`                                                             | `Repo`                                                                                                                                                                                              | gitProfile/agents: A; remote: L    | `git.profile_incompatible`                                                                                                                                                                                                                         |
-| `code.createWorktree`              | `{ repoId, from: {ref} \| {issue: number} \| {pull: number} \| {checkpoint: ref}, name?, agentId?, taskId? }`                                | `Worktree` (state `creating`)                                                                                                                                                                       | A                                  | `worktree.name_taken`, `git.ref_not_found`, `git.invalid_ref`, `worktree.limit`                                                                                                                                                                    |
+| `code.createWorktree`              | `{ repoId, from: {ref} \| {issue: number} \| {pull: number} \| {checkpoint: ref}, name?, agentId?, taskId? }`                                | `Worktree` (after setup)                                                                                                                                                                            | A                                  | `worktree.name_taken`, `git.ref_not_found`, `git.invalid_ref`, `worktree.limit`, `forge.pr_head_mismatch`                                                                                                                                          |
 | `code.removeWorktree`              | `{ worktreeId, force?, deleteBranch? }`                                                                                                      | `{ ok }`                                                                                                                                                                                            | A                                  | `worktree.dirty`, `worktree.primary`, `worktree.sessions_running`                                                                                                                                                                                  |
 | `code.approveScripts`              | `{ repoId, setupHash?, archiveHash? }`                                                                                                       | `Repo`                                                                                                                                                                                              | L                                  | `code.hash_stale`                                                                                                                                                                                                                                  |
 | `code.runWorktreeScript`           | `{ worktreeId, kind: 'setup'\|'archive' }`                                                                                                   | `{ terminalId }`                                                                                                                                                                                    | A                                  | `code.script_not_approved`                                                                                                                                                                                                                         |
@@ -550,23 +550,23 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
 
 Command map:
 
-| Operation                | argv (after `git`)                                                                                                                                                                                                                       |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| object format            | `rev-parse --show-object-format`                                                                                                                                                                                                         |
-| status                   | `status --porcelain=v2 -z --branch --untracked-files=all --find-renames`                                                                                                                                                                 |
-| diff (unstaged / staged) | `diff [--cached] --no-color --no-ext-diff --no-textconv --find-renames -U<n> -z -- <path>`                                                                                                                                               |
-| numstat for `+/−`        | `diff --numstat -z <merge-base>` + untracked line counts (files ≤ 1 MiB)                                                                                                                                                                 |
-| log                      | `log -n <k> --format=%H%x00%s%x00%an%x00%aI%x1e --end-of-options <rev> --`                                                                                                                                                               |
-| stage / unstage          | `add -- <paths>` / `restore --staged -- <paths>`                                                                                                                                                                                         |
-| discard tracked          | `restore --worktree --source=HEAD -- <paths>`                                                                                                                                                                                            |
-| commit                   | `[signing flags] commit -F - [--amend]` with `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env from the profile                                                                                                                                       |
-| push                     | `push -u [--force-with-lease=<branch>:<sha>] --end-of-options <remote> HEAD:refs/heads/<branch>`                                                                                                                                         |
-| fetch / clone            | `-c protocol.file.allow=never fetch --no-recurse-submodules --end-of-options <remote> [<ref>]` / `-c protocol.file.allow=never clone --no-recurse-submodules --end-of-options <url> <dir>`                                               |
-| stash list / pop         | `stash list -z --format=%gd%x00%s%x00%aI` / `stash pop --index stash@{<n>}` (n validated as an integer)                                                                                                                                  |
-| worktree add             | `-c protocol.file.allow=never -c submodule.recurse=false worktree add [-b <branch>] --end-of-options <path> <start>`                                                                                                                     |
-| worktree remove / prune  | `worktree remove [--force] --end-of-options <path>` / `worktree prune`                                                                                                                                                                   |
-| PR head                  | GitHub `fetch --end-of-options <remote> pull/<n>/head:<branch>`; GitLab `… merge-requests/<n>/head:<branch>`; Bitbucket `fetch --end-of-options <source clone URL> refs/heads/<source branch>:<branch>` (rule below the table, edge4#20) |
-| push outcome check       | `ls-remote --end-of-options <remote> refs/heads/<branch>`                                                                                                                                                                                |
+| Operation                | argv (after `git`)                                                                                                                                                                                                      |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| object format            | `rev-parse --show-object-format`                                                                                                                                                                                        |
+| status                   | `status --porcelain=v2 -z --branch --untracked-files=all --find-renames`                                                                                                                                                |
+| diff (unstaged / staged) | `diff [--cached] --no-color --no-ext-diff --no-textconv --find-renames -U<n> -z -- <path>`                                                                                                                              |
+| numstat for `+/−`        | `diff --numstat -z <merge-base>` + untracked line counts (files ≤ 1 MiB)                                                                                                                                                |
+| log                      | `log -n <k> --format=%H%x00%s%x00%an%x00%aI%x1e --end-of-options <rev> --`                                                                                                                                              |
+| stage / unstage          | `add -A --pathspec-from-file=- --pathspec-file-nul` / `reset --quiet --pathspec-from-file=- --pathspec-file-nul`                                                                                                        |
+| discard tracked          | `restore --worktree --source=HEAD --pathspec-from-file=- --pathspec-file-nul`                                                                                                                                           |
+| commit                   | `[signing flags] commit -F - [--amend]` with `GIT_AUTHOR_*`/`GIT_COMMITTER_*` env from the profile                                                                                                                      |
+| push                     | `push -u [--force-with-lease=<branch>:<sha>] --end-of-options <remote> HEAD:refs/heads/<branch>`                                                                                                                        |
+| fetch / clone            | `-c protocol.file.allow=never fetch --no-recurse-submodules --end-of-options <remote> [<ref>]` / `-c protocol.file.allow=never clone --no-recurse-submodules --end-of-options <url> <dir>`                              |
+| stash list / pop         | `stash list -z --format=%gd%x00%s%x00%aI` / `stash pop --index stash@{<n>}` (n validated as an integer)                                                                                                                 |
+| worktree add             | `-c protocol.file.allow=never -c submodule.recurse=false worktree add [-b <branch>] --end-of-options <path> <start>`                                                                                                    |
+| worktree remove / prune  | `worktree remove [--force] --end-of-options <path>` / `worktree prune`                                                                                                                                                  |
+| PR head                  | GitHub `fetch --end-of-options <remote> refs/pull/<n>/head`; GitLab `… refs/merge-requests/<n>/head`; Bitbucket `fetch --end-of-options <source clone URL> refs/heads/<source branch>` (rule below the table, edge4#20) |
+| push outcome check       | `ls-remote --end-of-options <remote> refs/heads/<branch>`                                                                                                                                                               |
 
 **Bitbucket PR head (edge4#20).** Bitbucket Cloud exposes no pull-request ref, so the head is fetched
 from the source repository, which may be a fork. `<source clone URL>` is the HTTPS `clone` link of
@@ -575,10 +575,10 @@ body); it is accepted only when its host equals the account's forge host and it 
 section's URL rules, else `git.url_refused`. `<source branch>` (`source.branch.name`) and
 `<branch>` pass the ref rules. The fetch uses the credential helper of §5.6 with the account of
 the destination repository (the forge-host rule keeps the token on that host). After the fetch,
-`rev-parse --verify --end-of-options refs/heads/<branch>^{commit}` must equal the API's
+`rev-parse --verify --end-of-options FETCH_HEAD^{commit}` must equal the API's
 `source.commit.hash` (compared as a prefix when the API returns the short form, at least 12 hex
-characters, else the full ID); otherwise the branch is deleted (`branch -D`) and the call fails
-with `forge.pr_head_mismatch`, because the source branch moved or the source is not what the API
+characters, else the full ID). Verify before creating the branch and return
+`forge.pr_head_mismatch` on mismatch (R2444), because the source branch moved or the source is not what the API
 described. A fork the account cannot read fails with `forge.not_found` and the PR stays
 reviewable from its diff only.
 
@@ -673,7 +673,10 @@ reviewable from its diff only.
   files over 1 MiB or 5 000 changed lines return the first 5 000 lines with `truncated: true`.
 - Refresh: a watcher on the worktree (native recursive watch locally and on remote Cores; 5 s
   polling of `status` for agentless hosts) debounced 300 ms, active only while the worktree is shown
-  or has a running session; otherwise refreshed on open. `.git` internals other than `HEAD`, `index`
+  or has a running session. A source-control query renews a 60-second
+  watch. The focused, visible client refreshes every 30 seconds and when
+  opening the worktree. An active run extends the watch at expiry. A
+  hidden client stops renewing it (R2445). `.git` internals other than `HEAD`, `index`
   and refs are ignored. The watcher does not descend into directories git ignores (read once with
   `git status --ignored=matching --porcelain=v2 -z` at attach, refreshed when `.gitignore` changes)
   nor into `node_modules`, `dist`, `build`, `target`, `.venv`, `venv`. If the platform refuses a
@@ -784,8 +787,11 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   `write-tree`, `commit-tree` on HEAD, and `update-ref refs/koda/checkpoints/<session>/<n>`. It
   never touches the branch, the user's index or the stash. Deadline 2 s (L27 budget: ≤ 2 s p95 on a
   100 000-file repo with a warm index); past it the git child is killed and
-  `code.checkpoint_timeout` is returned. Refs older than 30 days or beyond 200 per session are
-  deleted. The `checkpoints` rows that point at these refs belong to L06. Restore is
+  `code.checkpoint_timeout` is returned. The ref suffix combines the clock, a ULID
+  and the start or end label. Pruning removes refs older than 30 days or
+  beyond 200 starts and 200 ends per session, preserving live checkpoint
+  references. Capture and restore serialize separately from the worktree
+  writer reservation (R2440). The `checkpoints` rows that point at these refs belong to L06. Restore is
   `restoreCheckpoint` (§3.2 ports): only the paths L06 passes, never others.
 
 ### 5.7 Forges and accounts
@@ -1034,6 +1040,70 @@ one is chosen. These replace the hard-coded `juno`, `bolt` and `rune` in the Cod
 | Review note body             | 20 000 chars                                  |
 | PR list page                 | 30                                            |
 | Job log in view / stream     | 64 KiB tail / 10 MiB                          |
+
+### 5.18 Project approval and review state
+
+A desktop review includes the canonical folder identity, Git review and
+the worktree sharing and script configuration. A new trust decision clears
+script approvals. Signing binds the repository id and path to the Git hash
+and both approved script hashes. A missing, revoked or mismatched signed
+folder grant disables execution even if the cached row says trusted (R2441).
+
+A profile undo token belongs to one client for 30 seconds and one unchanged
+set of identities and assignments. It does not survive a restart (R2442).
+A review note records the checkout or cached pull head when available.
+The session receives only selected notes of the specified scope. Acceptance
+precedes recording the session id and sent time (R2443).
+
+### 5.19 Checkout and panel operations
+
+Only branch and issue creation can fall back to a local ref after a
+network failure. A checkpoint uses its local ref without fetching.
+For a pull, validate the remote and head before fetching. Compare the
+fetched commit with the forge result before creating the branch. A mismatch
+therefore leaves no local branch to roll back. Use the full resolved object
+id for checkout. The create command publishes intermediate worktree states
+and returns the observed final view after setup. A nonzero setup exit leaves
+a usable worktree and a failure event. The result includes warning codes
+`offline` for a network fallback to a local ref and `copy_limit` when a
+sharing limit stops the copy (R2444).
+
+Bulk stage, unstage and discard use a NUL-delimited literal pathspec file
+on stdin. Unstage resets only the specified index entries. Panel commit
+and push reserve the pending command receipt durably before dispatch. A
+lost receipt response cannot cause an automatic second push (R2445).
+
+On recovery, interrupted setup becomes failed without running the script
+again. Refresh worktree membership against Git on open and prune stale
+metadata at the first trusted open. A registered checkout that survived
+an interrupted add becomes ready. A live user terminal blocks cleanup. Removing a project
+revokes only its own signed decision, including when it is temporarily
+ineffective, and preserves the user's checkouts (R2446).
+
+### 5.20 Large status listings
+
+When porcelain or numstat output contains more than 2,000 NUL records
+or exceeds 1 MiB, parse it on a worker with an empty environment, a
+bounded heap and a 15-second deadline. The same parser serves small
+requests in Core. Status, diff lookup and discard use the same rule.
+Cancelling a request stops the worker. A worker failure never retries
+large input on the main thread (R2447).
+
+### 5.21 Checkpoint identity
+
+Before restoring, match the resolved start tree and the requested end
+tree to retained records in the same checkout. They may belong to
+different runs in a multi-turn rewind. A moved start ref, expired record
+or missing endpoint yields `rewind.no_checkpoint`. Preserve a ref to each
+retained session's end tree, even when older rows name only the start
+ref (R2448).
+
+### 5.22 Git child environment
+
+Git receives `GIT_INDEX_FILE` only for a Core-owned alternate index.
+The Git consumer also accepts `GIT_LFS_SKIP_SMUDGE` for transfers that
+must leave LFS pointers in place. Both names belong to the central L03
+Git allowlist. The checkpoint fixture uses that policy directly (R2449).
 
 ## 6. Failure and recovery
 

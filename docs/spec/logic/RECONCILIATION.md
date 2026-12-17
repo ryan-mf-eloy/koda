@@ -1060,6 +1060,21 @@ separately in the M3 exit gate.
 | ----- | -------------------------- | --------------------------------------------------------------------------------------------------------------- | --------- |
 | R2373 | Unclassified pipeline runs | Preserve runs whose vendor event has no corresponding label by using other. Keep manual for actual manual runs. | L20 §5.9  |
 
+### M6 project operations
+
+| ID    | Topic              | Decision                                                                                                                                                                                                                                      | Affected sections             |
+| ----- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| R2440 | Git rewind         | Keep separate worktree and index queues. Check the current content digest twice and restore only literal paths in the selected delta using a private index. Keep 200 pairs per session for up to 30 days and preserve live references.        | L06 §5.13, L20 §5.6, ADR 0138 |
+| R2441 | Project consent    | Use the signed folder digest to bind repository identity, root, Git review and separate script approvals. Clear script decisions on a fresh grant.                                                                                            | L20 §4.1                      |
+| R2442 | Profile undo       | Scope undo to the removing client and unchanged profiles and assignments. Expire it after 30 seconds or a restart.                                                                                                                            | L20 §3.3                      |
+| R2443 | Review notes       | Resolve the head from the checkout or cached pull. Send only the selected ids in one scope and mark them after the session accepts them.                                                                                                      | L20 §2.4                      |
+| R2444 | Checkout lifecycle | Resolve the fetched head and compare the forge id before creating the local branch. Store the source of a pull and block implicit push from forks. Revalidate registered checkout paths before use.                                           | L20 §§4.2, 5.4                |
+| R2445 | Source control     | Read NUL-delimited Git output, use literal pathspec files for bulk writes, and reserve a durable command receipt before a commit or push. Poll status after loss of native watching.                                                          | L20 §§5.1, 5.5, 5.6           |
+| R2446 | Interrupted work   | On restart never replay scripts. Restore the worktree state, leave interrupted setup marked failed, and reconcile missing checkouts on open. Forget a previously signed grant by exact digest even when the vault cannot currently verify it. | L20 §§4.1, 4.2, 6             |
+| R2447 | Large listings     | Apply the same porcelain and numstat parser to small and large listings. Offload more than 2,000 records or over 1 MiB and terminate the worker on cancellation.                                                                              | L20 §§5.20, 8                 |
+| R2448 | Retained trees     | Resolve the start ref and check both tree ids against retained records of the same checkout. Preserve an end ref by session and tree when only the start ref was stored.                                                                      | L20 §§5.6, 5.21               |
+| R2449 | Git child policy   | The Git consumer allows Core's private alternate index and explicit LFS smudge control. Real checkpoint fixtures enforce the same environment allowlist as production.                                                                        | L20 §§5.1, 5.6                |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

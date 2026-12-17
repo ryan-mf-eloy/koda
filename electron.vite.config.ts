@@ -26,6 +26,7 @@ export default defineConfig(({ mode }) => ({
           'audio-demux': resolve(import.meta.dirname, 'src/core/uploads/audio-demux.ts'),
           'ingest-worker': resolve(import.meta.dirname, 'src/core/knowledge/ingest-worker.ts'),
           'artifact-preview': resolve(import.meta.dirname, 'src/core/artifacts/preview-worker.ts'),
+          'status-worker': resolve(import.meta.dirname, 'src/core/code/projects/status-worker.ts'),
           'core-cli': resolve(import.meta.dirname, 'src/core/host/node-entry.ts'),
         },
       },

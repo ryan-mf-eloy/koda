@@ -1,0 +1,176 @@
+import { extname } from 'node:path';
+import { DiffFileSchema, StashSchema, type SourceControlView } from '@koda/contracts/entities/code';
+import { KodaError, toIso } from '../../kernel';
+import type { ProjectService, WorkingCopy } from '../ports';
+import type { ProjectsDeps } from './ports';
+import { commands, contained } from './shared';
+import type { Catalog } from './catalog';
+import { parseStatus } from './parse-status';
+const languages: Record<string, string> = {
+  ts: 'typescript',
+  tsx: 'tsx',
+  js: 'javascript',
+  jsx: 'jsx',
+  md: 'markdown',
+  py: 'python',
+  rb: 'ruby',
+  rs: 'rust',
+  sh: 'bash',
+  yml: 'yaml',
+};
+type Hunk = ReturnType<typeof DiffFileSchema.parse>['hunks'][number];
+export function parseDiff(change: SourceControlView['changes'][number], data: string) {
+  const { path, previousPath } = change;
+  const ext = extname(path).slice(1).toLowerCase();
+  const language = languages[ext] ?? (ext || 'text');
+  const hunks: Hunk[] = [];
+  let hunk: Hunk | undefined,
+    added = 0,
+    removed = 0,
+    left = 0,
+    right = 0,
+    truncated = false,
+    bytes = 0;
+  const binary = /^Binary files |^GIT binary patch/m.test(data);
+  if (!binary)
+    for (const line of data.split('\n')) {
+      if (!line) continue;
+      bytes += Buffer.byteLength(line) + 1;
+      if (bytes > 1048576 || added + removed >= 5000) {
+        truncated = true;
+        break;
+      }
+      const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+      if (header) {
+        left = Number(header[1]);
+        right = Number(header[2]);
+        hunk = { header: line.slice(0, 4096), lines: [] };
+        hunks.push(hunk);
+        continue;
+      }
+      if (!hunk) continue;
+      const content = line.slice(1);
+      if (line.startsWith('+')) {
+        added++;
+        hunk.lines.push({ kind: 'add', newNumber: right++, content });
+      } else if (line.startsWith('-')) {
+        removed++;
+        hunk.lines.push({ kind: 'del', oldNumber: left++, content });
+      } else if (line.startsWith(' '))
+        hunk.lines.push({ kind: 'context', oldNumber: left++, newNumber: right++, content });
+    }
+  return DiffFileSchema.parse({
+    path,
+    previousPath,
+    status:
+      change.status === 'untracked'
+        ? 'added'
+        : change.status === 'conflicted'
+          ? 'modified'
+          : change.status,
+    added,
+    removed,
+    language,
+    binary,
+    truncated,
+    hunks,
+  });
+}
+export function details(
+  d: ProjectsDeps,
+  c: Catalog,
+): Pick<ProjectService, 'diff' | 'stashList' | 'openInEditor'> {
+  return {
+    async diff({ worktreeId, path, staged, contextLines = 3 }, { signal }) {
+      const w = c.resolve(worktreeId),
+        run = commands(d, w.root, signal);
+      const file = await contained(d, w.root, path);
+      const listing = await run(['status', '--porcelain=v2', '-z', '--untracked-files=all']);
+      const change = (await parseStatus(d.clock, listing.data, signal)).changes.find(
+        (v) => v.staged === staged && v.path === path,
+      );
+      if (!change) throw new KodaError('git.path_not_changed');
+      let data: string;
+      if (change.status === 'untracked') {
+        const bytes = Buffer.from(await d.workspace.readFile(file, { offset: 0, length: 1048577 }));
+        const lines = bytes.toString().replace(/\n$/, '').split('\n');
+        data = bytes.includes(0)
+          ? 'GIT binary patch'
+          : '@@ -0,0 +1,' + lines.length + ' @@\n+' + lines.join('\n+');
+      } else
+        data = (
+          await run(
+            [
+              'diff',
+              '--no-ext-diff',
+              '--no-textconv',
+              '--no-color',
+              '--find-renames',
+              '-z',
+              '--unified=' + contextLines,
+              ...(staged ? ['--cached'] : []),
+              '--',
+              ...(change.previousPath ? [change.previousPath] : []),
+              path,
+            ],
+            { maxBytes: 32 * 1024 * 1024 },
+          )
+        ).data;
+      return parseDiff(change, d.redact(data));
+    },
+    stashList({ worktreeId }, { signal }) {
+      return stashes(d, c.resolve(worktreeId), signal);
+    },
+    async openInEditor({ worktreeId, path }) {
+      const w = c.resolve(worktreeId);
+      if (w.hostId) throw new KodaError('code.path_denied', { params: { reason: 'host' } });
+      const file = await contained(d, w.root, path),
+        st = await d.workspace.lstat(file);
+      if (!st) throw new KodaError('code.path_denied');
+      let reveal =
+        st.kind !== 'file' ||
+        !!(st.mode & 0o111) ||
+        !/\.(md|txt|csv|tsv|json|toml|yaml|yml|xml|pdf|png|jpg|jpeg|gif|webp|ts|tsx|jsx|css|rs|go|java|cpp|c|h)$/i.test(
+          path,
+        ) ||
+        /\.app\//i.test(path);
+      if (!reveal) {
+        const header = Buffer.from(
+          await d.workspace.readFile(file, { offset: 0, length: 256 }),
+        ).toString('hex');
+        reveal = /^(2321|4d5a|7f454c46|feedfa(c[ef])|c[ef]faedfe|cafebabe)/.test(header);
+      }
+      await d.open(await contained(d, w.root, path), reveal);
+      return { value: { ok: true, revealed: reveal }, changeSeq: d.feed.head() };
+    },
+  };
+}
+export async function stashes(d: ProjectsDeps, w: WorkingCopy, signal?: AbortSignal) {
+  const run = commands(d, w.root, signal);
+  const rows = (await run(['stash', 'list', '-100', '-z', '--format=%at%x00%gs'])).data.split('\0');
+  const items = [];
+  for (let i = 0; i < rows.length - 1; i += 2) {
+    const index = i / 2;
+    const files = (
+      await run([
+        'stash',
+        'show',
+        '--include-untracked',
+        '--name-only',
+        '-z',
+        'stash@{' + index + '}',
+      ])
+    ).data
+      .split('\0')
+      .filter(Boolean).length;
+    items.push(
+      StashSchema.parse({
+        index,
+        files,
+        at: toIso(Number(rows[i]) * 1000),
+        message: d.redact(rows[i + 1] ?? '').slice(0, 65536),
+      }),
+    );
+  }
+  return items;
+}
