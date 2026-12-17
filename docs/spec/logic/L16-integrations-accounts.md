@@ -1007,7 +1007,10 @@ rest. Every native connector has the same shape:
   fields and reject responses echoing credential values. See ADR 0073.
 - **Native tool dispatch (R891).** Intersect implemented handlers with the account catalogue.
   Preserve per-tool classes, validate strict arguments before resolving credentials and trim
-  results before returning them to the tool pipeline.
+  results before returning them to the tool pipeline. Native labels must accept the
+  same printable text after JSON Schema conversion. Preserve the length limit
+  and control character exclusions without relying on a regex flag that the
+  schema cannot carry (R2169).
 - **Mixed connectors (R892).** Resolve Intercom strictly in its approved region and use separate
   REST methods on Bitbucket and Vercel. Return only confirmed item IDs, never identifiers inferred
   from a prior search.

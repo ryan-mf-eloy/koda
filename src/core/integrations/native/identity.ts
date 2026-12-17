@@ -9,7 +9,8 @@ export const label = z
   .string()
   .min(1)
   .max(256)
-  .regex(/^[^\p{Cc}]+$/u);
+  // eslint-disable-next-line no-control-regex -- JSON Schema drops the Unicode flag needed by the Cc escape.
+  .regex(/^[^\x00-\x1f\x7f-\x9f]+$/);
 export const identifier = z.union([label, z.int().nonnegative()]).transform(String);
 export function parse<T>(schema: z.ZodType<T>, data: unknown): T {
   const result = schema.safeParse(data);

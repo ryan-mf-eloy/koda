@@ -89,6 +89,9 @@ export function createContent(d: ContentDeps): Browser {
       throw invalid();
     return value;
   }
+  function checkDecoded(bytes: Buffer) {
+    if (d.redactor.containsSecret(bytes.toString('utf8'))) throw invalid();
+  }
   async function execute<T>(
     id: string,
     caller: ConnectionCaller,
@@ -158,9 +161,16 @@ export function createContent(d: ContentDeps): Browser {
         caller,
         async (c, signal) => {
           const reply = await c.getPrompt({ name, arguments: args }, opts(signal, READ_MS));
-          return safe(
+          const messages = safe(
             reply.messages.map(({ role, content }) => ({ role, content: values.parse(content) })),
           );
+          for (const { content } of reply.messages) {
+            if (content.type === 'image' || content.type === 'audio')
+              checkDecoded(decode(content.data));
+            if (content.type === 'resource' && 'blob' in content.resource)
+              checkDecoded(decode(content.resource.blob));
+          }
+          return messages;
         },
         READ_MS,
       );
@@ -183,7 +193,7 @@ export function createContent(d: ContentDeps): Browser {
       const text = 'text' in item ? item.text : undefined;
       const bytes = 'text' in item ? Buffer.from(item.text) : decode(item.blob);
       if (bytes.byteLength > FILE_BYTES) throw large();
-      if (d.redactor.containsSecret(bytes.toString('utf8'))) throw invalid();
+      checkDecoded(bytes);
       const mimeType = safe(
         item.mimeType ?? (text === undefined ? 'application/octet-stream' : 'text/plain'),
       );

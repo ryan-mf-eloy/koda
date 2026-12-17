@@ -116,9 +116,12 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
 
   function beforeDispatch(call: ToolCallRequest, prepared: PreparedCall) {
     if (!prepared.dynamic) return null;
-    const current = deps.guardrails.decide(decisionInput(call, prepared));
+    const current = deps.guardrails.decide({
+      ...decisionInput(call, prepared),
+      dispatchRecheck: true,
+    });
     if (current.decision === 'deny') return current.reasonCodes;
-    if (current.decision === 'ask' && !readCall(deps.db, call.stepId)?.approval_id)
+    if (current.decision === 'ask' && !call.retry && !readCall(deps.db, call.stepId)?.approval_id)
       return current.reasonCodes;
     return null;
   }
@@ -320,8 +323,10 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
     };
   }
 
-  function admitRoute(prepared: PreparedCall, current: Decision): Decision {
-    if (prepared.dynamic?.binding !== null || current.decision === 'deny') return current;
+  function admitRoute(call: ToolCallRequest, prepared: PreparedCall, current: Decision): Decision {
+    if (current.decision === 'deny') return current;
+    if (prepared.dynamic?.binding !== null)
+      return call.retry && current.decision === 'ask' ? { ...current, decision: 'allow' } : current;
     return {
       ...current,
       decision: 'deny',
@@ -329,6 +334,16 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       ruleId: null,
       details: null,
     };
+  }
+
+  function checkRetry(call: ToolCallRequest, prepared: PreparedCall) {
+    const retry = call.retry;
+    if (!retry) return;
+    const original = readCall(deps.db, retry.from);
+    assertReplayIdentity(original, call);
+    if (call.stepId !== retry.stepId || original.args_digest !== prepared.argsDigest)
+      return 'run.invalid_transition';
+    if (retry.binding !== prepared.dynamic?.binding) return 'mcp.tool_changed';
   }
 
   function checkLimit(call: ToolCallRequest, prepared: PreparedCall) {
@@ -362,6 +377,8 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       return { status: 'failed', modelResult: text, errorCode };
     };
     if (prepared.kind === 'rejected') return fail(prepared.errorCode, prepared.modelText);
+    const retryError = checkRetry(call, prepared);
+    if (retryError) return fail(retryError, 'Error ' + retryError);
     const limit = checkLimit(call, prepared);
     if (limit === 'repeated_call' || limit === 'loop_detected') {
       const errorCode = limit === 'repeated_call' ? 'guardrail.repeated_call' : 'limit.reached';
@@ -372,7 +389,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
       return fail(errorCode, text);
     }
     const input = decisionInput(call, prepared);
-    const decision = admitRoute(prepared, deps.guardrails.decide(input));
+    const decision = admitRoute(call, prepared, deps.guardrails.decide(input));
     // A provider result cannot be deferred to an approval or retried as a local action.
     if (search && decision.decision === 'ask') throw new KodaError('guardrail.denied');
     const dispatch = search ? attachSearch(prepared, search) : proposalCall(prepared, decision);

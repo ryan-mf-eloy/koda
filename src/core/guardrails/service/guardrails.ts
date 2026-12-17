@@ -138,7 +138,10 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
           proposedRule: null,
         };
       }
-      const { ctx, call, evaluation, facts } = run(runFacts, input, dynamic(input.toolName));
+      const current = input.dispatchRecheck
+        ? { ...runFacts, recheckStepId: input.stepId }
+        : runFacts;
+      const { ctx, call, evaluation, facts } = run(current, input, dynamic(input.toolName));
       const e = input.mcpApp ? frameDecision(evaluation) : evaluation;
       return {
         audit: {
