@@ -34,3 +34,55 @@ test('L16 AC 1: search fallback opens a request link without forwarding the sear
     'https://github.com/ryan-mf-eloy/koda/issues/new',
   );
 });
+
+for (const [lang, detect, title, accept] of [
+  ['en', 'Check again', 'Enable Grok Build?', 'Accept and enable'],
+  ['pt-BR', 'Verificar novamente', 'Ativar Grok Build?', 'Aceitar e ativar'],
+] as const) {
+  test(`L05 §5.3 and L26: confirm CLI activation by keyboard in ${lang}`, async ({ page }) => {
+    await page.goto(`/?lang=${lang}#/settings/labs`);
+    const row = page.getByRole('region', { name: 'Grok Build' });
+    const toggle = row.getByRole('switch', { name: 'Grok Build' });
+    const dialog = page.getByRole('dialog', { name: title });
+    await row.getByRole('button', { name: detect }).press('Enter');
+    await expect(toggle).toBeEnabled();
+    await expect(toggle).not.toBeChecked();
+    await toggle.press('Space');
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(toggle).not.toBeChecked();
+    await toggle.press('Space');
+    await dialog.getByRole('button', { name: accept }).press('Enter');
+    await expect(toggle).toBeChecked();
+    await toggle.press('Space');
+    await expect(toggle).not.toBeChecked();
+    await toggle.press('Space');
+    await expect(dialog).toBeVisible();
+  });
+}
+
+test('L16 AC 28: changing the database port cancels consent to unverified TLS', async ({
+  page,
+}) => {
+  await page.goto('/?lang=en#/integrations?integration=postgres');
+  const dialog = page.getByRole('dialog', { name: /^Connect Postgres/ });
+  const mode = dialog.getByRole('combobox', { name: 'Transport security' });
+  await expect(mode).toContainText('verify-full');
+  await mode.press('Enter');
+  await page.getByRole('option', { name: /without server verification/ }).click();
+  await dialog.getByLabel('Database host', { exact: true }).fill('db.example.test');
+  const port = dialog.getByLabel('Port', { exact: true });
+  await port.fill('5433');
+  const waiver = dialog.getByRole('checkbox', { name: /db\.example\.test/ });
+  await expect(waiver).toHaveAccessibleName(/5433/);
+  const submit = dialog.getByRole('button', { name: 'Continue with Postgres', exact: true });
+  await expect(submit).toBeDisabled();
+  await waiver.press('Space');
+  await expect(waiver).toBeChecked();
+  await expect(submit).toBeEnabled();
+  await port.fill('5434');
+  await expect(waiver).toHaveAccessibleName(/5434/);
+  await expect(waiver).not.toBeChecked();
+  await expect(submit).toBeDisabled();
+});

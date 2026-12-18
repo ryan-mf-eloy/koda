@@ -111,6 +111,14 @@ None.
 | Perf                | L27                                                                                                                                                                                                                                                                                                                                                         | counter gates and timing reports                                                                                          | Linux on every push to `main`/working branch; release runs on macOS and Windows (L27)   |
 | Real smoke          | Vitest `node`, opt-in                                                                                                                                                                                                                                                                                                                                       | one cheap call per real provider (§5.8)                                                                                   | manual / `workflow_dispatch`                                                            |
 
+The web suite exercises two confirmation flows through the mock transport
+(R3302). In English and Brazilian Portuguese, use the keyboard to detect
+a CLI, dismiss the notice, accept it and turn the runtime off. A later
+activation must show the notice again. For PostgreSQL, open the connection
+dialog with verified TLS selected. Choose the less restrictive mode,
+review the destination and change the port. Require a new confirmation.
+No database credentials or live installer are needed.
+
 **How a test client becomes `local-desktop` (round 8).** The headless and real-Core layers (and
 §5.4 (b)) connect by dev attach (L01 §5.13); the Playwright suite selects the backend with the
 `e2e/fixtures.ts` option `transport: 'mock' | 'attach'` (L30 §5.12), `attach` for `@core-flow`: the temp data dir holds the `.koda-dev` marker, the

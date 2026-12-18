@@ -1960,6 +1960,12 @@ separately in the M3 exit gate.
 | ----- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
 | R3308 | Native forge catalogue | Mirror all 18 registered forge tools in the browser. Read every page and compare full definitions in local tests as well as the two-leg contract suite. Keep fixtures test-only. | L08 §5, L30 §5.12 and AC 2 |
 
+### M6 browser confirmation tests
+
+| #     | Topic                                | Decision                                                                                                                                                                                                           | Documents                          |
+| ----- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
+| R3302 | Keyboard confirmation in the browser | Check CLI activation, dismissal and renewed consent in English and Brazilian Portuguese. Check that changing a PostgreSQL port cancels approval for the earlier destination. Use the web build and mock transport. | L05 §5.3, L16 AC 28, L26, L28 §5.1 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
