@@ -1646,6 +1646,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | R3261 | Measure warm turn and permission latency through the live Core | Use a local peer to prove process reuse. Bound dispatch by the complete turn. Measure the helper entry point through the decision and back, excluding process launch and human responses. | L05 §8    |
 
+### M6 fallback across payment methods
+
+| #     | Topic                                | Decision                                                                                                                                                                                                                                     | Documents                              |
+| ----- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| R3266 | Exercise consent at the CLI boundary | Check that a rejected subscription window holds until its reset without consent. With consent, dispatch the selected fallback once and record the change of model. Verify a single recorded peak for fresh, stale and recovered CLI periods. | L04 §4.3, §5.9, AC 21 and §6, L06 §4.1 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -488,7 +488,9 @@ connections: `connected` while the server answered within the last discovery rou
 new period, so the window is `unknown` (never 0%) until the next report. A report whose `resets_at`
 is later than the stored one starts a new period: the old period is closed first (history row), then
 the report is applied. Only `system` triggers transitions; the reset is a scheduled check at
-`resets_at` (kernel clock) and is re-evaluated at boot.
+`resets_at` (kernel clock) and is re-evaluated at boot. A fresh window may reset
+before the stale threshold. Each period contributes at most one peak for its
+credential and window, including after recovery (R3266).
 
 ## 5. Rules and limits
 

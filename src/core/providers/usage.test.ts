@@ -211,29 +211,41 @@ describe('subscription windows', () => {
     h.providers.cliUsage(a.id, [{ ...window, used: -1 }]);
     expect(a.read()?.usage[0]?.used).toBe(0.005);
   });
-  it.each(['live', 'restart'])(
-    'L04 AC 21 stale CLI peak archived on %s reset and usage becomes unknown',
+  it.each(['fresh', 'stale', 'restart'])(
+    'L04 AC 21 CLI peak archived on %s reset and usage becomes unknown',
     async (mode) => {
       const { id, read } = insert('claude-cli');
-      const end = START + 30 * MIN;
+      const span = (mode === 'fresh' ? 10 : 30) * MIN;
+      const end = START + span;
       for (const used of [30, 70, 50])
         h.providers.cliUsage(id, [{ key: 'monthly', used, resetsAt: new Date(end).toISOString() }]);
-      db.clock.advance(15 * MIN);
-      expect(read()?.usageState).toBe('stale');
+      const boundary = Math.min(span, 15 * MIN);
+      db.clock.advance(boundary - 1);
+      expect(read()).toMatchObject({
+        usageState: 'reported',
+        usage: [{ used: 0.5, stale: false }],
+      });
+      if (mode !== 'fresh') {
+        db.clock.advance(1);
+        expect(read()).toMatchObject({ usageState: 'stale', usage: [{ used: 0.5, stale: true }] });
+      }
       if (mode === 'restart') {
         h.providers.stop();
         await h.providers.settled();
       }
-      db.clock.advance(15 * MIN);
+      db.clock.advance(end - db.clock.now());
       if (mode === 'restart') {
         h = providersHarness(db);
         h.providers.start({ safeMode: false });
       }
       expect(windows()).toMatchObject([{ used: null, resets_at: null }]);
       expect(read()?.usageState).toBe('unknown');
+      db.clock.advance(15 * MIN);
       expect(
-        db.db.conn.prepare('select peak_used from usage_window_history').pluck().all(),
-      ).toEqual([0.7]);
+        db.db.conn
+          .prepare('select credential_id,window_end,peak_used from usage_window_history')
+          .all(),
+      ).toEqual([{ credential_id: id, window_end: end, peak_used: 0.7 }]);
     },
   );
 });
