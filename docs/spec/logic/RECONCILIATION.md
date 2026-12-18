@@ -2113,6 +2113,12 @@ separately in the M3 exit gate.
 | R3700 | Forward ownership | Accept streams only for the current process, host, channel, reservation and endpoint. Use the helper challenge on both transports and close pending streams on loss of authority.                                                                                                   | L05 §5.14.2, L24b §5.31, ADR 0179 |
 | R3701 | Forward refusal   | Only an explicit stream-local refusal permits an allocated loopback forward. Two refusals or a missing helper disable the bridge with separate reasons. Keep approvals on the exec channel. A working forward preserves the verified mediation. Resolve mode through target policy. | L05 §§5.7, 5.14.2, L09 §5.1       |
 
+### M6 migration inventory
+
+| #     | Topic                 | Decision                                                                                                                                                                               | Documents             |
+| ----- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| R3321 | Verify all new tables | Compare the table inventory across the M5 upgrade. Check all nineteen additions against SQLite's strict flag and retain the idempotence, backup, existing-data and foreign-key checks. | L02 §5.4 and ADR 0135 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

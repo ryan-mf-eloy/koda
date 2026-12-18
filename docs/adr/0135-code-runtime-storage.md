@@ -11,7 +11,15 @@ could launch an unreviewed command or send credentials with weaker TLS.
 
 ## Decision
 
-Use eight forward migrations after the M5 head. Keep each change with its owner.
+Apply fourteen forward migrations after the M5 head. Keep each change with its owner.
+The first eight cover the original project and runtime data. The next two add
+the signed Git review baseline and the [purpose of a code run](0155-code-run-purpose.md).
+The last four cover [skill ownership](0158-cli-skill-proof-storage.md),
+[channel membership](0159-channel-runtime-membership.md),
+[attachment copies](0160-local-runtime-file-receipts.md) and
+[native results](0166-native-tool-files.md). The [migration inventory](../spec/logic/L02-storage.md#54-migrations)
+lists their order.
+
 The seventh preserves both checkpoint refs and the user's per-checkout
 cleanup choice. An event alone may be pruned. Record when automatic cleanup
 resumes so a stale notification cannot cause immediate deletion.

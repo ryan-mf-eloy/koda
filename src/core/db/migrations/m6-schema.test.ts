@@ -228,6 +228,10 @@ describe('M5 to M6 schema', () => {
     const { sessionId } = seedSession(t.db, t.ids);
     exec(provider);
     expect(additions).toHaveLength(14);
+    const tables = t.db.conn.prepare<[], { name: string; strict: number }>(
+      "select name, strict from pragma_table_list where schema='main' and type='table'",
+    );
+    const before = new Set(tables.all().map((row) => row.name));
     const result = upgrade();
     expect(result.applied).toEqual(additions.map((m) => m.id));
     expect(result.backupPath && existsSync(result.backupPath)).toBe(true);
@@ -235,32 +239,31 @@ describe('M5 to M6 schema', () => {
     expect(scalar('select id from sessions')).toBe(sessionId);
     expect(scalar('select name from provider_connections')).toBe('Test ACP');
     expect(scalar('select worktree_id from conversations')).toBeNull();
-    for (const name of [
-      'runtime_installs',
-      'runtime_authorizations',
-      'acp_agents',
-      'runtime_disclosures',
-      'runtime_full_access_acks',
-      'runtime_sessions',
-      'git_profiles',
-      'repos',
-      'worktrees',
-      'review_notes',
-      'pipeline_explanations',
-      'koda_pulls',
-      'forge_objects',
-      'forge_sync',
-      'terminals',
-      'integration_postgres',
-    ]) {
-      expect(
-        t.db.conn
-          .prepare("select sql from sqlite_schema where type='table' and name=?")
-          .pluck()
-          .get(name),
-        name,
-      ).toMatch(/\) STRICT$/);
-    }
+    const created = tables.all().filter((row) => !before.has(row.name));
+    expect(created.map((row) => row.name).sort()).toEqual(
+      [
+        'runtime_installs',
+        'runtime_authorizations',
+        'acp_agents',
+        'runtime_disclosures',
+        'runtime_full_access_acks',
+        'runtime_sessions',
+        'git_profiles',
+        'repos',
+        'worktrees',
+        'review_notes',
+        'pipeline_explanations',
+        'koda_pulls',
+        'forge_objects',
+        'forge_sync',
+        'terminals',
+        'integration_postgres',
+        'conversation_members',
+        'cli_attachment_copies',
+        'native_tool_files',
+      ].sort(),
+    );
+    for (const { name, strict } of created) expect(strict, name).toBe(1);
     expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
   });
 

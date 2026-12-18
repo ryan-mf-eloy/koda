@@ -27,7 +27,8 @@ L15 AC 32 to M10. M6 also owns store rows 14, 15 and 29.
 
 The M6 contract is 0.7.0. Before reserving numbers, check the decision log,
 [team brief](m6-team-brief.md), current migrations and outstanding branches.
-The latest integrated migration here is `20261224001200_cli_copies`.
+The last of the fourteen [M6 migrations](../spec/logic/L02-storage.md#54-migrations)
+is `20261224001300_native_tool_files`. It binds the retained file to its producing step.
 
 ## M5 baseline
 

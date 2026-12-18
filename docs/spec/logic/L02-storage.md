@@ -783,6 +783,10 @@ Backups, exports and sealed replacements exclude these records, skill
 materializations and external edit observations (R3233, ADR 0160).
 The fourteenth binds a native file to a running step and removes the
 association after a failed or uncertain outcome (R3245, ADR 0166).
+The [upgrade test](../../../src/core/db/migrations/m6-schema.test.ts) compares
+the tables before and after applying all fourteen migrations. It checks the
+exact nineteen new names and reads SQLite's `strict` flag for each one,
+including channel membership, attachment copies and native results (R3321).
 
 The ten M4 migrations start at `20261222000000_storage_agents` and end at
 `20261222000900_tool_result_images`. They add 25 ordinary STRICT tables plus three FTS5
