@@ -46,6 +46,23 @@ function lifetime(intent: Intent) {
   if (callbacks && (!hostId || prefill !== undefined)) throw invalid();
   return { linked: !!callbacks, callbacks, signal: callbacks?.signal };
 }
+export function launchSignal(
+  plan: Awaited<ReturnType<typeof launchPlan>>,
+  controller: AbortController,
+  request?: AbortSignal,
+) {
+  const signals = [controller.signal];
+  if (plan.signal) signals.push(plan.signal);
+  if (plan.link) signals.push(plan.link.signal);
+  // The workspace keeps listening to this signal after spawn. The caller only owns startup.
+  const cancel = () => controller.abort();
+  if (request?.aborted) cancel();
+  else request?.addEventListener('abort', cancel, { once: true });
+  return {
+    signal: AbortSignal.any(signals),
+    detach: () => request?.removeEventListener('abort', cancel),
+  };
+}
 function workspace(d: TerminalDeps, hostId: string | undefined, intent: Intent) {
   if (hostId !== undefined && !remoteHost(hostId)) throw new KodaError('core.no_host');
   const { linked, callbacks, signal } = lifetime(intent);

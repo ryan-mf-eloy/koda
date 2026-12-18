@@ -66,12 +66,8 @@ export function terminalOutput(clock: Clock, pty: PtyControl, redactor: SecretRe
     pressure();
   }
   async function snapshot(lines?: number): Promise<Screen> {
-    try {
-      const screen = await pty.snapshot(lines);
-      return { seq: screen.seq, data: redactor.redact(screen.data).text };
-    } catch {
-      return { seq, data: replay.map((chunk) => chunk.data).join('') };
-    }
+    const screen = await pty.snapshot(lines);
+    return { seq: screen.seq, data: redactor.redact(screen.data).text };
   }
   async function* attach(
     after: number | undefined,
@@ -117,7 +113,11 @@ export function terminalOutput(clock: Clock, pty: PtyControl, redactor: SecretRe
     try {
       let cursor = after ?? 0;
       if (after === undefined || after > seq || after < seq - replay.length) {
-        const screen = await snapshot();
+        // A replay tail can help a live reader but cannot replace a durable screen.
+        const screen = await snapshot().catch(() => ({
+          seq,
+          data: replay.map((chunk) => chunk.data).join(''),
+        }));
         if (stopped) return;
         cursor = screen.seq;
         while (queue[0] && queue[0].seq <= cursor) shift();

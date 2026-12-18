@@ -27,13 +27,18 @@ function session(clock: Clock, id: number, port: PtyPort, remove: () => void) {
   const queue: Buffer[] = [];
   let wake: (() => void) | undefined;
   const send = (message: object) => {
-    if (closed) return;
+    if (closed) return false;
     try {
       port.postMessage({ id, ...message });
+      return true;
     } catch {
       disconnect();
+      return false;
     }
   };
+  function input(message: object) {
+    if (exited || !send(message)) throw new KodaError('terminal.exited');
+  }
   async function* output() {
     while (!exited || queue.length) {
       const chunk = queue.shift();
@@ -83,11 +88,10 @@ function session(clock: Clock, id: number, port: PtyPort, remove: () => void) {
           exited: done.promise,
           output: output(),
           write(data) {
-            if (exited) throw new KodaError('terminal.exited');
-            send({ op: 'write', data: Buffer.from(data).toString() });
+            input({ op: 'write', data: Buffer.from(data).toString() });
           },
           endInput() {
-            send({ op: 'write', data: '\x04' });
+            input({ op: 'write', data: '\x04' });
           },
           kill,
           async stop() {
@@ -99,7 +103,7 @@ function session(clock: Clock, id: number, port: PtyPort, remove: () => void) {
             pause: () => send({ op: 'pause' }),
             resume: () => send({ op: 'resume' }),
             dispose: release,
-            resize: (size) => send({ op: 'resize', cols: size.cols, rows: size.rows }),
+            resize: (size) => input({ op: 'resize', cols: size.cols, rows: size.rows }),
             snapshot(lines) {
               if (closed) return Promise.reject(failure());
               const request = ++ticket;

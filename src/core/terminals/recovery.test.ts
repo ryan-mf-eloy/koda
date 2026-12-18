@@ -50,18 +50,36 @@ it('L20 AC 17: waits for initial delivery, ends readers on host loss and accepts
   }
 });
 const caller = { principal: 'local-desktop', clientId: 'local' } as const;
-function channel(clock: Clock) {
+function channel(clock: Clock, snapshot = async () => ({ seq: 1, data: 'one' })) {
   return terminalOutput(
     clock,
     {
       pause: vi.fn(),
       resume: vi.fn(),
       resize: vi.fn(),
-      snapshot: async () => ({ seq: 1, data: 'one' }),
+      snapshot,
     },
     createRedactor(),
   );
 }
+it('L20 AC 17: only live readers can fall back to replay on capture failure', async () => {
+  const { clock } = testKernel();
+  const error = new Error('screen unavailable');
+  const output = channel(clock, async () => {
+    throw error;
+  });
+  output.push('first');
+  output.push('second');
+  const reader = output.attach(undefined, caller);
+  expect((await reader.next()).value).toMatchObject({
+    type: 'snapshot',
+    cursor: 2,
+    value: { data: 'firstsecond' },
+  });
+  await reader.return(undefined);
+  await expect(output.snapshot(2000)).rejects.toBe(error);
+});
+
 it('L20 AC 17: never drops the write immediately after a pending snapshot or spends credit twice', async () => {
   const { clock } = testKernel();
   const output = channel(clock);

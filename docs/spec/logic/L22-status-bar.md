@@ -337,6 +337,10 @@ an empty port list. Unavailable samples remain null. Devices receive no
 port details. A change of availability wakes status watchers without any
 persistent write (R2382).
 
+Notify status watchers when the live PTY count changes. Stop counting
+a process on exit, even while its tab waits for the final screen or for
+a tmux status check (R3907).
+
 Detection is L20's (§5.14 there: ports owned by terminal process trees and agent shell background
 processes, its own sampling cadence, `ports.changed`); forwarded ports from remote hosts are L24b's.
 L22 does not probe sockets. It:

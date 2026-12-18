@@ -1294,7 +1294,9 @@ keep sibling PTYs on the same channel running (R3901).
 #### 5.13.1 Session lifetime (R2482–2484)
 
 A desktop spawn may wait up to ten seconds for port delivery (R2487).
-Abort a cancelled start before posting to a newly connected host. Never
+If the caller cancels a pending create or restart, do not post it to a
+newly connected host. Detach the caller's cancellation signal before announcing
+the new process so a disconnect leaves a running shell intact (R3904). Never
 redispatch an earlier generation's request after a crash.
 Restart (R2384) takes the id of an exited tab. Recheck its workspace, host
 and canonical cwd and open a fresh user shell with the same size and title.
@@ -1310,9 +1312,11 @@ reading the screen so a racing write belongs to either the snapshot or the
 next batch. A client keeping its screen can request incremental replay using
 the last consumed sequence. Other readers omit the cursor.
 
-Save a bounded, redacted checkpoint after output and on exit. A hard crash can
-lose output after the last checkpoint. A sign-in tab has only live output,
-never a durable screen. No device can read a CLI sign-in. Reject a prefill
+Save a bounded, redacted checkpoint after output and on exit. If a capture
+fails, keep the last accepted screen. Only a live reader may fall back to
+the bounded output replay (R3906). A hard crash can lose output after the
+last checkpoint. A sign-in tab has only live output, never a durable screen.
+No device can read a CLI sign-in. Reject a prefill
 containing control characters. Remote execution requires a matching Workspace.
 
 #### 5.13.2 Device input (R3480–R3482)
@@ -1395,6 +1399,9 @@ observations never grant network access. Return null on probe failure, and
 an empty list after the last owner exits. Count live PTYs for the status
 bar and quit decision. Exclude Koda listeners and notify status subscribers
 when availability changes even without an output event (R2382).
+Retire each PID on process exit, even while the last screen or a tmux
+check is pending. Ignore late hints and removal from a previous owner of
+the same terminal ID (R3907).
 Job roots require a matching open
 process row. Do not poll an idle workspace (R2485–2486).
 
@@ -1755,6 +1762,10 @@ Acknowledge a frame after the parser callback, including each output chunk in a 
 Typing and resizing are disabled or suspended when the connection cannot accept commands.
 Serialize input writes at UTF-8 boundaries and stop on refusal without replaying pasted
 text. Keep terminal contents outside React and the query cache.
+
+If the PTY channel refuses a write or a resize, return `terminal.exited`.
+Keep the previous dimensions and never resend the command to a replacement
+host (R3905).
 
 Keep input disabled until the snapshot has been parsed and the attached pane has
 enabled input. Output and a successful resize can both precede that transition.

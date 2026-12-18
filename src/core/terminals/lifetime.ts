@@ -38,7 +38,7 @@ export function runPty(
         if (screen.data) await rows.save(id, screen.data);
       })
       .catch(() => {
-        /* A full disk must not leave the terminal running after exit. */
+        /* A failed capture or write preserves the previous checkpoint and cannot block exit. */
       });
   }
   function disconnect() {

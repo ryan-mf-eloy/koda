@@ -56,6 +56,16 @@ it('L20 AC 18: hints cause a scoped resample, idle timers stop, unavailability i
     expect(monitor.ports()).toEqual([]);
     expect(changed).toHaveBeenCalledTimes(4);
     off();
+    const replacement = monitor.add('one', 124, {});
+    await tick();
+    const attached = sample.mock.calls.length;
+    handle.hint('http://localhost:8888');
+    handle.remove();
+    await tick();
+    expect(sample).toHaveBeenCalledTimes(attached);
+    expect(monitor.ports()).toEqual([4321]);
+    replacement.remove();
+    await tick();
     const count = sample.mock.calls.length;
     f.clock.advance(30000);
     expect(sample).toHaveBeenCalledTimes(count);
