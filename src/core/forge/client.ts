@@ -196,9 +196,7 @@ export class Client {
       if (!r.ok) {
         if ([400, 401, 403, 404, 405, 409, 422, 429].includes(r.status)) denied?.();
         await r.body?.cancel();
-        if (r.status === 401) fail('integrations.account_expired');
-        if (this.pool.until(this.t)) fail('rpc.rate_limited');
-        if (r.status === 403) fail('integrations.scope_missing');
+        await this.pool.denied(this.t, r.status, auth.verifyExpiry);
         if (r.status === 404) fail('forge.not_found');
         if (r.status === 409) fail('forge.head_changed');
         if (r.status === 405) fail('forge.not_mergeable');

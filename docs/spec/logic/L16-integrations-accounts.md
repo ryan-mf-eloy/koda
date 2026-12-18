@@ -869,8 +869,11 @@ cancel pending work on shutdown and resume overdue work on unlock.
   (L00 §5.1) until `vault.unlocked`.
 - **Run-time expiry (R1840, R3038).** Release the running slot on expiry and link sign-in to
   the selected account in Integrations. Native Forge also checks the active checkout, step and
-  account identity before requesting sign-in or vault unlock. Only a local desktop reconnect
-  committed for that account, external identity, region and site answers the request. Recheck
+  account identity before requesting sign-in or vault unlock. Verify a forge 401 or
+  permission denial against the selected account. A successful identity check
+  leaves the account usable. Start a sign-in wait for that step only after
+  confirming expiry (R4020). Only a local desktop reconnect committed for that
+  account, external identity, region and site answers the request. Recheck
   the signed grant, membership and live run. A health probe alone cannot answer. Expire on
   cancellation, pause, removal, loss of access or the earlier of the tool deadline and ten
   minutes. Preserve the original failure after reconnect. Never replay the operation automatically.
@@ -1234,7 +1237,9 @@ on`, inside `BEGIN READ ONLY`, with `statement_timeout` (default 30 s, 1–300 s
     the connection after writes, cancellation or errors. Never automatically retry a write
     when the commit outcome is unknown. Report `run.outcome_unknown` when the
     connection drops during COMMIT. The user resolves this before a retry
-    (R3246, L08 §4.1). See [ADR 0147](../../adr/0147-postgres.md).
+    (R3246, L08 §4.1). A server rejection such as a deferred constraint violation
+    or an explicit ROLLBACK response is a known failure. Keep an indeterminate
+    completion or connection exception unknown (R4027). See [ADR 0147](../../adr/0147-postgres.md).
     PostgreSQL runs at home until M10 can propagate the signed destination and TLS decision
     to a host and enforce them there.
 - **Identity.** Each connector's `identity.ts` calls the vendor's "who am I" endpoint (Google

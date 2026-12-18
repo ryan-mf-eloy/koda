@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
-import { setup, caller, at, sha, pull } from './fixture';
+import { setup, noThreads, caller, at, sha, pull } from './fixture';
 import { stages } from './workflow';
 const fixture = setup(migratedTestDb, seedToolRun);
 const run = {
@@ -127,7 +127,7 @@ it('L20 AC 13: a single message includes the selected quoted inline body and thr
       ]);
     if (path === '/graphql')
       return Response.json({
-        data: { repository: { pullRequest: { reviewThreads: { nodes: [] } } } },
+        data: { repository: { pullRequest: { reviewThreads: noThreads } } },
       });
     if (path.endsWith('/pulls/3')) return Response.json(pull);
     return Response.json([]);

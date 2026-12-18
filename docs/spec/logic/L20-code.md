@@ -435,6 +435,11 @@ draft, label or assignee change emits its `pr.updated` or `issue.updated`.
 (`{ worktreeId?, hostId?, ports: { port, pid?, label, state: 'listening' | 'unavailable' }[] }`,
 §5.14).
 
+For `checks.updated`, use the cached head's checks. A failed or cancelled job
+makes the live state `failing` even while another job is queued or running.
+Publish `checks.completed` only after every job has finished. Refreshing a pull
+summary cannot create a check transition by itself (R4028).
+
 Consumed: `integration.account_removed`, `integration.account_expired`,
 `integration.account_error` (forge state), `run.*` (worktree status), `host.connected` /
 `host.disconnected` (L24b; §6), `agent.deleted`.
@@ -1028,7 +1033,10 @@ so equivalent arguments still match a pending receipt (R3039). GitLab
 jobs. Select failed jobs individually when needed and reject a full rerun
 that the provider cannot honor (R3033). Verify the job's parent pipeline
 and commit before reading a GitLab trace or retrying a job. Only failed
-jobs count toward a failed-only retry (R3037, R3040).
+jobs count toward a failed-only retry (R3037, R3040). The first retry can
+advance the pipeline status and update time. Keep the original job selection
+and verify the same pipeline, branch, commit and failed job before each
+remaining retry. Stop on drift and report any partial write (R4021).
 
 ### 5.8 Pull requests
 
@@ -1065,7 +1073,9 @@ A response that only marks a review as read cannot establish a change request.
   (`LEFT`/`RIGHT`); GitLab needs a position with base/start/head SHAs. A line no longer in the diff
   → `forge.line_outdated`.
 - Threads: reply via REST; resolve via GitHub GraphQL `resolveReviewThread` /
-  `unresolveReviewThread` and GitLab discussion `resolved`.
+  `unresolveReviewThread` and GitLab discussion `resolved`. Follow GitHub review
+  thread cursors before joining each thread to its root comment. Reject repeated
+  cursors or an incomplete traversal at the page limit (R4026).
 - **Comments to the agent**: `sendNotes` / `sendCommentsToAgent` send a user message to the coding
   session of the PR's worktree (the latest active one), creating a session with the PR's author
   agent (or the repo's `reviewer_agent_id`) when none exists. With no active session and no
@@ -1078,6 +1088,9 @@ A response that only marks a review as read cannot establish a change request.
   repository and number. A matching branch name alone cannot identify it. Prefer the latest
   active session that has an active lead and is visible, writable and local. For a new session,
   try the pull's author agent before the project reviewer. Local notes use the reviewer.
+  Skip inactive leads before ranking sessions and skip inactive authors and
+  reviewers before dispatch. A later selection of an active reviewer can
+  deliver a pending note (R4022).
   The [local feedback contract](../../../test/contract/m6-feedback.ts) exercises a
   refusal with no reviewer, then assigns a reviewer and resends one selected
   note. Observe run completion separately from the queue receipt. Verify the
@@ -1095,7 +1108,8 @@ A response that only marks a review as read cannot establish a change request.
   starting a run or posting an inline comment. A title change alone is fine.
   Check again after an agent review, before each selected comment and before
   following those comments with a review body or decision. Preserve receipts
-  for comments already posted (R3315).
+  for comments already posted (R3315). Apply the same revision check to
+  `pr_diff` before returning the files or updating the cached pull (R4024).
 - Merge: methods allowed by the repo settings only (`forge.method_not_allowed`); `expectedHeadSha`
   must match (`forge.head_changed`); `deleteBranch` default true for PRs in `koda_pulls`.
   "Merge when ready": GitHub GraphQL `enablePullRequestAutoMerge` (requires the repo's auto-merge
@@ -1128,6 +1142,13 @@ per page and performs no polling or network calls. Resolve the current account
 before every page. An empty cache yields an empty page, and a cursor cannot
 cross accounts. The normal state filters retain their regular refresh policy.
 
+A summary refresh preserves the last detailed comments and checks for the same
+account, pull, head and branches. Limit list previews to three comments while
+keeping the detail available for replies. A new revision or a fresh detail
+response replaces those collections, even when empty (R4025).
+Append a newly confirmed GitHub review to the same pull's cached timeline.
+Keep the latest 50 entries and distinguish review IDs from comment IDs (R4029).
+
 ### 5.9 Checks and pipelines
 
 The Code API uses `check:<id>` and `status:<id>` for GitHub checks and statuses,
@@ -1142,7 +1163,11 @@ cannot be converted to a fresh dispatch.
 - PR checks (GitHub): check runs + commit statuses for the head SHA, mapped to `Check.status`
   (`queued`, `in_progress` → `running`, conclusions `success`, `failure`/`timed_out`/
   `action_required` → `failure`, `cancelled`, `skipped`/`neutral` → `skipped`). GitLab: the head
-  pipeline's jobs.
+  pipeline's jobs. For GitLab Fix and Explain, match each job's pipeline ID
+  and commit against the selected pipeline or the pull's head pipeline
+  before requesting its trace. If both a pull and a pipeline are selected,
+  their commits must match. Use the selected pipeline's jobs and ID together.
+  A mismatch stops delivery to the agent (R4023).
 - Pipelines: GitHub Actions workflow runs (`trigger` from `event`: `push`, `pull_request` →
   `pull-request`, `schedule`, `workflow_dispatch` → `manual`). GitLab: pipelines with native
   stages. Bitbucket: one stage per pipeline, steps as jobs (Bitbucket's own `stage` blocks map to

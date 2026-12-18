@@ -1,6 +1,6 @@
 import { ReviewCommentSchema, type ReviewCommentView } from '@koda/contracts/entities/forge';
-import { all } from './pages';
-import { id, parse, row, rows, stamp, text, wrap, type Row } from './protocol';
+import { all, maxPages } from './pages';
+import { fail, id, parse, row, rows, stamp, text, wrap, type Row } from './protocol';
 import type { Client } from './client';
 export function login(user: unknown) {
   const u = row(user);
@@ -32,17 +32,30 @@ export function comment(v: Row, thread?: string, resolved?: boolean) {
 }
 async function githubThreads(c: Client, n: number) {
   const [owner, name] = c.t.path.split('/');
-  const data = await c.graph(
-    'query($owner:String!,$name:String!,$n:Int!){repository(owner:$owner,name:$name){pullRequest(number:$n){reviewDecision autoMergeRequest{enabledAt} reviewThreads(first:100){nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}',
-    { owner, name, n },
-  );
-  const p = row(row(data.repository).pullRequest);
   const threads = new Map<string, Row>();
-  for (const t of rows(row(p.reviewThreads).nodes)) {
-    const first = rows(row(t.comments).nodes)[0];
-    if (first) threads.set(id(first.databaseId), t);
+  const visited = new Set<string | null>();
+  let cursor: string | null = null;
+  for (;;) {
+    if (visited.has(cursor) || visited.size >= maxPages) fail();
+    visited.add(cursor);
+    const data = await c.graph(
+      'query($owner:String!,$name:String!,$n:Int!,$cursor:String){repository(owner:$owner,name:$name){pullRequest(number:$n){reviewDecision autoMergeRequest{enabledAt} reviewThreads(first:100,after:$cursor){pageInfo{hasNextPage endCursor} nodes{id isResolved comments(first:1){nodes{databaseId}}}}}}}',
+      { owner, name, n, cursor },
+    );
+    const p = row(row(data.repository).pullRequest);
+    const page = row(p.reviewThreads);
+    const nodes = rows(page.nodes);
+    if (nodes.length > 100) fail();
+    for (const t of nodes) {
+      const first = rows(row(t.comments).nodes)[0];
+      if (first) threads.set(id(first.databaseId), t);
+    }
+    const info = row(page.pageInfo);
+    if (info.hasNextPage === false)
+      return { threads, decision: p.reviewDecision, auto: !!p.autoMergeRequest };
+    if (info.hasNextPage !== true) fail();
+    cursor = text(info.endCursor);
   }
-  return { threads, decision: p.reviewDecision, auto: !!p.autoMergeRequest };
 }
 function replies(list: Row[], threads: Map<string, Row>, bb: boolean) {
   const out: ReviewCommentView[] = [];

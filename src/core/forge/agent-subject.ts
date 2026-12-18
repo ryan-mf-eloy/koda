@@ -140,7 +140,7 @@ function unchanged(
 ) {
   if (digest(current) !== digest(expected)) fail(error);
 }
-export async function refresh(c: Client, s: Subject) {
+export async function refresh(c: Client, s: Subject, continuingRetry: boolean) {
   if (!s) return;
   switch (s.kind) {
     case 'branch':
@@ -155,8 +155,11 @@ export async function refresh(c: Client, s: Subject) {
       await issue(c, s.number);
       unchanged(s, issueIdentity(cachedIssue(c, s.number) ?? fail()), 'code.hash_stale');
       return;
-    case 'pipeline':
+    case 'pipeline': {
       await pipeline(c, s.id);
-      unchanged(s, runIdentity(cachedPipeline(c, s.id) ?? fail()));
+      const latest = runIdentity(cachedPipeline(c, s.id) ?? fail());
+      // GitLab advances status and updated_at as soon as the first selected job is retried.
+      unchanged(s, continuingRetry ? { ...latest, attempt: s.attempt, status: s.status } : latest);
+    }
   }
 }

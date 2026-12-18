@@ -11,7 +11,7 @@ export const device = 'device:dev_01JF0000000000000000000000';
 export const github = { integrationId: 'github', access: 'read', requiresApproval: true } as const;
 export const account = 'acc_01JF0000000000000000000001';
 
-export async function tokenAccount(t: Desktop, id: string, token: string) {
+export async function tokenAccount(t: Desktop, id: string, token: string, accountId?: string) {
   const { integrations, secrets } = t.client;
   const {
     value: { requestId },
@@ -26,7 +26,7 @@ export async function tokenAccount(t: Desktop, id: string, token: string) {
   const { value } = await integrations.startConnect({
     id,
     method: 'token',
-    mode: { kind: 'new' },
+    mode: accountId ? { kind: 'reconnect', accountId } : { kind: 'new' },
     input: { secretFormId: requestId },
   });
   for await (const frame of await integrations.connectFlow(value)) {

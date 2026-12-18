@@ -1,4 +1,5 @@
 import type { Client } from './client';
+import type { Db } from '../db';
 import { attribution } from './cache';
 import { fail } from './protocol';
 function worktree(c: Client, n: number, tree: string | null, branch: string) {
@@ -12,19 +13,24 @@ function worktree(c: Client, n: number, tree: string | null, branch: string) {
 export function agent(c: Client, tree: string) {
   return c.d.activeAgent(tree);
 }
+export function eligibleAgent(db: Db, id: string | null | undefined) {
+  if (id && db.conn.prepare("select 1 from agents where id=? and state='active'").get(id))
+    return id;
+  return undefined;
+}
 
 function roleOf(c: Client, review = false) {
   const value = c.d.db.conn
     .prepare('select ' + (review ? 'reviewer_agent_id' : 'ci_agent_id') + ' from repos where id=?')
     .pluck()
     .get(c.t.repoId);
-  return typeof value === 'string' ? value : undefined;
+  return typeof value === 'string' ? eligibleAgent(c.d.db, value) : undefined;
 }
 export function suggested(c: Client, n: number, branch: string, review = false, chosen?: string) {
   const a = attribution(c, n);
   const tree = worktree(c, n, a?.worktree_id ?? null, branch);
   const active = typeof tree === 'string' ? agent(c, tree) : undefined;
-  const agentId = chosen ?? active ?? a?.agent_id ?? roleOf(c, review);
+  const agentId = chosen ?? active ?? eligibleAgent(c.d.db, a?.agent_id) ?? roleOf(c, review);
   return {
     repoId: c.t.repoId,
     number: n,

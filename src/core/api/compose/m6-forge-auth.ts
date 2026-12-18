@@ -5,7 +5,7 @@ import { forgeOrigin } from './m5-knowledge-helper';
 
 export function forgeAuthorization(
   d: NativeDeps,
-  accounts: Pick<AccountManager, 'nativeContext'>,
+  accounts: Pick<AccountManager, 'nativeContext' | 'checkAccount'>,
   verify: (id: string, signal: AbortSignal) => Promise<void>,
 ): ForgeDeps['authorize'] {
   return async (target, signal) => {
@@ -28,6 +28,20 @@ export function forgeAuthorization(
     active.throwIfAborted();
     const auth = await authorizeNative(d, ctx, active);
     active.throwIfAborted();
-    return { origin: auth.origin, headers: auth.headers, clean: auth.clean, signal: active };
+    async function verifyExpiry() {
+      active.throwIfAborted();
+      const { value } = await accounts.checkAccount(
+        { id: ctx.integrationId, accountId: ctx.accountId },
+        { principal: 'system', clientId: 'forge', signal: active },
+      );
+      return value.status === 'expired';
+    }
+    return {
+      origin: auth.origin,
+      headers: auth.headers,
+      clean: auth.clean,
+      signal: active,
+      verifyExpiry,
+    };
   };
 }

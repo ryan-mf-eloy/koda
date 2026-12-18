@@ -77,7 +77,7 @@ it('L20 §5.9 / R3032: run identity and attempt are stable across job logs, reru
     ['rerun-failed-jobs', 'rerun', 'cancel'].map((s) => '/repos/org/project/actions/runs/1/' + s),
   );
 });
-function gitLabJobs() {
+function gitLabJobs(afterRetry?: 'advance' | 'change-job' | 'change-head' | 'change-branch') {
   const p = {
     id: 7,
     name: 'build',
@@ -97,6 +97,9 @@ function gitLabJobs() {
   };
   const cancelled = { ...failed, id: 10, name: 'tests', status: 'canceled' };
   const passed = { ...failed, id: 11, name: 'deploy', status: 'success' };
+  const second = { ...failed, id: 12, name: 'lint' };
+  const jobs = [failed, cancelled, passed];
+  if (afterRetry) jobs.push(second);
   const current: { job: unknown } = { job: failed };
   const posts: string[] = [];
   const traces: string[] = [];
@@ -104,11 +107,20 @@ function gitLabJobs() {
     fixture((req, path) => {
       if (req.method === 'POST') {
         posts.push(path);
+        if (afterRetry) {
+          p.updated_at = '2040-01-01T00:00:00Z';
+          p.status = 'running';
+          passed.status = 'failed';
+          if (afterRetry === 'change-job') second.status = 'success';
+          if (afterRetry === 'change-head') p.sha = '2'.repeat(40);
+          if (afterRetry === 'change-branch') p.ref = 'new';
+        }
         return Response.json({ ...failed, id: 15, status: 'pending' });
       }
       if (path.endsWith('/pipelines')) return Response.json([p]);
       if (path.endsWith('/pipelines/7')) return Response.json(p);
-      if (path.endsWith('/pipelines/7/jobs')) return Response.json([failed, cancelled, passed]);
+      if (path.endsWith('/pipelines/7/jobs')) return Response.json(jobs);
+      if (path.endsWith('/jobs/12')) return Response.json(second);
       if (path.endsWith('/jobs/9')) return Response.json(current.job);
       if (path.endsWith('/jobs/9/trace')) {
         traces.push(path);
@@ -120,6 +132,26 @@ function gitLabJobs() {
   );
   return { f, current, failed, posts, traces };
 }
+it.each(['advance', 'change-job', 'change-head', 'change-branch'] as const)(
+  'R4021: GitLab retries the exact failed jobs across %s',
+  async (change) => {
+    const { f, posts } = gitLabJobs(change);
+    await f.run({ kind: 'ci_list' });
+    const result = await f
+      .run({ kind: 'ci_rerun', pipeline_id: '7', failed_only: true })
+      .catch((e: unknown) => e);
+    if (change === 'advance') {
+      expect(result).toMatchObject({ output: { accepted: true } });
+      expect(posts).toEqual([
+        expect.stringMatching(/\/jobs\/9\/retry$/),
+        expect.stringMatching(/\/jobs\/12\/retry$/),
+      ]);
+    } else {
+      expect(result).toMatchObject({ code: 'run.outcome_unknown' });
+      expect(posts).toEqual([expect.stringMatching(/\/jobs\/9\/retry$/)]);
+    }
+  },
+);
 it('L20 §5.9 / R3040: verify the GitLab job parent and commit before reading its trace', async () => {
   const { f, current, failed, traces } = gitLabJobs();
   const action = { kind: 'ci_logs', pipeline_id: '7', job_id: '9' } as const;

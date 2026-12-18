@@ -3,6 +3,7 @@ import type { Client } from './client';
 import { json, scope, parse } from './protocol';
 import { suggested } from './target';
 import { slice } from './pages';
+import { pullSummary } from './pull-summary';
 import * as z from 'zod';
 
 function records(c: Client, kind: string) {
@@ -20,13 +21,11 @@ export function pullList(c: Client, state: string, cursor?: string) {
     .map((v) => parse(PullRequestSchema, v))
     .filter((x) => state === 'all' || x.state === state)
     .map((p) => ({
-      ...p,
+      ...pullSummary(p),
       fixAgentId: parse(
         PullRequestSchema.shape.fixAgentId,
         suggested(c, p.number, p.sourceBranch).agentId,
       ),
-      comments: p.comments.slice(-3),
-      checks: p.checks.map(({ log: _log, ...check }) => check),
     }));
   return items.length || state === 'all' ? slice(c, 'pulls:' + state, items, cursor, 30) : null;
 }

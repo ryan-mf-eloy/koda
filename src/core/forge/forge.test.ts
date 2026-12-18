@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
-import { setup, caller, pull, sha, at } from './fixture';
+import { setup, noThreads, caller, pull, sha, at } from './fixture';
 import { activeCodingSession } from '../engine';
 const fixture = setup(migratedTestDb, seedToolRun, activeCodingSession);
 it('L20 AC 11 sends validators, keeps 304 and blocks through reset and retry-after', async () => {
@@ -248,7 +248,7 @@ it('L20 AC 31: checks, reviewer requests and vendor review identities survive re
     if (path === '/graphql')
       return Response.json({
         data: {
-          repository: { pullRequest: { reviewDecision: 'APPROVED', reviewThreads: { nodes: [] } } },
+          repository: { pullRequest: { reviewDecision: 'APPROVED', reviewThreads: noThreads } },
         },
       });
     if (path.endsWith('/check-runs'))

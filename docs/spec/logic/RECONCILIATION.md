@@ -2308,6 +2308,66 @@ separately in the M3 exit gate.
 | ----- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
 | R3985 | Unstage both sides of a rename | Unstage the source and destination as one pair for both row and bulk actions. Keep the pair in a single command, including at a batch boundary. | L20 §§5.5, 5.19, 9.3 |
 
+### M6 · Distinguish PostgreSQL commit outcomes
+
+| #     | Topic                  | Decision                                                                                                                                           | Documents           |
+| ----- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R4027 | Commit acknowledgement | Report an explicit rejection or rollback as a failed write. Keep a lost acknowledgement or indeterminate status unknown. Never replay the command. | L16 §5.12, L08 §4.1 |
+
+### M6 · Check the entire reviewed revision
+
+| #     | Topic            | Decision                                                                                                                          | Documents |
+| ----- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R4024 | Agent pull diffs | Recheck the source and target branches, head and any base and start commits after reading the files. Accept a title change alone. | L20 §5.8  |
+
+### M6 · Preserve detail across pull list refreshes
+
+| #     | Topic             | Decision                                                                                                                                                         | Documents            |
+| ----- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| R4025 | Scoped pull cache | Keep the current discussion and checks when only a summary is available for the same revision. Clear them on changed revisions and honor empty detail responses. | L20 §§5.7, 5.8, 5.12 |
+
+### M6 · Page GitHub review threads
+
+| #     | Topic            | Decision                                                                                                                                                           | Documents      |
+| ----- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| R4026 | Timeline actions | Read successive GraphQL pages before matching REST comments so later threads retain their identity, resolution state and available actions. Stop on cursor cycles. | L20 §§5.8, 9.6 |
+
+### M6 · Preserve the selected GitLab retries
+
+| #     | Topic       | Decision                                                                                                                                                                              | Documents      |
+| ----- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| R4021 | Failed jobs | Verify the original pipeline attempt before the first write. Allow its status and update time to advance after that write. Recheck each remaining failed job without adding new ones. | L20 §§5.7, 5.9 |
+
+### M6 · Verify the selected forge account
+
+| #     | Topic          | Decision                                                                                                                                                                    | Documents          |
+| ----- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R4020 | Forge identity | Check account health before requesting sign-in for the current step. Clear the transient denial after verification and preserve the original failed call through reconnect. | L16 §5.6, L20 §4.4 |
+
+### M6 · Bind GitLab traces to the selected pipeline
+
+| #     | Topic           | Decision                                                                                                                                                                              | Documents |
+| ----- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R4023 | Fix and Explain | Read jobs, pipeline ID and commit from the same selection. Verify the head when both a pull and a pipeline are selected. Reject missing or mismatched parents before reading a trace. | L20 §5.9  |
+
+### M6 · Select an eligible feedback recipient
+
+| #     | Topic           | Decision                                                                                                                                                                   | Documents |
+| ----- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R4022 | Coding sessions | Filter inactive leads before choosing the latest session. Skip inactive authors and reviewers. With no eligible recipient, preserve the selected notes for later delivery. | L20 §5.8  |
+
+### M6 · Separate live check failures from final results
+
+| #     | Topic        | Decision                                                                                                                                                             | Documents                 |
+| ----- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| R4028 | Check events | Show a live failure as soon as a check fails or is cancelled. Wait for all jobs to finish before storing the final result. Derive both events from the saved checks. | L20 §§3.6, 5.15, L17 §5.5 |
+
+### M6 · Retain confirmed GitHub reviews
+
+| #     | Topic             | Decision                                                                                                                                 | Documents |
+| ----- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R4029 | Review submission | Append the confirmed review once to the matching cached timeline, keeping the latest 50 entries. A comment and a review can share an ID. | L20 §5.8  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

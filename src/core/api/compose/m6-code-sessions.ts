@@ -4,7 +4,7 @@ import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import type { createProjects, ProjectsDeps, ProjectService } from '../../code';
 import type { Db } from '../../db';
 import { activeCodingSession, type createForgeDispatch } from '../../engine';
-import { reviewContext, type ForgeDeps, type createForge } from '../../forge';
+import { eligibleAgent, reviewContext, type ForgeDeps, type createForge } from '../../forge';
 import { KodaError } from '../../kernel';
 
 interface CodeSessions {
@@ -79,7 +79,7 @@ export function codeSessions(d: CodeSessions) {
     const { repoId } = access.sessionTarget(scope);
     const untrusted = await quotedDiff(service, scope, notes, caller);
     const reviewer = (await service.getRepo({ repoId }, caller)).reviewerAgentId;
-    const agentId = activeAgent(scope) ?? reviewer;
+    const agentId = activeAgent(scope) ?? eligibleAgent(d.db, reviewer);
     if (!agentId) throw new KodaError('code.no_session');
     const result = await run(
       {

@@ -132,7 +132,9 @@ export function agentTools(pool: Pool): ForgeAgentTools {
                 live();
                 // A retry may reconcile an existing receipt, but cannot issue another remote mutation.
                 if (retry) fail('run.outcome_unknown');
-                await refresh(client, s);
+                const continuingRetry =
+                  a.kind === 'ci_rerun' && a.failed_only && client.gl && client.receipts.uncertain;
+                await refresh(client, s, continuingRetry);
               },
             });
             if (scope(c.t) !== scope(initial.target)) fail('code.hash_stale');

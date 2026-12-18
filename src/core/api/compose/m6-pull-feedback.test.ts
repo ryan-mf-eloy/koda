@@ -115,6 +115,42 @@ it.each(['note', 'comment'])(
   },
 );
 
+it.each([true, false])(
+  'R4022: skip an archived author with reviewer available %s',
+  async (available) => {
+    const f = await feedback();
+    const note = await f.note('select an eligible agent');
+    const { db } = f.app;
+    const reviewer = available ? (await f.app.chat('Reviewer')).agent.id : null;
+    const tree = db
+      .prepare('select worktree_id from koda_pulls where repo_id=?')
+      .pluck()
+      .get(f.repoId);
+    db.prepare(
+      "update agents set state='archived' where id=(select agent_id from koda_pulls where repo_id=?)",
+    ).run(f.repoId);
+    db.prepare('update repos set reviewer_agent_id=? where id=?').run(reviewer, f.repoId);
+    const result = await deliveryError(f, () => f.send(note.id));
+    const runs = db
+      .prepare(
+        'select r.id, r.agent_id, c.worktree_id from runs r join conversations c on c.id=r.conversation_id',
+      )
+      .all();
+    if (available) {
+      expect(result).toBeUndefined();
+      expect(runs).toMatchObject([{ agent_id: reviewer, worktree_id: tree }]);
+      expect(f.messages()).toEqual([expect.stringContaining('select an eligible agent')]);
+      const id = db.prepare('select id from runs').pluck().get();
+      if (typeof id !== 'string') throw new Error('Missing reviewer run');
+      await f.app.waitForRun(id);
+    } else {
+      expect(result).toMatchObject({ code: 'code.no_session' });
+      expect(runs).toEqual([]);
+    }
+    expect(await f.saved()).toMatchObject([{ id: note.id, sentToAgent: available }]);
+  },
+);
+
 it('L20 §5.8: stop publication when the review target changes during an agent run', async () => {
   const f = await feedback();
   f.afterReview();
