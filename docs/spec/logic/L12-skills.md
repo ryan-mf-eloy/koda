@@ -427,8 +427,12 @@ output folder), so materialisations belong to the root, not to a session (work#1
   `skill.enabled_changed` while `ref_count > 0`, the folder is rewritten; CLIs pick it up on their
   next skill lookup.
 - Watch each live runtime family and verify the stored tree when a change
-  settles, at the end of a turn and before the next turn (R3181). A watcher
-  failure leaves the boundary checks in place. Sessions sharing the working
+  settles, at the end of a turn and before the next turn (R3181). While
+  the lease is active, check its verified file metadata every two seconds.
+  A mismatch or pending event triggers a tree check, including when native
+  events go missing or never settle. Coalesce events while a check runs and
+  cancel both timers on release. Keep the turn checks independent of watcher
+  availability (R4002). Sessions sharing the working
   directory across different runtime families can all read a changed checkout.
 - The Core compares the folder's tree hash to `tree_hash` (under the same mutex) before rewriting
   or removing it, on every reuse (each CLI process start on that root), and at the start of each

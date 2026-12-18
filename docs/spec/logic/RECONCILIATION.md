@@ -2197,6 +2197,12 @@ separately in the M3 exit gate.
 | ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
 | R4001 | Factory ownership | Keep the Git and CLI scenario factories in their test entries. Shared scenario code receives the factories and retains the existing per-test cleanup. This preserves the production import check for test doubles. | L00 §3, L28 AC 12 |
 
+### M6 live instruction edits
+
+| #     | Topic                      | Decision                                                                                                                                                                                                                                          | Documents           |
+| ----- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R4002 | Missed skill notifications | Use a two-second check of the live skill manifest in addition to the 100 ms event debounce. Pending events trigger a full tree check even if metadata appears unchanged. Run one refresh at a time per lease, and cancel pending work on release. | L12 §5.6, L09 AC 52 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
