@@ -2079,6 +2079,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R3316 | Check the feedback run after queue admission | Retain both notes on a refused send. Assign a reviewer, deliver one note through the real service and wait for the run to finish with a local model fixture. Verify the quoted lines, recipient, recorded taint and pending selection. | L20 §5.8 and AC 13 |
 
+### Contract setup and execution time
+
+| #     | Topic               | Decision                                                                                                                                                                                                  | Documents |
+| ----- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R3319 | Per-case team setup | Start a fresh backend for each history, agent question and shell job case in the setup hook. Close it after that case. Keep both timeout defaults and the existing concurrent operations inside the test. | L28 §5.4  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { beforeEach } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
 import type { FakeProviderServer } from '../fake-provider-http';
 import { headlessScenario } from './headless-scenario';
@@ -52,6 +53,23 @@ export type TransportFactory = (
   state?: BackendState,
   options?: { project: boolean },
 ) => Promise<ContractBackend>;
+
+/** Keep per-case launch and seeding out of the time budget for the observed behaviour. */
+export function freshTeam(factory: TransportFactory) {
+  let current: ContractBackend | undefined;
+  beforeEach(async () => {
+    const backend = await factory('team');
+    current = backend;
+    return async () => {
+      current = undefined;
+      await backend.close();
+    };
+  });
+  return (): ContractBackend => {
+    if (!current) throw new Error('the team backend did not start');
+    return current;
+  };
+}
 
 /** What the suites need from `services/mock-core` (declared here: its source is renderer code). */
 interface MockCoreModule {

@@ -1,11 +1,8 @@
-import { onTestFinished } from 'vitest';
 import { agentForm } from './real-core';
-import type { TransportFactory } from './transport';
+import type { ContractBackend } from './transport';
 
 /** Run a tool request and a follow-up that requires its result through the public client. */
-export async function startTool(factory: TransportFactory, name: string, args: object) {
-  const backend = await factory('team');
-  onTestFinished(() => backend.close());
+export async function startTool(backend: ContractBackend, name: string, args: object) {
   const { client, model } = backend;
   if (!model) throw new Error('expected the active test model');
   const usage = { input: 1, output: 1 };

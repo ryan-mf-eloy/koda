@@ -387,6 +387,11 @@ bridge request and Core behavior, leaving the actual OS trash to the platform ch
   starts two Cores and inspects the first process's files before recovery. Independent
   launches in other files must not consume that scenario's deadline. Keep the normal
   test limit and the concurrency exercised inside a scenario (R431).
+  For history, agent questions and background jobs, prepare a fresh team
+  before each case on each leg. Charge process launch, onboarding, initial
+  storage measurements and model setup to the normal setup hook. The test
+  budget still covers scripting the provider, starting the run and all
+  assertions. Always close that case's backend before starting another (R3319).
 - **Starting state.** Shape and behaviour cases start from the same state on both legs, reached
   through public procedures only (`test/contract/seed.ts`): the mock starts with `?seed=empty`, the
   real Core with a fresh data dir, and both then run `onboarding.starterTeam` and

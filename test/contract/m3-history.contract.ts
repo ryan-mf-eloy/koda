@@ -1,14 +1,12 @@
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { MessageEntity } from '@koda/contracts/entities/message';
 import type { RunView } from '@koda/contracts/entities/session';
 import { agentForm } from './real-core';
-import { LEGS, type TransportFactory } from './transport';
+import { LEGS, freshTeam, type ContractBackend } from './transport';
 
 const current = (message: MessageEntity) => message.branch !== 'rewound' && !message.notice;
 
-async function open(factory: TransportFactory, ...answers: string[]) {
-  const backend = await factory('team');
-  onTestFinished(() => backend.close());
+async function open(backend: ContractBackend, ...answers: string[]) {
   const { client, model } = backend;
   if (!model) throw new Error('expected the active test model');
   await client.test.fakeModel.load({
@@ -46,10 +44,9 @@ async function open(factory: TransportFactory, ...answers: string[]) {
 
 for (const leg of LEGS) {
   describe.skipIf(!leg.enabled)(`version history on the ${leg.name} Core`, () => {
+    const team = freshTeam(leg.factory);
     it('L06 §3.2: a session is independent of its agent DM and never accepts an unknown checkout', async () => {
-      const backend = await leg.factory('team');
-      onTestFinished(() => backend.close());
-      const { client } = backend;
+      const { client } = team();
       const [agent] = (await client.agents.list({})).items;
       if (!agent) throw new Error('expected a team');
       const body = { kind: 'session' as const, agentIds: [agent.id] };
@@ -66,7 +63,7 @@ for (const leg of LEGS) {
     });
     it('L06 §5.7: retry by message and by run keeps one version chain with one visible reply', async () => {
       const { client, conversationId, send, list, completed } = await open(
-        leg.factory,
+        team(),
         'first reply',
         'second reply',
         'final reply',
@@ -102,12 +99,7 @@ for (const leg of LEGS) {
     });
 
     it('L06 §5.7: retry of an earlier answer rewinds before its prompt and resends only that prompt', async () => {
-      const { client, send, list, completed } = await open(
-        leg.factory,
-        'old',
-        'later',
-        'replacement',
-      );
+      const { client, send, list, completed } = await open(team(), 'old', 'later', 'replacement');
       const first = await send('start');
       const later = await send('later');
       const before = await list();
@@ -127,7 +119,7 @@ for (const leg of LEGS) {
     });
 
     it('L06 §5.7: refusing a retry leaves the original branch and session intact', async () => {
-      const { client, send, list } = await open(leg.factory, 'old', 'later');
+      const { client, send, list } = await open(team(), 'old', 'later');
       const first = await send('start');
       await send('later');
       await client.guardrails.engageKillSwitch({});
@@ -139,7 +131,7 @@ for (const leg of LEGS) {
     });
 
     it('L06 AC 43: deleting a prompt in a closed session removes its body from cursor replay', async () => {
-      const { client, conversationId, send, list } = await open(leg.factory, 'short reply');
+      const { client, conversationId, send, list } = await open(team(), 'short reply');
       const { asOf: after } = await list();
       const prompt = 'discard this example';
       const { messageId } = await send(prompt);
@@ -165,7 +157,7 @@ for (const leg of LEGS) {
     it.each(['finish', 'archive'] as const)(
       'L06 §4.3: %s on a fork is idempotent and a new message reopens it',
       async (command) => {
-        const { client, conversationId, send } = await open(leg.factory, 'first', 'second');
+        const { client, conversationId, send } = await open(team(), 'first', 'second');
         const source = await send('start');
         await expect(client.conversations.finish({ id: conversationId })).rejects.toMatchObject({
           code: 'conversation.kind_unsupported',
@@ -208,7 +200,7 @@ for (const leg of LEGS) {
     );
 
     it('L06 AC 23, 24, 71: a fork survives source rewind and clear, and the old transcript stays readable', async () => {
-      const { client, conversationId, send, list } = await open(leg.factory, 'reply 1', 'reply 2');
+      const { client, conversationId, send, list } = await open(team(), 'reply 1', 'reply 2');
       const first = await send('question 1');
       const later = await send('question 2');
       const original = await list();

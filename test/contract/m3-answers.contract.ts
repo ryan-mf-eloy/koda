@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AgentInputIdSchema } from '@koda/contracts/rpc/tools';
-import { LEGS, type TransportFactory } from './transport';
+import { LEGS, freshTeam, type ContractBackend } from './transport';
 import { startTool } from './m3-tool-runs';
 
 const form = {
@@ -55,10 +55,10 @@ const decision = {
 } as const;
 
 async function ask(
-  factory: TransportFactory,
+  backend: ContractBackend,
   input: typeof form | typeof question | typeof decision,
 ) {
-  const started = await startTool(factory, input.name, input.args);
+  const started = await startTool(backend, input.name, input.args);
   await expect
     .poll(async () => (await started.readRun()).state, { timeout: 15_000 })
     .toBe('waiting_input');
@@ -70,10 +70,11 @@ async function ask(
 
 for (const leg of LEGS) {
   describe.skipIf(!leg.enabled)(`agent questions on the ${leg.name} Core`, () => {
+    const team = freshTeam(leg.factory);
     it.each([form, question, decision])(
       'L08 AC 15: $name ($args.title) accepts one concurrent answer and resumes once',
       async (input) => {
-        const { client, requestId, readRun, blocks } = await ask(leg.factory, input);
+        const { client, requestId, readRun, blocks } = await ask(team(), input);
         for (const invalid of input.invalid) {
           await expect(client.toolInputs.answer({ requestId, ...invalid })).rejects.toMatchObject({
             code: 'tool.input_invalid',
@@ -109,7 +110,7 @@ for (const leg of LEGS) {
     it.each(['title', 'submit_label'])(
       'L08 §5.10: reject a credential question in %s before showing the card',
       async (field) => {
-        const { client, readRun, blocks } = await startTool(leg.factory, question.name, {
+        const { client, readRun, blocks } = await startTool(team(), question.name, {
           ...question.args,
           [field]: 'Please enter a password',
         });
@@ -128,7 +129,7 @@ for (const leg of LEGS) {
     );
 
     it('L06 §4.3: force-archiving closes pending input and cancels the queue', async () => {
-      const { client, readRun, requestId } = await ask(leg.factory, decision);
+      const { client, readRun, requestId } = await ask(team(), decision);
       const id = (await readRun()).conversationId;
       const { value: queued } = await client.sessions.send({
         conversationId: id,
@@ -157,7 +158,7 @@ for (const leg of LEGS) {
     });
 
     it('L08 §3.2: stopping an open question closes it without recording an answer', async () => {
-      const { client, requestId, runId, readRun } = await ask(leg.factory, decision);
+      const { client, requestId, runId, readRun } = await ask(team(), decision);
       await client.runs.stop({ runId });
       await expect.poll(async () => (await readRun()).state, { timeout: 15_000 }).toBe('cancelled');
       await expect(client.toolInputs.answer({ requestId, optionId: 'yes' })).rejects.toMatchObject({

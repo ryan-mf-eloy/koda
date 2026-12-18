@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { sandboxOrSkip } from '../../src/core/kernel/testing';
 import type { ShellJobOutputItem } from '@koda/contracts/entities/tool';
-import { LEGS, type TransportFactory } from './transport';
+import { LEGS, freshTeam, type ContractBackend } from './transport';
 import { startTool } from './m3-tool-runs';
 
 // More than one redaction window so the marker is visible while the job is alive.
@@ -12,8 +12,8 @@ const command =
     ? `Write-Output '${output}'; Start-Sleep -Seconds 30`
     : `echo '${output}'; sleep 30`;
 
-async function launch(factory: TransportFactory, timeout?: number) {
-  const { client, runId, readRun } = await startTool(factory, 'shell', {
+async function launch(backend: ContractBackend, timeout?: number) {
+  const { client, runId, readRun } = await startTool(backend, 'shell', {
     command,
     background: true,
     ...(timeout ? { timeout_ms: timeout } : {}),
@@ -48,12 +48,13 @@ async function readAll(stream: AsyncIterable<ShellJobOutputItem>) {
 
 for (const leg of LEGS) {
   describe.skipIf(!leg.enabled)(`background jobs on the ${leg.name} Core`, () => {
+    const team = freshTeam(leg.factory);
     const hour = 3_600_000;
     it.each([false, true])(
       'L08 §5.6: invalid lifetime never starts a job (background=%s)',
       async (background) => {
         const timeout_ms = 1 + (background ? 24 * hour : 600_000);
-        const { client, readRun } = await startTool(leg.factory, 'shell', {
+        const { client, readRun } = await startTool(team(), 'shell', {
           command: 'echo marker',
           background,
           timeout_ms,
@@ -80,7 +81,7 @@ for (const leg of LEGS) {
       ['kill switch', 90_000],
     ] as const) {
       it(`L08 AC 12: the job outlives the run and streams until ${action}`, async (ctx) => {
-        const { client, run, call, job } = await launch(leg.factory, timeout);
+        const { client, run, call, job } = await launch(team(), timeout);
         if (leg.name === 'real' && call.decisionReason === 'sandbox_unavailable') {
           const local = (await client.guardrails.state({})).sandbox.find(
             (s) => s.target === 'local',
