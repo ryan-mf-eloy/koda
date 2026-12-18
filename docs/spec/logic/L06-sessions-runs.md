@@ -983,6 +983,10 @@ run can move, so an idle Core does no write every 5 s.
   content requires fresh confirmation. The digest grants no permission by itself. Older clients
   can still explicitly force a preimage restore without sending the optional digest.
   Git conflicts require a matching digest, including on forced restores (R2448).
+  While rewind owns maintenance, reject a new active session, a message
+  deletion or a conversation close, archive or deletion with `conversation.busy`.
+  Only the rewind itself may replace the active session during that interval.
+  Release maintenance on both success and failure (R3961).
   The chat defaults to
   keeping files. Selecting restore explains file tool changes, trash and shell limitations.
   Overwriting requires a second, initially unchecked choice. The dialog states the total and

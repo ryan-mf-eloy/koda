@@ -73,6 +73,7 @@ export function deleteMessage(
 ) {
   return ctx.db.write((tx) => {
     const row = requireMessage(tx, messageId);
+    if (ctx.maintenance.has(row.conversation_id)) throw new KodaError('conversation.busy');
     if (requireConversation(tx, row.conversation_id).origin === 'import')
       throw new KodaError('conversation.read_only');
     if (row.status === 'streaming' || row.author_kind === 'system' || row.status === 'deleted') {

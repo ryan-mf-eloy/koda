@@ -63,6 +63,8 @@ export interface OpenSessionInput {
 
 /** Closes the active session (if any) and opens the next one; returns the new session's id. */
 export function openSession(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput): Id<'ses'> {
+  if (input.reason !== 'rewind' && ctx.maintenance.has(input.conversationId))
+    throw new KodaError('conversation.busy');
   const previous = activeSession(tx, input.conversationId);
   const now = ctx.clock.now();
   const id = input.id ?? ctx.ids.next('ses');

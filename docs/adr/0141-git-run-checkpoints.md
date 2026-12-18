@@ -15,13 +15,19 @@ Keep run state in SQLite. Reserve the checkout independently from the model
 slot. Revalidate the session target before dispatch, then create one start
 checkpoint per write-capable run. At an interruption or terminal transition,
 reserve the checkout from commit until the driver has settled and the end
-snapshot is recorded. Let plan runs read while a writer waits.
+snapshot is recorded. Take the panel's writer position synchronously at
+the transition, before waiting for the driver. Let the driver's in-flight
+operation finish on its independent index queue. Let plan runs read while
+a writer waits.
 
 For a restore, acquire an exclusive checkout writer after any pending end.
 Select the target start and latest available end in message order, scoped
 to the same checkout. The project service rechecks the conflict review and
 writes only the selected paths. Commit the transcript change under the
-reservation. A fork takes the tree at the selected point or snapshots the
+reservation. During this interval the conversation also retains its active
+session and messages. Every operation that could detach them checks the
+same maintenance state, including the conversation lifecycle service.
+A fork takes the tree at the selected point or snapshots the
 current checkout when the source has no retained checkpoint.
 
 ## Consequences

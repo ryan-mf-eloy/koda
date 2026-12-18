@@ -2191,6 +2191,13 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3325 | Keep fixtures local and test lifetimes explicit | Group bridge, native access, attachment, transfer, tool, panel, CLI and RPC tests by behavior. Preserve all test titles, host checks, database teardown and both object formats. | L00 §3, L05, L08, L20 |
 
+### M6 checkpoint ownership at terminal transitions
+
+| #     | Topic                                | Decision                                                                                                                                                                                      | Documents           |
+| ----- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R3960 | Panel writers at run end             | Reserve the panel writer at the terminal transition before waiting for the driver. Release it once the final snapshot settles so rewind cannot count a later stash application as run output. | L20 §5.15, ADR 0141 |
+| R3961 | Conversation ownership during rewind | Block competing session replacement and message or conversation removal while a rewind holds maintenance. Let the owning rewind commit its transcript and release the guard even on failure.  | L06 §5.6, ADR 0141  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -1408,6 +1408,9 @@ process row. Do not poll an idle workspace (R2485–2486).
   authority to another session. A plan run claims no writer (R2354).
   A pending end snapshot or rewind restore also holds the checkout across
   conversations through the final database write (R2361, ADR 0141).
+  The panel joins that same writer queue. An edit requested after the run
+  becomes terminal waits through driver teardown and the end checkpoint.
+  Pending work inside the closing driver can still drain (R3960).
 - `Worktree.sessionIds` = sessions with that `worktreeId`, newest first.
 - `Worktree.status` derivation, first match: any run `waiting_approval`/`waiting_input` →
   `needs-you`; any run `running`/`queued` → `working`; latest run `failed` → `failed`; latest run

@@ -119,7 +119,8 @@ export function createGitSessions(ctx: EngineCtx, projects: () => Checkout): Run
     }
     const tree = run.worktreeId;
     if (finishing.has(tree)) return;
-    const task = seal(run)
+    const task = projects()
+      .withWriter(tree, () => seal(run))
       .catch((error: unknown) => {
         ctx.logger?.warn('could not persist checkpoint', {
           runId,
