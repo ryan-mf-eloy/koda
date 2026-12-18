@@ -50,6 +50,8 @@ export interface ArtifactBridge {
   ): Promise<string>;
 }
 export interface ArtifactRun {
+  changedPaths?: ReadonlySet<string>;
+  current?: (path: string, stat: Stats) => boolean;
   movedTo?: string;
   runId?: string;
   conversationId?: string;
@@ -208,6 +210,7 @@ export interface ArtifactsModule {
   register(input: ArtifactWrite): Promise<Artifact | null>;
   create(input: ArtifactCreate): Promise<Artifact>;
   scan(agentId: string, run?: ArtifactRun): Promise<ArtifactScan>;
+  beginCliTurn(agentId: string, output: string): Promise<(run?: ArtifactRun) => Promise<void>>;
   blockSource: ReturnType<typeof blockReader>;
   forRun(agentId: string, run: ArtifactRun): Artifact[];
   mirror(input: ArtifactMirror): void;

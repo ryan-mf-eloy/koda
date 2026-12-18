@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { disabledSkillRevisions } from '../../agents';
 import { resourceDirs } from '../../catalogue';
 import * as archives from '../../storage';
-import { createSkills, type SkillsDeps } from '../../skills';
+import { createSkills, type SkillsDeps, type SkillsModule } from '../../skills';
 import { resolveZone } from '../../usage';
 import { o200kCount } from '../../context';
 import type { EngineRuns } from '../../engine';
@@ -15,28 +15,23 @@ import {
 } from '../../memory';
 import type { ModelPolicy } from '../../model-policy';
 import { modelDownloader, type GuardedFetch, type ProviderNet } from '../../provider-net';
-import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
-import type { buildContent } from './content';
 import { buildKnowledge } from './knowledge';
 import type { Late } from './late';
 import type { KnowledgeIntegrations } from './m5-knowledge';
 import { requiredIntegrations } from './m5-grants';
-import type { M3Area } from './m3';
+import { buildRuntimeFiles } from './m6-runtime-files';
+import type { RuntimeFilesDeps } from './m6-runtime-files-scope';
 import type { mediaPolicy } from './media-policy';
 import { cryptoRandom } from './runner-tools';
 import type { Kernel } from './types';
 
-interface Deps {
+interface Deps extends RuntimeFilesDeps {
   storage: Storage;
-  content: ReturnType<typeof buildContent>;
-  m3: M3Area;
   policy: ModelPolicy;
   net: ProviderNet;
   models: ReturnType<typeof mediaPolicy>;
-  secrets: Secrets;
   guarded(): GuardedFetch;
-  runs: Late<EngineRuns>;
   integrations?: KnowledgeIntegrations;
   required?: SkillsDeps['required'];
 }
@@ -133,7 +128,9 @@ export function buildLibraries(k: Kernel, d: Deps) {
     verifySource: d.content.files.verifySource,
     redact: (text: string) => d.secrets.redactor.redact(text).text,
   };
+  const runtimeFiles = buildRuntimeFiles(k, d, (): SkillsModule => skills);
   const skills = createSkills({
+    cli: runtimeFiles.cli,
     ...files,
     db,
     clock,
@@ -161,6 +158,7 @@ export function buildLibraries(k: Kernel, d: Deps) {
     memory,
     embeddings,
     skills,
+    runtimeFiles,
     files,
     knowledge,
     pathsHeldOpen,
@@ -176,6 +174,7 @@ export function buildLibraries(k: Kernel, d: Deps) {
     },
     async recover() {
       if (k.config.safeMode) return;
+      await runtimeFiles.start();
       await skills.boot();
       await embeddings.start();
     },
@@ -184,7 +183,11 @@ export function buildLibraries(k: Kernel, d: Deps) {
       memory.start();
     },
     close() {
-      return (stopping ??= Promise.all([memory.close(), skills.close(), knowledge.close()])
+      return (stopping ??= Promise.all([
+        memory.close(),
+        runtimeFiles.close().finally(() => skills.close()),
+        knowledge.close(),
+      ])
         .then(() => undefined)
         .finally(() => embeddings.close()));
     },

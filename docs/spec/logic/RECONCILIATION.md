@@ -1521,6 +1521,18 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | R3274 | Bind the terminal result to the approved shell job | Assert the approved step, the session and the returned job identifier together before requesting any output. Exercise the normal platform policy and process launch. | L05 §5.6, L08 §5.10 |
 
+### M6 runtime file leases
+
+| #     | Topic                                           | Decision                                                                                                                                                                                                                      | Documents                     |
+| ----- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| R3180 | CLI checkout ownership                          | Authenticate each installed directory and preserved external edit separately. Recheck physical identity, current authority and the recorded version and digest. A matching path or content alone cannot authorize removal.    | L12 §§2, 5.6, ADR 0157        |
+| R3181 | Process lifetime of CLI skills                  | Recheck signed working roots, active readers and the pinned runtime. Watch the checkout between turns. Preserve edits and taint all existing readers of that working directory in one transaction. Release each process once. | L05 §3.1, L09 §5.15, L12 §5.6 |
+| R3182 | CLI instruction review and artifact attribution | Reuse the command inventory per turn. Keep unreviewed instructions withheld. Attribute only matching file versions within the effective output, and defer passive scans during active inventories.                            | L09 §5.10, L14 §5.6           |
+| R3183 | CLI attachment copies                           | Recheck active message authority and model adaptation for one turn. Pass relative generated paths as untrusted input. Authenticate temporary copies and require current identity, scope and content before cleanup.           | L05 §3.1, L14 §5.4, ADR 0157  |
+| R3184 | CLI slash skills                                | At queue time check whether the signed local session can materialize its own effective skills without writing files. At dispatch require the same lease, checkout versions, authenticated identities and unchanged files.     | L12 §5.6                      |
+| R3185 | CLI attachment cancellation                     | Record the empty file on open. Finish one authorized buffered part before honoring cancellation so cleanup can verify its digest. Preserve files left incomplete by an interrupted write.                                     | L14 §5.4                      |
+| R3186 | Late writes to retired skills                   | Check file identities and timestamps across the last archive read. Preserve a late edit made on an open file. Require instruction review before accepting a quarantined edit.                                                 | L12 §5.6, L09 §5.10           |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

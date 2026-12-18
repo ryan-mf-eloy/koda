@@ -31,7 +31,7 @@ export function untracked(db: Db) {
   function forget(row: Row) {
     if (!row.host_id && row.state === 'present') remove.run(row.agent_id, digest(row.path));
   }
-  function filter(agentId: string, current: Map<string, Stats>) {
+  function filter(agentId: string, current: Map<string, Stats>, partial = false) {
     const entries = all.all(agentId) as Exclusion[];
     if (!entries.length) return false;
     const stale = new Map(entries.map((entry) => [entry.path_hash, entry.fingerprint]));
@@ -43,7 +43,7 @@ export function untracked(db: Db) {
         stale.delete(key);
       }
     }
-    if (!stale.size) return false;
+    if (partial || !stale.size) return false;
     db.write(() => {
       for (const key of stale.keys()) remove.run(agentId, key);
     });

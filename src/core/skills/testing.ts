@@ -88,6 +88,12 @@ export function fixture(t: TestDb) {
       if (sources.has(path)) throw new KodaError('guardrail.denied');
     },
     cli: {
+      ownership: {
+        issue: (id, digest) => id + digest,
+        accepts: (id, digest, proof) => proof === id + digest,
+      },
+      canGenerate: () => true,
+      reviewed: () => true,
       session: (_, id) => sessions.get(id),
       canUseRoot: (path) => path === out.path || path.startsWith(join(out.path, 'work')),
       taint: (tx, id) => tx.afterCommit(() => taints.push(id)),

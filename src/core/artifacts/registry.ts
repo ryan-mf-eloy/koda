@@ -1,3 +1,4 @@
+import type { Stats } from 'node:fs';
 import { basename } from 'node:path';
 import { Readable } from 'node:stream';
 import { isId } from '@koda/contracts/ids';
@@ -132,14 +133,22 @@ async function* verifiedStream(deps: ArtifactDeps, file: ArtifactFile, row: Row)
   await recheck(deps, file, row.content_hash);
 }
 
+function recheckObservation(reg: Registration, stat: Stats): Registration {
+  const { input } = reg;
+  if (!input.current || input.current(input.path, stat)) return reg;
+  return { ...reg, input: { path: input.path, agentId: input.agentId, author: 'external' } };
+}
+
 export function registry(deps: ArtifactDeps, db: Catalog, convert: Converters) {
   const present = deps.db.conn.prepare("select * from artifacts where state='present' and path=?");
   const byPath = (path: string) => present.get(path) as Row | undefined;
-  async function observe(reg: Registration) {
-    const { input, root } = reg;
-    const previous = reg.previous ?? byPath(input.path);
-    if (previous && previous.agent_id !== input.agentId) forbidden();
-    return withFile(deps, root.path, input.path, async (file) => {
+  async function observe(source: Registration) {
+    const { input: request, root } = source;
+    const previous = source.previous ?? byPath(request.path);
+    if (previous && previous.agent_id !== request.agentId) forbidden();
+    return withFile(deps, root.path, request.path, async (file) => {
+      const reg = recheckObservation(source, file.stat);
+      const { input } = reg;
       const title = basename(input.path);
       const sniff = await inspectFile(deps, file, title);
       const type = classify(title, sniff.mime);

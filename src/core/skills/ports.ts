@@ -20,20 +20,28 @@ export interface SkillAudience {
   external?: boolean;
 }
 export interface SkillSession extends SkillAudience {
+  gitCommonDir?: string;
   root: string;
   runtime: 'claude-cli' | 'codex' | 'copilot' | 'acp';
   hostId?: string;
 }
 export interface SkillCli {
+  ownership: {
+    issue(skillId: string, digest: string): string;
+    accepts(skillId: string, digest: string, proof: string): boolean;
+  };
   /** Resolve the signed working scope again at each start and turn boundary. */
   session(agentId: string, sessionId: string): SkillSession | undefined;
   canUseRoot(root: string): boolean;
+  canGenerate(path: string): boolean;
+  reviewed(path: string, digest: string): boolean;
   /** Signed common Git directory for a linked worktree. Never trust its .git text. */
   gitCommonDir?(root: string): string | undefined;
   taint(tx: WriteTx, sessionId: string, skillId: string): void;
   warn(sessionId: string, key: 'skills.materialize_failed'): void;
 }
 export interface SkillLease {
+  synced(): boolean;
   root: string;
   beforeTurn(): Promise<void>;
   release(): Promise<void>;
@@ -173,7 +181,9 @@ export interface SkillsModule {
     known: Pick<WriteProvenance, 'tainted' | 'exposed' | 'external' | 'sources'>,
   ): Promise<SkillResult>;
   resolveApproval(tx: WriteTx, id: string): void;
+  canMaterialize(agentId: string, session: SkillSession): boolean;
   materialize(agentId: string, sessionId: string): Promise<SkillLease>;
+  recoverCheckouts(): Promise<void>;
   prepareImport(folder: string, files: readonly ArchiveFile[]): Promise<SkillImport>;
   exportFiles(id: string): Promise<ArchiveFile[]>;
   boot(): Promise<void>;

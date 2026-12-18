@@ -4,10 +4,12 @@ import { idSchema } from '@koda/contracts/schemas/ids';
 import { publishEvent } from '../db';
 import { KodaError } from '../kernel';
 import { stageFiles } from './attachments';
+import { authenticate, seal } from './cli-ownership';
 import { editRoot, owned } from './cli-root';
 import { drop, type Checkout } from './cli-store';
 import { tree } from './cli-tree';
 import { unsafe } from './disk';
+import { hash } from './files';
 import { unpack } from './package';
 import { view } from './queries';
 import { command, editable, read, type Context } from './records';
@@ -33,15 +35,18 @@ export function preserve(ctx: Context, item: Checkout, digest: string, readers: 
   const { root, skillId, version } = item;
   const dir = preservePath(ctx, item);
   const host = readers.find((r) => r.hostId)?.hostId;
+  authenticate(ctx, 'checkout', item);
+  const proof = seal(ctx, 'edit', { ...item, dir, treeHash: digest }, item.dir);
   renameSync(item.dir, dir);
   try {
+    authenticate(ctx, 'edit', { ...item, dir, treeHash: digest, proof });
     ctx.db.write((tx) => {
       tx.conn
         .prepare(
-          `insert into skill_external_edits(root,skill_id,dir,tree_hash,version,detected_at)
-    values(?,?,?,?,?,?)`,
+          `insert into skill_external_edits(root,skill_id,dir,tree_hash,version,detected_at,proof)
+    values(?,?,?,?,?,?,?)`,
         )
-        .run(root, skillId, dir, digest, version, ctx.clock.now());
+        .run(root, skillId, dir, digest, version, ctx.clock.now(), proof);
       const { agentId } = read(ctx, skillId, undefined, true);
       publishEvent(
         ctx,
@@ -60,22 +65,17 @@ export function preserve(ctx: Context, item: Checkout, digest: string, readers: 
       drop(tx, item);
     });
   } catch (error) {
+    authenticate(ctx, 'checkout', item, dir);
     if (!lstatSync(item.dir, { throwIfNoEntry: false })) renameSync(dir, item.dir);
     throw error;
   }
 }
 
-interface Edit {
-  root: string;
-  skillId: string;
-  dir: string;
-  digest: string;
-  version: number;
-}
+type Edit = Omit<Checkout, 'refs'>;
 function selected(ctx: Context, root: string, id: string): Edit {
   const edit = ctx.db.conn
     .prepare(
-      `select root,skill_id skillId,dir,tree_hash digest,version
+      `select *,skill_id skillId,tree_hash treeHash
   from skill_external_edits where root=? and skill_id=? order by detected_at, rowid limit 1`,
     )
     .get(root, id) as Edit | undefined;
@@ -87,11 +87,15 @@ function selected(ctx: Context, root: string, id: string): Edit {
 }
 
 async function verify(ctx: Context, e: Edit) {
+  authenticate(ctx, 'edit', e);
   ctx.verifySource(e.dir);
   const { files, digest } = await tree(ctx, e.dir);
-  if (digest !== e.digest) throw new KodaError('db.conflict');
+  authenticate(ctx, 'edit', e);
+  if (digest !== e.treeHash) throw new KodaError('db.conflict');
   for (const file of files) {
-    ctx.verifySource(join(e.dir, file.name));
+    const path = join(e.dir, file.name);
+    ctx.verifySource(path);
+    if (!ctx.cli?.reviewed(path, hash(file.bytes))) throw new KodaError('guardrail.denied');
     if (sanitize(ctx, file) !== file) throw new KodaError('import.invalid');
   }
   return files;

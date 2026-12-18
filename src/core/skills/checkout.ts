@@ -1,6 +1,8 @@
 import { lstatSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { KodaError } from '../kernel';
+import { authenticate } from './cli-ownership';
+import { manifestStamp, stamp, verified, type Verified } from './cli-ready';
 import { editRoot, owned } from './cli-root';
 import { checkouts, drop, retake, update, type Checkout } from './cli-store';
 import { discard, expected, inspect, publish, stage } from './cli-tree';
@@ -17,26 +19,55 @@ export function warn(ctx: Context, readers: Reader[]) {
   for (const r of readers) ctx.cli?.warn(r.sessionId, 'skills.materialize_failed');
 }
 
+function unchanged(dir: string, names: string[], expectedStamp: string) {
+  try {
+    return manifestStamp(dir, names) === expectedStamp;
+  } catch {
+    return false;
+  }
+}
+
 async function remove(ctx: Context, old: Checkout, readers: Reader[]) {
-  const digest = await inspect(ctx, old);
-  if (digest === undefined) {
+  const current = await inspect(ctx, old);
+  if (current === undefined) {
     ctx.db.write((tx) => drop(tx, old));
     return;
   }
-  if (digest !== old.treeHash) {
-    preserve(ctx, old, digest, readers);
+  if (current.digest !== old.treeHash) {
+    preserve(ctx, old, current.digest, readers);
     return;
   }
   const safe = join(editRoot(ctx, old.root), '.retired-' + ctx.ids.ulid());
   owned(ctx, old.root, old.dir);
+  authenticate(ctx, 'checkout', old);
+  if (lstatSync(safe, { throwIfNoEntry: false })) throw new KodaError('db.conflict');
+  const names = current.files.map((file) => file.name);
+  const before = manifestStamp(old.dir, names);
   renameSync(old.dir, safe);
+  const restore = () => {
+    authenticate(ctx, 'checkout', old, safe);
+    if (lstatSync(old.dir, { throwIfNoEntry: false })) throw new KodaError('db.conflict');
+    renameSync(safe, old.dir);
+  };
+  // A writer holding the old handle can still edit during the final archive read.
+  const retired = await inspect(ctx, old, safe);
+  if (!retired) throw new KodaError('db.conflict');
+  async function protectEdit() {
+    const latest = await inspect(ctx, old, safe);
+    if (!latest) throw new KodaError('db.conflict');
+    restore();
+    preserve(ctx, old, latest.digest, readers);
+  }
+  if (retired.digest !== old.treeHash || !unchanged(safe, names, before)) return protectEdit();
   try {
     ctx.db.write((tx) => drop(tx, old));
   } catch (error) {
-    if (!lstatSync(old.dir, { throwIfNoEntry: false })) renameSync(safe, old.dir);
+    restore();
     throw error;
   }
-  discard(safe);
+  authenticate(ctx, 'checkout', old, safe);
+  if (!unchanged(safe, names, before)) return protectEdit();
+  discard(safe, retired.files);
 }
 
 async function install(
@@ -58,19 +89,33 @@ async function install(
     )
       throw new KodaError('db.conflict');
     if (prior) await remove(ctx, prior, readers);
-    publish(ctx, prepared, item);
+    const state = stamp(prepared.dir, row);
+    await publish(ctx, prepared, item);
     installed = true;
     try {
+      authenticate(ctx, 'checkout', item);
+      const preparedState = verified(item, row, state);
       update(ctx, item);
+      return preparedState;
     } catch (error) {
-      if ((await inspect(ctx, item)) === item.treeHash) discard(item.dir);
+      const current = await inspect(ctx, item);
+      if (current?.digest === item.treeHash) discard(item.dir, current.files);
       throw error;
     }
   } finally {
-    if (!installed) discard(prepared);
+    if (!installed) await prepared.cleanup();
   }
 }
 
+function priorState(ctx: Context, item: Checkout, row: Row) {
+  try {
+    authenticate(ctx, 'checkout', item);
+    return stamp(item.dir, row);
+  } catch {
+    // A missing or incomplete checkout still enters the usual repair and preservation path.
+    return undefined;
+  }
+}
 async function reconcile(
   ctx: Context,
   root: string,
@@ -88,16 +133,18 @@ async function reconcile(
     version: row.version,
     treeHash: expected(row),
     refs,
+    proof: null,
   };
   if (prior && prior.version === item.version && prior.treeHash === item.treeHash) {
-    const digest = await inspect(ctx, prior);
-    if (digest === prior.treeHash) {
+    const state = priorState(ctx, prior, row);
+    const current = await inspect(ctx, prior);
+    if (current?.digest === prior.treeHash) {
       retake(ctx, prior, refs);
-      return;
+      return verified(prior, row, state);
     }
   }
   try {
-    await install(ctx, item, demand, prior, readers);
+    return await install(ctx, item, demand, prior, readers);
   } catch (error) {
     // Never leave stale files in the discovery tree after an untrusted or unreadable revision.
     if (
@@ -145,6 +192,7 @@ export async function syncRoot(
   demands: Map<string, Demand>,
   readers: Reader[],
 ) {
+  const ready = new Map<string, Verified>();
   const keep = new Map<string, Checkout>();
   const prior = checkouts(ctx, root);
   holders(ctx, root, prior, demands);
@@ -162,9 +210,11 @@ export async function syncRoot(
   });
   await parallel([...demands.values()], async (demand) => {
     try {
-      await reconcile(ctx, root, keep.get(demand.row.id), demand, readers);
+      const state = await reconcile(ctx, root, keep.get(demand.row.id), demand, readers);
+      if (state) ready.set(demand.row.id, state);
     } catch {
       warn(ctx, demand.readers);
     }
   });
+  return ready;
 }

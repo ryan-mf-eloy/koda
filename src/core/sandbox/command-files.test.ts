@@ -1,5 +1,6 @@
 import {
   linkSync,
+  statSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -88,6 +89,75 @@ describe.skipIf(process.platform === 'win32')('L09 AC 45: confined instruction r
     build();
   });
   afterEach(() => t.close());
+
+  it('L09 §5.10: an interrupted CLI cannot scan or quarantine a replacement at the old root', async () => {
+    await files.start({ roots: [root], runId, stepId: null, onChanges: () => undefined });
+    writeFileSync(join(root, 'AGENTS.md'), 'original instructions');
+    renameSync(root, root + '.previous');
+    mkdirSync(root);
+    const other = join(root, 'CLAUDE.md');
+    writeFileSync(other, 'another user');
+    const dotgit = join(root, '.git');
+    writeFileSync(dotgit, 'gitdir: outside');
+    build();
+    await files.recover();
+    expect(changed).toEqual([]);
+    expect(approvals).toHaveLength(0);
+    expect(readFileSync(dotgit, 'utf8')).toBe('gitdir: outside');
+    expect(t.db.conn.prepare('select scan_complete from sandbox_commands').pluck().get()).toBe(0);
+    renameSync(root, root + '.other');
+    renameSync(root + '.previous', root);
+    await files.recover();
+    expect(changed).toEqual([join(root, 'AGENTS.md')]);
+    expect(approvals).toHaveLength(1);
+  });
+
+  it('L09 §5.10: an initially absent CLI root can be created live but has no physical identity for restart', async () => {
+    const folder = join(root, 'output');
+    const start = () =>
+      files.start({ roots: [folder], runId, stepId: null, onChanges: () => undefined });
+    const command = await start();
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'one.md'), 'one');
+    await command.finish();
+    expect(changed).toEqual([join(folder, 'one.md')]);
+    renameSync(folder, folder + '.previous');
+    await start();
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'two.md'), 'two');
+    build();
+    await files.recover();
+    expect(changed).toEqual([join(folder, 'one.md')]);
+    expect(
+      t.db.conn
+        .prepare('select count(*) from sandbox_commands where scan_complete=0')
+        .pluck()
+        .get(),
+    ).toBe(1);
+  });
+
+  it('L09 §5.10: the turn observer receives only the reconciled paths, once, before the gate opens', async () => {
+    const stable = join(root, 'stable.md');
+    const fresh = join(root, 'new.md');
+    writeFileSync(stable, 'unchanged');
+    const observed: string[][] = [];
+    const cmd = await files.start({
+      roots: [root],
+      runId,
+      stepId: null,
+      onChanges(paths, current) {
+        expect(changed).toEqual([fresh]);
+        expect(current(fresh, statSync(fresh))).toBe(true);
+        writeFileSync(fresh, 'different');
+        expect(current(fresh, statSync(fresh))).toBe(false);
+        observed.push([...paths]);
+      },
+    });
+    writeFileSync(fresh, 'text');
+    await Promise.all([cmd.finish(), cmd.finish()]);
+    await cmd.finish();
+    expect(observed).toEqual([[fresh]]);
+  });
 
   it('does not follow a final .gitignore symlink even when its target is readable', async () => {
     writeFileSync(join(root, 'rules'), '*.txt');

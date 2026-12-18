@@ -361,6 +361,31 @@ Keep the other attachments in their original order. A later model change cannot 
 a charge for the pruned file. The original remains available through an authorized
 explicit read (L07 §5.5, R472).
 
+**Local CLI copies (R3183).** Adapt only the current input message in the
+run's active branch. A message inherited through a same-conversation handoff
+requires the engine's check of the predecessor chain and sequence limits.
+Check the sender, reader, retained attachment
+references, compaction positions and current model again before dispatch.
+Write the adapted parts under `.koda/attachments/<ULID>/` relative to the
+authorized working root. A generated ordinal and media extension name each
+file. Unsupported binary content stays a text placeholder. A copy never
+grants access to an upload directory or blob store.
+
+Store only a temporary local receipt in `cli_attachment_copies`. Bind its
+purpose, root, generated directory, physical identities and generated file
+manifest to the vault. Each file has an expected digest and size before its
+bytes are written and a version stamp once complete. The receipt contains no
+source filename or body. Recheck authority, identities and digest before
+removing an unchanged copy. Preserve replacements, links, unknown entries
+and unverifiable files. Remove only the empty owned leaf directory. A local
+restart can retry cleanup after unlock. Copies in a replaced database cannot
+grant removal authority.
+
+An abort during creation still requires proof of the empty file. Once the
+write begins, finish that single buffered part before honoring cancellation.
+Do not start another part or dispatch a cancelled turn. Preserve any partial
+file left by an interrupted write when its digest cannot be verified (R3185).
+
 At context assembly (L07 asks, this module answers), each remaining attachment becomes one of:
 
 | Attachment                | Model capability (L04 profile)            | Sent as                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -606,6 +631,17 @@ never grants access to the path.
 For native writes the writer reserves and accounts for the live bytes, then releases the
 reservation before registration. Registration of a new file first refreshes the measurement
 from disk. Registration only adds the retained versions to the measured live file.
+
+**Local CLI attribution (R3182).** Observe the paths changed in each L09 turn
+inventory. Recheck file identity, size and version at scan time. Only a matching
+version under the effective output root can receive that run's origin and taint.
+A coding worktree can produce files outside the catalog. For an external run,
+scan its conversation directory only, keeping the usual depth limit measured
+from the agent output folder. Preserve other conversations' rows and tracking
+choices. Defer passive scans while inventories overlap. Reconcile their
+observations on the last completion. A version observed by more than one
+run in the same scope has no proven author. An owner turn placing a file in
+an external conversation folder confers no origin. Then resume passive scans.
 
 Registration (`create_artifact`, write tools, CLI-runtime scan after each run, watcher, rescan):
 

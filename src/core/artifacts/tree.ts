@@ -97,7 +97,7 @@ export function tree(deps: ArtifactDeps, root: string) {
         throw error;
       });
   }
-  async function observed(explicit: readonly string[], moved?: string) {
+  async function observed(explicit: readonly string[], moved?: string, start = root) {
     const current = new Map<string, Stats>();
     async function add(path: string) {
       const stat = await statOf(path);
@@ -105,7 +105,8 @@ export function tree(deps: ArtifactDeps, root: string) {
     }
     // Match an explicit move before unrelated conversions consume its identity window.
     if (moved) await add(moved);
-    for await (const path of walk()) if (path !== moved) await add(path);
+    const depth = start === root ? 2 : Math.max(0, 2 - relative(root, start).split(sep).length);
+    for await (const path of walk(start, depth)) if (path !== moved) await add(path);
     for (const path of explicit) {
       if (relative(root, path).split(sep).length > 3) await add(path);
     }

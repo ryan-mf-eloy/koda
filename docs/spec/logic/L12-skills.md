@@ -76,9 +76,14 @@ materialised folder), `version`, `tree_hash`, `ref_count` INTEGER (live CLI proc
 root), `written_at`. PK (`root`, `skill_id`). One folder per root is shared by every session that
 works in that root (work#17); the reference count, not a session, decides its lifetime (§5.6).
 
-Both CLI tables carry a nullable `proof` (R3230, ADR 0158). Retain legacy rows without
-a signature. Never infer ownership from a row, reference count or matching bytes.
-An external observation records the identity of a change and cannot authorize deletion.
+Both CLI tables carry a nullable `proof` (R3230, ADR 0158). A receipt binds the exact
+physical checkout or preserved edit to its purpose, canonical location, skill, version
+and tree digest (R3180, ADR 0157). Retain unsigned legacy rows without inferring
+ownership from a row, reference count or matching bytes. Verify the receipt again
+before moving or removing a checkout and before adopting a preserved edit.
+A replacement directory stays intact. An external observation records the
+identity of a change and cannot authorize deletion. A locked vault postpones
+operations that need to verify a receipt.
 
 File bytes live in the blob store (L02 §5.6), referenced by `skill_versions.files[].blobId` with
 `blob_refs.owner_kind = 'skill_file'` (L14 §2).
@@ -356,6 +361,14 @@ Reusing that key for different input fails with `db.conflict`. Files given inlin
 
 ### 5.6 Materialising skills for agent CLIs
 
+Before advertising a local CLI slash command, verify the live signed session,
+current audience and ability to create the applicable checkouts without
+writing any files. At dispatch, require the same prepared lease, versions,
+authenticated directories and unchanged files. An interrupted refresh or
+changed checkout withholds the command. Apply the external audience at both
+checks (R3184). This checks Koda's own `load_skill` capability. Discovery by
+a third-party CLI remains a separate runtime capability.
+
 The native runtime reads skills from the database. CLI runtimes (L05) read folders, so when a CLI
 runtime process starts the Core writes the effective, available skills of the agent:
 
@@ -373,8 +386,15 @@ output folder), so materialisations belong to the root, not to a session (work#1
 
 - **Lifetime.** On CLI process start the Core writes (or reuses) the folder for each effective
   skill and increments `ref_count` for (`root`, `skill_id`); on that process's exit it decrements.
-  "Session end" means the CLI process exited. At `ref_count = 0` the folder is removed. At boot,
-  every row is reset to 0 and its folder removed (no CLI process survives a Core restart, L05).
+  "Session end" means the CLI process exited. At `ref_count = 0` the Core retires
+  the verified checkout. At boot, reset old counts to zero. Verify the current
+  signed agent output or worktree and the receipt in §2 before cleanup. Retry
+  after a vault unlock without resetting live holders (R3180, R3181).
+  A writer can keep a file open across a directory rename. Check the physical
+  file versions across the final read in the retirement directory. Preserve
+  a late edit for review. When the command inventory quarantines that edit,
+  require instruction approval before accepting the matching bytes as an
+  untrusted, tainted revision (R3186, L09 §5.10).
 - When a different skill already holds `koda-<name>` in that root (two agents with same-named own
   skills working in one root), the later one is not written for that process, the holder's folder
   is left unchanged, and the chat shows the `skills.materialize_failed` notice. Review cards
@@ -393,6 +413,10 @@ output folder), so materialisations belong to the root, not to a session (work#1
   mutex, so two sessions never rewrite the same folder at once. On `skill.revised` or
   `skill.enabled_changed` while `ref_count > 0`, the folder is rewritten; CLIs pick it up on their
   next skill lookup.
+- Watch each live runtime family and verify the stored tree when a change
+  settles, at the end of a turn and before the next turn (R3181). A watcher
+  failure leaves the boundary checks in place. Sessions sharing the working
+  directory across different runtime families can all read a changed checkout.
 - The Core compares the folder's tree hash to `tree_hash` (under the same mutex) before rewriting
   or removing it, on every reuse (each CLI process start on that root), and at the start of each
   turn of a CLI session on that root (work3#9). A difference means something outside Koda (the CLI
