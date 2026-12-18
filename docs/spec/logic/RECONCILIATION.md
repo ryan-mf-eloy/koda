@@ -2209,6 +2209,12 @@ separately in the M3 exit gate.
 | ----- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | R3982 | Report cancelled checks as failing | Use the same precedence for cancelled and failed checks in worktree activity, including when other checks are still queued or running. | L20 §5.15 |
 
+### M6 · Renew cleanup notices after account switches
+
+| #     | Topic                                        | Decision                                                                                                                                                         | Documents |
+| ----- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R3983 | Renew cleanup notices after account switches | A return to a previously selected account needs a fresh 24-hour warning, even when the interim account had no merge. Recheck the linked checkout during archive. | L20 §5.4  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

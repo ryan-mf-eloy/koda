@@ -18,9 +18,58 @@ export function setRetention(tx: WriteTx, tree: Tree, repoId: string, keep: bool
     .run(Number(keep), keep ? null : now, now, tree.id, repoId);
 }
 
+const warned = `select json_extract(payload,'$.worktreeId') from events where name='worktree.cleanup_scheduled'`;
+
+function restart(tx: WriteTx, repoId: string, now: number) {
+  tx.conn
+    .prepare(
+      `update worktrees set cleanup_resumed_at=? where repo_id=? and is_primary=0 and keep_after_merge=0 and id in (${warned})`,
+    )
+    .run(now, repoId);
+}
+
+export function watchForgeDefault(d: ProjectsDeps) {
+  return d.domainBus.on('integration.default_changed', ({ accountId, integrationId }) => {
+    const candidates = d.db.conn
+      .prepare(
+        `select distinct r.id from repos r join worktrees w on w.repo_id=r.id
+       left join git_profiles p on p.id=r.git_profile_id or (r.git_profile_id is null and p.is_default=1)
+       where r.forge=? and w.is_primary=0 and w.keep_after_merge=0
+       and w.id in (${warned}) and p.integration_account_id is not ?`,
+      )
+      .pluck()
+      .all(integrationId, accountId) as string[];
+    const changed = candidates.filter((id) => d.forge.status(id).account?.id === accountId);
+    if (changed.length)
+      d.db.write((tx) => {
+        for (const id of changed) restart(tx, id, d.clock.now());
+      });
+  });
+}
+
+// A selection can change twice between maintenance passes, without a second merged pull.
+export function writeSelection<T>(d: ProjectsDeps, change: (tx: WriteTx) => T, repoId?: string) {
+  return d.db.write((tx) => {
+    const ids = tx.conn
+      .prepare(
+        `select distinct repo_id from worktrees where is_primary=0 and keep_after_merge=0
+         and id in (${warned}) and (@id is null or repo_id=@id)`,
+      )
+      .pluck()
+      .all({ id: repoId ?? null }) as string[];
+    const scopes = ids.map((id) => [id, d.forge.cacheScope(id)] as const);
+    const result = change(tx);
+    for (const [id, before] of scopes) {
+      if (before === d.forge.cacheScope(id)) continue;
+      restart(tx, id, d.clock.now());
+    }
+    return result;
+  });
+}
+
 export function merged(d: ProjectsDeps, t: Tree) {
   if (t.origin_pull_head === 'fork' || t.branch === 'HEAD') return;
-  const scope = d.forge.cacheScope(t.repo_id, t.id);
+  const scope = d.forge.cacheScope(t.repo_id);
   if (!scope) return;
   return d.db.conn
     .prepare(
@@ -30,6 +79,19 @@ export function merged(d: ProjectsDeps, t: Tree) {
        order by sort_at desc,key desc limit 1`,
     )
     .get(t.repo_id, scope, t.branch, t.created_at) as Merge | undefined;
+}
+
+function latestNotice(d: ProjectsDeps, t: Tree, digest: string, since: number) {
+  const { conn } = d.db;
+  const latest = conn
+    .prepare(
+      `select at,json_extract(payload,'$.targetDigest') as digest from events
+     where name='worktree.cleanup_scheduled' and json_extract(payload,'$.worktreeId')=?
+     and json_extract(payload,'$.repoId')=? order by seq desc limit 1`,
+    )
+    .get(t.id, t.repo_id) as { at: number; digest: string | null } | undefined;
+  if (!latest || latest.digest !== digest || latest.at < since) return null;
+  return latest.at;
 }
 
 export function eligible(d: ProjectsDeps, t: Tree) {
@@ -42,12 +104,6 @@ export function eligible(d: ProjectsDeps, t: Tree) {
   const since = Math.max(last.at, (t.cleanup_resumed_at ?? -1) + 1);
   if (now < since) return;
   const targetDigest = hash([last.key, last.head, last.at]);
-  const notice = d.db.conn
-    .prepare(
-      `select max(at) from events where name='worktree.cleanup_scheduled'
-       and json_extract(payload,'$.worktreeId')=? and json_extract(payload,'$.repoId')=? and json_extract(payload,'$.targetDigest')=? and at>=?`,
-    )
-    .pluck()
-    .get(t.id, t.repo_id, targetDigest, since) as number | null;
+  const notice = latestNotice(d, t, targetDigest, since);
   return { head: last.head, targetDigest, notice, due: notice !== null && notice <= now - day };
 }

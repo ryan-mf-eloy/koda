@@ -747,6 +747,11 @@ polling before closing the account manager and storage (R3238).
   `targetDigest` of that scoped pull, head and last update. Verify again
   after the archive script. Resuming cleanup, a new merge or a change of
   account requires a new 24-hour notice (R2362).
+  Only the latest notice for that worktree can authorize removal. A change
+  in the effective forge selection invalidates it immediately. Returning
+  to the prior account starts a fresh notice period even if the interim
+  account had no merge. Recheck membership, trust and the current merge
+  while the checkout is still in the archive phase (R3983).
   Parent creation checks the pending checkout, workspace path and signed
   repository at each directory. Only a verified checkout receives file
   access during copying. A session or hook still requires a ready tree.

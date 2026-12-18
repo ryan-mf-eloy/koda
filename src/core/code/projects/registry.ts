@@ -4,7 +4,7 @@ import { publishEvent, type WriteTx } from '../../db';
 import type { ProjectService } from '../ports';
 import type { ProjectsDeps } from './ports';
 import { grant, type Catalog } from './catalog';
-import { setRetention } from './retention';
+import { setRetention, writeSelection } from './retention';
 import { identity } from './profiles';
 import { approvals, preview } from './review';
 import { discovery, location, listed, slug, remoteInfo } from './discovery';
@@ -190,7 +190,7 @@ export function registry(
         const profile = input.gitProfileId === undefined ? r.git_profile_id : input.gitProfileId;
         const host = input.remoteName ? (info?.forge ?? 'local') : r.forge;
         if (profile) identity(d, profile, host);
-        return d.db.write((tx) => {
+        const update = (tx: WriteTx) => {
           const { cleanup } = input;
           if (cleanup)
             setRetention(tx, c.tree(cleanup.worktreeId), id, cleanup.keep, d.clock.now());
@@ -223,7 +223,8 @@ export function registry(
               id,
             );
           return { value: c.repo(id), changeSeq: c.feed(tx, id, cleanup?.worktreeId) };
-        });
+        };
+        return writeSelection(d, update, id);
       });
     },
     removeProject({ repoId }, { principal }) {

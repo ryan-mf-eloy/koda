@@ -15,6 +15,7 @@ import type { WriteTx } from '../../db';
 import type { ProjectService } from '../ports';
 import type { ProjectsDeps } from './ports';
 import { hash } from './shared';
+import { writeSelection } from './retention';
 
 type Methods =
   | 'listGitProfiles'
@@ -163,7 +164,7 @@ export function profiles(d: ProjectsDeps): Pick<ProjectService, Methods> {
       };
     },
     createGitProfile({ idempotencyKey: _, ...input }) {
-      return d.db.write((tx) => {
+      return writeSelection(d, (tx) => {
         const count = list(d).length;
         if (count >= 500) throw new KodaError('profile.invalid');
         return {
@@ -181,7 +182,7 @@ export function profiles(d: ProjectsDeps): Pick<ProjectService, Methods> {
       });
     },
     updateGitProfile({ id, patch }) {
-      return d.db.write((tx) => {
+      return writeSelection(d, (tx) => {
         const old = requireProfile(list(d), id);
         const value = { ...old, ...patch };
         if (value.provider === 'local') delete value.accountId;
@@ -189,13 +190,13 @@ export function profiles(d: ProjectsDeps): Pick<ProjectService, Methods> {
       });
     },
     setDefaultGitProfile({ id }) {
-      return d.db.write((tx) => {
+      return writeSelection(d, (tx) => {
         promote(tx, id);
         return { value: list(d), changeSeq: changed(tx) };
       });
     },
     removeGitProfile({ id, moveTo }, { clientId }) {
-      return d.db.write((tx) => {
+      return writeSelection(d, (tx) => {
         const all = list(d),
           removed = requireProfile(all, id);
         if (moveTo === id) throw new KodaError('profile.invalid');
@@ -229,7 +230,7 @@ export function profiles(d: ProjectsDeps): Pick<ProjectService, Methods> {
       });
     },
     restoreGitProfiles({ snapshotToken }, { clientId }) {
-      return d.db.write((tx) => {
+      return writeSelection(d, (tx) => {
         if (
           !undo ||
           undo.client !== clientId ||
