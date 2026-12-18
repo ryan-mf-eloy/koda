@@ -20,7 +20,7 @@ import { treeInput, useProjects } from '@/services/code';
 import { usePageTab } from '@/shared/layout';
 import { loadTranscript } from '../store/chat-load';
 import { ChatSkeleton } from './ChatSkeleton';
-import { ChatView } from './ChatView';
+import { ChatView, type ChatViewProps } from './ChatView';
 
 function defaultComposer(conversation: Conversation, agents: Agent[]): ComposerSettings {
   const lead = agents.find(
@@ -76,6 +76,12 @@ function MissingConversation({ id }: { id: string }) {
   return linked ? null : <ConversationNotFound />;
 }
 
+function projectState(projects: ReturnType<typeof useProjects>): ChatViewProps['sourceQuery'] {
+  if (projects.status !== 'ready' || projects.error) return projects;
+  if (projects.hasMore || projects.refetching) return { ...projects, status: 'loading' };
+  return undefined;
+}
+
 /** `/chat/:conversationId` — a dm, a channel or a coding session. */
 export function ChatPage() {
   const { t } = useTranslation('chat');
@@ -115,7 +121,8 @@ export function ChatPage() {
       key={data.data.conversation.id}
       {...data.data}
       repos={repos.data ?? []}
-      sourceControl={ready && source.status === 'ready' ? source.data : undefined}
+      sourceControl={ready && source.status === 'ready' && !source.error ? source.data : undefined}
+      sourceQuery={ready ? source : id ? projectState(repos) : undefined}
     />
   );
 }

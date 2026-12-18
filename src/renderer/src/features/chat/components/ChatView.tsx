@@ -30,6 +30,7 @@ export interface ChatViewProps {
   providers: Provider[];
   repos: Repo[];
   sourceControl?: Pick<SourceControlState, 'changes'>;
+  sourceQuery?: ChatContextValue['sourceQuery'];
   /** Every conversation in the workspace (to find an agent's direct chat). */
   conversations: Conversation[];
 }
@@ -43,6 +44,7 @@ export function ChatView({
   providers,
   repos,
   sourceControl,
+  sourceQuery,
   conversations,
 }: ChatViewProps) {
   const joined = useChatStore((state) => state.chats[conversation.id]?.joined ?? NO_JOINED);
@@ -71,10 +73,21 @@ export function ChatView({
       repo,
       worktree,
       sourceControl,
+      sourceQuery,
       files: conversation.kind === 'session' ? files : [],
       agentHref: (id) => agentHref(id, conversation, conversations),
     };
-  }, [conversation, agents, commands, providers, repos, sourceControl, conversations, joined]);
+  }, [
+    conversation,
+    agents,
+    commands,
+    providers,
+    repos,
+    sourceControl,
+    sourceQuery,
+    conversations,
+    joined,
+  ]);
 
   const mentions = useMemo<MentionsValue>(
     () => ({

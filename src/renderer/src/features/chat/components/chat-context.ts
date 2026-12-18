@@ -1,4 +1,5 @@
 import { createContext, use } from 'react';
+import type { QueryResult } from '@/services';
 import type {
   Agent,
   Conversation,
@@ -24,6 +25,7 @@ export interface ChatContextValue {
   repo?: Repo;
   worktree?: Worktree;
   sourceControl?: Pick<SourceControlState, 'changes'>;
+  sourceQuery?: Pick<QueryResult<unknown>, 'status' | 'error' | 'refetch'>;
   /** Paths offered by the @ menu in sessions. */
   files: string[];
   /** Where an agent's avatar or name leads (its direct chat); undefined in its own chat. */

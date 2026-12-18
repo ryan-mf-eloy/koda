@@ -523,7 +523,9 @@ The chat view carries the optional digest reference, duration, page count, publi
 and compaction link supplied by the Core (R377). An audio block also carries its optional
 blob id and validated local source. Resolve the latest attachment rows
 by message id after a committed creation event. Keep the event cursor when merging
-a targeted `messages.around` result.
+a targeted `messages.around` result. Keep the project and `code.sourceControl` query
+states available to the session panel. Only a ready checkout with a successful empty
+snapshot can show zero changed files (R4045).
 
 ### 5.4 Commands: one optimistic update / rollback / error pattern
 

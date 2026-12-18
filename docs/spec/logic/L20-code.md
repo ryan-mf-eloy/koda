@@ -1701,8 +1701,13 @@ Retry for the failed read (R4043).
 
 Preserve a failed draft and any edits made while saving. Fork checkouts never offer Push
 or Commit and push. The stash menu uses Core indexes for Apply and drop. Chat, the
-worktree panel and the branch popover
-read the same checkout and source control as Changes (R2885–R2886).
+worktree panel and the branch popover read the same checkout and source control as
+Changes (R2885–R2886).
+
+In a session panel, show the file count and clean state only after a successful read for
+that checkout. Show loading while the project or changes are pending, unavailable for a
+missing checkout or unsupported query, and the reason and Retry after a failed read
+(R4045).
 
 ### 9.4 Issue navigation
 

@@ -240,6 +240,7 @@
     "sharedFiles": "Arquivos compartilhados",
     "noFiles": "Arquivos, imagens e links compartilhados aqui aparecem nesta lista.",
     "changedFiles": "Arquivos alterados",
+    "changesUnavailable": "As alterações desta worktree estão indisponíveis.",
     "noChanges": "Nenhuma alteração pendente ainda.",
     "vsBase": "em relação a {{base}}"
   },

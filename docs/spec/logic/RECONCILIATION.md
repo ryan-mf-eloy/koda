@@ -2218,6 +2218,12 @@ separately in the M3 exit gate.
 | ----- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R4043 | Published branches | Prefer the linked pull number, otherwise find the branch across open and draft pages. Offer creation only after both lists confirm absence. | L20 §9.3, L30 §5.9 |
 
+### M6 · Show the source control state in chat
+
+| #     | Topic           | Decision                                                                                                                                       | Documents          |
+| ----- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R4045 | Session changes | Show a count and a clean checkout only after reading the selected worktree. Distinguish loading, unavailable and failed reads and allow retry. | L20 §9.3, L30 §5.3 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
