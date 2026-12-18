@@ -33,8 +33,13 @@ export function saved(ctx: EngineCtx, input: Pick<CliRequest, 'sessionId' | 'age
     .prepare('select * from runtime_sessions where session_id=? and agent_id=?')
     .get(input.sessionId, input.agentId) as Saved | undefined;
 }
-export function needsHandoff(pin: Saved) {
-  return pin.state === 'lost' || (pin.state === 'idle' && !!pin.external_id && !pin.resumable);
+export function needsHandoff(pin: Saved, replacingModel = false) {
+  // A different model retires the live process before acquiring its successor.
+  return (
+    pin.state === 'lost' ||
+    (!pin.resumable &&
+      ((pin.state === 'idle' && !!pin.external_id) || (pin.state === 'live' && replacingModel)))
+  );
 }
 export function checkPin(ctx: EngineCtx, input: CliRequest, target: CliTarget, cwd: string) {
   const prior = saved(ctx, input);

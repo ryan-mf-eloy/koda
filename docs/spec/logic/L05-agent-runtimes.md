@@ -1473,6 +1473,9 @@ Restart and recovery:
   original refusal. A real workspace replacement reports `guardrail.scope_race`
   and leaves the journal pending. The next turn starts a new session with a
   handoff (L06 §5.8).
+- When a model change requires replacing a live process that cannot resume,
+  transfer its history before retiring the process, even on the same login.
+  A compatible turn keeps the live process (R3921).
 - A tool call the CLI had started when it died is resolved per L06 §6.2 with the two options for
   `tool_calls.executor = 'runtime'`; on resume the adapter prepends L06's fixed interrupted-call notice to the
   next turn (`TurnInput.preamble`).

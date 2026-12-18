@@ -10,7 +10,13 @@ import { requireRun } from '../runs/rows';
 import { needsHandoff, saved } from './state';
 import { verifyRun } from './authority';
 import type { CliHost } from './host';
+import type { CliChoice } from './ports';
 
+type Model = {
+  runtime: string;
+  modelId: string | null | undefined;
+  connection: string | null | undefined;
+};
 type Transfer = {
   sessionId: string;
   agentId: string;
@@ -116,6 +122,21 @@ async function summary(host: CliHost, from: Transfer, signal: AbortSignal, selec
 }
 export function handoffs(host: CliHost) {
   const jobs = new Set<AbortController>();
+  function requiresTransfer(
+    owner: Pick<CliChoice, 'sessionId' | 'agentId'>,
+    source: Model | undefined,
+    target: Model,
+  ) {
+    if (
+      source &&
+      (source.runtime !== target.runtime ||
+        (target.runtime !== 'native' && source.connection !== target.connection))
+    )
+      return true;
+    if (!owner.sessionId) return false;
+    const pin = saved(host.ctx, { sessionId: owner.sessionId, agentId: owner.agentId });
+    return !!pin && needsHandoff(pin, !!source && source.modelId !== target.modelId);
+  }
   async function transfer<T>(from: Transfer, commit: (tx: WriteTx, sessionId: string) => T) {
     const { ctx, deps } = host;
     const prior = ready(host, from);
@@ -190,13 +211,12 @@ export function handoffs(host: CliHost) {
       )
       .get(run.agentId, run.sessionId, row.queue_ord) as
       { runtime: string; modelId: string; connection: string } | undefined;
-    const pin = saved(ctx, run);
-    const lost = pin && needsHandoff(pin);
     if (
-      !lost &&
-      (!source ||
-        (source.runtime === row.runtime &&
-          (row.runtime === 'native' || source.connection === row.provider_connection_id)))
+      !requiresTransfer(run, source, {
+        runtime: row.runtime,
+        modelId: row.model_id,
+        connection: row.provider_connection_id,
+      })
     )
       return run;
     const sessionId = await transfer(
@@ -213,6 +233,7 @@ export function handoffs(host: CliHost) {
     return { ...run, sessionId };
   }
   return {
+    requiresTransfer,
     transfer,
     boundary,
     stop() {

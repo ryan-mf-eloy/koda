@@ -38,6 +38,49 @@ it('L05 AC 17, L05 AC 19, L05 AC 35: only the reviewed ACP command receives both
   await closeSession(chat, pid);
 });
 
+it('R3921: switching models on one ACP login transfers history to a fresh process', async () => {
+  const app = await acpDesktop();
+  const { child, kind, connectionId } = await register(app, 'Amber', { mode: 'switch-model' });
+  const chat = await connect(app, child, kind, connectionId);
+  const pid = await twoTurns(chat);
+  const { client, db } = app;
+  const model = (await client.providers.models({ connectionId })).find((m) => m.slug === 'first');
+  if (!model) throw new Error('Missing alternate model');
+  if (!model.enabled) await client.providers.setModelEnabled({ modelId: model.id, enabled: true });
+  const switched = await client.conversations.switchModel({
+    id: chat.conversationId,
+    modelId: model.id,
+    providerConnectionId: connectionId,
+  });
+  expect(switched.value.handoff).toBe(true);
+  await retired(chat, pid);
+  const { runId } = (await chat.send('after-switch')).value;
+  await app.waitForRun(runId);
+  expect(
+    db
+      .prepare(
+        `
+      select s.seed,s.predecessor_session_id,r.model_id,u.credential_id,u.model_slug
+      from runs r join sessions s on s.id=r.session_id join usage_events u on u.run_id=r.id
+      where r.id=?`,
+      )
+      .all(runId),
+  ).toEqual([
+    {
+      seed: 'handoff',
+      predecessor_session_id: chat.target.sessionId,
+      model_id: model.id,
+      credential_id: chat.credentialId,
+      model_slug: 'first',
+    },
+  ]);
+  expect(child.lines().slice(-2)).toEqual([
+    'first with history',
+    expect.stringMatching(/^prompt after-switch [0-9]+$/),
+  ]);
+  expect(await app.calls()).toEqual([]);
+});
+
 it.each(['terminal', 'override', 'invalid-args', 'unsupported', 'personal'])(
   'L05 AC 5, L05 AC 12: a signed-out ACP peer offering %s never receives authentication over the pipes',
   async (mode) => {

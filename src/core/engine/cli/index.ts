@@ -31,6 +31,7 @@ export function createCliEngine(engine: Omit<CliHost, 'deps'>, deps: CliDeps) {
     credential: (run: { sessionId: string; agentId: string }) => saved(ctx, run)?.credential_id,
     verifyRun: (runId: string, route?: CliRoute) => verifyRun(host, runId, route),
     cancelHandoffs: handoff.stop,
+    requiresTransfer: handoff.requiresTransfer,
     transfer: handoff.transfer,
     boundary: handoff.boundary,
     kind: deps.kind,
