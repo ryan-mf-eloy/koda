@@ -1894,6 +1894,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
 | R3243 | Reject PostgreSQL host grants at the account boundary | Reject a new host authorization or copy before host discovery on both transports. Allow disabling host access and preserve revocation. | L16 §5.11, L16 AC 39 |
 
+### M6 project search in the command palette
+
+| #     | Topic                                           | Decision                                                                                                                                                                                        | Documents                    |
+| ----- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| R3260 | Route numeric pull queries to the project index | Keep channel prefixes for names. Use local project and cache-only pull summaries for recents. Revalidate mock review ownership on each search and preserve project identity through navigation. | L25 §5.1, L20 §5.7, L30 §5.9 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

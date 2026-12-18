@@ -1,3 +1,5 @@
+import { isPullQuery } from '@/services';
+
 /** Result groups, in the order the palette shows them. */
 export const GROUPS = [
   'agents',
@@ -34,6 +36,8 @@ export interface ParsedQuery {
  */
 export function parseScope(input: string, current: Scope | null = null): ParsedQuery {
   if (current) return { scope: current, query: input };
+  // Keep a lone hash editable while the next keystroke disambiguates channels from pull numbers.
+  if (input === '#' || isPullQuery(input)) return { scope: null, query: input };
   const prefix = input.charAt(0);
   const scope = SCOPE_PREFIXES[prefix];
   if (scope) return { scope, query: input.slice(1).trimStart() };

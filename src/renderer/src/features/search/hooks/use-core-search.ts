@@ -18,7 +18,7 @@ export function useCoreSearch(
   const q = query.trim().slice(0, MAX_QUERY);
   const enabled = q.length > 0 && scopeUsesCore(scope);
   const input = scope
-    ? { q, scope: scope as 'agents' | 'conversations' | 'channels' | 'artifacts' }
+    ? { q, scope: scope as 'agents' | 'conversations' | 'channels' | 'artifacts' | 'projects' }
     : { q };
   const result = useQuery('search.query', input, { enabled });
   const data = enabled && result.status === 'ready' ? result.data : undefined;

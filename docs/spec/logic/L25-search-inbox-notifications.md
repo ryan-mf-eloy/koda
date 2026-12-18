@@ -293,6 +293,12 @@ The compound key `repoId#number` keeps equal numbers from different repositories
 distinct. Treat an unscoped exact `#number` as a pull lookup. Other hash
 prefixes keep the channel shortcut. Explicit scopes take precedence.
 
+The palette leaves a single hash in the input while the next keystroke selects
+a channel or a pull number (R3260). It reads local project pages and cache-only
+pull summaries for recents. Typed results replace local hits, including after a
+profile changes or a cached pull becomes unavailable. Opening the palette never
+polls the forge.
+
 1. Normalise the query (NFD, strip marks, lowercase) and read a scope prefix (`@ # > /`) as the UI
    does; `>` and `/` are answered by the renderer only.
 2. Exact key hits first: `KODA-\d+` and `#\d+` resolve to the task or PR directly (score 1,000).

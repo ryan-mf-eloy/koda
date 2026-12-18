@@ -1,3 +1,6 @@
+import { forgeStatus } from '../code/profiles';
+import { prKey } from '../code/shared';
+import { isPullQuery, SEARCH_TITLE_MAX } from '@koda/contracts/lib/pull-query';
 import { excerpt, messageMatches, searchableText } from './search-excerpts';
 import { fuzzyMatch, wordPrefixMatch } from '@koda/contracts/lib/fuzzy';
 import type { Agent } from '@koda/contracts/entities/agent';
@@ -11,13 +14,13 @@ const SCOPED_LIMIT = 50;
 const PREFIXES: Record<string, string> = { '@': 'agents', '#': 'channels' };
 
 interface Doc {
-  kind: 'agent' | 'conversation' | 'artifact';
+  kind: 'agent' | 'conversation' | 'artifact' | 'repo' | 'pull';
   excerpt?: string;
   message?: boolean;
   entityId: string;
   title: string;
   body: string[];
-  updatedAt: string;
+  updatedAt?: string;
   href: string;
 }
 
@@ -50,6 +53,8 @@ function rank(text: string, docs: Doc[], channelsOnly: boolean) {
   return docs
     .filter((doc) => !channelsOnly || doc.title.startsWith('#'))
     .flatMap((doc) => {
+      if (doc.kind === 'pull' && isPullQuery(text) && doc.entityId.endsWith(text))
+        return [{ doc, ranges: [], score: 1000 }];
       const title = !doc.message && fuzzyMatch(text, doc.title);
       if (title && title.score >= length)
         return [{ doc, ranges: title.ranges, score: title.score }];
@@ -59,7 +64,7 @@ function rank(text: string, docs: Doc[], channelsOnly: boolean) {
     .sort(
       (a, b) =>
         b.score - a.score ||
-        b.doc.updatedAt.localeCompare(a.doc.updatedAt) ||
+        (b.doc.updatedAt ?? '').localeCompare(a.doc.updatedAt ?? '') ||
         a.doc.entityId.localeCompare(b.doc.entityId),
     )
     .filter(({ doc }) => {
@@ -112,6 +117,44 @@ function artifacts(ctx: MockContext) {
   return docs;
 }
 
+function projects(ctx: MockContext) {
+  const code = ctx.state.code;
+  const accounts = new Map<string, string>();
+  const docs: Doc[] = [];
+  for (const repo of code.repos.values()) {
+    docs.push({
+      kind: 'repo',
+      entityId: repo.id,
+      title: (repo.owner + '/' + repo.name).slice(0, SEARCH_TITLE_MAX),
+      body: repo.worktrees.filter((tree) => tree.state === 'ready').map((tree) => tree.branch),
+      href: '/code/' + repo.id,
+    });
+    if (repo.trust !== 'trusted') continue;
+    const status = forgeStatus(ctx, repo);
+    if (status.state === 'ok' && status.account) accounts.set(repo.id, status.account.id);
+  }
+  const encoder = new TextEncoder();
+  const prefix = new Uint8Array(4096);
+  const decoder = new TextDecoder();
+  for (const pull of code.pulls.values()) {
+    const { repoId, number } = pull;
+    const owner = accounts.get(repoId);
+    if (!owner || owner !== code.pullAccounts.get(prKey(repoId, number))) continue;
+    const { written } = encoder.encodeInto(pull.body, prefix);
+    const excerpt = decoder.decode(prefix.subarray(0, written));
+    docs.push({
+      kind: 'pull',
+      entityId: repoId + '#' + number,
+      title: pull.title.slice(0, SEARCH_TITLE_MAX),
+      body: ['#' + number, pull.author.name, pull.sourceBranch, ...pull.labels, excerpt],
+      excerpt,
+      updatedAt: pull.updatedAt,
+      href: '/code/' + repoId + '/pulls/' + number,
+    });
+  }
+  return docs;
+}
+
 function wanted(ctx: MockContext, text: string, scope?: string) {
   return [
     {
@@ -125,12 +168,14 @@ function wanted(ctx: MockContext, text: string, scope?: string) {
       on: !scope || ['conversations', 'channels', 'messages'].includes(scope),
     },
     { id: 'artifacts', docs: () => artifacts(ctx), on: !scope || scope === 'artifacts' },
+    { id: 'projects', docs: () => projects(ctx), on: !scope || scope === 'projects' },
   ];
 }
 function query(input: Record<string, unknown>, ctx: MockContext) {
   if (typeof input.q !== 'string' || input.q.length < 1) fail('rpc.invalid_input', 'q');
   let scope = typeof input.scope === 'string' ? input.scope : undefined;
   let text = input.q.trim();
+  if (!scope && isPullQuery(text)) scope = 'projects';
   const prefix = PREFIXES[text.charAt(0)];
   if (!scope && prefix) {
     scope = prefix;
@@ -153,7 +198,7 @@ function query(input: Record<string, unknown>, ctx: MockContext) {
           title: doc.title,
           ranges,
           ...excerpt(doc.excerpt, text, !!doc.message),
-          at: doc.updatedAt,
+          ...(doc.updatedAt ? { at: doc.updatedAt } : {}),
           href: doc.href,
           score,
         })),

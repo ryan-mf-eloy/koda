@@ -1,5 +1,6 @@
 import * as z from 'zod';
-import { pullSearchTarget } from '../lib/pull-query';
+import { pullSearchTarget, SEARCH_TITLE_MAX } from '../lib/pull-query';
+export { SEARCH_TITLE_MAX };
 import { idSchema } from '../schemas/ids';
 import { TextSchema } from '../text';
 
@@ -14,8 +15,6 @@ export const SEARCH_QUERY_MAX = 200;
 /** Hits per group without a scope, and the most a scoped query returns (L25 §5.1 rule 6). */
 export const SEARCH_GROUP_DEFAULT_LIMIT = 5;
 export const SEARCH_LIMIT_MAX = 50;
-/** `search_docs.title` is ≤ 300 chars (L25 §2.1); highlight ranges index into it. */
-export const SEARCH_TITLE_MAX = 300;
 
 /**
  * Groups the Core answers, in the palette's order (L25 §5.1 rule 6): Agents · Conversations ·

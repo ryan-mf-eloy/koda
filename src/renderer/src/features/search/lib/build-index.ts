@@ -29,8 +29,13 @@ export interface SearchData {
   conversations: Conversation[];
   tasks: Task[];
   automations: Automation[];
-  repos: Repo[];
-  pullRequests: PullRequest[];
+  repos: (Pick<Repo, 'id' | 'name' | 'owner'> & {
+    worktrees: Pick<Repo['worktrees'][number], 'name' | 'branch'>[];
+  })[];
+  pullRequests: Pick<
+    PullRequest,
+    'repoId' | 'number' | 'title' | 'sourceBranch' | 'state' | 'author'
+  >[];
   providers: Provider[];
   inbox: InboxItem[];
 }

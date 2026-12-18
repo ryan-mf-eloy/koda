@@ -70,6 +70,49 @@ describe('search store reads search.query (L30 §5.9 row 20)', () => {
     expect(groups[1]?.total).toBe(7);
   });
 
+  it('L25 §5.1: keeps same-number pulls in different projects and drops stale local hits', () => {
+    const a = 'rep_01JM0CK0000000000000000NVA',
+      b = 'rep_01JM0CK0000000000000000KCH';
+    const group: SearchGroup = {
+      id: 'projects',
+      total: 4,
+      items: [
+        {
+          id: a,
+          kind: 'repo',
+          entityId: a,
+          title: 'team/site',
+          href: '/code/' + a,
+          ranges: [],
+          score: 4,
+        },
+        ...[a, b, 'rep_01JM0CK0000000000000000LCH'].map((repo) => ({
+          id: repo + '#42',
+          kind: 'pull' as const,
+          entityId: repo + '#42',
+          title: 'Review',
+          href: '/code/' + repo + '/pulls/42',
+          ranges: [],
+          score: 3,
+        })),
+      ],
+    };
+    expect(scopeUsesCore('projects')).toBe(true);
+    const entities = {
+      ...context,
+      entityId: (id: string) => (id === a ? 'site' : id),
+      route: (href: string) => href.replace(a, 'site'),
+    };
+    const [result] = coreResultGroups([group], entities);
+    expect(result?.items.map((row) => [row.item.id, row.item.href])).toEqual([
+      ['repo:site', '/code/site'],
+      ['pr:site:42', '/code/site/pulls/42'],
+      ['pr:' + b + ':42', '/code/' + b + '/pulls/42'],
+    ]);
+    if (!result) throw new Error('Missing projects');
+    expect(mergeCoreGroups([result], [], GROUPS)).toEqual([]);
+  });
+
   it('replaces only the Core groups and keeps the palette order', () => {
     const settings: ResultGroup = { id: 'settings', items: [], total: 0 };
     const stale: ResultGroup = { id: 'agents', items: [], total: 3 };

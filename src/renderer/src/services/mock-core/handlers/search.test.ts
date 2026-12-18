@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { prKey } from '../code/shared';
 import { createMockCore, fixtureId } from '..';
 import { installCrypto } from '../context/test-files';
 installCrypto();
@@ -14,6 +15,38 @@ afterEach(() => {
 });
 
 describe('mock search.query (L25 §3.1)', () => {
+  it('L25 §5.1: returns project routes and only the selected account’s cached pull text', async () => {
+    const c = core();
+    try {
+      const repoId = fixtureId('rep', 'acme-web');
+      const pull = await c.client.code.getPull({ repoId, number: 412 });
+      const repo = c.state.code.repo(repoId);
+      const route = '/code/' + repoId;
+      const hits = async (q: string) =>
+        (await c.client.search.query({ q })).groups.flatMap((group) => group.items);
+      expect(await hits(repo.name)).toContainEqual(
+        expect.objectContaining({ kind: 'repo', entityId: repoId, href: route }),
+      );
+      const key = prKey(repoId, 412);
+      const target = expect.objectContaining({
+        kind: 'pull',
+        entityId: repoId + '#412',
+        href: route + '/pulls/412',
+      });
+      expect(await hits('#412')).toContainEqual(target);
+      c.state.code.pulls.set(key, {
+        ...pull,
+        body: 'uniqueforgeprobe ' + 'x'.repeat(4096) + ' outsideprefixprobe',
+      });
+      expect(await hits('uniqueforgeprobe')).toContainEqual(target);
+      expect(await hits('outsideprefixprobe')).not.toContainEqual(target);
+      c.state.code.pullAccounts.set(key, fixtureId('acc', 'another-account'));
+      expect(await hits('#412')).not.toContainEqual(target);
+      expect(await hits('uniqueforgeprobe')).not.toContainEqual(target);
+    } finally {
+      c.dispose();
+    }
+  });
   it('L25 AC 3: folds messages into visible conversations with bounded UTF-16 snippet ranges', async () => {
     const c = core(),
       conversationId = fixtureId('cnv', 'dm-nova');

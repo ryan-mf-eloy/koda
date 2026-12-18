@@ -1,11 +1,12 @@
-import { FileText } from 'lucide-react';
+import { pullSearchTarget } from '@/services';
+import { FolderGit2, GitPullRequest, FileText } from 'lucide-react';
 import type { SearchGroup, SearchHit } from '@/domain';
 import type { AvatarAgent } from '@/design-system/mascots';
 import type { ResultGroup, SearchItem } from './results';
 import type { GroupId, Scope } from './scope';
 
 /** The indexed groups of L25 §3.1. Commands and settings are always local. */
-export const CORE_GROUPS: readonly GroupId[] = ['agents', 'conversations', 'artifacts'];
+export const CORE_GROUPS: readonly GroupId[] = ['agents', 'conversations', 'artifacts', 'projects'];
 
 /** Whether a palette scope draws on `search.query` at all. */
 export function scopeUsesCore(scope: Scope | null): boolean {
@@ -14,6 +15,7 @@ export function scopeUsesCore(scope: Scope | null): boolean {
     scope === 'agents' ||
     scope === 'conversations' ||
     scope === 'channels' ||
+    scope === 'projects' ||
     scope === 'artifacts'
   );
 }
@@ -29,7 +31,7 @@ export interface CoreHitContext {
   route: (href: string) => string;
 }
 
-function hitItem(hit: SearchHit, context: CoreHitContext): SearchItem {
+function hitItem(hit: SearchHit, context: CoreHitContext): SearchItem | undefined {
   const id = context.entityId(hit.entityId);
   const snippet = hit.snippet
     ? {
@@ -38,6 +40,28 @@ function hitItem(hit: SearchHit, context: CoreHitContext): SearchItem {
           hit.snippetRanges?.map(([start, end]) => [start, end] as [number, number]) ?? [],
       }
     : {};
+  if (hit.kind === 'repo' || hit.kind === 'pull') {
+    const target = hit.kind === 'pull' ? pullSearchTarget(hit.entityId) : undefined;
+    if (hit.kind === 'pull' && !target) return;
+    const repoId = target?.repoId ?? hit.entityId,
+      number = target?.number;
+    const alias = context.entityId(repoId);
+    const key = hit.kind === 'repo' ? 'repo:' + alias : 'pr:' + alias + ':' + number;
+    const existing = context.local.get(key);
+    return {
+      id: key,
+      group: 'projects',
+      title: hit.title,
+      leading: existing?.leading ?? {
+        kind: 'icon',
+        icon: hit.kind === 'repo' ? FolderGit2 : GitPullRequest,
+      },
+      ...(existing?.subtitle ? { subtitle: existing.subtitle } : {}),
+      ...snippet,
+      ...(number ? { meta: { kind: 'text', text: '#' + number } } : {}),
+      href: context.route(hit.href),
+    };
+  }
   if (hit.kind === 'artifact') {
     const route = context.route(hit.href).split('?')[0];
     return {
@@ -72,11 +96,17 @@ export function coreResultGroups(groups: SearchGroup[], context: CoreHitContext)
     .map((group) => ({
       id: group.id as GroupId,
       total: group.total,
-      items: group.items.map((hit) => ({
-        item: hitItem(hit, context),
-        ranges: hit.ranges.map(([start, end]) => [start, end] as [number, number]),
-        score: hit.score,
-      })),
+      items: group.items.flatMap((hit) => {
+        const item = hitItem(hit, context);
+        if (!item) return [];
+        return [
+          {
+            item,
+            ranges: hit.ranges.map(([start, end]) => [start, end] as [number, number]),
+            score: hit.score,
+          },
+        ];
+      }),
     }));
 }
 
