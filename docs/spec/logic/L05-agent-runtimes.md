@@ -1108,6 +1108,25 @@ null, permissionMode, fullAccessAckId?, ackRows? }`. It carries no CLI token: th
   mirrored log, and the desktop asks for the difference the next time the user picks
   `full-access` there.
 
+**Controlled host link (R3640–R3641, ADR 0177).** At M6 the internal policy
+operations exercise both ends of this decision. The desktop reads the selected
+host login and its signed binding again. For an isolated login, `configDir`
+must equal the directory the host supplies for that credential. For a system
+login it is null. Only a covered full-access dispatch includes the grant id
+and the exact signed rows, retaining a previously acknowledged `N` even when
+the latest probe reports `A`.
+
+The receiver checks the runtime member against the authenticated dispatch for
+that run, agent, session, host, installation and acknowledgement version.
+It verifies its own selected login, disclosure and directory before computing
+the effective mode. A stale selection or changed envelope fails admission.
+A genuine dispatch that no longer covers the host's current column or version
+is capped, and the host records the counted row keys in matrix order in
+`runtime.full_access_capped`. The run owner records the effective mode and any
+cap event together. If admission fails, neither change commits. A lower mode
+sent by the desktop stays at that mode or lower. M10 connects these operations
+to the authenticated transport, host startup and mirror synchronization of L24b.
+
 #### 5.14.4 Detection and probe on hosts
 
 Detection (§5.3) runs over SSH in L24b's probe and on `runtimes.detect { hostId }`. The auth probe

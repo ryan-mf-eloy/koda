@@ -282,7 +282,7 @@ it.skipIf(process.platform === 'win32')(
   },
 );
 
-it('L05 AC 28 L05 AC 29 L05 AC 30 match account before age and forward only while the remote login is open', async () => {
+it('L05 AC 28 L05 AC 29 match account before age and forward only while the remote login is open', async () => {
   const hostId = t.ids.next('hst');
   const runtime = 'codex';
   const directory = vi.fn((id: string) => '/n/test/cli/' + id);

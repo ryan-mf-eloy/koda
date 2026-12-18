@@ -91,12 +91,7 @@ export function enforcement(f: PolicyFacts, accepted: FullAccessRow[]): Enforcem
     external: { unenforced: externalRows, ackRequired: externalRows.length > 0 && !covered },
   };
 }
-export function effective(
-  f: PolicyFacts,
-  caps: RunCaps,
-  view: EnforcementView,
-  integrityCap: boolean,
-) {
+function effective(f: PolicyFacts, caps: RunCaps, view: EnforcementView, integrityCap: boolean) {
   if (caps.external && view.external.ackRequired) throw new KodaError('runtime.blocked_by_policy');
   let mode = f.mode;
   function cap(limit: PermissionMode) {
@@ -108,4 +103,23 @@ export function effective(
     cap(f.runtime === 'codex' || f.runtime === 'acp' ? 'ask' : 'auto-edit');
   if (f.mediation === 'none' && mode !== 'full-access') return 'plan';
   return mode;
+}
+
+export function disposition(
+  f: PolicyFacts,
+  caps: RunCaps,
+  accepted: FullAccessRow[],
+  id: string | null,
+  integrityCap: boolean,
+) {
+  const v = enforcement(f, accepted);
+  const mode = effective(f, caps, v, integrityCap);
+  const notEnforced =
+    mode === 'full-access' ? v.fullAccess.unenforced.map((row) => row.guardrail) : [];
+  return {
+    mode,
+    ackId: notEnforced.length ? id : null,
+    notEnforced,
+    view: mode === f.mode ? v : enforcement({ ...f, mode }, accepted),
+  };
 }

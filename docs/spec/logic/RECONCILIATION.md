@@ -1488,6 +1488,13 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
 | R3267 | Separate the target of Git from desktop authority | Require a matching host id. Resolve LFS metadata on that workspace and pass only the Git-specific environment. Keep desktop authority out of host transfers. | L20 §5.1, ADR 0173 |
 
+### M6 remote Core runtime dispatch
+
+| ID    | Decision                                     | Effect                                                                                                                                                                                                                                                                                            | Spec                                        |
+| ----- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| R3640 | Bind CLI dispatch to the selected host login | Verify the selected credential, installation, enabled flag and host directory on both peers. Send the host's configuration directory or null. Include the precise signed rows and grant id only for a covered full-access run.                                                                    | L05 §§2.5, 5.14.3, 5.15                     |
+| R3641 | Recompute coverage on the receiving host     | Check the authenticated run binding before accepting the runtime member. Apply the host's current column and acknowledgement version, keep any tighter cap and record an insufficient grant in the session log for the mirror. M6 uses a controlled link. M10 owns the transport and live mirror. | L05 §§4.4, 5.14.3, L06 §3.4, L24b §§5.15–16 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
