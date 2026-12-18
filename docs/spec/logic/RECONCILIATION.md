@@ -1822,6 +1822,12 @@ separately in the M3 exit gate.
 | R2990 | CLI account actions         | Probe the selected login for a connection test, check a matching installation before selecting it and obtain a second decision before unpinning agents when removing that login.                                                                                               | L04 §§5.2, 9, L05 §§5.4–5.5, 9             |
 | R2991 | Account availability        | Recheck trust for each ACP definition even under an active family flag. Serialize account checks with sign-in and removal in the same row. Keep the selected model and audience visible when further choices are unavailable.                                                  | L05 §§5.4, 5.5, 9, L10 §9, L17 §9          |
 
+### M6 desktop script and editor tests
+
+| #     | Topic                            | Decision                                                                                                                                                                                                                                                                                                                           | Documents                                      |
+| ----- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| R3300 | Local script and editor coverage | Use the desktop Core to check script approval, rejection after changes and terminal state. Observe which shell method handles each file type. Substitute the PTY process and desktop shell, leaving project review and path checks in place. Check the installer buffer, rediscovery and executable selection in a temporary home. | L28 §5.4, L20 AC 4, 25, 43, L05 §5.3 and AC 34 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

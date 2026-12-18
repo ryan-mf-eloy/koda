@@ -283,6 +283,18 @@ Each scenario moves the second checkout within the fixture to exercise
 recovery. The terminal must echo the input with the test prefix before
 it exits. Tests for unavailable operations use no vendor credentials,
 external services or shell installers.
+Use a trusted local checkout for desktop script and editor tests. Exercise
+both Git object formats. Inject a PTY at the process boundary and record
+desktop shell calls. Check the command, working directory and final terminal
+state. A changed script must lose its approval. Check each reveal and open
+operation, including the absence of a host call for a missing file. The
+tests do not launch a real editor or run the setup command (R3300).
+
+For runtime selection, use a temporary home with an isolated search path.
+Observe the exact input sent to the installer terminal and the new detection
+record after it exits. A POSIX fixture also checks that choosing an executable
+by file grant keeps the runtime disabled. No installer runs.
+
 The opted-in headless fixture also supplies a path-only runtime host with an
 empty search path and the temporary home. Validate a negative local installation
 report and the offline-host refusal. Review the absolute Node test executable
