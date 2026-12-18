@@ -2119,6 +2119,13 @@ separately in the M3 exit gate.
 | ----- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3321 | Verify all new tables | Compare the table inventory across the M5 upgrade. Check all nineteen additions against SQLite's strict flag and retain the idempotence, backup, existing-data and foreign-key checks. | L02 §5.4 and ADR 0135 |
 
+### M6 terminal lifetime
+
+| #     | Topic             | Decision                                                                                                | Documents       |
+| ----- | ----------------- | ------------------------------------------------------------------------------------------------------- | --------------- |
+| R3900 | ConPTY exit drain | Ignore a resize refused because the process has exited. Drain the parser and use the native exit event. | L20 §5.13       |
+| R3901 | Missing exit code | Report an unknown status as null so the channel stays usable by sibling PTYs.                           | L20 §§4.3, 5.13 |
+
 ### M6 terminal coalescing
 
 | #     | Topic                          | Decision                                                                                                                                                                                            | Documents          |

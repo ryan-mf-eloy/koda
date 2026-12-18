@@ -51,9 +51,24 @@ function run(
     if (disposed) return;
     input.flush();
     screen.write('', () => {
-      if (!disposed) send({ op: 'exit', id, code: signal ? null : exitCode });
+      if (!disposed) send({ op: 'exit', id, code: signal ? null : (exitCode ?? null) });
     });
   });
+  function resize(cols: number, rows: number) {
+    if (ended) return;
+    input.flush();
+    try {
+      pty.resize(cols, rows);
+    } catch (error) {
+      // ConPTY knows the exit code before the socket has drained and node-pty emits onExit.
+      if (error instanceof Error && error.message === 'Cannot resize a pty that has already exited')
+        return;
+      throw error;
+    }
+    screen.write('', () => {
+      if (!disposed) screen.resize(cols, rows);
+    });
+  }
   function kill() {
     if (ended) return;
     if (process.platform !== 'win32') {
@@ -86,11 +101,7 @@ function run(
           if (!ended) pty.write(message.data);
           break;
         case 'resize':
-          input.flush();
-          if (!ended) pty.resize(message.cols, message.rows);
-          screen.write('', () => {
-            if (!disposed) screen.resize(message.cols, message.rows);
-          });
+          resize(message.cols, message.rows);
           break;
         case 'pause':
           input.hold(true);

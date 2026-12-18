@@ -1252,6 +1252,11 @@ handle from that generation. The host waits for its parser to drain before
 reporting exit and keeps the screen until the final read. Terminal PTYs never
 provide a path around a tool's sandbox.
 
+ConPTY may reject a resize after the process exits while its output pipe
+is still draining. Ignore that late resize and wait for the final output
+and exit event (R3900). Report a missing native exit code as `null` and
+keep sibling PTYs on the same channel running (R3901).
+
 - **PTY host process** (edge#16). Local PTYs (`node-pty`, ConPTY on Windows) and every terminal's
   `@xterm/headless` instance live in a dedicated `pty-host` process, not on the Core thread: an
   Electron utility process forked and supervised by main, connected to the Core by a MessagePort
