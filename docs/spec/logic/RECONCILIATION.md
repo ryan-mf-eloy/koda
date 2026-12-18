@@ -2049,6 +2049,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3620 | Verify the window's PTY stream | Attach from the built renderer through a test-only reader. Use a fixed peer under a temporary home to prove that reload preserves the process, replay and listening socket until close. | L20 §5.13.2, AC 17–18 |
 
+### M6 Electron project measurements
+
+| #     | Topic                                             | Decision                                                                                                                                                                                                                                      | Documents        |
+| ----- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| R3269 | Measure full patch delivery in the desktop window | Measure status and patch delivery through the production renderer transport using a disposable project. Only test builds expose the two reader methods. Validate every path, the exact 1 MiB patch and its final line before accepting times. | L20 §8, L27 §5.4 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

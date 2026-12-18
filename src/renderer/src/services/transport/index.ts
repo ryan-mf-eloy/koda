@@ -49,6 +49,11 @@ export async function createTransport(
         register: transport.client.frames.register,
         fromPaths: transport.client.uploads.fromPaths,
       };
+      (globalThis as { kodaPanelTest?: unknown }).kodaPanelTest = {
+        sourceControl: (input: KodaInputs['code']['sourceControl']) =>
+          transport.client.code.sourceControl(input),
+        diff: (input: KodaInputs['code']['diff']) => transport.client.code.diff(input),
+      };
       (globalThis as { kodaTerminalTest?: unknown }).kodaTerminalTest = {
         attachTerminal: (input: KodaInputs['code']['attachTerminal']) =>
           transport.client.code.attachTerminal(input),

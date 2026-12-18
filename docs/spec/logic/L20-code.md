@@ -1518,7 +1518,10 @@ Git allowlist. The checkpoint fixture uses that policy directly (R2449).
   diff within 100 ms. The [Core measurement](../../../src/core/api/compose/m6-diff-reply.test.ts)
   times the complete in-process reply for a patch of exactly 1 MiB, including Git
   headers. Record first use and 20 warm samples separately. Measure delivery to the
-  UI over the desktop transport as a separate check (R3592).
+  UI over the desktop transport as a separate check (R3592). The
+  [window measurement](../../../e2e/electron/code-panel.electron.ts) validates
+  all 1,000 changed paths and the returned patch content. It times receipt in
+  the renderer, excluding painting and test-runner communication (R3269).
 - Status refresh coalesced (300 ms debounce, at most one git status per worktree in flight).
 - Forge lists answer from `forge_objects` immediately and refresh in the background.
 - Terminal output reaches the renderer within 1 frame of coalescing; idle terminals cost no timers.
