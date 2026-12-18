@@ -2317,7 +2317,7 @@ Durable across link loss like any host run.
    appended system prompt the adapter needs (§2.6; never over SFTP, so no file exists with a wider
    mode even briefly, core4#7). The directory is removed by the supervisor on exit.
 3. **Bridge, preferred: Unix socket.** The desktop requests a stream-local remote forward
-   (`streamlocal-forward@openssh.com`) of `rts/<prc_id>/bridge.sock` to its loopback bridge for that
+   (`streamlocal-forward@openssh.com`) of `rts/<prc_id>/bridge.sock` directly to the bridge for that
    CLI process; sshd creates the socket inside the 0700 directory, so no other host user can connect
    to it or bind it after a link loss. The CLI's MCP config is a stdio entry `koda-hook mcp --socket
 <path>` and its hooks call `koda-hook --socket <path>` (L05 selects the mediation path); the
@@ -2336,7 +2336,7 @@ false`, `forwards.remoteTcp = true`; typically Win32-OpenSSH, `m10-verify`), the
    response MAC; `koda-hook` verifies the response MAC and fails closed (an answer that does not
    verify is a deny). No bearer token crosses the port. The desktop also checks that the forward it
    requested is the one the connection arrived on (the allocated port matches and the channel is
-   that forward's).
+   that forward's). Deliver only the live reservation's streams, without opening a desktop listener (ADR 0179).
 5. **Malformed or unauthenticated calls never stop a session** (R73, core4#6). The bridge closes a
    connection that fails the challenge, sends a bad MAC or a malformed body (`401` where a status
    can be sent); unauthenticated connections are capped at 4 concurrent per forward with a 1 s read

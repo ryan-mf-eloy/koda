@@ -1540,6 +1540,13 @@ separately in the M3 exit gate.
 | R3430 | Authenticated helper delivery | Read only the original private token file. Deliver one validated decision at a time with a separate write deadline. If delivery fails, stop without replay and use the blocking hook status. | L05 §§5.6–5.7                |
 | R3431 | Local helper executable       | Use the current Node host or the development build interpreter with the adjacent bundle. For packaged Electron require the matching native helper and target pin.                            | L05 §5.6, L29 §5.2, ADR 0167 |
 
+### M6 agentless runtime forwarding
+
+| #     | Topic             | Decision                                                                                                                                                                                                                                                                            | Documents                         |
+| ----- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| R3700 | Forward ownership | Accept streams only for the current process, host, channel, reservation and endpoint. Use the helper challenge on both transports and close pending streams on loss of authority.                                                                                                   | L05 §5.14.2, L24b §5.31, ADR 0179 |
+| R3701 | Forward refusal   | Only an explicit stream-local refusal permits an allocated loopback forward. Two refusals or a missing helper disable the bridge with separate reasons. Keep approvals on the exec channel. A working forward preserves the verified mediation. Resolve mode through target policy. | L05 §§5.7, 5.14.2, L09 §5.1       |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
