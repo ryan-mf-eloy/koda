@@ -261,6 +261,9 @@ the "denied: approval expired" notice of L06 §4.1 row 14, prepended to the user
 The local process holds its L12 skill copies across turns. Before a turn, check
 the pinned runtime, physical working directory and signed L09 scope for that run.
 A closed session, revoked worktree or replaced directory invalidates the lease.
+When the same path resolves to a different physical directory, leave the old
+turn's journal pending. Do not claim files or remove skill copies through
+the replacement (R3832).
 Release it once when the handle retires, including after a failed start (R3181).
 
 Local CLI turns use the L14 adaptation for their current message (R3183).

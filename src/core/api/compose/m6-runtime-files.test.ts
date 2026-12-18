@@ -5,7 +5,6 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  renameSync,
   writeFileSync,
   writeSync,
 } from 'node:fs';
@@ -14,7 +13,13 @@ import { expect, it, vi } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { fixtureGit } from '../../../../test/fixtures/git';
 import { projectFixture } from '../../db/testing';
-import { fileDesktop, skillForm } from './m6-runtime-files-fixture';
+import {
+  configureWatch,
+  fileDesktop,
+  replaceWorkingRoot,
+  rootMoves,
+  skillForm,
+} from './m6-runtime-files-fixture';
 
 const signal = new AbortController().signal;
 async function desktop() {
@@ -89,29 +94,37 @@ it('L12 AC 21: external instruction audiences materialize only agent skills unde
   await lease.release();
 });
 
-it('L05 §3.1: denies a stale process, a foreign run and a replaced physical working root', async () => {
-  const f = await desktop();
-  const a = await f.turn(),
-    b = await f.turn(await f.extra());
-  const first = a.start();
-  expect(first.valid()).toBe(true);
-  expect(() => a.start()).toThrow();
-  await expect(first.beforeTurn(b.runId, signal)).rejects.toMatchObject({
-    code: 'guardrail.denied',
-  });
-  await first.afterTurn(b.runId);
-  await first.release();
-  const next = a.start();
-  await first.release();
-  expect(next.valid()).toBe(true);
-  await next.beforeTurn(a.runId, signal);
-  await next.afterTurn(a.runId);
-  renameSync(a.cwd, a.cwd + '.old');
-  mkdirSync(a.cwd);
-  expect(next.valid()).toBe(false);
-  await next.release();
-  expect(readdirSync(a.cwd)).toEqual([]);
-});
+it.each(rootMoves)(
+  'L05 §3.1: denies a stale process, a foreign run and a replaced physical working root (%s)',
+  async (mode) => {
+    const f = await desktop();
+    const a = await f.turn(),
+      b = await f.turn(await f.extra());
+    configureWatch(a.opts.workspace, mode);
+    const first = a.start();
+    expect(first.valid()).toBe(true);
+    expect(() => a.start()).toThrow();
+    await expect(first.beforeTurn(b.runId, signal)).rejects.toMatchObject({
+      code: 'guardrail.denied',
+    });
+    await first.afterTurn(b.runId);
+    await first.release();
+    const next = a.start();
+    await first.release();
+    expect(next.valid()).toBe(true);
+    await next.beforeTurn(a.runId, signal);
+    await next.afterTurn(a.runId);
+    expect(next.valid()).toBe(true);
+    const readSkill = (root: string) =>
+      readFileSync(join(root, '.agents', 'skills', 'koda-map-points', 'SKILL.md'));
+    const original = readSkill(a.cwd);
+    const { previous, replacement } = replaceWorkingRoot(a.cwd, mode);
+    expect(next.valid()).toBe(false);
+    await next.release();
+    expect(readdirSync(replacement)).toEqual([]);
+    expect(readSkill(previous)).toEqual(original);
+  },
+);
 it('L12 §6: leaves a human skill untouched and appends one localized warning without the path', async () => {
   const f = await desktop();
   const a = await f.turn();

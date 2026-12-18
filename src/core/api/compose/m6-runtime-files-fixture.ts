@@ -1,9 +1,10 @@
-import { mkdirSync, realpathSync } from 'node:fs';
+import { mkdirSync, realpathSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { onTestFinished, vi } from 'vitest';
 import type { ProjectAccess, WorkingCopy } from '../../code';
 import { KodaError } from '../../kernel';
 import type { ExternalKind } from '../../runtimes';
+import { skillDirectories } from '../../skills';
 import type { AttachmentModel } from '../../uploads';
 import { createLocalWorkspace, rootsGuard } from '../../workspace';
 import * as guardrails from './guardrails';
@@ -161,4 +162,48 @@ export async function fileDesktop(start: Parameters<typeof desktopFixture>[0]) {
       checkout = undefined;
     },
   };
+}
+
+export const rootMoves = ['watched', 'unwatched', 'identity'] as const;
+
+type RootMove = (typeof rootMoves)[number];
+export function configureWatch(workspace: ReturnType<typeof createLocalWorkspace>, mode: RootMove) {
+  if (mode === 'unwatched')
+    vi.spyOn(workspace, 'watch').mockImplementation(() => {
+      throw new Error('Watch unavailable');
+    });
+}
+
+function moved(cwd: string, previous: string, mode: RootMove) {
+  try {
+    renameSync(cwd, previous);
+    return true;
+  } catch (error) {
+    if (
+      mode === 'watched' &&
+      process.platform === 'win32' &&
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === 'EPERM' || error.code === 'EBUSY')
+    )
+      return false;
+    throw error;
+  }
+}
+
+export function replaceWorkingRoot(cwd: string, mode: RootMove) {
+  const previous = cwd + '.old';
+  if (mode !== 'identity' && moved(cwd, previous, mode)) {
+    mkdirSync(cwd);
+    return { previous, replacement: cwd };
+  }
+  // A native watcher can hold the parent on Windows. Change only the identity read for this root.
+  const replacement = cwd + '.replacement';
+  mkdirSync(replacement);
+  const key = skillDirectories.key;
+  if (key(cwd) === key(replacement)) throw new Error('Expected distinct directories');
+  vi.spyOn(skillDirectories, 'key').mockImplementation((path) =>
+    key(path === cwd ? replacement : path),
+  );
+  return { previous: cwd, replacement };
 }
