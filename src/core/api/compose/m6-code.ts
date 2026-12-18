@@ -1,0 +1,162 @@
+import { hostname } from 'node:os';
+import { join } from 'node:path';
+import { parseBridgeResult } from '@koda/contracts/host-bridge';
+import { createProjects, projectSearch, type CodeService } from '../../code';
+import {
+  createForgeDispatch,
+  createGitSessions,
+  type EngineRuns,
+  type ConversationsModule,
+} from '../../engine';
+import { createForge } from '../../forge';
+import { KodaError } from '../../kernel';
+import type { Secrets } from '../../secrets';
+import { createProfileStore } from '../../settings';
+import type { VisibleProject } from '../../status';
+import type { Storage } from '../../storage';
+import type { buildContent } from './content';
+import { late } from './late';
+import type { M3Area } from './m3';
+import type { buildConnections } from './m5-connections';
+import { codeSessions } from './m6-code-sessions';
+import { forgeAccounts } from './m6-forge-accounts';
+import { forgeAuthorization } from './m6-forge-auth';
+import { terminalStatus } from './m6-terminal-status';
+import { codeWorkspace } from './m6-workspace';
+import type { RunnerArea } from './runner';
+import { composeTerminals } from './terminals';
+import type { Kernel } from './types';
+
+interface Deps {
+  m3: M3Area;
+  connections: ReturnType<typeof buildConnections>;
+  content: ReturnType<typeof buildContent>;
+  storage: Storage;
+  secrets: Secrets;
+  runs: EngineRuns;
+  engine: ConversationsModule;
+  runner: RunnerArea;
+}
+function userSettings(k: Kernel) {
+  const profile = createProfileStore(k);
+  return {
+    userName() {
+      const user = profile.get();
+      if (!user) throw new KodaError('core.internal');
+      return user.name;
+    },
+    get worktreePath() {
+      const selected = k.settings.get('git.worktreePath');
+      if (typeof selected === 'string') return selected;
+      const home = k.ports.osUser.homeDir;
+      if (!home) throw new KodaError('storage.dir_unavailable');
+      return join(home, 'Koda', 'worktrees');
+    },
+    async open(path: string, reveal: boolean) {
+      const host = k.ports.hostBridge;
+      if (!host) throw new KodaError('core.no_host');
+      const method = reveal ? 'os.showItemInFolder' : 'os.openPath';
+      const reply = await host.call(method, { path });
+      if (!parseBridgeResult('core-to-main', method, reply).success)
+        throw new KodaError('core.internal');
+    },
+  };
+}
+
+export function buildCode(k: Kernel, d: Deps) {
+  const { m3, content, connections, secrets, runs } = d;
+  const owner = late<ReturnType<typeof createProjects>>('projects');
+  const project = () => owner.get().access;
+  const remote = late<ReturnType<typeof createForge>>('forge');
+  const terminals = composeTerminals(
+    k,
+    m3.procs.processes.spawner,
+    d.storage.blobs,
+    secrets.redactor,
+    project,
+  );
+  const feedback = codeSessions({
+    db: k.db,
+    projects: owner.get,
+    forge: remote.get,
+    dispatch: createForgeDispatch({
+      ctx: runs.ctx,
+      conversations: d.engine.service,
+      untrusted: content.untrusted,
+      untilEnded: d.runner.driver.untilEnded,
+      stop: (input, principal) => runs.service.stop(input, principal),
+    }),
+  });
+  const identity = forgeAccounts(k);
+  const { transport, accounts, catalogue } = connections.knowledge;
+  const forge = createForge({
+    ...k,
+    transport,
+    resolve(repoId, worktreeId) {
+      const source = owner.get().forgeSource.resolve(repoId, worktreeId);
+      return source ? identity.resolve(source) : null;
+    },
+    authorize: forgeAuthorization(
+      { catalogue, clock: k.clock, transport, cliToken: connections.cliToken },
+      accounts,
+      (id, signal) => owner.get().forgeSource.verify(id, signal),
+    ),
+    pushed: (id, signal) => owner.get().forgeSource.pushed(id, signal),
+    draftPrs: () => k.settings.get('git.draftPrs') !== false,
+    run: feedback.run,
+    activeAgent: feedback.activeAgent,
+  });
+  remote.set(forge);
+  const user = userSettings(k);
+  const projects = createProjects({
+    ...k,
+    ...codeWorkspace(k, m3, secrets, project, connections.knowledge),
+    account: identity.account,
+    provider: identity.provider,
+    forge: forge.projects,
+    terminals,
+    grants: secrets.paths,
+    trust: secrets.projectTrust,
+    allowed: content.files.allowed,
+    redact: (text) => secrets.redactor.redact(text).text,
+    runTempRoot: join(k.config.dataDir, 'tmp', 'runs'),
+    get worktreePath() {
+      return user.worktreePath;
+    },
+    localName: hostname(),
+    userName: user.userName,
+    open: user.open,
+    sendNotes: feedback.sendNotes,
+  });
+  owner.set(projects);
+  runs.ctx.git = createGitSessions(runs.ctx, project);
+  m3.tools.registerGit(projects.gitTools, { allowHost: (input) => m3.egress.decide(input).allow });
+  const service: CodeService = { ...projects.service, ...forge.service, ...terminals.service };
+  const names = k.db.conn.prepare<[string], { name: string }>(
+    'SELECT name FROM worktrees WHERE id=?',
+  );
+  const visibleProject: VisibleProject = ({ repoId, number, pipelineId }) =>
+    forge.visible(repoId, {
+      ...(number !== undefined ? { number } : {}),
+      ...(pipelineId ? { pipelineId } : {}),
+    });
+  let stopping: Promise<void> | undefined;
+  async function shutdown() {
+    const closed = await Promise.allSettled([forge.close(), terminals.close(), projects.close()]);
+    if (closed.some((v) => v.status === 'rejected')) k.logger.warn('Project shutdown failed', {});
+  }
+  return {
+    service,
+    projects,
+    terminals,
+    forge,
+    visibleProject,
+    status: terminalStatus(terminals, (id) => names.get(id)?.name),
+    search: { repos: projectSearch(k.db), pulls: forge.search },
+    start() {
+      projects.start();
+      forge.start();
+    },
+    close: () => (stopping ??= shutdown()),
+  };
+}

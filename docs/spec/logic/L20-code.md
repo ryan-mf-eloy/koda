@@ -650,6 +650,13 @@ reviewable from its diff only.
 
 ### 5.4 Worktrees
 
+The composed Core uses one project authority for conversations, checkpoints, Git tools,
+MCP discovery and terminal launch. Project roots and checkout paths are revalidated on
+use. The connected forge resolves from the repository's own profile and canonical
+endpoint. Visibility and active port status are driven by desktop focus and live
+terminal ownership. The Core stops project monitors, terminal sessions and remote
+polling before closing the account manager and storage (R3238).
+
 - Location: `<git.worktreePath>/<repo name>/<worktree name>` (default `~/Koda/worktrees`) on
   the project's host. Branch name: `<git.branchPrefix><slug>` (default prefix `koda/`); from an
   issue: `<prefix><number>-<slug of title, ≤ 40 chars>`; from a PR: the PR's head branch name when

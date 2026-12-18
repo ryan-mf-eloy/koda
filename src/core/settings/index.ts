@@ -1,4 +1,5 @@
 /** Settings, profile and first run (L26): the registry-validated settings store and its RPC facade. */
+export { createProfileStore } from './profile';
 export { createSettings, type SettingsDeps, type SettingsService } from './service';
 export { createGitConfig, withFullName } from './host-sources';
 export { localBuildInfo } from './build-info';

@@ -1430,6 +1430,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
 | R3251 | Check ownership when interrupted during checkpoint publication | Use a separate bounded conditional delete on the private ref after cancellation. Validate the two-second limit over twenty warm W-repo runs in both Git object formats. | L20 §5.6, L06 §5.6, L27 B25 |
 
+### M6 code service composition
+
+| #     | Topic                               | Decision                                                                                                                                                                                                                  | Documents                              |
+| ----- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| R3238 | Share one project authority in Core | Compose the signed project, repository search, Git operations, session checkout, checkpoints, forge, terminals and status. Stop project consumers before account teardown. Require explicit grants for project selection. | L20 §§5.4, 5.8, 5.13, L06 §5, ADR 0161 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -45,6 +45,7 @@ import type { Kernel } from './types';
  */
 export interface M3Area {
   procs: ProcessesArea;
+  egress: ReturnType<typeof egressPolicyOf>;
   tools: ToolsModule;
   toolInputs: ToolInputsModule;
   guardrails: ReturnType<typeof buildGuardrails>;
@@ -107,6 +108,9 @@ export function buildM3(
   };
   // --- end step 9 hooks ---
   // 4. processes and sandbox (P): G's egress lists and denylist, A's egress approval (late).
+  const egress = egressPolicyOf(k, policyLate, killEngaged, (id) =>
+    deps.engineRuns.get().ctx.git?.network(id),
+  );
   const procs: ProcessesArea = buildProcesses(k, {
     review: (runId, count, tx) =>
       safety.approvals.raise(
@@ -130,9 +134,7 @@ export function buildM3(
     effective: (row) => secrets.rowMac.reader.effective('unsandboxed_targets', row),
     absent: (row) => secrets.rowMac.reader.absent('unsandboxed_targets', row),
     denylist,
-    egressPolicy: egressPolicyOf(k, policyLate, killEngaged, (id) =>
-      deps.engineRuns.get().ctx.git?.network(id),
-    ),
+    egressPolicy: egress,
     // A's `egress` approval through the runner's step (N, step 9); refused until it is wired.
     egressApprovals: {
       raise: (input) => {
@@ -263,6 +265,7 @@ export function buildM3(
   }
   return {
     procs,
+    egress,
     tools,
     toolInputs,
     guardrails,

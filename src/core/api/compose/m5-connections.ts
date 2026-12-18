@@ -42,6 +42,7 @@ import { cryptoRandom } from './runner-tools';
 import type { Kernel } from './types';
 
 interface Deps {
+  projects?(): readonly { id: string; path: string }[];
   storage: Storage;
   content: ReturnType<typeof buildContent>;
   secrets: Secrets;
@@ -53,7 +54,10 @@ type Credentials = ReturnType<typeof createMcpSignIn>;
 type Tools = ReturnType<typeof createMcpTools>;
 type Accounts = ReturnType<typeof createIntegrationAccounts>;
 
-export function buildConnections(k: Kernel, { storage, content, secrets, signing, m3 }: Deps) {
+export function buildConnections(
+  k: Kernel,
+  { storage, content, secrets, signing, m3, projects }: Deps,
+) {
   const launcher = late<LaunchManager>('mcp-launcher');
   const accounts = late<Accounts>('accounts');
   const tools = late<Tools>('mcp-tools');
@@ -127,7 +131,7 @@ export function buildConnections(k: Kernel, { storage, content, secrets, signing
   const servers = createMcpLauncher({
     ...k,
     signing,
-    ...buildMcpPlatform(k, m3.procs, storage.blobs),
+    ...buildMcpPlatform(k, m3.procs, storage.blobs, projects),
     secrets: secrets.store,
     forms: secrets.api,
     redactor: secrets.redactor,
@@ -239,6 +243,7 @@ export function buildConnections(k: Kernel, { storage, content, secrets, signing
   let stopping: Promise<void> | undefined;
   return {
     bind,
+    cliToken: cli.cliToken,
     mcp,
     integrations,
     policy,

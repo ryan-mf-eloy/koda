@@ -9,6 +9,7 @@ import {
 import type { CoreConfig } from '../kernel';
 import { MIGRATIONS, acquireDataDirLock, openDb, runMigrations } from '../db';
 import type { Db } from '../db';
+import { buildCode } from './compose/m6-code';
 import { buildConnections } from './compose/m5-connections';
 import { lateTools } from './compose/m5-dispatch';
 import { accessRows } from './compose/m5-checks';
@@ -319,8 +320,14 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   // below. Wave 2 adds 9 (runner, N), 10 (needs-you, A; status and live, L) and 11 (recovery, V). ---
   // M3 step 10 (L), the part A and the tray read first: `Spend` over the ledger, the run counts.
   const spend = createSpend({ db: k.db });
-  const runActivity = createRunActivity({ db: k.db });
+  const codeLate = late<ReturnType<typeof buildCode>>('code');
+  const runActivity = createRunActivity({
+    db: k.db,
+    activeTerminals: () => (codeLate.isSet() ? codeLate.get().terminals.activeCount() : 0),
+  });
+  const sessionTarget = (id: string) => codeLate.get().projects.access.sessionTarget(id);
   const m3 = buildM3(k, {
+    sessionTarget,
     dynamic: lateTools(() => connectionsLate.get().dynamic),
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
     secrets,
@@ -367,7 +374,14 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     signing,
   });
   contentLate.set(content);
-  const connections = buildConnections(k, { storage, content, m3, signing, secrets });
+  const connections = buildConnections(k, {
+    storage,
+    content,
+    m3,
+    signing,
+    secrets,
+    projects: () => (codeLate.isSet() ? codeLate.get().projects.trustedProjects() : []),
+  });
   connectionsLate.set(connections);
   const libraries = buildLibraries(k, {
     required: requiredIntegrations(connections.policy),
@@ -419,7 +433,12 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   agentsLate.set(agents);
 
-  const engine = buildConversations(k, { agents, storage, modelCheck: modelPolicy.modelCheck });
+  const engine = buildConversations(k, {
+    agents,
+    storage,
+    modelCheck: modelPolicy.modelCheck,
+    requireWorktree: sessionTarget,
+  });
   engineLate.set(engine);
   // M3 step 8 (S): sessions, runs, log, scheduler, session streams.
   const engineRuns = buildEngineRuns(k, {
@@ -463,8 +482,20 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     m3,
     engineRuns: engineRuns.runs,
   });
+  const code = buildCode(k, {
+    engine,
+    runs: engineRuns.runs,
+    runner,
+    connections,
+    m3,
+    storage,
+    content,
+    secrets,
+  });
+  codeLate.set(code);
   // --- end step 9 ---
   const { search, inbox } = buildSearch(k, {
+    projects: code.search,
     artifacts: content.artifacts.search,
     agents,
     engine,
@@ -474,6 +505,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   connections.bind({ runner, inbox, engineRuns: engineRuns.runs });
   // M3 step 10 (L): live facts, the status stream, `usage.today`; the activity consumer catches up.
   const live = buildLive(k, {
+    terminals: code.status,
+    visibleProject: code.visibleProject,
     agents,
     engineRuns: engineRunsLate,
     context,
@@ -507,6 +540,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   function start() {
     if (!overrides.recovery) recovery.recover(k.facts);
     if (!k.config.safeMode) {
+      code.start();
       connections.start();
       transfer.start();
       libraries.start();
@@ -524,7 +558,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const fakeHost = __KODA_TEST_HOOKS__ ? (ports.fakeModel ?? providerNet.scripted) : undefined;
   const api = buildApi(k, {
     facades: {
-      code: f.code,
+      code: f.code ?? code.service,
       runtimes: f.runtimes,
       subscription: f.subscription,
       mcp: f.mcp ?? connections.mcp,
@@ -615,6 +649,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
+      await code.close();
       await connections.close();
       await transfer.close();
       await libraries.close();
@@ -627,6 +662,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       engineRuns.runs.scheduler.stop();
       live.stop();
       recovery.close();
+      void code.close();
       void connections.close();
       // L06 row 32: in-flight calls are cut and `running` runs become `interrupted`.
       if (mode === 'close') void runner.quit();
@@ -649,6 +685,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await libraries.recover();
     },
     async abort() {
+      await code.close();
       await connections.close();
       await transfer.close();
       await libraries.close();

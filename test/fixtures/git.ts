@@ -1,5 +1,5 @@
 import { execFile, spawn } from 'node:child_process';
-import { writeFile } from 'node:fs/promises';
+import { mkdir, realpath, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -62,4 +62,18 @@ export async function fixtureGit(root: string) {
     });
     return stdout;
   };
+}
+
+export async function checkoutFixture(directory: string, format: 'sha1' | 'sha256') {
+  const root = join(await realpath(directory), 'repo');
+  await mkdir(root);
+  const run = await fixtureGit(root);
+  const git = async (...args: string[]) => (await run(...args)).trim();
+  await git('init', '-b', 'main', '--object-format=' + format);
+  await git('config', 'user.name', 'Tester');
+  await git('config', 'user.email', 'test@example.invalid');
+  await writeFile(join(root, 'a.md'), 'base\n');
+  await git('add', '--', 'a.md');
+  await git('commit', '-m', 'base');
+  return { root, git };
 }
