@@ -8,6 +8,7 @@ import { createForge, type ForgeTarget, type ForgeRun, type IssueImport } from '
 export const caller = { principal: 'local-desktop', clientId: 'fixture' } as const;
 export const sha = '1'.repeat(40);
 export const at = '2026-01-01T00:00:00Z';
+export const noThreads = { nodes: [], pageInfo: { hasNextPage: false, endCursor: null } };
 export const pull = {
   number: 3,
   title: 'topic',

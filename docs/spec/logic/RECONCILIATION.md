@@ -2209,6 +2209,12 @@ separately in the M3 exit gate.
 | ----- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
 | R4025 | Scoped pull cache | Keep the current discussion and checks when only a summary is available for the same revision. Clear them on changed revisions and honor empty detail responses. | L20 §§5.7, 5.8, 5.12 |
 
+### M6 · Page GitHub review threads
+
+| #     | Topic            | Decision                                                                                                                                                           | Documents      |
+| ----- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| R4026 | Timeline actions | Read successive GraphQL pages before matching REST comments so later threads retain their identity, resolution state and available actions. Stop on cursor cycles. | L20 §§5.8, 9.6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
-import { setup, caller, at, sha, pull } from './fixture';
+import { setup, noThreads, caller, at, sha, pull } from './fixture';
 import { row } from './protocol';
 const fixture = setup(migratedTestDb, seedToolRun);
 it('L20 AC 12: selected GitLab review never releases unrelated drafts or accepts a weaker state', async () => {
@@ -74,7 +74,7 @@ it('L20 AC 13: review is read-only, submits the agent comment and refuses a thre
     if (path.endsWith('/pulls/3')) return Response.json(pull);
     if (path === '/graphql')
       return Response.json({
-        data: { repository: { pullRequest: { reviewThreads: { nodes: [] } } } },
+        data: { repository: { pullRequest: { reviewThreads: noThreads } } },
       });
     if (r.method === 'POST') {
       const body = row(await r.json());

@@ -1,6 +1,8 @@
 import { fail, row, rows, text, digest, type Row } from './protocol';
 import type { Client } from './client';
 
+export const maxPages = 30;
+
 export async function all(c: Client, path: string, field?: string, stale = false) {
   const { origin, base } = c.root;
   const first = new URL(origin + base + path);
@@ -9,7 +11,7 @@ export async function all(c: Client, path: string, field?: string, stale = false
   const visited = new Set<string>();
   let next = first;
   for (;;) {
-    if (visited.has(next.href) || visited.size >= 30) fail();
+    if (visited.has(next.href) || visited.size >= maxPages) fail();
     visited.add(next.href);
     const r = await c.request(next.href.slice((origin + base).length), { stale });
     const data = c.bb ? row(r.data).values : field ? row(r.data)[field] : r.data;

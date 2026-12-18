@@ -1046,7 +1046,9 @@ A response that only marks a review as read cannot establish a change request.
   (`LEFT`/`RIGHT`); GitLab needs a position with base/start/head SHAs. A line no longer in the diff
   → `forge.line_outdated`.
 - Threads: reply via REST; resolve via GitHub GraphQL `resolveReviewThread` /
-  `unresolveReviewThread` and GitLab discussion `resolved`.
+  `unresolveReviewThread` and GitLab discussion `resolved`. Follow GitHub review
+  thread cursors before joining each thread to its root comment. Reject repeated
+  cursors or an incomplete traversal at the page limit (R4026).
 - **Comments to the agent**: `sendNotes` / `sendCommentsToAgent` send a user message to the coding
   session of the PR's worktree (the latest active one), creating a session with the PR's author
   agent (or the repo's `reviewer_agent_id`) when none exists. With no active session and no
