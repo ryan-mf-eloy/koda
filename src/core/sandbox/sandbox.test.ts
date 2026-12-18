@@ -279,6 +279,40 @@ describe('confine (L09 §5.10, R109 fail closed)', () => {
     },
   );
 
+  it.skipIf(process.platform === 'win32').each([false, true])(
+    'L03 AC 25: the inner shell sees only authorized SSH transport (SSH %s)',
+    async (ssh) => {
+      const { sandbox, backend } = sandboxWith('linux');
+      await sandbox.probe();
+      const env = ssh
+        ? { ...request.env, GIT_ALLOW_PROTOCOL: 'ssh', GIT_SSH_COMMAND: 'ssh -o BatchMode=yes' }
+        : request.env;
+      const check = ssh
+        ? '[ "$GIT_SSH_COMMAND" = "ssh -o BatchMode=yes -o ProxyCommand=fixture" ] && [ "$SRT_SSH_PROXY_COMMAND" = fixture ]'
+        : '[ -z "${GIT_SSH_COMMAND+x}${SRT_SSH_PROXY_COMMAND+x}" ]';
+      const confined = await sandbox.confine({
+        ...request,
+        cwd: process.cwd(),
+        command: '/bin/sh',
+        args: ['-c', check + ' && [ -n "$HTTPS_PROXY" ] && [ -n "$ALL_PROXY" ]'],
+        env,
+      });
+      try {
+        const line = backend.wraps[0]?.commandLine ?? 'exit 2';
+        const child = spawnSync('/bin/sh', ['-c', line], {
+          env: {
+            ...confined.env,
+            GIT_SSH_COMMAND: 'ssh -o ProxyCommand=fixture',
+            SRT_SSH_PROXY_COMMAND: 'fixture',
+          },
+        });
+        expect(child.status).toBe(0);
+      } finally {
+        await confined.release();
+      }
+    },
+  );
+
   it('wraps the quoted command with this group credentials and runs it with sh -c', async () => {
     const { sandbox, backend } = sandboxWith('linux');
     await sandbox.probe();

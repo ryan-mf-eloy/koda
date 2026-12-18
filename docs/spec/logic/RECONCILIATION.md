@@ -1586,6 +1586,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3279 | Retain the warning on pinned approvals | Show the complete unconfined execution notice once above the options on a compact approval even when ordinary detail rows are suppressed. Keep the transcript detail and independent session notices. | L09 §5.10, L05 §5.9.1 |
 
+### M6 SSH environment isolation
+
+| #     | Topic                                             | Decision                                                                                                                                                                                                                                                                               | Documents       |
+| ----- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| R3282 | Exercise Git and shell isolation on the same Core | Strip the SSH helpers added by the sandbox runtime inside the confinement boundary. Retain proxy routing and batch mode for authorized Git SSH transfers. Check a real approved shell and a substituted Git fetch child in the same Core. No external peer or user socket is required. | L03 §5.5, AC 25 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

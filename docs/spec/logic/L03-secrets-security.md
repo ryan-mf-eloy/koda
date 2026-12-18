@@ -708,7 +708,14 @@ For read-only repository ingestion the Core sets `GIT_CONFIG_GLOBAL` to an empty
 `GIT_NO_LAZY_FETCH=1`. It sets `GIT_ALLOW_PROTOCOL=https` for authorized HTTPS transfers and the
 empty string for local calls. None of these values comes from a repository or the parent environment.
 
-`SSH_AUTH_SOCK` is never given to the agent shell tool or to CLI runtimes. The Core never passes
+`SSH_AUTH_SOCK` is never given to the agent shell tool or to CLI runtimes. A desktop fetch
+while a project run waits for shell approval cannot extend that shell's environment.
+The [sandbox adapter](https://github.com/anthropic-experimental/sandbox-runtime/blob/v0.0.83/src/sandbox/sandbox-utils.ts#L857-L873)
+sets SSH proxy variables after the outer environment is filtered. Before invoking
+the confined child, clear both `GIT_SSH_COMMAND` and `SRT_SSH_PROXY_COMMAND`.
+Only a Git transport explicitly authorized for SSH keeps the proxy with batch mode
+first ([Git command selection](https://git-scm.com/docs/git#Documentation/git.txt-codeGITSSHCOMMANDcode),
+R3282). SSH commit signing can still use its expressly granted socket. The Core never passes
 `KODA_*` (except the two agent IDs above), `ELECTRON_*`, `NODE_OPTIONS`, `NODE_PATH`, `LD_PRELOAD` or
 `DYLD_*` to its children, even if a user or server config names them. A user-declared shell env var
 whose name matches the secret pattern of §5.3 is refused with `env.secret_name` (use an MCP or

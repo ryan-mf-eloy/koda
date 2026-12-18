@@ -130,10 +130,12 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
         if (profile.cacheDir) prepareCache(profile.cacheDir, deps.context().home);
         await deps.backend.initialize(profile.proxyPort, rgCommand);
         wrapped = await deps.backend.wrap({
-          commandLine: commandLine(command, args, cwd, {
-            ...proxyExports(profile, deps.platform),
-            ...tempExports(profile),
-          }),
+          commandLine:
+            sshTransport(env) +
+            commandLine(command, args, cwd, {
+              ...proxyExports(profile, deps.platform),
+              ...tempExports(profile),
+            }),
           cwd,
           config,
         });
@@ -170,6 +172,16 @@ export function createSandbox(deps: SandboxDeps): LocalSandbox {
       };
     },
   };
+}
+
+// The runtime injects its own SSH proxy after the outer environment is filtered.
+// Keep the route for an authorized transfer, with batch mode before the proxy options.
+function sshTransport(env: Readonly<Record<string, string>>): string {
+  const batch = 'ssh -o BatchMode=yes';
+  if (env.GIT_ALLOW_PROTOCOL !== 'ssh' || env.GIT_SSH_COMMAND !== batch) {
+    return 'unset GIT_SSH_COMMAND SRT_SSH_PROXY_COMMAND || exit 1; ';
+  }
+  return `case "$GIT_SSH_COMMAND" in "${batch}") ;; "ssh "*) export GIT_SSH_COMMAND="${batch} \${GIT_SSH_COMMAND#ssh }" ;; *) exit 1 ;; esac; `;
 }
 
 /** POSIX single quoting: the only metacharacter inside `'…'` is `'` itself. */
