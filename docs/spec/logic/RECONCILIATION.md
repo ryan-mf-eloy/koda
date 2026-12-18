@@ -1482,6 +1482,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------- |
 | R3254 | Launch the hook with an argument vector | Share the reviewed binary and prefix with MCP. Use exec form so spaces survive and Windows needs no shell. Block on error. | L05 §5.6  |
 
+### M6 project host binding
+
+| #     | Topic                                             | Decision                                                                                                                                                     | Documents          |
+| ----- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| R3267 | Separate the target of Git from desktop authority | Require a matching host id. Resolve LFS metadata on that workspace and pass only the Git-specific environment. Keep desktop authority out of host transfers. | L20 §5.1, ADR 0173 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

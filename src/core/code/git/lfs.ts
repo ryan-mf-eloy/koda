@@ -1,8 +1,7 @@
 import { lstat } from 'node:fs/promises';
-import { join } from 'node:path';
 import * as z from 'zod';
 import { refused, validate } from './arguments';
-import type { Execute } from './process';
+import { assertBinding, workspacePaths, type Execute, type ProjectGitDeps } from './process';
 import type { Setting } from './registry';
 
 const files = z.array(z.string().min(1)).max(500000);
@@ -61,7 +60,18 @@ async function checkFile(exec: Execute, url: URL, args: string[], overrides: str
     checkValue(url, key!, value!);
   }
 }
+async function configFile(d: ProjectGitDeps, cwd: string) {
+  assertBinding(d);
+  const path = workspacePaths(d.workspace).join(cwd, '.lfsconfig');
+  if (d.hostId !== undefined) return d.workspace.lstat(path);
+  const stat = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw refused();
+  });
+  return stat && { kind: stat.isFile() ? 'file' : 'other', size: stat.size };
+}
+
 async function checkEndpoint(
+  d: ProjectGitDeps,
   exec: Execute,
   settings: Setting[],
   cwd: string,
@@ -69,11 +79,9 @@ async function checkEndpoint(
   ref: string,
   overrides: string[],
 ) {
-  const config = await lstat(join(cwd, '.lfsconfig')).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'ENOENT') throw refused();
-  });
+  const config = await configFile(d, cwd);
   if (config) {
-    if (!config.isFile() || config.size > 65536) throw refused();
+    if (config.kind !== 'file' || config.size > 65536) throw refused();
     await checkFile(exec, url, ['--file', '.lfsconfig'], overrides);
   }
   for (const source of new Set([':', 'HEAD:', ref + ':'])) {
@@ -89,6 +97,7 @@ async function checkEndpoint(
   }
 }
 export async function lfsUpload(
+  d: ProjectGitDeps,
   exec: Execute,
   settings: Setting[],
   cwd: string,
@@ -101,7 +110,7 @@ export async function lfsUpload(
   const ref = await sourceRef(exec, refspec, probe);
   if (!(await tracked(exec, ref || refspec.split(':')[0]!, probe))) return;
   if (!branch.safeParse(ref).success) throw refused();
-  await checkEndpoint(exec, settings, cwd, url, ref, probe);
+  await checkEndpoint(d, exec, settings, cwd, url, ref, probe);
   await exec(['lfs', 'push', '--', remote, ref], {
     overrides,
     protocol: url.protocol === 'https:' ? 'https' : 'ssh',

@@ -1,7 +1,7 @@
 import { KodaError } from '../../kernel';
 import type { GitInvocation, ProjectGit } from '../ports';
 import { checkInvocation, command, destination, oid, validate } from './arguments';
-import { executor, type ProjectGitDeps } from './process';
+import { checkTarget, executor, type ProjectGitDeps } from './process';
 import { mergeDriver, policy } from './registry';
 import { configuration, review } from './review';
 import { endpoint, transfer } from './transfer';
@@ -10,9 +10,8 @@ export type { ProjectGitDeps } from './process';
 
 export function createProjectGit(d: ProjectGitDeps): ProjectGit {
   let ready = false;
-  async function prepare(i: GitInvocation) {
-    if (d.workspace.target.kind !== 'local')
-      throw new KodaError('code.path_denied', { params: { reason: 'host' } });
+  async function prepare(i: GitInvocation, trustFiles = false) {
+    checkTarget(d, i, trustFiles);
     const exec = executor(d, i);
     if (!ready) {
       const { stdout } = await exec(['version']);
@@ -28,14 +27,14 @@ export function createProjectGit(d: ProjectGitDeps): ProjectGit {
     validate,
     async endpoint({ cwd, signal, transfer, trustedHash }) {
       validate(transfer.remote, 'remote');
-      const exec = await prepare({ cwd, signal, argv: ['version'] });
+      const exec = await prepare({ cwd, signal, argv: ['version'] }, true);
       const settings = await configuration(exec);
       if ((await review(cwd, settings)).gitConfigHash !== trustedHash)
         throw new KodaError('code.git_config_changed');
       return endpoint(exec, transfer, settings);
     },
     async inspect(cwd, signal) {
-      const exec = await prepare({ cwd, signal, argv: ['version'] });
+      const exec = await prepare({ cwd, signal, argv: ['version'] }, true);
       const settings = await configuration(exec);
       const { gitConfigHash, entries, observations, hooksPath } = await review(cwd, settings);
       const hosts = new Set<string>();

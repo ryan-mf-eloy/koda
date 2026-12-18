@@ -1,19 +1,49 @@
-import { dirname } from 'node:path';
+import { posix, win32 } from 'node:path';
+import type { Workspace } from '../../workspace';
 import { KodaError } from '../../kernel';
 import { buildChildEnv, gitEnv, GIT_HARDENING_ARGS } from '../../secrets';
 import type { GitAuthorization, GitInvocation, KnowledgeGitDeps } from '../ports';
 import { fixed } from './fixed';
 
-export interface ProjectGitDeps extends Pick<KnowledgeGitDeps, 'workspace' | 'env'> {
-  authorize(input: {
-    url: string;
-    accountId?: string;
-    repoId?: string;
-    recheck(): Promise<void>;
-    direction: 'clone' | 'fetch' | 'push';
-    signal: AbortSignal;
-  }): Promise<GitAuthorization>;
+type ProjectTarget =
+  | { hostId?: undefined; workspace: KnowledgeGitDeps['workspace'] }
+  | { hostId: string; workspace: Pick<Workspace, 'target' | 'platform' | 'exec' | 'lstat'> };
+export type ProjectGitDeps = ProjectTarget &
+  Pick<KnowledgeGitDeps, 'env'> & {
+    authorize(input: {
+      url: string;
+      accountId?: string;
+      repoId?: string;
+      recheck(): Promise<void>;
+      direction: 'clone' | 'fetch' | 'push';
+      signal: AbortSignal;
+    }): Promise<GitAuthorization>;
+  };
+export function workspacePaths(workspace: ProjectGitDeps['workspace']) {
+  return workspace.platform === 'win32' ? win32 : posix;
 }
+
+export function assertBinding(d: ProjectGitDeps) {
+  const target = d.workspace.target;
+  if (target.kind === 'local' ? d.hostId !== undefined : !d.hostId || target.hostId !== d.hostId)
+    throw new KodaError('code.path_denied', { params: { reason: 'host' } });
+}
+
+export function checkTarget(d: ProjectGitDeps, i: GitInvocation, trustFiles: boolean) {
+  assertBinding(d);
+  if (d.hostId === undefined) return;
+  // Desktop approvals, agent grants and signing paths cannot authorize a host operation.
+  if (
+    trustFiles ||
+    i.agent ||
+    i.trustedHash !== undefined ||
+    i.indexFile !== undefined ||
+    i.transfer?.accountId !== undefined ||
+    (i.identity && i.identity.signing.kind !== 'none')
+  )
+    throw new KodaError('code.path_denied', { params: { reason: 'host' } });
+}
+
 interface Execution {
   overrides?: readonly string[];
   protocol?: 'https' | 'ssh';
@@ -21,11 +51,9 @@ interface Execution {
   primary?: boolean;
   exit?: readonly number[];
 }
-function environment(
-  { workspace, env }: ProjectGitDeps,
-  i: GitInvocation,
-  { protocol, primary }: Execution,
-) {
+function environment(d: ProjectGitDeps, i: GitInvocation, { protocol, primary }: Execution) {
+  const { workspace } = d;
+  const env: ProjectGitDeps['env'] = d.hostId === undefined ? d.env : {};
   const signing = primary && i.argv[0] === 'commit' ? i.identity?.signing.kind : undefined;
   const ssh = protocol === 'ssh';
   const set: Record<string, string> = {
@@ -33,11 +61,10 @@ function environment(
     GIT_OPTIONAL_LOCKS: '0',
     GIT_NO_LAZY_FETCH: '1',
     GIT_ALLOW_PROTOCOL: protocol ?? '',
-    GIT_CEILING_DIRECTORIES: dirname(i.cwd),
+    GIT_CEILING_DIRECTORIES: workspacePaths(workspace).dirname(i.cwd),
     GIT_LFS_SKIP_SMUDGE: '1',
   };
-  if ((ssh || signing === 'ssh') && env.SSH_AUTH_SOCK && workspace.target.kind === 'local')
-    set.SSH_AUTH_SOCK = env.SSH_AUTH_SOCK;
+  if ((ssh || signing === 'ssh') && env.SSH_AUTH_SOCK) set.SSH_AUTH_SOCK = env.SSH_AUTH_SOCK;
   if (signing === 'gpg') {
     for (const key of ['GNUPGHOME', 'GPG_TTY']) if (env[key]) set[key] = env[key];
   }
@@ -102,6 +129,7 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
     const limit = protocol === 'ssh' ? 7000 : (TIMEOUTS[cmd] ?? 60000);
     const timeoutMs = Math.max(1, Math.min(i.timeoutMs ?? limit, limit));
     if (primary || protocol) i.agent?.check();
+    assertBinding(d);
     const proc = await d.workspace
       .exec('git', args, {
         owner: 'git',

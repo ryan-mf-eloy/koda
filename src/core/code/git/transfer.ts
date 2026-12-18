@@ -98,6 +98,7 @@ export async function transfer(
   restrictions(settings);
   const { url, raw } = await effective(exec, t, args, !!i.agent);
   assertTarget(i, url);
+  if (d.hostId !== undefined && url.protocol !== 'ssh:') throw refused();
   if (url.protocol === 'https:') {
     const help = await exec(['help', '--config'], { overrides: args });
     if (!/^http\.curloptresolve\r?$/im.test(help.stdout.toString()))
@@ -149,7 +150,7 @@ export async function transfer(
     }
     if (t.direction === 'push') {
       if (i.agent) overrides.push('push.followTags=false', 'push.pushOption=');
-      await lfsUpload(exec, settings, i.cwd, url, t.remote, i.argv.at(-1)!, overrides);
+      await lfsUpload(d, exec, settings, i.cwd, url, t.remote, i.argv.at(-1)!, overrides);
       await recheck();
     }
     return await exec(command(i.argv), { overrides, sandboxed, protocol, primary: true });

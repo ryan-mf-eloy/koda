@@ -538,6 +538,12 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
 - Every git call is `workspace.exec('git', args, { cwd, env, stdin?, timeoutMs, signal })` (L08
   §5.7) — argv only, no shell, on the project's host. Requires git ≥ 2.39 (checked at `addProject`,
   `git.version_too_old`).
+- For the AC 20 host fixture the project adapter requires an explicit binding to the workspace's
+  host id on every call. It sends the Git-specific environment and no desktop environment. The
+  host supplies its own executable search path and home. The working-tree LFS check uses the
+  bound workspace. A desktop trust snapshot, private index, signing key, agent grant, account or
+  HTTPS credential helper has no authority on a host. Host trust, remote credentials and public
+  host selection require the L24b binding in M10. The local adapter never falls back to a host.
 - **Hardened invocation.** Every git call this module makes — background status/diff/log/numstat
   polls, fetches, pulls, stash operations, commits, pushes and worktree commands, in trusted and
   untrusted repos — uses L08 §5.12's hardened invocation unchanged: its git program-key list drives
