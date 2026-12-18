@@ -24,3 +24,8 @@ The coordinator ran `CI=1 pnpm check` serially before each merge commit. The tab
 | `42f8d51d09f5` | `ab1e78bbbdb2` | `bb2b5261ddd7` | the code and runtime contract scenarios                     |   8035 |      38 |   493.7 |
 | `e5b322551f3e` | `2bc596950a05` | `ba571a265a25` | connect project, review and terminal views                  |   8087 |      38 |   524.2 |
 | `ef809419bf92` | `78a33864b79e` | `04ccbb37dba5` | Windows file handling and recovery checks                   |   8123 |      38 |   595.2 |
+| `c64d60bf8493` | `5e09936122e1` | `c32e336b8693` | review delivery to the selected coding session              |   8151 |      38 |   492.4 |
+| `cc3b2a065fed` | `faaa3ccda2b7` | `8dc6a978c3da` | installation, switching and consent                         |   8194 |      38 |   489.6 |
+| `7a202a619913` | `0a2e65217b42` | `2fcb59760cb2` | secure forms and PostgreSQL controls                        |   8242 |      38 |   510.9 |
+| `b42e6f4a79ed` | `ae962a3876c1` | `5d23bbb8a35f` | agent forge grants, approvals and reconciliation            |   8291 |      38 |   541.1 |
+| `9d5f0811c300` | `72a231659402` | `73059304c299` | one-use deployment forms, GitLab push and file ownership    |   8357 |      38 |   519.3 |

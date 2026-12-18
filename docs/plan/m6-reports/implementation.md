@@ -327,3 +327,91 @@ Topic `78a33864b79e` was integrated at `ef809419bf92`. The [decision log](../../
 - [`src/core/sandbox/instruction-guard.test.ts`](../../../src/core/sandbox/instruction-guard.test.ts)
 - [`src/core/skills/cli-ownership.test.ts`](../../../src/core/skills/cli-ownership.test.ts)
 - [`src/core/skills/cli-retirement.test.ts`](../../../src/core/skills/cli-retirement.test.ts)
+
+## Review recipients and local notes
+
+Local and pull request notes follow the selected reviewer or coding session. The mock checks the changed line, preserves the source of quoted text, and leaves notes pending after a refusal. Automatic checkout creation checks the terminal limit before registering a worktree.
+
+Topic `5e09936122e1` was integrated at `c64d60bf8493`. The [decision log](../../spec/logic/RECONCILIATION.md) records R3296, R3860–R3862.
+
+- [`src/renderer/src/services/mock-core/code/feedback.test.ts`](../../../src/renderer/src/services/mock-core/code/feedback.test.ts)
+- [`src/renderer/src/services/mock-core/forge/feedback.test.ts`](../../../src/renderer/src/services/mock-core/forge/feedback.test.ts)
+
+## Runtime screens
+
+Providers and Labs use the selected account and current capabilities. Trust is specific to the ACP definition. Chat actions check compaction support independently of token reporting.
+
+Topic `faaa3ccda2b7` was integrated at `cc3b2a065fed`. The [decision log](../../spec/logic/RECONCILIATION.md) records R2980–R2991.
+
+- [`docs/adr/0152-runtime-controls.md`](../../../docs/adr/0152-runtime-controls.md)
+- [`src/renderer/src/features/agents/lib/external-access.test.ts`](../../../src/renderer/src/features/agents/lib/external-access.test.ts)
+- [`src/renderer/src/features/agents/sections/ExternalAccess.test.tsx`](../../../src/renderer/src/features/agents/sections/ExternalAccess.test.tsx)
+- [`src/renderer/src/features/agents/store/agent-writes.test.ts`](../../../src/renderer/src/features/agents/store/agent-writes.test.ts)
+- [`src/renderer/src/features/chat/components/ChatLive.test.tsx`](../../../src/renderer/src/features/chat/components/ChatLive.test.tsx)
+- [`src/renderer/src/features/chat/components/context/ContextUsageButton.test.tsx`](../../../src/renderer/src/features/chat/components/context/ContextUsageButton.test.tsx)
+- [`src/renderer/src/features/onboarding/lib/onboarding-reducer.test.ts`](../../../src/renderer/src/features/onboarding/lib/onboarding-reducer.test.ts)
+- [`src/renderer/src/features/providers/components/ConnectionCard.desktop.test.tsx`](../../../src/renderer/src/features/providers/components/ConnectionCard.desktop.test.tsx)
+- [`src/renderer/src/features/providers/components/ConnectionCard.test.tsx`](../../../src/renderer/src/features/providers/components/ConnectionCard.test.tsx)
+- [`src/renderer/src/features/providers/components/ProviderDetail.test.tsx`](../../../src/renderer/src/features/providers/components/ProviderDetail.test.tsx)
+- [`src/renderer/src/features/providers/runtimes/AddAcpAgent.test.tsx`](../../../src/renderer/src/features/providers/runtimes/AddAcpAgent.test.tsx)
+- [`src/renderer/src/features/providers/runtimes/CredentialPlan.test.tsx`](../../../src/renderer/src/features/providers/runtimes/CredentialPlan.test.tsx)
+- [`src/renderer/src/features/providers/runtimes/PermissionGate.test.tsx`](../../../src/renderer/src/features/providers/runtimes/PermissionGate.test.tsx)
+- [`src/renderer/src/features/providers/runtimes/RuntimeList.test.tsx`](../../../src/renderer/src/features/providers/runtimes/RuntimeList.test.tsx)
+- [`src/renderer/src/features/providers/runtimes/SessionWarning.test.tsx`](../../../src/renderer/src/features/providers/runtimes/SessionWarning.test.tsx)
+- [`src/renderer/src/features/providers/runtimes/SubscriptionAccount.test.tsx`](../../../src/renderer/src/features/providers/runtimes/SubscriptionAccount.test.tsx)
+- [`src/renderer/src/features/providers/runtimes/SubscriptionChoice.test.tsx`](../../../src/renderer/src/features/providers/runtimes/SubscriptionChoice.test.tsx)
+- [`src/renderer/src/features/providers/runtimes/roles.test.ts`](../../../src/renderer/src/features/providers/runtimes/roles.test.ts)
+- [`src/renderer/src/features/tasks/components/TaskRuntime.test.tsx`](../../../src/renderer/src/features/tasks/components/TaskRuntime.test.tsx)
+
+## Connection controls
+
+A database transport exception is scoped to the current connection attempt. Status and available methods come from the selected account. The integrated records use R3820–R3822.
+
+Topic `0a2e65217b42` was integrated at `7a202a619913`. The [decision log](../../spec/logic/RECONCILIATION.md) records R3820–R3822.
+
+- [`src/renderer/src/features/integrations/components/Accounts.test.tsx`](../../../src/renderer/src/features/integrations/components/Accounts.test.tsx)
+- [`src/renderer/src/features/integrations/components/ConnectDialog.test.tsx`](../../../src/renderer/src/features/integrations/components/ConnectDialog.test.tsx)
+- [`src/renderer/src/features/integrations/components/NativeMethods.test.tsx`](../../../src/renderer/src/features/integrations/components/NativeMethods.test.tsx)
+- [`src/renderer/src/features/integrations/components/PostgresConnection.test.tsx`](../../../src/renderer/src/features/integrations/components/PostgresConnection.test.tsx)
+- [`src/renderer/src/features/integrations/components/PostgresResult.test.tsx`](../../../src/renderer/src/features/integrations/components/PostgresResult.test.tsx)
+- [`src/renderer/src/features/integrations/lib/connection.test.ts`](../../../src/renderer/src/features/integrations/lib/connection.test.ts)
+
+## Agent forge tools
+
+Each operation rechecks repository authority and uses the reviewed arguments. Tests cover the quoted content, the selected head and reconciliation after an uncertain write.
+
+Topic `ae962a3876c1` was integrated at `b42e6f4a79ed`. The [decision log](../../spec/logic/RECONCILIATION.md) records R3030–R3041.
+
+- [`docs/adr/0153-agent-forge.md`](../../../docs/adr/0153-agent-forge.md)
+- [`src/core/api/compose/m3-integration.test.ts`](../../../src/core/api/compose/m3-integration.test.ts)
+- [`src/core/code/projects/agent-tools.test.ts`](../../../src/core/code/projects/agent-tools.test.ts)
+- [`src/core/engine/runner/driver.test.ts`](../../../src/core/engine/runner/driver.test.ts)
+- [`src/core/forge/agent.test.ts`](../../../src/core/forge/agent.test.ts)
+- [`src/core/guardrails/approvals/approvals.test.ts`](../../../src/core/guardrails/approvals/approvals.test.ts)
+- [`src/core/guardrails/module.test.ts`](../../../src/core/guardrails/module.test.ts)
+- [`src/core/guardrails/service/call-facts.test.ts`](../../../src/core/guardrails/service/call-facts.test.ts)
+- [`src/core/tools/forge/catalogue.test.ts`](../../../src/core/tools/forge/catalogue.test.ts)
+- [`src/renderer/src/features/chat/components/blocks/decision/DecisionBlock.test.tsx`](../../../src/renderer/src/features/chat/components/blocks/decision/DecisionBlock.test.tsx)
+
+## Native actions and file ownership
+
+The composition binds deployment forms, Git push authority and retained files to the current invocation. A second invocation cannot take over the first one’s approval or output.
+
+Topic `72a231659402` was integrated at `9d5f0811c300`. The [decision log](../../spec/logic/RECONCILIATION.md) records R3245, R3330–R3335.
+
+- [`docs/adr/0163-bind-native-invocations.md`](../../../docs/adr/0163-bind-native-invocations.md)
+- [`docs/adr/0166-native-tool-files.md`](../../../docs/adr/0166-native-tool-files.md)
+- [`src/core/api/compose/m6-native-access-git.test.ts`](../../../src/core/api/compose/m6-native-access-git.test.ts)
+- [`src/core/api/compose/m6-native-access.test.ts`](../../../src/core/api/compose/m6-native-access.test.ts)
+- [`src/core/code/projects/agent-tools.test.ts`](../../../src/core/code/projects/agent-tools.test.ts)
+- [`src/core/db/migrations/m1-rows.test.ts`](../../../src/core/db/migrations/m1-rows.test.ts)
+- [`src/core/db/migrations/m1-schema.test.ts`](../../../src/core/db/migrations/m1-schema.test.ts)
+- [`src/core/db/migrations/m6-schema.test.ts`](../../../src/core/db/migrations/m6-schema.test.ts)
+- [`src/core/db/migrations/native-files.test.ts`](../../../src/core/db/migrations/native-files.test.ts)
+- [`src/core/integrations/native/m6.test.ts`](../../../src/core/integrations/native/m6.test.ts)
+- [`src/core/integrations/native/mixed.test.ts`](../../../src/core/integrations/native/mixed.test.ts)
+- [`src/core/secrets/redactor.test.ts`](../../../src/core/secrets/redactor.test.ts)
+- [`src/core/secrets/secure-forms.test.ts`](../../../src/core/secrets/secure-forms.test.ts)
+- [`src/core/storage/accounting.test.ts`](../../../src/core/storage/accounting.test.ts)
+- [`src/core/storage/blob-store.test.ts`](../../../src/core/storage/blob-store.test.ts)
+- [`src/core/uploads/blobs.test.ts`](../../../src/core/uploads/blobs.test.ts)
