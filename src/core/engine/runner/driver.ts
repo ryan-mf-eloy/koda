@@ -238,6 +238,11 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         },
       }).catch((error: unknown) => summaryBlocked(st, run, error));
       st.stepCtl = null;
+      if (outcome.kind === 'budget') {
+        if (!st.ctl.signal.aborted && statusOf(run.runId) === 'running')
+          await budgetDecision(st, run, outcome.action);
+        continue;
+      }
       if (outcome.kind === 'switch') {
         if (outcome.sessionId && outcome.sessionId !== run.sessionId) {
           finishMessage(st, 'stopped');

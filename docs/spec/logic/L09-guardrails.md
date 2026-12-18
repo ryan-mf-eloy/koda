@@ -1609,6 +1609,11 @@ crossing `warn_ratio` emits `budget.warned` once per period; crossing the limit 
 | `run` (money or tokens)          | run → `waiting_approval` with a `budget` approval: **Allow $X more** (`extend`: X = the run limit, and the token limit again, added to `run_budget_extensions`) or **Stop**             | hard kill with L05 §5.12 timings, then the same `budget` approval |
 | `agent-day` or `workspace-month` | run → `held(budget)`; no approval. Back to `queued` (L06 §4.1 row 29, on `budget.changed`) when the period rolls over, the limit is raised above spend, or the budget is disabled (R35) | hard kill, then the same hold                                     |
 
+R3259. External turns check the ledger before sending and on every usage report. They have no
+native output clamp. Drain the interrupted turn and release its lease before parking. Re-read
+the total including any late reports, prioritizing a period hold over a run extension. A retry
+after extension or rollover checks all limits again before resuming.
+
 The UI says for external runtimes "Budgets stop the CLI after the turn that crosses them" (L05).
 
 ### 5.14 Unattended policy

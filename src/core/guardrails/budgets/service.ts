@@ -4,10 +4,22 @@ import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 import { copyAgentDay, extendRun, removeBudget, setBudget, type SetBudgetInput } from './commands';
 import { createBudgetsContext, type BudgetsDeps } from './context';
-import { evaluateCall, spentIn, type BudgetVerdict, type CallEstimate } from './evaluate';
+import {
+  evaluateCall,
+  spentIn,
+  type BudgetVerdict,
+  type CallEstimate,
+  type EvaluationInputs,
+} from './evaluate';
 import { localDay, periodKey } from './periods';
 import { createRolloverTimer } from './rollover';
-import { levelOf, onUsageRecorded, storedLevel, type UsageRecorded } from './state';
+import {
+  evaluateReported,
+  levelOf,
+  onUsageRecorded,
+  storedLevel,
+  type UsageRecorded,
+} from './state';
 import type { BudgetRow } from './store';
 
 interface BudgetChange {
@@ -154,12 +166,15 @@ export function createBudgets(deps: BudgetsDeps): BudgetsService {
         tokens: 0,
         estimatedRequests: 0,
       };
-      return evaluateCall(deps.cost, call, {
+      const inputs: EvaluationInputs = {
         runBudget,
         periodBudgets,
         extension: rootRunId ? ctx.extension(rootRunId) : { extraMicroUsd: 0, extraTokens: 0 },
         spendOf: (row) => ctx.totals(row, rootRunId ? { rootRunId, agentId } : { agentId }) ?? zero,
-      });
+      };
+      return call.externalRuntime
+        ? evaluateReported(inputs)
+        : evaluateCall(deps.cost, call, inputs);
     },
     overLimit(run) {
       if (deps.cost.isLocal(run.modelId)) return false;

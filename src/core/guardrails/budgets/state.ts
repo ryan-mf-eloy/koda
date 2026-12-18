@@ -1,7 +1,7 @@
 import type { BudgetState } from '@koda/contracts/entities/guardrails';
 import type { WriteTx } from '../../db';
 import type { BudgetsContext } from './context';
-import { spentIn } from './evaluate';
+import { spentIn, type BudgetVerdict, type EvaluationInputs } from './evaluate';
 import { periodKey } from './periods';
 import type { SpendTotals } from './ports';
 import type { BudgetRow } from './store';
@@ -36,6 +36,19 @@ export function levelOf(
   if (spent >= limit || (tokenLimit !== null && totals.tokens >= tokenLimit)) return 'exceeded';
   const tokenRatio = tokenLimit === null ? 0 : totals.tokens / tokenLimit;
   return spent / limit >= row.warnRatio || tokenRatio >= row.warnRatio ? 'warned' : 'ok';
+}
+
+// A subscription reports what was spent. A projected API call cannot price its next turn.
+export function evaluateReported(inputs: EvaluationInputs): BudgetVerdict {
+  const exceeded = (row: BudgetRow) =>
+    row.enabled && levelOf(row, inputs.spendOf(row), inputs.extension) === 'exceeded';
+  for (const row of inputs.periodBudgets) {
+    if (row.scope !== 'run' && exceeded(row))
+      return { kind: 'hold', budgetId: row.id, scope: row.scope };
+  }
+  const run = inputs.runBudget;
+  if (run && exceeded(run)) return { kind: 'approval', budgetId: run.id };
+  return { kind: 'ok', maxOutputTokens: 0, clamped: false };
 }
 
 export function storedLevel(ctx: BudgetsContext, budgetId: string, key: string): BudgetState {

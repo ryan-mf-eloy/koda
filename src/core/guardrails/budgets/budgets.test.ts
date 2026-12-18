@@ -172,6 +172,47 @@ describe('verified budget reads', () => {
   );
 });
 
+describe('reported CLI spend', () => {
+  const cli = { ...call(PRICED, 0, 0), externalRuntime: true as const };
+  it('L09 AC 42, L05 AC 11: subscription money consumes a root run, its extension and only equivalent periods', async () => {
+    seedRun(t.db, ROOT);
+    const root = { scope: 'run', rootRunId: ROOT } as const;
+    spend.set(root, { billedMicro: USD, equivalentMicro: 4 * USD - 1 });
+    expect(budgets.evaluate({ ...cli, maxOutputTokens: 64000 })).toMatchObject({ kind: 'ok' });
+    spend.set(root, { billedMicro: USD, equivalentMicro: 4 * USD });
+    const day = { scope: 'agent-day', agentId: AGENT, day: today() } as const;
+    spend.set(day, { equivalentMicro: 25 * USD });
+    expect(budgets.evaluate(cli)).toEqual({ kind: 'approval', budgetId: RUN_BUDGET });
+    t.db.write((tx) => budgets.extendRun({ rootRunId: ROOT, agentId: AGENT }, tx));
+    expect(budgets.evaluate(cli).kind).toBe('ok');
+    spend.set(root, { equivalentMicro: 10 * USD });
+    expect(budgets.evaluate(cli).kind).toBe('approval');
+    spend.set(day, { billedMicro: 25 * USD });
+    expect(budgets.evaluate(cli)).toEqual({
+      kind: 'hold',
+      scope: 'agent-day',
+      budgetId: DAY_BUDGET,
+    });
+    spend.set(day, { billedMicro: 0 });
+    await budgets.set(
+      { scope: 'workspace-month', limitMicroUsd: USD, basis: 'equivalent' },
+      'local-desktop',
+    );
+    spend.set({ scope: 'workspace-month', month: today().slice(0, 7) }, { equivalentMicro: USD });
+    expect(budgets.evaluate(cli)).toMatchObject({ kind: 'hold', scope: 'workspace-month' });
+  });
+  it('L09 §5.13: unpriced tokens use the same extension and ignore a zero-cost next call', () => {
+    seedRun(t.db, ROOT);
+    const root = { scope: 'run', rootRunId: ROOT } as const;
+    spend.set(root, { tokens: 2_000_000 });
+    expect(budgets.evaluate(cli).kind).toBe('approval');
+    t.db.write((tx) => budgets.extendRun({ rootRunId: ROOT, agentId: AGENT }, tx));
+    expect(budgets.evaluate(cli).kind).toBe('ok');
+    spend.set(root, { tokens: 4_000_000 });
+    expect(budgets.evaluate(cli).kind).toBe('approval');
+  });
+});
+
 describe('pre-call evaluation', () => {
   it('L09 AC 44: with $1 spent the call is clamped to fit and raises no approval', () => {
     spend.set({ scope: 'run', rootRunId: ROOT }, { billedMicro: 1 * USD });

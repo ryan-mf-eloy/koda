@@ -978,8 +978,9 @@ each pinned CLI version in the M6 spike; an unmapped kind is `[execute, write, n
 
 On each `usage.reported`, L21 updates spend and L09 evaluates budgets (L09 §5.13 owns the limits).
 When a budget is exceeded or the kill switch engages: `interrupt(reason)` → wait 5 s for
-`turn.completed` → SIGTERM the process group → 5 s → SIGKILL. L06 then sets the run state (budget:
-`held(budget)`; kill switch: `paused`). Because external runtimes report usage at turn or step end,
+`turn.completed` → SIGTERM the process group → 5 s → SIGKILL. After the CLI drains, L06 raises the run's budget approval (extend or stop) or holds the run
+`held(budget)` for an exhausted day or month. A period hold takes precedence. The kill switch
+pauses the run. R3259 checks committed spend again before each send. Because external runtimes report usage at turn or step end,
 the overshoot is bounded by one turn; the UI says "Budgets stop the CLI after the turn that crosses
 them". Runtimes that report no usage get a duration cap instead (setting
 `runtimes.turnCapMinutes`, default 30 min per turn, range 1–240). L26 §5.1 owns this limit.

@@ -267,6 +267,7 @@ export function buildRunner(
     budgets: {
       check(input) {
         const verdict = m3.safety.budgets.evaluate({
+          ...(input.externalRuntime ? { externalRuntime: true } : {}),
           rootRunId: input.rootRunId,
           agentId: input.agentId,
           modelId: input.modelId,

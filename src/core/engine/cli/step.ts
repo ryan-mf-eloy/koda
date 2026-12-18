@@ -11,7 +11,7 @@ import type { CliTarget, CliRequest } from './ports';
 import type { Processes } from './process';
 import { prompt } from './prompt';
 import { state } from './state';
-import { stream } from './stream';
+import { stream, subscriptionBudget } from './stream';
 import { cliFailure } from './usage';
 
 function crashed(host: CliHost, s: Instance, runId: string): StepOutcome {
@@ -135,6 +135,8 @@ export function createStep(host: CliHost, pool: Processes) {
         if (needsSkill && !current.skillsSynced) throw new KodaError('skill.not_available');
       };
       validate();
+      const exhausted = subscriptionBudget(ports, run);
+      if (exhausted) return exhausted;
       const prepared = await prompt(host, facts, a.stop.signal);
       validate();
       s = await pool.acquire(
@@ -151,16 +153,14 @@ export function createStep(host: CliHost, pool: Processes) {
       validate();
       const message = prepared.message(lease);
       const systemTokens = o200kCount(prepared.instructions);
-      if (
-        (await control.gate({
-          inputTokens: systemTokens + o200kCount(message),
-          maxOutputTokens: run.maxOutputTokens ?? 16000,
-        })) === false
-      )
-        return { kind: 'gated' };
       validate();
       const handle = await pool.open(s);
       validate();
+      const blocked = subscriptionBudget(ports, run);
+      if (blocked) {
+        dispose = true;
+        return blocked;
+      }
       const turn = { message, runId, turnId: ctx.ids.next('stp'), signal: a.stop.signal };
       a.turn = turn;
       const result = await stream({
@@ -175,6 +175,11 @@ export function createStep(host: CliHost, pool: Processes) {
         systemTokens,
         started: prepared.started,
       });
+      if (a.interrupt === 'budget') {
+        dispose = true;
+        // Tail reports can cross a period limit while an interrupted turn drains.
+        return subscriptionBudget(ports, run) ?? { kind: 'cut' };
+      }
       if (result.kind === 'failed' && result.error.code === 'runtime.process_exited')
         return crashed(host, s, runId);
       dispose = result.kind === 'failed' || !canContinue(host, runId, model, target);

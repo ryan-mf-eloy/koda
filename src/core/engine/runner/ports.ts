@@ -80,6 +80,7 @@ export interface RunnerLimits {
 /** A's budgets (L09 §5.13) for the next call: go on, ask (run budget), or hold (agent/workspace). */
 export interface RunnerBudgets {
   check(input: {
+    externalRuntime?: true;
     runId: string;
     rootRunId: string;
     agentId: string;

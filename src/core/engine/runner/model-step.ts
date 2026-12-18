@@ -38,6 +38,8 @@ export type StepOutcome =
   | { kind: 'cut' }
   /** The budget gate stopped the call before it was made (held, or answered on an approval). */
   | { kind: 'gated' }
+  /** The CLI is drained and the lease is free before the driver can park. */
+  | { kind: 'budget'; action: 'ask' | 'hold' }
   /**
    * The call failed (after its retries): the step is closed `failed` with its ledger row; the run
    * fails (row 26) or is held (rows 27, 31). `resetAt`: when the provider said its window resets.

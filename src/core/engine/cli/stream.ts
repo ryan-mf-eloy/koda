@@ -8,7 +8,7 @@ import { stripAnsi, UpdatePlanInputSchema } from '../../tools';
 import type { RunFacts, StepOutcome } from '../runner/model-step';
 import { openModelStep, finishModelStep } from '../runner/step-rows';
 import type { RunnerPorts } from '../runner/ports';
-import type { Attempt, CliHost, Instance } from './host';
+import { interrupt, type Attempt, type CliHost, type Instance } from './host';
 import { cliFailure, reporting } from './usage';
 import { notifications } from './tools';
 
@@ -157,6 +157,15 @@ function presenter(
     }
   };
 }
+export function subscriptionBudget(ports: RunnerPorts, run: RunFacts) {
+  const verdict = ports.budgets.check({
+    ...run,
+    externalRuntime: true,
+    inputTokens: 0,
+    maxOutputTokens: 0,
+  });
+  return verdict.kind === 'ok' ? null : ({ kind: 'budget', action: verdict.kind } as const);
+}
 async function consume(
   spec: StreamSpec,
   usage: ReturnType<typeof reporting>,
@@ -188,8 +197,7 @@ async function consume(
       }
       if (event.type === 'usage.reported') {
         usage.report(event);
-        if (ports.budgets.check({ ...run, inputTokens: 0, maxOutputTokens: 0 }).kind !== 'ok')
-          host.transitions.apply(run.runId, 'condition', 'system', { holdReason: 'budget' });
+        if (subscriptionBudget(ports, run)) interrupt(s, 'budget');
         continue;
       }
       if (a.stop.signal.aborted) continue;

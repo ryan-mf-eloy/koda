@@ -98,15 +98,53 @@ it('L05 AC 15, L21 §5.2: separates reported models and keeps the subscription c
   ]);
 });
 it('L05 AC 11: checks spending after a live report and interrupts before the budget hold', async () => {
-  h.ports.budgets.check = vi
-    .fn()
-    .mockReturnValueOnce({ kind: 'ok' })
-    .mockReturnValue({ kind: 'hold' });
+  h.ports.budgets.check = () => (rows().length ? { kind: 'hold' } : { kind: 'ok' });
   const id = await send(count(9));
   expect(h.run(id)).toMatchObject({ status: 'held', hold_reason: 'budget' });
   expect(h.peer.interrupt).toHaveBeenCalledWith(expect.anything(), 'budget');
   expect(rows()).toMatchObject([{ input_tokens: 9 }]);
 });
+
+it.each(['extend', 'stop'])(
+  'L06 AC 36: releases the CLI before asking to %s an exhausted run',
+  async (answer) => {
+    const raise = vi.spyOn(h.ports.approvals, 'raise');
+    let extended = false;
+    h.ports.budgets.check = () =>
+      rows().length && !extended
+        ? { kind: 'ask', details: { rows: [], external: false, global: false } }
+        : { kind: 'ok' };
+    h.script.events = async function* (turn) {
+      yield { type: 'turn.started', model: 'model-a', turnId: turn.turnId, effort: null };
+      if (!extended) {
+        yield count(9);
+        yield count(10, 1);
+        yield { type: 'text.delta', blockId: 't', text: 'too late' };
+      }
+      yield { type: 'turn.completed', turnId: turn.turnId, stopReason: 'end' };
+    };
+    const id = h.send(h.conversationId, 'test').runId;
+    const done = h.driver.start(id);
+    await vi.waitFor(() => expect(['waiting_approval', 'held']).toContain(h.status(id)));
+    expect(h.status(id)).toBe('waiting_approval');
+    expect(h.turns).toHaveLength(1);
+    expect(h.peer.interrupt).toHaveBeenCalledExactlyOnceWith(expect.anything(), 'budget');
+    expect(rows()).toMatchObject([{ input_tokens: 9 }, { input_tokens: 1 }]);
+    expect(h.held.size).toBe(0);
+    expect(h.release).toHaveBeenCalledBefore(raise);
+    expect(raise).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'budget', runId: id }),
+      expect.anything(),
+    );
+    extended = answer === 'extend';
+    if (extended) h.core.transitions.apply(id, 'answered', 'local-desktop');
+    else
+      h.core.transitions.apply(id, 'budget_stop', 'local-desktop', { errorCode: 'limit.reached' });
+    await done;
+    expect(h.status(id)).toBe(extended ? 'completed' : 'cancelled');
+    expect(h.turns).toHaveLength(extended ? 2 : 1);
+  },
+);
 
 it('L21 §5.2: uses an explicit ACP call count and keeps a missing one unknown', async () => {
   h.state.acpAgent = h.agentId;

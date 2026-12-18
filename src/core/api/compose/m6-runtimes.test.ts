@@ -115,6 +115,36 @@ esac
   return { app, client, target, activate, conversationId: dm.id };
 }
 
+it.skipIf(process.platform === 'win32')(
+  'L05 AC 11, L09 §5.13: ask at the exact equivalent limit then resume only after an extension',
+  async () => {
+    const { app, client, conversationId } = await connected();
+    const {
+      value: { runId },
+    } = await send(app, conversationId, 'Spend one run budget');
+    await app.waitForRun(runId, 'waiting_approval');
+    const card = (await client.approvals.list({ state: 'pending' })).items.find(
+      (item) => item.runId === runId && item.kind === 'budget',
+    );
+    expect(card).toBeDefined();
+    if (!card) throw new Error('Expected a budget decision');
+    expect(received(app)).toHaveLength(1);
+    expect(
+      app.db.prepare('select equivalent_micro from usage_events where run_id=?').pluck().all(runId),
+    ).toEqual([5_000_000]);
+    await client.approvals.answer({ approvalId: card.id, answer: 'extend' });
+    await app.waitForRun(runId);
+    expect(received(app)).toHaveLength(2);
+    expect(
+      app.db
+        .prepare('select sum(equivalent_micro) from usage_events where run_id=?')
+        .pluck()
+        .get(runId),
+    ).toBe(5_010_000);
+    expect(await app.calls()).toHaveLength(0);
+  },
+);
+
 function received(app: Desktop) {
   return readFileSync(join(app.home, 'received'), 'utf8').trim().split('\n');
 }

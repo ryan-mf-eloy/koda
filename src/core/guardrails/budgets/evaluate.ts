@@ -15,6 +15,8 @@ import type { BudgetRow } from './store';
 export const CLAMP_FLOOR_TOKENS = 4_096;
 
 export interface CallEstimate {
+  /** External turns use committed spend, independently of an API price estimate. */
+  externalRuntime?: true;
   /** Standalone jobs have no run to charge or extend. */
   rootRunId: string | null;
   agentId: string;

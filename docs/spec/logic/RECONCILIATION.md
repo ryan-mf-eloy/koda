@@ -1628,6 +1628,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R3284 | Seed subscriptions through Providers at normal boot | Include Copilot in the idempotent built-in catalogue. Avoid a boot-time feed event, preserve user connections at the name and capacity boundaries and reject API copies of CLI-only brands in both transports. | L04 §2.1, L05 §5.3 |
 
+### M6 runtime spending
+
+| #     | Topic                              | Decision                                                                                                                                                  | Documents                       |
+| ----- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| R3259 | Limit CLI turns by committed spend | Account for subscription cost and unpriced tokens at each report. Interrupt, drain and release before a run approval or a period hold. Recheck on resume. | L05 §5.9.3, L06 §4.1, L09 §5.13 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
