@@ -2,6 +2,11 @@ import { CheckSchema } from '@koda/contracts/entities/forge';
 import { all } from './pages';
 import { fail, id, parse, row, rows, stamp, text, type Row } from './protocol';
 import type { Client } from './client';
+export function matchesGitLabPipeline(job: Row, pipelineId: string, sha?: string) {
+  if (!job.pipeline || !sha) return false;
+  const parent = row(job.pipeline);
+  return id(parent.id) === pipelineId && parent.sha === sha;
+}
 export function status(v: Row) {
   const state = typeof v.state === 'object' && v.state ? row(v.state) : null;
   const name = state

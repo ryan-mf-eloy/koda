@@ -13,9 +13,12 @@ export function matches(
 }
 
 export function visibleTo(view: ToolDefinitionView, visible: readonly ToolClass[]) {
+  if (!view.enabled) return false;
+  // A static forge action always needs its entire class set, including its send or publish flag.
+  if (view.group === 'forge' && view.origin === 'native')
+    return view.effectiveClasses.every((c) => visible.includes(c));
   return (
-    view.enabled &&
-    (view.effectiveClasses.length === 0 || view.effectiveClasses.some((c) => visible.includes(c)))
+    view.effectiveClasses.length === 0 || view.effectiveClasses.some((c) => visible.includes(c))
   );
 }
 

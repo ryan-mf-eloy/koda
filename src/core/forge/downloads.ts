@@ -3,6 +3,7 @@ import { bytes, fail } from './protocol';
 
 export async function download(c: Client, url: URL) {
   return c.pool.slot(c.t, c.signal, async () => {
+    c.check();
     const auth = await c.d.authorize(c.t, c.signal);
     const signal = AbortSignal.any([auth.signal, c.signal]);
     c.check();

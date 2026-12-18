@@ -370,8 +370,8 @@ API token pushes. The Bitbucket token form binds both token and account email.
 The Git helper uses the fixed token username and never forwards the email.
 An incomplete binding cannot supply a password. OAuth `repository:write` includes read. An absent list
 on a native credential leaves repository permission enforcement to the
-forge. It conveys no extra agent permissions. Retain the local policy
-checks for agent tools and knowledge sources.
+forge. Retain policy checks for agent tools and knowledge sources. An agent needs a live grant, enabled scope
+and membership on the chosen account. An existing forge step cannot switch owners or accounts on Retry (R3035).
 
 ## 4. State machines
 
@@ -858,13 +858,13 @@ cancel pending work on shutdown and resume overdue work on unlock.
   `waiting_input` with a sign-in request linked to the reconnect flow (R5); an account whose
   secrets cannot be read because the vault is locked holds the run with reason `credentials`
   (L00 §5.1) until `vault.unlocked`.
-- **Run-time expiry (R1840).** When an authorized call discovers expiry, release its
-  running slot and link the sign-in decision to the selected account in Integrations.
-  Only a local desktop reconnect committed for that account, external identity, region
-  and site answers the request. Recheck the signed grant, membership and live run.
-  Expire on cancellation, pause, removal, loss of access or the earlier of the tool
-  deadline and ten minutes. A health probe alone cannot answer. Preserve the original
-  tool failure after reconnect. Never replay the operation automatically.
+- **Run-time expiry (R1840, R3038).** Release the running slot on expiry and link sign-in to
+  the selected account in Integrations. Native Forge also checks the active checkout, step and
+  account identity before requesting sign-in or vault unlock. Only a local desktop reconnect
+  committed for that account, external identity, region and site answers the request. Recheck
+  the signed grant, membership and live run. A health probe alone cannot answer. Expire on
+  cancellation, pause, removal, loss of access or the earlier of the tool deadline and ten
+  minutes. Preserve the original failure after reconnect. Never replay the operation automatically.
 
 ### 5.7 Disconnect
 

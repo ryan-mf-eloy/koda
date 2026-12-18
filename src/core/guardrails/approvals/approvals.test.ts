@@ -407,6 +407,28 @@ describe('expiry', () => {
 });
 
 describe('retry and continue without it', () => {
+  it('L09 AC 78 / L20 AC 21: a retry without the prepared facts keeps the original Bitbucket warning and revision', () => {
+    addRun(RUN1, [STP1]);
+    approvals.start();
+    const warning = {
+      labelKey: 'guardrails.detail.nonAtomicHead',
+      value: 'merge · ' + 'b'.repeat(40) + ' · org/project #3',
+    };
+    const id = raise('tool', RUN1, STP1, {
+      toolName: 'pr_merge',
+      classes: ['network', 'publish'],
+      details: { rows: [warning], external: false, global: false },
+    });
+    t.clock.advance(TEST_LIMITS.attendedMinutes * MIN);
+    calls.decideNext(STP1, 'ask', ['grant_ask_first']);
+    const out = approvals.retry(id, 'local-desktop').value;
+    expect(out).toMatchObject({
+      state: 'pending',
+      alwaysOffered: false,
+      details: { rows: [warning] },
+    });
+  });
+
   async function expiredTool(
     runId = RUN1,
     step = STP1,

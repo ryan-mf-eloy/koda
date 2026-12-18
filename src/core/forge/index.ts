@@ -4,6 +4,8 @@ import { AsyncIteratorClass } from '@orpc/contract';
 import { idSchema } from '@koda/contracts/schemas/ids';
 export type * from './ports';
 export { context as reviewContext } from './diff';
+export type * from './agent-ports';
+import { agentTools } from './agent';
 import type { ForgeDeps, ForgeService, ProjectForge } from './ports';
 import { Pool } from './quota';
 import { Client } from './client';
@@ -231,6 +233,7 @@ export function createForge(d: ForgeDeps) {
   };
   return {
     service,
+    agentTools: agentTools(pool),
     projects,
     sendNotes(
       repoId: string,

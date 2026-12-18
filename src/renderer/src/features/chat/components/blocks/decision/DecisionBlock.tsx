@@ -55,6 +55,13 @@ export function DecisionBlock({
     [raw, tChat],
   );
   const [block, update] = useControlledBlock(input, onChange, Boolean(onAnswer));
+  // The pinned card arrives translated. The transcript may still carry Core message keys.
+  const warningKey = 'guardrails.detail.nonAtomicHead';
+  const warningLabel = translateMessage({ key: warningKey });
+  const nonAtomicHead = block.id.startsWith('apr_')
+    ? block.details?.find((d) => d.label === warningKey || d.label === warningLabel)
+    : undefined;
+  const details = compact ? undefined : block.details?.filter((detail) => detail !== nonAtomicHead);
   const [undoable, setUndoable] = useState(false);
   // The option chosen through the Core: shown as answered while held, sent or until the block
   // comes back resolved. Every view of the request (card, transcript) reads the same entry.
@@ -163,12 +170,20 @@ export function DecisionBlock({
           </p>
         ) : null}
       </div>
-      {block.details?.length && !compact ? (
+      {nonAtomicHead ? (
+        <p className="flex min-w-0 flex-col gap-1 text-sm">
+          <span className="font-medium text-warning">{warningLabel}</span>
+          <code className="text-xs break-all text-fg">{nonAtomicHead.value}</code>
+        </p>
+      ) : null}
+      {details?.length ? (
         <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1.5 border-t border-line pt-3 text-sm">
-          {block.details.map((detail) => (
+          {details.map((detail) => (
             <div key={detail.label} className="contents">
               <dt className="text-fg-muted">{detail.label}</dt>
-              <dd className="min-w-0 text-fg-secondary">{detail.value}</dd>
+              <dd className={cn('min-w-0 text-fg-secondary', nonAtomicHead && 'wrap-anywhere')}>
+                {detail.value}
+              </dd>
             </div>
           ))}
         </dl>

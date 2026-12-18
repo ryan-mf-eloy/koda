@@ -28,7 +28,7 @@ export type Persistence = 'memory' | 'skill' | 'routine' | 'record';
 export interface CallFacts {
   /** The CLI itself performs this operation outside Koda's native process sandbox. */
   unconfinedRuntime?: true;
-  git?: { target: string; skipHooks: boolean; force: boolean };
+  git?: { target: string; skipHooks: boolean; force: boolean; nonAtomicHead?: string };
   toolName: string;
   /** Declared effective classes (L08 §5.3 step 2). */
   classes: readonly ToolClass[];

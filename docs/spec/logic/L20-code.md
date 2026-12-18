@@ -934,6 +934,42 @@ for reflected credential material before returning or caching it.
 - Authors: a PR is `author.kind = 'agent'` when `koda_pulls` records an `agent_id` for it, else
   `human`. Comments are `bot` when the forge marks the user as a bot.
 
+Agent forge calls share the local coding session selection and signed project
+review with Git (R3030). Inspect the checked-out branch and full object id
+locally. A switch between branches at the same object changes the approval
+binding. Validate model refs and paths before any Git command. Planning
+makes no remote request and changes neither refs nor the index.
+
+Offer agent operations only through a connected account with a matching
+host, active membership, effective signed access and the required catalogue
+scope. Recheck after authorization and after each exchange. A response that
+arrives after revocation cannot populate the agent result. Bitbucket Cloud
+has neither native tracker tools nor the GitLab or GitHub rerun operation
+(R3031).
+
+An agent first reads the object it intends to modify (R3032). Bind the
+approving decision to the account's cached pull and head, issue revision
+or pipeline attempt. Resolve a reply only when its thread identifies one
+pull in that cache. Check the corresponding provider object again before
+writing. Pull creation and workflow dispatch require the current checked-out
+branch to match its remote head. An agent merge leaves the branch intact.
+A review supplies its own body and selects no local drafts. On GitLab,
+[an empty selection](https://docs.gitlab.com/api/draft_notes/) also
+prevents publishing unrelated remote draft notes.
+
+Use the same write receipts as the Code panel. A missing acknowledgement,
+a partial multi-request write or an issue creation with
+[discarded labels](https://docs.github.com/en/rest/issues/issues#create-an-issue)
+leaves the effect uncertain. Retry can reconcile a unique create or inline
+comment. It cannot silently repeat an unconfirmed write. Normalize the
+order of workflow inputs and label sets before recording an agent request
+so equivalent arguments still match a pending receipt (R3039). GitLab
+[pipeline retry](https://docs.gitlab.com/api/pipelines/) includes cancelled
+jobs. Select failed jobs individually when needed and reject a full rerun
+that the provider cannot honor (R3033). Verify the job's parent pipeline
+and commit before reading a GitLab trace or retrying a job. Only failed
+jobs count toward a failed-only retry (R3037, R3040).
+
 ### 5.8 Pull requests
 
 R2387. Bind forge requests to the reviewed project, the selected remote URL and

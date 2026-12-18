@@ -27,6 +27,37 @@ const renderDecision = (props: Partial<Parameters<typeof DecisionBlock>[0]> = {}
   );
 
 describe('DecisionBlock', () => {
+  it.each([true, false])(
+    'L20 AC 21: Bitbucket warning and full SHA remain visible before choosing a merge (compact %s)',
+    (compact) => {
+      const warning = 'Bitbucket may merge a newer commit if the branch changes.';
+      const value = 'squash · ' + 'a'.repeat(64) + ' · org/project #3';
+      const target = 'bitbucket.org/org/project #3 → main @ ' + 'a'.repeat(64) + ' (squash)';
+      renderDecision({
+        compact,
+        warning: <span>Session safeguard</span>,
+        block: {
+          ...block,
+          id: 'apr_3',
+          title: compact ? 'Allow pr_merge?' : 'pending.approval.tool',
+          details: [
+            { label: 'guardrails.detail.tool', value: 'pr_merge' },
+            { label: 'guardrails.detail.target', value: target },
+            { label: compact ? warning : 'guardrails.detail.nonAtomicHead', value },
+            { label: 'No sandbox', value: 'Unconfined command' },
+          ],
+        },
+      });
+      expect(screen.getByText('Session safeguard')).toBeInTheDocument();
+      expect(screen.getByText(warning)).toBeInTheDocument();
+      expect(screen.getByText('Unconfined command')).toBeVisible();
+      expect(screen.getByText(value)).toHaveClass('break-all');
+      expect(screen.getByText(value).closest('[class*="line-clamp"]')).toBeNull();
+      if (compact) expect(screen.queryByText('pr_merge')).toBeNull();
+      else expect(screen.getByText(target)).toHaveClass('wrap-anywhere');
+    },
+  );
+
   it('translates the message keys of an approval block the Core projected', () => {
     const projected: DecisionBlockData = {
       type: 'decision',

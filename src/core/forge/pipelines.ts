@@ -2,7 +2,7 @@ import { summary } from './explanations';
 import { PipelineSchema, type PipelineView } from '@koda/contracts/entities/forge';
 import { all } from './pages';
 import { savePipeline } from './cache';
-import { duration, job, status } from './jobs';
+import { duration, job, matchesGitLabPipeline, status } from './jobs';
 import { project } from './pulls';
 import { enrich, workflowPath } from './workflow';
 import { fail, id, oid, parse, row, segment, stamp, text, wrap, type Row } from './protocol';
@@ -78,7 +78,8 @@ async function view(c: Client, v: Row, full: boolean) {
   });
   const answer = summary(c, p.id, attempt);
   if (typeof answer === 'string') p.failureSummary = answer;
-  if (c.gh && full && workflowPath(v.path) && stages.length) enrich(c, v.path, p, attempt);
+  if (!c.agent && c.gh && full && workflowPath(v.path) && stages.length)
+    enrich(c, v.path, p, attempt);
   savePipeline(c, p, attempt);
   return p;
 }
@@ -129,7 +130,17 @@ export async function dispatch(
 export async function cancel(c: Client, n: string) {
   return c.write(runs(c) + '/' + segment(n) + (c.bb ? '/stopPipeline' : '/cancel'));
 }
-export async function retry(c: Client, ids: string[], failedOnly = false) {
+type RetryTarget = Pick<PipelineView, 'id' | 'commitSha'>;
+async function stillFailed(c: Client, n: string, expected?: RetryTarget) {
+  const job = row(await c.get('/jobs/' + n));
+  const failed = status(job) === 'failure';
+  if (!expected) return failed;
+  // The panel may skip resolved jobs. An agent must account for each approved effect.
+  if (!failed || id(job.id) !== n || !matchesGitLabPipeline(job, expected.id, expected.commitSha))
+    fail('forge.head_changed');
+  return true;
+}
+export async function retry(c: Client, ids: string[], failedOnly = false, expected?: RetryTarget) {
   if (c.bb) fail('forge.action_unsupported');
   for (const raw of new Set(ids)) {
     const n = segment(raw.replace(/^(check|run):/, ''));
@@ -140,7 +151,7 @@ export async function retry(c: Client, ids: string[], failedOnly = false) {
         await c.write('/actions/runs/' + n + (failedOnly ? '/rerun-failed-jobs' : '/rerun'));
       else await c.write('/actions/jobs/' + n + '/rerun');
     } else {
-      if (failedOnly && status(row(await c.get('/jobs/' + n))) !== 'failure') continue;
+      if (failedOnly && !(await stillFailed(c, n, expected))) continue;
       await c.write('/jobs/' + n + '/retry');
     }
   }

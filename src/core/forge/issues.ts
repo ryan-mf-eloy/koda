@@ -48,7 +48,7 @@ async function labels(c: Client, list: Row[]) {
 function issueUrl(c: Client, n: number) {
   return 'https://' + c.t.host + '/' + c.t.path + (c.gl ? '/-' : '') + '/issues/' + n;
 }
-async function present(c: Client, list: Row[], n?: number) {
+export async function present(c: Client, list: Row[], n?: number) {
   const getLabels = await labels(c, list);
   const comments = n
     ? (await all(c, '/issues/' + n + (c.gl ? '/notes' : '/comments')))

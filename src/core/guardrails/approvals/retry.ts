@@ -1,5 +1,9 @@
 import * as z from 'zod';
-import { ApprovalAnswerSchema, type Approval } from '@koda/contracts/entities/approval';
+import {
+  ApprovalAnswerSchema,
+  type Approval,
+  type ApprovalDetails,
+} from '@koda/contracts/entities/approval';
 import { ReasonCodeSchema } from '@koda/contracts/entities/guardrails';
 import { ToolClassSchema } from '@koda/contracts/entities/tool';
 import { principalKind, type Principal } from '@koda/contracts/principal';
@@ -91,6 +95,19 @@ function retryUnknown(ctx: ApprovalsContext, row: ApprovalRow, p: Principal) {
   });
 }
 
+function retryDetails(previous: Approval, current: ApprovalDetails | null | undefined) {
+  if (!current) return previous.details;
+  if (previous.toolName !== 'pr_merge') return current;
+  // The original operation remains sealed even if prepared in-memory facts were lost at restart.
+  const label = 'guardrails.detail.nonAtomicHead';
+  const warning = previous.details.rows.find((row) => row.labelKey === label);
+  if (!warning) return current;
+  return {
+    ...current,
+    rows: [warning, ...current.rows.filter((row) => row.labelKey !== label)].slice(0, 20),
+  };
+}
+
 /** Native `tool` / `instructions.write`: `decide` runs again for the same call (row 13). */
 function retryNative(ctx: ApprovalsContext, row: ApprovalRow, facts: RunFacts, tx: WriteTx) {
   const step = row.step_id;
@@ -106,7 +123,7 @@ function retryNative(ctx: ApprovalsContext, row: ApprovalRow, facts: RunFacts, t
         kind,
         runId: facts.id,
         stepId: step,
-        details: decision.details ?? toApproval(ctx, row).details,
+        details: retryDetails(toApproval(ctx, row), decision.details),
         options: KIND_SPECS[kind].options,
         reasonCodes: decision.reasonCodes,
         toolName: row.tool_name,

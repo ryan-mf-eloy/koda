@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as secrets from './secrets';
+import * as toolsComposer from './tools';
+import * as guardrailsComposer from './guardrails';
 import * as covered from './covered';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import {
@@ -785,4 +787,28 @@ describe('covered owner deletions', () => {
       expect((await client.guardrails.state({})).integrity.reviewPending).toBe(false);
     },
   );
+});
+
+it('L09 §5.6 / R3035: a native definition retains its signed integration lookup in the assembled policy', async () => {
+  const tools = vi.spyOn(toolsComposer, 'createTools');
+  const guards = vi.spyOn(guardrailsComposer, 'buildGuardrails');
+  try {
+    await open();
+    const registry = tools.mock.results.at(-1)?.value?.registry;
+    const source = guards.mock.calls.at(-1)?.[1].tools;
+    const definition = registry?.spec('read_file');
+    if (!registry || !source || !definition) throw new Error('missing composed services');
+    const integration = () => null;
+    registry.register({
+      ...definition,
+      name: 'test_native_forge_lookup',
+      group: 'forge',
+      integration,
+    });
+    expect(source.lookup('test_native_forge_lookup')?.integration).toBe(integration);
+    expect(source.lookup('read_file')?.integration).toBeUndefined();
+  } finally {
+    guards.mockRestore();
+    tools.mockRestore();
+  }
 });

@@ -1195,8 +1195,8 @@ An alternate spelling cannot substitute for the approved canonical target.
 | `issue_create { title, body, labels? }`, `issue_comment { number, body }`                                        | network, send                                                                                                                                                                                                                                               |
 | `issue_close { number }`                                                                                         | network, write                                                                                                                                                                                                                                              |
 
-These classes are the ones L09 evaluates for agent git and forge calls; actions a person takes in
-the code panel are not guarded tools (L20).
+L09 evaluates every listed class for the agent, with live forge grants and scopes (R3035). Panel actions remain separate (L20).
+Serial forge writes bind the reviewed object. Returned provider text taints the session. Cards reference only the producing session's project (R3036).
 
 Every ref, branch, revision, path, remote name and URL a git or forge tool receives from the model
 is validated with L20 §5.1's argument and URL rules (end-of-options placement, leading `-`,

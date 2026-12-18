@@ -7,8 +7,14 @@ import { rawPull, project, present } from './pulls';
 import { login } from './reviews';
 import { all } from './pages';
 type Code = KodaInputs['code'];
-export async function create(c: Client, i: Code['createPull']) {
+export async function create(
+  c: Client,
+  i: Code['createPull'],
+  expected?: { branch: string; headSha: string; agentId: string },
+) {
   const { branch, headSha } = await c.d.pushed(i.worktreeId, c.signal);
+  if (expected && (expected.branch !== branch || expected.headSha !== headSha))
+    fail('forge.head_changed');
   const draft = i.draft ?? c.d.draftPrs();
   const config = await project(c);
   const base = i.base ?? text(c.bb ? row(config.mainbranch).name : config.default_branch);
@@ -49,6 +55,15 @@ export async function create(c: Client, i: Code['createPull']) {
   const p = present(c, result);
   if (p.sourceBranch !== branch || p.headSha !== headSha || p.targetBranch !== base)
     fail('forge.head_changed');
+  if (
+    expected &&
+    (p.author.name !== c.t.handle ||
+      p.title !== body.title ||
+      p.body !== i.body ||
+      (p.state === 'draft') !== draft)
+  )
+    fail();
+  c.check();
   c.d.db.write(({ conn }) =>
     conn
       .prepare(
@@ -59,7 +74,7 @@ export async function create(c: Client, i: Code['createPull']) {
         p.number,
         branch,
         i.worktreeId,
-        agent(c, i.worktreeId) ?? null,
+        expected?.agentId ?? agent(c, i.worktreeId) ?? null,
         c.t.accountId,
         c.d.clock.now(),
       ),

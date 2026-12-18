@@ -1067,3 +1067,72 @@ it('L15 AC 17 / L15 AC 18: projects only the producing step’s UI onto its open
     { step_id: null, origin: null },
   ]);
 });
+
+it('L08 §5.10 / R3036: a native forge result appends only validated cards from this session and producing tool', async () => {
+  const s = setup([{ calls: [{ name: 'issue_get', args: { number: 7 } }] }, { text: ['done'] }]);
+  const sent = s.h.send(s.conversationId, 'read issue');
+  const log = s.driver.toolLog;
+  const repoId = s.h.ctx.ids.next('rep');
+  const tree = s.h.ctx.ids.next('wtr');
+  s.ports.tools.runStep = async ([call]) => {
+    if (!call) throw new Error('missing call');
+    s.h.db.write((tx) => {
+      tx.conn
+        .prepare(
+          "insert into repos(id,path,name,owner,object_format,default_branch,created_at,updated_at) values(?,'/project','repo','org','sha1','main',0,0)",
+        )
+        .run(repoId);
+      tx.conn
+        .prepare(
+          "insert into worktrees(id,repo_id,name,path,branch,base_branch,state,created_at,updated_at) values(?,?,'topic','/project','topic','main','ready',0,0)",
+        )
+        .run(tree, repoId);
+      tx.conn
+        .prepare(
+          "update conversations set worktree_id=?,kind='session',active_session_id=? where id=?",
+        )
+        .run(tree, call.sessionId, s.conversationId);
+      tx.conn
+        .prepare(
+          `insert into tool_definitions(name,origin,group_key,description,input_schema,classes,timeout_ms,timeout_max_ms,definition_hash,token_estimate,updated_at)
+   values('issue_get','native','forge','Read issue','{}','["read","network"]',60000,300000,?,25,0)`,
+        )
+        .run('a'.repeat(64));
+      log.openToolStep(tx, { runId: call.runId, stepId: call.stepId, sessionId: call.sessionId });
+      tx.conn
+        .prepare(
+          `insert into tool_calls(step_id,run_id,session_id,agent_id,tool_name,args_json,args_digest,classes,status,view_kind,requested_at,decision,integration_account_id)
+    values(?,?,?,?,'issue_get','{"number":7}',?,'["read","network"]','done','tool',0,'allow',?)`,
+        )
+        .run(
+          call.stepId,
+          call.runId,
+          call.sessionId,
+          call.agentId,
+          'b'.repeat(64),
+          s.h.ctx.ids.next('acc'),
+        );
+      log.setStepStatus(tx, call.stepId, 'done', 1);
+      const own = { type: 'issue' as const, repoId, number: 7 };
+      log.recordBlocks?.(tx, call, [
+        own,
+        { ...own, number: 0 },
+        { ...own, repoId: s.h.ctx.ids.next('rep') },
+        { ...own, type: 'pull-request' },
+        { type: 'ci', repoId, pipelineId: 'other' },
+      ]);
+      log.recordBlocks?.(tx, { ...call, agentId: s.h.ctx.ids.next('agt') }, [own]);
+      tx.conn.prepare("update tool_definitions set origin='mcp' where name='issue_get'").run();
+      log.recordBlocks?.(tx, call, [own]);
+    });
+    return [{ status: 'done', modelResult: 'safe', errorCode: null }];
+  };
+  await s.driver.start(sent.runId);
+  const rows = s.h.db.conn
+    .prepare(
+      `select step_id,json_extract(payload,'$.block.repoId') as repo,json_extract(payload,'$.block.number') as n
+ from session_events where run_id=? and type='message.block_closed' and step_id is not null`,
+    )
+    .all(sent.runId);
+  expect(rows).toEqual([{ step_id: expect.stringMatching(/^stp_/), repo: repoId, n: 7 }]);
+});

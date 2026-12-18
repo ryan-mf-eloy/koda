@@ -669,6 +669,18 @@ reply only from verified delivery and run records, including exact URL and
 attachment provenance and both reply counters. See
 [ADR 0068](../../adr/0068-integration-decisions.md).
 
+A Bitbucket merge needs a fresh decision for the selected revision (R3034).
+Display its method and full head alongside the risk that a new push could
+change what the provider merges. Keep the warning on the compact card and
+wrap the complete target on narrow transcripts (R3041). A Retry that
+lacks in-memory facts carries the original warning. The current policy
+can still deny the call. A new decision creates no reusable permission.
+
+A native forge definition supplies its signed integration policy on the
+first call and every later decision. If there is already a recorded call,
+require the same account, tool, session, agent and run (R3035). A later
+dispatch must still match the sealed operation.
+
 #### 5.6.4 Reply in place
 
 The policy reads the conversation ID from the run or session itself. External file scope

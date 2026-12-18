@@ -1836,6 +1836,23 @@ separately in the M3 exit gate.
 | R3821 | Database status    | Preserve the account timeout on reconnect. Show the observed TLS mode, timeout and three possible results of the write probe without changing an agent's grant. Explain why the database runs locally and keep host revocation available. | L16 §§2, 9, L30 §9     |
 | R3822 | Method selection   | Use Core availability and account status, retain region and store identity on reconnect, limit Intercom MCP to the US and stop sensitive input while offline.                                                                             | L16 §§5, 9, L30 §§4, 9 |
 
+### M6 agent forge tools
+
+| ID    | Decision          | Resolution                                                                                                                                                | Applies to                  |
+| ----- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| R3030 | Coding session    | Bind forge calls to the signed checkout, profile, actual local branch and full object id. Inspect only local state before admission.                      | L20 §5.7, ADR 0153          |
+| R3031 | Forge account     | Require account membership, effective access, enabled scope and active matching credentials. Recheck after each exchange.                                 | L20 §5.7                    |
+| R3032 | Write identity    | Bind decisions to the current head, issue revision, thread owner or run attempt. Select no unrelated review drafts.                                       | L20 §5.7                    |
+| R3033 | Provider outcomes | Reconcile uniquely identifiable pending writes. Reject unsupported rerun semantics. Preserve unknown outcomes after partial effects.                      | L20 §5.7                    |
+| R3034 | Bitbucket consent | Keep the complete reviewed head, merge method and non-atomic warning on the transcript, pinned approval and native Retry.                                 | L09 §5.6, L20 §5.8          |
+| R3035 | Native grants     | Apply the integration grant and effective classes to the native tools. Recheck any prior step against its original agent, run, session, tool and account. | L08 §5.10, L09 §5.6, L16 §3 |
+| R3036 | Scoped results    | Validate referenced cards against their tool, project and producing step. Record them only with the finished call and its untrusted result.               | L08 §5.10                   |
+| R3037 | GitLab jobs       | Check each selected job against its current pipeline, SHA and failed status. Refuse a changed selection before dispatch.                                  | L20 §5.9                    |
+| R3038 | Forge reconnect   | Only the running step with the same grant and account may request sign-in or hold for the vault. Return the original failure after reconnect.             | L16 §5.6, R1840             |
+| R3039 | Request identity  | Bind the same ordered workflow inputs and label sets used on the wire. Reordering those arguments cannot duplicate a pending write.                       | L08 §4.1, L20 §5.7          |
+| R3040 | GitLab traces     | Require the selected job's own pipeline id and commit to match the run before reading its trace.                                                          | L20 §5.9                    |
+| R3041 | Approval target   | Wrap the repeated target of a Bitbucket merge on narrow transcripts so the full head remains readable in both places.                                     | L09 §5.6                    |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
