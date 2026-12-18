@@ -415,3 +415,113 @@ Topic `72a231659402` was integrated at `9d5f0811c300`. The [decision log](../../
 - [`src/core/storage/accounting.test.ts`](../../../src/core/storage/accounting.test.ts)
 - [`src/core/storage/blob-store.test.ts`](../../../src/core/storage/blob-store.test.ts)
 - [`src/core/uploads/blobs.test.ts`](../../../src/core/uploads/blobs.test.ts)
+
+## Terminal grants
+
+Device input depends on the specific approved process. Host sessions reattach to their original identity. The controlled transport tests do not establish availability of a remote Core.
+
+Topic `4ba2f2322eb8` was integrated at `ac97af290683`. The [decision log](../../spec/logic/RECONCILIATION.md) records R3309, R3311, R3480–R3482, R3560–R3562.
+
+- [`docs/adr/0169-terminal-input-grants.md`](../../../docs/adr/0169-terminal-input-grants.md)
+- [`docs/adr/0172-host-terminal-recovery.md`](../../../docs/adr/0172-host-terminal-recovery.md)
+- [`src/core/api/compose/covered.test.ts`](../../../src/core/api/compose/covered.test.ts)
+- [`src/core/api/compose/rekey.test.ts`](../../../src/core/api/compose/rekey.test.ts)
+- [`src/core/api/compose/restore-work.test.ts`](../../../src/core/api/compose/restore-work.test.ts)
+- [`src/core/terminals/host-cleanup.test.ts`](../../../src/core/terminals/host-cleanup.test.ts)
+- [`src/core/terminals/host-races.test.ts`](../../../src/core/terminals/host-races.test.ts)
+- [`src/core/terminals/host-sessions.test.ts`](../../../src/core/terminals/host-sessions.test.ts)
+- [`src/core/terminals/remote-input.test.ts`](../../../src/core/terminals/remote-input.test.ts)
+- [`src/core/terminals/remote-lifetime.test.ts`](../../../src/core/terminals/remote-lifetime.test.ts)
+- [`src/core/terminals/sessions.test.ts`](../../../src/core/terminals/sessions.test.ts)
+
+## Project panel
+
+Independent Git queries can overlap. The panel rejects stale changes and still reads the current state. The benchmark records actual command time and the complete client response.
+
+Topic `96fcb593c794` was integrated at `b53b13bc4205`. The [decision log](../../spec/logic/RECONCILIATION.md) records R3253, R3530–R3533.
+
+- [`src/core/api/compose/m6-code-latency.test.ts`](../../../src/core/api/compose/m6-code-latency.test.ts)
+- [`src/core/code/projects/panel-reads.test.ts`](../../../src/core/code/projects/panel-reads.test.ts)
+
+## Large patches
+
+The stream parser bounds retained output, verifies file identity and checks truncation and cancellation through the composed API.
+
+Topic `7d3e704ab223` was integrated at `44af78a30c60`. The [decision log](../../spec/logic/RECONCILIATION.md) records R3590–R3592.
+
+- [`docs/adr/0174-project-diff-parsing.md`](../../../docs/adr/0174-project-diff-parsing.md)
+- [`src/core/api/compose/m6-diff-reply.test.ts`](../../../src/core/api/compose/m6-diff-reply.test.ts)
+- [`src/core/code/projects/diff-parse.test.ts`](../../../src/core/code/projects/diff-parse.test.ts)
+- [`src/core/code/projects/diff-stream.test.ts`](../../../src/core/code/projects/diff-stream.test.ts)
+
+## Desktop PTY
+
+The Electron scenario checks a live terminal through reload, replay and listener removal. Its result is recorded with the Electron suite.
+
+Topic `47d1fcb66508` was integrated at `3d5ff4515a0a`. The [decision log](../../spec/logic/RECONCILIATION.md) records R3620.
+
+- [`e2e/electron/terminals.electron.ts`](../../../e2e/electron/terminals.electron.ts)
+
+## Host CLI authority
+
+A controlled host connection checks the selected login, runtime and grant. Real device connections and remote Core transport have separate M10 gates.
+
+Topic `27ca99ad8a77` was integrated at `18d67cfea5ed`. The [decision log](../../spec/logic/RECONCILIATION.md) records R3640–R3641.
+
+- [`docs/adr/0177-host-runtime-dispatch.md`](../../../docs/adr/0177-host-runtime-dispatch.md)
+- [`src/core/runtimes/install/install.test.ts`](../../../src/core/runtimes/install/install.test.ts)
+- [`src/core/runtimes/policy/host-bundle-authority.test.ts`](../../../src/core/runtimes/policy/host-bundle-authority.test.ts)
+- [`src/core/runtimes/policy/host-bundle.test.ts`](../../../src/core/runtimes/policy/host-bundle.test.ts)
+
+## Process cleanup
+
+The POSIX watchdog closes inherited input and tears down subprocesses after cancellation. Windows process-tree enforcement is tracked separately for M11.
+
+Topic `d2392c752799` was integrated at `607f634a2858`. The [decision log](../../spec/logic/RECONCILIATION.md) records R3670–R3672.
+
+- [`docs/adr/0178-posix-runtime-pipes.md`](../../../docs/adr/0178-posix-runtime-pipes.md)
+- [`src/core/workspace/streaming/pipe.test.ts`](../../../src/core/workspace/streaming/pipe.test.ts)
+- [`src/core/workspace/streaming/posix.test.ts`](../../../src/core/workspace/streaming/posix.test.ts)
+
+## Forwarded helper
+
+Host calls bind to the reserved forwarding channel. The tests exercise replacement, cross-session isolation and teardown with injected endpoints.
+
+Topic `ac515667f6cf` was integrated at `6a370947497d`. The [decision log](../../spec/logic/RECONCILIATION.md) records R3700–R3701.
+
+- [`docs/adr/0179-agentless-runtime-forward.md`](../../../docs/adr/0179-agentless-runtime-forward.md)
+- [`src/core/provider-net/runtime-bridge/forward.test.ts`](../../../src/core/provider-net/runtime-bridge/forward.test.ts)
+- [`src/core/runtimes/policy/forward-authority.test.ts`](../../../src/core/runtimes/policy/forward-authority.test.ts)
+- [`src/core/runtimes/policy/forward.test.ts`](../../../src/core/runtimes/policy/forward.test.ts)
+
+## Host sign-in
+
+A sign-in result applies only to the live login process and host. Tests include replacement of the terminal during the callback and concurrent sign-in cleanup.
+
+Topic `6fc1216a1d0d` was integrated at `c782923eebfb`. The [decision log](../../spec/logic/RECONCILIATION.md) records R3730–R3732.
+
+- [`docs/adr/0180-host-sign-in-callbacks.md`](../../../docs/adr/0180-host-sign-in-callbacks.md)
+- [`src/core/runtimes/install/host-signin-races.test.ts`](../../../src/core/runtimes/install/host-signin-races.test.ts)
+- [`src/core/runtimes/install/host-signin.test.ts`](../../../src/core/runtimes/install/host-signin.test.ts)
+- [`src/core/runtimes/install/install.test.ts`](../../../src/core/runtimes/install/install.test.ts)
+
+## ACP and Grok processes
+
+A real child speaks the test protocol to the composed desktop client. Tests check argument changes, process exit and recovery of a revoked file check on restart. The custom ACP command uses Node. Grok uses a POSIX shim and skips Windows. Neither path signs in to a vendor.
+
+Topic `74985ee747a8` was integrated at `7b439cd41289`. The [decision log](../../spec/logic/RECONCILIATION.md) records R3790–R3791.
+
+- [`src/core/api/compose/m6-acp-client.test.ts`](../../../src/core/api/compose/m6-acp-client.test.ts)
+- [`src/core/api/compose/m6-grok-client.test.ts`](../../../src/core/api/compose/m6-grok-client.test.ts)
+
+## Codex session recovery
+
+The local protocol peer covers blocked resumes, process exits without a session id and restarts between writes. Refused resumes release the pending entry. A changed workspace identity keeps the entry for recovery. Cleanup failures remain visible.
+
+Topic `47760f931c7d` was integrated at `d211c18a78ea`. The [decision log](../../spec/logic/RECONCILIATION.md) records R3760–R3762.
+
+- [`src/core/api/compose/m6-codex-client.test.ts`](../../../src/core/api/compose/m6-codex-client.test.ts)
+- [`src/core/api/compose/m6-copilot-client.test.ts`](../../../src/core/api/compose/m6-copilot-client.test.ts)
+- [`src/core/engine/cli/lifecycle.test.ts`](../../../src/core/engine/cli/lifecycle.test.ts)
+- [`src/core/engine/cli/resume.test.ts`](../../../src/core/engine/cli/resume.test.ts)
+- [`src/core/runtimes/adapters/supervised.test.ts`](../../../src/core/runtimes/adapters/supervised.test.ts)

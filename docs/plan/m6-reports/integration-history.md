@@ -29,3 +29,13 @@ The coordinator ran `CI=1 pnpm check` serially before each merge commit. The tab
 | `7a202a619913` | `0a2e65217b42` | `2fcb59760cb2` | secure forms and PostgreSQL controls                        |   8242 |      38 |   510.9 |
 | `b42e6f4a79ed` | `ae962a3876c1` | `5d23bbb8a35f` | agent forge grants, approvals and reconciliation            |   8291 |      38 |   541.1 |
 | `9d5f0811c300` | `72a231659402` | `73059304c299` | one-use deployment forms, GitLab push and file ownership    |   8357 |      38 |   519.3 |
+| `ac97af290683` | `4ba2f2322eb8` | `a0ff67a5d93b` | device grants and host session recovery                     |   8424 |      39 |   529.5 |
+| `b53b13bc4205` | `96fcb593c794` | `fcb55b7f518a` | bounded project reads and exact change totals               |   8444 |      43 |   557.8 |
+| `44af78a30c60` | `7d3e704ab223` | `d343350822e6` | streamed Git patches and guarded diff reads                 |   8478 |      46 |   589.8 |
+| `3d5ff4515a0a` | `47d1fcb66508` | `f6840a825a87` | live terminal reload and listener lifetime checks           |   8478 |      46 |   591.8 |
+| `18d67cfea5ed` | `27ca99ad8a77` | `727af40e49e7` | remote policy caps and atomic host admission                |   8513 |      46 |   736.5 |
+| `607f634a2858` | `d2392c752799` | `a282e7a9cf93` | supervised POSIX command streams                            |   8548 |      46 |   741.1 |
+| `6a370947497d` | `ac515667f6cf` | `2c52966a6de0` | bind forwarded CLI requests to the reviewed host transport  |   8581 |      46 |   724.8 |
+| `c782923eebfb` | `6fc1216a1d0d` | `568d4e56d9f5` | reviewed CLI sign-in for registered hosts                   |   8608 |      46 |   580.1 |
+| `7b439cd41289` | `74985ee747a8` | `88d500c3104c` | ACP and Grok process tests through composition              |   8620 |      46 |   583.7 |
+| `d211c18a78ea` | `47760f931c7d` | `04829d4bfd65` | Codex session recovery and revocation                       |   8641 |      48 |   631.4 |
