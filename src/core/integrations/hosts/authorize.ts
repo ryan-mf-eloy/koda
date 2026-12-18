@@ -62,6 +62,7 @@ export function authorizations(
     local(caller);
     const row = account(deps, target);
     connected(row);
+    if (!row.eligible) unsupported();
     if (installation(deps, target).vault !== 'ready') unsupported();
     const provider = deps.authorization;
     if (!provider) return unsupported();

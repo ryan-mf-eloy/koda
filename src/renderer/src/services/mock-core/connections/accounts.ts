@@ -174,6 +174,7 @@ export const accountHandlers = {
     const { connections } = ctx.state;
     const entry = connections.entry(id);
     const row = account(entry, accountId);
+    if (allow && id === 'postgres') fail('integrations.host_grant_unsupported');
     if (allow && !challenge) {
       const next = ctx.kernel.newId('confirm');
       connections.confirmations.set(accountId, {
@@ -204,8 +205,9 @@ export const accountHandlers = {
     return publish(ctx, entry);
   },
   'integrations.authorizeHost': ({ id, accountId }, ctx) => {
-    if (!account(ctx.state.connections.entry(id), accountId).allowOnHosts)
-      fail('integrations.host_not_allowed');
+    const row = account(ctx.state.connections.entry(id), accountId);
+    if (id === 'postgres') fail('integrations.host_grant_unsupported');
+    if (!row.allowOnHosts) fail('integrations.host_not_allowed');
     fail('host.autonomy_not_installed');
   },
   'integrations.revokeHostGrant': ({ id, accountId }, ctx) => {

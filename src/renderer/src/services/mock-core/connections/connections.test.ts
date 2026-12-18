@@ -19,6 +19,7 @@ async function form(
   target: SecureFormTarget,
   purposeKey = 'integrations.connect',
   name = target.kind === 'mcp' ? 'value' : 'token',
+  value = 'private-fixture-input',
 ) {
   const { secrets } = core.client;
   const {
@@ -28,7 +29,7 @@ async function form(
     purposeKey,
     fields: [{ name, label: 'Field', secretKind: 'api-key', kind: 'secret', required: true }],
   });
-  await secrets.submitRequested({ requestId, value: 'private-fixture-input' });
+  await secrets.submitRequested({ requestId, value });
   return requestId;
 }
 const draft = {
@@ -94,6 +95,38 @@ it('L15 AC 22 rejects an invalidated or foreign lease and closes a cancelled log
   await streams.cancel({ streamId });
   expect((await pending).done).toBe(true);
   expect(core.feed.activeStreams).toBe(0);
+});
+it('L16 AC 39: PostgreSQL stays local and supports disabling host access', async () => {
+  const core = fixture(),
+    { integrations: api } = core.client;
+  const id = 'postgres';
+  const secretFormId = await form(
+    core,
+    { kind: 'integration-connect', id },
+    'integrations.connect',
+    'connectionString',
+    'postgresql://sample@db.test/catalogue',
+  );
+  const { value } = await api.startConnect({
+    id,
+    method: 'connection-string',
+    mode: { kind: 'new' },
+    input: { secretFormId },
+  });
+  for await (const frame of await api.connectFlow(value))
+    if (frame.type === 'items')
+      for (const event of frame.items)
+        if (event.state === 'failed') throw new Error(event.error.code);
+  const row = (await api.get({ id })).accounts[0];
+  if (!row) throw new Error('Expected connected account');
+  const key = { id, accountId: row.id };
+  const refused = { code: 'integrations.host_grant_unsupported' };
+  await expect(api.setAllowOnHosts({ ...key, allow: true })).rejects.toMatchObject(refused);
+  await expect(
+    api.authorizeHost({ ...key, hostId: 'hst_' + '0'.repeat(26) }),
+  ).rejects.toMatchObject(refused);
+  await api.setAllowOnHosts({ ...key, allow: false });
+  expect((await api.get({ id })).accounts[0]?.allowOnHosts).toBe(false);
 });
 it('L16 AC 39 binds confirmation to the account, client and first use', async () => {
   const core = fixture(),

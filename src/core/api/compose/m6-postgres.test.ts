@@ -104,6 +104,20 @@ async function setup(canSendMessages = true, loseCommit = false) {
   return { t, sent, api, send, observed };
 }
 
+it('L16 AC 39 refuses PostgreSQL copies and fresh remote grants before host discovery', async () => {
+  const { api, sent } = await setup();
+  const row = (await api.get({ id })).accounts[0];
+  if (!row) throw new Error('Expected connected account');
+  const key = { id, accountId: row.id };
+  const refused = { code: 'integrations.host_grant_unsupported' };
+  await expect(api.setAllowOnHosts({ ...key, allow: true })).rejects.toMatchObject(refused);
+  await expect(
+    api.authorizeHost({ ...key, hostId: 'hst_' + '0'.repeat(26) }),
+  ).rejects.toMatchObject(refused);
+  await api.setAllowOnHosts({ ...key, allow: false });
+  expect((await api.get({ id })).accounts[0]?.allowOnHosts).toBe(false);
+  expect(sent).toEqual([]);
+});
 it('L16 AC 28 reads through the signed account and rejects a modifying CTE before approval or I/O', async () => {
   const { t, sent, send, observed } = await setup();
   await t.waitForRun(await send('postgres__query', 'SELECT label FROM samples'));

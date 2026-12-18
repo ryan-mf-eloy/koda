@@ -1215,6 +1215,9 @@ on`, inside `BEGIN READ ONLY`, with `statement_timeout` (default 30 s, 1–300 s
     Catalogue risk raises still apply to the parsed classes. The bundled policy currently
     includes `delete` on all `execute` calls. L09 step 12 therefore requires a fresh decision
     even when the parsed statement alone would only require `write`.
+  - R3243. PostgreSQL accounts stay local. Refuse requests to copy them or authorize
+    a second grant before checking the host or issuing a challenge. A user can still
+    disable host access and revoke existing grants. The mock follows this rule.
   - The secure URI uses `postgresql://` or `postgres://` with an explicit role and database.
     Only an `sslmode` matching the Core TLS decision may appear as a query option. A DNS
     answer cannot redirect the connection to loopback or a metadata service.

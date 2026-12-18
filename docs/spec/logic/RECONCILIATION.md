@@ -1888,6 +1888,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3247 | Support owner-supplied public applications for device login | Expose the existing public application field for GitHub and GitLab. Refuse a missing required ID before a challenge and retain the availability checks for other methods. | L16 §§5.1–2, AC 1, 10 |
 
+### M6 local account limits
+
+| #     | Topic                                                 | Decision                                                                                                                               | Documents            |
+| ----- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| R3243 | Reject PostgreSQL host grants at the account boundary | Reject a new host authorization or copy before host discovery on both transports. Allow disabling host access and preserve revocation. | L16 §5.11, L16 AC 39 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
