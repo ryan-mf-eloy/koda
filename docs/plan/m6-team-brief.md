@@ -19,7 +19,7 @@ clock, scheduler, environment, event, grant and guarded network ports. Export
 only the public constructors, types and lifecycle operations required by the
 next consumer.
 
-The 0.7 contract adds 86 procedures. Keep the existing 358 production paths
+The 0.7 contract adds 88 procedures (R3305). Keep the existing 358 production paths
 and three test hooks. A path is advertised only when its service is connected.
 Its procedure, projection, public errors, change topics and access policy form
 one review unit. Never leak a durable command reply into an event. Use L01
@@ -27,8 +27,10 @@ command receipts, bounded streams with cancellation, and L03 secret forms.
 No client may claim its own principal, issue itself a remote input grant or
 use a tag to lower the approval required by the actual inputs.
 
-The 447 declarations include three test-only hooks. The 444 production paths
-are a target until real and mock contract checks confirm the added services.
+The 449 declarations include 446 production paths and three test hooks.
+Compare the [inventory](m6-work-breakdown.md#21-contract-inventory) with both
+contract transports. Include local branch cleanup (R2383) and desktop approval
+for a remote terminal restart (R2384).
 Use [the storage decision](../adr/0135-code-runtime-storage.md) to identify
 the owner and lifecycle of each row. Honor [the packaging decision](../adr/0136-terminal-and-adapter-dependencies.md)
 when starting a child. Use temporary local repositories, accounts supplied by

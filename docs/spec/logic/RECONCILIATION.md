@@ -1853,6 +1853,12 @@ separately in the M3 exit gate.
 | R3040 | GitLab traces     | Require the selected job's own pipeline id and commit to match the run before reading its trace.                                                          | L20 §5.9                    |
 | R3041 | Approval target   | Wrap the repeated target of a Bitbucket merge on narrow transcripts so the full head remains readable in both places.                                     | L09 §5.6                    |
 
+### M6 procedure totals
+
+| #     | Topic                                 | Decision                                                                                                                                                                                   | Documents               |
+| ----- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
+| R3305 | Recount the integrated 0.7.0 contract | R2383 and R2384 add two commands to R2340. The 74 Code procedures, 13 runtime procedures and one subscription query bring the production total to 446. Keep the three test hooks separate. | L01 §3, L20 §3, M6 §2.1 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

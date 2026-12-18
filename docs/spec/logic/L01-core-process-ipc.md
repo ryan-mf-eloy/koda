@@ -69,9 +69,13 @@ the supervisor state in main.
 
 ## 3. Contract
 
-Version 0.7.0 freezes 86 additions, 72 in `code`, 13 in `runtimes` and the
-local `providers.subscriptionOptions` query. The 447 paths include three test
-hooks. Advertise only installed handlers. A 0.6 client requires a matching Core.
+Version 0.7.0 adds 88 procedures to 0.6.0. The [inventory](../../plan/m6-work-breakdown.md#21-contract-inventory)
+includes 74 in `code`, 13 in `runtimes` and the local
+`providers.subscriptionOptions` query. There are 446 production paths and
+three test hooks. The two additions after the initial freeze are
+`code.deleteMergedBranch` (local only, R2383) and `code.restartTerminal`
+(desktop approval for each remote restart, R2384). See R3305.
+Advertise only installed handlers. A 0.6 client requires a matching Core.
 The `desktopApprovalOnly` marker on a remote approval requires the local desktop
 to answer, even on a device with biometric opt-in. This does not create an OS
 confirmation for a direct local call.
