@@ -771,6 +771,15 @@ agent turn. A model qualifies for a one-shot role only if its runtime can make s
 always; a CLI runtime only when L05 declares the runtime capability `oneShot = true` for it. Role
 resolution (`resolveRole`) skips models that do not qualify.
 
+**Mixed credentials (R3380).** Resolve the pin for the destination connection before
+consulting the model profile. A CLI login can serve a shared slug even if the
+default credential populated a native profile. Require a current verified local
+installation for that exact login, account revision and connection, with a tested
+version that supports one-shot calls. A missing pin, signed-out login, mismatched
+installation or CLI profile without a matching subscription cannot authorize a
+native call. The normal role boundary below still applies. Resolve these facts
+again on every call, including after a failure.
+
 Resolution when a role's model is missing, disabled, not qualified or its connection is not
 `connected`: role → `chat` (if it qualifies) → the first enabled qualifying model with
 `tier = flagship` of the first connected connection in list order → for `chat`/`coding`, error

@@ -4,4 +4,5 @@
  */
 export { createModelPolicy, type ModelPolicyDeps, type ModelPolicyModule } from './policy';
 export { crossingFor } from './service';
+export { sameRole } from './resolve';
 export type * from './ports';

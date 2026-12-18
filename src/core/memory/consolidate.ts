@@ -1,10 +1,19 @@
 import { MemoryTextSchema } from '@koda/contracts/entities/memory';
 import { publishEvent } from '../db';
 import { KodaError, nextDayBoundary } from '../kernel';
-import { clusters, eligible } from './clusters';
+import { sameRole } from '../model-policy';
+import type { OneShotRequest } from '../runtimes';
+import {
+  clusters,
+  eligible,
+  pendingGroups,
+  pendingKey,
+  snapshotGroup,
+  type RetryGroups,
+} from './clusters';
 import { agent, duplicate, lookup, textOf, validate, type Row } from './rows';
 import { erase, invalidate, prune, replaceText, revision, updated } from './mutations';
-import type { MemoryDeps, Text } from './ports';
+import type { MemoryDeps } from './ports';
 import { day } from './spaces';
 
 const system =
@@ -14,24 +23,33 @@ function allowedModel(d: MemoryDeps, agentId: string) {
   if (!owner.memory_enabled || !owner.model_id || d.settings.get('memory.consolidation') === false)
     return;
   const role = d.policy.resolveRole('fast', { forModelId: owner.model_id, agentId });
-  return role?.runtime === 'native' ? role.modelId : undefined;
+  if (!role || (role.runtime !== 'native' && (!role.cli || !d.roleCalls))) return;
+  return { role, forModelId: owner.model_id };
 }
 function current(d: MemoryDeps, group: Row[]) {
   return group.every((old) => {
     const r = lookup(d.db.conn, old.id);
     return (
       r &&
+      r.seq === old.seq &&
+      r.scope === 'agent' &&
       r.status === 'active' &&
       r.source === 'agent' &&
       !r.pinned &&
       !r.tainted &&
       r.agent_id === old.agent_id &&
       r.updated_at === old.updated_at &&
-      r.content_hash === old.content_hash
+      // The search hash folds case and whitespace, including edits within one clock tick.
+      r.kind === old.kind &&
+      r.title === old.title &&
+      r.content === old.content
     );
   });
 }
-function merge(d: MemoryDeps, group: Row[], text: Text) {
+function merge(d: MemoryDeps, group: Row[], answer: string) {
+  if (answer.length > 20000) return;
+  if (answer.trim() === 'keep-all') return 0;
+  const text = MemoryTextSchema.parse(JSON.parse(answer));
   const [first, ...others] = group;
   if (!first?.agent_id || !current(d, group)) return 0;
   validate(d, text, false);
@@ -48,22 +66,28 @@ function merge(d: MemoryDeps, group: Row[], text: Text) {
     return others.length;
   });
 }
+/** Zero means a completed decision. An absent result defers only this group. */
 async function combine(d: MemoryDeps, group: Row[], signal: AbortSignal) {
   const agentId = group[0]?.agent_id;
-  if (!agentId) return 0;
-  const modelId = allowedModel(d, agentId);
-  if (!modelId) return 0;
+  if (!agentId || !current(d, group)) return 0;
+  const choice = allowedModel(d, agentId);
+  if (!choice) return;
+  const { role, forModelId } = choice;
+  const modelId = role.modelId;
+  const unchanged = () => {
+    const now = allowedModel(d, agentId);
+    return now?.forModelId === forModelId && sameRole(role, now.role) && current(d, group);
+  };
   const prompt = JSON.stringify(group.map(textOf));
-  if (
-    d.redactor.containsSecret(prompt) ||
-    !(await d.permit(modelId, agentId, d.estimateTokens(prompt + system)))
-  )
-    return 0;
-  if (signal.aborted || !current(d, group) || allowedModel(d, agentId) !== modelId) return 0;
+  if (d.redactor.containsSecret(prompt)) return 0;
+  if (!(await d.permit(modelId, agentId, d.estimateTokens(prompt + system), role))) return;
+  if (signal.aborted || !unchanged()) return;
+  const calls = d.roleCalls?.();
+  if (!calls && role.runtime !== 'native') return;
   const cut = new AbortController();
-  const cancel = d.clock.setTimer(60000, () => cut.abort());
+  const cancel = d.clock.setTimer(60000, () => cut.abort('timeout'));
   try {
-    const out = await d.net.oneShot({
+    const input: OneShotRequest = {
       modelId,
       purpose: 'memory-consolidation',
       prompt,
@@ -71,16 +95,12 @@ async function combine(d: MemoryDeps, group: Row[], signal: AbortSignal) {
       maxOutputTokens: 2048,
       attribution: { agentId },
       signal: AbortSignal.any([signal, cut.signal]),
-    });
-    if (
-      signal.aborted ||
-      cut.signal.aborted ||
-      allowedModel(d, agentId) !== modelId ||
-      out.text.trim() === 'keep-all' ||
-      out.text.length > 20000
-    )
-      return 0;
-    return merge(d, group, MemoryTextSchema.parse(JSON.parse(out.text)));
+    };
+    const out = calls
+      ? await calls.oneShot(input, { ...choice, current: unchanged })
+      : await d.net.oneShot(input);
+    if (input.signal.aborted || !unchanged()) return;
+    return merge(d, group, out.text);
   } finally {
     cancel();
   }
@@ -128,24 +148,32 @@ export function consolidation(d: MemoryDeps) {
     let merged = 0,
       removed = 0;
     try {
-      const groups = allowedModel(d, agentId) ? await clusters(d, agentId, stop.signal) : [];
+      const ready = allowedModel(d, agentId);
+      const pending = ready ? pendingGroups(d, agentId) : [];
+      const groups = ready ? await clusters(d, agentId, stop.signal, pending) : [];
+      const retry: RetryGroups = [];
       for (const group of groups) {
         if (stop.signal.aborted) break;
+        const snapshot = snapshotGroup(d, group);
         try {
           const count = await combine(d, group, stop.signal);
-          if (count) {
+          if (count === undefined) retry.push(snapshot);
+          else if (count) {
             merged++;
             removed += count;
           }
         } catch {
+          retry.push(snapshot);
           d.logger.warn('memory consolidation cluster skipped');
         }
       }
       stop.signal.throwIfAborted();
       return d.db.write((tx) => {
         const id = groups[0]?.[0]?.agent_id;
+        if (pending.length || retry.length) d.meta.set(tx, pendingKey(agentId), retry);
         if (id) {
-          d.meta.set(tx, 'memory.consolidated.' + agentId, started);
+          // New entries since the original window still count toward the next threshold.
+          if (!pending.length) d.meta.set(tx, 'memory.consolidated.' + agentId, started);
           publishEvent(d, tx, 'memory.consolidated', 'system', { agentId: id, merged, removed });
         }
         return {

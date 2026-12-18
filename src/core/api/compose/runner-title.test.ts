@@ -1,15 +1,15 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ResolvedRole } from '../../model-policy';
 import type { NativeRuntime } from '../../runtimes';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { titlesOf } from './runner-title';
-import type { Kernel } from './types';
 
 /** The conversation title call (L04 §5.8 `title`, L21 §5.1 attribution; adv-m3 renderer #18). */
 
 let t: MigratedTestDb | undefined;
 afterEach(() => t?.close());
 
-function fixture() {
+function fixture(roleCalls?: Parameters<typeof titlesOf>[1]['roleCalls']) {
   t = migratedTestDb();
   const agentId = 'agt_00000000000000000000000001';
   const conversationId = 'cnv_00000000000000000000000001';
@@ -51,8 +51,14 @@ function fixture() {
     conn.prepare("UPDATE messages SET text=? WHERE id='msg_1'").run(value);
   const read = () =>
     conn.prepare('SELECT title FROM conversations WHERE id=?').pluck().get(conversationId);
-  const state = { kill: false, output: 'Launch plan', callable: true };
-  const titles = titlesOf({ db: t.db, clock: t.clock, feed: t.feed } as unknown as Kernel, {
+  const state = {
+    kill: false,
+    output: 'Launch plan',
+    callable: true,
+    role: { runtime: 'native', modelId: 'prv_1:small' } as ResolvedRole,
+  };
+  const titles = titlesOf(t, {
+    ...(roleCalls ? { roleCalls } : {}),
     runtime: {
       oneShot: (input) => {
         calls.push(input);
@@ -60,7 +66,7 @@ function fixture() {
       },
     },
     policy: {
-      resolveRole: () => (state.callable ? { runtime: 'native', modelId: 'prv_1:small' } : null),
+      resolveRole: () => (state.callable ? state.role : null),
     },
     killSwitch: { isEngaged: () => state.kill },
   });
@@ -69,6 +75,34 @@ function fixture() {
 }
 
 describe('title role call', () => {
+  it('L05 AC 33: passes P and the exact resolution to the role call and never retries via native', async () => {
+    const oneShot = vi.fn(async () => ({ text: 'CLI title', usage: null }));
+    const { titles, state, calls, read, runId, conn } = fixture(() => ({ oneShot }));
+    state.role = {
+      modelId: 'prv_1:small',
+      runtime: 'codex',
+      cli: {
+        credentialId: 'cli',
+        installation: 'codex',
+        revision: 'A',
+      },
+    };
+    await titles.afterFirstReply(runId);
+    expect(read()).toBe('CLI title');
+    expect(oneShot).toHaveBeenCalledWith(
+      expect.objectContaining({
+        purpose: 'title',
+        prompt: 'Plan the launch',
+        modelId: state.role.modelId,
+      }),
+      { forModelId: 'prv_1:m', role: state.role },
+    );
+    conn.prepare("UPDATE conversations SET title_source='derived'").run();
+    oneShot.mockRejectedValueOnce(new Error('timeout'));
+    await titles.afterFirstReply(runId);
+    expect(read()).toBe('Plan the launch');
+    expect(calls).toHaveLength(0);
+  });
   it('is attributed to the conversation, the agent, the run and its root (agent-day and run spend)', async () => {
     const { titles, runId, rootRunId, conversationId, agentId, calls } = fixture();
     await titles.afterFirstReply(runId);

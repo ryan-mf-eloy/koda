@@ -172,6 +172,7 @@ describe('compose adapters between M2 modules', () => {
     expect(dir.credential('crd_01JF0000000000000000000002')).toEqual({
       id: 'crd_01JF0000000000000000000002',
       connectionId: LOCAL_PRV,
+      status: 'ok',
       source: 'local',
     });
     expect(dir.models(LOCAL_PRV).map((m) => m.id)).toEqual([`${LOCAL_PRV}:l`]);

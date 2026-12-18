@@ -6,7 +6,8 @@ import type {
   ModelTier,
   Role,
 } from '@koda/contracts/entities/model';
-import type { ConnectionStatus } from '@koda/contracts/entities/provider';
+import type { ConnectionStatus, CredentialStatus } from '@koda/contracts/entities/provider';
+import type { InstallKind } from '@koda/contracts/entities/runtime-access';
 import type { UsageSource } from '@koda/contracts/entities/usage';
 import type { Principal } from '@koda/contracts/principal';
 import type { DefaultsAccessRow } from '@koda/contracts/rpc/providers';
@@ -31,7 +32,7 @@ export interface DirectoryModel {
   connectionId: string;
   kind: ModelKind;
   tier: ModelTier;
-  /** Who executes a call (L04 §2.6); `native` is the only one-shot runtime in M2 (§5.8). */
+  /** A CLI pin can also serve a slug discovered with a native credential. */
   runtime: ModelRuntime;
   enabled: boolean;
   available: boolean;
@@ -40,6 +41,7 @@ export interface DirectoryModel {
 /** One provider connection (L04 §2.1) with its derived status (§4.2). */
 export interface DirectoryConnection {
   id: string;
+  enabled?: boolean;
   /** `Provider.status` of L04 §4.2. */
   status: ConnectionStatus;
   defaultCredentialId: string | null;
@@ -50,8 +52,21 @@ export interface DirectoryConnection {
 export interface DirectoryCredential {
   id: string;
   connectionId: string;
+  status: CredentialStatus;
   /** L21 `source` of a call on this credential (`cli` → subscription, local → local, else api). */
   source: UsageSource;
+}
+
+/** Fresh, locally verified installation facts. No probe or account fallback. */
+export interface RoleInstallation {
+  credentialId: string;
+  connectionId: string;
+  hostId: string | null;
+  runtime: Exclude<ModelRuntime, 'native'>;
+  installation: InstallKind;
+  oneShot: boolean;
+  version: string | null;
+  revision: string;
 }
 
 /**
@@ -67,6 +82,7 @@ export interface PolicyDirectory {
   /** The connection's `models` rows, in `providers.models` order. */
   models(connectionId: string): DirectoryModel[];
   credential(id: string): DirectoryCredential | undefined;
+  facts?(credentialId: string, host: null): RoleInstallation;
 }
 
 /** An agent's model choice as model-policy reads it (L10 §2 columns). */
@@ -100,6 +116,7 @@ export interface Hop {
 export interface ResolvedRole {
   modelId: string;
   runtime: ModelRuntime;
+  cli?: Pick<RoleInstallation, 'credentialId' | 'installation' | 'revision'>;
 }
 
 /** The internal ports of L04 §3 that model-policy owns. */

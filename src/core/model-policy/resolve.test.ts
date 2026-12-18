@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { sameRole } from './resolve';
 import { ANTHROPIC, OLLAMA, OPENAI, policyHarness, type PolicyHarness } from './testing';
 
 let h: PolicyHarness;
@@ -92,5 +93,103 @@ describe('resolveRole (L04 §5.8)', () => {
     const agentId = 'agt_01JF0000000000000000000001';
     h.agents.add({ id: agentId, providerId: OLLAMA, modelId: llama, fallbackModelId: gpt });
     expect(h.module.policy.resolveRole('title', { forModelId: llama, agentId })).toBeNull();
+  });
+});
+
+describe('one-shot authority', () => {
+  const cli = 'crd_01JF0000000000000000000001';
+  const key = 'crd_01JF0000000000000000000002';
+  const agentId = 'agt_01JF0000000000000000000001';
+
+  function fixture() {
+    h = policyHarness();
+    h.dir.addConnection(OPENAI);
+    h.dir.addCredential(key, OPENAI, 'api', true);
+    h.dir.addCredential(cli, OPENAI, 'subscription');
+    const modelId = h.dir.addModel(OPENAI, 'shared');
+    h.agents.add({ id: agentId, providerId: OPENAI, credentialId: cli, modelId });
+    const resolve = () => h.module.policy.resolveRole('title', { forModelId: modelId, agentId });
+    const facts = {
+      connectionId: OPENAI,
+      credentialId: cli,
+      installation: 'codex' as const,
+      version: '1.0.0',
+      revision: 'A',
+      runtime: 'codex' as const,
+      oneShot: true,
+      hostId: null,
+    };
+    h.dir.facts = () => facts;
+    return { facts, resolve, modelId };
+  }
+
+  it('L05 AC 33, L04 AC 28: uses a verified CLI pin on a shared slug only on that connection', () => {
+    const { modelId, resolve, facts } = fixture();
+    const initial = resolve()!;
+    expect(sameRole(initial, resolve())).toBe(true);
+    facts.revision = 'B';
+    expect(sameRole(initial, resolve())).toBe(false);
+    facts.revision = 'A';
+    expect(resolve()).toMatchObject({
+      modelId,
+      runtime: 'codex',
+      cli: { credentialId: cli, revision: 'A', installation: 'codex' },
+    });
+    expect(h.module.policy.resolveRole('fast', { forModelId: modelId, agentId })?.runtime).toBe(
+      'codex',
+    );
+    expect(h.module.policy.resolveRole('title', { forModelId: modelId })).toEqual({
+      modelId,
+      runtime: 'native',
+    });
+    expect(h.module.policy.resolveRole('chat')).toEqual({ modelId, runtime: 'native' });
+    facts.oneShot = false;
+    expect(resolve()).toBeNull();
+    facts.oneShot = true;
+    expect(resolve()?.runtime).toBe('codex');
+    h.dir.setStatus(OPENAI, 'error');
+    expect(resolve()).toBeNull();
+  });
+
+  it('L04 AC 28: fails closed on stale flags, credentials, revisions, targets and installation kinds', () => {
+    const { resolve, facts, modelId } = fixture();
+    for (const change of [
+      { oneShot: false },
+      { connectionId: ANTHROPIC },
+      { credentialId: key },
+      { hostId: 'hst_other' },
+      { version: null },
+      { revision: '' },
+      { installation: 'copilot' as const },
+    ]) {
+      h.dir.facts = () => ({ ...facts, ...change });
+      expect(resolve()).toBeNull();
+    }
+    h.dir.facts = () => {
+      throw new Error('runtime unavailable');
+    };
+    expect(resolve()).toBeNull();
+    delete h.dir.facts;
+    expect(resolve()).toBeNull();
+    h.agents.add({ id: agentId, providerId: OPENAI, modelId, credentialId: 'missing' });
+    expect(resolve()).toBeNull();
+    h.dir.patchModel(modelId, { runtime: 'codex' });
+    expect(h.module.policy.resolveRole('title')).toBeNull();
+  });
+
+  it('L04 AC 38: keeps implicit CLI choices within reach and scopes explicit consent to the chosen role', () => {
+    const { modelId, facts } = fixture();
+    h.dir.addCredential(cli, OPENAI, 'subscription', true);
+    h.dir.patchModel(modelId, { runtime: 'codex' });
+    h.dir.addConnection(OLLAMA, { source: 'local' });
+    const local = h.dir.addModel(OLLAMA, 'local', { tier: 'local' });
+    const { service, policy } = h.module;
+    service.setDefault({ role: 'chat', modelId }, LOCAL);
+    expect(policy.resolveRole('fast', { forModelId: local })?.modelId).toBe(local);
+    service.setDefault({ role: 'fast', modelId }, LOCAL);
+    expect(policy.resolveRole('fast', { forModelId: local })?.modelId).toBe(modelId);
+    expect(policy.resolveRole('title', { forModelId: local })?.modelId).toBe(local);
+    facts.oneShot = false;
+    expect(policy.resolveRole('fast', { forModelId: local })?.modelId).toBe(local);
   });
 });

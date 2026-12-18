@@ -1,7 +1,8 @@
 import { isId } from '@koda/contracts/ids';
 import type { ModelPolicy } from '../../model-policy';
-import type { NativeRuntime } from '../../runtimes';
+import type { NativeRuntime, OneShotRequest } from '../../runtimes';
 import type { RunnerTitles } from '../../engine';
+import type { RoleCalls } from './m6-role-call';
 import type { Kernel } from './types';
 
 /**
@@ -29,8 +30,9 @@ function boundedTitle(text: string): string {
 }
 
 export function titlesOf(
-  k: Kernel,
+  k: Pick<Kernel, 'clock' | 'db' | 'feed'>,
   deps: {
+    roleCalls?: () => Pick<RoleCalls, 'oneShot'>;
     runtime: Pick<NativeRuntime, 'oneShot'>;
     policy: Pick<ModelPolicy, 'resolveRole'>;
     killSwitch: { isEngaged(): boolean };
@@ -82,7 +84,7 @@ export function titlesOf(
         forModelId: row.model_id,
         agentId: row.agent_id,
       });
-      if (!role || role.runtime !== 'native') {
+      if (!role || (!deps.roleCalls && role.runtime !== 'native')) {
         write(row.conversation_id, boundedTitle(input));
         return;
       }
@@ -90,7 +92,7 @@ export function titlesOf(
       const cancel = k.clock.setTimer(ONE_SHOT_MS, () => cut.abort('timeout'));
       pending.add(row.conversation_id);
       try {
-        const out = await deps.runtime.oneShot({
+        const request: OneShotRequest = {
           modelId: role.modelId,
           purpose: 'title',
           system: SYSTEM,
@@ -105,7 +107,10 @@ export function titlesOf(
             rootRunId: row.root_run_id ?? runId,
             ...(isId('agt', row.agent_id) ? { agentId: row.agent_id } : {}),
           },
-        });
+        };
+        const out = deps.roleCalls
+          ? await deps.roleCalls().oneShot(request, { forModelId: row.model_id, role })
+          : await deps.runtime.oneShot(request);
         const title = out.text
           .replace(/\s+/g, ' ')
           .replace(/^["']|["']$/g, '')

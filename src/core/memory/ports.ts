@@ -3,7 +3,8 @@ import type { Db, ChangeFeed, EventPublisher, KernelMeta, SettingsRepository } f
 import type { ApprovalsService, TaintStore } from '../guardrails';
 import type { SecretRedactor } from '../secrets';
 import type { ProviderNet } from '../provider-net';
-import type { ModelPolicy } from '../model-policy';
+import type { ModelPolicy, ResolvedRole } from '../model-policy';
+import type { NativeRuntime, OneShotRequest } from '../runtimes';
 import type { AgentQuota } from '../storage';
 import type { Embeddings } from './embedding-ports';
 
@@ -56,7 +57,13 @@ export interface MemoryDeps extends EventPublisher {
   appendBlock(tx: WriteTx, block: MemoryBlock): void;
   policy: Pick<ModelPolicy, 'resolveRole'>;
   net: Pick<ProviderNet, 'oneShot'>;
-  permit(modelId: string, agentId: string, tokens: number): Promise<boolean>;
+  permit(modelId: string, agentId: string, tokens: number, role: ResolvedRole): Promise<boolean>;
+  roleCalls?(): {
+    oneShot(
+      input: OneShotRequest,
+      scope: { forModelId: string; role: ResolvedRole; current(): boolean },
+    ): ReturnType<NativeRuntime['oneShot']>;
+  };
   snapshotChanged?(tx: WriteTx, agentId: string, forgotten: boolean): void;
 }
 export type ImportNote = Text & { pinned?: boolean; scope?: 'agent' | 'workspace' };

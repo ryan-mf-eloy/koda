@@ -21,23 +21,30 @@ function modelOf(m: ModelInfo): DirectoryModel {
   };
 }
 
+type ReadInstalls = () => Required<Pick<PolicyDirectory, 'facts'>>;
+
 /**
  * model-policy's narrow read of providers' `ProviderDirectory` (L04 §4.2 status, the L21 source of
  * the default credential, models in list order). Reads are synchronous on the writer connection,
  * so a hook called inside a providers transaction sees its uncommitted rows.
  */
-export function policyDirectoryOf(dir: ProviderDirectory): PolicyDirectory {
+export function policyDirectoryOf(
+  dir: ProviderDirectory,
+  installs?: ReadInstalls,
+): PolicyDirectory {
   const connectionOf = (id: string) => {
     const c = dir.connection(id);
     if (!c) return undefined;
     return {
       id: c.id,
+      enabled: c.enabled,
       status: c.status,
       defaultCredentialId: c.defaultCredentialId,
       source: c.defaultCredentialKind === null ? null : sourceOfKind(c.defaultCredentialKind),
     };
   };
   return {
+    ...(installs ? { facts: (id: string) => installs().facts(id, null) } : {}),
     connections: () => dir.connections().flatMap((c) => connectionOf(c.id) ?? []),
     connection: connectionOf,
     model(modelId) {
@@ -48,7 +55,7 @@ export function policyDirectoryOf(dir: ProviderDirectory): PolicyDirectory {
     credential(id) {
       const c = dir.credential(id);
       return c
-        ? { id: c.id, connectionId: c.connectionId, source: sourceOfKind(c.kind) }
+        ? { id: c.id, connectionId: c.connectionId, status: c.status, source: sourceOfKind(c.kind) }
         : undefined;
     },
   };
@@ -62,9 +69,10 @@ export function policyDirectoryOf(dir: ProviderDirectory): PolicyDirectory {
  * `AgentModelRefs` implementation.
  */
 export function buildModelPolicy(
-  k: Kernel,
+  k: Pick<Kernel, 'db' | 'feed' | 'clock' | 'events'>,
   deps: {
     directory: ProviderDirectory;
+    installs?: ReadInstalls;
     agentRefs: AgentModelRefs;
     /** M's verified read of the R102 consent (adv-m3 tools #2). */
     crossingConsent?: () => boolean;
@@ -76,7 +84,7 @@ export function buildModelPolicy(
     feed: k.feed,
     events: k.events,
     clock: k.clock,
-    directory: policyDirectoryOf(deps.directory),
+    directory: policyDirectoryOf(deps.directory, deps.installs),
     agents: deps.agentRefs,
   });
 }
