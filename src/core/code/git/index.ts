@@ -6,7 +6,7 @@ import { mergeDriver, policy } from './registry';
 import { configuration, review } from './review';
 import { endpoint, transfer } from './transfer';
 
-export { assertBinding, type ProjectGitDeps } from './process';
+export { assertBinding, literalPathspecs, type ProjectGitDeps } from './process';
 
 export function createProjectGit(d: ProjectGitDeps): ProjectGit {
   let ready = false;

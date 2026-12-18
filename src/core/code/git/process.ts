@@ -110,6 +110,15 @@ function failure(i: GitInvocation, cmd: string, options: Execution) {
     return new KodaError('git.ref_not_found');
   return new KodaError('git.not_a_repository');
 }
+// check-ignore takes pathnames on stdin and rejects all pathspec magic, including literal.
+export function literalPathspecs(argv: readonly string[]) {
+  return argv.length === 3 &&
+    argv[0] === 'check-ignore' &&
+    argv[1] === '--stdin' &&
+    argv[2] === '-z'
+    ? []
+    : ['--literal-pathspecs'];
+}
 export type Execute = ReturnType<typeof executor>;
 export function executor(d: ProjectGitDeps, i: GitInvocation) {
   return async (argv: readonly string[], options: Execution = {}) => {
@@ -124,7 +133,7 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
     const args = [
       '--no-pager',
       '--no-replace-objects',
-      '--literal-pathspecs',
+      ...literalPathspecs(argv),
       ...GIT_HARDENING_ARGS,
       ...extra.flatMap((v) => ['-c', v]),
       ...argv,

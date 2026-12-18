@@ -1,4 +1,5 @@
 import { createProjects } from './index';
+import { literalPathspecs } from '../git';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createEventStore } from '../../db';
@@ -50,7 +51,7 @@ export async function fixture(
       stepId: null,
       sandboxed: false,
       cwd,
-      args: ['--literal-pathspecs', ...argv],
+      args: [...literalPathspecs(argv), ...argv],
       env: {
         PATH: process.env.PATH ?? '',
         HOME: t.dir,

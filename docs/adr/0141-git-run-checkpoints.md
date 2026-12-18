@@ -24,7 +24,14 @@ For a restore, acquire an exclusive checkout writer after any pending end.
 Select the target start and latest available end in message order, scoped
 to the same checkout. The project service rechecks the conflict review and
 writes only the selected paths. Commit the transcript change under the
-reservation. During this interval the conversation also retains its active
+reservation. The private start commit carries a versioned list of path
+fingerprints for ignored files, ignored directories and omitted large files.
+Keep it with the ref so it survives restart and ages out with that checkpoint.
+A commit from before this change has no historical fingerprints. Current
+exclusions still apply to it. Check them using the real index before the
+private end index can treat an untracked file as tracked.
+
+During this interval the conversation also retains its active
 session and messages. Every operation that could detach them checks the
 same maintenance state, including the conversation lifecycle service.
 A fork takes the tree at the selected point or snapshots the
@@ -43,4 +50,7 @@ still edit files and the final content check remains necessary.
 A lock around the whole agent run would also block approved Git operations
 inside that run. Taking the final snapshot immediately on a stop request
 would race a tool still closing. Reusing the ordinary file preimages would
-miss edits performed by shell commands.
+miss edits performed by shell commands. Reading just the current ignore
+rules loses the distinction between a previously hidden file and a new
+one. Including ignored files in the saved tree would retain private data.
+A separate database record would need its own retention and lookup rules.

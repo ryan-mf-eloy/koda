@@ -75,6 +75,7 @@ export function checkpointProject(h: EngineHarness, id: string) {
       expect(flags.locked).toBe(true);
       restored.push({ tree, ref, ...input });
       if (flags.conflict) throw new KodaError('rewind.conflict');
+      return [...input.paths];
     },
     async forkCheckpoint(tree, ref) {
       expect(tree).toBe(id);
