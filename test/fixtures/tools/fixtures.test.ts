@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { mockTransport } from '../../contract/transport';
 import { TOOL_CLASSES, ToolNameSchema } from '../../../src/contracts/entities/tool';
 import { loadFakeScript } from '../../fake-model';
 import { RUN_FIXTURES } from '../runs';
@@ -10,9 +11,14 @@ import { nativeDefinitions } from './catalogue';
 
 const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
 
-it('L30 AC 2 keeps every browser tool schema in sync with the paged Core catalogue', async () => {
+it('L30 AC 2 keeps every browser tool schema in sync with the paged Core catalogue', async ({
+  onTestFinished,
+}) => {
   const { client } = await desktop();
   const rows = await nativeDefinitions(client);
+  const mock = await mockTransport();
+  onTestFinished(() => mock.close());
+  expect(await nativeDefinitions(mock.client)).toEqual(rows);
   const details = [];
   for (const { name } of rows) details.push(await client.tools.get({ name }));
   expect(catalogue).toEqual(details);

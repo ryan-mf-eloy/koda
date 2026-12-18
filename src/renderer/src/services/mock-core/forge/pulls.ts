@@ -1,6 +1,6 @@
 import { eventCode } from '../../views/tasks';
 import type { Task } from '@/domain';
-import { legacyEntityId } from '../../legacy/fixture-ids';
+import { fixtureSlug } from '../fixture-aliases';
 import type { IssueView, PullRequestView } from '@koda/contracts/entities/forge';
 import type { InputOf } from '../../procedures';
 import type { MockContext } from '../handlers/types';
@@ -20,7 +20,7 @@ function issueTask(
   const repo = ctx.state.code.repo(repoId);
   const label = repo.owner + '/' + repo.name + '#' + number;
   const at = ctx.kernel.iso();
-  const assigneeAgentId = legacyEntityId(agentId);
+  const assigneeAgentId = fixtureSlug(agentId);
   return {
     id,
     key: label,
@@ -33,7 +33,7 @@ function issueTask(
     labels: item.labels.map((l) => l.name),
     subtasks: [],
     links: [
-      { kind: 'issue', label, href: '/code/' + legacyEntityId(repoId) + '/issues?issue=' + number },
+      { kind: 'issue', label, href: '/code/' + fixtureSlug(repoId) + '/issues?issue=' + number },
     ],
     events: [
       ...(prior?.events ?? []),

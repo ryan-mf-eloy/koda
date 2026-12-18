@@ -2001,6 +2001,12 @@ separately in the M3 exit gate.
 | R3309 | Observe tool repair in one filtered response | Resolve the exact native name within one complete filtered page. Detect omission on the first read after deletion and require a disabled row after repair and restart. Preserve cursor traversal for full comparisons. | L02 AC 33, L03 AC 5, L08 §3.1, L30 §5.12 |
 | R3311 | Separate terminal fixtures from Core sources | Keep the device and host peers and their shared test environment together. Preserve both the negative environment case and the static production check.                                                                | L03 AC 53, L20 §5.13.2                   |
 
+### M6 task fixture resolution
+
+| #     | Topic                                                      | Decision                                                                                                                                                                                                                                               | Documents          |
+| ----- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| R3310 | Load the same issue task fixtures in both contract runners | Use relative imports and share the fixture ID lookup between mock projections and the web adapter. Keep target checks at the renderer boundary. Compare the simulator's paginated RPC responses with the Core from Node before either bundle is built. | L28 §5.4, L30 §5.9 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

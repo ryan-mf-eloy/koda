@@ -1,4 +1,4 @@
-import { tasks } from '@/mocks/tasks';
+import { tasks } from '../../mocks/tasks';
 import { codeHandlers } from './code';
 import { connectionHandlers } from './connections';
 import type { KodaClient } from '@koda/contracts/rpc';

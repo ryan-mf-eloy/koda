@@ -13,7 +13,9 @@ a second time also discarded the result of the read.
 The mock keeps the assignment and a task view in the same issue entry.
 The command returns only its original receipt. A web window can read a copy
 of these views and the selected fixture set through its own mock transport.
-The lazy transport forwards this read only for the mock. The legacy task
+The lazy transport forwards this read only for the mock. The fixture lookup
+accepts contract IDs without importing renderer build settings. Legacy
+renderer callers check the target before converting a slug or a route. The legacy task
 list and detail methods use that window's data. On subsequent visits the
 board inserts new IDs and applies unseen assignment events once. Existing
 titles, columns, comments and local changes survive.

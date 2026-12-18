@@ -767,6 +767,10 @@ list and detail reads (R3306). Keep edits on a board that has already loaded,
 add new assignments once and apply a later reassignment to the same task.
 Do not update the shared fixture array or expose these rows in a different
 transport. M7 replaces this temporary read with the task queries in §5.3.
+Load simulator fixtures with imports that work in both the web build and the
+Node contract runner. The mock uses the same fixture ID lookup in either
+environment. Only the renderer adapter checks the build target. It leaves
+IDs unchanged on desktop and PWA (R3310).
 
 ### 5.10 `localStorage` migration
 
