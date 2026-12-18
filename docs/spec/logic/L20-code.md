@@ -737,8 +737,9 @@ polling before closing the account manager and storage (R3238).
   boundaries. Redact the whole decoded patch before parsing its lines on demand.
   A multiline pattern can outgrow the live redactor's hold-back window (L03 §5.6).
   Reject a cancelled read, failed process, invalid UTF-8 or invalid result without
-  sending partial hunks. Recheck working-file metadata and both paths of a rename
-  (R3590, R3591, [ADR 0174](../../adr/0174-project-diff-parsing.md)).
+  sending partial hunks. Check both paths of a rename before reading the patch.
+  Recheck working-file metadata before replying (R3590, R3591,
+  [ADR 0174](../../adr/0174-project-diff-parsing.md)).
 - Refresh: a watcher on the worktree (native recursive watch locally and on remote Cores; 5 s
   polling of `status` for agentless hosts) debounced 300 ms, active only while the worktree is shown
   or has a running session. During a slow refresh, coalesce elapsed debounce windows into one

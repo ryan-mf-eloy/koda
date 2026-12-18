@@ -1487,7 +1487,7 @@ separately in the M3 exit gate.
 | #     | Topic                         | Decision                                                                                                                                                                                           | Documents          |
 | ----- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R3590 | Git output and display limits | Decode the primary project patch as it arrives. Fail the request above 32 MiB of raw output. Limit complete display lines to 1 MiB and 5 000 changes after redaction.                              | L20 §§5.1, 5.5     |
-| R3591 | Protected patch content       | Redact the whole patch before walking lines. A multiline pattern can span more than the live redactor retains. Return one validated result only after a successful read and a stable working file. | L20 §5.5, ADR 0174 |
+| R3591 | Protected patch content       | Redact the whole patch before walking lines. A multiline pattern can span more than the live redactor retains. Validate the patch and recheck working-file metadata before sending the full reply. | L20 §5.5, ADR 0174 |
 | R3592 | Diff latency                  | Include Git headers in the 1 MiB fixture. Time the whole in-process reply and record desktop delivery separately against the 100 ms UI budget.                                                     | L20 §8             |
 
 ## How to apply
