@@ -84,9 +84,8 @@ const isRuntime = (value: string): value is RuntimeKind =>
   (RUNTIME_KINDS as readonly string[]).includes(value);
 
 /**
- * A runtime with a matrix column gets it unchanged (AC 34); one without a column yet (the CLI
- * columns land with their adapters at M6) is reported as enforcing nothing, so every
- * acknowledgement is required: fail closed rather than claim a guarantee.
+ * The composed runtime policy supplies the CLI rows (AC 34). Without that policy the static
+ * view cannot attest to mediation and must require both acknowledgements.
  */
 export function enforcementView(
   agentId: Id<'agt'>,

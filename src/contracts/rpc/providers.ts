@@ -118,9 +118,8 @@ const RemovedResult = commandResult(
 );
 
 /**
- * `providers.addConnection`. `acp` is refused with `provider.subscription_unsupported` until M6
- * (breakdown §6 Q10) — errors: `provider.name_taken`, `provider.invalid_url`,
- * `provider.insecure_url`, `provider.limit_reached`.
+ * `providers.addConnection` requires an executable definition for ACP. A reviewed definition
+ * has a separate trust decision. Other connection kinds use the provider URL rules (L04 §3).
  */
 export const AddConnectionInputSchema = commandInput({
   kind: ConnectionKindSchema,
@@ -161,7 +160,8 @@ export const removeConnection = oc
 /**
  * `providers.addCredential`. `secretFormId` is required for `api-key` — errors:
  * `provider.not_found`, `provider.label_taken`, `provider.limit_reached`,
- * `provider.subscription_unsupported` (`cli` until M6), `secret.not_found`.
+ * `provider.subscription_unsupported`, `secret.not_found`. A CLI login uses an isolated runtime
+ * account and rejects an attached API key form.
  */
 export const AddCredentialInputSchema = commandInput({
   connectionId: ConnectionIdSchema,

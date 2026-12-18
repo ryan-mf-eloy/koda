@@ -3,10 +3,8 @@ import { KodaErrorSchema } from '../schemas/error';
 import { EffortLevelSchema, PermissionModeSchema } from './common';
 
 /**
- * The runtime interface types (L05 §3.1, §3.2, §5.9), frozen at M3 although L05 §11 lists them for
- * M6 (Q1, RECONCILIATION R103): the native runtime fills them (`notEnforced = []`), L09's
- * `guardrails.enforcement` reads the matrix, and M6 adds adapters without a contract bump. Only the
- * `native` column of the matrix is defined here at M3; M6 adds the CLI columns.
+ * Runtime declarations are shared across transports (L05 §§3.1, 3.2 and 5.9, R103). The Core
+ * derives CLI enforcement rows from the selected installation and its effective policy.
  */
 
 export const RUNTIME_KINDS = ['native', 'claude-cli', 'codex', 'copilot', 'acp'] as const;
@@ -174,8 +172,8 @@ const native = (guardrail: EnforcementRowKey): EnforcementRow => ({
 });
 
 /**
- * The letters table of L05 §5.9. `native` mediates every row (`cli_sandbox` does not apply to it
- * and is absent). The CLI columns are added with their adapters at M6.
+ * Only native mediation is independent of the installation. The CLI sandbox row applies to
+ * external processes alone (L05 §5.9).
  */
 export const ENFORCEMENT_MATRIX: Readonly<Partial<Record<RuntimeKind, readonly EnforcementRow[]>>> =
   {
