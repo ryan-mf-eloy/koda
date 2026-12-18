@@ -2212,6 +2212,12 @@ separately in the M3 exit gate.
 | ----- | -------------- | ---------------------------------------------------------------------------------------------------------- | -------------- |
 | R4042 | Pipeline retry | Discard earlier explanations and late replies when the start, commit or jobs change under a reused run ID. | L20 §5.9, §9.5 |
 
+### M6 · Confirm the branch pull request across pages
+
+| #     | Topic              | Decision                                                                                                                                    | Documents          |
+| ----- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R4043 | Published branches | Prefer the linked pull number, otherwise find the branch across open and draft pages. Offer creation only after both lists confirm absence. | L20 §9.3, L30 §5.9 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

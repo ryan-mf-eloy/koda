@@ -1693,9 +1693,15 @@ even for the same path, replaces its line tokens. Show binary, truncated and pol
 The editor action needs a confirmed local host. A reveal-only path uses Show in folder,
 and the completion message follows the actual result. Report copying a path only after the clipboard confirms the write (R2897).
 
-Use the acknowledged worktree state for the primary action. Preserve a failed draft and
-any edits made while saving. Fork checkouts never offer Push or Commit and push. The stash
-menu uses Core indexes for Apply and drop. Chat, the worktree panel and the branch popover
+Use the acknowledged worktree state for the primary action. Prefer a linked pull request
+number. Otherwise follow open and draft pages until the branch matches or both lists end.
+Offer View for a match. Offer Create only after both lists confirm absence. A loading,
+unavailable or failed read cannot establish absence. Keep local actions available and offer
+Retry for the failed read (R4043).
+
+Preserve a failed draft and any edits made while saving. Fork checkouts never offer Push
+or Commit and push. The stash menu uses Core indexes for Apply and drop. Chat, the
+worktree panel and the branch popover
 read the same checkout and source control as Changes (R2885–R2886).
 
 ### 9.4 Issue navigation

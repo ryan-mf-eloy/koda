@@ -8,6 +8,7 @@ import { useConversationViews } from '@/services';
 import { useAgents } from '../hooks/use-agents';
 import { overallChecks } from '../lib/merge-state';
 import { useWorktreePull } from '../hooks/use-worktree-pull';
+import { CodeQueryState } from '../shared/CodeQueryState';
 import { CheckGlyph } from '../shared/CheckGlyph';
 import { PanelSection } from '../shared/PanelSection';
 import { PullStateIcon } from '../pulls/PullStateIcon';
@@ -20,7 +21,7 @@ export interface WorktreePanelProps {
 /** Right panel of the Changes view: who is working here, the branch's PR and its checks. */
 export function WorktreePanel({ repo, worktree }: WorktreePanelProps) {
   const { t } = useTranslation('code');
-  const pullRequest = useWorktreePull(worktree);
+  const { pull: pullRequest, unresolved } = useWorktreePull(worktree);
   const { byId } = useAgents();
   const conversations = useConversationViews();
   const sessions = (conversations.data ?? []).filter((c) => c.worktreeId === worktree.id);
@@ -99,6 +100,8 @@ export function WorktreePanel({ repo, worktree }: WorktreePanelProps) {
               </span>
             </span>
           </Link>
+        ) : unresolved ? (
+          <CodeQueryState query={unresolved} />
         ) : (
           <p className="flex items-center gap-1.5 px-1 text-xs text-fg-muted">
             <GitPullRequest strokeWidth={1.75} className="size-3.5" />

@@ -754,7 +754,10 @@ A Code command invalidates affected projections instead of replacing entities by
 ids. Discard reads overtaken by a feed event and clear a cursor error on a successful
 retry (R2880–R2881). For row 14, Changes keeps view preferences, the active checkout and
 message drafts in the renderer. Core snapshots and commands own the index, commits, branch
-progress, notes and opened pull requests. (R2885–R2886). For row 15, only the preferred merge method remains in the review store.
+progress, notes and opened pull requests (R2885–R2886). An unlinked checkout uses the shared
+open and draft pull request pages. Stop pagination on a matching branch. Create requires
+complete, successful reads of both lists (R4043). For row 15, only the preferred merge method
+remains in the review store.
 Review actions, job status and issue assignments come from Core. This accounts for 27
 of 32 rows (R2890–R2892).
 

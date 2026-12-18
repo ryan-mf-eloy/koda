@@ -14,6 +14,8 @@ import type { WorktreeChanges } from '../hooks/use-worktree-changes';
 import { newPullInput } from '../lib/opened-pull';
 import { useChangesStore } from '../store/changes-store';
 import { ProjectSettings } from '../projects/ProjectSettings';
+import { CodeQueryState } from '../shared/CodeQueryState';
+import type { useWorktreePull } from '../hooks/use-worktree-pull';
 import { CommandError, needsReview } from '../shared/CommandError';
 import { CommitButton, type CommitAlternative } from './CommitButton';
 import { CommitIdentity } from './CommitIdentity';
@@ -26,6 +28,7 @@ export interface CommitPanelProps {
   changes: WorktreeChanges;
   actions: IndexActions;
   prNumber?: number;
+  pullQuery?: ReturnType<typeof useWorktreePull>['unresolved'];
   fork: boolean;
   refreshing?: boolean;
 }
@@ -36,6 +39,7 @@ export function CommitPanel({
   changes,
   actions,
   prNumber,
+  pullQuery,
   fork,
   refreshing,
 }: CommitPanelProps) {
@@ -59,7 +63,8 @@ export function CommitPanel({
   const [draft, setDraft] = useState<{ head: string; title: string; body: string; base: string }>();
   const head = state.recentCommits[0]?.sha ?? state.branch;
   const pull = draft?.head === head ? draft : { head, ...newPullInput(state) };
-  const creating = changes.stage === 'create-pr';
+  const waiting = changes.stage === 'create-pr' && pullQuery;
+  const creating = changes.stage === 'create-pr' && !waiting;
   const total = changes.staged.length + changes.unstaged.length;
   const locked = busy || !!refreshing;
 
@@ -99,7 +104,7 @@ export function CommitPanel({
           toast({ title: t('commit.pushed', { branch: state.branch }), tone: 'success' });
         return;
       case 'create-pr': {
-        if (fork || !pull.title.trim() || !pull.base.trim()) return;
+        if (!creating || fork || !pull.title.trim() || !pull.base.trim()) return;
         setLast('create');
         const pr = await create.run({
           worktreeId,
@@ -144,7 +149,9 @@ export function CommitPanel({
           {t('commit.fetch')}
         </Button>
       </div>
-      {creating ? (
+      {waiting ? (
+        <CodeQueryState query={waiting} />
+      ) : creating ? (
         <div className="space-y-2">
           <Field label={t('commit.pullTitle')}>
             <Input
@@ -188,21 +195,23 @@ export function CommitPanel({
         />
       )}
       <CommitIdentity repo={repo} />
-      <CommitButton
-        stage={changes.stage}
-        busy={busy}
-        fork={fork}
-        stagedCount={changes.staged.length}
-        ahead={state.ahead}
-        prNumber={prNumber}
-        disabled={
-          !!refreshing ||
-          (creating && (!pull.title.trim() || !pull.base.trim())) ||
-          (changes.stage === 'commit' && !message.trim())
-        }
-        onPrimary={() => void primary()}
-        onAlternative={(value) => void alternative(value)}
-      />
+      {!waiting && (
+        <CommitButton
+          stage={changes.stage}
+          busy={busy}
+          fork={fork}
+          stagedCount={changes.staged.length}
+          ahead={state.ahead}
+          prNumber={prNumber}
+          disabled={
+            !!refreshing ||
+            (creating && (!pull.title.trim() || !pull.base.trim())) ||
+            (changes.stage === 'commit' && !message.trim())
+          }
+          onPrimary={() => void primary()}
+          onAlternative={(value) => void alternative(value)}
+        />
+      )}
       {fork && <p className="text-xs text-fg-muted">{t('commit.fork')}</p>}
       <CommandError error={error} />
       {needsReview(error) && error !== dismissed && (
@@ -212,7 +221,7 @@ export function CommitPanel({
           onClose={() => dismiss(error)}
         />
       )}
-      {changes.stage === 'create-pr' && profile?.handle && (
+      {creating && profile?.handle && (
         <p className="px-1.5 text-xs text-fg-muted">
           {t('profile.openingAs', { handle: profile.handle })}
         </p>
