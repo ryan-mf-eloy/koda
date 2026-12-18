@@ -939,7 +939,8 @@ that process’s registration on startup failure or exit (R3947).
 For Copilot the supervisor also provides `COPILOT_CONNECTION_TOKEN` only to that child for
 SDK authentication over loopback. This transport credential is independent of MCP (R2602).
 Each account probe requests a fresh value from the same cryptographic UUID source that Core
-injects into the runtime adapters. Never log or persist the value (R4004). Process group
+injects into the runtime adapters. A retry on the same account must use the newly generated
+value. Never log or persist it (R4004). Process group
 (POSIX `detached: true`) or Job Object (Windows) per process; recorded in L06 `processes` (with
 `host_id` on a host). On an agentless host the environment travels only in the stdin script of
 L24b §5.6's streaming mode, never in argv or a file.

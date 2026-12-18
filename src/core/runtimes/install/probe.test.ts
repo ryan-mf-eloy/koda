@@ -144,12 +144,10 @@ it('L05 AC 4 caps probe output and never returns the raw diagnostic', async () =
 });
 it('L05 AC 6 probes Copilot with the SDK over supervised, authenticated loopback without creating a session', async () => {
   let requests = 0;
-  const { cmd, p, script } = processFixture(() => {
-    requests += 1;
-    return randomUUID();
-  });
-  writeFileSync(script, copilotPeer('probe'));
+  const { cmd, p, script } = processFixture(() => `attempt-${++requests}`);
   for (const count of [1, 2]) {
+    const guard = `if (process.env.COPILOT_CONNECTION_TOKEN !== 'attempt-${count}') process.exit(2);`;
+    writeFileSync(script, guard + '\n' + copilotPeer('probe'));
     expect(await probe(p, 'copilot', cmd)).toMatchObject({
       signedIn: true,
       models: 1,

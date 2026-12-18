@@ -2253,9 +2253,9 @@ separately in the M3 exit gate.
 
 ### M6 Copilot account probes
 
-| #     | Topic                   | Decision                                                                                                                                                   | Documents      |
-| ----- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| R4004 | Loopback authentication | Inject the cryptographic UUID factory at composition. Request a fresh credential on each Copilot account probe and fail before launch if generation fails. | L05 §5.8, AC 6 |
+| #     | Topic                   | Decision                                                                                                                                                                    | Documents      |
+| ----- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| R4004 | Loopback authentication | Inject the cryptographic UUID factory at composition. Use a fresh credential for each Copilot account probe, including retries, and fail before launch if generation fails. | L05 §5.8, AC 6 |
 
 ### M6 CLI handoff and file ownership
 
