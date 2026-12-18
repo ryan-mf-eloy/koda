@@ -95,13 +95,24 @@ it('L05 §5.6, L15 AC 16: ACP forms validate values and reject password fields w
 });
 
 it('L05 §5.6: ACP terminal ownership and output use the approved job and its session', async () => {
-  const { request, answer, runner } = await acp(true);
+  const { request, answer, runner, t, turn } = await acp(true);
   const create = request('terminal/create', {
     command: process.execPath,
     args: ['-e', "process.stdout.write('fixture-output')"],
   });
-  await answer();
-  const id = z.object({ terminalId: z.string() }).parse((await create).result);
+  const approval = await answer();
+  const response = await create;
+  const call = t.db
+    .prepare(
+      `select c.status, c.error_code, a.reason_codes, j.id as terminalId, j.status as job
+     from tool_calls c join approvals a on a.id=c.approval_id
+     left join shell_jobs j on j.step_id=c.step_id and j.session_id=c.session_id
+     where c.run_id=? and c.tool_name='shell' and a.id=?`,
+    )
+    .get(turn.runId, approval.id);
+  expect(call).toMatchObject({ status: 'done', error_code: null, terminalId: expect.any(String) });
+  const id = z.object({ terminalId: z.string() }).parse(response.result);
+  expect(call).toMatchObject(id);
   expect((await request('terminal/output', { terminalId: 'other' })).error).toBeDefined();
   expect(await request('terminal/wait_for_exit', id)).toMatchObject({ result: { exitCode: 0 } });
   expect(await request('terminal/output', id)).toMatchObject({

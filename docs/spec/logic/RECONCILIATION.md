@@ -1515,6 +1515,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | R3271 | Show which executor lacks a sandbox | Carry the decision to the command approval in an optional flag. Preserve the existing target warning and show a single localized detail when both conditions apply. | L09 §5.10, L05 §5.9.1, ADR 0175 |
 
+### M6 ACP terminal identity
+
+| #     | Topic                                              | Decision                                                                                                                                                             | Documents           |
+| ----- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R3274 | Bind the terminal result to the approved shell job | Assert the approved step, the session and the returned job identifier together before requesting any output. Exercise the normal platform policy and process launch. | L05 §5.6, L08 §5.10 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
