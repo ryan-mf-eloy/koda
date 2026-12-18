@@ -83,6 +83,55 @@ describe('useTasksStore', () => {
     expect(useTasksStore.getState().tasks.find((item) => item.id === 't1')?.title).toBe('Renamed');
   });
 
+  it('L20 §9.4 and L30 §5.3 keep a newly assigned issue visible after the board has loaded', () => {
+    const { seed, update } = useTasksStore.getState();
+    update('t1', { title: 'Local edit' });
+    const assigned = task('tsk_1', 'planned', { assigneeAgentId: 'nova' });
+    seed([assigned], []);
+    const rows = () => useTasksStore.getState().tasks;
+    expect(rows().find((t) => t.id === 't1')?.title).toBe('Local edit');
+    expect(rows().filter((t) => t.id === assigned.id)).toEqual([assigned]);
+    update(assigned.id, { title: 'Changed on board' });
+    seed([assigned], []);
+    expect(rows().filter((t) => t.id === assigned.id)).toEqual([
+      expect.objectContaining({ title: 'Changed on board' }),
+    ]);
+  });
+
+  it('L20 §9.4 applies each external reassignment once and preserves board changes', () => {
+    const { seed, update, move } = useTasksStore.getState();
+    const event = (id: string, agent: string) => ({
+      id,
+      text: eventCode.assigned(agent),
+      at: '2026-01-04T00:00:00.000Z',
+      actor: { kind: 'user' as const },
+    });
+    const first = event('evt_1', 'nova');
+    const assigned = task('tsk_1', 'planned', { assigneeAgentId: 'nova', events: [first] });
+    useTasksStore.setState({ tasks: [assigned] });
+    move(assigned.id, 'in-review', null);
+    update(assigned.id, { title: 'Board edit', assigneeAgentId: 'local' });
+    seed([assigned], []);
+    const current = () => useTasksStore.getState().tasks[0];
+    expect(current()?.assigneeAgentId).toBe('local');
+    const prior = current()?.events ?? [];
+    const later = event('evt_2', 'rune');
+    const next = {
+      ...assigned,
+      assigneeAgentId: 'rune',
+      events: [first, later],
+      updatedAt: later.at,
+    };
+    seed([next], []);
+    seed([next], []);
+    expect(current()).toMatchObject({
+      title: 'Board edit',
+      status: 'in-review',
+      assigneeAgentId: 'rune',
+      events: [...prior, later],
+    });
+  });
+
   it('records a status event when a card changes column', () => {
     useTasksStore.getState().move('t1', 'in-review', 't3');
     const moved = useTasksStore.getState().tasks.find((item) => item.id === 't1')!;

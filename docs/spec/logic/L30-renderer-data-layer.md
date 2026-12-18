@@ -762,6 +762,12 @@ Until a row's milestone, its store keeps reading through the legacy adapter: on 
 gets mock data as today; on the desktop it gets `unavailable` and the screen shows "Coming soon".
 A store's Core-backed part migrates in one change together with its feature's tests.
 
+For the web simulator, include issue assignments from the active mock in task
+list and detail reads (R3306). Keep edits on a board that has already loaded,
+add new assignments once and apply a later reassignment to the same task.
+Do not update the shared fixture array or expose these rows in a different
+transport. M7 replaces this temporary read with the task queries in §5.3.
+
 ### 5.10 `localStorage` migration
 
 Runs once per window load after boot (§5.8 step 4), local principal only (desktop and web-mock;

@@ -8,7 +8,7 @@ import type {
   WorkflowState,
   WorkflowTrigger,
 } from '@/domain';
-import { eventCode, nextTaskKey, stateIdOf, statesOrBuiltin } from '../lib/meta';
+import { eventCode, mergeAssignments, nextTaskKey, stateIdOf, statesOrBuiltin } from '../lib/meta';
 import { moveTask } from '../lib/move';
 import { defaultState, ruleTarget } from '../lib/workflow';
 import { useWorkflowStore } from './workflow-store';
@@ -99,7 +99,7 @@ export const useTasksStore = create<TasksState>()((set, get) => ({
   seeded: false,
   seed: (tasks, agents) => {
     if (get().seeded) {
-      set({ agents });
+      set((state) => ({ agents, tasks: mergeAssignments(state.tasks, tasks) }));
       return;
     }
     set({ tasks, agents, seeded: true });

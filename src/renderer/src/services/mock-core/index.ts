@@ -1,3 +1,4 @@
+import { tasks } from '@/mocks/tasks';
 import { codeHandlers } from './code';
 import { connectionHandlers } from './connections';
 import type { KodaClient } from '@koda/contracts/rpc';
@@ -215,6 +216,11 @@ export function createMockTransport(options: MockCoreOptions = {}): Transport & 
     kind: 'mock',
     client: core.client,
     core,
+    readMockTasks: async () =>
+      structuredClone([
+        ...Array.from(core.state.code.assignments.values(), (row) => row.task),
+        ...(core.params.seed === 'empty' ? [] : tasks),
+      ]),
     onLink: (listener) => {
       const off = events.on(listener);
       // `?fail=core`: report the link as down, so the connection sits in `reconnecting`.

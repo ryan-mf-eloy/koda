@@ -12,6 +12,7 @@ import type {
   PullRequestView,
   ReviewCommentView,
 } from '@koda/contracts/entities/forge';
+import type { Task } from '@/domain';
 import type { OutputOf } from '../../procedures';
 import { fail, type MockKernel } from '../kernel';
 import { seedProjects } from './seed';
@@ -53,7 +54,7 @@ export class MockCode {
   readonly pulls = new Map<string, PullRequestView>();
   readonly timeline = new Map<string, ReviewCommentView[]>();
   readonly files = new Map<string, Diff[]>();
-  readonly assignments = new Map<string, OutputOf<'code.assignIssue'>['value']>();
+  readonly assignments = new Map<string, OutputOf<'code.assignIssue'>['value'] & { task: Task }>();
   readonly issues = new Map<string, IssueView>();
   readonly pipelines = new Map<string, PipelineView>();
   readonly explanations = new Map<

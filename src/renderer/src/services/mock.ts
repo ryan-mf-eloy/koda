@@ -1,3 +1,4 @@
+import { currentDataLayer } from './data/runtime';
 import { artifactContent } from '@/mocks/artifact-content';
 import { messagesByConversation } from '@/mocks/chat';
 import {
@@ -20,6 +21,12 @@ import type { KodaServices } from './types';
 
 const ok = <T>(value: T): Promise<T> => Promise.resolve(value);
 
+function listTasks() {
+  const transport = currentDataLayer()?.transport;
+  if (transport && transport.kind !== 'mock') return ok([]);
+  return transport?.readMockTasks?.() ?? ok(structuredClone(tasks));
+}
+
 /** In-memory implementation backed by src/mocks. No latency, no persistence. */
 export const mockServices: KodaServices = {
   session: {
@@ -35,8 +42,8 @@ export const mockServices: KodaServices = {
     messages: (conversationId) => ok(messagesByConversation[conversationId] ?? []),
   },
   tasks: {
-    list: () => ok(tasks),
-    get: (id) => ok(tasks.find((task) => task.id === id)),
+    list: listTasks,
+    get: async (id) => (await listTasks()).find((task) => task.id === id),
     workflow: () => ok(taskWorkflow),
   },
   automations: {

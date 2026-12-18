@@ -34,6 +34,9 @@ export function lazyTransport(kind: TransportKind, load: Promise<Transport>): Tr
   return {
     kind,
     client,
+    ...(kind === 'mock'
+      ? { readMockTasks: async () => (await ready).readMockTasks?.() ?? [] }
+      : {}),
     onLink: (listener) => events.on(listener),
     isOpen: () => inner?.isOpen() ?? false,
     reconnect: () => inner?.reconnect(),

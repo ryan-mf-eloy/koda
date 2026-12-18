@@ -1,3 +1,4 @@
+import { eventCode } from '@/services/views/tasks';
 import type { Task, TaskLabel, TaskPriority, TaskStatus, WorkflowState } from '@/domain';
 import { categories, closedCategories, findLabel, stateOf } from './workflow';
 
@@ -98,17 +99,29 @@ export function pickAssignee(labels: string[]): string {
   return 'rune';
 }
 
-/**
- * Activity entries created in the app are stored as codes and rendered in the current language;
- * entries that came with the data are free text.
- */
-export const eventCode = {
-  created: '::created',
-  /** A state id; old entries carry a kind, which resolves to the first state of that kind. */
-  status: (stateId: string) => `::status:${stateId}`,
-  assigned: (agentId: string) => `::assigned:${agentId}`,
-  priority: (priority: TaskPriority) => `::priority:${priority}`,
-} as const;
+export { eventCode };
+
+/** The mock board owns its edits. Only unseen assignments can update an existing card. */
+export function mergeAssignments(board: Task[], tasks: Task[]) {
+  const incoming = new Map(tasks.map((task) => [task.id, task]));
+  const kept = board.map((task) => {
+    const latest = incoming.get(task.id);
+    incoming.delete(task.id);
+    const assigned = latest?.events.at(-1);
+    if (!latest || !assigned || assigned.text !== eventCode.assigned(latest.assigneeAgentId ?? ''))
+      return task;
+    const known = new Set(task.events.map((event) => event.id));
+    if (known.has(assigned.id)) return task;
+    const added = latest.events.filter((event) => !known.has(event.id));
+    return {
+      ...task,
+      assigneeAgentId: latest.assigneeAgentId,
+      events: [...task.events, ...added],
+      updatedAt: latest.updatedAt,
+    };
+  });
+  return [...incoming.values(), ...kept];
+}
 
 export type ParsedEvent =
   | { kind: 'text'; text: string }

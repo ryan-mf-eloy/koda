@@ -1,3 +1,4 @@
+import type { Task } from '@/domain';
 import type { KodaClient } from '@koda/contracts/rpc';
 
 /** Which transport a window uses (L30 §5.1). */
@@ -17,6 +18,7 @@ export type LinkEvent =
 export interface Transport {
   readonly kind: TransportKind;
   readonly client: KodaClient;
+  readMockTasks?(): Promise<Task[]>;
   /** Listens for link events; the current state is not replayed. Returns an unsubscribe. */
   onLink(listener: (event: LinkEvent) => void): () => void;
   /** True while a link is open. */

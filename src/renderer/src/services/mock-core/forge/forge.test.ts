@@ -1,5 +1,9 @@
 import { expect, it, onTestFinished } from 'vitest';
-import { createMockCore, fixtureId, mockUlid } from '..';
+import { DataLayer } from '../../data/data-layer';
+import { setDataLayerForTests } from '../../data/runtime';
+import { lazyTransport } from '../../transport/lazy';
+import { legacyServices } from '../../legacy/adapters';
+import { createMockCore, createMockTransport, fixtureId, mockUlid } from '..';
 import { installCrypto } from '../context/test-files';
 import { prKey } from '../code/shared';
 
@@ -11,6 +15,49 @@ function setup() {
   onTestFinished(() => core.dispose());
   return core;
 }
+it('L20 §9.4 confines web task links to their own transport and reuses a task on reassignment', async () => {
+  const { tasks } = legacyServices('web');
+  const start = (params = 'live=off') => {
+    const transport = lazyTransport(
+      'mock',
+      Promise.resolve(createMockTransport({ params: new URLSearchParams(params) })),
+    );
+    setDataLayerForTests(new DataLayer({ transport, target: 'web', newId: () => mockUlid(123) }));
+    return transport.client;
+  };
+  try {
+    const { code } = start();
+    const number = 1298;
+    const assign = (name: string) =>
+      code.assignIssue({ repoId, number, agentId: fixtureId('agt', name) });
+    const first = (await assign('nova')).value;
+    const assigned = async () => (await tasks.list()).filter((task) => task.id === first.taskId);
+    expect(await assigned()).toMatchObject([
+      {
+        id: first.taskId,
+        source: 'github',
+        title: 'Hero image causes layout shift on mobile',
+        assigneeAgentId: 'nova',
+      },
+    ]);
+    const row = await tasks.get(first.taskId);
+    expect(row).toMatchObject({ assigneeAgentId: 'nova' });
+    if (row) row.title = 'Local';
+    expect((await tasks.get(first.taskId))?.title).toBe('Hero image causes layout shift on mobile');
+    const again = await assign('rune');
+    expect(again.value).toEqual(first);
+    expect(await assigned()).toMatchObject([{ id: first.taskId, assigneeAgentId: 'rune' }]);
+    expect(await tasks.get(first.taskId)).toMatchObject({ assigneeAgentId: 'rune' });
+    start();
+    expect(await tasks.get(first.taskId)).toBeUndefined();
+    expect(await tasks.list()).not.toHaveLength(0);
+    start('seed=empty');
+    expect(await tasks.list()).toEqual([]);
+  } finally {
+    setDataLayerForTests(undefined);
+  }
+});
+
 it('L20 §5.7 binds the cache and continuation to current account, resource and rows', async () => {
   const core = setup();
   const { code } = core.client;

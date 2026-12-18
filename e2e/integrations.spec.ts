@@ -86,3 +86,46 @@ test('L16 AC 28: changing the database port cancels consent to unverified TLS', 
   await expect(waiver).not.toBeChecked();
   await expect(submit).toBeDisabled();
 });
+
+for (const visited of [false, true]) {
+  test(
+    'L20 §9.4: assignment opens its task ' + (visited ? 'after a local edit' : 'on first visit'),
+    async ({ page }) => {
+      const path = '#/code/acme-web/issues?issue=1298';
+      const card = page
+        .getByRole('region', { name: 'Planned' })
+        .getByRole('article')
+        .filter({ hasText: 'KODA-44' });
+      if (visited) {
+        await page.goto('/#/tasks');
+        await page.getByRole('button', { name: 'Actions for KODA-44' }).click();
+        await page.getByRole('menuitem', { name: 'Move to' }).click();
+        await page.getByRole('menuitemradio', { name: 'Planned' }).click();
+        await expect(card).toHaveCount(1);
+        await page.evaluate((hash) => {
+          window.location.hash = hash;
+        }, path);
+      } else await page.goto('/' + path);
+      const title = 'Hero image causes layout shift on mobile';
+      const issue = page.getByRole('dialog', { name: '#1298 ' + title, exact: true });
+      await issue.getByRole('button', { name: 'Assign to agent' }).click();
+      await page.getByRole('menuitem', { name: /Nova/ }).click();
+      await expect(issue.getByText('Assigned to Nova')).toBeVisible();
+      const worktree = issue.getByRole('link', { name: 'View worktree' });
+      await expect(worktree).toHaveAttribute('href', /\/changes\/wtr_/);
+      const open = issue.getByRole('link', { name: 'View task' });
+      await expect(open).toHaveAttribute('href', /\/tasks\/tsk_/);
+      await open.click();
+      await expect(issue).toBeHidden();
+      await expect(page).toHaveURL(/#\/tasks\/tsk_/);
+      const task = page.getByRole('dialog', { name: new RegExp(title) });
+      await expect(task).toBeVisible();
+      await expect(task).toContainText('Nova');
+      await expect(task.getByRole('link', { name: /#1298/ })).toHaveAttribute('href', path);
+      await page.keyboard.press('Escape');
+      await expect(task).toBeHidden();
+      if (visited) await expect(card).toHaveCount(1);
+      await expect(page.getByRole('article').filter({ hasText: title })).toHaveCount(1);
+    },
+  );
+}

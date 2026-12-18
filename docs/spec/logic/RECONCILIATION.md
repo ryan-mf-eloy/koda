@@ -1966,6 +1966,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
 | R3302 | Keyboard confirmation in the browser | Check CLI activation, dismissal and renewed consent in English and Brazilian Portuguese. Check that changing a PostgreSQL port cancels approval for the earlier destination. Use the web build and mock transport. | L05 §5.3, L16 AC 28, L26, L28 §5.1 |
 
+### M6 issue links on the web
+
+| #     | Topic                                                     | Decision                                                                                                                                                    | Documents                    |
+| ----- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| R3306 | Keep issue task links usable after visiting the web board | Read issue tasks from the current simulator and merge new assignments by ID. Preserve board edits, isolate windows and leave import on the desktop with M7. | L20 §9.4, L30 §5.3, ADR 0184 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

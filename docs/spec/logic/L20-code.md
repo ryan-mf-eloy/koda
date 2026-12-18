@@ -1564,6 +1564,12 @@ connection advertises `code.assignIssue` and the current detail sets
 `assignmentAvailable` to true. A missing or false value uses the existing
 unavailable message (R3303).
 
+On the web simulator, the task link must resolve to the same issue, agent
+and task ID returned by assignment. A second assignment reuses that task.
+Keep the worktree link and a link back to the issue. These are in-memory
+fixtures. They do not establish that the work service has imported an issue
+on the desktop (R3306).
+
 ### 9.5 Pipeline views
 
 A live GitHub job displays steps until the job log is available. Inferred stages have a
