@@ -1,4 +1,9 @@
-import type { PullRequest, Worktree } from '@/domain';
+import type { PullRequest, Worktree, KodaOutputs } from '../../../domain';
+
+type Branch = Pick<
+  KodaOutputs['code']['getRepo']['worktrees'][number],
+  'branch' | 'pullRequestNumber'
+>;
 
 /**
  * The pull request a worktree belongs to. The workspace links them by number;
@@ -6,7 +11,7 @@ import type { PullRequest, Worktree } from '@/domain';
  */
 export function worktreePull<T extends Pick<PullRequest, 'number' | 'sourceBranch'>>(
   pulls: readonly T[] | undefined,
-  worktree: Worktree | undefined,
+  worktree: Branch | undefined,
 ): T | undefined {
   if (!pulls || !worktree) return undefined;
   return worktree.pullRequestNumber

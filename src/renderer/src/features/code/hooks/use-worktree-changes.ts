@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
-import type { SourceControlView } from '@/services/code';
+import type { KodaOutputs } from '../../../domain';
 import { commitStage } from '../lib/commit-flow';
 
 export type WorktreeChanges = ReturnType<typeof useWorktreeChanges>;
 
 export function useWorktreeChanges(
-  state: SourceControlView,
+  state: KodaOutputs['code']['sourceControl'],
   hasPullRequest: boolean,
   fork: boolean,
 ) {

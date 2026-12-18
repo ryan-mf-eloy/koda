@@ -1924,6 +1924,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
 | R3256 | Bind native connectors to live tool invocations | Use the active session for files, deployments and GitLab. Revalidate the signed operation after asynchronous work, separate the form deadline from the vendor request, and use the same Git egress owner for branch pushes. | L16 §§5.2, 5.12, L03 §5, ADR 0163 |
 
+### M6 commit flow
+
+| #     | Topic                                                     | Decision                                                                                                                                                                                                                                                           | Documents            |
+| ----- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- |
+| R3281 | Distinguish a configured upstream from a published branch | Use the observed tracking counts to establish upstream presence. Recompute ahead against the base when the tracking ref disappears. Exercise all six actions through desktop RPC, real Git, a synthetic GitLab peer and the renderer hook for both object formats. | L20 §4.2, §5.5, AC 9 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

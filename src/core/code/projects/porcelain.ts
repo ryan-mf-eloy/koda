@@ -62,8 +62,9 @@ export function porcelain(data: string) {
     const [, key, val, minus] = line.split(' ');
     if (key === 'branch.oid' && val !== '(initial)') branchInfo.head = val ?? '';
     if (key === 'branch.head') branchInfo.branch = val === '(detached)' ? 'HEAD' : (val ?? '');
-    if (key === 'branch.upstream') branchInfo.upstream = true;
+    // A pruned branch still has a configured name. Only the counts prove the ref exists.
     if (key === 'branch.ab') {
+      branchInfo.upstream = true;
       branchInfo.ahead = Number(val);
       branchInfo.behind = -Number(minus);
     }

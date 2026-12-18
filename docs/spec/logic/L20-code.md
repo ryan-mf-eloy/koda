@@ -490,7 +490,11 @@ The commit button stage is not stored: it is `commitStage()` from `features/code
 evaluated on Core data (`stagedCount`, `unstagedCount`, `ahead`, `hasPullRequest`, `pushed` = branch
 has an upstream and `ahead = 0`). Return `pushed` with source control when
 that evidence is available. A missing observation stays unknown. An
-unpublished branch can have zero local commits ahead (R2358).
+unpublished branch can have zero local commits ahead (R2358). A configured upstream
+name can outlive its tracking ref. Require the observed ahead/behind counts before
+treating it as present. If the ref is gone, compare with the base as for other
+unpublished branches. The button can then offer Push without suggesting that the
+branch exists on the forge (R3281).
 
 ### 4.3 Terminal
 
