@@ -70,6 +70,7 @@ export function catalog(d: ProjectsDeps) {
   const { conn } = d.db;
   const writers = exclusive(),
     index = exclusive(),
+    panelStatus = exclusive(),
     projects = exclusive();
   function row(id: string) {
     const row = conn.prepare('select * from repos where id=?').get(id) as Repo | undefined;
@@ -229,6 +230,7 @@ export function catalog(d: ProjectsDeps) {
     feed,
     writers,
     index,
+    panelStatus,
     projects,
   };
 }

@@ -2013,6 +2013,16 @@ separately in the M3 exit gate.
 | ----- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
 | R3268 | Exercise host Git and terminal ownership against the same private peer | Measure a keyless fetch failure, compare the remote branch to the committed object, verify tmux continuity by process identity and check cleanup after close. Restrict the disposable OpenSSH peer to its own Linux network and filesystem namespace. Real host enrollment and routing remain with M10. | L20 §5.13 AC 20, L24b §5.9, ADR 0173 |
 
+### M6 local source-control reads
+
+| #     | Topic                               | Decision                                                                                                                                                                                                             | Documents         |
+| ----- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| R3253 | Measure complete project queries    | Exercise the composed local client with 1,000 changed files and a 1 MiB text change. Report the first result and 20 warm samples separately. Measure IPC and UI delivery separately on desktop.                      | L20 §8, L27 §5.1  |
+| R3530 | Count an equivalent Git delta once  | Use the current merge base and index to decide when one numstat covers both per-file and worktree totals. Keep configuration checks per command. Retry a mismatched history tip once before updating the projection. | L20 §§5.5, 8      |
+| R3531 | Look up one changed file            | Scope the initial status query to the selected literal path. Verify apparent additions and deletions against the complete rename-aware listing before choosing a side.                                               | L20 §§5.1, 5.5, 8 |
+| R3532 | Detect index changes during refresh | Reuse a staged count for ordinary staged-only modifications at the base. Retry once if the side reported by porcelain has lost a modified path. Preserve the previous projection on a second mismatch.               | L20 §§5.5, 8      |
+| R3533 | Coordinate independent panel reads  | Allow one porcelain command per worktree at a time. Overlap the merge base with working counts or a contained file patch with its lookup. Await both and validate rename sources before reading those paths.         | L20 §§5.1, 5.5, 8 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
