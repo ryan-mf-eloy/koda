@@ -140,23 +140,34 @@ export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginStat
     if (!current.supported) throw new KodaError('runtime.version_unsupported');
     return { ...location, ...current };
   }
+  async function candidate(m: Machine, kind: InstallKind, host: string | null, override?: string) {
+    try {
+      const { executable } = locate(kind, host, override);
+      const result = await inspect(m, kind, executable);
+      if (digest(executable) !== digest(locate(kind, host, override).executable))
+        throw new KodaError('runtime.not_executable');
+      if (override && !result.supported) throw new KodaError('runtime.version_unsupported');
+      return result;
+    } catch (error) {
+      if (!override && error instanceof KodaError && error.code === 'runtime.not_installed')
+        return null;
+      throw error;
+    }
+  }
   async function detect(kind: InstallKind, host: string | null, override?: string) {
     const m = machine(host),
       id = key(kind, host);
     if (!override) cache.delete(id);
     const preferred = override ?? selected(kind, host);
-    let result: Awaited<ReturnType<typeof inspect>> | null = null;
-    try {
-      const location = locate(kind, host, override);
-
-      result = await inspect(m, kind, location.executable);
-      if (digest(location.executable) !== digest(locate(kind, host, override).executable))
-        throw new KodaError('runtime.not_executable');
-      if (override && !result.supported) throw new KodaError('runtime.version_unsupported');
-    } catch (error) {
-      if (override || !(error instanceof KodaError) || error.code !== 'runtime.not_installed')
-        throw error;
-    }
+    const result = await candidate(m, kind, host, override);
+    const features = result
+      ? {
+          installed: true,
+          mediation: result.mediation,
+          effort: result.effort,
+          tested: result.tested,
+        }
+      : { installed: false };
     const save = (tx: WriteTx) => {
       tx.conn
         .prepare(
@@ -169,12 +180,7 @@ export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginStat
           preferred ? 'user' : 'auto',
           result?.version ?? null,
           result?.supported ? 1 : 0,
-          JSON.stringify({
-            installed: !!result,
-            mediation: result?.mediation,
-            effort: result?.effort,
-            tested: result?.tested,
-          }),
+          JSON.stringify(features),
           m.platform,
           d.clock.now(),
         );

@@ -420,6 +420,7 @@ For a credential with `host_id`, "probe" runs on that host (§5.14.6); while the
 
 When detection confirms an uninstall, mark every CLI login for that installation and
 machine with `error` and `runtime.not_installed` in the same transaction. Retain consent.
+If the executable disappears during the version check, discard the partial result.
 A pending probe from before removal cannot reconnect the account (R3942).
 
 ### 4.3 Handle on an agentless host (`drive = 'ssh-channel'`)

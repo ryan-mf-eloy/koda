@@ -9,18 +9,20 @@ export function claude(c: Channel, id: string): Protocol {
   const write = (msg: unknown) => c.proc.write(Buffer.from(JSON.stringify(msg) + '\n'));
   const writes = new Map<string, string>();
   let refusal: ReturnType<typeof usageLimit> | undefined;
+  function assistantFailure(error: unknown): typeof refusal {
+    if (error === 'authentication_failed')
+      return { type: 'runtime.error', error: new KodaError('provider.cli_signed_out').toJSON() };
+    if (error === 'rate_limit')
+      return refusal?.error.code === 'provider.usage_limit' ? refusal : usageLimit();
+    return undefined;
+  }
   function observe(f: Record<string, unknown>) {
     if (f.agent_id != null || f.parent_tool_use_id != null) return;
     if (f.type === 'rate_limit_event' && refusal?.error.code !== 'provider.cli_signed_out') {
       const info = record.parse(f.rate_limit_info);
       refusal = info.status === 'rejected' ? usageLimit(info.resetsAt) : undefined;
     }
-    if (f.type !== 'assistant') return;
-    if (f.error === 'authentication_failed') {
-      refusal = { type: 'runtime.error', error: new KodaError('provider.cli_signed_out').toJSON() };
-    } else if (f.error === 'rate_limit') {
-      if (refusal?.error.code !== 'provider.usage_limit') refusal = usageLimit();
-    } else refusal = undefined;
+    if (f.type === 'assistant') refusal = assistantFailure(f.error);
   }
   function accept(frame: unknown) {
     for (const event of decode('claude-cli', frame)) {
