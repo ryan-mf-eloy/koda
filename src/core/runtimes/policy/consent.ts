@@ -7,7 +7,7 @@ import { KodaError } from '../../kernel';
 import type { ExternalKind, RuntimesService } from '../ports';
 import {
   asRows,
-  effective,
+  disposition,
   enforcement,
   fullRows,
   uncoveredRows,
@@ -70,16 +70,9 @@ export function createRuntimePolicy(d: PolicyDeps) {
   }
   function dispatch(f: PolicyFacts, caps: RunCaps = {}) {
     const { id, accepted } = coverage(f);
-    const v = enforcement(f, accepted);
-    const mode = effective(f, caps, v, rowMac.reader.capAtAsk());
-    const notEnforced =
-      mode === 'full-access' ? v.fullAccess.unenforced.map((row) => row.guardrail) : [];
-    return {
-      mode,
-      ackId: notEnforced.length ? id : null,
-      notEnforced,
-      view: mode === f.mode ? v : enforcement({ ...f, mode }, accepted),
-    };
+    const result = disposition(f, caps, accepted, id, rowMac.reader.capAtAsk());
+    const ackRows = f.targetKey !== 'local' && result.ackId ? { ackRows: accepted } : {};
+    return { ...result, ...ackRows };
   }
   function notify(
     tx: WriteTx,

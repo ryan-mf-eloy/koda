@@ -1,3 +1,4 @@
+import { isId } from '@koda/contracts/ids';
 import type { RuntimeCapabilities } from '@koda/contracts/entities/runtime';
 import { KodaError, type CancelTimer } from '../../kernel';
 import type { ExternalKind, ExternalStart, RuntimesService, SubscriptionService } from '../ports';
@@ -191,6 +192,18 @@ export function createRuntimeInstalls(d: InstallDeps) {
     release: (session: string) => d.redactor.release(`child:${session}`),
     start,
     facts: (id: string, host: string | null) => facts(s, select(d, id, canonicalHost(host))),
+    hostFacts(id: string, hostId: string) {
+      if (closed || !isId('hst', hostId) || !canonicalHost(hostId))
+        throw new KodaError('runtime.blocked_by_policy');
+      // A dispatched session is already pinned. Never substitute another login by account.
+      const row = credential(d, id);
+      if (row.host_id !== hostId) throw new KodaError('runtime.blocked_by_policy');
+      const current = facts(s, row);
+      const configDir =
+        row.config_dir === null ? null : s.machine(hostId).directory(id, row.runtime, false);
+      if (configDir !== row.config_dir) throw new KodaError('runtime.blocked_by_policy');
+      return { facts: current, configDir };
+    },
     async prepare(id: string, host: string | null) {
       return facts(s, await a.ready(select(d, id, canonicalHost(host))));
     },

@@ -17,6 +17,12 @@ export {
   type ExternalRuntimes,
 } from './adapters';
 export {
+  createHostRuntimeDispatch,
+  createHostRuntimeAcceptance,
+  type HostRuntimeBundle,
+  type HostRuntimeSelection,
+  type HostRuntimeDispatchDeps,
+  type HostRuntimeAcceptanceDeps,
   createRuntimeMediation,
   createRuntimeScratch,
   openRuntimeBridge,
