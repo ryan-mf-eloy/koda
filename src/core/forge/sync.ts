@@ -1,22 +1,62 @@
-import { publishEvent } from '../db';
+import { publishEvent, type WriteTx } from '../db';
 import { KodaError } from '../kernel';
 
 import type { Client } from './client';
+
+type Refresh = { pending: number; failure?: { code: string; network: boolean } };
+
+function intervalFor(c: Client, resource: string) {
+  if (c.pool.low(c.t)) return 300000;
+  if (resource === 'checks' || resource.startsWith('pipeline:')) return 10000;
+  return resource.startsWith('pull:') ? 30000 : 60000;
+}
+
+function updateJob(c: Client, tx: WriteTx, batch: Refresh, now: number, id: string) {
+  const repoId = c.t.repoId;
+  const { failure } = batch;
+  tx.conn
+    .prepare(
+      `update sync_jobs set state=?,last_error=?,network_error=?,last_success_at=coalesce(?,last_success_at),next_due_at=(select min(next_poll_at) from forge_sync where repo_id=?) where id=?`,
+    )
+    .run(
+      failure ? 'failing' : 'idle',
+      failure?.code ?? null,
+      failure?.network ? 1 : 0,
+      failure ? null : now,
+      repoId,
+      id,
+    );
+  publishEvent(c.d, tx, 'sync_job.changed', 'system', { id });
+}
+
+function failureFor(c: Client, thrown: string | undefined, until: number) {
+  const code = thrown ?? c.stale ?? (until ? 'rpc.rate_limited' : null);
+  if (!code) return;
+  return {
+    code,
+    network: code === 'net.unreachable' || (code === 'net.timeout' && c.connectTimedOut),
+  };
+}
+
+function backoffFor(error: string | null, until: number, previous: unknown) {
+  if (!error || until) return 0;
+  return Math.min(900000, Math.max(30000, Number(previous ?? 0) * 2));
+}
+
 export class Sync {
-  private active = new Map<string, number>();
-  private failed = new Map<string, string>();
-  async poll<T>(c: Client, resource: string, run: () => Promise<T>): Promise<T> {
-    const { repoId, accountId } = c.t;
+  private active = new Map<string, Refresh>();
+  private begin(c: Client, id: string) {
+    const active = this.active.get(id);
+    if (active) {
+      active.pending++;
+      return active;
+    }
+    const batch: Refresh = { pending: 1 };
+    this.active.set(id, batch);
     const { db, clock } = c.d;
-    const id = 'forge:' + repoId;
+    const repoId = c.t.repoId;
     const start = clock.now();
-    const prev = db.conn
-      .prepare('select backoff_ms from forge_sync where repo_id=? and resource=? and account_id=?')
-      .pluck()
-      .get(repoId, resource, accountId);
-    const active = this.active.get(id) ?? 0;
-    this.active.set(id, active + 1);
-    if (!active)
+    try {
       db.write((tx) => {
         tx.conn
           .prepare(
@@ -25,29 +65,42 @@ export class Sync {
           .run(id, repoId, start);
         publishEvent(c.d, tx, 'sync_job.changed', 'system', { id });
       });
+      return batch;
+    } catch (error) {
+      this.active.delete(id);
+      throw error;
+    }
+  }
+
+  async poll<T>(c: Client, resource: string, run: () => Promise<T>): Promise<T> {
+    const { repoId, accountId } = c.t;
+    const { db, clock } = c.d;
+    const id = 'forge:' + repoId;
+    const prev = db.conn
+      .prepare('select backoff_ms from forge_sync where repo_id=? and resource=? and account_id=?')
+      .pluck()
+      .get(repoId, resource, accountId);
+    const batch = this.begin(c, id);
+    c.beginPoll();
+    let thrown: string | undefined;
     try {
       const result = await run();
       c.check();
       return result;
     } catch (e) {
-      this.failed.set(id, e instanceof KodaError ? e.code : 'forge.unavailable');
+      thrown = e instanceof KodaError ? e.code : 'forge.unavailable';
       throw e;
     } finally {
-      const count = (this.active.get(id) ?? 1) - 1;
-      this.active.set(id, count);
+      const count = --batch.pending;
+      if (!count) this.active.delete(id);
       const now = clock.now(),
         until = c.pool.until(c.t);
-      const error = this.failed.get(id) ?? c.stale ?? (until ? 'rpc.rate_limited' : null);
-      const backoff =
-        error && !until ? Math.min(900000, Math.max(30000, Number(prev ?? 0) * 2)) : 0;
-      const interval = c.pool.low(c.t)
-        ? 300000
-        : resource === 'checks' || resource.startsWith('pipeline:')
-          ? 10000
-          : resource.startsWith('pull:')
-            ? 30000
-            : 60000;
-      if (!count) this.failed.delete(id);
+      const failure = failureFor(c, thrown, until);
+      const error = failure?.code ?? null;
+      const backoff = backoffFor(error, until, prev);
+      const interval = intervalFor(c, resource);
+      // Only the repository job combines outcomes. Each resource keeps its own retry delay.
+      if (failure) batch.failure = failure;
       db.write((tx) => {
         if (!tx.conn.prepare('select 1 from repos where id=?').get(repoId)) {
           tx.conn.prepare('delete from sync_jobs where id=?').run(id);
@@ -69,13 +122,7 @@ export class Sync {
             c.lastStatus,
             c.remaining,
           );
-        if (count) return;
-        tx.conn
-          .prepare(
-            `update sync_jobs set state=?,last_error=?,network_error=?,last_success_at=coalesce(?,last_success_at),next_due_at=(select min(next_poll_at) from forge_sync where repo_id=?) where id=?`,
-          )
-          .run(error ? 'failing' : 'idle', error, backoff ? 1 : 0, error ? null : now, repoId, id);
-        publishEvent(c.d, tx, 'sync_job.changed', 'system', { id });
+        if (!count) updateJob(c, tx, batch, now, id);
       });
     }
   }

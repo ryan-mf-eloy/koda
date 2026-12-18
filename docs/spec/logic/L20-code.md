@@ -531,6 +531,15 @@ row is created and removes it with the repo; it sets `running` on `fetching`, `i
 `unauthorized` or `rate-limited`, `next_due_at` = the earliest `next_poll_at`, and emits
 `sync_job.changed` on each change.
 
+Keep the response status, remaining quota sample, cached fallback and retry delay
+specific to the resource being refreshed. A check with no request has no HTTP status.
+When two resources of the same repository overlap, the job stays `running` until
+both finish. A failure or stale fallback on either resource makes that job `failing`,
+regardless of completion order. A successful sibling retains its normal interval.
+A successful refresh after that batch clears the job failure. If the initial job
+write fails, leave no pending refresh in memory. The next request starts a new
+job transition. Use L22 §2.1 for the `network_error` column (R3312).
+
 ### 4.5 Explain failure / Fix checks
 
 Explanation: `running` → `done` (summary stored) | `failed` (error key). A new request for the same

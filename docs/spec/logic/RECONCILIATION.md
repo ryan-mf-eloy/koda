@@ -2023,6 +2023,12 @@ separately in the M3 exit gate.
 | R3532 | Detect index changes during refresh | Reuse a staged count for ordinary staged-only modifications at the base. Retry once if the side reported by porcelain has lost a modified path. Preserve the previous projection on a second mismatch.               | L20 §§5.5, 8      |
 | R3533 | Coordinate independent panel reads  | Allow one porcelain command per worktree at a time. Overlap the merge base with working counts or a contained file patch with its lookup. Await both and validate rename sources before reading those paths.         | L20 §§5.1, 5.5, 8 |
 
+### M6 forge synchronization
+
+| #     | Topic                                                                | Decision                                                                                                                                                                                                                                        | Documents                                 |
+| ----- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| R3312 | Track forge resource retries separately from repository connectivity | Keep HTTP status and retry evidence local to each resource. Hold the repository job open until all overlapping reads finish and retain any failure, including a cached fallback. A received error response does not indicate lost connectivity. | L20 §§4.4, 5.12 and AC 30, L22 §§2.1, 4.2 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

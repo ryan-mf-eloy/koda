@@ -41,6 +41,7 @@ export class Client {
   stale: string | undefined;
   lastStatus: number | null = null;
   remaining: number | null = null;
+  connectTimedOut = false;
   constructor(
     readonly pool: Pool,
     repoId: string,
@@ -54,6 +55,12 @@ export class Client {
     if (this.t.repoId !== repoId || this.t.expired) fail('integrations.account_expired');
     this.root = route(this.t);
     this.receipts = new Receipts(this.d, this.t);
+  }
+  beginPoll() {
+    this.stale = undefined;
+    this.lastStatus = null;
+    this.remaining = null;
+    this.connectTimedOut = false;
   }
   get gh() {
     return this.t.provider === 'github';
@@ -109,6 +116,13 @@ export class Client {
     if (this.agent && call.method && !call.query) await this.agent.refresh(this);
     return this.pool.slot(this.t, this.signal, () => this.exchange(path, call));
   }
+  private failureCode(error: unknown, timedOut: boolean) {
+    if (timedOut) return 'net.timeout';
+    if (!(error instanceof KodaError)) return 'forge.unavailable';
+    this.connectTimedOut = error.code === 'net.timeout' && error.detail === 'connect';
+    return error.code;
+  }
+
   private async exchange(path: string, call: Call): Promise<Page> {
     this.check();
     const { origin, base, enterprise } = this.root;
@@ -220,11 +234,7 @@ export class Client {
       return result;
     } catch (error) {
       if (this.signal.aborted) fail('rpc.cancelled');
-      const code = timeout.signal.aborted
-        ? 'net.timeout'
-        : error instanceof KodaError
-          ? error.code
-          : 'forge.unavailable';
+      const code = this.failureCode(error, timeout.signal.aborted);
       if (
         old &&
         call.stale &&

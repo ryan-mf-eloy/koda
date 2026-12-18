@@ -40,6 +40,12 @@ owned by other documents or sampled in memory.
 | `network_error`   | INTEGER | no   | 0        | 1 when the last failure was DNS/connect/TLS/offline                                                           |
 | `next_due_at`     | INTEGER | yes  | null     | ms, set by the owning module                                                                                  |
 
+For a forge job, set `network_error` on `net.unreachable` or a timeout identified
+by the network layer as a connection timeout. A server response, a rate limit and a
+general consumer timeout do not establish that the machine is offline. Use the
+reported failure even when a concurrent resource completed successfully. Keep the
+retry schedule separate from this flag (L20 §4.4, R3312).
+
 Rows are created, updated and removed only by their owners (table in §5.6), each of which updates
 its row on start (`running`), success (`idle`, `last_success_at`) and failure (`failing`,
 `last_error`, `network_error`) and emits `sync_job.changed { id }` (bus-only). L22 reads them and
