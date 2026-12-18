@@ -1247,10 +1247,12 @@ documents use `pull`, topic `pulls`, key `<repoId>#<number>` and the repo as par
 
 [ADR 0139](../../adr/0139-terminal-channels.md) defines host ownership (R2480–2481).
 The standalone Core forks a Node child lazily and uses private IPC. Desktop
-uses a fresh MessageChannel for every PTY epoch. A disconnect ends every
-handle from that generation. The host waits for its parser to drain before
-reporting exit and keeps the screen until the final read. Terminal PTYs never
-provide a path around a tool's sandbox.
+uses a fresh MessageChannel for every PTY epoch. Main releases the window
+visibility and close handlers when the window closes or that host exits
+(R3902). A disconnect ends every handle from that generation. The host
+waits for its parser to drain before reporting exit and keeps the screen
+until the final read. Terminal PTYs never provide a path around a tool's
+sandbox.
 
 ConPTY may reject a resize after the process exits while its output pipe
 is still draining. Ignore that late resize and wait for the final output
