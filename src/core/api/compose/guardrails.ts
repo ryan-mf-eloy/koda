@@ -337,7 +337,8 @@ export function guardrailsFacade(p: GuardrailsPolicy): GuardrailsPolicyFacade {
   return {
     rules: (input) => p.rules.list(input),
     egress: (input) => p.egress.list(input),
-    enforcement: (agentId, hostId) => p.guardrails.enforcement(agentId, hostId),
+    enforcement: (agentId, hostId, sessionId) =>
+      p.guardrails.enforcement(agentId, hostId, sessionId),
     explain: (sessionId, toolName, args) => p.guardrails.explain(sessionId, toolName, args),
     audit: (input) => p.audit.list(input),
     createRule: (rule, by) => p.rules.create(rule, by),

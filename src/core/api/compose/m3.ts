@@ -10,6 +10,7 @@ import type { EngineRuns, RunAgent } from '../../engine';
 import type {
   ApprovalCalls,
   GuardrailsPolicy,
+  PolicyEnvironment,
   KillSwitchService,
   ToolClassesSource,
 } from '../../guardrails';
@@ -73,6 +74,7 @@ export function buildM3(
   deps: {
     dynamic?: Parameters<typeof createTools>[1]['dynamic'];
     sessionTarget?: ProjectAccess['sessionTarget'];
+    runtimeEnforcement?: NonNullable<PolicyEnvironment['runtimeEnforcement']>;
     secrets: Secrets;
     signing: CoveredSigning;
     storage: Storage;
@@ -201,6 +203,7 @@ export function buildM3(
     denylist,
     tools: toolClasses,
     env: {
+      ...(deps.runtimeEnforcement ? { runtimeEnforcement: deps.runtimeEnforcement } : {}),
       killEngaged,
       sandbox(hostId) {
         const target = hostId ?? 'local';

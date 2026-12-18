@@ -1616,6 +1616,18 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | R3239 | Bind context and commands to their actual runtime | Read the runtime recorded for the run. Project commands against the selected lead model, the active session’s compact support and current skill checkout. Keep bridge group text out of frozen context. | L05 §5, L07 §§5.10–11, L12 §5.6 |
 
+### M6 runtime orchestration
+
+| #     | Topic                                                        | Decision                                                                                                                                                                                                                   | Documents                                  |
+| ----- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| R3249 | Use one runtime authority for the desktop, scheduler and CLI | Resolve the session participant and signed account before each CLI launch. Keep bridge lifetime within the live engine, freeze the workspace lease to the current identity and stop its consumers before project shutdown. | L05 §§5.3, 5.9, L09 §3.1, L06 §5, ADR 0168 |
+
+### M6 provider initialization
+
+| #     | Topic                                               | Decision                                                                                                                                                                                                       | Documents          |
+| ----- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R3284 | Seed subscriptions through Providers at normal boot | Include Copilot in the idempotent built-in catalogue. Avoid a boot-time feed event, preserve user connections at the name and capacity boundaries and reject API copies of CLI-only brands in both transports. | L04 §2.1, L05 §5.3 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

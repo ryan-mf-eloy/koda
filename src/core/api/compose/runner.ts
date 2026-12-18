@@ -63,6 +63,7 @@ export interface RunnerArea {
   media: Media;
   previews: LinkPreviews;
   runtimes: RuntimeRegistry;
+  scopes: ReturnType<typeof toolScopesOf>;
   assembly: ReturnType<typeof assemblerPortsOf>;
   driver: ReturnType<typeof createRunDriver>;
   /** T's pipeline as built here, and the approval wait it uses (boot recovery, package V). */
@@ -403,6 +404,12 @@ export function buildRunner(
   const frameStep = k.db.conn.prepare(
     "select 1 from tool_calls where step_id=? and view_kind='mcp-app'",
   );
+  const scopes = toolScopesOf(k, {
+    m3,
+    accounting: deps.storage.accounting,
+    artifacts: content.artifacts,
+    checkpoints: { store: engineRuns.checkpoints, storage: deps.storage },
+  });
   pipelineRef.current = m3.tools.pipeline({
     log: {
       ...driver.toolLog,
@@ -449,12 +456,7 @@ export function buildRunner(
         ),
     },
     killSwitch: m3.safety.killSwitch,
-    scopes: toolScopesOf(k, {
-      m3,
-      accounting: deps.storage.accounting,
-      artifacts: content.artifacts,
-      checkpoints: { store: engineRuns.checkpoints, storage: deps.storage },
-    }),
+    scopes,
     // Test builds read `KODA_FAULTS` (crash injection for recovery tests, package V).
     faults: __KODA_TEST_HOOKS__ ? (k.ports.faults ?? noFaults) : noFaults,
     random: cryptoRandom,
@@ -535,6 +537,7 @@ export function buildRunner(
     media,
     previews: web.previews,
     runtimes: createRuntimeRegistry(runtime),
+    scopes,
     assembly,
     driver,
     pipeline,

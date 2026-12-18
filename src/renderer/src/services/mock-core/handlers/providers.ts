@@ -1,6 +1,6 @@
 import { KodaError } from '@koda/contracts/errors';
 import type { CredentialKind, ProviderBrand } from '@koda/contracts/entities/provider';
-import { BRANDS } from '@koda/contracts/providers/brands';
+import { BRANDS, catalogApiBrand } from '@koda/contracts/providers/brands';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import {
   LIMITS,
@@ -49,7 +49,8 @@ function addConnection(input: Record<string, unknown>, ctx: MockContext) {
         ? input.brand
         : 'custom'
   ) as ProviderBrand;
-  if (!(brand in BRANDS)) fail('rpc.invalid_input', 'brand');
+  if (!Object.hasOwn(BRANDS, brand) || (kind === 'catalog' && !catalogApiBrand(brand)))
+    fail('rpc.invalid_input', 'brand');
   const baseUrl = input.baseUrl === undefined ? null : checkBaseUrl(input.baseUrl);
   if (kind !== 'catalog' && baseUrl === null) fail('provider.invalid_url', 'baseUrl');
   const connection: MockConnection = {

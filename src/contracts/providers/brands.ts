@@ -186,8 +186,7 @@ export const BRANDS: Readonly<Record<ProviderBrandName, BrandInfo>> = {
     extraHeaders: {},
     supportsSubscription: true,
     keyHintPrefixes: [],
-    // CLI-only: nothing can connect it before L05's runtimes (M6), which seed the missing row.
-    seeded: false,
+    seeded: true,
   },
   custom: {
     brand: 'custom',
@@ -224,6 +223,11 @@ export const BRANDS: Readonly<Record<ProviderBrandName, BrandInfo>> = {
 export const SEEDED_BRANDS: readonly ProviderBrandName[] = PROVIDER_BRANDS.filter(
   (brand) => BRANDS[brand].seeded,
 );
+
+export function catalogApiBrand(brand: ProviderBrandName): boolean {
+  const info = BRANDS[brand];
+  return info.seeded && info.credentialKinds.includes('api-key');
+}
 
 export function brandInfo(brand: ProviderBrandName): BrandInfo {
   return BRANDS[brand];

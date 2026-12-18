@@ -1,0 +1,212 @@
+import { randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { SETTINGS_REGISTRY } from '@koda/contracts/settings';
+import { createCliEngine, type CliEngine, type EngineRuns } from '../../engine';
+import type { InboxService } from '../../inbox';
+import { isKodaError, KodaError } from '../../kernel';
+import type { ModelPolicyModule } from '../../model-policy';
+import type { Providers } from '../../providers';
+import { createRuntimeInstalls, createRuntimePolicy } from '../../runtimes';
+import type { Secrets } from '../../secrets';
+import type { Storage } from '../../storage';
+import type { UsageLedger } from '../../usage';
+import type { CoveredSigning } from './covered';
+import { late } from './late';
+import type { buildLibraries } from './libraries';
+import type { M3Area } from './m3';
+import { createM6Bridge, type M6BridgeDeps } from './m6-bridge';
+import type { buildCode } from './m6-code';
+import { runtimeAccess } from './m6-runtime-access';
+import { externalRuntimeNotice, runtimeNotices } from './m6-runtime-notices';
+import { runtimeLeases } from './m6-runtime-lease';
+import type { RunnerArea } from './runner';
+import { localShell } from './tools';
+import type { Kernel } from './types';
+
+interface Deps {
+  m3: M3Area;
+  runs: EngineRuns;
+  modelPolicy: ModelPolicyModule;
+  usage: UsageLedger;
+  storage: Storage;
+  providers: Providers;
+  code: ReturnType<typeof buildCode>;
+  libraries: ReturnType<typeof buildLibraries>;
+  runner: RunnerArea;
+  signing: CoveredSigning;
+  secrets: Secrets;
+  inbox: InboxService;
+}
+
+function runtimeLimit(
+  k: Kernel,
+  key: 'runtimes.maxProcesses' | 'runtimes.idleProcessMinutes' | 'runtimes.turnCapMinutes',
+) {
+  const def = SETTINGS_REGISTRY[key];
+  const parsed = def.schema.safeParse(k.settings.get(key));
+  if (parsed.success) return parsed.data;
+  if ('value' in def.default) return def.default.value;
+  throw new KodaError('core.internal');
+}
+
+function workspaceFolder(k: Kernel) {
+  const selected = k.settings.get('workspaceFolder');
+  if (typeof selected === 'string' && selected) return selected;
+  const home = k.ports.osUser.homeDir;
+  if (!home) throw new KodaError('storage.dir_unavailable');
+  return join(home, 'Koda');
+}
+
+function accounts(k: Kernel, d: Deps, revoked: CliEngine['revoked']) {
+  const { secrets, providers, modelPolicy, libraries, m3, signing } = d;
+  const installed = late<ReturnType<typeof createRuntimeInstalls>>('runtime installations');
+  const consent = late<ReturnType<typeof createRuntimePolicy>>('runtime consent');
+  const access = runtimeAccess({
+    db: k.db,
+    providers,
+    policy: modelPolicy,
+    signing,
+    installations: installed.get,
+    enforcement: consent.get,
+    skillsSynced: libraries.runtimeFiles.skillsSynced,
+  });
+  const host = k.ports.runtimeHost,
+    env = host?.env ?? {};
+  const installs = createRuntimeInstalls({
+    ...k,
+    bus: k.domainBus,
+    redactor: secrets.redactor,
+    grants: secrets.paths,
+    secrets: secrets.store,
+    terminals: d.code.terminals,
+    spawner: m3.procs.processes.spawner,
+    rowMac: secrets.rowMac,
+    dataDir: k.config.dataDir,
+    workspaceFolder: () => workspaceFolder(k),
+    discovery: host?.discovery ?? 'disabled',
+    env,
+    platform: process.platform,
+    shell: localShell(process.platform, env, existsSync).shellPath,
+    enforcement: access.capabilities,
+    agentCredential: access.agentCredential,
+    sessionCredential: access.sessionCredential,
+    notice: runtimeNotices(k, d.inbox),
+  });
+  installed.set(installs);
+  const policy = createRuntimePolicy({
+    ...k,
+    platform: process.platform,
+    rowMac: secrets.rowMac,
+    resolve: access.target,
+    revoked,
+  });
+  consent.set(policy);
+  return { access, installs, policy };
+}
+
+export function buildRuntimes(k: Kernel, d: Deps) {
+  const { runner, m3, providers, secrets, runs, storage, usage, modelPolicy } = d;
+  const engine = late<CliEngine>('runtime engine');
+  const { access, installs, policy } = accounts(k, d, (...args) => engine.get().revoked(...args));
+  const files = d.libraries.runtimeFiles;
+  const leases = runtimeLeases({ runner, m3, code: d.code, files, access });
+  const providerFacade = { ...providers.facade, ...providers.attachCli(installs.providers) };
+  const adapters: M6BridgeDeps['adapters'] = {
+    clock: k.clock,
+    uuid: randomUUID,
+    limits: () => ({
+      maxProcesses: runtimeLimit(k, 'runtimes.maxProcesses'),
+      idleProcessMinutes: runtimeLimit(k, 'runtimes.idleProcessMinutes'),
+      turnCapMinutes: runtimeLimit(k, 'runtimes.turnCapMinutes'),
+    }),
+    capabilities: installs.capabilities,
+    async launch(kind, start) {
+      const target = leases.verify(start);
+      const launch = await installs.launch(kind, start);
+      try {
+        const current = leases.verify(start);
+        if (current !== target || target.runtime !== kind || launch.revision !== target.revision)
+          throw new KodaError('runtime.ack_stale');
+        return { ...launch, fullAccessAuthorized: target.mode === 'full-access' };
+      } catch (error) {
+        installs.release(start.sessionId);
+        throw error;
+      }
+    },
+    oneShotStart: async () => {
+      throw new KodaError('runtime.one_shot_unsupported');
+    },
+    lifecycle(start, event) {
+      if (event.type === 'exited') installs.release(start.sessionId);
+      engine.get().lifecycle(start, event);
+    },
+    established: (...args) => engine.get().established(...args),
+  };
+  const helper = k.ports.runtimeHost?.helper;
+  const bridge = createM6Bridge(k, {
+    m3,
+    runner: () => runner,
+    redactor: secrets.redactor,
+    adapters,
+    ...(helper ? { helper } : {}),
+    tokenVia: (start) => installs.tokenVia(start.installation),
+    active: (...args) => engine.get().active(...args),
+    crossSession: (...args) => engine.get().crossSession(...args),
+  });
+  const cli = createCliEngine(runs, {
+    domainBus: k.domainBus,
+    streamRedactor: () => secrets.redactor.stream(k.ids.ulid()),
+    runtimes: bridge,
+    kind: access.kind,
+    authorize: access.authorize,
+    lease: leases.lease,
+    dropped(input, tx) {
+      if (!input.external) return;
+      // The refused thread may already have rolled back. Resolve the current agent independently.
+      try {
+        const view = policy.enforcement(input.agentId);
+        if (view.external.ackRequired && view.runtime === access.kind(input))
+          externalRuntimeNotice(tx, d.inbox, view);
+      } catch (error) {
+        if (
+          !isKodaError(error) ||
+          (!error.code.startsWith('runtime.') && !error.code.startsWith('provider.'))
+        )
+          throw error;
+      }
+    },
+    context: runner.assembly,
+    blobs: storage.blobs,
+    role: modelPolicy.policy,
+    oneShot: (input) => runner.runtimes.native().oneShot(input),
+    ledger: usage,
+    cliUsage: providers.cliUsage,
+    runtimeReport: runner.compactions.runtimeReport,
+    approvals: m3.safety.approvals,
+    toolApprovals: runner.waits,
+    cancelInputs: (id, tx) => void m3.toolInputs.inputs.cancelForRun(id, tx),
+  });
+  engine.set(cli);
+  let stopping: Promise<void> | undefined;
+  async function shutdown() {
+    installs.close();
+    try {
+      await cli.close();
+    } finally {
+      await bridge.close();
+    }
+  }
+  return {
+    service: { ...installs.service, ...policy.service },
+    subscription: installs.subscriptions,
+    providers: providerFacade,
+    enforcement: (agentId: string, hostId?: string, sessionId?: string) =>
+      access.nativeView(agentId, hostId, sessionId) ??
+      policy.enforcement(agentId, hostId, sessionId),
+    recover: cli.recover,
+    start: installs.start,
+    close: () =>
+      (stopping ??= shutdown().catch(() => k.logger.warn('Runtime shutdown failed', {}))),
+  };
+}

@@ -59,6 +59,12 @@ credential (status `disconnected`); `custom`, `local` extras and ACP agents add 
 `fake` (deterministic fake model, L28) is registered only in test builds; the desktop build's Zod
 schema rejects it.
 
+R3284. Include GitHub Copilot in the same initial brand set as the other built-ins.
+A normal boot adds missing brands once without publishing a user change. Preserve
+user rows when the name is already taken or the connection limit is reached.
+An explicit login then reports the name conflict or the limit. A CLI-only brand
+accepts subscription logins and is ineligible for additional API connections.
+
 ### 2.2 `provider_credentials`
 
 | Column                      | Type    | Null | Default      | Notes                                                                                           |

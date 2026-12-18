@@ -10,6 +10,7 @@ import type { CoreConfig } from '../kernel';
 import { MIGRATIONS, acquireDataDirLock, openDb, runMigrations } from '../db';
 import type { Db } from '../db';
 import { buildCode } from './compose/m6-code';
+import { buildRuntimes } from './compose/m6-runtimes';
 import { buildConnections } from './compose/m5-connections';
 import { lateTools } from './compose/m5-dispatch';
 import { accessRows } from './compose/m5-checks';
@@ -330,7 +331,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     activeTerminals: () => (codeLate.isSet() ? codeLate.get().terminals.activeCount() : 0),
   });
   const sessionTarget = (id: string) => codeLate.get().projects.access.sessionTarget(id);
+  const cliLate = late<ReturnType<typeof buildRuntimes>>('runtimes');
   const m3 = buildM3(k, {
+    runtimeEnforcement: (...args) => cliLate.get().enforcement(...args),
     sessionTarget,
     dynamic: lateTools(() => connectionsLate.get().dynamic),
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
@@ -509,6 +512,21 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     messages: engineRuns.runs.messageSearch,
   });
   searchLate.set(search);
+  const cli = buildRuntimes(k, {
+    inbox,
+    code,
+    m3,
+    runs: engineRuns.runs,
+    modelPolicy,
+    usage,
+    storage,
+    providers,
+    libraries,
+    runner,
+    signing,
+    secrets,
+  });
+  cliLate.set(cli);
   connections.bind({ runner, inbox, engineRuns: engineRuns.runs });
   // M3 step 10 (L): live facts, the status stream, `usage.today`; the activity consumer catches up.
   const live = buildLive(k, {
@@ -545,8 +563,12 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     directory: providers.directory,
   });
   function start() {
-    if (!overrides.recovery) recovery.recover(k.facts);
+    if (!overrides.recovery) {
+      cli.recover();
+      recovery.recover(k.facts);
+    }
     if (!k.config.safeMode) {
+      cli.start();
       code.start();
       connections.start();
       transfer.start();
@@ -566,8 +588,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const api = buildApi(k, {
     facades: {
       code: f.code ?? code.service,
-      runtimes: f.runtimes,
-      subscription: f.subscription,
+      runtimes: f.runtimes ?? cli.service,
+      subscription: f.subscription ?? cli.subscription,
       mcp: f.mcp ?? connections.mcp,
       integrations: f.integrations ?? connections.integrations,
       secrets: f.secrets ?? secrets.api,
@@ -585,7 +607,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       conversations: f.conversations ?? killJobsOnArchive(k, engine.service, m3.tools.jobs),
       search: f.search ?? { search, inbox },
       catalogue: f.catalogue ?? catalogue.api,
-      providers: f.providers ?? consentingProviders(k, signing, providers.facade),
+      providers: f.providers ?? consentingProviders(k, signing, cli.providers),
       modelPolicy: f.modelPolicy ?? consentingPolicy(k, signing, modelPolicyFacade(modelPolicy)),
       context: f.context ?? context.facade,
       guardrails: f.guardrails ?? m3.guardrails.facade,
@@ -656,6 +678,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
+      await cli.close();
       await code.close();
       await connections.close();
       await transfer.close();
@@ -669,6 +692,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       engineRuns.runs.scheduler.stop();
       live.stop();
       recovery.close();
+      void cli.close();
       void code.close();
       void connections.close();
       // L06 row 32: in-flight calls are cut and `running` runs become `interrupted`.
@@ -692,6 +716,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await libraries.recover();
     },
     async abort() {
+      await cli.close();
       await code.close();
       await connections.close();
       await transfer.close();

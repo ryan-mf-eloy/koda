@@ -21,6 +21,7 @@ const SEEDED = [
   'mistral',
   'deepseek',
   'ollama',
+  'copilot',
 ];
 
 async function codeOf(call: Promise<unknown>): Promise<string> {
@@ -46,6 +47,14 @@ for (const leg of LEGS) {
       });
     }, 60_000);
     afterAll(() => backend?.close());
+
+    it('L04 §2.1: a CLI-only brand cannot be added as an API connection', async () => {
+      expect(
+        await codeOf(
+          client.providers.addConnection({ kind: 'catalog', brand: 'copilot', name: 'New API' }),
+        ),
+      ).toBe('rpc.invalid_input');
+    });
 
     it('lists the seeded brand rows', async () => {
       const list = await client.providers.list({});

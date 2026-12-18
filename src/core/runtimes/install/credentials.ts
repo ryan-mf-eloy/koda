@@ -69,13 +69,17 @@ function check(tx: WriteTx, row: Login, label: string) {
   )
     throw new KodaError('provider.label_taken');
 }
-export function seed(d: InstallDeps, tx: WriteTx, brand: Parameters<typeof brandInfo>[0]) {
+function seed(d: InstallDeps, tx: WriteTx, brand: Parameters<typeof brandInfo>[0]) {
   const info = brandInfo(brand);
   const existing = tx.conn
     .prepare('select id from provider_connections where removable=0 and brand=?')
     .pluck()
     .get(brand);
   if (typeof existing === 'string') return existing;
+  if (
+    tx.conn.prepare('select 1 from provider_connections where lower(name)=lower(?)').get(info.name)
+  )
+    throw new KodaError('provider.name_taken');
   if (
     Number(tx.conn.prepare('select count(*) from provider_connections').pluck().get()) >=
     PROVIDER_LIMITS.connections

@@ -2,7 +2,8 @@ import { PermissionModeSchema, type PermissionMode } from '@koda/contracts/entit
 import type { RuntimeKind } from '@koda/contracts/entities/runtime';
 import type { Db } from '../../db';
 import type { CliChoice, CliRequest, CliTarget } from '../../engine';
-import { minMode } from '../../guardrails';
+import { enforcementView, minMode } from '../../guardrails';
+import type { Id } from '@koda/contracts/ids';
 import { KodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
 import type { Providers } from '../../providers';
@@ -204,6 +205,16 @@ export function runtimeAccess(d: Access) {
     kind,
     authorize,
     current,
+    nativeView(agentId: string, hostId?: string, sessionId?: string) {
+      const subject = scope(agentId, sessionId);
+      const runtime = subject.modelId
+        ? directory.model(subject.modelId)?.profile.runtime
+        : undefined;
+      if (runtime && runtime !== 'native') return;
+      if (sessionId && hostId !== undefined && (subject.hostId ?? 'hst_local') !== hostId)
+        return blocked();
+      return enforcementView(agentId as Id<'agt'>, 'native', hostId ?? subject.hostId ?? 'local');
+    },
     agentCredential: (id: string) => pick(scope(id)),
     sessionCredential(agentId: string, sessionId: string) {
       const s = scope(agentId, sessionId),

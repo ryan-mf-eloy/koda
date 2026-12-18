@@ -4,7 +4,7 @@ import type { ExternalKind, ExternalStart, RuntimesService, SubscriptionService 
 import { acp, agent } from './acp';
 import { accounts } from './accounts';
 import { digest, sign } from './authority';
-import { credential, select, seed } from './credentials';
+import { credential, select } from './credentials';
 import { canonicalHost, discovery } from './detection';
 import { facts, launch } from './launch';
 import { localMachine } from './local';
@@ -166,7 +166,6 @@ export function createRuntimeInstalls(d: InstallDeps) {
   };
   function start() {
     if (started || closed) return;
-    d.db.write((tx) => seed(d, tx, 'copilot'));
     for (const kind of s.kinds()) {
       if (!s.definition(kind).blocked || d.settings.get(setting(kind)) !== true) continue;
       d.db.write((tx) => d.settings.setIn(tx, setting(kind), false, 'system'));

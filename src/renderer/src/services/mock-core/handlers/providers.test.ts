@@ -31,6 +31,18 @@ async function typedKey(client: KodaClient, key: string) {
 }
 
 describe('mock providers.* (L04 §3)', () => {
+  it('L04 §2.1: the Copilot subscription is built in and cannot be duplicated as an API connection', async () => {
+    const { client } = core();
+    expect((await client.providers.list({})).find((row) => row.brand === 'copilot')).toMatchObject({
+      removable: false,
+      status: 'disconnected',
+      credentials: [],
+    });
+    await expect(
+      client.providers.addConnection({ kind: 'catalog', name: 'Extra', brand: 'copilot' }),
+    ).rejects.toMatchObject({ code: 'rpc.invalid_input' });
+  });
+
   it('?seed=empty equals a fresh Core: one disconnected built-in row per seeded brand', async () => {
     const { client } = core();
     const list = await client.providers.list({});

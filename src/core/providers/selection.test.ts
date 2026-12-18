@@ -1,3 +1,4 @@
+import { PROVIDER_LIMITS } from '@koda/contracts/entities/provider';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ImportReportEndpointSchema,
@@ -94,6 +95,39 @@ describe('credential selection (L04 §5.2, §5.9)', () => {
 });
 
 describe('seeded brand rows (L04 §2.1, R99)', () => {
+  it('L04 §2.1: an API connection cannot duplicate a CLI-only subscription', () => {
+    expect(() =>
+      f().addConnection({ kind: 'catalog', name: 'Extra', brand: 'copilot' }, LOCAL),
+    ).toThrow('rpc.invalid_input');
+  });
+
+  it.each(['name', 'limit'])(
+    'L04 §2.1: an upgrade preserves existing connections at the %s boundary',
+    (conflict) => {
+      h.providers.stop();
+      db.db.conn
+        .prepare(
+          "update provider_connections set removable=1, brand='custom', name=? where brand='copilot'",
+        )
+        .run(conflict === 'name' ? 'GITHUB COPILOT' : 'Custom connection');
+      if (conflict === 'limit') {
+        const count = f().list({}, LOCAL).length;
+        for (let i = count; i < PROVIDER_LIMITS.connections; i++) {
+          f().addConnection({ kind: 'catalog', brand: 'openai', name: 'API ' + i }, LOCAL);
+        }
+      }
+      const before = f()
+        .list({}, LOCAL)
+        .map((row) => row.id);
+      h.providers.start({ safeMode: false });
+      expect(
+        f()
+          .list({}, LOCAL)
+          .map((row) => row.id),
+      ).toEqual(before);
+    },
+  );
+
   it('are created once at boot, in brand order, and cannot be removed', () => {
     const brands = f()
       .list({}, LOCAL)
@@ -107,10 +141,15 @@ describe('seeded brand rows (L04 §2.1, R99)', () => {
       'mistral',
       'deepseek',
       'ollama',
+      'copilot',
     ]);
     h.providers.stop();
     h.providers.start({ safeMode: false });
-    expect(f().list({}, LOCAL)).toHaveLength(8);
+    expect(
+      f()
+        .list({}, LOCAL)
+        .map((p) => p.brand),
+    ).toEqual(brands);
     expect(() => f().removeConnection({ id: seeded('openai') }, LOCAL)).toThrow(
       'provider.not_removable',
     );

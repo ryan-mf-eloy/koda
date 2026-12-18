@@ -17,7 +17,7 @@ import {
   testKeyWrapper,
 } from '../testing';
 import { terminalRun } from './testing-run';
-import { BOOT_STABLE_AFTER_MS } from './types';
+import { BOOT_STABLE_AFTER_MS, type CorePorts } from './types';
 
 export const POLL = { timeout: 15_000 };
 
@@ -54,9 +54,10 @@ export function desktopFixture(
   start: () => Promise<LoopbackServer>,
   paired?: Device,
   scopes: DeviceScope[] = ['read', 'chat'],
+  runtimeHost?: (home: string) => NonNullable<CorePorts['runtimeHost']>,
 ) {
   return async (seed?: number, platform?: NodeJS.Platform) =>
-    desktop(await start(), seed, paired, scopes, platform);
+    desktop(await start(), seed, paired, scopes, platform, runtimeHost);
 }
 
 /** Only OS dialogs, credential storage, time and the loopback model cross the test boundary. */
@@ -66,6 +67,7 @@ async function desktop(
   paired: Device | undefined,
   scopes: DeviceScope[],
   platform?: NodeJS.Platform,
+  runtimeHost?: (home: string) => NonNullable<CorePorts['runtimeHost']>,
 ) {
   onTestFinished(() => server.close());
   const home = tempDir('koda-m4-home-');
@@ -100,6 +102,7 @@ async function desktop(
         : {}),
       ports: {
         ...(platform ? { runtime: { platform, node: process.versions.node } } : {}),
+        ...(runtimeHost ? { runtimeHost: runtimeHost(home.path) } : {}),
         hostBridge,
         gitConfig: fakeGitConfig(),
         keyWrapper: testKeyWrapper(),
