@@ -1,6 +1,8 @@
 import type { Agent } from '@koda/contracts/entities/agent';
+import type { Conversation } from '@koda/contracts/entities/conversation';
+import type { WorktreeView } from '@koda/contracts/entities/code';
 import type { InputOf } from '../../procedures';
-import type { SessionCursor } from '@koda/contracts/entities/message';
+import type { MessageEntity, SessionCursor } from '@koda/contracts/entities/message';
 import { dispatch } from '../runtimes/policy';
 import { inspectAttachments, sendBody } from '../context/voice';
 import { fail, optionalKey, record, result, str } from '../kernel';
@@ -9,6 +11,7 @@ import { directiveFor, slashCommands } from '../simulator/directives';
 import { replyFor } from '../simulator/replies';
 import { isTerminal, QUEUE_MAX } from '../simulator/runs';
 import type { ConversationLog } from '../simulator/sessions';
+import { draftSession } from './conversations';
 import { rewind } from './branches';
 import { sessionView, switchSession } from './history';
 import type { MockContext, MockHandlers } from './types';
@@ -31,6 +34,24 @@ function bringIn(ctx: MockContext, log: ConversationLog, ids: unknown): void {
     ctx.state.putConversation({ ...conversation, agentIds: [...conversation.agentIds, ...joined] });
 }
 
+function checkedReply(ctx: MockContext, current: Conversation, text: string) {
+  const members = ctx.state.agents.filter((agent) => agent.state !== 'archived');
+  const reply = replyFor(current, members, text);
+  if (!reply) fail('agent.no_lead', current.id);
+  if (current.modelId === null && ctx.state.agent(reply.agentId).modelId === null)
+    fail('agent.no_model', reply.agentId);
+  dispatch(
+    ctx.state,
+    reply.agentId,
+    current,
+    current.permissionMode ?? ctx.state.agent(reply.agentId).permissions.mode,
+  );
+  return reply;
+}
+function checkQueue(log: ConversationLog) {
+  if (log.runs.filter((run) => run.state === 'queued').length >= QUEUE_MAX) fail('queue.full');
+}
+
 function prepareSend(input: Record<string, unknown>, ctx: MockContext) {
   const conversation = ctx.state.conversation(str(input, 'conversationId'));
   if (conversation.origin === 'import') fail('conversation.read_only', conversation.id);
@@ -49,18 +70,8 @@ function prepareSend(input: Record<string, unknown>, ctx: MockContext) {
   const log = ctx.sim.sessions.log(conversation.id);
   bringIn(ctx, log, input.bringIn);
   const current = ctx.state.conversation(conversation.id);
-  const members = ctx.state.agents.filter((agent) => agent.state !== 'archived');
-  const reply = replyFor(current, members, text);
-  if (!reply) fail('agent.no_lead', conversation.id);
-  if (current.modelId === null && ctx.state.agent(reply.agentId).modelId === null)
-    fail('agent.no_model', reply.agentId);
-  dispatch(
-    ctx.state,
-    reply.agentId,
-    current,
-    current.permissionMode ?? ctx.state.agent(reply.agentId).permissions.mode,
-  );
-  if (log.runs.filter((run) => run.state === 'queued').length >= QUEUE_MAX) fail('queue.full');
+  const reply = checkedReply(ctx, current, text);
+  checkQueue(log);
   const replyToId = typeof input.replyToId === 'string' ? input.replyToId : undefined;
   if (replyToId) ctx.sim.sessions.find(replyToId);
   return { log, text, refs, conversation, reply, replyToId, waveforms };
@@ -77,9 +88,18 @@ export function send(input: Record<string, unknown>, ctx: MockContext, rewindTo?
   const { blocks, extra } = sendBody(ctx.state, refs, text, replyToId, waveforms);
   const message = ctx.sim.sessions.addMessage(log, { kind: 'user' }, blocks, extra);
   for (const file of refs) ctx.state.files.claim(file.uploadId, message.id);
+  return enqueue(ctx, { log, text, reply }, message, input.delivery === 'steer');
+}
+
+function enqueue(
+  ctx: MockContext,
+  { log, text, reply }: Pick<ReturnType<typeof prepareSend>, 'log' | 'text' | 'reply'>,
+  message: MessageEntity,
+  steer = false,
+) {
   // A new message also continues a queue paused after a failure (L06 §5.3 rule 4).
   ctx.state.putConversation({
-    ...ctx.state.conversation(conversation.id),
+    ...ctx.state.conversation(log.conversationId),
     status: 'active',
     archivedAt: null,
     finishedAt: null,
@@ -95,12 +115,33 @@ export function send(input: Record<string, unknown>, ctx: MockContext, rewindTo?
     { inputMessageId: message.id },
   );
   const disposition =
-    run.state !== 'queued' || !busy
-      ? 'started'
-      : input.delivery === 'steer'
-        ? 'queued_no_steer'
-        : 'queued';
+    run.state !== 'queued' || !busy ? 'started' : steer ? 'queued_no_steer' : 'queued';
   return result({ messageId: message.id, runId: run.id, disposition }, ctx.kernel.head);
+}
+
+type ReviewSession = Conversation | { agentId: Agent['id']; checkout(): WorktreeView['id'] };
+
+export function sendReview(ctx: MockContext, text: string, target: ReviewSession) {
+  if (ctx.sim.runs.killSwitch) fail('guardrail.killed');
+  // Match the Core's text chunk size without cutting a surrogate pair.
+  const blocks = Array.from(text.matchAll(/.{1,15000}/gsu), ([markdown]) => ({
+    type: 'text' as const,
+    markdown,
+  }));
+  if (blocks.length > 200) fail('context.message_too_large');
+  const conversation = 'checkout' in target ? draftSession(ctx, target.agentId) : target;
+  // Only the lead may answer. Quoted data cannot name another agent or a command.
+  const reply = checkedReply(ctx, conversation, '');
+  if ('checkout' in target) {
+    conversation.worktreeId = target.checkout();
+    ctx.state.putConversation(conversation, true);
+  }
+  const log = ctx.sim.sessions.log(conversation.id);
+  checkQueue(log);
+  log.tainted.add(log.sessionId);
+  const message = ctx.sim.sessions.addMessage(log, { kind: 'user' }, blocks);
+  enqueue(ctx, { log, text, reply }, message);
+  return { sessionId: log.sessionId, worktreeId: conversation.worktreeId };
 }
 
 /** `/clear`: a new session; the transcript stays readable (L06 §3.2, L07 §5.13). */

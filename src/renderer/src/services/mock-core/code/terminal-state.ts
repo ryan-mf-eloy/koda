@@ -112,9 +112,12 @@ export class MockTerminals {
     this.kernel.change('status', null, 'invalidate');
     return this.kernel.change('terminals', id, op);
   }
-  start(target: Start, data = '', input?: Input) {
-    if (this.screens.size >= 64 || (target.worktreeId && this.list(target.worktreeId).length >= 20))
+  checkCapacity(worktreeId?: string) {
+    if (this.screens.size >= 64 || (worktreeId && this.list(worktreeId).length >= 20))
       fail('terminal.limit');
+  }
+  start(target: Start, data = '', input?: Input) {
+    this.checkCapacity(target.worktreeId);
     const row: TerminalView = {
       id: this.kernel.newId('trm'),
       state: 'running',

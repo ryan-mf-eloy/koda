@@ -1700,6 +1700,14 @@ separately in the M3 exit gate.
 | ----- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- |
 | R3287 | Runtime-dependent compact command | Exercise chat with the command list and usage supplied by each runtime. Keep rejected commands editable. Only capable runtimes receive a compaction request. | L07 §§5.11, 9, AC 20 |
 
+### M6 web review feedback
+
+| #     | Topic                     | Decision                                                                                                                                                                                                               | Documents                        |
+| ----- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| R3860 | Select the coding session | Use the latest eligible session on the ready checkout. Ignore hidden, imported, archived and external conversations. Bind pull checkouts by repository and pull number.                                                | L20 §5.8, L06 §3.2, L30 §5.2     |
+| R3861 | Create a destination      | Use an active pull author agent or the project reviewer when there is no current session. Check eligibility before creating a checkout or session. Reject an absent recipient with `code.no_session`.                  | L20 §§3.2, 3.4, 5.8, L30 §5.2    |
+| R3862 | Keep review content inert | Validate the selected rows and current head. Quote only those rows with their diff context. Taint the session before queueing and keep mentions and slash commands inside the quote. Mark notes only after acceptance. | L20 §§5.8, 5.18, AC 13, L08 §5.5 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
