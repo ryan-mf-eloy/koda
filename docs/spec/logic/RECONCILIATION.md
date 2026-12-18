@@ -1731,9 +1731,9 @@ separately in the M3 exit gate.
 
 ### M6 desktop capability states
 
-| #     | Topic                             | Decision                                                                                                                                                                                       | Documents                 |
-| ----- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| R3297 | Missing features and missing data | Exercise all project pages and Git profiles with and without the matching capability. A missing procedure issues no query. An available one returns the matching empty state without fixtures. | L30 §5.3, §5.12 and AC 15 |
+| #     | Topic                             | Decision                                                                                                                                                                                       | Documents                |
+| ----- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| R3297 | Missing features and missing data | Exercise all project pages and Git profiles with and without the matching capability. A missing procedure issues no query. An available one returns the matching empty state without fixtures. | L30 §§5.3, 5.9 and AC 15 |
 
 ### M6 provider and runtime parity
 

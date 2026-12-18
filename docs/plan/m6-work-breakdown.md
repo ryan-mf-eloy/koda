@@ -265,9 +265,10 @@ supervision, stream-local forwarding, authenticated TCP fallback before any body
 both forwards refused, unavailable helper, narrow host credentials, isolated login,
 bundle privacy and loss of link with process group cleanup within 15 s. Run the
 L20 AC 20 container fixture for status, commit, push and PTY including tmux
-recovery. Test host sign-in, mirrored fork and Windows credential relay with the
-specified fakes. L20 AC 34–35 explicitly require M10. Track their two identifiers
-in this initial allocation without claiming a complete pass from simulations.
+recovery. Test host sign-in and mirrored fork with the specified fakes. L20 assigns
+AC 34, 35 and 41 to M10. Keep all three in the initial allocation. The agentless
+SSH checks, scoped credential relay and Windows tier-2 helper need the M10
+transport described in §5.3, even where the test uses a simulated host.
 
 ### 3.5 Wave 3 — forge, accounts and native connectors
 

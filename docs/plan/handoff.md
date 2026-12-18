@@ -1,4 +1,4 @@
-# Logic phase handoff (2026-12-17)
+# Logic phase handoff (2026-12-18)
 
 ## State of the working branch
 
@@ -7,7 +7,13 @@ uses [`87103ff7`](https://github.com/ryan-mf-eloy/koda/actions/runs/50098037619)
 `claude/wizardly-archimedes-6qmdw3`. Confirm the branch and its latest
 workflow before integrating the next change.
 
-M6 covers code and CLIs. Start with the [phase plan](logic-phase.pt-BR.md#5-implementação-em-loop-marcos-da-base-às-pontas)
+M6 is in progress. Use the [M6 work breakdown](m6-work-breakdown.md), the
+[implementation reports](m6-reports/implementation.md) and the
+[checks for integrated changes](m6-reports/integration-history.md). The reports
+cover individual changes. The [M6 exit gate](m6-work-breakdown.md#52-exit-gate)
+still needs the integrated evidence, independent reviews and platform checks.
+
+The scope comes from the [phase plan](logic-phase.pt-BR.md#5-implementação-em-loop-marcos-da-base-às-pontas)
 and the [M5 handoff by producer](m5-work-breakdown.md#53-later-producers-and-retests).
 Include the [M4 carryover](m4-work-breakdown.md#53-later-producers-and-retests)
 and the [M3 assignments](m3-work-breakdown.md#53-deferred-explicitly-with-owner-milestone)
@@ -19,8 +25,9 @@ GitLab push action and the isolated Postgres scenario in M5 §5.3.
 L15 AC 15 and L16 AC 28 need M6 tests. L16 AC 32 and 40 belong to M7 and
 L15 AC 32 to M10. M6 also owns store rows 14, 15 and 29.
 
-Use unique decision numbers after R2302 and migration IDs after
-`20261223000900`. Recount both in the actual branch before reserving any.
+The M6 contract is 0.7.0. Before reserving numbers, check the decision log,
+[team brief](m6-team-brief.md), current migrations and outstanding branches.
+The latest integrated migration here is `20261224001200_cli_copies`.
 
 ## M5 baseline
 
