@@ -653,7 +653,11 @@ credentials):
 - `--mcp-config` contains only the `koda` bridge. `--strict-mcp-config` keeps any other MCP config
   out when an isolated dir is used.
 - `--settings` sets the `PreToolUse` hook for every tool (`matcher: "*"`) using the mediation path
-  above.
+  above. The file-backed helper uses the same executable and prefix as the MCP server,
+  with the `pre-tool-use` subcommand in a separate argument vector. Use the
+  [exec form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form) introduced in
+  [2.1.139](https://code.claude.com/docs/en/changelog#2-1-139), available at the tested
+  registry pin. No shell interprets paths. A failed hook blocks the tool (R3254).
 - Models: catalogue Anthropic models plus CLI aliases (`opus`, `sonnet`, `haiku`) from the overrides
   file; confirmed by `system/init.model`. Effort: if `--effort` is detected, the profile's levels
   map to it 1:1 (`cli` native effort); otherwise `efforts = []` for the session.

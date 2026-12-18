@@ -1476,6 +1476,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- |
 | R3265 | Compare all public tools and live source availability | Read the catalogue through its last cursor and compare each exposed Git schema. Reflect an idle terminal source with zero and an empty port list. Leave missing host counts unknown. | L08 §3.2, L22 §5.4, L30 §5.12 |
 
+### M6 helper command transport
+
+| #     | Topic                                   | Decision                                                                                                                   | Documents |
+| ----- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R3254 | Launch the hook with an argument vector | Share the reviewed binary and prefix with MCP. Use exec form so spaces survive and Windows needs no shell. Block on error. | L05 §5.6  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -1,3 +1,4 @@
+import { command } from './config';
 import { all } from './fixture';
 import { expect, it, vi } from 'vitest';
 import { fixture } from './fixture';
@@ -77,6 +78,56 @@ it('L05 AC 1, 12, 27, 35 — Grok uses ACP over pipes, cancels pending approval 
   expect(JSON.stringify(p.out)).not.toContain('authenticate');
   await registry.close();
 });
+
+it.each(['win32', 'darwin', 'linux'] as const)(
+  'L05 AC 21: run the exact hook executable and arguments on %s without a shell',
+  async (platform) => {
+    const { start, launch } = fixture();
+    const dir = platform === 'win32' ? 'C:\\Program Files\\Koda' : '/opt/Koda App';
+    const binary = platform === 'win32' ? dir + '\\Node.exe' : dir + '/node';
+    const file = platform === 'win32' ? dir + '\\koda-hook.js' : dir + '/koda-hook.js';
+    const args = ['--socket', 'bridge.sock'];
+    const files = new Map<string, string>();
+    const scratch = {
+      dir,
+      async write(name: string, bytes: Uint8Array) {
+        files.set(name, Buffer.from(bytes).toString());
+      },
+      async close() {},
+    };
+    start.installation = 'claude-cli';
+    launch.argv = ['claude'];
+    launch.mediation = 'helper';
+    launch.helper = { command: binary, prefix: [file], args };
+    const input = { ...start, workspace: { ...start.workspace, platform } };
+    await command(input, launch, scratch, 'id', false);
+    const json = (name: string): unknown => JSON.parse(files.get(name) ?? 'null');
+    expect(json('settings.json')).toMatchObject({
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: '*',
+            hooks: [
+              {
+                type: 'command',
+                command: binary,
+                args: [file, 'pre-tool-use', ...args],
+                onFailure: 'block',
+              },
+            ],
+          },
+        ],
+      },
+    });
+    expect(json('mcp.json')).toEqual({
+      mcpServers: { koda: { command: binary, args: [file, 'mcp', ...args] } },
+    });
+    launch.helper = { command: binary, args: ['\nother'] };
+    await expect(command(input, launch, scratch, 'id', false)).rejects.toMatchObject({
+      code: 'runtime.blocked_by_policy',
+    });
+  },
+);
 
 it.each(['ask', 'auto-edit', 'plan', 'full-access'] as const)(
   'L05 AC 9, 18–21 — Claude %s uses private config and one MCP bridge',

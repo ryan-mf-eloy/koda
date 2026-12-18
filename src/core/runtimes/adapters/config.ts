@@ -44,20 +44,21 @@ function settings(start: ExternalStart, launch: AdapterLaunch) {
   const common = { timeout: 86500, onFailure: 'block' };
   if (launch.mediation === 'helper' && !launch.helper)
     throw new KodaError('runtime.helper_unavailable');
+  if (launch.helper) {
+    const { command, prefix = [], args } = launch.helper;
+    // The CLI still substitutes path placeholders inside exec arguments.
+    if (
+      [command, ...prefix, ...args].some(
+        (part) => !/^[\p{L}\p{M}\p{N}_./:@\\ ()'&+#,~[\]-]+$/u.test(part),
+      )
+    )
+      throw new KodaError('runtime.blocked_by_policy');
+  }
   const hook = launch.helper
     ? {
         type: 'command',
-        command: [
-          launch.helper.command,
-          ...(launch.helper.prefix ?? []),
-          'pre-tool-use',
-          ...launch.helper.args,
-        ]
-          .map((part) => {
-            if (!/^[\w./:@\\ -]+$/.test(part)) throw new KodaError('runtime.blocked_by_policy');
-            return '"' + part + '"';
-          })
-          .join(' '),
+        command: launch.helper.command,
+        args: [...(launch.helper.prefix ?? []), 'pre-tool-use', ...launch.helper.args],
         ...common,
       }
     : {
