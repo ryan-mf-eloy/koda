@@ -80,7 +80,7 @@ export function codeSessions(d: CodeSessions) {
     const untrusted = await quotedDiff(service, scope, notes, caller);
     const reviewer = (await service.getRepo({ repoId }, caller)).reviewerAgentId;
     const agentId = activeAgent(scope) ?? reviewer;
-    if (!agentId) throw new KodaError('code.no_agent');
+    if (!agentId) throw new KodaError('code.no_session');
     const result = await run(
       {
         repoId,

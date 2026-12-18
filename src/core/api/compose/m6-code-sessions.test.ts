@@ -73,6 +73,12 @@ it('L20 AC 13: failed or superseded feedback never marks notes sent', async () =
   await writeFile(join(root, 'a.md'), 'changed\nsecond\n');
   const n = await note();
   const send = () => api.sendNotes({ scope, noteIds: [n.id] }, caller);
+  const assign = t.db.conn.prepare('update repos set reviewer_agent_id=? where id=?');
+  assign.run(null, repoId);
+  await expect(send()).rejects.toMatchObject({ code: 'code.no_session' });
+  expect(dispatch).not.toHaveBeenCalled();
+  expect((await api.listNotes({ scope }, caller))[0]?.sentToAgent).toBe(false);
+  assign.run(agentId, repoId);
   dispatch.mockRejectedValueOnce(new Error('rejected'));
   await expect(send()).rejects.toThrow('rejected');
   await git('add', 'a.md');

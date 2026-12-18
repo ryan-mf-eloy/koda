@@ -132,7 +132,14 @@ it('L20 AC 13: a single message includes the selected quoted inline body and thr
     if (path.endsWith('/pulls/3')) return Response.json(pull);
     return Response.json([]);
   });
-  await f.service.sendCommentsToAgent({ ...f.subject, commentIds: ['9', '9'] }, caller);
+  const send = () =>
+    f.service.sendCommentsToAgent({ ...f.subject, commentIds: ['9', '9'] }, caller);
+  const assign = f.db.conn.prepare('update repos set reviewer_agent_id=? where id=?');
+  assign.run(null, f.repoId);
+  await expect(send()).rejects.toMatchObject({ code: 'code.no_session' });
+  expect(f.run).not.toHaveBeenCalled();
+  assign.run(f.agentId, f.repoId);
+  await send();
   expect(f.run).toHaveBeenCalledTimes(1);
   expect(JSON.parse(f.run.mock.calls[0]?.[0].untrusted ?? '[]')).toEqual([
     { path: 'a', line: 2, side: 'new', body: 'review', codeContext: ['one', 'two', 'three'] },
@@ -151,7 +158,10 @@ it('L20 AC 13: local PR notes require the original head and carry the current co
     f.sendNotes(f.repoId, 3, [{ ...note, commitSha: '2'.repeat(40) }], caller),
   ).rejects.toMatchObject({ code: 'forge.head_changed' });
   expect(f.run).not.toHaveBeenCalled();
-  await f.sendNotes(f.repoId, 3, [note], caller);
+  const send = () => f.sendNotes(f.repoId, 3, [note], caller);
+  await send();
+  f.db.conn.prepare('update repos set reviewer_agent_id=null where id=?').run(f.repoId);
+  await expect(send()).rejects.toMatchObject({ code: 'code.no_session' });
   expect(f.run).toHaveBeenCalledOnce();
   expect(JSON.parse(f.run.mock.calls[0]![0].untrusted)).toEqual([
     { path: 'a', line: 2, side: 'new', body: 'local', codeContext: ['one', 'two', 'three'] },

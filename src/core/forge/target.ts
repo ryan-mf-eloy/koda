@@ -38,5 +38,5 @@ export function role(c: Client) {
 }
 export function target(c: Client, n: number, branch: string, review = false, chosen?: string) {
   const t = suggested(c, n, branch, review, chosen);
-  return { ...t, agentId: t.agentId ?? fail('code.no_agent') };
+  return { ...t, agentId: t.agentId ?? fail(review ? 'code.no_session' : 'code.no_agent') };
 }

@@ -1741,6 +1741,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
 | R3286 | Match provider registration and isolated logins across transports | Share ACP registration, trust and login handling with the runtime procedures. Reject missing peer definitions, conflicting replays, ambiguous agents and attached API forms. Keep the headless test host isolated. | L04 §3, L05 §§5.4–5, L01 §5.10 |
 
+### M6 unsent review feedback
+
+| #     | Topic                                 | Decision                                                                                                                             | Documents           |
+| ----- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
+| R3288 | Review feedback without a destination | Return `code.no_session` when local notes, pull notes or comments have no coding session or reviewer. Keep CI agent errors distinct. | L20 §§3.2, 3.4, 5.8 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

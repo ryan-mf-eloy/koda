@@ -970,7 +970,9 @@ A response that only marks a review as read cannot establish a change request.
   `unresolveReviewThread` and GitLab discussion `resolved`.
 - **Comments to the agent**: `sendNotes` / `sendCommentsToAgent` send a user message to the coding
   session of the PR's worktree (the latest active one), creating a session with the PR's author
-  agent (or the repo's `reviewer_agent_id`) when none exists. The message carries each note as
+  agent (or the repo's `reviewer_agent_id`) when none exists. With no active session and no
+  eligible agent, return `code.no_session` on local diffs and pull requests. Leave selected
+  notes unsent. CI actions still use `code.no_agent` (R3288). The message carries each note as
   `{ path, line, side, body, codeContext (3 lines) }` and is marked as quoted forge content
   (untrusted when written by others).
 - Merge: methods allowed by the repo settings only (`forge.method_not_allowed`); `expectedHeadSha`
