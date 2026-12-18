@@ -920,6 +920,9 @@ and the env entries of the ACP agent definition (secret refs resolved at spawn).
 Name policy (R2385) is shared with the mock through a parser-free contract module.
 Compare reserved names across base, platform and consumer lists without regard
 to case. Core checks the names and references again before starting the process.
+Keep a separate redaction registration for each child process, including resumed processes
+and agents sharing a session. Recheck authority without registering another child. Release only
+that process’s registration on startup failure or exit (R3947).
 For Copilot the supervisor also provides `COPILOT_CONNECTION_TOKEN` only to that child for
 SDK authentication over loopback. This transport credential is independent of MCP (R2602). Process group
 (POSIX `detached: true`) or Job Object (Windows) per process; recorded in L06 `processes` (with

@@ -37,7 +37,13 @@ export function facts(s: Discovery, row: Login, check = true): InstallFacts {
     ]),
   };
 }
-export function launch(d: InstallDeps, s: Discovery, row: Login, childId: string, login = false) {
+export function launch(
+  d: InstallDeps,
+  s: Discovery,
+  row: Login,
+  childId: string | null,
+  login = false,
+) {
   const host = row.host_id,
     m = s.machine(host);
   const { custom, executable } = s.verified(row.installation, host);
@@ -53,6 +59,7 @@ export function launch(d: InstallDeps, s: Discovery, row: Login, childId: string
   const env = login
     ? overrides(m.platform, row.runtime, row.config_dir)
     : isolatedEnv(m, row.runtime, row.config_dir);
-  if (custom && !login) Object.assign(env, d.secrets.resolveForSpawn(custom.refs, { childId }));
-  return { argv, env, ...(custom && !login ? { runtimeEnvKeys: custom.view.env } : {}) };
+  if (!custom || login) return { argv, env };
+  if (childId !== null) Object.assign(env, d.secrets.resolveForSpawn(custom.refs, { childId }));
+  return { argv, env, runtimeEnvKeys: custom.view.env };
 }

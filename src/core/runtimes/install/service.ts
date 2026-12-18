@@ -183,13 +183,14 @@ export function createRuntimeInstalls(d: InstallDeps) {
       })();
     });
   }
+  const release = (id: string) => d.redactor.release(`child:${id}`);
   return {
     service,
     subscriptions,
     providers: a.providers,
     expired: a.expired,
     tokenVia: (kind: ExternalStart['installation']) => s.definition(kind).bridgeTokenVia,
-    release: (session: string) => d.redactor.release(`child:${session}`),
+    release,
     start,
     facts: (id: string, host: string | null) => facts(s, select(d, id, canonicalHost(host))),
     hostFacts(id: string, hostId: string) {
@@ -215,7 +216,7 @@ export function createRuntimeInstalls(d: InstallDeps) {
       if (kind === 'acp') await a.ready(row);
       return capabilities(id);
     },
-    async launch(kind: ExternalKind, start: ExternalStart) {
+    async launch(kind: ExternalKind, start: ExternalStart, childId: string | null = d.ids.ulid()) {
       if (!start.credentialId || closed.signal.aborted || start.signal.aborted)
         throw new KodaError('runtime.killed');
       const row = credential(d, start.credentialId);
@@ -228,7 +229,16 @@ export function createRuntimeInstalls(d: InstallDeps) {
         throw new KodaError('runtime.blocked_by_policy');
       const fresh = await a.ready(row);
       if (closed.signal.aborted || start.signal.aborted) throw new KodaError('runtime.killed');
-      return { ...facts(s, fresh), ...launch(d, s, fresh, start.sessionId) };
+      return {
+        ...facts(s, fresh),
+        ...launch(d, s, fresh, childId),
+        releaseChild() {
+          if (childId === null) return;
+          const id = childId;
+          childId = null;
+          release(id);
+        },
+      };
     },
     close() {
       closed.abort();

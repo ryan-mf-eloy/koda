@@ -2156,6 +2156,7 @@ separately in the M3 exit gate.
 | R3944 | Confirm Claude sign-out             | Only a failed main reply with a structured authentication failure signs out the selected credential. Ignore nested reports and successful retries.                                        | L05 §5.4, L04 §5.9    |
 | R3945 | Resume negotiated ACP sessions      | Bind loadSession to the tested login and installation revision. Resume its external ID after idle exit only if the next process confirms support.                                         | L05 §§4.1, 5.6, AC 16 |
 | R3946 | Select grouped ACP options          | Read flat and grouped options from the same categories that the adapter sets. Store recognized reasoning levels and the advertised default with the model profile.                        | L05 §5.6              |
+| R3947 | Own each process registration       | Give each child an independent registration even within one session. Keep it through dispatch checks and release it once at startup failure or exit.                                      | L05 §§5.8, 5.12       |
 
 ### M6 desktop ACP sessions
 

@@ -176,14 +176,16 @@ export function createM6Bridge(k: Kernel, d: M6BridgeDeps): M6Bridge {
   const registry = createExternalRuntimes({
     ...d.adapters,
     scratch: ports.scratch,
-    async launch(kind, start) {
-      const base: AdapterLaunch = await ports.launch(kind, start);
+    async launch(kind, start, spawn) {
+      const base: AdapterLaunch = await ports.launch(kind, start, spawn);
       // The same launch port serves one-shot work. It must never carry a prior bridge.
       if (
         base.helper ||
         Object.keys(base.env).some((key) => key.toUpperCase() === 'KODA_BRIDGE_TOKEN')
-      )
+      ) {
+        base.releaseChild?.();
         throw blocked();
+      }
       return base;
     },
     prepareBridge,

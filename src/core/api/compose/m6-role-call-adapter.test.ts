@@ -51,6 +51,7 @@ it.each(['codex', 'claude-cli'] as const)(
   async (kind) => {
     const t = migratedTestDb();
     const h = roleFixture(t, seedToolRun(t));
+    const registrations = vi.spyOn(h.installs, 'launch');
     h.facts.runtime = h.facts.installation = kind;
     const unexpected = vi.fn(async (): Promise<never> => {
       throw new Error('unexpected conversation lease');
@@ -141,6 +142,7 @@ it.each(['codex', 'claude-cli'] as const)(
       expect(unexpected).not.toHaveBeenCalled();
       expect(proc.kill).toHaveBeenCalledOnce();
       expect(h.released).toHaveLength(1);
+      expect(registrations.mock.calls.map(([, , owner]) => owner)).toEqual([h.released[0], null]);
       expect(dirs).toHaveLength(kind === 'codex' ? 1 : 2);
       for (const dir of dirs) expect(() => statSync(dir)).toThrow();
     } finally {

@@ -128,6 +128,7 @@ it('L05 §5.13: even a one-shot launch rejects a preconfigured bridge', async ()
   const { rt, start, launch, spawn } = await liveFixture();
   if (!start.credentialId) throw new Error('Missing fixture credential label');
   launch.helper = { command: 'stale-helper', args: [] };
+  launch.releaseChild = vi.fn();
   await expect(
     rt.oneShot({
       credentialId: start.credentialId,
@@ -139,6 +140,7 @@ it('L05 §5.13: even a one-shot launch rejects a preconfigured bridge', async ()
     }),
   ).rejects.toMatchObject({ code: 'runtime.blocked_by_policy' });
   expect(spawn).not.toHaveBeenCalled();
+  expect(launch.releaseChild).toHaveBeenCalledOnce();
 });
 
 it('L09 §5.10: without sandbox consent a required and unavailable sandbox denies command execution', async () => {
