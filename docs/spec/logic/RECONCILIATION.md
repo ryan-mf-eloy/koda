@@ -2067,6 +2067,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
 | R3280 | Verify delivery and parser isolation independently | Count completed payload bytes in the PTY writer and compare with the attached client. Verify that the Core-side parser counter detects a control write, then require zero invocations during the measured stream. | L27 B24 AC 11, L20 §5.13 |
 
+### M6 pull revision checks
+
+| #     | Topic                                       | Decision                                                                                                                                                                                                                                                       | Documents                   |
+| ----- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| R3315 | Bind feedback to the observed pull revision | Use the current account and repository when saving a pull note. Check the head, both branches and available base and start commits across diff reads and agent reviews. Stop before sending further feedback if the revision changes. Keep confirmed receipts. | L20 §§2.4, 5.8 and ADR 0146 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

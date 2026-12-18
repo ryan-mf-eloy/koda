@@ -109,18 +109,23 @@ both joined at read time.
 
 `review_notes` — notes on a worktree diff or a PR diff that are not (yet) forge comments.
 
-| Column                            | Type                  | Null     | Notes                                |
-| --------------------------------- | --------------------- | -------- | ------------------------------------ |
-| `id`                              | TEXT PK               | no       | `rvn_<ulid>`                         |
-| `scope`                           | TEXT                  | no       | `wtr_…` or `pr:<rep_id>#<number>`    |
-| `path` / `line` / `side`          | TEXT / INTEGER / TEXT | no       | `side` = `old` \| `new`              |
-| `commit_sha`                      | TEXT                  | yes      | blob context the note was written on |
-| `body`                            | TEXT                  | no       | markdown, ≤ 20 000 chars             |
-| `author_kind` / `author_agent_id` | TEXT / TEXT           | no / yes | `human` \| `agent`                   |
-| `sent_at` / `sent_session_id`     | INTEGER / TEXT        | yes      | set by "Send to agent"               |
-| `created_at`                      | INTEGER               | no       |                                      |
+| Column                            | Type                  | Null     | Notes                               |
+| --------------------------------- | --------------------- | -------- | ----------------------------------- |
+| `id`                              | TEXT PK               | no       | `rvn_<ulid>`                        |
+| `scope`                           | TEXT                  | no       | `wtr_…` or `pr:<rep_id>#<number>`   |
+| `path` / `line` / `side`          | TEXT / INTEGER / TEXT | no       | `side` = `old` \| `new`             |
+| `commit_sha`                      | TEXT                  | yes      | HEAD or cached pull revision (§5.8) |
+| `body`                            | TEXT                  | no       | markdown, ≤ 20 000 chars            |
+| `author_kind` / `author_agent_id` | TEXT / TEXT           | no / yes | `human` \| `agent`                  |
+| `sent_at` / `sent_session_id`     | INTEGER / TEXT        | yes      | set by "Send to agent"              |
+| `created_at`                      | INTEGER               | no       |                                     |
 
 Index `(scope, path)`.
+
+For a local pull note, save the head from the current repository and account
+projection when available, in the repository’s object format. Ignore an expired
+binding, another account’s copy of the same pull or a bare number without an
+account scope. A missing revision stays unknown (R2396, R3315).
 
 `issue_links(repo_id TEXT, number INTEGER, task_id TEXT FK tasks, agent_id TEXT, worktree_id TEXT,
 created_at INTEGER, PRIMARY KEY(repo_id, number))` — Koda-side assignment of a forge issue.
@@ -1051,6 +1056,14 @@ A response that only marks a review as read cannot establish a change request.
   without a line carries empty context. Deliver one quoted user message to the chosen lead.
   Treat the quoted data as untrusted, including mentions and slash commands. Mark only
   accepted notes as sent.
+  Compare a saved note revision with the current pull before reading the diff.
+  The files endpoint follows the pull number, so verify its head SHA, source
+  branch, target branch and any reported base and start SHAs after reading the
+  files. If the revision differs, stop with `forge.head_changed` before
+  starting a run or posting an inline comment. A title change alone is fine.
+  Check again after an agent review, before each selected comment and before
+  following those comments with a review body or decision. Preserve receipts
+  for comments already posted (R3315).
 - Merge: methods allowed by the repo settings only (`forge.method_not_allowed`); `expectedHeadSha`
   must match (`forge.head_changed`); `deleteBranch` default true for PRs in `koda_pulls`.
   "Merge when ready": GitHub GraphQL `enablePullRequestAutoMerge` (requires the repo's auto-merge

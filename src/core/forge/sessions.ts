@@ -5,9 +5,10 @@ import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import type { KodaInputs } from '@koda/contracts/rpc';
 import type { Client } from './client';
 import { role, target } from './target';
-import { files, context } from './diff';
+import { context } from './diff';
+import { reviewSource, reviewedFiles } from './revisions';
 import { timeline } from './reviews';
-import { detail, rawPull, present } from './pulls';
+import { detail } from './pulls';
 import { submit } from './notes';
 import { pipeline } from './pipelines';
 import { logTail, tail } from './logs';
@@ -18,9 +19,9 @@ export async function comments(
   i: Code['sendCommentsToAgent'],
   caller: ConnectionCaller,
 ) {
-  const p = present(c, await rawPull(c, i.number));
+  const { pull: p, revision } = await reviewSource(c, i.number);
   const data = await timeline(c, i.number);
-  const list = await files(c, i.number);
+  const list = await reviewedFiles(c, i.number, revision);
   const notes = data.items.flatMap((v) => [v, ...(v.replies ?? [])]);
   const selected = [...new Set(i.commentIds)].map((id) => {
     const note = notes.find((v) => v.id === id) ?? fail('forge.not_found');
@@ -48,10 +49,10 @@ export async function pullNotes(
   notes: readonly (Feedback & { commitSha?: string | undefined })[],
   caller: ConnectionCaller,
 ) {
-  const p = present(c, await rawPull(c, number));
+  const { pull: p, revision } = await reviewSource(c, number);
   if (notes.some((n) => n.commitSha !== undefined && n.commitSha !== p.headSha))
     fail('forge.head_changed');
-  const list = await files(c, number);
+  const list = await reviewedFiles(c, number, revision);
   const selected = notes.map(({ path, line, side, body }) => ({
     path,
     line,
@@ -84,8 +85,8 @@ async function sendFeedback(
   return { sessionId: parse(idSchema('ses'), result.sessionId) };
 }
 export async function review(c: Client, n: number, agentId: string, caller: ConnectionCaller) {
-  const p = present(c, await rawPull(c, n));
-  const diff = await files(c, n);
+  const { pull: p, revision } = await reviewSource(c, n);
+  const diff = await reviewedFiles(c, n, revision);
   c.check();
   const result = await c.d.run(
     {
@@ -102,7 +103,7 @@ export async function review(c: Client, n: number, agentId: string, caller: Conn
   return submit(
     c,
     { repoId: p.repoId, number: n, body: result.answer, action: 'comment' },
-    p.headSha,
+    revision,
   );
 }
 async function tails(

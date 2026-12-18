@@ -7,6 +7,7 @@ import { fail, id, oid, parse, row, rows, segment, text, type Row } from './prot
 import { rawPull, present, branches } from './pulls';
 import { comment, timeline } from './reviews';
 import { files, context } from './diff';
+import { readReview, reviewedFiles, type ReviewRevision } from './revisions';
 type Code = KodaInputs['code'];
 const inline = z.object(InlineCommentShape);
 type Note = z.infer<typeof inline>;
@@ -63,8 +64,8 @@ async function post(c: Client, n: number, v: Row, note: Note) {
   return result;
 }
 export async function inlineNote(c: Client, i: Code['addReviewComment']) {
-  const v = await rawPull(c, i.number);
-  context(await files(c, i.number), i);
+  const { raw: v, revision } = await readReview(c, i.number);
+  context(await reviewedFiles(c, i.number, revision), i);
   return post(c, i.number, v, i);
 }
 export async function thread(
@@ -113,12 +114,15 @@ const noteSchema = inline.extend({
   commit_sha: z.string().nullable(),
   author_kind: z.literal('human'),
 });
-export async function submit(c: Client, i: Code['submitReview'], expected?: string) {
+export async function submit(
+  c: Client,
+  i: Code['submitReview'],
+  expected?: ReviewRevision | string,
+) {
   const n = i.number,
     path = c.pulls + '/' + n;
-  const v = await rawPull(c, n),
-    p = present(c, v);
-  if (expected && p.headSha !== expected) fail('forge.head_changed');
+  const { raw: v, revision } = await readReview(c, n, expected);
+  const p = present(c, v);
   const author = row(v.user ?? v.author);
   if (
     i.action === 'approve' &&
@@ -149,7 +153,7 @@ export async function submit(c: Client, i: Code['submitReview'], expected?: stri
     for (const note of notes) context(list, note);
   }
   for (const note of notes) {
-    if (branches(c, await rawPull(c, n)).headSha !== p.headSha) fail('forge.head_changed');
+    await readReview(c, n, revision);
     await post(c, n, v, note);
     c.d.db.write(({ conn }) =>
       conn.prepare('update review_notes set sent_at=? where id=?').run(c.d.clock.now(), note.id),
@@ -160,6 +164,7 @@ export async function submit(c: Client, i: Code['submitReview'], expected?: stri
       i.action
     ];
     if (i.body || !notes.length || i.action !== 'comment') {
+      if (notes.length) await readReview(c, n, revision);
       const result = row(
         await c.write(path + '/reviews', { event, body: i.body, commit_id: p.headSha }),
       );
@@ -174,13 +179,15 @@ export async function submit(c: Client, i: Code['submitReview'], expected?: stri
       p.comments.push(comment(result));
     }
   } else {
-    if (i.body && !(c.gl && i.action === 'request-changes'))
+    if (i.body && !(c.gl && i.action === 'request-changes')) {
+      if (notes.length) await readReview(c, n, revision);
       await c.write(
         path + (c.gl ? '/notes' : '/comments'),
         c.gl ? { body: i.body } : { content: { raw: i.body } },
       );
+    }
     if (i.action !== 'comment') {
-      if (branches(c, await rawPull(c, n)).headSha !== p.headSha) fail('forge.head_changed');
+      await readReview(c, n, revision);
       if (c.gl && i.action === 'request-changes') {
         const published = row(
           await c.write(path + '/draft_notes/bulk_publish', {

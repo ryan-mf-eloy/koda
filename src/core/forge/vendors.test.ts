@@ -1,7 +1,7 @@
 import { row } from './protocol';
 import { it, expect } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
-import { setup, caller, at, sha } from './fixture';
+import { setup, caller, at, sha, pull } from './fixture';
 const fixture = setup(migratedTestDb, seedToolRun);
 const bitbucket = {
   id: 3,
@@ -204,3 +204,37 @@ it('L20 AC 1, 12: GitLab SHA-256 negotiation and selected inline notes survive p
   });
   expect(writes).toHaveLength(2);
 });
+
+it.each(['github', 'bitbucket'] as const)(
+  'L20 §5.8: detect %s base movement before posting an inline comment',
+  async (vendor) => {
+    let base = sha;
+    const f = fixture((r, path) => {
+      if (r.method !== 'GET') return new Response(null, { status: 405 });
+      if (path.endsWith('/files')) {
+        base = '2'.repeat(40);
+        return Response.json([
+          { filename: 'a', status: 'modified', patch: '@@ -1 +1,2 @@\n first\n+next' },
+        ]);
+      }
+      if (path.endsWith('/diff'))
+        return new Response('diff --git a/a b/a\n@@ -1 +1,2 @@\n first\n+next');
+      if (path.endsWith('/diffstat')) {
+        base = '2'.repeat(40);
+        return Response.json({
+          values: [{ new: { path: 'a' }, status: 'modified', lines_added: 1, lines_removed: 0 }],
+        });
+      }
+      return Response.json(
+        vendor === 'github'
+          ? { ...pull, base: { ...pull.base, sha: base } }
+          : { ...bitbucket, destination: { ...bitbucket.destination, commit: { hash: base } } },
+      );
+    }, vendor);
+    const note = { ...f.subject, path: 'a', side: 'new' as const, line: 2, body: 'test' };
+    await expect(f.service.addReviewComment(note, caller)).rejects.toMatchObject({
+      code: 'forge.head_changed',
+    });
+    expect(f.send.mock.calls.every(([r]) => r.method === 'GET')).toBe(true);
+  },
+);

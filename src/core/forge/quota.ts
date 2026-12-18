@@ -41,7 +41,7 @@ export class Pool {
     await Promise.allSettled(this.tasks);
     await Promise.allSettled([...this.pending.values()].flatMap((set) => [...set]));
   }
-  cacheScope(repoId: string, worktreeId: string): string | undefined {
+  cacheScope(repoId: string, worktreeId?: string): string | undefined {
     const t = this.deps.resolve(repoId, worktreeId);
     if (!t || t.repoId !== repoId || t.expired || this.closed.signal.aborted) return undefined;
     const key = scope(t);

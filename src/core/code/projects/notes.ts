@@ -57,11 +57,14 @@ export function notes(
         )(['rev-parse', '--verify', '--quiet', 'HEAD'], { acceptExit: [0, 1] });
         if (!head.exitCode) sha = d.git.oid(head.text, repo.object_format);
       } else {
-        const cached = d.db.conn
-          .prepare("select head_sha from forge_objects where repo_id=? and kind='pull' and key=?")
-          .pluck()
-          .get(repo.id, scope.split('#')[1]);
-        if (typeof cached === 'string') sha = d.git.oid(cached, repo.object_format);
+        const account = d.forge.cacheScope(repo.id);
+        if (account) {
+          const cached = d.db.conn
+            .prepare("select head_sha from forge_objects where repo_id=? and kind='pull' and key=?")
+            .pluck()
+            .get(repo.id, account + ':' + scope.split('#')[1]);
+          if (typeof cached === 'string') sha = d.git.oid(cached, repo.object_format);
+        }
       }
       return d.db.write((tx) => {
         target(scope);
