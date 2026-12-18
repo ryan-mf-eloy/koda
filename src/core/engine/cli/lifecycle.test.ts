@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { join } from 'node:path';
 import { migratedTestDb } from '../../db/testing';
 import { KodaError } from '../../kernel';
-import { fixture } from './testing';
+import { fixture, grantFullAccess } from './testing';
 let h: ReturnType<typeof fixture>;
 beforeEach(() => {
   h = fixture(migratedTestDb());
@@ -119,20 +119,7 @@ it('L05 AC 39: rejects a second root after intake and never dispatches on policy
   expect(h.release).toHaveBeenCalledOnce();
 });
 it('L05 AC 32, 38: the effective mode and counted rows change together after revocation', async () => {
-  h.agents.get(h.agentId)!.permissionMode = 'full-access';
-  const ack = h.ids.next('fac');
-  h.db.conn
-    .prepare(
-      "insert into runtime_full_access_acks(id,runtime,target_key,rows_json,ack_version,accepted_at,accepted_by) values(?,'codex','local','[]',1,0,'local-desktop')",
-    )
-    .run(ack);
-  const authorize = h.deps.authorize;
-  h.deps.authorize = (input) => {
-    const a = authorize(input);
-    a.ackId = a.mode === 'full-access' ? ack : null;
-    a.view.fullAccess.unenforced = [{ guardrail: 'scope', level: 'N', noteKey: null }];
-    return a;
-  };
+  const ack = grantFullAccess(h);
   await run();
   expect(session()).toMatchObject({
     permission_mode: 'full-access',

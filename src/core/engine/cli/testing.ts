@@ -245,3 +245,21 @@ export function fixture(
     close,
   };
 }
+
+export function grantFullAccess(h: ReturnType<typeof fixture>) {
+  h.agents.get(h.agentId)!.permissionMode = 'full-access';
+  const ack = h.ids.next('fac');
+  h.db.conn
+    .prepare(
+      "insert into runtime_full_access_acks(id,runtime,target_key,rows_json,ack_version,accepted_at,accepted_by) values(?,'codex','local','[]',1,0,'local-desktop')",
+    )
+    .run(ack);
+  const authorize = h.deps.authorize;
+  h.deps.authorize = (input) => {
+    const a = authorize(input);
+    a.ackId = a.mode === 'full-access' ? ack : null;
+    a.view.fullAccess.unenforced = [{ guardrail: 'scope', level: 'N', noteKey: null }];
+    return a;
+  };
+  return ack;
+}

@@ -10,16 +10,21 @@ import { interrupt } from './host';
 import type { CliTarget, CliRequest } from './ports';
 import type { Processes } from './process';
 import { prompt } from './prompt';
-import { state } from './state';
+import { retire } from './state';
 import { stream } from './stream';
 import { cliFailure } from './usage';
 
-function crashed(host: CliHost, s: Instance, runId: string): StepOutcome {
+function crashed(
+  host: CliHost,
+  s: Instance,
+  runId: string,
+  lose: (instance: Instance) => void,
+): StepOutcome {
   const { ctx, transitions } = host;
   const row = requireRun(ctx.db, runId);
   const resumable = !!(s.caps.resume && s.handle?.externalId) && row.recovery_count === 0;
   const autoResume = resumable && !hasOrWillHaveUnknownStep(ctx.db, runId);
-  if (!resumable) state(ctx, s, 'lost');
+  if (!resumable) lose(s);
   transitions.apply(runId, 'cli_exit', 'system', { resumable, autoResume });
   if (autoResume) ctx.cli?.retryAfterDrain(runId);
   return { kind: 'gated' };
@@ -78,6 +83,11 @@ export function createStep(host: CliHost, pool: Processes) {
     let s: Instance | undefined;
     let approved: CliTarget | undefined;
     let dispose = false;
+    let afterFinish: (() => void) | undefined;
+    function lose(instance: Instance) {
+      dispose = true;
+      afterFinish = retire(ctx, instance);
+    }
     function failure(cause: unknown): StepOutcome {
       const error = isKodaError(cause) ? cause : new KodaError('runtime.protocol_error');
       if (
@@ -89,10 +99,11 @@ export function createStep(host: CliHost, pool: Processes) {
         return held(host, runId, 'task-limit');
       }
       if (s?.start.resumeExternalId || (s?.handle && s.pid === null)) {
-        state(ctx, s, 'lost');
+        lose(s);
         return cliFailure(error, ctx.clock.now());
       }
-      if (error.code === 'runtime.process_exited' && s?.handle) return crashed(host, s, runId);
+      if (error.code === 'runtime.process_exited' && s?.handle)
+        return crashed(host, s, runId, lose);
       if (
         [
           'runtime.ack_stale',
@@ -176,7 +187,7 @@ export function createStep(host: CliHost, pool: Processes) {
         started: prepared.started,
       });
       if (result.kind === 'failed' && result.error.code === 'runtime.process_exited')
-        return crashed(host, s, runId);
+        return crashed(host, s, runId, lose);
       dispose = result.kind === 'failed' || !canContinue(host, runId, model, target);
       return result;
     } catch (cause) {
@@ -189,7 +200,7 @@ export function createStep(host: CliHost, pool: Processes) {
         try {
           if (dispose || !s.handle) await pool.dispose(s);
         } finally {
-          await pool.finish(s);
+          await pool.finish(s).finally(afterFinish);
         }
       }
     }

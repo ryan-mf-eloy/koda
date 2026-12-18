@@ -6,7 +6,7 @@ import { KodaError, isKodaError } from '../../kernel';
 import { activeSession, openSession } from '../sessions/sessions';
 import type { RunFacts } from '../runner/model-step';
 import { requireRun } from '../runs/rows';
-import { saved } from './state';
+import { needsHandoff, saved } from './state';
 import { verifyRun } from './authority';
 import type { CliHost } from './host';
 
@@ -149,8 +149,7 @@ export function handoffs(host: CliHost) {
       .get(run.agentId, run.sessionId, row.queue_ord) as
       { runtime: string; modelId: string; connection: string } | undefined;
     const pin = saved(ctx, run);
-    const lost =
-      pin && (pin.state === 'lost' || (pin.external_id && pin.state === 'idle' && !pin.resumable));
+    const lost = pin && needsHandoff(pin);
     if (
       !lost &&
       (!source ||

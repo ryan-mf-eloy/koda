@@ -2,7 +2,7 @@ import { parseEventPayload } from '@koda/contracts/events';
 import { idSchema } from '@koda/contracts/schemas/ids';
 import { publishEvent } from '../../db';
 import { KodaError } from '../../kernel';
-import type { ExternalStart } from '../../runtimes';
+import type { ExternalStart, RuntimeHandle } from '../../runtimes';
 import type { EngineCtx } from '../runs/context';
 import { letters } from './authority';
 import type { CliRequest, CliTarget, CliDeps } from './ports';
@@ -15,6 +15,8 @@ interface Saved {
   state: string;
   cwd: string;
   resumable: number;
+  permission_mode: string;
+  full_access_ack_id: string | null;
   last_seen_seq: number;
 }
 export interface Binding {
@@ -31,11 +33,15 @@ export function saved(ctx: EngineCtx, input: Pick<CliRequest, 'sessionId' | 'age
     .prepare('select * from runtime_sessions where session_id=? and agent_id=?')
     .get(input.sessionId, input.agentId) as Saved | undefined;
 }
+export function needsHandoff(pin: Saved) {
+  return pin.state === 'lost' || (pin.state === 'idle' && !!pin.external_id && !pin.resumable);
+}
 export function checkPin(ctx: EngineCtx, input: CliRequest, target: CliTarget, cwd: string) {
   const prior = saved(ctx, input);
   if (
     prior &&
-    (prior.runtime !== target.runtime ||
+    (needsHandoff(prior) ||
+      prior.runtime !== target.runtime ||
       prior.host_id !== target.hostId ||
       prior.credential_id !== target.credentialId ||
       prior.cwd !== cwd)
@@ -80,22 +86,52 @@ export function pin(ctx: EngineCtx, b: Binding, runId: string, resume: boolean) 
     ctx.touch(tx, input.conversationId, input.agentId);
   });
 }
+// Keep the file journal's binding through afterTurn, but revoke the right to resume
+// before the first await. A restart during cleanup must take the handoff path.
+export function retire(ctx: EngineCtx, b: Binding & { handle?: RuntimeHandle }) {
+  const retiring = b.start.resumeExternalId ?? b.handle?.externalId ?? null;
+  if (updateState(ctx, b, 'idle', { retiring }))
+    return () => updateState(ctx, b, 'lost', { retiring });
+}
+function ownsRetirement(ctx: EngineCtx, b: Binding, thread: string | null, final: boolean) {
+  const pin = saved(ctx, b.input);
+  return (
+    pin?.external_id === thread &&
+    pin.cwd === b.start.cwd &&
+    pin.host_id === b.target.hostId &&
+    (!final ||
+      (pin.state === 'idle' &&
+        !pin.resumable &&
+        pin.permission_mode === 'plan' &&
+        pin.full_access_ack_id === null))
+  );
+}
 export function state(
   ctx: EngineCtx,
   b: Binding,
   to: 'idle' | 'live' | 'lost',
   externalId?: string,
 ) {
+  updateState(ctx, b, to, { externalId });
+}
+function updateState(
+  ctx: EngineCtx,
+  b: Binding,
+  to: 'idle' | 'live' | 'lost',
+  { externalId, retiring }: { externalId?: string | undefined; retiring?: string | null },
+) {
   if (!ctx.db.conn.open) return;
   const { input, target } = b;
-  ctx.db.write((tx) => {
+  const revoke = Number(to === 'lost' || retiring !== undefined);
+  return ctx.db.write((tx) => {
+    if (retiring !== undefined && !ownsRetirement(ctx, b, retiring, to === 'lost')) return false;
     const changed = tx.conn
       .prepare(
         `update runtime_sessions set state=?,updated_at=?,
        external_id=case when ?='lost' then null else coalesce(?,external_id) end,
-       permission_mode=case when ?='lost' then 'plan' else permission_mode end,
-       full_access_ack_id=case when ?='lost' then null else full_access_ack_id end,
-       resumable=case when ?='lost' then 0 else resumable end
+       permission_mode=case when ? then 'plan' else permission_mode end,
+       full_access_ack_id=case when ? then null else full_access_ack_id end,
+       resumable=case when ? then 0 else resumable end
        where session_id=? and agent_id=? and credential_id=? and runtime=? and (state<>'lost' or ?='live')`,
       )
       .run(
@@ -103,9 +139,9 @@ export function state(
         ctx.clock.now(),
         to,
         externalId ?? null,
-        to,
-        to,
-        to,
+        revoke,
+        revoke,
+        revoke,
         input.sessionId,
         input.agentId,
         target.credentialId,
@@ -114,6 +150,7 @@ export function state(
       );
     if (changed.changes) ctx.touch(tx, input.conversationId, input.agentId);
     else if (to === 'live') throw new KodaError('runtime.ack_stale');
+    return !!changed.changes;
   });
 }
 export function processEvent(

@@ -1628,6 +1628,14 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R3284 | Seed subscriptions through Providers at normal boot | Include Copilot in the idempotent built-in catalogue. Avoid a boot-time feed event, preserve user connections at the name and capacity boundaries and reject API copies of CLI-only brands in both transports. | L04 §2.1, L05 §5.3 |
 
+### M6 Codex and Copilot desktop sessions
+
+| #     | Topic                                                | Decision                                                                                                                                                                                                                         | Documents            |
+| ----- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| R3760 | Verify subscription turns through the desktop client | Drive discovery, model selection and two sends through the same Core. Match each child receipt to the reply and subscription usage. Reject another send after disabling the runtime and verify process cleanup at shutdown.      | L05 §§5.1, 5.6, 5.10 |
+| R3761 | Confirm the effective Codex policy on every launch   | Require the requested approval and sandbox pair on both thread creation and resume. A disagreement in either field prevents the next turn from reaching the child.                                                               | L05 §§5.6–5.7        |
+| R3762 | Close the journal when a CLI cannot resume           | Revoke resume and full access immediately. Retain the old binding for the final scope check, then mark it lost even if cleanup fails. Preserve a replacement owner and genuine scope errors. Require a handoff on the next turn. | L05 §§4.1, 6         |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
