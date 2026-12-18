@@ -34,6 +34,7 @@ function assertIdle(
   principal: Principal,
   force: boolean,
 ): void {
+  if (ctx.runs.port?.maintaining(id)) throw new KodaError('conversation.busy', { params: { id } });
   if (ctx.db.conn.prepare(BUSY_SQL).get(id) === undefined) return;
   if (force && ctx.runs.port) {
     ctx.runs.port.stopAll(id, principal);

@@ -983,6 +983,10 @@ run can move, so an idle Core does no write every 5 s.
   content requires fresh confirmation. The digest grants no permission by itself. Older clients
   can still explicitly force a preimage restore without sending the optional digest.
   Git conflicts require a matching digest, including on forced restores (R2448).
+  While rewind owns maintenance, reject a new active session, a message
+  deletion or a conversation close, archive or deletion with `conversation.busy`.
+  Only the rewind itself may replace the active session during that interval.
+  Release maintenance on both success and failure (R3961).
   The chat defaults to
   keeping files. Selecting restore explains file tool changes, trash and shell limitations.
   Overwriting requires a second, initially unchecked choice. The dialog states the total and
@@ -1300,7 +1304,13 @@ paths, endTreeSha, force, expectedConflictDigest })`, which sets each affected p
    from C. Paths unknown to both C and E are never touched, so files
    the user created since are kept; ignored files are never touched.
    Git restore binds confirmation to the worktree, both tree ids, ref, selected
-   paths and current file content and mode. It rechecks the digest under the
+   paths and current file content and mode. Compare the current content using
+   the same text conversion as the captured Git blob. Keep the raw working
+   bytes in the confirmation digest. A path omitted at the start does not
+   become run-created just because ignore rules changed. Recheck the
+   current exclusions against the user index and report only paths actually
+   restored. A change to eligibility during review invalidates that review
+   (R3962, R3963). It rechecks the digest under the
    writer reservation and uses a private index loaded from E (R2440).
    The selected worktree also owns file-tool writes across restart. Another writer
    can start only after the final snapshot settles. Plan runs use no writer slot

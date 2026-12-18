@@ -97,6 +97,23 @@ describe.each(['sha1', 'sha256'] as const)('%s', (format) => {
       ).rejects.toMatchObject({ code: 'code.git_config_changed' });
     }
   });
+  it('L20 AC 2: only the NUL-delimited ignore query omits the literal pathspec option', async () => {
+    const { run, calls, cwd, commit } = await setup(format, migratedTestDb());
+    await commit('tracked.txt', 'original');
+    await writeFile(join(cwd, '.gitignore'), '*.txt\n');
+    const result = await run(['check-ignore', '--stdin', '-z'], {
+      stdin: Buffer.from('tracked.txt\0absent.txt\0new.md\0'),
+    });
+    expect(result.stdout.toString()).toBe('absent.txt\0');
+    for (const [, argv] of calls) {
+      if (argv.includes('check-ignore')) {
+        expect(argv.slice(-3)).toEqual(['check-ignore', '--stdin', '-z']);
+        expect(argv).not.toContain('--literal-pathspecs');
+        expect(argv).toContain('core.hooksPath=/dev/null');
+      } else expect(argv).toContain('--literal-pathspecs');
+    }
+  });
+
   it('L20 AC 2: alternate index cannot modify the user index', async () => {
     const { run, cwd, commit, root } = await setup(format, migratedTestDb());
     await commit('one', 'one');

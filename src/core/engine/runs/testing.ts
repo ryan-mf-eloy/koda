@@ -95,6 +95,7 @@ export function engineHarness(
   };
   core.attachDriver(driver);
   conversationsModule.attachRuns({
+    maintaining: (id) => core.ctx.maintenance.has(id),
     nonTerminal: (id) => core.store.nonTerminal(id),
     stopAll(id, principal) {
       for (const run of core.store.nonTerminal(id))

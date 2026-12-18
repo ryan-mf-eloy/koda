@@ -34,6 +34,7 @@ export function createEngineRuns(deps: EngineRunsDeps & { readConversation(id: s
     ctx: core.ctx,
     /** For `ConversationsModule.attachRuns`. */
     conversationRuns: {
+      maintaining: (id: string) => core.ctx.maintenance.has(id),
       purge(tx: WriteTx, conversationId: string) {
         core.ctx.compactions?.purge(tx, conversationId);
         core.ctx.cli?.purge(tx, conversationId);

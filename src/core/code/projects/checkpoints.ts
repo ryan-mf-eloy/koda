@@ -6,6 +6,8 @@ import type { WorkingCopy, GitCheckpoints, GitCheckpoint } from '../ports';
 import type { ProjectsDeps } from './ports';
 import { commands, checked, exclusive, paths } from './shared';
 import { restore, changes } from './restore';
+import { checkpointMessage } from './checkpoint-exclusions';
+import { parseStatus } from './parse-status';
 
 const maxFile = 10 * 1024 * 1024;
 const day = 86400000;
@@ -24,8 +26,7 @@ async function privateIndex<T>(d: ProjectsDeps, task: (index: string) => Promise
     await rm(dir, { force: true, recursive: true });
   }
 }
-async function snapshot(d: ProjectsDeps, w: WorkingCopy, signal: AbortSignal, index: string) {
-  const run = commands(d, w.root, signal, index);
+async function copyIndex(d: ProjectsDeps, w: WorkingCopy, signal: AbortSignal, index: string) {
   const real = await commands(d, w.root, signal)(['rev-parse', '--git-path', 'index']);
   const file = resolve(w.root, real.text);
   const main = join(w.mainRoot, '.git');
@@ -40,12 +41,26 @@ async function snapshot(d: ProjectsDeps, w: WorkingCopy, signal: AbortSignal, in
   if ((await d.workspace.realpath(file)) !== file) throw new KodaError('code.path_denied');
   if (await d.workspace.lstat(file))
     await writeFile(index, await d.workspace.readFile(file), { mode: 0o600, flag: 'wx', signal });
-  const untracked = await run(['ls-files', '--others', '--exclude-standard', '-z'], {
-    maxBytes: 16 * 1024 * 1024,
-  });
+}
+async function snapshot(d: ProjectsDeps, w: WorkingCopy, signal: AbortSignal, index: string) {
+  await copyIndex(d, w, signal, index);
+  const run = commands(d, w.root, signal, index);
+  const listing = await run(
+    [
+      'status',
+      '--porcelain=v2',
+      '--ignored=matching',
+      '--untracked-files=all',
+      '--no-renames',
+      '-z',
+    ],
+    { maxBytes: 32 * 1024 * 1024 },
+  );
+  const { changes, ignored } = await parseStatus(d.clock, listing.data, signal);
   const skipped: GitCheckpoint['skipped'] = [];
   const include: string[] = [];
-  for (const path of untracked.data.split('\0').filter(Boolean)) {
+  for (const { path, status } of changes) {
+    if (status !== 'untracked') continue;
     signal.throwIfAborted();
     const stat = await d.workspace.lstat(checked(d, w.root, path));
     if (!stat || stat.kind === 'dir') continue;
@@ -56,7 +71,7 @@ async function snapshot(d: ProjectsDeps, w: WorkingCopy, signal: AbortSignal, in
   if (include.length)
     await run(['add', '-A', '--pathspec-from-file=-', '--pathspec-file-nul'], paths(include));
   const treeSha = d.git.oid((await run(['write-tree'])).text, w.format);
-  return { treeSha, skipped };
+  return { treeSha, skipped, excluded: ignored.concat(skipped.map((f) => f.path)) };
 }
 type LiveRow = {
   session_id: string;
@@ -132,7 +147,7 @@ export function checkpoints(
         return await lock.run(id, () =>
           privateIndex(d, async (index) => {
             const w = resolveTree(id);
-            const { treeSha, skipped } = await snapshot(d, w, combined, index);
+            const { treeSha, skipped, excluded } = await snapshot(d, w, combined, index);
             const run = commands(d, w.root, combined, index);
             const parent = await run(['rev-parse', '--verify', '--quiet', 'HEAD'], {
               acceptExit: [0, 1],
@@ -142,10 +157,11 @@ export function checkpoints(
                 'commit-tree',
                 treeSha,
                 ...(parent.exitCode ? [] : ['-p', d.git.oid(parent.text, w.format)]),
-                '-m',
-                label,
+                '-F',
+                '-',
               ],
               {
+                stdin: checkpointMessage(label, excluded),
                 identity: {
                   id: d.ids.next('gpr'),
                   provider: 'local',

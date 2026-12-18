@@ -119,7 +119,8 @@ export function createGitSessions(ctx: EngineCtx, projects: () => Checkout): Run
     }
     const tree = run.worktreeId;
     if (finishing.has(tree)) return;
-    const task = seal(run)
+    const task = projects()
+      .withWriter(tree, () => seal(run))
       .catch((error: unknown) => {
         ctx.logger?.warn('could not persist checkpoint', {
           runId,
@@ -148,7 +149,7 @@ export function createGitSessions(ctx: EngineCtx, projects: () => Checkout): Run
       return await p.withWriter(tree, async () => {
         const { ref, from, to } = store.restoreRange(tree, runs, input.toMessageId);
         const paths = await p.changedPaths(tree, from, to);
-        await p.restoreCheckpoint(tree, ref, {
+        const restored = await p.restoreCheckpoint(tree, ref, {
           paths,
           endTreeSha: to,
           force: input.force === true,
@@ -156,7 +157,7 @@ export function createGitSessions(ctx: EngineCtx, projects: () => Checkout): Run
             ? { expectedConflictDigest: input.expectedConflictDigest }
             : {}),
         });
-        return commit(paths);
+        return commit(restored);
       });
     } finally {
       restoring.delete(tree);

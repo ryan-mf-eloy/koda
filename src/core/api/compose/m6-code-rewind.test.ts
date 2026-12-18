@@ -166,3 +166,44 @@ it.each(['sha1', 'sha256'] as const)(
     expect(await state()).toEqual(before);
   },
 );
+
+it('L06 AC 21: after reboot restore normalized files and retain newly excluded ones', async () => {
+  const { t, root, conversationId, state } = await prepare('sha256');
+  const path = (name: string) => join(root, name);
+  await writeFile(path('.gitattributes'), '*.txt text eol=crlf\n');
+  const before = await state();
+  await t.load([
+    turn([
+      call('write_file', { path: 'crlf.txt', content: 'new\r\n' }),
+      call('write_file', { path: 'cache.txt', content: 'retain\r\n' }),
+    ]),
+    done,
+  ]);
+  const {
+    value: { messageId, runId },
+  } = await t.client.sessions.send({
+    conversationId,
+    text: 'Create two text files',
+    delivery: 'queue',
+    uploadIds: [],
+  });
+  await t.waitForRun(runId);
+  await expect
+    .poll(
+      () => t.db.prepare('select end_ref from checkpoints where run_id=?').pluck().get(runId),
+      POLL,
+    )
+    .toEqual(expect.stringContaining('refs/'));
+  expect(await readFile(path('crlf.txt'), 'utf8')).toBe('new\r\n');
+  await t.restart();
+  await writeFile(path('.git/info/exclude'), 'cache.txt\n');
+  const result = await t.client.sessions.rewind({
+    conversationId,
+    toMessageId: messageId,
+    files: 'restore',
+  });
+  expect(result.value.restoredPaths).toEqual(['crlf.txt']);
+  expect(await readFile(path('cache.txt'), 'utf8')).toBe('retain\r\n');
+  await expect(readFile(path('crlf.txt'))).rejects.toMatchObject({ code: 'ENOENT' });
+  expect(await state()).toEqual(before);
+});

@@ -2197,6 +2197,20 @@ separately in the M3 exit gate.
 | ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
 | R4001 | Factory ownership | Keep the Git and CLI scenario factories in their test entries. Shared scenario code receives the factories and retains the existing per-test cleanup. This preserves the production import check for test doubles. | L00 §3, L28 AC 12 |
 
+### M6 checkpoint ownership at terminal transitions
+
+| #     | Topic                                | Decision                                                                                                                                                                                      | Documents           |
+| ----- | ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R3960 | Panel writers at run end             | Reserve the panel writer at the terminal transition before waiting for the driver. Release it once the final snapshot settles so rewind cannot count a later stash application as run output. | L20 §5.15, ADR 0141 |
+| R3961 | Conversation ownership during rewind | Block competing session replacement and message or conversation removal while a rewind holds maintenance. Let the owning rewind commit its transcript and release the guard even on failure.  | L06 §5.6, ADR 0141  |
+
+### M6 Git rewind path selection
+
+| #     | Topic                  | Decision                                                                                                                                                                                                                                                   | Documents                     |
+| ----- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| R3962 | Checkpoint exclusions  | Retain path fingerprints for ignored and oversized entries in the private start commit. Preserve these entries and files currently ignored by Git. Recheck the eligible set during review, keep the actual index unchanged and return only restored paths. | L06 §5.13, L20 §5.6, ADR 0141 |
+| R3963 | Normalized Git content | Compare the same bytes with the path-aware Git blob conversion used during capture before declaring a mismatch. Continue to bind confirmation to the digest of the actual working bytes and mode.                                                          | L06 §5.13, L20 §5.6           |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

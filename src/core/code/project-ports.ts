@@ -183,7 +183,7 @@ export interface GitCheckpoints {
       force: boolean;
       expectedConflictDigest?: string;
     },
-  ): Promise<void>;
+  ): Promise<string[]>;
 }
 export interface SessionCheckout extends WorkingCopy {
   remoteHosts: readonly string[];
