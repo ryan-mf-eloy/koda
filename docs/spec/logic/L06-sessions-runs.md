@@ -635,6 +635,8 @@ signal aborts). An allow that leaves the run `paused` or `held` (rows 10, 23) th
 nothing at once: the call waits, the step's later calls wait behind it (a later call that needs
 approval is raised only once the run runs again, so its answer is a row 9 transition), and when the
 run is dispatched again (rows 4, 21) the driver, still on that step, runs the approved call first.
+Verify that the committed paused state points to the queue and that the next request
+belongs to that same run before accepting a second answer (R3278).
 A stop or the kill switch cancels the waiting call; a quit leaves it `awaiting_approval` with its
 answered approval, and the run's next start after the restart runs it once under its own step id
 (the §6.1 step 6 rebuild) before the model is called. `run_again` (row 19b) is the one exception:

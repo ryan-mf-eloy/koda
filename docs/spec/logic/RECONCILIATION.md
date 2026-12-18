@@ -1574,6 +1574,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
 | R3277 | Use the execution target platform in composed ACP tests | Boot the execution fixture with the native platform used by the shell. Exercise the Windows default and subsequent refusal through the Core without redefining any policy. | L05 §5.6, L09 §5.10 AC 71 |
 
+### M6 regression checks for approved tool calls
+
+| #     | Topic                                                       | Decision                                                                                                                                                                                                                      | Documents                |
+| ----- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| R3278 | Observe committed decisions when testing resumed tool calls | Check the paused queue destination, then await the same run’s committed decision and terminal state. Check start order and stop a failed test’s unfinished run before reusing its provider. Keep the test deadline unchanged. | L06 §4.1 rows 10, 21, 23 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

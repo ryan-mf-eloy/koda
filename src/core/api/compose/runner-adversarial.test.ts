@@ -751,25 +751,49 @@ describe(
   },
 );
 
+async function committedToolApproval(h: Harness, runId: string, signal: AbortSignal) {
+  const decision = await committed(h.core, signal, () => {
+    const state = h.status(runId);
+    return state === 'running' || state === 'queued' ? undefined : (state ?? 'missing');
+  });
+  expect(decision).toBe('waiting_approval');
+  const pending = (await h.pending()).filter((row) => row.runId === runId && row.kind === 'tool');
+  const [approval] = pending;
+  if (!approval || pending.length !== 1)
+    throw new Error('Expected one pending tool approval for the run');
+  return approval;
+}
+
 describe(
   'adv-m3 engine #7: no tool runs while its run is paused (L06 rows 18, 23, 21)',
   {
     timeout: 30_000,
   },
   () => {
-    it('an approval answered while the run is paused leaves the call waiting; resume runs it once', async () => {
+    it('an approval answered while the run is paused leaves the call waiting; resume runs it once', async ({
+      signal,
+      onTestFailed,
+    }) => {
       const h = await open(writeScript('paused.md', 'Written after resume.'), 'ask');
       const runId = await h.send('write paused.md');
-      const approval = await firstPending(h, 'tool');
+      onTestFailed(async () => {
+        if (h.status(runId) !== 'completed') await h.client.runs.stop({ runId });
+      });
+      const approval = await committedToolApproval(h, runId, signal);
       await h.client.runs.pause({ runId });
       expect(h.status(runId)).toBe('paused');
       await h.client.approvals.answer({ approvalId: approval.id, answer: 'allow-once' });
       for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r));
       expect(h.status(runId)).toBe('paused');
       expect(existsSync(join(h.outputDir, 'paused.md'))).toBe(false);
+      expect(startedOrder(h, runId)).toEqual([]);
       expect(callRows(h, runId, 'write_file').map((c) => c.status)).toEqual(['awaiting_approval']);
+      expect(
+        h.core.db.conn.prepare('select status, resume_to from runs where id=?').get(runId),
+      ).toEqual({ status: 'paused', resume_to: 'queued' });
       await h.client.runs.resume({ runId });
-      await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+      h.clock.advance(0);
+      expect(await terminalRun(h.core, runId, signal)).toBe('completed');
       expect(readFileSync(join(h.outputDir, 'paused.md'), 'utf8')).toBe('# x\n');
       expect(callRows(h, runId, 'write_file').map((c) => c.status)).toEqual(['done']);
       expect(agentText(h, runId)).toContain('Written after resume.');
@@ -861,7 +885,10 @@ describe(
       expect(agentText(h, runId)).toContain('Ran after the slot freed.');
     });
 
-    it('[two approval calls]: the second is raised only once the run runs again, and its answer is accepted', async () => {
+    it('[two approval calls]: the second is raised only once the run runs again, and its answer is accepted', async ({
+      signal,
+      onTestFailed,
+    }) => {
       const h = await open(
         {
           turns: [
@@ -872,7 +899,10 @@ describe(
         'ask',
       );
       const runId = await h.send('write twice');
-      const first = await firstPending(h, 'tool');
+      onTestFailed(async () => {
+        if (h.status(runId) !== 'completed') await h.client.runs.stop({ runId });
+      });
+      const first = await committedToolApproval(h, runId, signal);
       await h.client.runs.pause({ runId });
       await h.client.approvals.answer({ approvalId: first.id, answer: 'allow-once' });
       await settle();
@@ -880,13 +910,18 @@ describe(
       await settle();
       // The second call is not asked about while the run is paused.
       expect((await h.pending()).filter((a) => a.kind === 'tool')).toHaveLength(0);
+      expect(
+        h.core.db.conn.prepare('select status, resume_to from runs where id=?').get(runId),
+      ).toEqual({ status: 'paused', resume_to: 'queued' });
       await h.client.runs.resume({ runId });
-      await expect.poll(() => tick(h, runId), POLL).toBe('waiting_approval');
-      const second = await firstPending(h, 'tool');
+      h.clock.advance(0);
+      const second = await committedToolApproval(h, runId, signal);
       expect(second.id).not.toBe(first.id);
       await h.client.approvals.answer({ approvalId: second.id, answer: 'allow-once' });
-      await expect.poll(() => tick(h, runId), POLL).toBe('completed');
+      h.clock.advance(0);
+      expect(await terminalRun(h.core, runId, signal)).toBe('completed');
       expect(callRows(h, runId, 'fixture_write').map((c) => c.status)).toEqual(['done', 'done']);
+      expect(startedOrder(h, runId)).toEqual(['fixture_write', 'fixture_write']);
       expect(agentText(h, runId)).toContain('Two writes.');
     });
   },
