@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import * as z from 'zod';
 import { EFFORT_LEVELS, EffortLevelSchema } from '@koda/contracts/entities/common';
 import type { ExternalKind } from '../ports';
+import { acpValues } from '../acp-options';
 import { KodaError } from '../../kernel';
 import type { Command, ProbeResult, RuntimeModel } from './ports';
 import type { ProbeProcesses } from './process';
@@ -70,9 +71,10 @@ export function codexProbe([init, status, models]: unknown[]) {
   );
 }
 export function acpProbe([init, session]: unknown[], keyed: boolean) {
-  const { authMethods } = z
+  const { authMethods, agentCapabilities } = z
     .object({
       protocolVersion: z.literal(1),
+      agentCapabilities: z.object({ loadSession: z.boolean().optional() }).optional(),
       authMethods: z
         .array(
           z.object({
@@ -108,25 +110,27 @@ export function acpProbe([init, session]: unknown[], keyed: boolean) {
         .object({ availableModels: z.array(z.object({ modelId: slug })).max(2000) })
         .optional(),
       configOptions: z
-        .array(z.object({ category: z.string().optional(), options: z.unknown() }))
-        .optional(),
+        .array(
+          z.object({
+            category: z.string().nullish(),
+            currentValue: z.string().optional(),
+            options: z.unknown(),
+          }),
+        )
+        .default([]),
     })
     .parse(session);
-  const options = response.configOptions?.find((o) => o.category === 'model');
-  if (options)
-    return {
-      ...terminal,
-      ...ok(
-        z
-          .array(z.object({ value: slug }))
-          .max(2000)
-          .parse(options.options)
-          .map((o) => model(o.value)),
-      ),
-    };
+  const option = (category: string) => response.configOptions.find((o) => o.category === category);
+  const models = option('model');
+  const level = option('thought_level');
+  const efforts = level ? acpValues.parse(level.options) : [];
+  const names = models
+    ? acpValues.parse(models.options)
+    : (response.models?.availableModels ?? []).map((m) => m.modelId);
   return {
     ...terminal,
-    ...ok((response.models?.availableModels ?? []).map((m) => model(m.modelId))),
+    resume: agentCapabilities?.loadSession === true,
+    ...ok(names.map((name) => model(name, efforts, level?.currentValue))),
   };
 }
 async function copilot(p: ProbeProcesses, cmd: Command) {

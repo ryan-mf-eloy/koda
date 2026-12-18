@@ -47,6 +47,7 @@ export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
           at: d.clock.now(),
           revision: facts(s, credential(d, id)).revision,
           listing: result.listing,
+          resume: result.resume === true,
         });
         if (project) publish?.(row.connection_id, id, result.listing);
       }

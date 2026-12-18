@@ -11,6 +11,7 @@ import {
 } from '@agentclientprotocol/sdk';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
+import { acpValues } from '../acp-options';
 import { helper } from './config';
 import { decode } from './events';
 import { MAX_FRAME } from './lines';
@@ -52,9 +53,7 @@ async function configure(
 ) {
   for (const opt of options) {
     if (opt.type !== 'select') continue;
-    const values = opt.options.flatMap((o) =>
-      'group' in o ? o.options.map((item) => item.value) : [o.value],
-    );
+    const values = acpValues.parse(opt.options);
     const value = select(c, opt.category ?? '', values);
     if (!value || value === opt.currentValue) continue;
     if (!values.includes(value)) throw new KodaError('runtime.blocked_by_policy');

@@ -151,3 +151,58 @@ it('L05 AC 6 probes Copilot with the SDK over supervised, authenticated loopback
     listing: [{ slug: 'model', efforts: ['medium', 'high'], defaultEffort: 'medium' }],
   });
 });
+
+it.each([true, false])(
+  'L05 AC 16 ACP resume follows the advertised loadSession value %s',
+  (loadSession) => {
+    const init = { protocolVersion: 1, agentCapabilities: { loadSession } };
+    expect(acpProbe([init, { sessionId: 's' }], false)).toMatchObject({ resume: loadSession });
+    expect(acpProbe([init], false)).not.toHaveProperty('resume', true);
+  },
+);
+
+it.each([true, false])(
+  'L05 §5.6 ACP preserves the selected effort and recognized choices (grouped %s)',
+  (grouped) => {
+    const option = (category: string, currentValue: string, values: string[]) => {
+      const options = values.map((value) => ({ value, name: value }));
+      return {
+        category,
+        currentValue,
+        type: 'select',
+        options: grouped ? [{ group: 'main', name: 'Main', options }] : options,
+      };
+    };
+    const session = {
+      sessionId: 's',
+      configOptions: [
+        option('model', 'first', ['first', 'selected']),
+        option('thought_level', 'high', ['low', 'vendor', 'high']),
+      ],
+    };
+    const probe = acpProbe([{ protocolVersion: 1 }, session], false);
+    expect(probe.listing).toEqual(
+      ['first', 'selected'].map((slug) => ({
+        slug,
+        efforts: ['low', 'high'],
+        defaultEffort: 'high',
+      })),
+    );
+    expect(probe).not.toHaveProperty('resume', true);
+  },
+);
+
+it('L05 §5.6 older ACP model lists retain the advertised reasoning choices', () => {
+  const models = { availableModels: [{ modelId: 'legacy' }] };
+  const configOptions = [
+    {
+      category: 'thought_level',
+      currentValue: 'high',
+      options: [{ value: 'low' }, { value: 'high' }],
+    },
+  ];
+  const init = { protocolVersion: 1 };
+  expect(acpProbe([init, { sessionId: 's', models, configOptions }], false).listing).toEqual([
+    { slug: 'legacy', efforts: ['low', 'high'], defaultEffort: 'high' },
+  ]);
+});

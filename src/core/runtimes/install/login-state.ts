@@ -10,7 +10,7 @@ type Account = Pick<Login, 'id' | 'connection_id' | 'status'>;
 export function loginState(d: InstallDeps) {
   const tested = new Map<
     string,
-    { at: number; revision: string; listing: ProbeResult['listing'] }
+    { at: number; revision: string; listing: ProbeResult['listing']; resume: boolean }
   >();
   const interactive = new Map<string, boolean>();
   const pending = new Map<string, Promise<ProbeResult>>();

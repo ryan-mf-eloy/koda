@@ -794,11 +794,16 @@ model. See [ADR 0136](../../adr/0136-terminal-and-adapter-dependencies.md) (R235
 - `initialize` advertising client capabilities `fs.readTextFile`, `fs.writeTextFile`, `terminal`
   (all implemented by Koda through L08 with L09 checks); `session/new { cwd, mcpServers: [koda
 bridge] }` or `session/load`; `session/prompt`; `session/cancel`.
+- Report resume support only for a successful probe of the same credential and installation
+  revision with `agentCapabilities.loadSession = true`. Recheck it on the next process before
+  loading the saved external ID (R3945).
 - `session/update` kinds map per §3.2; `session/request_permission` → L09 → the chosen option id
   `allow_once` or `reject_once`; Koda never picks `allow_always` (or `reject_always`), for the
   reason given for `codex` above (core6#7).
 - Models, modes and effort from session config options (categories `model`, `mode`,
   `thought_level`) or the older `models`/`modes` fields; set with the matching setter.
+  Read both flat and grouped choices. Record the offered reasoning levels that Koda supports
+  and use the selected level as the default when available (R3946).
 
 **Grok Build**: an `acp` adapter launched with the command and args from the ACP registry entry for
 Grok Build; login is the CLI's SuperGrok sign-in. Connection brand `xai`, credential kind `cli`,

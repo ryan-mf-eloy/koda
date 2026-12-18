@@ -31,18 +31,16 @@ export function createRuntimeInstalls(d: InstallDeps) {
     const row = host === undefined ? credential(d, id) : select(d, id, host);
     const f = facts(s, row, false);
     const { enforcement, fullAccess } = d.enforcement(f, agentId, sessionId);
-    const models =
-      a.tested
-        .get(row.id)
-        ?.listing.map((m) => m.slug)
-        .slice(0, 500) ?? [];
+    const cached = a.tested.get(row.id);
+    const current = cached?.revision === f.revision && row.status === 'ok' ? cached : undefined;
+    const models = current?.listing.map((m) => m.slug).slice(0, 500) ?? [];
     return {
       models,
       enforcement,
       fullAccess,
       oneShot: f.oneShot,
       steer: f.steer ? 'native' : 'queue',
-      resume: f.runtime !== 'acp',
+      resume: f.runtime !== 'acp' || current?.resume === true,
       compact: f.runtime === 'claude-cli' || f.runtime === 'codex',
       permissionModes:
         f.mediation === 'none'
@@ -210,7 +208,11 @@ export function createRuntimeInstalls(d: InstallDeps) {
       return facts(s, await a.ready(select(d, id, canonicalHost(host))));
     },
     async capabilities(kind: ExternalKind, id: string | null) {
-      if (!id || credential(d, id).runtime !== kind) throw new KodaError('provider.not_found');
+      if (!id) throw new KodaError('provider.not_found');
+      const row = credential(d, id);
+      if (row.runtime !== kind) throw new KodaError('provider.not_found');
+      // The engine pins resume support before launch, including the first turn after a restart.
+      if (kind === 'acp') await a.ready(row);
       return capabilities(id);
     },
     async launch(kind: ExternalKind, start: ExternalStart) {
