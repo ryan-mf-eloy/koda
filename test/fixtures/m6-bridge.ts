@@ -16,11 +16,16 @@ const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes])
 
 export async function liveFixture(
   kind: 'codex' | 'claude-cli' | 'acp' | 'copilot' = 'codex',
-  options: { via?: 'env' | 'file'; withoutHelper?: boolean; execute?: boolean } = {},
+  options: {
+    via?: 'env' | 'file';
+    withoutHelper?: boolean;
+    execute?: boolean;
+    platform?: NodeJS.Platform;
+  } = {},
 ) {
   const captured = vi.spyOn(runners, 'buildRunner');
   onTestFinished(() => captured.mockRestore());
-  const t = await desktop();
+  const t = await desktop(undefined, options.execute ? process.platform : options.platform);
   const args = captured.mock.calls[0];
   const runner = captured.mock.results[0]?.value;
   captured.mockRestore();
@@ -81,7 +86,12 @@ export async function liveFixture(
     bridge: null,
   };
   const turn: ExternalTurn = { ...f.turn, runId };
-  if (options.execute && m3.procs.sandbox.status() !== 'active' && process.platform !== 'win32') {
+  if (options.execute) expect(k.ports.runtime.platform).toBe(process.platform);
+  if (
+    options.execute &&
+    m3.procs.sandbox.status() !== 'active' &&
+    k.ports.runtime.platform !== 'win32'
+  ) {
     // Isolated Core only. Exercise both the unacknowledged policy and the normal ask path.
     const policy = m3.guardrails.policy.guardrails;
     const decision = policy.decide({

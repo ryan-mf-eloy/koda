@@ -94,6 +94,22 @@ it('L05 §5.6, L15 AC 16: ACP forms validate values and reject password fields w
   expect(await response).toMatchObject({ result: { action: 'accept', content: { colour: 'b' } } });
 });
 
+it('L09 AC 71: Windows local execution respects the default and an explicit narrowing in the ACP Core', async () => {
+  const { t, m3 } = await liveFixture('acp', { platform: 'win32' });
+  const { targets } = m3.procs;
+  expect(targets.get('local')).toEqual({
+    target: 'local',
+    allowUnsandboxed: true,
+    acknowledged: false,
+  });
+  expect(targets.admitExecute('local')).toEqual({ kind: 'unsandboxed' });
+  await t.client.guardrails.setAllowUnsandboxed({ value: false });
+  expect(targets.admitExecute('local')).toMatchObject({
+    kind: 'denied',
+    reason: 'sandbox_unavailable',
+  });
+});
+
 it('L05 §5.6: ACP terminal ownership and output use the approved job and its session', async () => {
   const { request, answer, runner, t, turn } = await acp(true);
   const create = request('terminal/create', {

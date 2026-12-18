@@ -55,7 +55,8 @@ export function desktopFixture(
   paired?: Device,
   scopes: DeviceScope[] = ['read', 'chat'],
 ) {
-  return async (seed?: number) => desktop(await start(), seed, paired, scopes);
+  return async (seed?: number, platform?: NodeJS.Platform) =>
+    desktop(await start(), seed, paired, scopes, platform);
 }
 
 /** Only OS dialogs, credential storage, time and the loopback model cross the test boundary. */
@@ -64,6 +65,7 @@ async function desktop(
   seed: number | undefined,
   paired: Device | undefined,
   scopes: DeviceScope[],
+  platform?: NodeJS.Platform,
 ) {
   onTestFinished(() => server.close());
   const home = tempDir('koda-m4-home-');
@@ -97,6 +99,7 @@ async function desktop(
           }
         : {}),
       ports: {
+        ...(platform ? { runtime: { platform, node: process.versions.node } } : {}),
         hostBridge,
         gitConfig: fakeGitConfig(),
         keyWrapper: testKeyWrapper(),

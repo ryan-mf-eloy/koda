@@ -1568,6 +1568,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | R3276 | Keep exact identities through launch cleanup | Keep device, nonzero file index and creation time at native precision across open handles, directory checks and removal. A replacement may round to the same JavaScript number as the original. | L05 §5.6  |
 
+### M6 ACP shell admission
+
+| #     | Topic                                                   | Decision                                                                                                                                                                   | Documents                 |
+| ----- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| R3277 | Use the execution target platform in composed ACP tests | Boot the execution fixture with the native platform used by the shell. Exercise the Windows default and subsequent refusal through the Core without redefining any policy. | L05 §5.6, L09 §5.10 AC 71 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

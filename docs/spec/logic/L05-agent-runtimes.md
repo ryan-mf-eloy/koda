@@ -645,6 +645,8 @@ boundaries and the untrusted envelope when limiting output. Release outstanding 
 turn close. Recheck ownership after waiting for output or exit. A confirmed release retires
 the terminal, including reads already in progress (R3140). A successful create returns the
 identifier of the background job recorded for the approved step in that session (R3274).
+The shell and its execution policy must agree on the target platform. A tool approval
+does not override a disabled local execution target (L09 §5.10, R3277).
 Route supported client questions through the session's input service. Decline
 sensitive or invalid questions and bind answers to the original request (R3135).
 Check the original field identifiers and headers for credential requests before mapping
