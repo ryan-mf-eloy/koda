@@ -6,6 +6,34 @@ import { tempDir } from '../kernel/testing';
 import { InjectedFault } from '../kernel/faults';
 import { dailyFileSink, networkFromEnv, productionPorts, testCodeFixture } from './runtime';
 
+it.each(['desktop', 'headless'] as const)(
+  'L05 §5.3 exposes a bounded CLI host to %s without importing ambient credentials',
+  (flavour) => {
+    const dir = tempDir();
+    try {
+      const config = {
+        flavour,
+        dataDir: dir.path,
+        coreEpoch: 1,
+        appVersion: '1',
+        safeMode: false,
+        logLevel: 'debug',
+      } as const;
+      const source = { PATH: dir.path, PRIVATE_OVERRIDE: 'fixture', KODA_FAULTS: '' };
+      const { ports } = productionPorts([], config, { ...source });
+      expect(ports.runtimeHost?.env.PATH).toBe(dir.path);
+      expect(ports.runtimeHost?.env).not.toHaveProperty('PRIVATE_OVERRIDE');
+      expect(ports.runtimeHost?.env).not.toHaveProperty('KODA_FAULTS');
+      expect(ports.runtimeHost?.discovery).toBe('system');
+      expect(
+        productionPorts([], config, { ...source, KODA_TEST_HOOKS: '1' }).ports.runtimeHost,
+      ).toBeUndefined();
+    } finally {
+      dir.cleanup();
+    }
+  },
+);
+
 describe('daily log file (L01 §2)', () => {
   it('writes each line to the file of its own day, so a Core running past midnight rolls over', () => {
     const dir = tempDir();

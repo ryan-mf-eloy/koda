@@ -9,7 +9,12 @@ export {
   type CoreNetwork,
 } from './compose';
 export { createSecretRedactor, secretLogRedactor } from './log-redaction';
-export { inheritedEnvironment, type SecretRedactor, type VaultCliIo } from '../secrets';
+export {
+  buildChildEnv,
+  inheritedEnvironment,
+  type SecretRedactor,
+  type VaultCliIo,
+} from '../secrets';
 export { createInProcessClient } from './client';
 export { createPortServer, type SupportedMessagePort } from './message-port';
 export { createWsServer } from './ws';

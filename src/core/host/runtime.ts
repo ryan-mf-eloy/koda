@@ -16,7 +16,12 @@ import {
   type Logger,
 } from '../kernel';
 import { faultsFromEnv } from '../kernel/faults';
-import { inheritedEnvironment, createSecretRedactor, secretLogRedactor } from '../api';
+import {
+  buildChildEnv,
+  inheritedEnvironment,
+  createSecretRedactor,
+  secretLogRedactor,
+} from '../api';
 import type { CoreNetwork, CorePorts, EventLoopMonitor, OsUser } from '../api';
 
 /**
@@ -144,6 +149,19 @@ export function productionPorts(
     eventLoop: eventLoopMonitor(),
     redactor,
     network: networkFromEnv(env),
+    ...(__KODA_TEST_HOOKS__ && (env['KODA_TEST_HOOKS'] === '1' || env['KODA_TEST_PROVIDER_BASE'])
+      ? {}
+      : {
+          runtimeHost: {
+            discovery: 'system',
+            env: buildChildEnv({
+              source: env,
+              platform: process.platform,
+              consumer: 'agent-cli',
+              redactor,
+            }),
+          },
+        }),
     ...(__KODA_TEST_HOOKS__
       ? { faults: faultsFromEnv(env['KODA_FAULTS'], (code) => process.exit(code)) }
       : {}),

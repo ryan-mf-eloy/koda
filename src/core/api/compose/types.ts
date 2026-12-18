@@ -67,6 +67,12 @@ export type BootProgress = {
 export interface CorePorts {
   testCodeHome?: string;
   pty?: PtyBridge;
+  /** Only a dedicated host may opt into background searches and external runtime execution. */
+  runtimeHost?: {
+    discovery: 'system' | 'path';
+    env: Readonly<Record<string, string>>;
+    helper?: { command: string; args: readonly string[] };
+  };
   clock: Clock;
   ids: IdGenerator;
   logger: Logger;

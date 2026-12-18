@@ -49,6 +49,23 @@ afterEach(() => {
   t.close();
   terminal.mockClear();
 });
+it.skipIf(process.platform === 'win32')(
+  'L05 §5.3: a host without CLI access never launches a binary from the ambient search path',
+  async () => {
+    peer();
+    installs.close();
+    installs = createRuntimeInstalls({ ...deps, discovery: 'disabled' });
+    expect((await installs.service.detect({ kind }, caller)).value[0]).toMatchObject({
+      installed: false,
+    });
+    installs.close();
+    installs = createRuntimeInstalls({ ...deps, discovery: 'path' });
+    expect((await installs.service.detect({ kind }, caller)).value[0]).toMatchObject({
+      installed: true,
+    });
+  },
+);
+
 const detect = () => installs.service.detect({ kind }, caller);
 const flag = (enabled = true) =>
   installs.service.setFlag({ kind, enabled, disclosureVersion: 1 }, caller);

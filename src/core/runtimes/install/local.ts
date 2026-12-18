@@ -26,17 +26,23 @@ export function localMachine(d: InstallDeps) {
   const processes = new ProbeProcesses(d.clock, d.spawner);
   const env = buildChildEnv({ platform: d.platform, source: d.env, consumer: 'agent-cli' });
   const home = env.HOME ?? env.USERPROFILE;
-  const dirs = [
-    ...(env.PATH ?? '').split(delimiter),
-    ...(home
-      ? ['.local/bin', '.claude/local', '.npm-global/bin', '.bun/bin'].map((p) => join(home, p))
-      : []),
-    ...(d.platform === 'win32'
-      ? [join(env.APPDATA ?? '', 'npm'), join(env.LOCALAPPDATA ?? '', 'Programs')]
-      : ['/opt/homebrew/bin', '/usr/local/bin']),
-  ].filter((p) => isAbsolute(p));
+  const dirs =
+    d.discovery === 'path'
+      ? (env.PATH ?? '').split(delimiter).filter(isAbsolute)
+      : [
+          ...(env.PATH ?? '').split(delimiter),
+          ...(home
+            ? ['.local/bin', '.claude/local', '.npm-global/bin', '.bun/bin'].map((p) =>
+                join(home, p),
+              )
+            : []),
+          ...(d.platform === 'win32'
+            ? [join(env.APPDATA ?? '', 'npm'), join(env.LOCALAPPDATA ?? '', 'Programs')]
+            : ['/opt/homebrew/bin', '/usr/local/bin']),
+        ].filter((p) => isAbsolute(p));
   const fail = () => new KodaError('runtime.not_executable');
   function executable(command: string) {
+    if (d.discovery === 'disabled') throw new KodaError('runtime.not_installed');
     if (!isAbsolute(command) && !/^[-\w.]+$/.test(command)) throw fail();
     const paths = isAbsolute(command)
       ? [command]
@@ -121,6 +127,7 @@ export function localMachine(d: InstallDeps) {
   }
   return {
     discoverPath() {
+      if (d.discovery && d.discovery !== 'system') return Promise.resolve();
       return (discovered ??= readPath().catch(() => {}));
     },
     platform: d.platform,

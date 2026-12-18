@@ -60,6 +60,7 @@ export interface Machine {
   forward?(port: number): Promise<() => void>;
 }
 export interface InstallDeps {
+  discovery?: 'system' | 'path' | 'disabled';
   spawner: ProcessSpawner;
   db: Db;
   feed: ChangeFeed;

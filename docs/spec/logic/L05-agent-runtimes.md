@@ -485,6 +485,10 @@ session still has access to the stored bytes. The text result keeps its untruste
   inside the workspace folder (L26 `workspaceFolder`, where imported agent files land; storage6#6);
   a candidate that fails either test is never run; run the version command with the clean env
   (§5.8), 5 s timeout, stdout ≤ 64 KB.
+- The desktop and headless hosts supply an allowlisted environment for discovery. An embedded
+  Core without that port cannot start a local CLI. The contract host supplies no ambient CLI
+  access. An isolated test host may restrict search to its explicit path without reading the
+  login shell, registry or vendor directories (R3248).
 - When: 5 s after boot (background), when Providers or Labs opens, on `runtimes.detect`, and after
   a runtime process fails with ENOENT. Results cached in `runtime_installs`.
 - **Installing and updating.** The CLI must be the vendor's own, unmodified, installed and owned by

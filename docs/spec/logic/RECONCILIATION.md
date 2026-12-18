@@ -1448,6 +1448,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | R3258 | Measure the local cost of native dispatch | Observe the real send, assembly and scripted model invocation. Report cold and warm overhead independently of context and provider latency. | L05 §8, L27 §5.4 |
 
+### M6 runtime host discovery
+
+| #     | Topic                                         | Decision                                                                                                                                                                                                        | Documents                |
+| ----- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| R3248 | Limit local CLI discovery to the current host | The production host supplies the agent environment. Embedded and contract hosts without a runtime port cannot discover or launch installations on the machine. Isolated peers may opt into explicit test paths. | L05 §§5.3, 5.8, L28 §5.3 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

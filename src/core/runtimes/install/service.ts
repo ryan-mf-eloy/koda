@@ -16,6 +16,7 @@ export function createRuntimeInstalls(d: InstallDeps) {
   const local = localMachine(d);
   const s = discovery(d, local);
   const a = accounts(d, s);
+  let started = false;
   let closed = false,
     cancel: CancelTimer | undefined;
   function capabilities(
@@ -164,13 +165,15 @@ export function createRuntimeInstalls(d: InstallDeps) {
       }),
   };
   function start() {
-    if (cancel || closed) return;
+    if (started || closed) return;
     d.db.write((tx) => seed(d, tx, 'copilot'));
     for (const kind of s.kinds()) {
       if (!s.definition(kind).blocked || d.settings.get(setting(kind)) !== true) continue;
       d.db.write((tx) => d.settings.setIn(tx, setting(kind), false, 'system'));
       d.notice?.('runtime.blocked_by_policy', runtime(kind), null);
     }
+    started = true;
+    if (d.discovery === 'disabled') return;
     cancel = d.clock.setTimer(5000, () => {
       void (async () => {
         for (const kind of s.kinds()) {
