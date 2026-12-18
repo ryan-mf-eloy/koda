@@ -1930,6 +1930,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- |
 | R3281 | Distinguish a configured upstream from a published branch | Use the observed tracking counts to establish upstream presence. Recompute ahead against the base when the tracking ref disappears. Exercise all six actions through desktop RPC, real Git, a synthetic GitLab peer and the renderer hook for both object formats. | L20 §4.2, §5.5, AC 9 |
 
+### M6 desktop forge tests
+
+| #     | Topic                           | Decision                                                                                                                                                                                                                                                                                                                                      | Documents               |
+| ----- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| R3299 | Desktop forge contract coverage | Collect successful GitLab review, issue, pipeline and log replies through the desktop Core with both Git object formats. Keep the account-free headless refusals separate. Bind inline comments to a changed line and resume logs by UTF-8 byte offset. Require a single hidden explanation and a separate visible repair for the failed job. | L28 §5.4, L20 §§5.8–5.9 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -295,6 +295,17 @@ Observe the exact input sent to the installer terminal and the new detection
 record after it exits. A POSIX fixture also checks that choosing an executable
 by file grant keeps the runtime disabled. No installer runs.
 
+A separate desktop composition test uses an in-memory GitLab peer with the
+normal profile, project review and account paths. Repeat it with SHA-1 and
+SHA-256. Read back the published thread after resolving it, verify that an
+outdated line produces no write, then read an issue and its comments. Resume
+a completed log at a multibyte line boundary and at the end. A cursor past
+the end requests resynchronization. Start a failure explanation and a repair
+using the assigned agent. Only the explanation uses a hidden plan session.
+Repeat the request to verify that it reuses the same explanation. Both runs
+must mark the external content as untrusted. Keep these observations separate
+from the headless refusals in the contract matrix (R3299).
+
 The opted-in headless fixture also supplies a path-only runtime host with an
 empty search path and the temporary home. Validate a negative local installation
 report and the offline-host refusal. Review the absolute Node test executable
