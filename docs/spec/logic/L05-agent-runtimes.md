@@ -602,6 +602,14 @@ before dispatch, checks current authority again on reuse and drains protocol out
 from diagnostic output. See [ADR 0143](../../adr/0143-runtime-processes.md) and the
 [verified prompt file option](../../research/runtimes/verification.md) (R2600–R2601).
 
+Exercise Codex and Copilot from the desktop client through discovery, the CLI account
+probe, model selection and two queued turns (R3760). Each turn reaches the selected
+child once, delivers its own reply and records the reported usage against the selected
+credential. Disabling the runtime blocks the next send before enqueue. Check that
+shutdown retires the live process. These checks use scripted peers and isolated homes.
+Windows discovery requires an executable, so the POSIX launcher cases run on macOS
+and Linux. The supervised protocol tests start Node directly on all platforms.
+
 **The `koda` bridge** (all external runtimes). A loopback MCP server run by the Core, one per CLI
 process, exposing: `approve` (the permission-prompt tool), Koda tools the agent may use (`ask_user`,
 `render`, `remember`, …; L08), and the user's MCP tools relayed by L15 with L15's consent hashes,
@@ -731,8 +739,12 @@ credentials):
 
 **`codex`** (`codex app-server`, JSON-RPC 2.0 over stdio):
 
-- `initialize` → `thread/start { model, cwd, approvalPolicy, sandbox, baseInstructions? }` or
-  `thread/resume { threadId }` → `turn/start { input, effort }`; `turn/interrupt`.
+- After `initialize`, send the model, working directory, instructions and §5.7 policy
+  pair on both `thread/start` and `thread/resume`. A resume also sends the stored
+  `threadId`. Before `turn/start { input, effort }`, verify the returned thread identity,
+  `approvalPolicy` and `sandbox.type` (R3761). In `ask`, request `untrusted` and
+  `workspace-write` and require `untrusted` and `workspaceWrite` in the reply.
+  A mismatch blocks dispatch. Use `turn/interrupt` for cancellation.
 - Server requests `item/commandExecution/requestApproval` and `item/fileChange/requestApproval` are
   answered by L09 with `accept` or `decline` only. Koda never answers `acceptForSession`: "Always
   allow" creates only the L09 rule (L09 §5.8), which answers the next identical request without a
@@ -1445,9 +1457,17 @@ Restart and recovery:
   `interrupted`; external-runtime runs that were `waiting_approval` or `waiting_input` become
   `interrupted` too, because the process blocked on the permission callback is gone (L06 §6.1,
   core#6).
-- `resume` reattaches with `--resume`, `thread/resume` or `session/load` when supported; on failure
-  `runtime_sessions.state = 'lost'` and the next turn starts a new runtime session with a handoff
-  (L06 §5.8).
+- A supported runtime reattaches with `--resume`, `thread/resume` or `session/load`.
+  If a resume fails or a process exits without a usable retry, immediately
+  disable reattachment, clear the full-access
+  acknowledgement and reduce the session to `plan` (R3762). Keep its idle binding
+  until the file journal closes. An idle thread with `resumable = 0` requires a
+  handoff even if the Core restarts during cleanup. Clear the external ID and mark
+  the old binding `lost` even when cleanup fails, provided its ownership and
+  revoked permissions still match. A successful cleanup preserves the
+  original refusal. A real workspace replacement reports `guardrail.scope_race`
+  and leaves the journal pending. The next turn starts a new session with a
+  handoff (L06 §5.8).
 - A tool call the CLI had started when it died is resolved per L06 §6.2 with the two options for
   `tool_calls.executor = 'runtime'`; on resume the adapter prepends L06's fixed interrupted-call notice to the
   next turn (`TurnInput.preamble`).

@@ -1,4 +1,6 @@
-import { all } from './fixture';
+import { all, fixture } from './fixture';
+import { codexPeer } from '../../../../test/fixtures/m6-codex-peer';
+import { copilotPeer } from '../../../../test/fixtures/m6-copilot-peer';
 import { afterEach, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { writeFileSync, existsSync } from 'node:fs';
@@ -6,7 +8,6 @@ import { migratedTestDb } from '../../db/testing';
 import { createProcesses } from '../../processes';
 import { realClock } from '../../kernel';
 import { createLocalWorkspace, rootsGuard } from '../../workspace';
-import { fixture } from './fixture';
 import { createExternalRuntimes } from './index';
 
 function supervised(script: string) {
@@ -85,43 +86,7 @@ it('L05 AC 6, 18, 25, 33 — a supervised child gets a private cwd, stdin and in
 it.each([false, true])(
   'L05 AC 2, 19, 20, 33 — supervised SDK over authenticated loopback, one-shot %s',
   async (shot) => {
-    const { start, turn, registry, launch } = supervised(String.raw`
- const net=require('node:net');
- const server=net.createServer(socket=>{
- let data='',sessionId;
- const reply=payload=>{
- const body=JSON.stringify({jsonrpc:'2.0',...payload});
- socket.write('Content-Length: '+Buffer.byteLength(body)+'\r\n\r\n'+body);
- };
- socket.on('data',chunk=>{
- data+=chunk.toString();
- for(;;){
- const split=data.indexOf('\r\n\r\n');
- if(split<0)return;
- const end=split+4+Number(data.match(/Content-Length: (\d+)/i)[1]);
- if(data.length<end)return;
- const {id,method,params}=JSON.parse(data.slice(split+4,end));data=data.slice(end);
- if(method==='connect'){
- if(!params.token||!process.argv.includes('--headless')||process.argv.includes(params.token))process.exit(1);
- reply({id,result:{protocolVersion:4}});
- }else if(method==='session.create'){
- sessionId=params.sessionId;
- const once=process.cwd()!==process.env.HOME;
- if(Object.keys(params.mcp.servers).join()!==(once?'':'koda')||params.enableConfigDiscovery!==false)process.exit(2);
- if(once&&params.tools.availableTools.length)process.exit(3);
- reply({id,result:{sessionId}});
- }else if(method==='session.send'){
- reply({id,result:{messageId:'m'}});
- for(const event of [{type:'assistant.message_delta',data:{deltaContent:'hello'}},{type:'session.idle',data:{}}])reply({method:'session.event',params:{sessionId,event}});
- }else if(method==='session.delete'){
- require('node:fs').writeFileSync(require('node:path').join(process.env.HOME,'removed'),'ok');
- reply({id,result:{success:true}});
- }else if(id!==undefined)reply({id,result:{success:true}});
- }
- });
- });
- server.listen(0,'127.0.0.1',()=>console.log('listening on port '+server.address().port));
- `);
+    const { start, turn, registry, launch } = supervised(copilotPeer('adapter'));
     launch.helper = { command: 'koda-hook', args: ['--socket', 'bridge.sock'] };
     start.installation = 'copilot';
     const rt = registry.get('copilot');
@@ -146,6 +111,36 @@ it.each([false, true])(
         { type: 'text.delta', text: 'hello' },
         { type: 'turn.completed', stopReason: 'end' },
       ]);
+    } finally {
+      await registry.close();
+    }
+  },
+);
+
+it.each(['codex', 'copilot'] as const)(
+  'L05 AC 2, L05 AC 19: supervised %s accepts the Koda bridge and measures UTF-8 turns',
+  async (kind) => {
+    const peer = kind === 'codex' ? codexPeer : copilotPeer('client');
+    const { registry, start, turn, launch } = supervised(peer);
+    launch.effort = true;
+    launch.helper = { command: 'koda-hook', args: ['--socket', 'bridge.sock'] };
+    start.installation = kind;
+    start.model = { slug: kind + '-fixture', effort: 'medium' };
+    const runtime = registry.get(kind);
+    try {
+      const handle = await runtime.start(start);
+      for (const [message, index] of [
+        ['Check the café', 1],
+        ['Continue with résumé', 2],
+      ] as const) {
+        await runtime.send(handle, { ...turn, turnId: 't' + index, message });
+        expect(await all(runtime.events(handle))).toMatchObject([
+          { type: 'turn.started', turnId: 't' + index },
+          { type: 'text.delta', text: `Reply ${index} — received` },
+          { type: 'usage.reported', usage: { inputTokens: 10 + index, outputTokens: 2 + index } },
+          { type: 'turn.completed', stopReason: 'end' },
+        ]);
+      }
     } finally {
       await registry.close();
     }
