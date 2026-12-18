@@ -21,6 +21,7 @@ import {
 import type { Secrets } from '../../secrets';
 import type { GuardrailsPolicyFacade } from '../routes/guardrails';
 import { agentStorage } from './agent-scope';
+import { runtimeParticipant } from './m6-runtime-member';
 import type { CoveredSigning } from './covered';
 import type { Kernel } from './types';
 
@@ -111,7 +112,7 @@ export function runFactsOverDb(
    */
   agentCovered?: (agentId: string) => Record<string, string | number | null> | null | undefined,
   sessionTarget?: ProjectAccess['sessionTarget'],
-): RunFactsSource {
+) {
   const extraDirs = (agentId: string) =>
     k.db.conn
       .prepare('SELECT path, access FROM agent_extra_dirs WHERE agent_id = ?')
@@ -192,17 +193,22 @@ export function runFactsOverDb(
         .get(runId) as FactsRow | undefined;
       return row ? toFacts(row) : null;
     },
-    forSession(sessionId) {
+    forSession(sessionId, agentId?: string) {
+      // Session-only policy calls still describe the lead, including historical sessions.
+      const member = agentId ?? null;
       const row = k.db.conn
         .prepare(
           `SELECT NULL AS run_id, s.conversation_id, NULL AS root_run_id, s.id AS session_id, 0 AS unattended,
              'local-desktop' AS initiating_principal, 'owner' AS instruction_source, NULL AS run_mode,
-             (SELECT runtime FROM runs WHERE session_id = s.id ORDER BY rowid DESC LIMIT 1) AS runtime, s.host_id, c.permission_mode AS conversation_mode,c.worktree_id, ${AGENT_COLUMNS}
+             (SELECT runtime FROM runs WHERE session_id = s.id AND agent_id = a.id
+               ORDER BY rowid DESC LIMIT 1) AS runtime, s.host_id, c.permission_mode AS conversation_mode,c.worktree_id, ${AGENT_COLUMNS}
            FROM sessions s JOIN conversations c ON c.id = s.conversation_id
-             JOIN agents a ON a.id = c.lead_agent_id
-           WHERE s.id = ?`,
+             JOIN agents a ON a.id = coalesce(?,c.lead_agent_id)
+           WHERE s.id = ? AND (? IS NULL OR
+             (c.active_session_id=s.id AND s.status='active' AND c.deleted_at IS NULL
+               AND c.status='active' AND a.state='active' AND ${runtimeParticipant}))`,
         )
-        .get(sessionId) as FactsRow | undefined;
+        .get(member, sessionId, member) as FactsRow | undefined;
       return row ? toFacts(row) : null;
     },
     agentRuntime(agentId) {
@@ -215,7 +221,7 @@ export function runFactsOverDb(
         .get(agentId) as { runtime: string | null } | undefined;
       return row ? (row.runtime ?? 'native') : undefined;
     },
-  };
+  } satisfies RunFactsSource;
 }
 
 const stringList = (value: unknown): string[] =>

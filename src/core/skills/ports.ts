@@ -37,8 +37,8 @@ export interface SkillCli {
   reviewed(path: string, digest: string): boolean;
   /** Signed common Git directory for a linked worktree. Never trust its .git text. */
   gitCommonDir?(root: string): string | undefined;
-  taint(tx: WriteTx, sessionId: string, skillId: string): void;
-  warn(sessionId: string, key: 'skills.materialize_failed'): void;
+  taint(tx: WriteTx, sessionId: string, skillId: string, agentId: string): void;
+  warn(sessionId: string, key: 'skills.materialize_failed', agentId: string): void;
 }
 export interface SkillLease {
   synced(): boolean;

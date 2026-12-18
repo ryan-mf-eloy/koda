@@ -82,7 +82,11 @@ function switchBoundary(
     : modelId && connectionId
       ? cli.kind({ ...choice, modelId, connectionId })
       : to;
-  const changed = from !== to || (to !== 'native' && connectionId !== input.providerConnectionId);
+  const changed = cli.requiresTransfer(
+    choice,
+    { runtime: from, modelId, connection: connectionId },
+    { runtime: to, modelId: input.modelId, connection: input.providerConnectionId },
+  );
   return { current, agent, from, to, modelId, changed };
 }
 

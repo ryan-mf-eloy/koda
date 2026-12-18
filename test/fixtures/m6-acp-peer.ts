@@ -11,6 +11,7 @@ const [trace, name, mode] = z
     z.enum([
       'ready',
       'resumable',
+      'switch-model',
       'terminal',
       'override',
       'invalid-args',
@@ -27,6 +28,7 @@ const shell = { id: 'sign-in', name: 'Sign in', type: 'terminal', args: ['auth',
 const methods = {
   ready: [],
   resumable: [],
+  'switch-model': [],
   terminal: [shell],
   override: [{ ...shell, env: { PATH: 'unsupported' } }],
   'invalid-args': [{ ...shell, args: ['auth', 'install'] }],
@@ -107,7 +109,7 @@ function open(id: Id, params: Record<string, unknown>) {
     .max(1)
     .parse(params.mcpServers);
   mark(bridges.length ? 'session koda' : 'probe');
-  if (mode === 'resumable' || mode === 'ready')
+  if (mode === 'resumable' || mode === 'ready' || mode === 'switch-model')
     emit({ id, result: { sessionId, configOptions: configOptions() } });
   else emit({ id, error: { code: -32000, message: 'Sign in' } });
 }
@@ -142,16 +144,26 @@ function permission(id: Id, foreign: boolean) {
   });
 }
 
+function verifyModel(text: string, received: string) {
+  if (received === 'after-switch') {
+    if (mode !== 'switch-model' || model.currentValue !== 'first') invalid('model');
+    if (!text.includes('<handoff_summary>') || !text.includes(name + ' reply 2'))
+      invalid('history');
+    mark('first with history');
+  } else if (model.currentValue !== 'selected') invalid('model');
+}
+
 function respond(id: Id, params: Record<string, unknown>) {
-  if (params.sessionId !== sessionId || model.currentValue !== 'selected') invalid('session');
+  if (params.sessionId !== sessionId) invalid('session');
   if (mode === 'resumable' && effort.currentValue !== 'high') invalid('effort');
   const [{ text }] = prompt.parse(params.prompt);
   turn++;
   const message = turn === 1 ? text.split('\n\n').at(-1) : text;
   const received = z
-    .enum(['first', 'second', 'foreign', 'permission'])
+    .enum(['first', 'second', 'foreign', 'permission', 'after-switch'])
     .parse(message?.split('/').at(-1));
   if (message !== name + '/' + received || text.split(message).length !== 2) invalid('prompt');
+  verifyModel(text, received);
   mark('prompt ' + received + ' ' + process.pid);
   if (received === 'foreign' || received === 'permission') permission(id, received === 'foreign');
   else finish(id);

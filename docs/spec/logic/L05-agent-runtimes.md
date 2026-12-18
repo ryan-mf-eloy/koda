@@ -473,6 +473,12 @@ agent, including during an approval or input wait. The file lease outlives the l
 ends when the process exits. An external delivery rejected at intake leaves no message, receipt
 or run. See [ADR 0154](../../adr/0154-runtime-turn-ownership.md).
 
+In a channel, each agent has its own file lease, watcher and skill readiness.
+Check current membership, role and signed working scope for that agent on each
+use. Releasing its lease leaves other participants' files available. Skills
+sharing a physical directory still share checkout ownership (R3922,
+[ADR 0159](../../adr/0159-channel-runtime-membership.md)).
+
 **Credential on a host target** (R59). A CLI login lives on one machine, so a session whose target
 is host H uses a `cli` credential with `host_id = H`, chosen in this order: (1) the agent's own
 credential when it is bound to H; (2) H's credential of the same runtime whose probed `account`
@@ -1150,6 +1156,8 @@ completions. A CLI runtime serves them through `oneShot` (§3.1) when `runtimes.
   the same credential, runtime and installation revision. An interrupted or stale switch,
   a policy denial or an invalid structured summary leaves the original session in place.
   CLI transport failure and the one-shot deadline use the truncated last message (R3264).
+  Check the selected role again after either outcome and in the transaction opening
+  the successor session. The deadline never extends a stale authorization (R3920).
 - Until the spike sets `oneShot` for a runtime, a user whose only credentials are `cli` on that
   runtime gets the degraded rule, and Settings → Labs shows "Titles and summaries use a simple rule
   until Koda verifies {CLI} for this".
@@ -1503,6 +1511,9 @@ Restart and recovery:
   original refusal. A real workspace replacement reports `guardrail.scope_race`
   and leaves the journal pending. The next turn starts a new session with a
   handoff (L06 §5.8).
+- When a model change requires replacing a live process that cannot resume,
+  transfer its history before retiring the process, even on the same login.
+  A compatible turn keeps the live process (R3921).
 - A tool call the CLI had started when it died is resolved per L06 §6.2 with the two options for
   `tool_calls.executor = 'runtime'`; on resume the adapter prepends L06's fixed interrupted-call notice to the
   next turn (`TurnInput.preamble`).

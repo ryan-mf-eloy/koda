@@ -17,6 +17,7 @@ import { sanitize } from './review';
 import { append } from './versions';
 
 export interface Reader {
+  agentId: string;
   sessionId: string;
   hostId?: string;
 }
@@ -71,7 +72,7 @@ export function preserve(
       },
       { entityKind: 'skill', entityId: skillId },
     );
-    for (const r of readers) ctx.cli?.taint(tx, r.sessionId, skillId);
+    for (const r of readers) ctx.cli?.taint(tx, r.sessionId, skillId, r.agentId);
     drop(tx, item);
   });
 }

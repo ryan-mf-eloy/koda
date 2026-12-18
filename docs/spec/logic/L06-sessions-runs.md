@@ -109,6 +109,9 @@ starts clean.
 
 Per-agent runtime state inside a session (runtime, external thread id, `live`/`idle`/`lost`) is
 L05's `runtime_sessions`, keyed `(session_id, agent_id)`; L06 has no table of its own for it.
+File reservations use the same pair. A channel member must remain active in
+the current session with a matching role. A request for that member's scope
+uses the member's signed permissions and output directory (R3922).
 
 ### 2.3 `runs` and `steps` (source)
 
@@ -1076,11 +1079,16 @@ clears that authorization. Use L14 policy on every context assembly.
   When no role model is callable one-shot (only `cli` credentials, L05 §5.13) or none is reachable,
   the handoff uses L04's degraded rule, the last message truncated to 8,000 chars.
   The same rule applies when a supported CLI one-shot fails to respond within the
-  deadline (L05 §5.13, R3264). While the kill
+  deadline (L05 §5.13, R3264). If the selected role changes, including during
+  summary storage, return `handoff.failed` and preserve the original session
+  and model even when using the last message (R3920). While the kill
   switch is engaged no handoff call is made: `conversations.switchModel` across runtimes returns
   `guardrail.killed` (L09 §5.16). The transcript continues without a
   divider; a `model-switched` notice offers "View handoff summary". L17 reuses the same handoff when
   a task is reassigned to an agent on another runtime.
+- A model switch on one CLI login also opens a handoff when the old process
+  cannot resume and must be replaced. Apply the same check at dispatch after
+  a busy run has finished. A resumable thread can keep its session (R3921).
 - A switch while a run is non-terminal applies to the next run. Effort applies to the next run.
   Permission mode: tightening (`→ plan`, `→ ask`) applies at the next step boundary, loosening at
   the next run.

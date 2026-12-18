@@ -3,14 +3,20 @@ import type { Principal } from '@koda/contracts/principal';
 import { summaryInstructions, validSummary } from '../../context';
 import type { WriteTx } from '../../db';
 import { KodaError, isKodaError } from '../../kernel';
-import { sameRole } from '../../model-policy';
+import { sameRole, type ResolvedRole } from '../../model-policy';
 import { activeSession, openSession } from '../sessions/sessions';
 import type { RunFacts } from '../runner/model-step';
 import { requireRun } from '../runs/rows';
 import { needsHandoff, saved } from './state';
 import { verifyRun } from './authority';
 import type { CliHost } from './host';
+import type { CliChoice } from './ports';
 
+type Model = {
+  runtime: string;
+  modelId: string | null | undefined;
+  connection: string | null | undefined;
+};
 type Transfer = {
   sessionId: string;
   agentId: string;
@@ -47,12 +53,18 @@ async function visibleHistory({ ctx, deps }: CliHost, { sessionId, modelId }: Tr
 
   return { current, entries };
 }
-async function summary(
-  host: CliHost,
-  from: Transfer,
-  signal: AbortSignal,
-  onTimeout: (tail: string) => void,
-) {
+type Selection = { role?: ResolvedRole; tail?: string };
+
+function checkRole({ deps }: CliHost, from: Transfer, { role }: Selection) {
+  if (!role) return;
+  const current = deps.role.resolveRole('title', {
+    forModelId: from.modelId,
+    agentId: from.agentId,
+  });
+  if (!sameRole(role, current)) throw new KodaError('handoff.failed');
+}
+
+async function summary(host: CliHost, from: Transfer, signal: AbortSignal, selected: Selection) {
   const { deps } = host;
   const { sessionId, agentId, conversationId, modelId } = from;
   const { current, entries } = await visibleHistory(host, from);
@@ -69,7 +81,8 @@ async function summary(
     .join('\n');
   ready(host, from);
   if (signal.aborted) throw new KodaError('handoff.failed');
-  if (role.runtime !== 'native') onTimeout(tail);
+  selected.role = role;
+  if (role.runtime !== 'native') selected.tail = tail;
   const result = await deps
     .oneShot(
       {
@@ -102,8 +115,6 @@ async function summary(
         throw error;
       return null;
     });
-  if (!sameRole(role, deps.role.resolveRole('title', options)))
-    throw new KodaError('handoff.failed');
   if (!result) return tail;
   const text = clean(result.text).trim().slice(0, MAX_SUMMARY);
   if (!validSummary(text, false)) throw new KodaError('handoff.failed');
@@ -111,6 +122,21 @@ async function summary(
 }
 export function handoffs(host: CliHost) {
   const jobs = new Set<AbortController>();
+  function requiresTransfer(
+    owner: Pick<CliChoice, 'sessionId' | 'agentId'>,
+    source: Model | undefined,
+    target: Model,
+  ) {
+    if (
+      source &&
+      (source.runtime !== target.runtime ||
+        (target.runtime !== 'native' && source.connection !== target.connection))
+    )
+      return true;
+    if (!owner.sessionId) return false;
+    const pin = saved(host.ctx, { sessionId: owner.sessionId, agentId: owner.agentId });
+    return !!pin && needsHandoff(pin, !!source && source.modelId !== target.modelId);
+  }
   async function transfer<T>(from: Transfer, commit: (tx: WriteTx, sessionId: string) => T) {
     const { ctx, deps } = host;
     const prior = ready(host, from);
@@ -120,29 +146,27 @@ export function handoffs(host: CliHost) {
     const stop = ctx.clock.setTimer(TIMEOUT, () => cut.abort());
     const signal = from.signal ? AbortSignal.any([from.signal, ctl.signal]) : ctl.signal;
     const call = AbortSignal.any([signal, cut.signal]);
-    let tail: string | undefined;
+    const selected: Selection = {};
     const aborted = new Promise<string>((resolve, reject) =>
       call.addEventListener(
         'abort',
         () => {
-          if (!signal.aborted && tail !== undefined) resolve(tail);
+          if (!signal.aborted && selected.tail !== undefined) resolve(selected.tail);
           else reject(new KodaError('handoff.failed'));
         },
         { once: true },
       ),
     );
     try {
-      const text = await Promise.race([
-        summary(host, from, call, (value) => {
-          tail = value;
-        }),
-        aborted,
-      ]);
+      const text = await Promise.race([summary(host, from, call, selected), aborted]);
+      checkRole(host, from, selected);
       const id = ctx.ids.next('ses');
       const bind = (tx: WriteTx, blob?: string) => {
         const latest = ready(host, from);
         if (signal.aborted || latest.last_seq !== prior.last_seq)
           throw new KodaError('handoff.failed');
+        // Blob storage can outlive the authorization that produced the summary or fallback.
+        checkRole(host, from, selected);
         openSession(ctx, tx, {
           conversationId: from.conversationId,
           reason: 'handoff',
@@ -187,13 +211,12 @@ export function handoffs(host: CliHost) {
       )
       .get(run.agentId, run.sessionId, row.queue_ord) as
       { runtime: string; modelId: string; connection: string } | undefined;
-    const pin = saved(ctx, run);
-    const lost = pin && needsHandoff(pin);
     if (
-      !lost &&
-      (!source ||
-        (source.runtime === row.runtime &&
-          (row.runtime === 'native' || source.connection === row.provider_connection_id)))
+      !requiresTransfer(run, source, {
+        runtime: row.runtime,
+        modelId: row.model_id,
+        connection: row.provider_connection_id,
+      })
     )
       return run;
     const sessionId = await transfer(
@@ -210,6 +233,7 @@ export function handoffs(host: CliHost) {
     return { ...run, sessionId };
   }
   return {
+    requiresTransfer,
     transfer,
     boundary,
     stop() {
