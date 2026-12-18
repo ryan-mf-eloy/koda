@@ -1702,9 +1702,10 @@ separately in the M3 exit gate.
 
 ### M6 CLI file custody on Windows
 
-| #     | Topic                 | Decision                                                                                                                                         | Documents |
-| ----- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
-| R3830 | Instruction inventory | Compare whole path components below each authorized root using the native separator. Preserve the file key, identity and fingerprint for review. | L09 §5.10 |
+| #     | Topic                 | Decision                                                                                                                                                                                                                                                                                             | Documents |
+| ----- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R3830 | Instruction inventory | Compare whole path components below each authorized root using the native separator. Preserve the file key, identity and fingerprint for review.                                                                                                                                                     | L09 §5.10 |
+| R3831 | Open skill writers    | Retain the authenticated checkout if a move fails. Verify the bounded file contents after final authorization. Record late edits in place even when timestamps are unchanged or a writer blocks a second move. Restore the signed receipt on a failed commit without replacing a competing checkout. | L12 §5.6  |
 
 ## How to apply
 

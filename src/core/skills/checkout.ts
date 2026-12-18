@@ -1,12 +1,12 @@
 import { lstatSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { KodaError } from '../kernel';
+import type { ArchiveFile } from '../storage';
 import { authenticate } from './cli-ownership';
 import { manifestStamp, stamp, verified, type Verified } from './cli-ready';
-import { editRoot, owned } from './cli-root';
-import { checkouts, drop, retake, update, type Checkout } from './cli-store';
-import { discard, expected, inspect, publish, stage } from './cli-tree';
-import { preserve, type Reader } from './external';
+import { checkouts, drop, reinstate, retake, update, type Checkout } from './cli-store';
+import { discard, expected, inspect, matchesContents, publish, stage } from './cli-tree';
+import { preserve, retire, type Reader } from './external';
 import { read, type Context, type Row } from './records';
 
 export interface Demand {
@@ -19,12 +19,32 @@ export function warn(ctx: Context, readers: Reader[]) {
   for (const r of readers) ctx.cli?.warn(r.sessionId, 'skills.materialize_failed');
 }
 
-function unchanged(dir: string, names: string[], expectedStamp: string) {
+function unchanged(
+  dir: string,
+  names: string[],
+  expectedStamp: string,
+  files?: readonly ArchiveFile[],
+) {
   try {
-    return manifestStamp(dir, names) === expectedStamp;
+    if (manifestStamp(dir, names) !== expectedStamp) return false;
+    return !files || (matchesContents(dir, files) && manifestStamp(dir, names) === expectedStamp);
   } catch {
     return false;
   }
+}
+
+async function cleanCandidate(
+  ctx: Context,
+  old: Checkout,
+  safe: string,
+  names: string[],
+  before: string | undefined,
+) {
+  if (!before) return;
+  const retired = await inspect(ctx, old, safe);
+  if (!retired) throw new KodaError('db.conflict');
+  if (retired.digest !== old.treeHash || !unchanged(safe, names, before)) return;
+  return { before, files: retired.files };
 }
 
 async function remove(ctx: Context, old: Checkout, readers: Reader[]) {
@@ -33,41 +53,34 @@ async function remove(ctx: Context, old: Checkout, readers: Reader[]) {
     ctx.db.write((tx) => drop(tx, old));
     return;
   }
-  if (current.digest !== old.treeHash) {
-    preserve(ctx, old, current.digest, readers);
-    return;
-  }
-  const safe = join(editRoot(ctx, old.root), '.retired-' + ctx.ids.ulid());
-  owned(ctx, old.root, old.dir);
-  authenticate(ctx, 'checkout', old);
-  if (lstatSync(safe, { throwIfNoEntry: false })) throw new KodaError('db.conflict');
   const names = current.files.map((file) => file.name);
-  const before = manifestStamp(old.dir, names);
-  renameSync(old.dir, safe);
-  const restore = () => {
+  const before = current.digest === old.treeHash ? manifestStamp(old.dir, names) : undefined;
+  const safe = retire(ctx, old);
+  let writtenAt: number | undefined;
+  let clean: ArchiveFile[] | undefined;
+  try {
+    const candidate = await cleanCandidate(ctx, old, safe, names, before);
+    if (candidate) {
+      writtenAt = ctx.db.write((tx) => drop(tx, old));
+      if (writtenAt === undefined) throw new KodaError('db.conflict');
+      authenticate(ctx, 'checkout', old, safe);
+      if (unchanged(safe, names, candidate.before, candidate.files)) clean = candidate.files;
+    }
+    if (!clean) {
+      // An open writer can block a second move. Record the edit in the same physical folder.
+      const latest = await inspect(ctx, old, safe);
+      if (!latest) throw new KodaError('db.conflict');
+      preserve(ctx, old, safe, latest.digest, readers);
+      return;
+    }
+  } catch (error) {
     authenticate(ctx, 'checkout', old, safe);
     if (lstatSync(old.dir, { throwIfNoEntry: false })) throw new KodaError('db.conflict');
     renameSync(safe, old.dir);
-  };
-  // A writer holding the old handle can still edit during the final archive read.
-  const retired = await inspect(ctx, old, safe);
-  if (!retired) throw new KodaError('db.conflict');
-  async function protectEdit() {
-    const latest = await inspect(ctx, old, safe);
-    if (!latest) throw new KodaError('db.conflict');
-    restore();
-    preserve(ctx, old, latest.digest, readers);
-  }
-  if (retired.digest !== old.treeHash || !unchanged(safe, names, before)) return protectEdit();
-  try {
-    ctx.db.write((tx) => drop(tx, old));
-  } catch (error) {
-    restore();
+    if (writtenAt !== undefined) reinstate(ctx, old, writtenAt);
     throw error;
   }
-  authenticate(ctx, 'checkout', old, safe);
-  if (!unchanged(safe, names, before)) return protectEdit();
-  discard(safe, retired.files);
+  discard(safe, clean);
 }
 
 async function install(

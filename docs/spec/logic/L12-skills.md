@@ -395,6 +395,19 @@ output folder), so materialisations belong to the root, not to a session (work#1
   a late edit for review. When the command inventory quarantines that edit,
   require instruction approval before accepting the matching bytes as an
   untrusted, tainted revision (R3186, L09 §5.10).
+  A platform can refuse to move a checkout with an open writer. Keep its
+  authenticated row and files for the next reconciliation (R3831). If the
+  move succeeds, compare every validated file with the bounded archive after
+  the final ownership check and before removing any file. The writer may
+  have changed bytes without changing the reported size or timestamps.
+  Recheck both directories after verifying the receipt. If the source or edit
+  parent has changed, leave both folders and the receipt intact. Never move
+  over an occupied destination.
+  Retire directly to the external edit location below. A writer can prevent
+  a second rename after the final read, so sign and record late edits there
+  under their original identity and version. On a failed database write,
+  restore the authenticated checkout and its original receipt only at a
+  vacant address. Never replace a competing folder or receipt.
 - When a different skill already holds `koda-<name>` in that root (two agents with same-named own
   skills working in one root), the later one is not written for that process, the holder's folder
   is left unchanged, and the chat shows the `skills.materialize_failed` notice. Review cards

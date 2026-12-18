@@ -1,4 +1,15 @@
-import { lstatSync, mkdtempSync, renameSync, rmdirSync, unlinkSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  mkdtempSync,
+  openSync,
+  readSync,
+  renameSync,
+  rmdirSync,
+  unlinkSync,
+} from 'node:fs';
 import { open } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { ArchiveFile } from '../storage';
@@ -105,6 +116,35 @@ export async function stage(ctx: Context, root: string, row: Row) {
     await cleanup();
     throw error;
   }
+}
+
+function matchesLeaf(path: string, expected: Buffer) {
+  exact(dirname(path));
+  const named = lstatSync(path, { bigint: true });
+  if (!named.isFile() || named.nlink !== 1n || named.size !== BigInt(expected.length)) return false;
+  const fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const opened = fstatSync(fd, { bigint: true });
+    if (
+      !opened.isFile() ||
+      opened.nlink !== 1n ||
+      opened.dev !== named.dev ||
+      opened.ino !== named.ino ||
+      opened.birthtimeNs !== named.birthtimeNs ||
+      opened.size !== named.size
+    )
+      return false;
+    const bytes = Buffer.alloc(expected.length);
+    return readSync(fd, bytes) === bytes.length && bytes.equals(expected);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+// Windows can delay timestamp updates until a writer closes. Check the entire bounded archive
+// after the last ownership callback, before removing even the first leaf.
+export function matchesContents(dir: string, files: readonly ArchiveFile[]) {
+  return files.every((file) => matchesLeaf(join(dir, file.name), file.bytes));
 }
 
 // Remove only the verified leaves. An unexpected directory or a late arrival stays intact.
