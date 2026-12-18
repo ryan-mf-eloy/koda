@@ -217,6 +217,15 @@ it.skipIf(process.platform === 'win32')(
       supported: true,
       flagEnabled: false,
     });
+    const old = join(app.home, 'unsupported');
+    await writeFile(old, "#!/bin/sh\necho '1.0.0 (Claude Code)'\n", { mode: 0o700 });
+    await expect(runtimes.setPath({ kind, path: await app.grant(old) })).rejects.toMatchObject({
+      code: 'runtime.version_unsupported',
+    });
+    expect((await runtimes.list({})).find((entry) => entry.kind === kind)).toMatchObject({
+      version: '2.1.351',
+      supported: true,
+    });
     expect((await runtimes.detect({ kind })).value).toMatchObject([
       { installed: true, version: '2.1.351', flagEnabled: false },
     ]);

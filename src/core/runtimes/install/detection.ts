@@ -142,7 +142,7 @@ export function discovery(d: InstallDeps, local: Machine) {
   async function detect(kind: InstallKind, host: string | null, override?: string) {
     const m = machine(host),
       id = key(kind, host);
-    cache.delete(id);
+    if (!override) cache.delete(id);
     const preferred = override ?? selected(kind, host);
     let result: Awaited<ReturnType<typeof inspect>> | null = null;
     try {
@@ -151,6 +151,7 @@ export function discovery(d: InstallDeps, local: Machine) {
       result = await inspect(m, kind, location.executable);
       if (digest(location.executable) !== digest(locate(kind, host, override).executable))
         throw new KodaError('runtime.not_executable');
+      if (override && !result.supported) throw new KodaError('runtime.version_unsupported');
     } catch (error) {
       if (override || !(error instanceof KodaError) || error.code !== 'runtime.not_installed')
         throw error;

@@ -12,6 +12,10 @@ import { KodaError } from '../../kernel';
 import type { RuntimesService } from '../ports';
 import type { InstallDeps, Machine } from './ports';
 import { authorized, changed, digest, sign } from './authority';
+import { builtins } from './registry';
+
+// Both runtimes.list and runtimes.detect return at most 500 installations.
+const maxDefinitions = 500 - builtins.length;
 
 const pair = z.object({ key: EnvNameSchema, ref: SecretRefSchema });
 const envSchema = z.array(pair).max(64);
@@ -105,6 +109,10 @@ export function acp(
         });
       }
       return d.db.write((tx) => {
+        if (
+          Number(tx.conn.prepare('select count(*) from acp_agents').pluck().get()) >= maxDefinitions
+        )
+          throw new KodaError('provider.limit_reached');
         if (!input.connectionId) {
           if (
             Number(tx.conn.prepare('select count(*) from provider_connections').pluck().get()) >=

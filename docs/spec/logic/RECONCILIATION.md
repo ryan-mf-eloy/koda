@@ -2145,6 +2145,13 @@ separately in the M3 exit gate.
 | ----- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | R3326 | Retry sign-in notice removal | Keep notice delivery state independent of the forward. Retry a failed clear on the next active poll even after listener loss or successful binding. Bound pending notices together with current notices. | L05 §5.14.6, L20 §3.2, R3275 |
 
+### M6 runtime registration and login lifecycle
+
+| #     | Topic                               | Decision                                                                                                                                                                                  | Documents           |
+| ----- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R3940 | Bound the installation list         | Reserve four entries for built-in installations. Count all ACP definitions in the registration transaction, including those sharing a connection. Reject overflow before saving anything. | L05 §3.3, L01 §5.10 |
+| R3941 | Preserve the last working selection | A rejected explicit selection preserves the authorized path and the previous detection. Automatic discovery can still report an unsupported binary.                                       | L05 §§3.3, 5.3      |
+
 ### M6 desktop ACP sessions
 
 | #     | Topic                                 | Decision                                                                                                                                                                                                                                                  | Documents                             |
