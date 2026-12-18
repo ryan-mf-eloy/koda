@@ -106,7 +106,7 @@ export function catalog(d: ProjectsDeps) {
       .prepare('select * from worktrees where repo_id=? order by is_primary desc,created_at,id')
       .all(repoId) as Tree[];
   }
-  function treeView(t: Tree) {
+  function treeView(t: Tree, scope = d.forge.cacheScope(t.repo_id) ?? null) {
     return WorktreeSchema.parse({
       id: t.id,
       repoId: t.repo_id,
@@ -123,16 +123,15 @@ export function catalog(d: ProjectsDeps) {
       keepAfterMerge: !!t.keep_after_merge,
       added: t.added,
       removed: t.removed,
-      ...activity(d, t),
+      ...activity(d, t, scope),
       state: t.state,
       setupState: t.setup_state,
-      ...(t.origin_pull_number
-        ? { pullRequestNumber: t.origin_pull_number, originPullHead: t.origin_pull_head }
-        : {}),
+      ...(t.origin_pull_head ? { originPullHead: t.origin_pull_head } : {}),
     });
   }
   function repo(id: string) {
     const r = row(id);
+    const scope = d.forge.cacheScope(id) ?? null;
     return RepoSchema.parse({
       id,
       name: r.name,
@@ -142,7 +141,7 @@ export function catalog(d: ProjectsDeps) {
       defaultBranch: r.default_branch,
       remoteName: r.remote_name,
       objectFormat: r.object_format,
-      worktrees: trees(id).map(treeView),
+      worktrees: trees(id).map((t) => treeView(t, scope)),
       gitProfileId: r.git_profile_id ?? undefined,
       reviewerAgentId: r.reviewer_agent_id ?? undefined,
       ciAgentId: r.ci_agent_id ?? undefined,

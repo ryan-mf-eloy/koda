@@ -1418,6 +1418,12 @@ process row. Do not poll an idle workspace (R2485–2486).
   `completed` within 24 h → `done`; else `idle`.
 - `Worktree.pullRequestNumber` and `checks` come from the forge cache for the branch's open PR
   (`passing` / `failing` / `pending` from `overallChecks`).
+  Look up an open or draft pull in the selected endpoint and account.
+  For a worktree created from a pull, use its number in that scope because
+  the generated branch can differ from the source branch. Without a match,
+  omit both fields and retain the checkout's fork provenance (R3981).
+  A failed or cancelled check takes precedence over running or queued checks.
+  Omit the summary when the check list is empty (R3982).
 
 ### 5.16 External trackers and providers in the types
 

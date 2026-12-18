@@ -2197,6 +2197,18 @@ separately in the M3 exit gate.
 | ----- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R3980 | Resolve inherited forge accounts | Keep project reads available when the inherited Git profile belongs to another provider. Use the integration default on the project host, or show no account. Reject incompatible explicit assignments. | L20 §§3.1, 5.6–5.7 |
 
+### M6 · Scope worktree pull activity
+
+| #     | Topic                        | Decision                                                                                                                           | Documents                   |
+| ----- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| R3981 | Scope worktree pull activity | Show an open or draft pull and its checks only for the selected remote and account. Keep fork provenance independent of this view. | L20 §§5.4, 5.7, 5.8.1, 5.15 |
+
+### M6 · Report cancelled checks as failing
+
+| #     | Topic                              | Decision                                                                                                                               | Documents |
+| ----- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R3982 | Report cancelled checks as failing | Use the same precedence for cancelled and failed checks in worktree activity, including when other checks are still queued or running. | L20 §5.15 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

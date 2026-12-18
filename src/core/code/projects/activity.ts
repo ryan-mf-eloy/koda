@@ -10,6 +10,7 @@ const cachedPull = z.object({
 export function activity(
   d: ProjectsDeps,
   t: Tree,
+  scope: string | null,
 ): Pick<WorktreeView, 'status' | 'sessionIds' | 'checks' | 'pullRequestNumber'> {
   const { conn } = d.db;
   const sessionIds = conn
@@ -31,24 +32,29 @@ export function activity(
     else if (run.status === 'completed' && run.ended_at && run.ended_at > d.clock.now() - 86400000)
       status = 'done';
   }
-  const json = conn
+  const pull = activePull(d, t, scope);
+  return { sessionIds, status, pullRequestNumber: pull?.number, checks: checks(pull?.checks) };
+}
+
+function activePull(d: ProjectsDeps, t: Tree, scope: string | null) {
+  if (!scope) return;
+  const origin = t.origin_pull_number ? scope + ':' + t.origin_pull_number : null;
+  const json = d.db.conn
     .prepare(
-      "select payload_json from forge_objects where kind='pull' and repo_id=? and state in ('open','draft') and json_extract(payload_json,'$.sourceBranch')=? order by sort_at desc limit 1",
+      `select payload_json from forge_objects
+       where kind='pull' and repo_id=@repo and state in ('open','draft')
+       and instr(key,@scope || ':')=1
+       and (key=@origin or (@origin is null and json_extract(payload_json,'$.sourceBranch')=@branch))
+       order by sort_at desc,key desc limit 1`,
     )
     .pluck()
-    .get(t.repo_id, t.branch);
-  const pull = cachedPull.safeParse(typeof json === 'string' ? JSON.parse(json) : null).data;
-  const checks = pull?.checks.map((c) => c.status);
-  return {
-    sessionIds,
-    status,
-    pullRequestNumber: t.origin_pull_number ?? pull?.number,
-    checks: !checks?.length
-      ? undefined
-      : checks.includes('failure')
-        ? 'failing'
-        : checks.some((s) => s === 'running' || s === 'queued')
-          ? 'pending'
-          : 'passing',
-  };
+    .get({ repo: t.repo_id, scope, branch: t.branch, origin });
+  return cachedPull.safeParse(typeof json === 'string' ? JSON.parse(json) : null).data;
+}
+
+function checks(items: { status: string }[] | undefined): WorktreeView['checks'] {
+  if (!items?.length) return;
+  if (items.some(({ status }) => status === 'failure' || status === 'cancelled')) return 'failing';
+  if (items.some(({ status }) => status === 'running' || status === 'queued')) return 'pending';
+  return 'passing';
 }
