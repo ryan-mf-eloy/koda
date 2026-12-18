@@ -4,14 +4,9 @@ import { KodaError } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
 import { requireRun, type RunRow } from '../runs/rows';
 import type { CliHost } from './host';
-import type { CliDeps, CliRequest, CliTarget } from './ports';
+import type { CliDeps, CliRequest, CliRoute, CliTarget } from './ports';
 
-export function request(
-  ctx: EngineCtx,
-  deps: CliDeps,
-  row: RunRow,
-  credentialId?: string,
-): CliRequest {
+export function request(ctx: EngineCtx, deps: CliDeps, row: RunRow, route?: CliRoute): CliRequest {
   const input = deps.context.runs.run(row.id);
   if (!input || input.sessionId !== row.session_id || input.agentId !== row.agent_id)
     throw new KodaError('runtime.blocked_by_policy');
@@ -29,7 +24,8 @@ export function request(
     agentId: row.agent_id,
     modelId: row.model_id,
     connectionId: row.provider_connection_id,
-    ...(credentialId ? { credentialId } : {}),
+    ...(route?.credentialId ? { credentialId: route.credentialId } : {}),
+    ...(route?.rotationFrom ? { rotationFrom: route.rotationFrom } : {}),
     mode: permissionModeRank(current) < permissionModeRank(mode) ? current : mode,
     unattended: row.unattended === 1,
     device: row.initiating_principal.startsWith('device:'),
@@ -97,18 +93,18 @@ export function assertCurrent(
       (!waiting || !['waiting_approval', 'waiting_input'].includes(row.status)))
   )
     throw new KodaError('runtime.killed');
-  const now = checked(deps, request(ctx, deps, row, input.credentialId));
+  const now = checked(deps, request(ctx, deps, row, input));
   if (!sameTarget(target, now)) throw new KodaError('runtime.ack_stale');
   return now;
 }
 /** Authorize the destination while the new session and its moved runs are still reversible. */
-export function verifyRun({ ctx, deps }: CliHost, runId: string, credentialId?: string) {
+export function verifyRun({ ctx, deps }: CliHost, runId: string, route?: CliRoute) {
   const row = requireRun(ctx.db, runId);
   if (row.runtime === 'native') return;
-  const target = checked(deps, request(ctx, deps, row, credentialId));
+  const target = checked(deps, request(ctx, deps, row, route));
   if (
     target.runtime !== row.runtime ||
-    (!target.hostId && credentialId && target.credentialId !== credentialId)
+    (!target.hostId && route?.credentialId && target.credentialId !== route.credentialId)
   )
     throw new KodaError('runtime.ack_stale');
   return target;

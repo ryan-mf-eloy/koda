@@ -1652,6 +1652,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | R3266 | Exercise consent at the CLI boundary | Check that a rejected subscription window holds until its reset without consent. With consent, dispatch the selected fallback once and record the change of model. Verify a single recorded peak for fresh, stale and recovered CLI periods. | L04 §4.3, §5.9, AC 21 and §6, L06 §4.1 |
 
+### M6 CLI rotation authority
+
+| #     | Topic                                          | Decision                                                                                                                                                                                         | Documents                  |
+| ----- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------- |
+| R3285 | Bind a rotating CLI to the account it replaced | Retain the selected route only while its original account and rotation permission are still current. Do not accept an obsolete pin merely because that account is eligible for future rotations. | L04 §5.2, L05 §7, ADR 0168 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

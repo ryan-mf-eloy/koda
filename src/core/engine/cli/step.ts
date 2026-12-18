@@ -41,7 +41,7 @@ function held(
 // The registry can withdraw a runtime during a turn. Retire it at the boundary.
 function canContinue({ ctx, deps }: CliHost, runId: string, model: RoutedModel, target: CliTarget) {
   try {
-    const input = request(ctx, deps, requireRun(ctx.db, runId), model.credentialId);
+    const input = request(ctx, deps, requireRun(ctx.db, runId), model);
     return sameTarget(checked(deps, input), target);
   } catch {
     return false;
@@ -117,7 +117,7 @@ export function createStep(host: CliHost, pool: Processes) {
     if (control.signal.aborted) return { kind: 'cut' };
     control.signal.addEventListener('abort', onAbort, { once: true });
     try {
-      const input = request(ctx, deps, row, model.credentialId);
+      const input = request(ctx, deps, row, model);
       const target = checked(deps, input);
       approved = target;
       const facts = boundRun(host, runId, model, input, target);

@@ -144,7 +144,8 @@ export function runtimeAccess(d: Access) {
       chosen.status === 'error' ||
       chosen.connectionId !== provider.id ||
       chosen.kind !== 'cli' ||
-      (id !== preferred && !chosen.rotateOnLimit)
+      (i.rotationFrom !== undefined && i.rotationFrom !== preferred) ||
+      (id !== preferred && (!chosen.rotateOnLimit || i.rotationFrom !== preferred))
     )
       return blocked();
     if (chosen.status === 'signed-out') throw new KodaError('provider.cli_signed_out');

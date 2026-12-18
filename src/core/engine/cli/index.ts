@@ -10,7 +10,7 @@ import { control } from './control';
 import { createStep } from './step';
 import { recoverNotifications } from './tools';
 import { resetStale, saved } from './state';
-import type { CliDeps, CliRequest } from './ports';
+import type { CliDeps, CliRequest, CliRoute } from './ports';
 // Only an attended owner can wait for a missing login without granting an external delivery.
 function canAwaitLogin(input: CliRequest, error: unknown) {
   return (
@@ -29,7 +29,7 @@ export function createCliEngine(engine: Omit<CliHost, 'deps'>, deps: CliDeps) {
   const cli = {
     denial: (tx: WriteTx, runId: string, terminal: boolean) => denial(ctx, tx, runId, terminal),
     credential: (run: { sessionId: string; agentId: string }) => saved(ctx, run)?.credential_id,
-    verifyRun: (runId: string, credentialId?: string) => verifyRun(host, runId, credentialId),
+    verifyRun: (runId: string, route?: CliRoute) => verifyRun(host, runId, route),
     cancelHandoffs: handoff.stop,
     transfer: handoff.transfer,
     boundary: handoff.boundary,

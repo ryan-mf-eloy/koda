@@ -173,10 +173,15 @@ export interface RunnerCommits {
   onCommit(listener: () => void): () => void;
 }
 
-export interface RoutedModel {
+export interface RoutedCredential {
+  credentialId: string;
+  /** The effective primary skipped by this CLI attempt, only for an actual rotation. */
+  rotationFrom?: string;
+}
+
+export interface RoutedModel extends RoutedCredential {
   runtime?: RuntimeKind;
   modelId: string;
-  credentialId: string;
   cooldownUntil: number | null;
   connectionId: string;
   effort: EffortLevel | null;

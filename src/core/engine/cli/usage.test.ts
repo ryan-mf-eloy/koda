@@ -29,6 +29,25 @@ async function send(...events: RuntimeEvent[]) {
   await h.driver.start(id);
   return id;
 }
+it('L05 AC 14: rotation survives rechecks and usage belongs to the actual CLI account', async () => {
+  const routing = h.ports.routing;
+  if (!routing) throw new Error('Missing route');
+  const select = routing.select;
+  const rotationFrom = h.ids.next('crd');
+  routing.select = (run, unavailable) => {
+    const chosen = select(run, unavailable);
+    return chosen && { ...chosen, rotationFrom };
+  };
+  const authorize = vi.spyOn(h.deps, 'authorize');
+  const id = await send(count(33));
+  expect(h.status(id)).toBe('completed');
+  const checks = authorize.mock.calls.filter(([input]) => input.credentialId === h.credentialId);
+  expect(checks.length).toBeGreaterThan(1);
+  for (const [input] of checks) expect(input).toMatchObject({ rotationFrom });
+  expect(rows()).toMatchObject([{ credential_id: h.credentialId, input_tokens: 33 }]);
+  expect(h.starts[0]).not.toHaveProperty('rotationFrom');
+});
+
 it('L21 AC 10: persists cumulative deltas, ignores a replay, counts a reset as partial, keeps null calls', async () => {
   const listener = vi.fn();
   h.domainBus.on('runtime.usage_reported', listener);

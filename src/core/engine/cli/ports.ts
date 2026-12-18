@@ -17,15 +17,16 @@ import type {
 import type { Blobs } from '../../storage';
 import type { ToolApprovals } from '../../tools';
 import type { UsageLedger } from '../../usage';
+import type { RoutedCredential } from '../runner/ports';
+
+export type CliRoute = Partial<RoutedCredential>;
 
 /** The switch picker and intake need the same credential lookup as a resumed turn. */
-export interface CliChoice {
+export interface CliChoice extends CliRoute {
   sessionId: string | null;
   agentId: string;
   modelId: string;
   connectionId: string;
-  /** The credential chosen by L04 when routing this attempt. */
-  credentialId?: string;
 }
 export interface CliRequest extends CliChoice {
   sessionId: string;

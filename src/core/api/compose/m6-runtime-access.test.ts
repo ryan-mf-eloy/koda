@@ -111,6 +111,29 @@ it('L05 AC 14: a closed or superseded session cannot borrow another account or h
   db.conn.prepare("update sessions set status='closed' where id=?").run(sessionId);
   expect(() => access.authorize(request)).toThrow(blocked);
 });
+it('L05 AC 14: eligibility for future rotation cannot keep an old CLI pin active', async () => {
+  const { providers, access, request, routing, pin, primary, second, facts, clock } = await setup();
+  const desktop = { principal: 'local-desktop' as const };
+  providers.facade.updateCredential({ id: primary, rotateOnLimit: true }, desktop);
+  const run = { ...request, effort: 'high' as const };
+  pin.mockReturnValue(primary);
+  const before = routing.select(run);
+  if (!before) throw new Error('Missing primary route');
+  expect(access.authorize({ ...request, ...before })).toMatchObject({ credentialId: primary });
+  facts.mockClear();
+  pin.mockReturnValue(second);
+  expect(() => access.authorize({ ...request, ...before })).toThrow(blocked);
+  expect(facts).not.toHaveBeenCalled();
+  expect(access.authorize(request).credentialId).toBe(second);
+  providers.cooldowns.note(request.modelId, second, clock.now() + 60_000, true);
+  const rotated = routing.select(run);
+  expect(rotated).toMatchObject({ credentialId: primary, cooldownUntil: null });
+  if (!rotated) throw new Error('Missing alternate route');
+  expect(access.authorize({ ...request, ...rotated })).toMatchObject({ credentialId: primary });
+  providers.facade.updateCredential({ id: primary, rotateOnLimit: false }, desktop);
+  expect(() => access.authorize({ ...request, ...rotated })).toThrow(blocked);
+});
+
 it('L05 AC 14: disabled and disconnected logins cannot authorize a turn', async () => {
   const { access, request, db, primary } = await setup();
   db.conn.prepare("update provider_credentials set status='signed-out' where id=?").run(primary);

@@ -82,7 +82,7 @@ function move(
     tx.conn
       .prepare('update runs set model_id = ?, provider_connection_id = ?,runtime=? where id = ?')
       .run(to.modelId, to.connectionId, runtime, run.runId);
-    if (sessionId !== run.sessionId) ctx.cli?.verifyRun(run.runId, to.credentialId);
+    if (sessionId !== run.sessionId) ctx.cli?.verifyRun(run.runId, to);
     ctx.log.append(tx, sessionId, {
       type: 'model.fallback',
       principal: 'system',
@@ -265,7 +265,7 @@ export function createRoutedStep(d: Deps) {
         if (
           runtime !== 'native' &&
           command.toolName === 'load_skill' &&
-          !d.ctx.cli?.verifyRun(run.runId, control.model?.credentialId)?.skillsSynced
+          !d.ctx.cli?.verifyRun(run.runId, control.model)?.skillsSynced
         )
           throw new KodaError('skill.not_available');
         return { kind: 'calls', initial: true, calls: [command] };

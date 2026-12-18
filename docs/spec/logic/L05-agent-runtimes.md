@@ -1360,7 +1360,11 @@ Restart and recovery:
 R2399. At dispatch, resolve the agent in the active conversation and verify
 membership in a channel. Re-read the selected model, account, installation
 and host. A conversation override can only reduce the verified agent mode.
-An alternate credential requires explicit rotation consent. A stale account,
+An alternate credential requires explicit rotation consent. When the scheduler
+skips an account for a CLI attempt, keep its identity for that attempt and
+verify it against the current selection before launching or continuing. The
+rotation flag on an earlier pin cannot authorize a stale choice (R3285).
+A stale account,
 disabled model or mismatched host invalidates the attempted dispatch.
 When no compatible rotation is available, retain the identity of a signed-out CLI
 login only to enter the runtime hold. Reject the dispatch before a lease or process

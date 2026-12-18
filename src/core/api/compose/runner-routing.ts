@@ -105,7 +105,12 @@ export function nativeRoutingOf(
       for (;;) {
         const selected = credential(agentId, modelId, excluded);
         if (!selected) return cooling;
+        const primary =
+          excluded.size && model.profile.runtime !== 'native'
+            ? credential(agentId, modelId)?.id
+            : undefined;
         const candidate = {
+          ...(primary && primary !== selected.id ? { rotationFrom: primary } : {}),
           modelId,
           connectionId: model.connectionId,
           credentialId: selected.id,
