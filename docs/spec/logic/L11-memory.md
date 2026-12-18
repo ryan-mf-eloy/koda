@@ -451,10 +451,24 @@ agent that has ≥ 50 active unpinned agent-authored entries changed since its l
    and `memory.get`. A maintenance pass never deletes an active entry solely because of age.
 
 Consolidation is skipped when L04's `resolveRole('fast', { forModelId })` returns `null` (no model callable
-one-shot, e.g. a user with only CLI subscriptions; L04 §5.8, work#26), the agent's memory is
+one-shot, e.g. a user whose CLI subscriptions lack verified support; L04 §5.8, work#26), the agent's memory is
 disabled, or the workspace setting `memory.consolidation` is off (default on, L26). The skip is
 shown in the Memory section ("Consolidation needs a model Koda can call directly"). Max 20 model
 calls per agent per run of the job.
+
+**Retrying a partially completed window (R3383).** Check the agent's current
+model, memory settings, eligibility, authorization and budget before sending
+each group. Discard a pending response when the role, login, consent or source
+notes change. A failed call, timeout or invalid response leaves that group
+pending. A successful merge or `keep-all` completes that group's work.
+
+The next window may retry up to 20 pending groups of up to eight original
+entries each, even when another merge reduced the eligible count below 50.
+Recheck eligibility, membership and revisions before retrying. Drop a group
+if an entry was edited, deleted or pinned. Preserve the original window's
+timestamp so newer entries still count toward the next 50-entry threshold.
+The pending marker contains only grouped sequence numbers, timestamps and
+revision numbers. No prompt, memory text or credential is stored in it.
 
 **Host runs and mirrored sessions** (remote-Core hosts, L24b §5.16, §5.19). A run on a host reads
 and writes this agent's memory through `home.memory.search` and `home.memory.write`; L11 handles

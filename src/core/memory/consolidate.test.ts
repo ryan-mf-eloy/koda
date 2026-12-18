@@ -143,6 +143,17 @@ it('L11 AC 11: consolidates two eligible clusters with usage attribution and res
   for (const row of rows.slice(-3))
     expect((await h.lib.get({ id: row.id }, caller)).content).toBe(row.content);
 });
+it('L05 §5.13: a failed native group retries after the other merge reduces 50 candidates to 49', async () => {
+  const h = setup();
+  h.seed(50);
+  h.call.mockRejectedValueOnce(new Error('model unavailable'));
+  expect((await h.execute()).value).toEqual({ merged: 1, removed: 1 });
+  expect(h.conn.prepare('SELECT count(*) FROM memories').pluck().get()).toBe(49);
+  expect((await h.execute()).value).toEqual({ merged: 1, removed: 1 });
+  expect(h.call).toHaveBeenCalledTimes(3);
+  expect(h.call.mock.calls[2]?.[0].prompt).toBe(h.call.mock.calls[0]?.[0].prompt);
+});
+
 it('L11 AC 36: an Ollama agent uses only its own local model until explicit cloud fast selection', async () => {
   const h = setup();
   h.seed(50);

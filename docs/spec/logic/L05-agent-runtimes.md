@@ -956,7 +956,8 @@ completions. A CLI runtime serves them through `oneShot` (§3.1) when `runtimes.
   the ledger with the purpose of the role call (L21); usage comes from what the CLI reports.
 - A call that fails, times out (60 s) or returns tool use instead of text falls back to L04's
   degraded rule for that call only (title = first 60 characters of the user message, handoff = the
-  last message truncated, consolidation retried at the next window; work#26), and the next call
+  last message truncated, only failed consolidation groups retried at the next window
+  under L11 §5.7 and R3383), and the next call
   tries again.
 - Until the spike sets `oneShot` for a runtime, a user whose only credentials are `cli` on that
   runtime gets the degraded rule, and Settings → Labs shows "Titles and summaries use a simple rule
