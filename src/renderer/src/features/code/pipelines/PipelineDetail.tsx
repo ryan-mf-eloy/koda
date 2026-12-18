@@ -26,19 +26,45 @@ export interface PipelineDetailProps {
 
 /** Run summary, actions, stage graph and the selected job's log. */
 export function PipelineDetail({ pipeline, repo }: PipelineDetailProps) {
+  const [settings, showSettings] = useState(false);
+  // A forge can reuse the run id and original start time when only failed jobs are retried.
+  const attemptJobs =
+    pipeline.status === 'failure'
+      ? pipeline.stages.flatMap((stage) => stage.jobs.map((job) => job.id)).sort()
+      : null;
+  const attempt = JSON.stringify([
+    repo.id,
+    pipeline.id,
+    pipeline.commitSha,
+    pipeline.startedAt,
+    attemptJobs,
+  ]);
+  return (
+    <>
+      <PipelineAttempt
+        key={attempt}
+        repo={repo}
+        pipeline={pipeline}
+        choose={() => showSettings(true)}
+      />
+      {settings && <ProjectSettings repoId={repo.id} onClose={() => showSettings(false)} />}
+    </>
+  );
+}
+
+function PipelineAttempt({ pipeline, repo, choose }: PipelineDetailProps & { choose: () => void }) {
   const { t } = useTranslation('code');
   const rerun = useCommand('code.rerunChecks');
   const cancel = useCommand('code.cancelPipeline');
   const explain = useCommand('code.explainFailure');
   const input = { ...projectInput(repo.id), pipelineId: pipeline.id };
-  const [settings, showSettings] = useState(false);
   const [explanation, setExplanation] = useState<string>();
   const agents = useAgents();
   const agent = repo.ciAgentId ? agents.byId.get(legacyEntityId(repo.ciAgentId)) : undefined;
   const busy = rerun.state === 'pending' || cancel.state === 'pending';
   async function explainRun() {
     if (!repo.ciAgentId) {
-      showSettings(true);
+      choose();
       return;
     }
     const result = await explain.run(input);
@@ -153,7 +179,7 @@ export function PipelineDetail({ pipeline, repo }: PipelineDetailProps) {
               {t('pipelines.workflow')}
             </a>
           )}
-          {pipeline.failureSummary && !explanation && !explaining && (
+          {canExplain && pipeline.failureSummary && !explanation && !explaining && (
             <Button size="sm" variant="ghost" onClick={() => setExplaining(true)}>
               {t('pipelines.saved')}
             </Button>
@@ -174,7 +200,6 @@ export function PipelineDetail({ pipeline, repo }: PipelineDetailProps) {
             onClose={() => setExplaining(false)}
           />
         ) : null}
-        {settings && <ProjectSettings repoId={repo.id} onClose={() => showSettings(false)} />}
         {github && pipeline.stagesInferred && (
           <p className="text-xs text-fg-muted">{t('pipelines.inferred')}</p>
         )}

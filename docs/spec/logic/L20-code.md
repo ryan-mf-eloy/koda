@@ -1724,6 +1724,10 @@ configured CI agent and display streamed deltas, saved summaries or a failure se
 Use run targets for a GitHub workflow and job targets for individual retries. The workflow
 form accepts plain string, number or boolean inputs (R2888–R2889).
 
+Show saved or live explanations only for a failed attempt. When a forge reuses the run ID,
+a different start time, commit or set of job IDs starts a new explanation context.
+Close the old explanation and ignore late command replies and stream updates (R4042).
+
 ### 9.6 Review and merge controls
 
 Display the reported counts and preserve unknown values. Load each file diff separately

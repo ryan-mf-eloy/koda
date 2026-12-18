@@ -2206,6 +2206,12 @@ separately in the M3 exit gate.
 | R4040 | Sidebar warnings      | Preserve the current conversation’s enforcement markers on both sidebar row types and clear them with the next projection.                    | L05 §5.15, §9    |
 | R4044 | Runtime invalidations | Supersede pending runtime, enforcement and session reads after a matching change. Coalesce refreshes and let a cold chat loader recover once. | L05 §9, L30 §5.6 |
 
+### M6 · Scope failure explanations to the current attempt
+
+| #     | Topic          | Decision                                                                                                   | Documents      |
+| ----- | -------------- | ---------------------------------------------------------------------------------------------------------- | -------------- |
+| R4042 | Pipeline retry | Discard earlier explanations and late replies when the start, commit or jobs change under a reused run ID. | L20 §5.9, §9.5 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
