@@ -1,3 +1,5 @@
+import { createRequire } from 'node:module';
+import type * as headless from '@xterm/headless';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { join } from 'node:path';
 import { it, expect, vi, onTestFinished } from 'vitest';
@@ -13,6 +15,14 @@ const owner = { principal: 'local-desktop', clientId: 'desktop' } as const;
 it.runIf(bench)(
   'L27 AC 11 B24, L20 AC 17, L20 AC 33: real standalone host into one terminal stream',
   async () => {
+    const { Terminal } = createRequire(import.meta.url)('@xterm/headless') as typeof headless;
+    const parse = vi.spyOn(Terminal.prototype, 'write');
+    onTestFinished(() => parse.mockRestore());
+    const control = new Terminal({ logLevel: 'off' });
+    await new Promise<void>((resolve) => control.write('control', resolve));
+    expect(parse).toHaveBeenCalledOnce();
+    control.dispose();
+    parse.mockClear();
     const t = migratedTestDb();
     const env = { HOME: t.dir, LANG: 'C', SystemRoot: process.env['SystemRoot'] };
     const pty = createNodePtyBridge(realClock, env, join(process.cwd(), 'out/main/pty-host.js'));
@@ -49,14 +59,14 @@ it.runIf(bench)(
     const blocks = 80 * 30;
     const source = `if(process.env.CODEX_HOME!==process.cwd()||process.env.UNLISTED)process.exit(2)
 process.stdin.once('data',()=>{
-let count=0
+let count=0,accepted=0
 const frame=Buffer.alloc(65536,120)
 const start=performance.now()
 function emit(){
-if(count===${blocks}){process.stdout.write('',()=>process.exit(0));return}
+if(count===${blocks}){process.stdout.write('',()=>process.stdout.write('KODA_BYTES='+accepted+'!',()=>process.exit(0)));return}
 count++
 const next=()=>setTimeout(emit,Math.max(0,start+count*12.5-performance.now()))
-if(process.stdout.write(frame))next()
+if(process.stdout.write(frame,()=>{accepted+=frame.length}))next()
 else process.stdout.once('drain',next)
 }
 emit()
@@ -67,6 +77,7 @@ emit()
       argv: [process.execPath, '-e', source],
     });
     const stream = await sessions.service.attachTerminal({ id, after: 0 }, owner);
+    let report = '';
     let bytes = 0,
       frames = 0;
     const timing = monitorEventLoopDelay({ resolution: 5 });
@@ -77,20 +88,36 @@ emit()
         if (frame.type !== 'items') continue;
         for (const item of frame.items)
           if (item.kind === 'output') {
-            bytes += item.data.replaceAll(/[^x]/g, '').length;
+            const other = item.data.replaceAll(/x+/g, '');
+            bytes += item.data.length - other.length;
+            report += other;
             frames++;
           }
       }
     })();
     await sessions.service.writeTerminal({ id, data: 'go\r' }, owner);
-    await drain;
-    timing.disable();
+    try {
+      await drain;
+    } finally {
+      timing.disable();
+    }
+    const produced = Number(/KODA_BYTES=(\d+)!/.exec(report)?.[1]);
+    const coreParseCalls = parse.mock.calls.length;
     const p99 = timing.percentile(99) / 1e6;
     process.stdout.write(
-      JSON.stringify({ bytes, frames, p99, durationMs: performance.now() - start }) + '\n',
+      JSON.stringify({
+        produced,
+        bytes,
+        frames,
+        coreParseCalls,
+        p99,
+        durationMs: performance.now() - start,
+      }) + '\n',
     );
     expect(await exited).toBe(0);
-    expect(bytes).toBe(blocks * 65536);
+    expect(produced, 'The writer must report the accepted payload').toBe(blocks * 65536);
+    expect(bytes).toBe(produced);
+    expect(coreParseCalls).toBe(0);
     expect(put).not.toHaveBeenCalled();
     expect(p99).toBeLessThanOrEqual(20);
   },

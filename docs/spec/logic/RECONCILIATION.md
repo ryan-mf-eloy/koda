@@ -2061,6 +2061,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | R3314 | Exercise the real input field | After opening a project terminal, wait for the input field to be editable. Verify the running process replies twice across a renderer reload. Confirm the process stays alive while the close dialog is open. | L20 §9.7, AC 17 |
 
+### M6 terminal throughput measurement
+
+| #     | Topic                                              | Decision                                                                                                                                                                                                          | Documents                |
+| ----- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| R3280 | Verify delivery and parser isolation independently | Count completed payload bytes in the PTY writer and compare with the attached client. Verify that the Core-side parser counter detects a control write, then require zero invocations during the measured stream. | L27 B24 AC 11, L20 §5.13 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

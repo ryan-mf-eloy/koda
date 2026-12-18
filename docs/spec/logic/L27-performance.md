@@ -233,6 +233,9 @@ Criteria without a tag run on `linux-ci` (L28 §1).
     number of persisted snapshot rows per streaming block is ≤ 21.
 11. B24: with a PTY writing 5 MiB/s for 30 s, the bytes delivered to the attached client equal the
     bytes the PTY produced, and the Core thread performs no terminal parse call.
+    Compare the payload counted by completed writes with the attached client's count.
+    Exclude the start handshake and the producer's final counter. Verify the Core-side
+    parser counter with a positive control before timing the stream (R3280).
 12. B25: a checkpoint of `W-repo` lists the three 20 MiB untracked files as skipped and stores
     none of them.
 13. The memory report of B13 lists counted and not-counted processes on separate lines as defined
