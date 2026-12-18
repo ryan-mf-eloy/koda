@@ -3,6 +3,7 @@ import type { Id } from '@koda/contracts/ids';
 import { isKnownErrorCode } from '@koda/contracts/errors';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { Principal } from '@koda/contracts/principal';
+import { invalidateProject } from '../project-activity';
 import { KodaError } from '../../kernel';
 import type { WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
@@ -216,6 +217,7 @@ export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id
     input.principal,
     { kind: 'run', id },
   );
+  invalidateProject(ctx.feed, tx, input.conversationId);
   ctx.touch(tx, input.conversationId, input.agent.id);
   ctx.poke(tx);
   return id;

@@ -54,6 +54,7 @@ export function switchSession(ctx: MockContext, log: ConversationLog, target?: S
   sessions.append(log, 'session.closed', { reason }, null);
   log.archived.set(from, log.events);
   log.sessionId = next;
+  ctx.state.code.invalidateActivity(ctx.state.conversations.get(log.conversationId)?.worktreeId);
   sessions.setEnforcement(log, []);
   log.reason = reason;
   log.createdAt = at;

@@ -257,8 +257,13 @@ export class MockSessions {
   putRun(log: ConversationLog, next: RunView): RunView {
     const stamped = { ...next, updatedAt: this.kernel.iso() };
     const index = log.runs.findIndex((row) => row.id === next.id);
+    const changed = log.runs[index]?.state !== next.state;
     if (index >= 0) log.runs[index] = stamped;
     else log.runs.push(stamped);
+    if (changed)
+      this.state.code.invalidateActivity(
+        this.state.conversations.get(log.conversationId)?.worktreeId,
+      );
     return stamped;
   }
 

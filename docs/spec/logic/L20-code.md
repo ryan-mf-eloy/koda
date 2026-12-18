@@ -1408,7 +1408,14 @@ process row. Do not poll an idle workspace (R2485–2486).
   authority to another session. A plan run claims no writer (R2354).
   A pending end snapshot or rewind restore also holds the checkout across
   conversations through the final database write (R2361, ADR 0141).
-- `Worktree.sessionIds` = sessions with that `worktreeId`, newest first.
+- `Worktree.sessionIds` includes the sessions of live conversations on this worktree,
+  newest first. Omit tombstoned conversations and their runs immediately, even while
+  their transcript remains in the retention window.
+- A new coding conversation, its deletion, a new session, a queued run and each
+  run transition invalidate the owning project in the same transaction. This
+  includes read-only runs. A changed pull in the forge cache also invalidates
+  its project, including when only checks changed. Re-reading identical data
+  adds no change (R4000, L30 §5.6).
 - `Worktree.status` derivation, first match: any run `waiting_approval`/`waiting_input` →
   `needs-you`; any run `running`/`queued` → `working`; latest run `failed` → `failed`; latest run
   `completed` within 24 h → `done`; else `idle`.

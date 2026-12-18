@@ -14,13 +14,13 @@ export function activity(
   const { conn } = d.db;
   const sessionIds = conn
     .prepare(
-      'select sessions.id from sessions join conversations c on sessions.conversation_id=c.id where c.worktree_id=? order by sessions.created_at desc,sessions.id desc limit 10000',
+      'select sessions.id from sessions join conversations c on sessions.conversation_id=c.id where c.worktree_id=? and c.deleted_at is null order by sessions.created_at desc,sessions.id desc limit 10000',
     )
     .pluck()
     .all(t.id) as WorktreeView['sessionIds'];
   const run = conn
     .prepare(
-      `select runs.status,runs.ended_at from runs join conversations c on runs.conversation_id=c.id where c.worktree_id=? order by case when runs.status in ('waiting_input','waiting_approval') then 0 when runs.status in ('running','queued') then 1 else 2 end, runs.updated_at desc,runs.id desc limit 1`,
+      `select runs.status,runs.ended_at from runs join conversations c on runs.conversation_id=c.id where c.worktree_id=? and c.deleted_at is null order by case when runs.status in ('waiting_input','waiting_approval') then 0 when runs.status in ('running','queued') then 1 else 2 end, runs.updated_at desc,runs.id desc limit 1`,
     )
     .get(t.id) as { status: string; ended_at: number | null } | undefined;
   let status: WorktreeView['status'] = 'idle';

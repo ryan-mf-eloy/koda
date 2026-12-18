@@ -1,5 +1,6 @@
 import { CONVERSATION_LIMITS, type Conversation } from '@koda/contracts/entities/conversation';
 import type { Principal } from '@koda/contracts/principal';
+import { invalidateProject } from '../project-activity';
 import { KodaError } from '../../kernel';
 import type { WriteTx } from '../../db';
 import type { CreateConversationInput, DirectoryAgent } from '../ports';
@@ -61,8 +62,10 @@ function insertRow(
     .get(id) as ConversationRow;
   ctx.record(tx, 'conversation.created', row, principal);
   ctx.touch(tx, id);
-  if (input.worktreeId)
+  if (input.worktreeId) {
     ctx.feed.append(tx, [{ topic: 'worktrees', entityId: input.worktreeId, op: 'upsert' }]);
+    invalidateProject(ctx.feed, tx, id);
+  }
   return toConversation(row);
 }
 

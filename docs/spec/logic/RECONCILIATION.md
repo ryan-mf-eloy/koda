@@ -2191,6 +2191,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3325 | Keep fixtures local and test lifetimes explicit | Group bridge, native access, attachment, transfer, tool, panel, CLI and RPC tests by behavior. Preserve all test titles, host checks, database teardown and both object formats. | L00 §3, L05, L08, L20 |
 
+### M6 project activity and query invalidation
+
+| #     | Topic             | Decision                                                                                                                                                                                                                                                     | Documents           |
+| ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
+| R4000 | Worktree activity | Invalidate the owning project in the transaction that changes its sessions, run state or cached pull. Omit deleted conversations. Unchanged pulls and unrelated conversations leave the project feed alone. Keep the existing list and detail subscriptions. | L20 §5.15, L30 §5.6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -1,5 +1,6 @@
 import type { RunState } from '@koda/contracts/entities/session';
 import type { Principal } from '@koda/contracts/principal';
+import { invalidateProject } from '../project-activity';
 import { KodaError, toIso } from '../../kernel';
 import type { JsonValue, WriteTx } from '../../db';
 import type { EngineCtx, EngineDomainEvent } from './context';
@@ -215,6 +216,7 @@ export function writeTransition(
       });
     }
   }
+  invalidateProject(ctx.feed, tx, row.conversation_id);
   ctx.touch(tx, row.conversation_id, row.agent_id);
   if (terminal || (from === 'running' && target.state !== 'running'))
     tx.afterCommit(() =>

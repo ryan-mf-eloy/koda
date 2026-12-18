@@ -6,6 +6,7 @@ import {
   type SessionView,
 } from '@koda/contracts/entities/session';
 import type { Principal } from '@koda/contracts/principal';
+import { invalidateProject } from '../project-activity';
 import { KodaError, toIso } from '../../kernel';
 import type { Db, WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
@@ -103,6 +104,7 @@ export function openSession(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput
   tx.conn
     .prepare('update conversations set active_session_id = ? where id = ?')
     .run(id, input.conversationId);
+  invalidateProject(ctx.feed, tx, input.conversationId);
   ctx.log.append(tx, id, {
     type: 'session.opened',
     principal: input.principal,
