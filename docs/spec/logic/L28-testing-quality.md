@@ -291,6 +291,14 @@ Each scenario moves the second checkout within the fixture to exercise
 recovery. The terminal must echo the input with the test prefix before
 it exits. Tests for unavailable operations use no vendor credentials,
 external services or shell installers.
+After recovering the worktree in each Git format, run two reviewed setup
+commands in the primary checkout of the disposable repository. Use the real
+PTY host and local shell. The first command exits with code 7. Verify its
+terminal and failed setup state. The replacement exits with code 0. Before
+approving it, reject both the former hash and an unapproved run without
+launching another terminal. The new approval must result in a successful
+setup. Both replies count in the headless contract matrix (R3304).
+
 Use a trusted local checkout for desktop script and editor tests. Exercise
 both Git object formats. Inject a PTY at the process boundary and record
 desktop shell calls. Check the command, working directory and final terminal

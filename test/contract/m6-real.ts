@@ -54,7 +54,7 @@ export async function project(home: string, temp: string, format: Format) {
       throw new Error('Unexpected checkout outside the fixture');
     await rename(checkout, join(temp, 'moved-checkout'));
   }
-  return { git, move };
+  return { git, move, root };
 }
 async function first<T>(open: Promise<AsyncIterable<T>>) {
   const iterator = (await open)[Symbol.asyncIterator]();
@@ -169,11 +169,53 @@ export async function realTerminal() {
   }
 }
 
+async function reviewedSetup(
+  code: KodaClient['code'],
+  root: string,
+  repoId: string,
+  worktreeId: string,
+) {
+  const dir = join(root, '.koda');
+  await mkdir(dir, { recursive: true });
+  const run = () => code.runWorktreeScript({ worktreeId, kind: 'setup' });
+  const review = async () => (await code.getRepo({ repoId, preview: true })).preview?.setup;
+  const terminals = async () =>
+    (await code.listTerminals({ worktreeId })).filter((t) => t.kind === 'setup');
+  let previous: string | undefined;
+  for (const exitCode of [7, 0]) {
+    const setup = ['exit ' + exitCode];
+    await writeFile(join(dir, 'worktree.json'), JSON.stringify({ setup }));
+    const current = await review();
+    if (!current) throw new Error('Missing reviewed commands');
+    expect(current).toMatchObject({ commands: setup, approved: false });
+    if (previous)
+      await refusal(code.approveScripts({ repoId, setupHash: previous }), 'code.hash_stale');
+    const before = await terminals();
+    await refusal(run(), 'code.script_not_approved');
+    expect(await terminals()).toEqual(before);
+    await code.approveScripts({ repoId, setupHash: current.hash });
+    expect((await review())?.approved).toBe(true);
+    const {
+      value: { terminalId },
+    } = await run();
+    const after = await terminals();
+    expect(after).toHaveLength(before.length + 1);
+    expect(after.find((t) => t.id === terminalId)).toMatchObject({ state: 'exited', exitCode });
+    const { worktrees } = await code.getRepo({ repoId });
+    expect(worktrees.find((w) => w.id === worktreeId)).toMatchObject({
+      state: 'ready',
+      setupState: exitCode === 0 ? 'done' : 'failed',
+    });
+    await code.closeTerminal({ id: terminalId });
+    previous = current.hash;
+  }
+}
+
 export async function realCode(format: Format) {
   const scenario = await headlessScenario();
   try {
     const { dirs } = scenario;
-    const { move } = await project(await realpath(dirs.home), dirs.temp, format);
+    const { move, root } = await project(await realpath(dirs.home), dirs.temp, format);
     const { client, calls } = await scenario.start(undefined, true);
     await client.vault.setup({ method: 'passphrase', passphrase: 'contract fixture only' });
     const backend: ContractBackend = { name: 'real', client, calls, close: scenario.close };
@@ -203,6 +245,7 @@ export async function realCode(format: Format) {
       await noAccount(client, repoId, worktreeId);
       await noVendor(client);
     }
+    await reviewedSetup(code, root, repoId, worktreeId);
     await code.removeProject({ repoId });
     expect((await code.listRepos({})).items).toHaveLength(0);
   } finally {

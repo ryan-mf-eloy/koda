@@ -8,8 +8,6 @@ import { answered, coverageRows, m6, type ContractMeta, type RunCase } from './m
 
 // The headless leg has no vendor account, shell installer, linked session or remote.
 const refusals = new Set([
-  'code.approveScripts',
-  'code.runWorktreeScript',
   'code.fetch',
   'code.push',
   'code.openInEditor',
@@ -114,11 +112,13 @@ for (const leg of LEGS) {
         'L20 AC 17 starts the bundled PTY host, echoes input and restarts a terminal through dev attach',
         realTerminal,
       );
-      scenario('L30 AC 2 exercises local Git, ACP and provider refusals through dev attach', () =>
-        realCode('sha1'),
+      scenario(
+        'L30 AC 2 and L20 AC 4 exercise local Git, setup scripts, ACP and provider refusals through dev attach',
+        () => realCode('sha1'),
       );
-      scenario('L20 AC 1 preserves SHA-256 objects in a local worktree through dev attach', () =>
-        realCode('sha256'),
+      scenario(
+        'L20 AC 1 and L20 AC 4 preserve SHA-256 objects and run reviewed setup through dev attach',
+        () => realCode('sha256'),
       );
     }
   });

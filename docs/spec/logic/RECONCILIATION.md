@@ -1942,6 +1942,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
 | R3301 | PostgreSQL through a linked agent | Exercise the same refusal cases with the connector and a linked agent. Use separate disposable TLS servers and process trust settings. Check the recorded tool result against the server log, rollback and recovery. Keep the normal suite independent of an installed database. | L16 AC 28, L28 §5.3, ADR 0147 |
 
+### M6 headless script outcomes
+
+| #     | Topic                                 | Decision                                                                                                                                                                                                                                     | Documents          |
+| ----- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R3304 | Run approved setup through dev attach | Exercise the bundled PTY host with two approved local exit codes in both Git object formats. Check revocation on edit, failed setup and successful recovery. Require validated results for both approval and execution on each contract leg. | L20 AC 4, L28 §5.4 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
