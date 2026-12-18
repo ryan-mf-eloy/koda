@@ -1900,6 +1900,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | R3260 | Route numeric pull queries to the project index | Keep channel prefixes for names. Use local project and cache-only pull summaries for recents. Revalidate mock review ownership on each search and preserve project identity through navigation. | L25 §5.1, L20 §5.7, L30 §5.9 |
 
+### M6 per-window project status
+
+| #     | Topic                                           | Decision                                                                                                                                                        | Documents                           |
+| ----- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| R2393 | Identify the visible project and live terminals | Scope focus by validated route ids. Resolve worktrees by identity when branch names repeat. Subscribe to the global terminal list without one request per tree. | L20 §§5.7, 5.12, L22 §5.2, L30 §5.9 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

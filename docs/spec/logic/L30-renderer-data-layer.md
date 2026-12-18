@@ -622,7 +622,10 @@ and disappears on `ready`. Budget: Core crash â†’ window ready with fresh data â
   in 66 files. M3 left 53 in 42 files. The M4 agent integration left 51 in 40 files (R389)
   and the chat integration left 50 in 39 files (R442). M5 moved six integration reads to query hooks, leaving
   44 occurrences in 35 files (R1140). One occurrence is a documentation example in
-  `services/use-resource.ts`. There are 43 actual calls in 34 files. Keep the recorded limit equal to the observed literal count after a migration.
+  `services/use-resource.ts`. That left 43 actual calls in 34 files. M6 Code screens reduced the count to 21 literal
+  occurrences in 16 files. After the status bar switched project, host and terminal data
+  to the Core, 18 occurrences remain in those 16 files, including the same documentation
+  example (R2393). Keep the recorded limit equal to the observed literal count after a migration.
   The glob excludes test files and must find source files even when the count reaches zero.
 
 ### 5.7 Streams in the renderer

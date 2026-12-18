@@ -256,6 +256,12 @@ in the Today popover, as "≈ $x at API prices (estimate)", on its own line. The
 
 ### 5.2 Focus
 
+R2393. Each window reports the project in its current Code route and only
+the pull number, pipeline or worktree selected by that route. Ignore invalid
+routes. Resolve a branch by the focused worktree id when present and never
+choose an ambiguous branch by name. The terminal menu reads the global list
+once and uses the live PTY count from the status snapshot when available.
+
 A subscriber's focus is set by the renderer on navigation: the open conversation (its session's
 worktree, if a code session) or the open worktree route (`/code/:repo/changes/:worktree`). Focus
 precedence: worktree route > conversation's worktree > none. With no focus the Branch item is hidden.

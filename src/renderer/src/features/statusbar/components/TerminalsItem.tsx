@@ -1,13 +1,13 @@
 import { SquareTerminal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { TerminalSession } from '@/domain';
+import type { StatusData } from '../hooks/use-status-data';
 import { StatusDot } from '@/design-system/primitives';
 import { PopoverSection } from './PopoverSection';
 import { Hidden, StatusItem } from './StatusItem';
 
 export interface TerminalsItemProps {
   count: number;
-  terminals: (TerminalSession & { worktree: string })[];
+  terminals: StatusData['terminals'];
   measure?: boolean;
 }
 

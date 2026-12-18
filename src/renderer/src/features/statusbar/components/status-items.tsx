@@ -83,19 +83,23 @@ export function rightEntries(model: StatusModel): StatusEntry[] {
     entries.push({
       id: 'branch',
       render: (measure) => (
-        <BranchItem branch={status.branch} ci={status.ci} repos={model.repos} measure={measure} />
+        <BranchItem
+          worktreeId={status.worktreeId}
+          branch={status.branch}
+          ci={status.ci}
+          repos={model.repos}
+          measure={measure}
+        />
       ),
     });
   }
-  // Terminals and hosts have a source on the web build only until the Core measures them: an
-  // item with no source says nothing instead of "0" or "1/1" above an empty list.
   const terminals = status.terminals;
   if (model.served.terminals || (terminals !== null && terminals > 0)) {
     entries.push({
       id: 'terminals',
       render: (measure) => (
         <TerminalsItem
-          count={model.terminals.length || (terminals ?? 0)}
+          count={terminals ?? model.terminals.length}
           terminals={model.terminals}
           measure={measure}
         />
