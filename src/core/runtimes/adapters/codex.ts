@@ -1,13 +1,15 @@
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import { thread } from './config';
-import { decode } from './events';
+import { decode, usageLimit } from './events';
 import { lines } from './lines';
 import type { Channel, Protocol } from './protocol';
 import { record } from './usage';
 
 const identifier = z.string().min(1).max(128);
 const rpcId = z.union([identifier, z.int()]);
+const turnError = z.object({ codexErrorInfo: z.unknown().optional() }).nullish();
+const completed = z.object({ id: identifier, status: z.string(), error: turnError });
 const established = z.object({
   thread: z.object({ id: identifier }),
   approvalPolicy: z.string(),
@@ -90,7 +92,25 @@ async function answer(c: Channel, method: string, id: string | number, p: Record
 export async function codex(c: Channel): Promise<Protocol> {
   const args = thread(c.start, c.launch, c.oneShot);
   let current: string | null = null;
+  let refused = false;
   let threadId: string | null = null;
+  function noteTurnError(p: Record<string, unknown>) {
+    if (!current || p.turnId !== current) return;
+    refused =
+      p.willRetry === false && turnError.parse(p.error)?.codexErrorInfo === 'usageLimitExceeded';
+  }
+  function finish(raw: unknown) {
+    const turn = completed.parse(raw);
+    if (turn.id !== current) return;
+    current = null;
+    const info = turn.error?.codexErrorInfo;
+    if (turn.status === 'failed' && (info === 'usageLimitExceeded' || (info == null && refused)))
+      c.emit(usageLimit());
+    refused = false;
+    c.complete(
+      turn.status === 'completed' ? 'end' : turn.status === 'interrupted' ? 'interrupted' : 'error',
+    );
+  }
   const rpc = connection(c, async (method, p, id) => {
     if (id !== undefined) {
       if (!current || p.threadId !== threadId || p.turnId !== current) return;
@@ -99,19 +119,8 @@ export async function codex(c: Channel): Promise<Protocol> {
     if (p.threadId !== undefined && p.threadId !== threadId) return;
     if (method !== 'account/rateLimits/updated' && p.threadId !== threadId) return;
     if (p.turnId !== undefined && p.turnId !== current) return;
-    if (method === 'turn/completed') {
-      const turn = z.object({ id: identifier, status: z.string() }).parse(p.turn);
-      if (turn.id !== current) return;
-      current = null;
-      c.complete(
-        turn.status === 'completed'
-          ? 'end'
-          : turn.status === 'interrupted'
-            ? 'interrupted'
-            : 'error',
-      );
-      return;
-    }
+    if (method === 'error') return noteTurnError(p);
+    if (method === 'turn/completed') return finish(p.turn);
     if (method === 'thread/tokenUsage/updated') c.report(p);
     for (const e of decode('codex', { method, params: p })) c.emit(e);
   });

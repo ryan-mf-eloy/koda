@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { decode } from './events';
+import { decode, usageLimit } from './events';
 import { lines } from './lines';
 import type { Channel, Protocol } from './protocol';
 import { record } from './usage';
@@ -7,6 +7,16 @@ import { record } from './usage';
 export function claude(c: Channel, id: string): Protocol {
   const write = (msg: unknown) => c.proc.write(Buffer.from(JSON.stringify(msg) + '\n'));
   const writes = new Map<string, string>();
+  let refusal: ReturnType<typeof usageLimit> | undefined;
+  function observe(f: Record<string, unknown>) {
+    if (f.agent_id != null || f.parent_tool_use_id != null) return;
+    if (f.type === 'rate_limit_event') {
+      const info = record.parse(f.rate_limit_info);
+      refusal = info.status === 'rejected' ? usageLimit(info.resetsAt) : undefined;
+    }
+    if (f.type === 'assistant')
+      refusal = f.error === 'rate_limit' ? (refusal ?? usageLimit()) : undefined;
+  }
   function accept(frame: unknown) {
     for (const event of decode('claude-cli', frame)) {
       c.emit(event);
@@ -25,21 +35,34 @@ export function claude(c: Channel, id: string): Protocol {
       }
     }
   }
+  function finish(f: Record<string, unknown>) {
+    if (c.oneShot)
+      c.emit({ type: 'text.delta', blockId: 'text', text: z.string().parse(f.result) });
+    writes.clear();
+    c.report(f);
+    if (
+      refusal &&
+      f.is_error === true &&
+      (f.subtype === 'success' || f.subtype === 'error_during_execution')
+    )
+      c.emit(refusal);
+    refusal = undefined;
+    c.complete(f.is_error ? 'error' : f.subtype === 'error_max_turns' ? 'max-steps' : 'end');
+  }
   async function read() {
     for await (const line of lines(c.proc.output)) {
       const f = record.parse(JSON.parse(line));
       if (!c.oneShot && f.session_id !== undefined && f.session_id !== id) return c.fail();
-      if (f.type === 'result') {
-        if (c.oneShot)
-          c.emit({ type: 'text.delta', blockId: 'text', text: z.string().parse(f.result) });
-        writes.clear();
-        c.report(f);
-        c.complete(f.is_error ? 'error' : f.subtype === 'error_max_turns' ? 'max-steps' : 'end');
-      } else accept(f);
+      if (f.type === 'result') finish(f);
+      else {
+        observe(f);
+        accept(f);
+      }
     }
   }
   void read().catch(c.fail);
   async function send(content: string) {
+    refusal = undefined;
     if (c.oneShot) {
       c.proc.write(Buffer.from(content));
       c.proc.endInput();

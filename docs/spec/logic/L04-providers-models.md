@@ -860,6 +860,13 @@ for the submitted run. Subscribe before submission so a quick decision and a slo
 filesystem exercise the same assertion (R388).
 Revocation during backoff stops the next request before any provider or ledger call.
 
+**Failed CLI turns** (R3500, R3501). Apply the same consent, cooldown and hop rules to a
+terminal subscription refusal (L05 §3.2). Use the executing host's pinned login for the
+usage row, window lookup and cooldown. Reaching 100% alone does not start a hop.
+Unlike a native model call, a CLI turn can execute tools before a refusal. Before any automatic
+handoff or retry, check this turn's effects (L06 §5.8). Keep the cooldown even if the run
+cannot retry. See [ADR 0170](../../adr/0170-cli-quota-handoff.md).
+
 **Reachable models** (R57). A model M is _reachable_ from a run whose current model is P when the
 hop P → M is not crossing, or M is the run's agent fallback model (or the workspace fallback, for a
 run whose agent has none) and that fallback carries `allowCrossing = true`. Every path by which a

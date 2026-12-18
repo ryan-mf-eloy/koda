@@ -1,5 +1,6 @@
 import * as z from 'zod';
 import { RuntimeEventSchema, type RuntimeEvent } from '@koda/contracts/entities/runtime';
+import { KodaError, toIso } from '../../kernel';
 import type { ExternalKind } from '../ports';
 import { record } from './usage';
 export { usage, codexModels } from './usage';
@@ -41,21 +42,43 @@ function tool(callId: unknown, tool: unknown, input: unknown) {
     event({ type: 'tool.started', callId }),
   ];
 }
-function rate(raw: unknown) {
+// Both protocols use Unix seconds. Keep optional malformed reset data out of the deadline.
+const epochSeconds = z
+  .int()
+  .positive()
+  .max(Date.UTC(10000, 0, 1) / 1000 - 1);
+function resetMillis(seconds: unknown) {
+  const value = epochSeconds.safeParse(seconds);
+  return value.success ? value.data * 1000 : null;
+}
+function resetIso(seconds: unknown) {
+  const ms = resetMillis(seconds);
+  return ms === null ? null : toIso(ms);
+}
+export function usageLimit(seconds?: unknown): Extract<RuntimeEvent, { type: 'runtime.error' }> {
+  const resetAt = resetMillis(seconds);
+  const options = resetAt === null ? {} : { params: { resetAt } };
+  return { type: 'runtime.error', error: new KodaError('provider.usage_limit', options).toJSON() };
+}
+const measurement = z.object({
+  key: z.string().regex(/^[a-zA-Z0-9_-]{1,32}$/),
+  used: z.number().min(0).max(100),
+});
+function measured(key: unknown, used: unknown, resetsAt: unknown) {
+  const value = measurement.safeParse({ key, used });
+  return value.success ? [{ ...value.data, resetsAt: resetIso(resetsAt) }] : [];
+}
+function rate(windows: ReturnType<typeof measured>) {
+  return windows.length ? [event({ type: 'rate_limit.reported', windows })] : [];
+}
+function codexRate(raw: unknown) {
   const data = record.parse(raw);
-  const windows = ['primary', 'secondary'].flatMap((key) => {
-    if (!data[key]) return [];
-    const win = record.parse(data[key]);
-    return [
-      {
-        key,
-        used: win.usedPercent,
-        resetsAt:
-          win.resetsAt == null ? null : new Date(z.int().parse(win.resetsAt) * 1000).toISOString(),
-      },
-    ];
-  });
-  return [event({ type: 'rate_limit.reported', windows })];
+  return rate(
+    ['primary', 'secondary'].flatMap((key) => {
+      const win = record.safeParse(data[key]);
+      return win.success ? measured(key, win.data.usedPercent, win.data.resetsAt) : [];
+    }),
+  );
 }
 function claude(f: Frame): RuntimeEvent[] {
   if (f.type === 'system' && f.subtype === 'compact_boundary')
@@ -71,22 +94,8 @@ function claude(f: Frame): RuntimeEvent[] {
   }
   if (f.type === 'rate_limit_event') {
     const info = record.parse(f.rate_limit_info);
-    if (info.utilization != null)
-      return [
-        event({
-          type: 'rate_limit.reported',
-          windows: [
-            {
-              key: info.rateLimitType,
-              used: z.number().parse(info.utilization) * 100,
-              resetsAt:
-                info.resetsAt == null
-                  ? null
-                  : new Date(z.int().parse(info.resetsAt) * 1000).toISOString(),
-            },
-          ],
-        }),
-      ];
+    const used = typeof info.utilization === 'number' ? info.utilization * 100 : undefined;
+    return rate(measured(info.rateLimitType, used, info.resetsAt));
   }
   if (f.type !== 'assistant' && f.type !== 'user') return [];
   const blocks = record.parse(f.message).content;
@@ -121,7 +130,7 @@ function codex(f: Frame): RuntimeEvent[] {
         : [];
     }
     case 'account/rateLimits/updated':
-      return rate(p.rateLimits);
+      return codexRate(p.rateLimits);
     case 'item/started':
     case 'item/completed': {
       const item = record.parse(p.item);

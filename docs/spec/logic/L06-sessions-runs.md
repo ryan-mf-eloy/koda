@@ -394,7 +394,7 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
 | `run.invalid_transition`        | no        | the (state, event) pair is not in §4.1                                                                                     |
 | `run.outcome_unknown`           | no        | resume refused while a step is `unknown` (§6.2); also the error shown on an `unknown` work row                             |
 | `run.user_stopped`              | no        | cancel reason of a run a person stopped (row 24), and the reason shown on calls that stop aborted (§5.5)                   |
-| `run.interrupted`               | no        | a call that was running when the Core died and is in neither L08 set: it failed with a synthetic "did not complete" result |
+| `run.interrupted`               | no        | a call running outside both L08 sets when the Core exited (§6.1), or a failed CLI turn unsafe to repeat on fallback (§5.8) |
 | `run.step_skipped`              | no        | an `unknown` step resolved `skip` (§5.11)                                                                                  |
 | `run.external_session_required` | no        | an external-instruction run was enqueued into a conversation without `external_thread_key` (§5.3 rule 8)                   |
 | `queue.full`                    | yes       | 20 queued runs in the session (§5.3)                                                                                       |
@@ -1069,6 +1069,12 @@ clears that authorization. Use L14 policy on every context assembly.
   Queued runs keep their original triggering message. A directive or attachment on that message
   remains eligible only along the same conversation's handoff chain, within each predecessor's
   `parent_seq` cutoff, while the message is complete and on the current branch (R3084).
+- Before automatic fallback, check what the CLI did in the failed step (R3501). Leave any
+  unresolved outcome with its approval. If a non-read tool started in that step and could have
+  taken effect, or the CLI reported a file change, keep the partial answer and fail the run with
+  `run.interrupted`. Keep the original error on the step. Avoid a fallback, a summary call or a
+  timed replay. A denied action, a read and effects from earlier steps leave the normal L04 §5.9
+  path open.
 - A CLI may ask more than one question during a turn. Answering one keeps the run waiting until
   its last blocking request closes. A released permission never becomes a Koda retry (R3081).
 

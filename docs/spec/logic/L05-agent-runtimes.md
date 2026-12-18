@@ -294,6 +294,14 @@ Every runtime emits only these; L06 maps them 1:1 to session events.
   numbers the reports of one turn from 0. L21 builds its
   idempotency key and `calls` column from these (work#8) and owns the delta rule for runtimes that
   report cumulative totals.
+- `rate_limit.reported` describes observed usage. A failed Codex turn reports a quota refusal
+  for `usageLimitExceeded` in its terminal error or, if that code is absent, a matching
+  non-retrying error notification. A Claude error result for the current request can confirm
+  a `rejected` rate event or a main assistant `rate_limit` error. A warning, a retry that
+  succeeds or an interrupted turn cannot trigger a quota handoff. Emit one `runtime.error`
+  with `provider.usage_limit` before the error completion. Keep a reported refusal deadline
+  as `message.params.resetAt` in Unix milliseconds. Omit absent or invalid deadlines and raw
+  diagnostics. Only a named, measured window produces usage data (R3500).
 
 Unknown vendor messages are logged (redacted, sampled) and dropped; they never reach the transcript.
 

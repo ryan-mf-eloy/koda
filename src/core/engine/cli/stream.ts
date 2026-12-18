@@ -9,7 +9,7 @@ import type { RunFacts, StepOutcome } from '../runner/model-step';
 import { openModelStep, finishModelStep } from '../runner/step-rows';
 import type { RunnerPorts } from '../runner/ports';
 import type { Attempt, CliHost, Instance } from './host';
-import { reporting } from './usage';
+import { cliFailure, reporting } from './usage';
 import { notifications } from './tools';
 
 type End = Extract<RuntimeEvent, { type: 'turn.completed' }>;
@@ -23,6 +23,7 @@ type StreamSpec = {
   input: ContextRun;
   ports: RunnerPorts;
   systemTokens: number;
+  fileChanged?: true;
   started(): void;
 };
 const plan = z.array(
@@ -78,9 +79,17 @@ function output({ host, a }: StreamSpec) {
     },
   };
 }
-function ended(end: End | undefined, error: KodaError | undefined, cut: boolean): StepOutcome {
+function ended(
+  end: End | undefined,
+  failure: ReturnType<typeof cliFailure> | undefined,
+  cut: boolean,
+): StepOutcome {
   if (cut) return { kind: 'cut' };
-  if (error) return { kind: 'failed', error, resetAt: null };
+  if (failure) {
+    if (failure.error.code !== 'provider.usage_limit' || end?.stopReason === 'error')
+      return failure;
+    if (!end || end.stopReason === 'end') throw new KodaError('runtime.protocol_error');
+  }
   if (!end) throw new KodaError('runtime.process_exited');
   if (end.stopReason === 'end') return { kind: 'final' };
   if (end.stopReason === 'refusal') throw new KodaError('provider.content_filtered');
@@ -102,10 +111,11 @@ function checkEvent({ a, turn }: StreamSpec, event: RuntimeEvent, end: End | und
 }
 
 function presenter(
-  { host, run }: StreamSpec,
+  spec: StreamSpec,
   usage: ReturnType<typeof reporting>,
   out: ReturnType<typeof output>,
 ) {
+  const { host, run } = spec;
   let beforeTokens: number | undefined;
   return (event: RuntimeEvent) => {
     switch (event.type) {
@@ -138,9 +148,11 @@ function presenter(
         });
         beforeTokens = undefined;
         break;
-      // The bridge owns input.requested. Only a scan of the leased root can attest file changes.
-      case 'input.requested':
+      // A report can veto replay. Only a scan of the leased root can attest a file change.
       case 'file.changed':
+        spec.fileChanged = true;
+        break;
+      case 'input.requested':
         break;
     }
   };
@@ -152,7 +164,7 @@ async function consume(
 ): Promise<StepOutcome> {
   const { s, a, host, handle, run, ports } = spec;
   const out = output(spec);
-  let error: KodaError | undefined;
+  let failure: ReturnType<typeof cliFailure> | undefined;
   let end: End | undefined;
   const present = presenter(spec, usage, out);
   try {
@@ -164,9 +176,10 @@ async function consume(
         continue;
       }
       if (event.type === 'runtime.error') {
-        error = new KodaError(
+        const error = new KodaError(
           isKnownErrorCode(event.error.code) ? event.error.code : 'runtime.protocol_error',
         );
+        failure = cliFailure(error, host.ctx.clock.now(), event.error.message.params?.['resetAt']);
         continue;
       }
       if (event.type === 'turn.completed') {
@@ -191,7 +204,7 @@ async function consume(
     }
     await a.steer;
     if (!a.started && end?.stopReason === 'end') throw new KodaError('runtime.protocol_error');
-    return ended(end, error, a.stop.signal.aborted);
+    return ended(end, failure, a.stop.signal.aborted);
   } finally {
     out.flush();
   }
@@ -214,11 +227,10 @@ export async function stream(spec: StreamSpec): Promise<StepOutcome> {
     result = await consume(spec, usage, tools);
   } catch (cause) {
     if (!a.stop.signal.aborted)
-      result = {
-        kind: 'failed',
-        error: isKodaError(cause) ? cause : new KodaError('runtime.protocol_error'),
-        resetAt: null,
-      };
+      result = cliFailure(
+        isKodaError(cause) ? cause : new KodaError('runtime.protocol_error'),
+        ctx.clock.now(),
+      );
   } finally {
     try {
       if (tools.drain() && result.kind === 'final') result = { kind: 'gated' };
@@ -246,11 +258,17 @@ export async function stream(spec: StreamSpec): Promise<StepOutcome> {
       }),
     );
   }
-  if (result.kind === 'failed')
+  if (result.kind === 'failed') {
+    result.cliAttempt = {
+      stepId,
+      credentialId: s.target.credentialId,
+      fileChanged: !!spec.fileChanged,
+    };
     result.discardPartial = (tx) => {
       const from = a.messageId === startMessageId ? first : 0;
       host.writer.discardAttempt(tx, a.messageId, from);
       tx.conn.prepare('update steps set blocks_end=? where id=?').run(from, stepId);
     };
+  }
   return result;
 }
