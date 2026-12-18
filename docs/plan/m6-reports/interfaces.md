@@ -1,6 +1,8 @@
 # M6 interfaces and storage
 
-This inventory compares `60df5345921a` with `c86d1053987c`.
+The initial inventory compares `60df5345921a` with `c86d1053987c`.
+After review, the list and detail outputs for a pipeline also include an
+optional `attemptKey` (R4005). This leaves the procedure count unchanged.
 The [wire contract](../m6-work-breakdown.md#21-contract-inventory)
 adds 88 procedures. Keep the [capability checks](../m6-contract-evidence.md)
 separate from the internal interfaces below.
@@ -69,7 +71,7 @@ packaging and signed builds have separate M11 checks.
 
 ## Architectural decisions
 
-The 46 entries below correspond to decision files added since M5.
+The 47 entries below include the pipeline explanation change from the first review.
 
 - [0134 · Keep Code and runtime discovery separate from execution](../../adr/0134-code-runtime-contract.md)
 - [0135 · Preserve project history and renew execution authority](../../adr/0135-code-runtime-storage.md)
@@ -117,3 +119,4 @@ The 46 entries below correspond to decision files added since M5.
 - [0180 · Bind a browser callback to one host login](../../adr/0180-host-sign-in-callbacks.md)
 - [0183 · Keep callback port notices with the running login](../../adr/0183-live-login-port-notices.md)
 - [0184 · Keep web issue assignments in their originating simulator](../../adr/0184-web-issue-tasks.md)
+- [0185 · Share the pipeline attempt identity with the explanation view](../../adr/0185-pipeline-explanation-identity.md)

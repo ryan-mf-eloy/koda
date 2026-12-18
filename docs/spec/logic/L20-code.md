@@ -1205,6 +1205,12 @@ cannot be converted to a fresh dispatch.
   else the PR's author agent, else `ci_agent_id`; sends a message to that session (creating it in
   the PR's worktree, or a new worktree from the PR) containing failing check names, URLs and log
   tails (≤ 16 KiB per check, ≤ 64 KiB total), marked untrusted.
+- `listPipelines` and `getPipeline` include the same opaque `attemptKey` for a given
+  repository, forge account, pipeline and provider attempt (R4005). This is the SHA-256
+  digest used to bind the explanation. Never return the raw attempt or the account binding.
+  Older records and clients may lack this optional field. The provider discriminator uses
+  `run_attempt`, then `updated_at`, `completed_on` or the run UUID, in that order.
+  A provider update can therefore invalidate a summary without a full rerun.
 - **Explain failure** ("Ask <agent> to explain"): runs an ephemeral session of `ci_agent_id` with
   only read tools, the failed jobs' log tails (≤ 32 KiB) and the commit message; the final answer
   is stored in `pipeline_explanations` and becomes `Pipeline.failureSummary`. Its model calls are
@@ -1817,11 +1823,18 @@ A live GitHub job displays steps until the job log is available. Inferred stages
 visible marker. On a new log frame advance by its raw cursor, since the displayed text can
 be redacted or stripped. Keep a 64 KiB tail. Request explanations through the project's
 configured CI agent and display streamed deltas, saved summaries or a failure separately.
-Use run targets for a GitHub workflow and job targets for individual retries. The workflow
+Use run targets for a GitHub workflow and job targets for individual retries.
+The web simulator resolves a `run:<id>` against that repository's GitHub pipeline
+before changing jobs. A failed-only retry preserves successful jobs and their logs.
+One request advances each affected pipeline once. Invalid targets leave the simulation
+unchanged (R4006). The workflow
 form accepts plain string, number or boolean inputs (R2888–R2889).
 
 Show saved or live explanations only for a failed attempt. When a forge reuses the run ID,
-a different start time, commit or set of job IDs starts a new explanation context.
+a changed attempt key starts a new explanation context even if the UI never saw the
+retry in progress. Continue to reset on a different start time, commit or set of job
+IDs, including when the key is absent. A duration change or job reordering alone
+leaves the current explanation open (R4005).
 Close the old explanation and ignore late command replies and stream updates (R4042).
 
 ### 9.6 Review and merge controls
@@ -1927,6 +1940,8 @@ Criteria not verifiable on Linux CI are marked so.
     `linux-ci`
 15. `explainFailure` stores a summary that `getPipeline` returns as `failureSummary`, records usage
     with purpose `explain-failure`, and a second request for the same job returns the same id.
+    Changing only the account or provider attempt invalidates the old explanation, including
+    when the same failed jobs appear again with the same start time.
     `linux-ci`
 16. A GitHub workflow run whose workflow file has `build`, `test (needs build)` and a matrix
     `deploy (needs test)` is shown as three stages with `stagesInferred: true`, the matrix jobs in

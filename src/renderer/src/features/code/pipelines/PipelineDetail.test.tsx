@@ -53,7 +53,14 @@ function view(pipeline: PipelineView) {
 const explanationId = 'pxp_01JABCDEFG0123456789ABCDEF' as const;
 const response = { value: { explanationId }, changeSeq: 1 };
 
-it('L20 AC 15: the previous explanation disappears when a new attempt succeeds under the same pipeline id', async () => {
+it.each([
+  ['a new attempt succeeds under the same pipeline id', failed, retried],
+  [
+    'only the attempt key changes between failures',
+    { ...failed, attemptKey: '1'.repeat(64) },
+    { ...failed, attemptKey: '2'.repeat(64), failureSummary: undefined },
+  ],
+] as const)('L20 AC 15: the previous explanation disappears when %s', async (_, first, next) => {
   let release!: () => void;
   const late = new Promise<void>((resolve) => {
     release = resolve;
@@ -80,12 +87,12 @@ it('L20 AC 15: the previous explanation disappears when a new attempt succeeds u
         return call;
       }),
   });
-  const page = render(view(failed));
+  const page = render(view(first));
   fireEvent.click(screen.getByRole('button', { name: 'Explain failure' }));
   expect(await screen.findByText('First attempt failed')).toBeVisible();
-  page.rerender(view({ ...failed, durationSeconds: 35 }));
+  page.rerender(view({ ...first, durationSeconds: 35 }));
   expect(screen.getByText('First attempt failed')).toBeVisible();
-  page.rerender(view(retried));
+  page.rerender(view(next));
   await act(async () => {
     release();
     await late;

@@ -108,6 +108,7 @@ export const firstLine = 'início: ação\n';
 export const lastLine = 'failed: ação\n';
 export function deliveryPeer() {
   let hash = '';
+  let updatedAt = at;
   const issue = {
     iid: 23,
     title: 'Investigate test',
@@ -127,7 +128,7 @@ export function deliveryPeer() {
       sha: hash,
       ref: branch,
       created_at: at,
-      updated_at: at,
+      updated_at: updatedAt,
       status: 'failed',
       source: 'push',
     };
@@ -148,6 +149,9 @@ export function deliveryPeer() {
   }
   return {
     reply,
+    retry() {
+      updatedAt = '2026-01-01T00:00:01Z';
+    },
     head(value: string) {
       hash = value;
     },

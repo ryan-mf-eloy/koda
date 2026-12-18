@@ -174,6 +174,10 @@ directs the user to the vendor without retaining account details.
    When the revision changes during review, Koda stops new writes and keeps
    receipts for confirmed comments. A review or check sent to an agent retains the
    [purpose of the run](adr/0155-code-run-purpose.md).
+5. The Core ties a failure explanation to the account, pipeline and attempt.
+   It passes the [attempt key](adr/0185-pipeline-explanation-identity.md)
+   to the pipeline list and detail views. When the key changes, the detail
+   view releases its old stream and ignores late responses.
 
 The Core owns terminal sessions and the PTY host owns the native processes.
 The renderer subscribes to output, so reloading a window can attach to a

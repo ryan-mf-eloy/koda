@@ -35,6 +35,15 @@ it('L20 §5.9: an unclassified pipeline trigger stays visible without impersonat
   }
 });
 
+it('L20 AC 15: pipeline attempt keys are optional SHA-256 digests in both outputs', () => {
+  for (const { shape } of [PipelineSummarySchema, PipelineSchema]) {
+    expect(shape.attemptKey.parse(undefined)).toBeUndefined();
+    expect(shape.attemptKey.parse('a'.repeat(64))).toBe('a'.repeat(64));
+    for (const raw of ['1', 'a'.repeat(63), 'z'.repeat(64), null])
+      expect(shape.attemptKey.safeParse(raw).success).toBe(false);
+  }
+});
+
 const all: Record<string, ProcedureMeta> = meta;
 it('L05 §3.3 refreshes target capabilities after an agent edit or conversation handoff', () => {
   expect(all['runtimes.capabilities']?.topics?.({})).toEqual(

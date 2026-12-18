@@ -1,4 +1,4 @@
-import { summary } from './explanations';
+import { attemptKey, summary } from './explanations';
 import { PipelineSchema, type PipelineView } from '@koda/contracts/entities/forge';
 import { all } from './pages';
 import { savePipeline } from './cache';
@@ -60,7 +60,9 @@ async function view(c: Client, v: Row, full: boolean) {
   const stages = grouped(c, list, pipelineId);
   const attempt = id(v.run_attempt ?? v.updated_at ?? v.completed_on ?? v.uuid);
   const at = stamp(v.run_started_at ?? v.started_at ?? v.created_at ?? v.created_on);
+  const key = attemptKey(c, pipelineId, attempt);
   const p = parse(PipelineSchema, {
+    attemptKey: key,
     repoId: c.t.repoId,
     id: pipelineId,
     name: v.name ?? (c.bb ? target.ref_name : undefined) ?? pipelineId,
@@ -76,7 +78,7 @@ async function view(c: Client, v: Row, full: boolean) {
     stages,
     ...duration(v),
   });
-  const answer = summary(c, p.id, attempt);
+  const answer = summary(c, p.id, key);
   if (typeof answer === 'string') p.failureSummary = answer;
   if (!c.agent && c.gh && full && workflowPath(v.path) && stages.length)
     enrich(c, v.path, p, attempt);

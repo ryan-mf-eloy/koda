@@ -195,14 +195,39 @@ it('L20 AC 15: changed account or attempt cannot replay a previous explanation',
   await expect
     .poll(() => f.db.conn.prepare('select state from pipeline_explanations').pluck().get())
     .toBe('done');
+  async function cached() {
+    const stop = f.visible(f.repoId);
+    const count = f.send.mock.calls.length;
+    try {
+      const { items } = await f.service.listPipelines({ repoId: f.repoId }, caller);
+      expect(f.send).toHaveBeenCalledTimes(count);
+      return items[0];
+    } finally {
+      stop();
+    }
+  }
+  const original = await f.service.getPipeline(i, caller);
+  expect(await cached()).toEqual(original);
+  expect(original.attemptKey).toMatch(/^[a-f0-9]{64}$/);
+  expect(original).not.toHaveProperty('attempt');
+  expect((await f.service.getPipeline(i, caller)).attemptKey).toBe(original.attemptKey);
   const id = f.target.accountId;
   f.target.accountId = f.ids.next('acc');
-  expect((await f.service.getPipeline(i, caller)).failureSummary).toBeUndefined();
+  const other = await f.service.getPipeline(i, caller);
+  expect(await cached()).toEqual(other);
+  expect(other.failureSummary).toBeUndefined();
+  expect(other.attemptKey).not.toBe(original.attemptKey);
   const iterator = await f.service.explanation(a.value, caller);
   await expect(iterator.next()).rejects.toMatchObject({ code: 'forge.not_found' });
   f.target.accountId = id;
+  expect(await cached()).toEqual(original);
+  expect((await f.service.getPipeline(i, caller)).attemptKey).toBe(original.attemptKey);
   attempt++;
-  expect((await f.service.getPipeline(i, caller)).failureSummary).toBeUndefined();
+  const retried = await f.service.getPipeline(i, caller);
+  expect(await cached()).toEqual(retried);
+  expect(retried.failureSummary).toBeUndefined();
+  expect(retried.attemptKey).not.toBe(original.attemptKey);
+  expect(retried).toMatchObject({ startedAt: original.startedAt, stages: original.stages });
   const b = await f.service.explainFailure(i, caller);
   expect(a.value).not.toEqual(b.value);
 });

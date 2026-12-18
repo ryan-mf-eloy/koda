@@ -35,6 +35,7 @@ export function PipelineDetail({ pipeline, repo }: PipelineDetailProps) {
   const attempt = JSON.stringify([
     repo.id,
     pipeline.id,
+    pipeline.attemptKey,
     pipeline.commitSha,
     pipeline.startedAt,
     attemptJobs,

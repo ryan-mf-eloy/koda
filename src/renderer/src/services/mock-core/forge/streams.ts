@@ -41,18 +41,18 @@ function explain(i: InputOf<'code.explainFailure'>, ctx: MockContext) {
   if (!repo.ciAgentId) fail('code.no_agent');
   ctx.state.agent(repo.ciAgentId);
   const cache = ctx.state.code.explanations;
-  const key = JSON.stringify([repo.id, account.id, p.id, p.startedAt, i.jobId]);
+  const key = JSON.stringify([repo.id, account.id, p.id, p.attempt, i.jobId]);
   for (const value of cache.values())
     if (value.key === key) return result({ explanationId: value.id }, ctx.kernel.head);
   const failed = tails(jobs(p), i.jobId ? [i.jobId] : undefined);
   const id = ctx.kernel.newId('pxp');
   const summary =
-    p.failureSummary ??
+    p.summaries.get(account.id) ??
     failed
       .map((v) => v.job + ' · ' + v.log.trim().split('\n').at(-1))
       .join('\n')
       .slice(0, 65536);
-  p.failureSummary = summary;
+  p.summaries.set(account.id, summary);
   cache.set(id, {
     id,
     key,

@@ -3,6 +3,7 @@ import { idSchema } from '../schemas/ids';
 import { CodeLabelSchema as label, CodePathSchema as path, GitOidSchema } from './code';
 
 import { HttpsUrlSchema } from './settings';
+import { Sha256Schema } from './uploads';
 
 const count = z.int().nonnegative();
 const browserLink = HttpsUrlSchema.refine((raw) => {
@@ -132,6 +133,7 @@ export const PipelineSummarySchema = z.strictObject({
   trigger: z.enum(['push', 'pull-request', 'schedule', 'manual', 'other']),
   status,
   startedAt: at,
+  attemptKey: Sha256Schema.optional(),
   durationSeconds: z.number().nonnegative().optional(),
   stages: z.array(stage).max(1000),
   stagesInferred: z.boolean().optional(),

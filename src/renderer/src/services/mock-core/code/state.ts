@@ -44,6 +44,10 @@ export type ProfileUndo = {
   before: Map<string, RepoView['gitProfileId']>;
   after: string;
 };
+export type MockPipeline = Omit<PipelineView, 'failureSummary' | 'attemptKey'> & {
+  attempt: number;
+  summaries: Map<string, string>;
+};
 export class MockCode {
   readonly repos = new Map<string, RepoView>();
   readonly reviews = new Map<string, Review>();
@@ -56,7 +60,7 @@ export class MockCode {
   readonly files = new Map<string, Diff[]>();
   readonly assignments = new Map<string, OutputOf<'code.assignIssue'>['value'] & { task: Task }>();
   readonly issues = new Map<string, IssueView>();
-  readonly pipelines = new Map<string, PipelineView>();
+  readonly pipelines = new Map<string, MockPipeline>();
   readonly explanations = new Map<
     string,
     {

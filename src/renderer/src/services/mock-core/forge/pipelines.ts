@@ -21,21 +21,31 @@ export function allJobs(ctx: MockContext, repoId: string) {
     ...pipelines.flatMap((pipeline) => jobs(pipeline).map((job) => ({ job, pipeline }))),
   ];
 }
-function rerun(i: InputOf<'code.rerunChecks'>, ctx: MockContext) {
+function retryTargets(i: InputOf<'code.rerunChecks'>, ctx: MockContext) {
   const available = allJobs(ctx, i.repoId);
-  const selected = [...new Set(i.ids)].map(
-    (id) => available.find(({ job }) => job.id === id) ?? fail('forge.not_found'),
-  );
+  return [...new Set(i.ids)].flatMap((id) => {
+    if (!id.startsWith('run:'))
+      return [available.find(({ job }) => job.id === id) ?? fail('forge.not_found')];
+    if (access(ctx, i.repoId).repo.host !== 'github') fail('forge.action_unsupported');
+    const target = pipeline(ctx, { repoId: i.repoId, pipelineId: id.slice(4) });
+    return jobs(target).map((job) => ({ job, pipeline: target }));
+  });
+}
+function rerun(i: InputOf<'code.rerunChecks'>, ctx: MockContext) {
+  const selected = retryTargets(i, ctx);
+  const retried = new Set<string>();
   for (const { job, pipeline } of selected) {
     if (i.failedOnly && job.status !== 'failure') continue;
     job.status = 'queued';
     delete job.durationSeconds;
     delete job.log;
     delete job.steps;
-    if (!pipeline) continue;
+    if (!pipeline || retried.has(pipeline.id)) continue;
+    retried.add(pipeline.id);
+    pipeline.attempt++;
     pipeline.status = 'queued';
     pipeline.startedAt = ctx.kernel.iso();
-    delete pipeline.failureSummary;
+    pipeline.summaries.clear();
     delete pipeline.durationSeconds;
     for (const [key, ex] of ctx.state.code.explanations)
       if (ex.pipelineId === pipeline.id) ctx.state.code.explanations.delete(key);
@@ -55,6 +65,8 @@ function dispatch(i: InputOf<'code.dispatchWorkflow'>, ctx: MockContext) {
   const id = ctx.kernel.newId('pipeline');
   code.pipelines.set(id, {
     id,
+    attempt: 1,
+    summaries: new Map(),
     repoId: repo.id,
     name: i.workflow,
     commitSha: commit.sha,

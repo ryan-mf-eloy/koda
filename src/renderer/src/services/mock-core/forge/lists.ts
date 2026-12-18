@@ -4,6 +4,7 @@ import { fail, result } from '../kernel';
 import { forgeStatus } from '../code/profiles';
 import { change, issueKey, ok, prKey, safePath, type Handlers } from '../code/shared';
 import { hashOf } from '../connections/config';
+import type { MockPipeline } from '../code/state';
 
 type Subject = { repoId: string; number: number };
 export function access(ctx: MockContext, repoId: string) {
@@ -67,6 +68,15 @@ function withoutLog<T extends { log?: string }>({ log: _, ...row }: T) {
 function pullSummary(p: PullRequestView) {
   return { ...p, comments: p.comments.slice(0, 3), checks: p.checks.map(withoutLog) };
 }
+async function pipelineView(ctx: MockContext, row: MockPipeline): Promise<PipelineView> {
+  const { account } = access(ctx, row.repoId);
+  const { attempt, summaries, ...p } = row;
+  const attemptKey = await hashOf([p.repoId, account.id, p.id, attempt]);
+  if (access(ctx, row.repoId).account.id !== account.id || row.attempt !== attempt)
+    fail('forge.unavailable');
+  const failureSummary = summaries.get(account.id);
+  return { ...p, attemptKey, ...(failureSummary !== undefined ? { failureSummary } : {}) };
+}
 function pipelineSummary(p: PipelineView) {
   return { ...p, stages: p.stages.map((s) => ({ ...s, jobs: s.jobs.map(withoutLog) })) };
 }
@@ -114,14 +124,14 @@ export const listHandlers = {
     return page(ctx, i, 'issues:' + i.state, items, 100);
   },
   'code.getIssue': (i, ctx) => ({ ...issue(ctx, i), assignmentAvailable: true }),
-  'code.listPipelines': (i, ctx) => {
+  'code.listPipelines': async (i, ctx) => {
     const items = [...ctx.state.code.pipelines.values()]
       .filter((v) => v.repoId === i.repoId && (!i.branch || v.branch === i.branch))
       .sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-      .map(pipelineSummary);
-    return page(ctx, i, 'pipelines:' + i.branch, items, 100);
+      .map(async (row) => pipelineSummary(await pipelineView(ctx, row)));
+    return page(ctx, i, 'pipelines:' + i.branch, await Promise.all(items), 100);
   },
-  'code.getPipeline': (i, ctx) => pipeline(ctx, i),
+  'code.getPipeline': (i, ctx) => pipelineView(ctx, pipeline(ctx, i)),
   'code.refreshForge': ({ repoId }, ctx) => {
     access(ctx, repoId);
     return result(ok, change(ctx, repoId));

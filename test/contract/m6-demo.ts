@@ -90,10 +90,13 @@ export async function demoPipelines(client: KodaClient) {
   for (const p of pipelines.items)
     for (const stage of p.stages)
       for (const job of stage.jobs) expect(job).not.toHaveProperty('log');
-  const pipelineId = pipelines.items.find((p) => p.status === 'failure')?.id;
-  if (!pipelineId) throw new Error('missing failed pipeline');
+  const listed = pipelines.items.find((p) => p.status === 'failure');
+  if (!listed) throw new Error('missing failed pipeline');
+  const pipelineId = listed.id;
   const input = { repoId, pipelineId };
   const failed = await code.getPipeline(input);
+  expect(failed.attemptKey).toMatch(/^[a-f0-9]{64}$/);
+  expect(listed.attemptKey).toBe(failed.attemptKey);
   const job = failed.stages.flatMap((s) => s.jobs).find((j) => j.status === 'failure');
   if (!job?.log) throw new Error('missing log');
   const stream = await code.jobLog({ repoId, jobId: job.id });
@@ -123,9 +126,16 @@ export async function demoPipelines(client: KodaClient) {
   const fix = await code.fixChecks({ ...input, agentId, checkIds: [job.id] });
   expect((await client.runs.get({ id: fix.value.runId })).sessionId).toBe(fix.value.sessionId);
   await code.rerunChecks({ repoId, ids: [job.id], failedOnly: true });
-  expect((await code.getPipeline(input)).status).toBe('queued');
+  const next = await code.getPipeline(input);
+  expect(next.status).toBe('queued');
+  expect(next.attemptKey).toMatch(/^[a-f0-9]{64}$/);
+  expect(next.attemptKey).not.toBe(failed.attemptKey);
+  expect(next.failureSummary).toBeUndefined();
   await code.cancelPipeline(input);
-  expect((await code.getPipeline(input)).status).toBe('cancelled');
+  expect(await code.getPipeline(input)).toMatchObject({
+    status: 'cancelled',
+    attemptKey: next.attemptKey,
+  });
   await code.dispatchWorkflow({ repoId, workflow: 'CI', ref: 'main', inputs: { fast: true } });
   await code.refreshForge({ repoId, resource: 'pipelines' });
   expect((await code.listPipelines({ repoId, branch: 'main' })).items[0]).toMatchObject({

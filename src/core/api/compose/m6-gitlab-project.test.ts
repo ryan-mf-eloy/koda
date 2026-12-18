@@ -141,13 +141,20 @@ it.each(['sha1', 'sha256'] as const)(
       assignmentAvailable: false,
       comments: [{ body: 'Reproducible' }],
     });
-    expect((await code.listPipelines({ repoId, branch })).items).toMatchObject([
-      { id: '25', branch, commitSha: sha, status: 'failure' },
-    ]);
-    expect(await code.getPipeline({ repoId, pipelineId: '25' })).toMatchObject({
+    const input = { repoId, pipelineId: '25' };
+    const { items } = await code.listPipelines({ repoId, branch });
+    expect(items).toMatchObject([{ id: '25', branch, commitSha: sha, status: 'failure' }]);
+    const detail = await code.getPipeline(input);
+    expect(detail.attemptKey).toMatch(/^[a-f0-9]{64}$/);
+    expect(items[0]?.attemptKey).toBe(detail.attemptKey);
+    expect(detail).toMatchObject({
       commitSha: sha,
       stages: [{ name: 'Test', jobs: [{ id: '41', status: 'failure' }] }],
     });
+    peer.retry();
+    const next = await code.getPipeline(input);
+    expect(next).toEqual({ ...detail, attemptKey: expect.any(String) });
+    expect(next.attemptKey).not.toBe(detail.attemptKey);
     const log = { repoId, jobId: '41' };
     const events = [];
     for await (const frame of await code.jobLog(log)) events.push(frame);

@@ -2407,6 +2407,13 @@ separately in the M3 exit gate.
 | ----- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R4045 | Session changes | Show a count and a clean checkout only after reading the selected worktree. Distinguish loading, unavailable and failed reads and allow retry. | L20 §9.3, L30 §5.3 |
 
+### M6 pipeline retries and explanations
+
+| #     | Topic                         | Decision                                                                                                                                                                                                                       | Documents                |
+| ----- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
+| R4005 | Pipeline explanation identity | Return the existing account-scoped attempt digest in pipeline lists and details. Reset explanation state on a key change even when the run ID, commit, timestamp and jobs repeat. Keep the previous fallbacks for old records. | L20 §5.9, §9.5, ADR 0185 |
+| R4006 | Simulated workflow retries    | Accept GitHub run targets from the panel, preserve successful jobs on failed-only retries and advance each affected pipeline once per request.                                                                                 | L20 §5.9, §9.5           |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

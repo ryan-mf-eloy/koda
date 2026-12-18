@@ -1,4 +1,5 @@
 import type { ReviewCommentView } from '@koda/contracts/entities/forge';
+import { resolveRepoProfile } from '@koda/contracts/lib/git-profiles';
 import { pullRequests, issues, pipelines } from '../../../mocks/code';
 import { fixtureId } from '../kernel';
 import { issueKey, prKey } from '../code/shared';
@@ -24,11 +25,23 @@ function comment({ replies, author: writer, ...row }: Comment): ReviewCommentVie
     ...(replies ? { replies: replies.map(comment) } : {}),
   };
 }
-export function seedForge(state: MockCode) {
-  for (const item of structuredClone(pipelines)) {
+function seedPipelines(state: MockCode) {
+  for (const { failureSummary, ...item } of structuredClone(pipelines)) {
     const repoId = fixtureId('rep', item.repoId);
-    state.pipelines.set(item.id, { ...item, repoId, commitSha: item.commitSha.padEnd(40, '0') });
+    const { profile } = resolveRepoProfile(state.profiles, state.repo(repoId).gitProfileId);
+    const summaries = new Map<string, string>();
+    if (profile?.accountId && failureSummary) summaries.set(profile.accountId, failureSummary);
+    state.pipelines.set(item.id, {
+      ...item,
+      repoId,
+      commitSha: item.commitSha.padEnd(40, '0'),
+      attempt: 1,
+      summaries,
+    });
   }
+}
+export function seedForge(state: MockCode) {
+  seedPipelines(state);
   for (const { files, comments, author: writer, ...row } of structuredClone(pullRequests)) {
     const repoId = fixtureId('rep', row.repoId);
     const key = prKey(repoId, row.number);

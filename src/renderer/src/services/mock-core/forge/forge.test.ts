@@ -149,6 +149,57 @@ it('L20 §5.8 binds a new pull to the published head, including the handoff chec
     (await code.getRepo({ repoId })).worktrees.find((w) => w.id === worktreeId)?.pullRequestNumber,
   ).toBe(p.number);
 });
+it('L20 AC 15: equal web pipeline snapshots keep account-specific keys and explanations', async () => {
+  const core = setup();
+  const { code } = core.client;
+  const input = { repoId, pipelineId: 'pipe-1' };
+  const original = await code.getPipeline(input);
+  expect(original.failureSummary).toBeTruthy();
+  const personal = core.state.connections.catalogue
+    .get('github')
+    ?.view.accounts.find((a) => a.id === fixtureId('acc', 'gh-maya'));
+  if (!personal) throw new Error('Missing personal account');
+  personal.status = 'connected';
+  await code.updateProject({ repoId, gitProfileId: fixtureId('gpr', 'gp-personal') });
+  const other = await code.getPipeline(input);
+  expect(other.failureSummary).toBeUndefined();
+  expect(other.attemptKey).not.toBe(original.attemptKey);
+  expect(other).not.toHaveProperty('attempt');
+  expect(other).not.toHaveProperty('summaries');
+  expect(
+    (await code.listPipelines({ repoId })).items.find((p) => p.id === input.pipelineId),
+  ).toMatchObject({ attemptKey: other.attemptKey });
+  await code.updateProject({ repoId, gitProfileId: fixtureId('gpr', 'gp-acme') });
+  expect(await code.getPipeline(input)).toEqual(original);
+});
+it.each([true, false])('L20 §5.9: retry a workflow once with failedOnly=%s', async (failedOnly) => {
+  const core = setup();
+  const { code } = core.client;
+  const input = { repoId, pipelineId: 'pipe-1' };
+  const before = await code.getPipeline(input);
+  const jobs = before.stages.flatMap((s) => s.jobs);
+  const id = 'run:' + input.pipelineId;
+  await expect(code.rerunChecks({ repoId, ids: [id, 'run:pipe-6'] })).rejects.toMatchObject({
+    code: 'forge.not_found',
+  });
+  expect(await code.getPipeline(input)).toEqual(before);
+  await code.rerunChecks({ repoId, ids: [id, id], failedOnly });
+  const after = await code.getPipeline(input);
+  expect(after.attemptKey).not.toBe(before.attemptKey);
+  expect(after.failureSummary).toBeUndefined();
+  expect(after.status).toBe('queued');
+  expect(core.state.code.pipelines.get(input.pipelineId)?.attempt).toBe(2);
+  const updated = after.stages.flatMap((s) => s.jobs);
+  expect(updated).toHaveLength(jobs.length);
+  for (const [i, job] of jobs.entries()) {
+    if (failedOnly && job.status !== 'failure') expect(updated[i]).toEqual(job);
+    else {
+      expect(updated[i]).toMatchObject({ id: job.id, status: 'queued' });
+      expect(updated[i]?.log).toBeUndefined();
+    }
+  }
+});
+
 it('L20 §5.9 refuses stale log offsets and prevents dispatch of unknown checks', async () => {
   const core = setup();
   const { code } = core.client;

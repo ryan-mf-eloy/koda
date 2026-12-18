@@ -137,6 +137,10 @@ Choose the Git profile for each project to set the commit author. If you want si
 configure SSH or GPG signing in that profile. Connect a matching account to work with pull
 requests, reviews and pipelines. The available actions depend on the service and account.
 
+Open a failed pipeline to ask the configured agent for an explanation. When Koda detects
+a new attempt or an account change, it clears the previous explanation from the view.
+You can request a new one if the pipeline fails again.
+
 <p align="center">
   <img src="docs/screenshots/code-changes-dark.png" alt="Changes with a diff" width="49%" />
   <img src="docs/screenshots/code-pull-dark.png" alt="A pull request with checks" width="49%" />
