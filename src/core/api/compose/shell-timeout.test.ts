@@ -140,6 +140,27 @@ function isGone(pid: number): boolean {
 }
 
 describe.skipIf(!posix)('shell timeout with the real spawner (L08 AC 11)', () => {
+  it('L06 AC 9 and L08 AC 11: an abort during spawn closes the process and its row', async () => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const { workspace } = ctxOf(signal).scope;
+    const pending = workspace.spawn(['/bin/sh', '-c', 'exec sleep 30'], {
+      cwd: wt,
+      env: {},
+      signal,
+      timeoutMs: 0,
+    });
+    controller.abort();
+    const child = await pending;
+    await expect(child.exited).resolves.toMatchObject({ signal: 'SIGTERM' });
+    expect(isGone(child.pid)).toBe(true);
+    const ended = t.db.conn
+      .prepare('SELECT ended_at FROM processes WHERE pid = ?')
+      .pluck()
+      .get(child.pid);
+    expect(ended).toEqual(expect.any(Number));
+  });
+
   it('L08 AC 11: a shell that exits zero on TERM still reports its timeout', async () => {
     const result = await timedOut("trap 'exit 0' TERM; sleep 30 & wait", 400);
     expect(result.exitCode).toBeNull();

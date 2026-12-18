@@ -135,6 +135,15 @@ In the shell harness, advance the virtual timeout only after the consumer has re
 output chunk. Advance the termination grace period after observing the actual first signal.
 A wall-clock poll of a child list races workspace setup on a loaded runner.
 
+The composed L06 AC 9 and L09 AC 32 tests interrupt a running command (R3307).
+On Linux the supervisor can have a PID before the command starts. Require the
+live row and a marker written by the shell after it starts its child, within
+the same 15 seconds. Keep the three-second termination grace. Check that the
+original PID disappears, the process row closes and the tool call is cancelled.
+Stop leaves the run cancelled. The kill switch leaves it paused. A required
+sandbox that refuses launch fails either test. Separately, interrupt a local
+workspace launch before its handle is returned and check its exit and end time.
+
 ### 5.2 The deterministic fake language model
 
 `FakeLanguageModel` implements the AI SDK 7 language-model provider interface of the pinned `ai`

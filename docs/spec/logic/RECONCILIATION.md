@@ -1972,6 +1972,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | R3306 | Keep issue task links usable after visiting the web board | Read issue tasks from the current simulator and merge new assignments by ID. Preserve board edits, isolate windows and leave import on the desktop with M7. | L20 §9.4, L30 §5.3, ADR 0184 |
 
+### M6 regression checks for composed process shutdown
+
+| #     | Topic                                            | Decision                                                                                                                                                                                                   | Documents                                      |
+| ----- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| R3307 | Distinguish shell startup from a running command | Check the Linux payload marker and a live process before Stop or the kill switch. Check cancellation during spawn separately. Require process retirement in both cases without extending the grace period. | L06 AC 9, L08 AC 11, L09 AC 32, L28 §5.1, R207 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

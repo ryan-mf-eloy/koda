@@ -41,7 +41,7 @@ and application coverage. The [runtime checks](../research/runtimes/verification
 | m6-verify | L08:1841 | [Git and LFS](../research/git/verification.md)                        | Verified reference on Git 2.56.1, with local controls on 2.39.5 and 2.54.0. The newest build had no curl.                                                                              | L08:1774    |
 | m6-verify | L20:914  | [Pull requests and forks](../research/integrations/bitbucket-code.md) | Verified in vendor documentation. The Cloud API documents the draft flag separately from lifecycle state. No live account used.                                                        | L20:742     |
 | m6-verify | L20:922  | [Credentials and scopes](../research/integrations/bitbucket-code.md)  | Verified in vendor documentation. OAuth uses x-token-auth. Scoped API tokens support x-bitbucket-api-token-auth. Live pushes require an owner account.                                 | L20:750     |
-| m6-verify | L28:266  | [Configuration reference](../research/git/verification.md)            | Verified against the local snapshot. The fixture inventory is pinned to 2.56.1. The bundled name list omits the empty line and the help footer.                                        | L28:249     |
+| m6-verify | L28:275  | [Configuration reference](../research/git/verification.md)            | Verified against the local snapshot. The fixture inventory is pinned to 2.56.1. The bundled name list omits the empty line and the help footer.                                        | L28:249     |
 
 ## M5
 
@@ -124,7 +124,7 @@ Trello mentions at a single location. They share one authorization record.
 | m5-verify   | L18:1174 | [Events](../research/integrations/verification.md#events)                   | Not verifiable here. M7 needs real change histories to prove field-level versions.                    | L18:1165    |
 | m5-verify   | L18:1518 | [Events](../research/integrations/verification.md#events)                   | Not verifiable here. Per-app and resource quotas do not guarantee two independent receivers.          | L18:1509    |
 | m5-verify   | L18:2289 | [Events](../research/integrations/verification.md#events)                   | Not verifiable here. M7 and M10 need concurrent registrations and receiver handover.                  | L18:2280    |
-| m5-verify   | L28:846  | [Manual accounts](../research/integrations/verification.md#manual-accounts) | Not verifiable here. M11 checklist M25 requires approved accounts and a TLS database.                 | L28:679     |
+| m5-verify   | L28:855  | [Manual accounts](../research/integrations/verification.md#manual-accounts) | Not verifiable here. M11 checklist M25 requires approved accounts and a TLS database.                 | L28:679     |
 
 ## M4
 

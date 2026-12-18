@@ -877,9 +877,14 @@ describe(
   'stop and the kill switch end a running shell (L06 AC 9, L09 AC 32 shell half)',
   { timeout: 30_000 },
   () => {
+    const readyFile = 'shell-ready.txt';
+    const sleepCommand =
+      process.platform === 'linux'
+        ? `sleep 600 & echo started > ${readyFile}; wait`
+        : 'echo started; sleep 600';
     const sleepScript = {
       turns: [
-        turn([call('shell', { command: 'echo started; sleep 600' })]),
+        turn([call('shell', { command: sleepCommand })]),
         turn([{ text: 'unused' }], { toolResultFor: 'shell' }),
       ],
     } satisfies FakeScriptInput;
@@ -901,21 +906,24 @@ describe(
 
     /**
      * The pid of the call's live process, or `null` when the call was refused fail-closed (no
-     * working sandbox). A call row reads `running` before its process exists, so the wait is for
-     * the process or the call's end, never for the row's first status.
+     * working sandbox). On Linux, the supervisor has a PID before the payload runs.
+     * The shell writes its marker after launching the child that the stop must reach.
      */
     async function runningShell(h: Harness, runId: string) {
       await answerFirst(h, runId, 'allow-once');
       const ended = () =>
         /done|denied|failed|cancelled/.test(callRows(h, runId, 'shell')[0]?.status ?? '');
+      const startedPid = () => {
+        if (process.platform === 'linux' && !existsSync(join(h.outputDir, readyFile)))
+          return undefined;
+        return livePid(h, runId);
+      };
       await explained(
         h,
         runId,
-        expect
-          .poll(() => livePid(h, runId) !== undefined || ended(), { timeout: 15_000 })
-          .toBe(true),
+        expect.poll(() => startedPid() !== undefined || ended(), { timeout: 15_000 }).toBe(true),
       );
-      const pid = livePid(h, runId);
+      const pid = startedPid();
       if (pid !== undefined) return pid;
       const [row] = callRows(h, runId, 'shell');
       if (row?.error_code === 'guardrail.denied') return null;
@@ -928,8 +936,10 @@ describe(
       const h = await open(sleepScript, 'ask');
       const runId = await h.send('sleep');
       const pid = await runningShell(h, runId);
-      if (pid === null) ctx.skip(`execute refused fail-closed: ${await explain(h, runId)}`);
-      if (pid === null) return;
+      if (pid === null) {
+        sandboxOrSkip(false, ctx, `execute refused fail-closed: ${await explain(h, runId)}`);
+        return;
+      }
       expect(alive(pid)).toBe(true);
       await h.client.runs.stop({ runId });
       await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('cancelled'));
@@ -988,14 +998,21 @@ describe(
       const h = await open(sleepScript, 'ask');
       const runId = await h.send('sleep');
       const pid = await runningShell(h, runId);
-      if (pid === null) ctx.skip(`execute refused fail-closed: ${await explain(h, runId)}`);
-      if (pid === null) return;
+      if (pid === null) {
+        sandboxOrSkip(false, ctx, `execute refused fail-closed: ${await explain(h, runId)}`);
+        return;
+      }
       await h.client.guardrails.engageKillSwitch({});
       try {
         h.clock.advance(3_000);
         await explained(h, runId, expect.poll(() => alive(pid), { timeout: 5_000 }).toBe(false));
-        await explained(h, runId, expect.poll(() => h.status(runId), POLL).not.toBe('running'));
+        await explained(h, runId, expect.poll(() => h.status(runId), POLL).toBe('paused'));
         await explained(h, runId, expect.poll(() => livePid(h, runId), POLL).toBeUndefined());
+        await explained(
+          h,
+          runId,
+          expect.poll(() => callRows(h, runId, 'shell')[0]?.status, POLL).toBe('cancelled'),
+        );
       } finally {
         await h.client.guardrails.releaseKillSwitch({ confirm: true });
       }
