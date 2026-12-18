@@ -38,7 +38,8 @@ use the environment of their individual consumer. See
 | `api/`                                                          | `compose.ts` (boot and wiring from injected ports), the oRPC router, interceptor (access, errors), in-process and port servers |
 | `secrets/`, `storage/`                                          | Vault, signed permissions, backup, restore and data lifecycle                                                                  |
 | `catalogue/`, `providers/`, `provider-net/`, `model-policy/`    | Model inventory, connections, request routing and guarded network access                                                       |
-| `agents/`, `engine/`, `runtimes/`, `context/`                   | Agent configuration, session history, run scheduler, native runtime and prompt assembly                                        |
+| `agents/`, `engine/`, `runtimes/`, `context/`                   | Agent configuration, session history, scheduler, native and CLI runtimes, prompt assembly                                      |
+| `code/`, `forge/`, `terminals/`                                 | Local repositories, worktrees, Git profiles, checkpoints, reviews, pipeline jobs and terminal sessions                         |
 | `guardrails/`, `tools/`, `workspace/`, `sandbox/`, `processes/` | Decisions on validated arguments, approvals, file access, confinement and process lifetime                                     |
 | `mcp/`                                                          | Server lifecycle, OAuth, SDK sessions, reviewed inventories, elicitation and app frames                                        |
 | `integrations/`                                                 | Catalogue, account lifetimes, connection methods, grants, host selection and native tools                                      |
@@ -148,6 +149,64 @@ issuer. Secure Forms hand the Core a one-use submission. Disconnect removes loca
 access and stops dependent activity. If revocation of an in-flight replacement
 cannot be confirmed, the [remaining notice](adr/0131-oauth-retirement.md)
 directs the user to the vendor without retaining account details.
+
+## Projects and external runtimes
+
+### From a local folder to a code session
+
+1. A desktop picker returns a short-lived grant. The Core resolves the folder,
+   identifies the Git object format and builds a [project review](adr/0140-signed-project-trust.md).
+   The review covers the candidate configuration at that location. Setup and
+   archive commands each have a separate approval tied to their content.
+2. The session selects a worktree. The Core verifies the workspace and derives
+   the [repository destinations](adr/0145-code-session-authority.md) from that
+   selection. A [checkout reservation](adr/0141-git-run-checkpoints.md) allows
+   readers while it serializes writers through the final checkpoint. Private
+   checkpoint state keeps the user's staging area intact.
+3. The [Code views](adr/0150-code-renderer.md) read the current checkout from
+   the shared query cache. A worktree ID distinguishes checkouts with the same
+   branch name. The Core reads file changes separately from the summary and
+   [parses the patch incrementally](adr/0174-project-diff-parsing.md).
+4. [Forge requests](adr/0146-forge-transport.md) resolve a project, a service
+   and an account together. A Git profile supplies commit authorship and the
+   optional signing method. The selected integration account authorizes service
+   operations. A local note uses the pull revision cached for that account.
+   When the revision changes during review, Koda stops new writes and keeps
+   receipts for confirmed comments. A review or check sent to an agent retains the
+   [purpose of the run](adr/0155-code-run-purpose.md).
+
+The Core owns terminal sessions and the PTY host owns the native processes.
+The renderer subscribes to output, so reloading a window can attach to a
+running session. An interactive terminal runs user commands with local user
+permissions. The [agent Git tools](adr/0149-agent-git.md) have their own
+review and approval path.
+
+### Selecting a runtime
+
+The [runtime controls](adr/0152-runtime-controls.md) distinguish enabling a
+CLI, selecting an executable and signing into an account. Each step can be
+unavailable independently. The Core checks the [installation and account](adr/0142-runtime-installation-authority.md)
+for the actual machine when it starts a process. The [permission view](adr/0144-runtime-authority.md)
+and the execution decision use the same installation and session facts.
+
+The [session scheduler](adr/0168-runtime-session-authority.md) owns the run.
+An adapter owns its interaction with a supervised process. A workspace lease
+covers the files prepared for that turn. [Local receipts](adr/0160-local-runtime-file-receipts.md)
+let recovery distinguish a generated copy from an edited file. When an adapter
+reports a quota refusal, [fallback](adr/0170-cli-quota-handoff.md) requires
+evidence that starting another turn will not repeat an action. Usage stays
+unknown when the runtime supplies no measurement.
+
+The host adapters separate a [remote Core's admission decision](adr/0177-host-runtime-dispatch.md)
+from the desktop's choice of login. The receiving Core checks its own
+installation and records the effective mode with the admission. An agentless
+POSIX host instead [supervises a process group](adr/0178-posix-runtime-pipes.md)
+and can stop it when heartbeats cease. Each [forwarded request](adr/0179-agentless-runtime-forward.md)
+uses the stream reserved for that process. A [sign-in callback](adr/0180-host-sign-in-callbacks.md)
+belongs to the sign-in terminal. The desktop keeps [busy port notices](adr/0183-live-login-port-notices.md)
+with the running login. After a missed update it retries notice removal
+without restarting the forward. M10 supplies the SSH connection and remote
+session lifecycle.
 
 ## Renderer layers
 

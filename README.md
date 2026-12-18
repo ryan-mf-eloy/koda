@@ -129,10 +129,13 @@ can mention other agents, load skills and use variables such as `{{last_run}}`.
 
 ### Code, pull requests and pipelines
 
-Review what agents changed: staged and unstaged files, unified or split diffs, commit and open a
-pull request. Read pull requests with their checks and comments, follow pipelines, and hand a
-failing check back to an agent. Each project commits with its own Git profile (work, personal,
-client), so the right account signs the work.
+Review staged and unstaged files in a unified or split diff. When you add a local Git project,
+check its folder and configuration before granting trust. Setup and archive scripts need
+separate approval. A terminal runs commands with your own permissions.
+
+Choose the Git profile for each project to set the commit author. If you want signed commits,
+configure SSH or GPG signing in that profile. Connect a matching account to work with pull
+requests, reviews and pipelines. The available actions depend on the service and account.
 
 <p align="center">
   <img src="docs/screenshots/code-changes-dark.png" alt="Changes with a diff" width="49%" />
@@ -161,6 +164,11 @@ or a local Ollama instance. Set defaults per role.
   <img src="docs/screenshots/integrations-dark.png" alt="Integrations catalog" width="49%" />
   <img src="docs/screenshots/providers-defaults-dark.png" alt="Default model and effort per role" width="49%" />
 </p>
+
+You can also run an agent through a supported local CLI. Open **Settings → Labs → Agent CLIs**,
+review the notice, then choose the installation and account. Check the listed permissions
+before you start a session. The actions Koda can approve or restrict depend on the runtime.
+The browser preview simulates sign-in and terminal output.
 
 ### Know what it costs
 
@@ -327,7 +335,7 @@ pnpm build        # main, Core, preload and renderer
 - [x] Local database, vault, provider connections, model catalogue and model selection
 - [x] Native chat, file tools, command approvals, recovery and usage recording
 - [x] Memory, skills, knowledge, uploads and layered context compaction
-- [ ] Real Git, pull requests and pipelines
+- [ ] Complete platform verification for local Git, pull requests, pipelines and agent CLIs
 - [x] Local and HTTP MCP servers, OAuth flows, multiple accounts and per-agent access
 - [ ] Remaining native connectors, messaging bridges and registered project OAuth clients
 - [ ] Task, channel and automation execution, reports and budgets

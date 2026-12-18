@@ -92,8 +92,8 @@ export interface RouterDeps extends ModuleFacades {
  * §2.5). Handlers live in the routes files; this file only merges the namespaces two packages
  * share (`onboarding`, `app`, `providers`, `agents`, `conversations`, `system.v1`).
  *
- * M3 freeze: `sessions`, `context`, `tools`, `guardrails`, `live` and `recovery` are all
- * `notImplemented` stubs; each package adds its facade to `ModuleFacades` when it lands.
+ * A partial facade can leave a placeholder on a declared route. Only installed handlers
+ * belong in the capability list, so discovery has to inspect the assembled router.
  */
 export function createRouter(deps: RouterDeps) {
   const os = createImplementer();

@@ -55,6 +55,36 @@ successful method. A dynamic registration cannot certify a project metadata clie
 Run the public check again on the release candidate. Record any drift, the reviewed
 method indexes and the selected release catalogue separately from scheduled job history.
 
+## Code, terminals and installed CLIs
+
+Use the release build and disposable projects. Record the commit, OS, Git
+version, object format, CLI and installation source. Keep account identifiers,
+disk paths and terminal contents out of shared evidence.
+
+- **M11.** On Windows, open a ConPTY session in the selected checkout. Resize,
+  type, reload the renderer, type again and confirm that the same process
+  receives both lines once. Open a listener in that session and compare the
+  owning process with the ports panel. Dismiss the close prompt once, then
+  confirm it and check that both the session and the listener end. Record any
+  platform limitation separately from the CI process test.
+- **M16.** Run [L05 §10.1](../spec/logic/L05-agent-runtimes.md#101-manual-checklist-per-pinned-cli-version-before-each-release-that-changes-runtimesjson)
+  for each installed version. Include the selected login, disclosure and
+  revocation flows. A successful local protocol simulation does not certify a
+  provider login. Mark an unavailable host or sign-in method as unverified.
+- **M18.** Repeat the [runtime and project measurements](../plan/m6-reports/measurements.md)
+  on the L27 reference machines. Report the first call separately from warm
+  p95, the one-MiB patch received at the window, and a same-input Git comparison
+  for slow status reads. For B24 record both payload counts, parser calls and
+  p99 event loop delay. For B25 check the three oversized exclusions and verify
+  that the real index, HEAD and unrelated files stay unchanged.
+- **M25.** In an authorized test repository, compare a pull's head and base with
+  the revision shown by the provider. Change the revision before submitting an
+  inline review and check that the stale operation stops. Refresh, select a
+  current note for a comment-only review and compare the receipt with the new
+  comment. Keep the other notes local. Use a disposable resource on which the
+  account can remove the comment, then remove it. Sending the note privately
+  to an agent is a separate action and must publish no review.
+
 ## Context checks on reference devices
 
 These checks extend M17 and M18 above. Record the exact build, OS, device and

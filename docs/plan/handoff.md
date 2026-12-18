@@ -7,23 +7,25 @@ uses [`87103ff7`](https://github.com/ryan-mf-eloy/koda/actions/runs/50098037619)
 `claude/wizardly-archimedes-6qmdw3`. Confirm the branch and its latest
 workflow before integrating the next change.
 
-M6 is in progress. Use the [M6 work breakdown](m6-work-breakdown.md), the
-[implementation reports](m6-reports/implementation.md) and the
-[checks for integrated changes](m6-reports/integration-history.md). The reports
-cover individual changes. The [M6 exit gate](m6-work-breakdown.md#52-exit-gate)
-still needs the integrated evidence, independent reviews and platform checks.
+M6 is in progress. The [35 integration checks](m6-reports/integration-history.md)
+match the trees and parents listed in the [implementation reports](m6-reports/implementation.md).
+The [exit gate](m6-work-breakdown.md#52-exit-gate) still needs the final
+review, test and platform evidence. Keep the [phase plan](logic-phase.pt-BR.md#5-implementação-em-loop-marcos-da-base-às-pontas)
+and the [retests by producer](m6-work-breakdown.md#53-later-producers-and-retests)
+in scope until the required producers are available.
 
-The scope comes from the [phase plan](logic-phase.pt-BR.md#5-implementação-em-loop-marcos-da-base-às-pontas)
-and the [M5 handoff by producer](m5-work-breakdown.md#53-later-producers-and-retests).
-Include the [M4 carryover](m4-work-breakdown.md#53-later-producers-and-retests)
-and the [M3 assignments](m3-work-breakdown.md#53-deferred-explicitly-with-owner-milestone)
-that still apply. Use the 107 missing identifiers for M6 as a starting
-point. They exclude named cases that need a real producer. Recheck Git
-checkpoints, handoff, CLI enforcement and repository access against the
-new adapters. The integration work also includes native connectors, the
-GitLab push action and the isolated Postgres scenario in M5 §5.3.
-L15 AC 15 and L16 AC 28 need M6 tests. L16 AC 32 and 40 belong to M7 and
-L15 AC 32 to M10. M6 also owns store rows 14, 15 and 29.
+- The [acceptance index](m6-acceptance-evidence.md) maps 104 of the 107
+  M6 assignments and 11 earlier criteria. L20 AC 34, 35 and 41 depend on
+  the remote host and device paths in M10. Track their local seams separately.
+- The [contract evidence](m6-contract-evidence.md) distinguishes successful
+  responses from typed refusals across 446 application procedures and
+  three test hooks. The [renderer survey](m6-reports/renderer.md) accounts
+  for 27 of the 32 store rows, including rows 14, 15 and 29.
+- Recheck the [macOS status timing](m6-reports/measurements.md) against the
+  release hardware in M11. Keep the measured miss visible. The [platform
+  checks](m6-reports/platforms.md), [local integration cases](m6-reports/local-integration.md)
+  and [runtime checks](m6-reports/runtimes.md) distinguish actual local
+  processes from simulated peers and owner-only accounts.
 
 The M6 contract is 0.7.0. Before reserving numbers, check the decision log,
 [team brief](m6-team-brief.md), current migrations and outstanding branches.
