@@ -35,6 +35,20 @@ export function RuntimeTerminal({ terminalId, onClose }: RuntimeTerminalProps) {
       <div className="flex h-[55vh] min-h-0 flex-col">
         <CodeQueryState query={query} />
         <CommandError error={close.error} />
+        {session?.signInNotices?.length ? (
+          <div className="max-h-32 shrink-0 overflow-y-auto">
+            {session.signInNotices.map(({ params }) => (
+              <div role="alert" key={params.port} className="mb-2 text-sm text-warning">
+                <p>{t('terminal.callbackBusy', { port: params.port })}</p>
+                {params.deviceCommand ? (
+                  <p>
+                    {t('terminal.deviceAlternative')} <code>{params.deviceCommand}</code>
+                  </p>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        ) : null}
         {session ? (
           <TerminalPane key={terminalId} session={session} active refresh={query.refetch} />
         ) : (

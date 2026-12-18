@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { MAX_SIGN_IN_PORTS } from '@koda/contracts/entities/terminals';
 import type { CancelTimer } from '../kernel';
 import type { ProcessHandle, Workspace } from '../workspace';
 import type { SignInCallbacks, SignInForward, SignInForwardRequest, TerminalDeps } from './ports';
@@ -6,7 +7,6 @@ import { checkTarget } from './launch';
 import { checkLink, type HostLink } from './tmux';
 
 const POLL_MS = 1000;
-const HOST_LIMIT = 32;
 const pid = z.int().positive();
 const port = pid.max(65535);
 const root = z.object({ pid, pgid: pid });
@@ -64,7 +64,7 @@ async function sample(ws: Workspace, group: Group) {
   for (const number of z.array(port).parse(ports)) {
     const item = observed.get(number);
     if (item) eligible.set(number, item);
-    if (eligible.size === HOST_LIMIT) break;
+    if (eligible.size === MAX_SIGN_IN_PORTS) break;
   }
   return eligible;
 }

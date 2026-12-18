@@ -533,7 +533,7 @@
     "one_shot_unsupported": "Escolha um ambiente de execução que aceite solicitações avulsas.",
     "process_exited": "A ferramenta de linha de comando parou de forma inesperada.",
     "protocol_error": "A ferramenta de linha de comando enviou uma resposta inválida.",
-    "sign_in_port_busy": "A porta de login está em uso. Libere a porta ou use um código de dispositivo.",
+    "sign_in_port_busy": "A porta de login está em uso. Libere a porta para concluir o login.",
     "start_timeout": "A ferramenta de linha de comando demorou para iniciar.",
     "system_login_exists": "Este computador já tem um login do sistema para este ambiente de execução.",
     "version_unsupported": "Atualize a ferramenta de linha de comando para uma versão compatível."

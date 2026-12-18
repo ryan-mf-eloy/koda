@@ -1,7 +1,11 @@
 import { terminalAuthorization } from './authorization';
 import { monitorPorts } from './port-monitor';
 import { AsyncIteratorClass } from '@orpc/contract';
-import type { TerminalView } from '@koda/contracts/entities/terminals';
+import {
+  TerminalSignInNoticeSchema,
+  type TerminalSignInNotice,
+  type TerminalView,
+} from '@koda/contracts/entities/terminals';
 import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import { KodaError } from '../kernel';
 import { terminalRows } from './rows';
@@ -16,11 +20,29 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
   const access = terminalAuthorization(d);
   const runtime = terminalRuntime(d, rows, monitor, access);
   const { running, pending, launch } = runtime;
+  function changeNotice(id: string, port: number, notice?: TerminalSignInNotice) {
+    const active = running.get(id);
+    if (!active?.notices || active.input.aborted) return;
+    const notices = active.notices;
+    const previous = notices.get(port);
+    if (!notice && !previous) return;
+    if (notice && previous && previous.params.deviceCommand === notice.params.deviceCommand) return;
+    d.db.write((tx) => {
+      tx.afterCommit(() => {
+        if (notice) notices.set(port, notice);
+        else notices.delete(port);
+      });
+      rows.changed(tx, id);
+    });
+  }
   function projected(row: TerminalView) {
-    const generation = running.get(row.id)?.generation;
+    const active = running.get(row.id);
+    const generation = active?.generation;
+    const notices = row.state === 'running' && !active?.input.aborted ? active?.notices : undefined;
     const remoteInput = access.list(row.id);
     return {
       ...row,
+      ...(notices?.size ? { signInNotices: [...notices.values()] } : {}),
       ...(generation === undefined ? {} : { generation }),
       ...(remoteInput.length ? { remoteInput } : {}),
     };
@@ -81,6 +103,13 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
     current(id) {
       const row = rows.current(id);
       return row && projected(row);
+    },
+    signInNotice({ terminalId, ...value }) {
+      const notice = TerminalSignInNoticeSchema.parse(value);
+      changeNotice(terminalId, notice.params.port, notice);
+    },
+    signInNoticeCleared({ terminalId, port }) {
+      changeNotice(terminalId, port);
     },
     async spawnForSignIn(login) {
       const { id, exited } = await launch({ login });

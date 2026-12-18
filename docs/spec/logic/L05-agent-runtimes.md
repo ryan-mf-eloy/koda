@@ -1273,7 +1273,9 @@ cwd, hostId })` (L20 §3.2; L24b's PTY channel), for remote-core hosts too, sinc
    on the desktop (L24b §5.9 forward, owner `sign-in`, closed with the terminal). The vendor's
    redirect to `http://localhost:<port>` then reaches the CLI on the host. When that local port is
    taken, the terminal shows `runtime.sign_in_port_busy { port }` and the vendor's device-code
-   alternative where `runtimes.json` lists one (`codex login --device-auth`).
+   alternative where `runtimes.json` lists one (`codex login --device-auth`). The
+   terminal shows this as a notice beside the live output. Never write that command
+   to the PTY. Clear the notice for the affected port on recovery or listener loss (R3275).
 4. When the PTY exits 0 the probe runs on the host (§5.14.4). Koda never reads, copies or moves the
    resulting login (ADR 0003 rule 1); removing the credential deletes its dir on the host after
    confirmation, or at the next connect if the host is offline.

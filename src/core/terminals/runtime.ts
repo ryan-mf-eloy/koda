@@ -1,4 +1,4 @@
-import type { TerminalView } from '@koda/contracts/entities/terminals';
+import type { TerminalView, TerminalSignInNotice } from '@koda/contracts/entities/terminals';
 import { KodaError } from '../kernel';
 import type { TerminalDeps } from './ports';
 import type { terminalRows } from './rows';
@@ -11,7 +11,10 @@ import { watchSignIn } from './sign-in-callbacks';
 import { checkLink, closeSession, tmuxSession, type HostLink } from './tmux';
 import { hostRecovery, type PendingLaunch } from './host-recovery';
 
-type Live = ReturnType<typeof runPty> & { generation?: number };
+type Live = ReturnType<typeof runPty> & {
+  generation?: number;
+  notices?: Map<number, TerminalSignInNotice>;
+};
 type Plan = Awaited<ReturnType<typeof launchPlan>>;
 export function terminalRuntime(
   d: TerminalDeps,
@@ -71,6 +74,7 @@ export function terminalRuntime(
       view.kind === 'signin' && view.hostId ? undefined : monitor.add(id, proc.pid, view);
     const item: Live = runPty(d, rows, view, proc, proc.pty, listener?.hint, link, tmux);
     if (plan.callbacks && link) watchSignIn(d, plan.ws, link, id, proc, item.input, plan.callbacks);
+    if (plan.callbacks) item.notices = new Map();
     if (plan.restart) item.generation = changeSeq;
     running.set(id, item);
     const remove = () => {

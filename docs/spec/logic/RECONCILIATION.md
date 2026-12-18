@@ -2133,6 +2133,12 @@ separately in the M3 exit gate.
 | R3731 | End callbacks with their owner | Confirm the desktop bind for the original request and port. Cancel on lost ownership, stop or shutdown. Close late handles and probe only on a successful login exit.        | L05 §5.14.6, L20 §5.13.5           |
 | R3732 | Report port contention         | Report contention once per listener in its terminal. Clear that port on success or listener loss. Display a validated device-code command when available.                    | L05 §5.14.6, L20 §5.13.5           |
 
+### M6 remote sign-in feedback
+
+| #     | Topic                                     | Decision                                                                                                                                                                                      | Documents                       |
+| ----- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| R3275 | Deliver host login notices beside the PTY | Expose only active callback notices to the desktop, independently clear each port and display only the reviewed device command. No notice is sent as terminal traffic or saved to scrollback. | L05 §5.14.6, L20 §3.2, ADR 0183 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

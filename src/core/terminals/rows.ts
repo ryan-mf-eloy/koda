@@ -172,6 +172,7 @@ export function terminalRows(d: TerminalDeps) {
     connectionState,
     list,
     current,
+    changed,
     requireRow,
     reserve,
     restart,

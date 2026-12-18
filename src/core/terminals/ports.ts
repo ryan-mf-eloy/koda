@@ -1,4 +1,4 @@
-import type { TerminalView } from '@koda/contracts/entities/terminals';
+import type { TerminalView, TerminalSignInNotice } from '@koda/contracts/entities/terminals';
 import type { Approval } from '@koda/contracts/entities/approval';
 import type { CodeService, ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import type { terminalContract } from '@koda/contracts/rpc/terminals';
@@ -51,6 +51,8 @@ export interface TerminalSessions {
   spawnForSignIn(command: SignInCommand): Promise<{ id: string; exited: Promise<number | null> }>;
   runScript(command: ScriptCommand): Promise<{ id: string; exitCode: number | null }>;
   current(id: string): TerminalView | undefined;
+  signInNotice(notice: TerminalSignInNotice & { terminalId: string }): void;
+  signInNoticeCleared(notice: { terminalId: string; port: number }): void;
   /** Sampled from process ownership. Null means the sampler is unavailable. */
   ports(): readonly number[] | null;
   activeCount(): number;

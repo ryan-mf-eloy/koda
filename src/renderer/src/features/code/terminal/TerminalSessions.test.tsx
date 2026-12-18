@@ -99,6 +99,14 @@ it('L20 AC 38: opens only the specified sign-in PTY and never submits the instal
     id: fixtureId('trm', 'signin'),
     kind: 'signin' as const,
     title: 'Login',
+    hostId: fixtureId('hst', 'target'),
+    signInNotices: [
+      {
+        code: 'runtime.sign_in_port_busy' as const,
+        params: { port: 1455, deviceCommand: 'codex login --device-auth' as const },
+      },
+      { code: 'runtime.sign_in_port_busy' as const, params: { port: 2345 } },
+    ],
   };
   const attached: string[] = [];
   peer = codePeer({
@@ -122,6 +130,12 @@ it('L20 AC 38: opens only the specified sign-in PTY and never submits the instal
   view.rerender(<RuntimeTerminal terminalId={login.id} onClose={close} />);
   await waitFor(() => expect(display.write).toHaveBeenCalledWith('screen'));
   expect(attached).toEqual([login.id]);
+  const notices = screen.getAllByRole('alert');
+  expect(notices).toHaveLength(2);
+  if (!notices[0] || !notices[1]) throw new Error('Missing login callback alerts');
+  expect(within(notices[0]).getByText('codex login --device-auth')).toBeVisible();
+  expect(within(notices[1]).queryByText('codex login --device-auth')).toBeNull();
+  expect(display.write).not.toHaveBeenCalledWith(expect.stringContaining('codex login'));
   expect(writes).not.toHaveBeenCalled();
   expect(screen.queryByRole('button', { name: 'terminal.restart' })).toBeNull();
   view.unmount();

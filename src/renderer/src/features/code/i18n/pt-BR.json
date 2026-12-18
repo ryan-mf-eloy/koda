@@ -481,6 +481,8 @@
     "endWarning": "Encerrar {{name}} também interromperá os comandos em execução neste terminal.",
     "restart": "Reiniciar terminal",
     "signin": "Terminal de autenticação",
+    "callbackBusy": "A porta {{port}} está em uso neste computador. Libere a porta para concluir o login.",
+    "deviceAlternative": "Você também pode entrar com um código de dispositivo usando",
     "missing": "Terminal não encontrado. Recarregar sessões",
     "state": {
       "starting": "Iniciando",

@@ -481,6 +481,8 @@
     "endWarning": "Ending {{name}} will also stop commands running in this terminal.",
     "restart": "Restart terminal",
     "signin": "Sign-in terminal",
+    "callbackBusy": "Port {{port}} is in use on this computer. Free it to finish signing in.",
+    "deviceAlternative": "You can also sign in with a device code using",
     "missing": "Terminal not found. Reload sessions",
     "state": {
       "starting": "Starting",
