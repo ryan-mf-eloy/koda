@@ -1414,6 +1414,12 @@ is created and clear the hold only after the runtime is available.
 - The hook path (HTTP hook or helper → bridge → `Guardrails.decide`) adds ≤ 20 ms p95 per tool call
   excluding the time a person takes to answer.
 
+R3261. Measure an isolated CLI through the desktop router with one cold send and
+twenty warm sends using the same process. Completion is an upper bound on start.
+For hook latency, include the helper entry point, file transport, loopback,
+decision and reply. Verify the active policy is called in each sample. The
+in-process helper measurement excludes executable startup and user response.
+
 ## 9. UI mapping
 
 - Agent editor **Model** section: `ModelSelect` lists models of every connected connection; models

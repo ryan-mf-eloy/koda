@@ -1640,6 +1640,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
 | R3264 | Keep one-shot roles bound to the active account | Route title, handoff and consolidation calls through the selected role, signed account and isolated process. Use the final message on CLI protocol failure or deadline. Preserve the session on authority changes. | L04 §5.8, L05 §5.13, L06 §5.8, L11 §5, ADR 0165 |
 
+### M6 interactive runtime latency
+
+| #     | Topic                                                          | Decision                                                                                                                                                                                  | Documents |
+| ----- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R3261 | Measure warm turn and permission latency through the live Core | Use a local peer to prove process reuse. Bound dispatch by the complete turn. Measure the helper entry point through the decision and back, excluding process launch and human responses. | L05 §8    |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import { summary } from '../../../../test/fixtures/m5-workload';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { shellQuote } from '../../sandbox';
@@ -142,6 +143,31 @@ it.skipIf(process.platform === 'win32')(
         .get(runId),
     ).toBe(5_010_000);
     expect(await app.calls()).toHaveLength(0);
+  },
+);
+
+it.runIf(process.platform !== 'win32' && process.env['KODA_RUNTIME_BENCH'] === 'local')(
+  'L05 §8: a kept process completes the next local turn in one second',
+  { timeout: 60000 },
+  async ({ annotate }) => {
+    const { app, conversationId } = await connected();
+    const samples = [];
+    for (let i = 0; i <= 20; i++) {
+      const before = performance.now();
+      const {
+        value: { runId },
+      } = await send(app, conversationId, 'A short question ' + i);
+      app.clock.advance(0);
+      expect(await app.terminalRun(runId)).toBe('completed');
+      samples.push(performance.now() - before);
+    }
+    const stats = summary(samples);
+    const worst = Math.max(...samples.slice(1));
+    await annotate(JSON.stringify({ stats, worst }));
+    const calls = received(app);
+    expect(calls).toHaveLength(21);
+    expect(new Set(calls).size).toBe(1);
+    expect(worst).toBeLessThanOrEqual(1000);
   },
 );
 
