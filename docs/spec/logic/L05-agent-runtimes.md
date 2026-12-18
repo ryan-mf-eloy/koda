@@ -628,7 +628,8 @@ owning process even without a live turn. Ignore unsolicited or repeated acknowle
 Keep the local bridge and launch files in private directories under the Core's temporary
 directory, outside the roots granted to file tools. Create the configuration files with
 exclusive handles and check the directory and file identities before writes and removal.
-A changed path never authorizes cleanup of its replacement. After a process exits, wait for
+Compare full-width device and file indices and the creation timestamp. A missing
+file index or a changed identity never authorizes cleanup of a replacement (R3276). After a process exits, wait for
 private file cleanup before resuming the session or confirming disposal (R3137).
 
 The local bridge accepts the configured transport for the installed version. An unavailable

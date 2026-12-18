@@ -1562,6 +1562,12 @@ separately in the M3 exit gate.
 | R3500 | Subscription refusal | A failed turn must confirm a structured quota refusal. Keep usage reports separate. Use an observed future deadline or a full window on the affected credential. Apply the saved crossing consent to attended and unattended runs. | L04 §5.9, L05 §3.2 |
 | R3501 | CLI effects          | A CLI may act before its turn fails. Keep unresolved outcomes with their approvals. After a possible write or other side effect in this step, retain the partial reply and fail without a handoff or timed replay.                 | L04 §5.9, L06 §5.8 |
 
+### M6 private runtime files
+
+| #     | Topic                                        | Decision                                                                                                                                                                                        | Documents |
+| ----- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R3276 | Keep exact identities through launch cleanup | Keep device, nonzero file index and creation time at native precision across open handles, directory checks and removal. A replacement may round to the same JavaScript number as the original. | L05 §5.6  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
