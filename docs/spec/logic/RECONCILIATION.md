@@ -2007,6 +2007,12 @@ separately in the M3 exit gate.
 | ----- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
 | R3310 | Load the same issue task fixtures in both contract runners | Use relative imports and share the fixture ID lookup between mock projections and the web adapter. Keep target checks at the renderer boundary. Compare the simulator's paginated RPC responses with the Core from Node before either bundle is built. | L28 §5.4, L30 §5.9 |
 
+### M6 SSH workspace integration
+
+| #     | Topic                                                                  | Decision                                                                                                                                                                                                                                                                                                | Documents                            |
+| ----- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| R3268 | Exercise host Git and terminal ownership against the same private peer | Measure a keyless fetch failure, compare the remote branch to the committed object, verify tmux continuity by process identity and check cleanup after close. Restrict the disposable OpenSSH peer to its own Linux network and filesystem namespace. Real host enrollment and routing remain with M10. | L20 §5.13 AC 20, L24b §5.9, ADR 0173 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -1712,6 +1712,10 @@ Criteria not verifiable on Linux CI are marked so.
     commit, push and PTY; a tmux terminal becomes `lost` when the link drops, `running` again after
     reconnect with the same tmux session, and `closeTerminal` leaves no `koda-*` tmux session on the
     host. `linux-ci`
+    Run `bash scripts/test-ssh-workspace.sh` on Linux with OpenSSH, bubblewrap and tmux.
+    The isolated loopback peer must confirm the pushed head and the same shell process
+    across a reconnect. The test adapter does not enable a desktop SSH connection
+    or satisfy the M10 host enrollment checks (R3268).
 21. Against a fake Bitbucket API: `createGitProfile` with provider `bitbucket` succeeds with a
     Bitbucket account; PR list, detail, inline comment, approve and merge map per §5.7; pipelines
     show steps as jobs; push uses `getForgeCredential` for `bitbucket.org` only. `linux-ci`
@@ -1725,7 +1729,9 @@ Criteria not verifiable on Linux CI are marked so.
     right host succeeds. `linux-ci`
 24. Fetch from an SSH remote whose key is not in the agent fails within 10 s with
     `git.ssh_auth_failed` (no hang); the child env contains `GIT_SSH_COMMAND` with
-    `BatchMode=yes`. `linux-ci`
+    `BatchMode=yes`. `linux-ci` The isolated workspace test uses a second SSH host
+    alias for the same pinned peer with no client identity. Observe Git exit with a
+    failed fetch inside the budget as well as a successful push with the test identity (R3268).
 25. After trust, an edit to `.git/config` adding `core.hooksPath` (or `core.askPass`, or
     `http.proxy`) makes the next commit, push, `code.fetch` and background fetch fail with
     `code.git_config_changed` until `confirmGitConfig`; the trust dialog's key list equals the
