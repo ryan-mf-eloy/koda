@@ -14,6 +14,7 @@ import type { SearchSource } from '../search';
 import { json, parse, scope } from './protocol';
 import type { Client } from './client';
 import type { ForgeDeps } from './ports';
+import { retainDetail } from './pull-summary';
 type Kind = 'pull' | 'issue' | 'pipeline';
 function key(c: Client, id: string | number) {
   return scope(c.t) + ':' + id;
@@ -103,10 +104,12 @@ export function cachedThread(c: Client, threadId: string) {
   if (rows.length !== 1 || typeof rows[0] !== 'string') return null;
   return cachedPull(c, Number(rows[0].split(':')[1]));
 }
-export function savePull(c: Client, p: PullRequestView, finished?: string) {
+export function savePull(c: Client, p: PullRequestView, detail?: { finished: string | undefined }) {
   c.check();
   const prev = cachedPull(c, p.number);
-  if (prev && prev.updatedAt > p.updatedAt) return;
+  if (prev && prev.updatedAt > p.updatedAt) return prev;
+  const data = detail ? p : retainDetail(p, prev);
+  const finished = detail?.finished;
   const meta = attribution(c, p.number);
   const base = {
     repoId: p.repoId,
@@ -126,7 +129,7 @@ export function savePull(c: Client, p: PullRequestView, finished?: string) {
   const counts = { additions: p.added, deletions: p.removed };
   const dedup = (kind: string, suffix: string) => [p.repoId, kind, p.number, suffix].join(':');
   c.d.db.write((tx) => {
-    store(c, tx, 'pull', p.number, p, p.state, p.headSha);
+    store(c, tx, 'pull', p.number, data, p.state, p.headSha);
     if (!prev && ['open', 'draft'].includes(p.state))
       emit(c, tx, 'pr.opened', {
         ...fields,
@@ -188,6 +191,7 @@ export function savePull(c: Client, p: PullRequestView, finished?: string) {
         });
     }
   });
+  return data;
 }
 export function saveIssue(c: Client, i: IssueView, at: string) {
   c.check();

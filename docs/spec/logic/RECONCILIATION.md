@@ -2203,6 +2203,12 @@ separately in the M3 exit gate.
 | ----- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | R4024 | Agent pull diffs | Recheck the source and target branches, head and any base and start commits after reading the files. Accept a title change alone. | L20 §5.8  |
 
+### M6 · Preserve detail across pull list refreshes
+
+| #     | Topic             | Decision                                                                                                                                                         | Documents            |
+| ----- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| R4025 | Scoped pull cache | Keep the current discussion and checks when only a summary is available for the same revision. Clear them on changed revisions and honor empty detail responses. | L20 §§5.7, 5.8, 5.12 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

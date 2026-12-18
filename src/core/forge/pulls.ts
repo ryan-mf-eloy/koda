@@ -6,6 +6,7 @@ import { fail, id, num, oid, parse, row, rows, stamp, text, wrap, type Row } fro
 import { suggested } from './target';
 import { login, timeline } from './reviews';
 import { checks } from './jobs';
+import { pullSummary } from './pull-summary';
 import type { PullSource } from './ports';
 
 export async function project(c: Client) {
@@ -166,8 +167,10 @@ export async function pulls(c: Client, stateFilter: PullRequestView['state'] | '
     true,
   );
   const items = values.map((v) => present(c, v));
-  for (const p of items) savePull(c, p);
-  return items.filter((p) => stateFilter === 'all' || p.state === stateFilter);
+  return items
+    .map((p) => savePull(c, p))
+    .filter((p) => stateFilter === 'all' || p.state === stateFilter)
+    .map(pullSummary);
 }
 export async function detail(c: Client, n: number) {
   const v = await rawPull(c, n),
@@ -200,6 +203,6 @@ export async function detail(c: Client, n: number) {
   }
   const jobs = await checks(c, v, p.headSha);
   p.checks = jobs.items;
-  savePull(c, p, jobs.finished);
+  savePull(c, p, jobs);
   return p;
 }

@@ -1110,6 +1110,11 @@ per page and performs no polling or network calls. Resolve the current account
 before every page. An empty cache yields an empty page, and a cursor cannot
 cross accounts. The normal state filters retain their regular refresh policy.
 
+A summary refresh preserves the last detailed comments and checks for the same
+account, pull, head and branches. Limit list previews to three comments while
+keeping the detail available for replies. A new revision or a fresh detail
+response replaces those collections, even when empty (R4025).
+
 ### 5.9 Checks and pipelines
 
 The Code API uses `check:<id>` and `status:<id>` for GitHub checks and statuses,
