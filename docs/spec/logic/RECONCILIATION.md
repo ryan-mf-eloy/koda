@@ -1771,6 +1771,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
 | R3291 | Test registration without vendor discovery | Use the explicitly enabled, headless Code scenario to review an absolute executable. Give it an empty search path and the private home. Keep ordinary contract hosts disabled. | L28 §5.3, L05 §5.3 |
 
+### M6 isolated Git commit cases
+
+| #     | Topic                    | Decision                                                                                                                                                              | Documents                     |
+| ----- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| R3294 | Git selection under load | Run path, staged and tracked commits in separate repositories for each object format. Check the parent, author, index and remaining changes within the usual timeout. | L28 §5.3, L20 §5.6, L08 §5.12 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -184,46 +184,60 @@ describe.each(['sha1', 'sha256'] as const)('%s agent tools', (format) => {
     const explicit = await plan({ kind: 'push', branch: 'topic', remote: 'another', force: false });
     expect(explicit.endpoint).toMatchObject({ host: 'other.invalid', port: 22 });
   });
-  it('L08 AC 23 / L20 AC 6, 8: single index writer, explicit paths and co-author without taking a second checkout reservation', async ({
-    onTestFinished,
-  }) => {
-    const { p, worktreeId, run, root, git } = await project(format, onTestFinished);
-    await p.service.createGitProfile(
-      {
-        authorName: 'Profile Author',
-        authorEmail: 'profile@example.invalid',
-        label: 'Profile',
-        provider: 'local',
-        signing: { kind: 'none' },
-      },
-      caller,
-    );
-    await writeFile(join(root, 'a.md'), 'unrelated\n');
-    await git('add', '--', 'a.md');
-    await writeFile(join(root, 'literal[1].md'), 'selected\n');
-    await writeFile(join(root, 'literal1.md'), 'other\n');
-    const result = await p.access.withWriter(worktreeId, () =>
-      run({ kind: 'commit', message: 'Selected files', paths: ['literal[1].md'], runHooks: true }),
-    );
-    const head = await git('rev-parse', 'HEAD');
-    expect(result).toContain(head);
-    expect(await git('show', '-s', '--format=%an <%ae>', 'HEAD')).toBe(
-      'Profile Author <profile@example.invalid>',
-    );
-    expect(await git('config', '--get', 'user.email')).toBe('test@example.invalid');
-    expect(await git('show', '-s', '--format=%B', 'HEAD')).toContain(
-      'Co-authored-by: Ada (Koda) <ada@agents.koda.invalid>',
-    );
-    expect(await git('diff', '--cached', '--name-only')).toBe('a.md');
-    expect(await git('ls-tree', '--name-only', 'HEAD')).toBe('a.md\nliteral[1].md');
-    expect(await run({ kind: 'commit', message: 'Only the index', runHooks: false })).toContain(
-      'skipped',
-    );
-    await writeFile(join(root, 'a.md'), 'changed\n');
-    await run({ kind: 'commit', message: 'Tracked changes', all: true, runHooks: true });
-    expect(await git('show', 'HEAD:a.md')).toBe('changed');
-    expect(await git('rev-list', '--count', 'HEAD')).toBe('4');
-  });
+  it.for(['paths', 'index', 'all'] as const)(
+    'L08 AC 23 / L20 AC 6, 8: single index writer, %s commit and co-author under a checkout reservation',
+    async (mode, { onTestFinished }) => {
+      const { p, worktreeId, run, root, git } = await project(format, onTestFinished);
+      const parent = await git('rev-parse', 'HEAD');
+      await p.service.createGitProfile(
+        {
+          authorName: 'Profile Author',
+          authorEmail: 'profile@example.invalid',
+          label: 'Profile',
+          provider: 'local',
+          signing: { kind: 'none' },
+        },
+        caller,
+      );
+      await writeFile(join(root, 'a.md'), 'unrelated\n');
+      await git('add', '--', 'a.md');
+      await writeFile(join(root, 'literal[1].md'), 'selected\n');
+      await writeFile(join(root, 'literal1.md'), 'other\n');
+      await writeFile(join(root, 'a.md'), 'changed\n');
+      const result = await p.access.withWriter(worktreeId, () =>
+        run({
+          kind: 'commit',
+          message: 'Commit ' + mode,
+          runHooks: mode !== 'index',
+          ...(mode === 'paths'
+            ? { paths: ['literal[1].md'] }
+            : mode === 'all'
+              ? { all: true }
+              : {}),
+        }),
+      );
+      const head = await git('rev-parse', 'HEAD');
+      expect(result).toContain(head);
+      expect(await git('show', '-s', '--format=%an <%ae>', 'HEAD')).toBe(
+        'Profile Author <profile@example.invalid>',
+      );
+      expect(await git('config', '--get', 'user.email')).toBe('test@example.invalid');
+      expect(await git('show', '-s', '--format=%B', 'HEAD')).toContain(
+        'Co-authored-by: Ada (Koda) <ada@agents.koda.invalid>',
+      );
+      if (mode === 'index') expect(result).toContain('skipped');
+      expect(await git('rev-parse', 'HEAD^')).toBe(parent);
+      expect(await git('rev-list', '--count', 'HEAD')).toBe('2');
+      expect(await git('diff', '--cached', '--name-only')).toBe(mode === 'paths' ? 'a.md' : '');
+      expect(await git('ls-tree', '--name-only', 'HEAD')).toBe(
+        mode === 'paths' ? 'a.md\nliteral[1].md' : 'a.md',
+      );
+      expect(await git('show', 'HEAD:a.md')).toBe(
+        { paths: 'base', index: 'unrelated', all: 'changed' }[mode],
+      );
+      expect(await git('diff', '--name-only')).toBe(mode === 'all' ? '' : 'a.md');
+    },
+  );
   it('L08 AC 42: local branch, switch and stash stay inside the selected checkout', async ({
     onTestFinished,
   }) => {
