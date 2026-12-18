@@ -51,8 +51,10 @@ function store(
       payload,
       at,
     );
-  if (changed.changes)
-    c.d.feed.append(tx, [{ topic: kind + 's', entityId: c.t.repoId + '#' + id, op: 'upsert' }]);
+  if (!changed.changes) return;
+  c.d.feed.append(tx, [{ topic: kind + 's', entityId: c.t.repoId + '#' + id, op: 'upsert' }]);
+  if (kind === 'pull')
+    c.d.feed.append(tx, [{ topic: 'repos', entityId: c.t.repoId, op: 'invalidate' }]);
 }
 function emit<N extends EventName>(
   c: Client,

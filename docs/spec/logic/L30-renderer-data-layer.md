@@ -594,6 +594,11 @@ and disappears on `ready`. Budget: Core crash → window ready with fresh data �
   its loaded document. Other viewers can reuse a valid cached grant from the same port.
   Count its lifetime from request dispatch after the connection is ready. Reject a reply
   that has already expired as `rpc.timeout` and follow the normal retry policy (R518).
+- `code.listRepos` subscribes to `repos` and `code.getRepo` to the specific
+  `repo:<id>`. For changes to embedded worktree activity (L20 §5.15), send
+  `{ topic: 'repos', entityId: repoId, op: 'invalidate' }`. This updates the
+  project list and the matching detail without refreshing every open project
+  or waiting for another filesystem event (R4000).
 - Topics come from `@koda/contracts/meta` (zod-free, §5.11): `meta[path].topics(input)`; a query
   with no topics is refetched only on resync or explicit `refetch()`.
 - The matcher implements L01 §5.8's three-form grammar using the generated

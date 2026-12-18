@@ -66,7 +66,10 @@ function create(input: Record<string, unknown>, ctx: MockContext) {
     const conversation = draftSession(ctx, agent.id, title);
     if (worktreeId) conversation.worktreeId = worktreeId;
     ctx.state.putConversation(conversation, true);
-    if (worktreeId) ctx.kernel.change('worktrees', worktreeId);
+    if (worktreeId) {
+      ctx.kernel.change('worktrees', worktreeId);
+      ctx.state.code.invalidateActivity(worktreeId);
+    }
     return result(ctx.state.conversation(conversation.id), ctx.kernel.head);
   }
   return result(openDm(ctx, agent, title), ctx.kernel.head);
@@ -165,6 +168,7 @@ export const conversationHandlers: MockHandlers = {
       for (const [id, row] of ctx.state.compactions)
         if (row.conversationId === conversation.id) ctx.state.compactions.delete(id);
       ctx.state.conversations.delete(conversation.id);
+      ctx.state.code.invalidateActivity(conversation.worktreeId);
       return result({ ok: true }, ctx.kernel.change('conversations', conversation.id, 'delete'));
     }),
 };

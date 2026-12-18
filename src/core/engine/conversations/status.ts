@@ -1,5 +1,6 @@
 import type { Conversation } from '@koda/contracts/entities/conversation';
 import type { Principal } from '@koda/contracts/principal';
+import { invalidateProject } from '../project-activity';
 import { KodaError } from '../../kernel';
 import type { CommandResult } from '../../db';
 import type { StatusInput } from '../ports';
@@ -107,6 +108,7 @@ export function remove(
       .prepare('update conversations set deleted_at = ?, rev = rev + 1 where id = ?')
       .run(now, id);
     ctx.record(tx, 'conversation.deleted', row, principal);
+    if (row.worktree_id) invalidateProject(ctx.feed, tx, id);
     ctx.jobs.enqueue(tx, {
       kind: PURGE_JOB_KIND,
       runAt: now + PURGE_AFTER_MS,

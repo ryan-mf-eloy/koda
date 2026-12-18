@@ -2266,6 +2266,12 @@ separately in the M3 exit gate.
 | R3922 | Channel file leases                          | Each session and agent pair owns its lease. Check active membership and signed scope on use. Route skill warnings by reader and share checkout cleanup by root.                                               | L05 §5.1, L06 §2.2, ADR 0159 |
 | R3923 | CLI compaction before the first run          | A new or cleared session uses the selected model to identify the runtime until a recorded run supplies it. The panel and manual compaction respect the CLI's capability.                                      | L07 §5.11                    |
 
+### M6 project activity and query invalidation
+
+| #     | Topic             | Decision                                                                                                                                                                                                                                                     | Documents           |
+| ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
+| R4000 | Worktree activity | Invalidate the owning project in the transaction that changes its sessions, run state or cached pull. Omit deleted conversations. Unchanged pulls and unrelated conversations leave the project feed alone. Keep the existing list and detail subscriptions. | L20 §5.15, L30 §5.6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

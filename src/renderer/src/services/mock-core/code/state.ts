@@ -72,19 +72,29 @@ export class MockCode {
   readonly terminals: MockTerminals;
   readonly profiles: GitProfileView[] = [];
   undo?: ProfileUndo;
-  constructor(kernel: MockKernel, demo: boolean) {
+  constructor(
+    private readonly kernel: MockKernel,
+    demo: boolean,
+  ) {
     this.terminals = new MockTerminals(kernel);
     seedProjects(this, demo);
   }
   repo(id: string) {
     return this.repos.get(id) ?? fail('code.repo_not_found');
   }
-  tree(id: string): WorktreeView {
+  private findTree(id: string) {
     for (const repo of this.repos.values()) {
       const found = repo.worktrees.find((tree) => tree.id === id);
       if (found) return found;
     }
-    fail('code.worktree_not_found');
+    return undefined;
+  }
+  tree(id: string): WorktreeView {
+    return this.findTree(id) ?? fail('code.worktree_not_found');
+  }
+  invalidateActivity(id: string | undefined) {
+    const tree = id ? this.findTree(id) : undefined;
+    if (tree) this.kernel.change('repos', tree.repoId, 'invalidate');
   }
   active(id: string) {
     const tree = this.tree(id);

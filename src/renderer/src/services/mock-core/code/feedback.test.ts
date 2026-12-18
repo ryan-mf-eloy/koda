@@ -1,3 +1,4 @@
+import { topicMatches } from '@koda/contracts/topics';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import { createMockCore, fixtureId } from '..';
 import { QUEUE_MAX } from '../simulator/runs';
@@ -12,6 +13,51 @@ function setup() {
   onTestFinished(() => core.dispose());
   return core;
 }
+
+it('L20 §5.15: notify the project for code sessions and their activity without editing a file', async () => {
+  const {
+    client: { conversations, sessions, code },
+    kernel,
+  } = setup();
+  const { value: checkout } = await code.createWorktree({
+    repoId,
+    from: { ref: 'main' },
+    name: 'activity',
+  });
+  let head = kernel.head;
+  const check = (label: string) => {
+    const changes = kernel.changesAfter(head);
+    head = kernel.head;
+    expect
+      .soft(
+        changes.some((row) => topicMatches('repo:' + repoId, row)),
+        label,
+      )
+      .toBe(true);
+    expect(changes.some((row) => topicMatches('repo:' + fixtureId('rep', 'another'), row))).toBe(
+      false,
+    );
+  };
+  const {
+    value: { id: conversationId },
+  } = await conversations.create({
+    kind: 'session',
+    worktreeId: checkout.id,
+    agentIds: [reviewerAgentId],
+  });
+  check('create');
+  const tree = async () =>
+    (await code.getRepo({ repoId })).worktrees.find((t) => t.id === checkout.id);
+  expect((await tree())?.status).toBe('idle');
+  const {
+    value: { sessionId },
+  } = await sessions.clear({ conversationId });
+  check('clear');
+  expect((await tree())?.sessionIds).toContain(sessionId);
+  await sessions.send({ conversationId, text: 'Inspect', uploadIds: [], delivery: 'queue' });
+  check('run');
+  expect((await tree())?.status).toBe('working');
+});
 
 it('L20 AC 13 uses the latest active session and only selected staged or working lines', async () => {
   const core = setup();
