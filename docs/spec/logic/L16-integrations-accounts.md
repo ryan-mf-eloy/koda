@@ -568,7 +568,12 @@ Build native tool definitions only for connected, delivered native
 integrations. Derive input schemas from the executable handlers and classes
 from the catalogue. Bind review to their canonical names and schemas.
 The M5 inventory consists of 13 GitHub and 11 GitLab API tools.
-The GitLab `push_branch` action uses Git execution in L20 at M6.
+The GitLab `push_branch` action uses Git execution in L20 at M6. The project, account
+and host policy are resolved from the running session. Readable native files go through
+its attachment owner. For Vercel `set_env`, allow the secure form its full 30 minutes,
+then the existing request budget. Neither the form nor a Git target can be transferred
+between calls. Capture approval and membership before resolving credentials and recheck
+both after the await (R3256).
 Remove credentials and account labels from this shared index. The agent
 selector is added at read time after eligibility checks (R776).
 M5 still lists those

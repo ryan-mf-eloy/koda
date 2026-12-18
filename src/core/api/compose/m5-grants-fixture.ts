@@ -5,11 +5,39 @@ import * as agents from './agents';
 import * as covered from './covered';
 import * as libraries from './libraries';
 import { requiredIntegrations } from './m5-grants';
-import { desktopFixture } from './m4-fixture';
+import { desktopFixture, type Desktop } from './m4-fixture';
 
 export const device = 'device:dev_01JF0000000000000000000000';
 export const github = { integrationId: 'github', access: 'read', requiresApproval: true } as const;
 export const account = 'acc_01JF0000000000000000000001';
+
+export async function tokenAccount(t: Desktop, id: string, token: string) {
+  const { integrations, secrets } = t.client;
+  const {
+    value: { requestId },
+  } = await secrets.createForm({
+    purposeKey: 'integrations.connect',
+    target: { kind: 'integration-connect', id },
+    fields: [
+      { name: 'token', label: 'Token', kind: 'secret', required: true, secretKind: 'api-key' },
+    ],
+  });
+  await secrets.submitRequested({ requestId, value: token });
+  const { value } = await integrations.startConnect({
+    id,
+    method: 'token',
+    mode: { kind: 'new' },
+    input: { secretFormId: requestId },
+  });
+  for await (const frame of await integrations.connectFlow(value)) {
+    if (frame.type !== 'items') continue;
+    for (const event of frame.items) {
+      if (event.state === 'completed') return event.accountId;
+      if (event.state === 'failed') throw new Error(event.error.code);
+    }
+  }
+  throw new Error('Missing account');
+}
 
 export async function grantDesktop(start: Parameters<typeof desktopFixture>[0]) {
   const desktop = desktopFixture(start, device, ['read', 'manage', 'chat']);

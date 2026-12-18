@@ -29,6 +29,8 @@ import { buildMcpAuth } from './m5-auth';
 import { createM5Bridge } from './m5-bridge';
 import { mcpChecks } from './m5-checks';
 import { buildForgeCli } from './m5-cli';
+import { buildNativeAccess } from './m6-native-access';
+import type { AccessDeps } from './m6-native-access-authority';
 import { dynamicTools } from './m5-dispatch';
 import { nativeInventory } from './m5-native';
 import { kodaPorts } from './runner-web';
@@ -42,6 +44,7 @@ import { cryptoRandom } from './runner-tools';
 import type { Kernel } from './types';
 
 interface Deps {
+  git: AccessDeps['git'];
   projects?(): readonly { id: string; path: string }[];
   storage: Storage;
   content: ReturnType<typeof buildContent>;
@@ -56,7 +59,7 @@ type Accounts = ReturnType<typeof createIntegrationAccounts>;
 
 export function buildConnections(
   k: Kernel,
-  { storage, content, secrets, signing, m3, projects }: Deps,
+  { storage, content, secrets, signing, m3, projects, git }: Deps,
 ) {
   const launcher = late<LaunchManager>('mcp-launcher');
   const accounts = late<Accounts>('accounts');
@@ -76,6 +79,7 @@ export function buildConnections(
   });
   const { auth, transport } = authorization;
   const nativeDeps = {
+    scopedPush: true,
     catalogue,
     transport,
     clock: k.clock,
@@ -178,6 +182,7 @@ export function buildConnections(
     reply: replyFacts.bind(null, k),
   };
   const { dynamic, dispatch } = dynamicTools({
+    access: buildNativeAccess(k, { m3, storage, secrets, active: active.get, git }),
     m3,
     accounts: manager,
     native,

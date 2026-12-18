@@ -8,7 +8,7 @@ import {
   type EngineRuns,
   type ConversationsModule,
 } from '../../engine';
-import { createForge } from '../../forge';
+import { createForge, type ForgeDeps } from '../../forge';
 import { KodaError } from '../../kernel';
 import type { Secrets } from '../../secrets';
 import { createProfileStore } from '../../settings';
@@ -89,13 +89,14 @@ export function buildCode(k: Kernel, d: Deps) {
   });
   const identity = forgeAccounts(k);
   const { transport, accounts, catalogue } = connections.knowledge;
+  const resolve: ForgeDeps['resolve'] = (repoId, worktreeId) => {
+    const source = owner.get().forgeSource.resolve(repoId, worktreeId);
+    return source ? identity.resolve(source) : null;
+  };
   const forge = createForge({
     ...k,
     transport,
-    resolve(repoId, worktreeId) {
-      const source = owner.get().forgeSource.resolve(repoId, worktreeId);
-      return source ? identity.resolve(source) : null;
-    },
+    resolve,
     authorize: forgeAuthorization(
       { catalogue, clock: k.clock, transport, cliToken: connections.cliToken },
       accounts,
@@ -130,7 +131,13 @@ export function buildCode(k: Kernel, d: Deps) {
   });
   owner.set(projects);
   runs.ctx.git = createGitSessions(runs.ctx, project);
-  m3.tools.registerGit(projects.gitTools, { allowHost: (input) => m3.egress.decide(input).allow });
+  const nativeGit = {
+    gitTools: projects.gitTools,
+    resolve,
+    allowHost: (input: { runId: string; agentId: string; host: string; port: number }) =>
+      m3.egress.decide(input).allow,
+  };
+  m3.tools.registerGit(projects.gitTools, nativeGit);
   m3.tools.registerForge(forge.agentTools, projects.gitTools, connections.policy, {
     hold: (call, signal) => connections.accountWait().hold(call, signal),
     request: (call, signal) => connections.accountWait().request(call, signal),
@@ -151,6 +158,7 @@ export function buildCode(k: Kernel, d: Deps) {
   }
   return {
     service,
+    nativeGit,
     projects,
     terminals,
     forge,

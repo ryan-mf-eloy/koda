@@ -388,6 +388,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     m3,
     signing,
     secrets,
+    git: () => codeLate.get().nativeGit,
     projects: () => (codeLate.isSet() ? codeLate.get().projects.trustedProjects() : []),
   });
   connectionsLate.set(connections);

@@ -1,6 +1,7 @@
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import { TOOL_CLASSES } from '@koda/contracts/entities/tool';
 import { runRoot } from '../../artifacts';
+import type { buildNativeAccess } from './m6-native-access';
 import type { createAccountWait } from './m5-account-wait';
 import { isKodaError, KodaError } from '../../kernel';
 import {
@@ -22,6 +23,7 @@ import { definitionSource } from './m5-definitions';
 import type { DefinitionDeps } from './m5-operations';
 
 export interface DispatchDeps {
+  access?: ReturnType<typeof buildNativeAccess>;
   m3: M3Area;
   challenged: WeakSet<McpOperation>;
   wait(): ReturnType<typeof createAccountWait>;
@@ -111,12 +113,22 @@ export function dynamicTools(d: DispatchDeps) {
         throw new KodaError('guardrail.denied');
       const input = { agentId, runId, accountId, integrationId: op.integrationId, tool: op.raw };
       const result = await d.accounts.withActivity(input, async () => {
+        const scope = d.access?.({
+          call,
+          tool: op.raw,
+          args,
+          accountId,
+          integrationId: input.integrationId,
+          classes: def.effectiveClasses,
+          guard,
+          signal: d.accounts.activeSignal(accountId, signal),
+        });
         const context = await d.accounts.nativeContext(accountId, signal);
         guard();
         if (context.integrationId !== op.integrationId) changed();
         if (op.integrationId === 'postgres')
           return d.postgres.execute(context, op.raw, args, guard);
-        return d.native.execute(context, op.raw, args);
+        return d.native.execute(scope ? scope(context) : context, op.raw, args);
       });
       return { value: result.data };
     }

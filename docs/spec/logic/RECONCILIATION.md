@@ -1918,6 +1918,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | R3255 | Register forge operations with the project owner | Resolve current project and signed grants on each policy lookup. Share account holds with the native integrations and require a new decision after a membership change. | L08 §5.12, L16 AC 24, L20 §5.8 |
 
+### M6 native scoped access
+
+| #     | Topic                                           | Decision                                                                                                                                                                                                                    | Documents                         |
+| ----- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| R3256 | Bind native connectors to live tool invocations | Use the active session for files, deployments and GitLab. Revalidate the signed operation after asynchronous work, separate the form deadline from the vendor request, and use the same Git egress owner for branch pushes. | L16 §§5.2, 5.12, L03 §5, ADR 0163 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { SECURE_FORM_TTL_MS } from '@koda/contracts/entities/vault';
 import type { Db } from '../../db';
 import type {
   IntegrationCataloguePort,
@@ -22,6 +23,11 @@ interface Deps {
   native: Pick<NativeConnectors, 'definitions'>;
   postgres?: Pick<PostgresConnector, 'definitions'>;
 }
+function requestBudget(id: string, tool: string) {
+  if (id === 'postgres') return 320_000;
+  if (id === 'vercel' && tool === 'set_env') return SECURE_FORM_TTL_MS + nativeRequestTimeoutMs;
+  return nativeRequestTimeoutMs;
+}
 function compile(id: string, label: string, def: NativeDefinition) {
   const name = normaliseToolName(id + '__' + def.name);
   const description = label + ' · ' + def.name.replaceAll('_', ' ') + ' (' + def.scope + ')';
@@ -38,7 +44,7 @@ function compile(id: string, label: string, def: NativeDefinition) {
   return {
     integrationId: id,
     row,
-    timeout: id === 'postgres' ? 320_000 : nativeRequestTimeoutMs,
+    timeout: requestBudget(id, def.name),
     declared: def.classes,
   };
 }
