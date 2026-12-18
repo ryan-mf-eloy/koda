@@ -91,7 +91,7 @@ export function testCodeFixture(
   args: HostArgs,
   env: Readonly<NodeJS.ProcessEnv>,
   home: string,
-): Pick<CorePorts, 'testCodeHome'> {
+): Pick<CorePorts, 'testCodeHome' | 'runtimeHost'> {
   if (
     !__KODA_TEST_HOOKS__ ||
     args.command !== 'serve' ||
@@ -103,7 +103,11 @@ export function testCodeFixture(
     return {};
   if (!relative(home, args.config.dataDir) || relative(dirname(home), dirname(args.config.dataDir)))
     return {};
-  return { testCodeHome: home };
+  // The peer review uses an absolute executable. No vendor directory or login shell is searched.
+  return {
+    testCodeHome: home,
+    runtimeHost: { discovery: 'path', env: { HOME: home, USERPROFILE: home, PATH: '' } },
+  };
 }
 
 /** Production ports shared by both hosts: real clock, ULIDs, logs to stderr and the data dir. */

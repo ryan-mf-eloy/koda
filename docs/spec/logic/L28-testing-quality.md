@@ -275,6 +275,11 @@ Each scenario moves the second checkout within the fixture to exercise
 recovery. The terminal must echo the input with the test prefix before
 it exits. Tests for unavailable operations use no vendor credentials,
 external services or shell installers.
+The opted-in headless fixture also supplies a path-only runtime host with an
+empty search path and the temporary home. Validate a negative local installation
+report and the offline-host refusal. Review the absolute Node test executable
+without launching it. Require explicit trust for the current digest. Ordinary
+test hosts keep discovery disabled (R3291).
 
 Run the client against a good MCP list reply before and after removing `items`
 from one copy. The changed reply must fail output validation for that exact

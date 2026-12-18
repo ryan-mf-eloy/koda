@@ -122,6 +122,9 @@ async function noVendor({ providers, runtimes }: KodaClient) {
   ]);
   expect(await providers.subscriptionOptions({})).toHaveLength(4);
   await refusal(runtimes.detect({ kind: 'codex', hostId: 'hst_' + unknown }), 'host.offline');
+  expect((await runtimes.detect({ kind: 'codex' })).value).toMatchObject([
+    { kind: 'codex', installed: false, supported: false },
+  ]);
   await refusal(runtimes.setPath({ kind: 'codex', path: 'Z'.repeat(22) }), 'path.grant_invalid');
   await refusal(runtimes.setFlag({ kind: 'codex', enabled: true }), 'runtime.disclosure_required');
   expect((await runtimes.setFlag({ kind: 'codex', enabled: false })).value.flagEnabled).toBe(false);
@@ -149,6 +152,9 @@ async function noVendor({ providers, runtimes }: KodaClient) {
     name: 'Local test peer',
     command: await realpath(process.execPath),
   });
+  expect((await runtimes.list({})).find((row) => row.kind === 'acp:' + id)?.acpAgent?.trusted).toBe(
+    false,
+  );
   await refusal(runtimes.trustAcpAgent({ id, reviewHash: '0'.repeat(64) }), 'runtime.ack_stale');
   expect((await runtimes.trustAcpAgent({ id, reviewHash })).value.trusted).toBe(true);
 }

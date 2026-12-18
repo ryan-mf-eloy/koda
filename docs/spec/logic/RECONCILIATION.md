@@ -1765,6 +1765,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
 | R3290 | Missing runtime consent targets | Identify an absent standalone agent. Reject invalid session participants without identifying them. Neither selector can write an acknowledgement. | L05 §3, L09 §§3.1, 5.18 |
 
+### M6 isolated peer review
+
+| #     | Topic                                      | Decision                                                                                                                                                                       | Documents          |
+| ----- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| R3291 | Test registration without vendor discovery | Use the explicitly enabled, headless Code scenario to review an absolute executable. Give it an empty search path and the private home. Keep ordinary contract hosts disabled. | L28 §5.3, L05 §5.3 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

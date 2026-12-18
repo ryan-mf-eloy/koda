@@ -43,7 +43,6 @@ const refusals = new Set([
   'code.jobLog',
   'code.explanation',
   'code.assignIssue',
-  'runtimes.detect',
   'runtimes.setPath',
   'runtimes.addLogin',
   'runtimes.probe',

@@ -69,7 +69,12 @@ it('L28 AC 12: the contract fixture requires opted-in headless dev attach', ({
     home: dir.path,
     env,
   });
-  expect(testCodeFixture(args, env, home)).toEqual({ testCodeHome: home });
+  expect(
+    testCodeFixture(args, { ...env, PATH: dir.path, PRIVATE_OVERRIDE: 'excluded' }, home),
+  ).toEqual({
+    testCodeHome: home,
+    runtimeHost: { discovery: 'path', env: { HOME: home, USERPROFILE: home, PATH: '' } },
+  });
   expect(testCodeFixture(args, env, dir.path)).toEqual({});
   for (const name of Object.keys(env))
     expect(testCodeFixture(args, { ...env, [name]: '0' }, home)).toEqual({});
