@@ -783,6 +783,10 @@ polling before closing the account manager and storage (R3238).
   watch (`ENOSPC` from the inotify limit, `EMFILE`), that worktree falls back to 5 s status polling
   and the source-control view shows a one-time hint. Each refresh emits a `worktree:<id>` change;
   a HEAD change also emits `worktree.head_changed`.
+  The [desktop test](../../../e2e/electron/code-panel.electron.ts) keeps a
+  SHA-256 checkout open, edits a tracked file twice and restores it. The
+  selected split diff must show the second text even if the path, byte count
+  and line counts are identical, then disappear once the tree is clean (R3318).
 - Discard: tracked files via `restore`; untracked files go through `Workspace.moveToTrash` (L08
   §5.7: data-dir trash locally, `~/.koda-trash/` on a host, kept 7 days).
 - **Open file.** `code.openInEditor` applies L14 §5.10's executable test (mode bit, extension list,

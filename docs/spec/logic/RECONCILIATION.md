@@ -2085,6 +2085,12 @@ separately in the M3 exit gate.
 | ----- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | R3319 | Per-case team setup | Start a fresh backend for each history, agent question and shell job case in the setup hook. Close it after that case. Keep both timeout defaults and the existing concurrent operations inside the test. | L28 §5.4  |
 
+### Desktop diff refresh after a second edit
+
+| #     | Topic                 | Decision                                                                                                                                                                | Documents |
+| ----- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R3318 | Live checkout changes | Follow a tracked edit through the desktop watcher, replace the text without changing its size or line counts and verify both the split diff and its removal on restore. | L20 §5.5  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

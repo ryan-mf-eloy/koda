@@ -12,6 +12,51 @@ type PanelWindow = {
   kodaPanelTest: Pick<KodaClient['code'], 'sourceControl' | 'diff'>;
 };
 
+test('L20 §5.5: follow edits in the active worktree without reopening its diff', async ({
+  desktop,
+}) => {
+  const { root } = await checkoutFixture(desktop.homeDir, 'sha256');
+  const file = join(root, 'a.md');
+  const app = await desktop.launch();
+  const page = await mainWindow(app);
+  await rpc(app, 'vault.setup', { method: 'passphrase', passphrase: desktop.passphrase });
+  await rpc(app, 'onboarding.complete', {
+    skipped: true,
+    idempotencyKey: '01JM0CK00000000000000E2E01',
+  });
+  const { repoId, worktreeId } = await reviewedProject(app, root);
+  expect(await rpc(app, 'code.getRepo', { repoId })).toMatchObject({ trust: 'trusted' });
+  await page.reload();
+  await page.evaluate((id) => {
+    window.location.hash = '#/code/' + id;
+  }, repoId);
+  await expect
+    .poll(() => page.evaluate(() => window.location.hash))
+    .toBe('#/code/' + repoId + '/changes/' + worktreeId);
+  const clean = page.getByText('Working tree clean', { exact: true });
+  await expect(clean).toBeVisible();
+  const files = page.getByRole('complementary', { name: '1 changed file' });
+  const diff = page.getByRole('region', { name: 'a.md', exact: true });
+  await writeFile(file, 'first edit\n');
+  await expect(files.getByRole('button', { name: /a\.md/ })).toHaveAttribute(
+    'aria-current',
+    'true',
+  );
+  await expect(diff).toContainText('base');
+  await expect(diff).toContainText('first edit');
+  const layout = diff.getByRole('radiogroup', { name: 'Diff layout' });
+  await layout.getByRole('radio', { name: 'Split' }).click();
+  await expect(diff.locator('[data-diff-mode]')).toHaveAttribute('data-diff-mode', 'split');
+  // The path, line counts and file size stay unchanged.
+  await writeFile(file, 'other edit\n');
+  await expect(diff).toContainText('other edit');
+  await expect(diff).not.toContainText('first edit');
+  await writeFile(file, 'base\n');
+  await expect(clean).toBeVisible();
+  await expect(page.getByText('No changes.', { exact: true })).toBeVisible();
+  await expect(diff).toHaveCount(0);
+});
+
 test('L20 §8: measure a thousand changed files and a 1 MiB Git patch at the Electron window', async ({
   desktop,
 }) => {
