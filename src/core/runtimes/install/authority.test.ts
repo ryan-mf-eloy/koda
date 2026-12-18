@@ -89,7 +89,7 @@ it.skipIf(process.platform === 'win32')(
   },
 );
 it('L05 AC 12 L05 AC 17 L05 AC 35 uses only a reviewed vault key and isolated home on the real ACP peer', async () => {
-  const { t, api, secrets, dir } = await setup();
+  const { t, api, secrets, dir, deps } = await setup();
   const peer = join(dir.path, 'peer.cjs');
   writeFileSync(
     peer,
@@ -142,12 +142,35 @@ it('L05 AC 12 L05 AC 17 L05 AC 35 uses only a reviewed vault key and isolated ho
     value: { credentialId },
   } = await api.service.addLogin({ runtime, isolated: true }, caller);
   const request = start(t, credentialId, runtime);
+  const owners = new Set<string>();
+  const resolve = deps.secrets.resolveForSpawn;
+  deps.secrets.resolveForSpawn = (refs, options) => {
+    owners.add('child:' + options.childId);
+    return resolve(refs, options);
+  };
+  let released = 0;
+  const release = deps.redactor.release;
+  deps.redactor.release = (id) => {
+    owners.delete(id);
+    released++;
+    release(id);
+  };
   const launch = await api.launch('acp', request);
+  const second = await api.launch('acp', { ...request, agentId: t.ids.next('agt') });
+  expect(owners.size).toBe(2);
+  await api.launch('acp', request, null);
+  expect(owners.size).toBe(2);
+  second.releaseChild();
+  second.releaseChild();
+  expect(owners.size).toBe(1);
+  expect(released).toBe(1);
   expect(launch.runtimeEnvKeys).toEqual(['GEMINI_API_KEY']);
   expect(launch.env.XDG_STATE_HOME).toBe(launch.env.HOME);
   expect(launch.env.NOT_ALLOWED).toBeUndefined();
   expect(launch.argv).toEqual([agent.command, peer]);
-  api.release(request.sessionId);
+  launch.releaseChild();
+  expect(owners.size).toBe(0);
+  expect(released).toBe(2);
   const home = launch.env.HOME;
   if (!home) throw new Error('missing isolated home');
   t.db.write((tx) => {

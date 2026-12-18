@@ -1,4 +1,3 @@
-import { ConnectionIdSchema } from '@koda/contracts/entities/provider';
 import type { InstallKind } from '@koda/contracts/entities/runtime-access';
 import { KodaError } from '../../kernel';
 import type { CliAccess } from '../../providers';
@@ -6,69 +5,15 @@ import { authorized, changed } from './authority';
 import { binding, addLogin, credential, type Login } from './credentials';
 import { facts, launch } from './launch';
 import type { Discovery } from './detection';
-import type { InstallDeps, ProbeResult } from './ports';
+import type { InstallDeps } from './ports';
+import type { LoginState } from './login-state';
 import { builtins } from './registry';
 import { acp } from './acp';
 
-export function accounts(d: InstallDeps, s: Discovery) {
-  const tested = new Map<
-    string,
-    { at: number; revision: string; listing: ProbeResult['listing'] }
-  >();
-  const interactive = new Map<string, boolean>();
-  const pending = new Map<string, Promise<ProbeResult>>();
-  const epoch = new Map<string, number>();
+export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
+  const { tested, interactive, pending, epoch, invalidate, save } = state;
   let closed = false;
   let publish: Parameters<CliAccess['bind']>[0] | undefined;
-  function save(row: Login, result: ProbeResult, latency: number) {
-    const now = d.clock.now(),
-      ok = result.signedIn;
-    d.db.write((tx) => {
-      tx.conn
-        .prepare(
-          `update provider_credentials set status=?,last_error=?,last_tested_at=?,updated_at=?,latency_ms=?,account=?,
- plan_name=case when plan_name_source='user' then plan_name else ? end,
- plan_name_source=case when plan_name_source='user' then plan_name_source when ? is null then null else 'runtime' end where id=?`,
-        )
-        .run(
-          ok ? 'ok' : 'signed-out',
-          ok ? null : 'provider.cli_signed_out',
-          now,
-          now,
-          latency,
-          result.account ?? null,
-          result.plan ?? null,
-          result.plan ?? null,
-          row.id,
-        );
-      if ((row.status === 'ok') !== ok) {
-        d.events.append(tx, {
-          name: 'runtime.auth_changed',
-          principal: 'system',
-          payload: { credentialId: row.id, signedIn: ok },
-        });
-        if (
-          tx.conn
-            .prepare('select 1 from provider_connections where id=? and default_credential_id=?')
-            .get(row.connection_id, row.id)
-        ) {
-          tx.afterCommit(() =>
-            d.bus.emit(ok ? 'provider.connected' : 'provider.disconnected', {
-              providerId: ConnectionIdSchema.parse(row.connection_id),
-            }),
-          );
-        }
-        if (!ok) tx.afterCommit(() => d.notice?.('provider.cli_signed_out', row.runtime, row.id));
-      }
-      changed(d, tx, row.connection_id);
-    });
-  }
-  function invalidate(id: string) {
-    epoch.set(id, (epoch.get(id) ?? 0) + 1);
-    pending.delete(id);
-    interactive.delete(id);
-    tested.delete(id);
-  }
   function expired(id: string) {
     invalidate(id);
     const row = credential(d, id);
@@ -102,6 +47,7 @@ export function accounts(d: InstallDeps, s: Discovery) {
           at: d.clock.now(),
           revision: facts(s, credential(d, id)).revision,
           listing: result.listing,
+          resume: result.resume === true,
         });
         if (project) publish?.(row.connection_id, id, result.listing);
       }
@@ -231,6 +177,10 @@ export function accounts(d: InstallDeps, s: Discovery) {
     providers,
     expired,
     probe,
+    refresh(id: string) {
+      invalidate(id);
+      return probe(id);
+    },
     create,
     ready,
     tested,

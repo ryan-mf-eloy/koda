@@ -25,7 +25,7 @@ interface Scratch {
 export interface RoleLaunchDeps {
   installs(): {
     prepare(credentialId: string, host: null): Promise<RoleInstallation>;
-    launch(kind: ExternalKind, start: ExternalStart): Promise<Launch>;
+    launch(kind: ExternalKind, start: ExternalStart, childId?: string | null): Promise<Launch>;
     release(sessionId: string): void;
   };
   workspace(cwd: string): Workspace;
@@ -125,10 +125,12 @@ export function roleLaunches(root: string, d: RoleLaunchDeps) {
     }
   }
 
-  async function launch(kind: ExternalKind, start: ExternalStart) {
+  async function launch(kind: ExternalKind, start: ExternalStart, spawn = true) {
     const lease = verify(start, kind);
     if (!lease.requested) throw blocked();
-    const receipt = await d.installs().launch(kind, lease.start);
+    const receipt = await d
+      .installs()
+      .launch(kind, lease.start, spawn ? lease.start.sessionId : null);
     checkInstallation(lease.target, receipt);
     if (receipt.fullAccessAuthorized) throw blocked();
     verify(start, kind);
@@ -205,14 +207,14 @@ export function roleLaunches(root: string, d: RoleLaunchDeps) {
 export function roleAdapterPorts<L, S>(
   roles: Omit<ReturnType<typeof roleLaunches>, 'bind'>,
   regular: {
-    launch(kind: ExternalKind, start: ExternalStart): Promise<L>;
+    launch(kind: ExternalKind, start: ExternalStart, spawn?: boolean): Promise<L>;
     scratch(start: ExternalStart): Promise<S>;
   },
 ) {
   return {
     oneShotStart: roles.oneShotStart,
-    launch(kind: ExternalKind, start: ExternalStart) {
-      return (roles.owns(start) ? roles : regular).launch(kind, start);
+    launch(kind: ExternalKind, start: ExternalStart, spawn?: boolean) {
+      return (roles.owns(start) ? roles : regular).launch(kind, start, spawn);
     },
     scratch(start: ExternalStart) {
       return (roles.owns(start) ? roles : regular).scratch(start);

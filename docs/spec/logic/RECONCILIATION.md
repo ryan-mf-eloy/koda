@@ -2158,6 +2158,21 @@ separately in the M3 exit gate.
 | ----- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
 | R3326 | Retry sign-in notice removal | Keep notice delivery state independent of the forward. Retry a failed clear on the next active poll even after listener loss or successful binding. Bound pending notices together with current notices. | L05 §5.14.6, L20 §3.2, R3275 |
 
+### M6 runtime registration and login lifecycle
+
+| #     | Topic                               | Decision                                                                                                                                                                                  | Documents                    |
+| ----- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| R3940 | Bound the installation list         | Reserve four entries for built-in installations. Count all ACP definitions in the registration transaction, including those sharing a connection. Reject overflow before saving anything. | L05 §3.3, L01 §5.10          |
+| R3941 | Preserve the last working selection | A rejected explicit selection preserves the authorized path and the previous detection. Automatic discovery can still report an unsupported binary.                                       | L05 §§3.3, 5.3               |
+| R3942 | Remove stale login availability     | An executable missing at either lookup invalidates only logins on that installation and machine. Publish both changes together and retain consent.                                        | L05 §4.2, L04 §4.2           |
+| R3943 | Refresh after sign-in               | Probe again after a successful terminal exit. Discard any older test of the same login even if it finishes last.                                                                          | L05 §§4.2, 5.5               |
+| R3944 | Confirm Claude sign-out             | Only a failed main reply with a structured authentication failure signs out the selected credential. Ignore nested reports and successful retries.                                        | L05 §5.4, L04 §5.9           |
+| R3945 | Resume negotiated ACP sessions      | Bind loadSession to the tested login and installation revision. Resume its external ID after idle exit only if the next process confirms support.                                         | L05 §§4.1, 5.6, AC 16        |
+| R3946 | Select grouped ACP options          | Read flat and grouped selects, ignore boolean switches and accept null lists. Store recognized reasoning levels and the selected default with the model.                                  | L05 §5.6                     |
+| R3947 | Own each process registration       | Give each child an independent registration even within one session. Keep it through dispatch checks and release it once at startup failure or exit.                                      | L05 §§5.8, 5.12              |
+| R3948 | Carry Windows sign-in paths         | Use the canonical Windows environment names from the terminal producer, including ProgramFiles(x86). Reject arbitrary punctuation on the PTY transport.                                   | L03 §5.5, L05 §5.5, L20 §3.2 |
+| R3949 | Use native CLI working paths        | Verify the exact policy root first. Convert separators on Windows for the working and writable roots before excluding the native run temporary directory.                                 | L05 §5.6, L09 §5.9           |
+
 ### M6 desktop ACP sessions
 
 | #     | Topic                                 | Decision                                                                                                                                                                                                                                                  | Documents                             |

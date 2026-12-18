@@ -9,6 +9,7 @@ import { KodaError } from '../../kernel';
 import { authorized, changed, digest, sign } from './authority';
 import { reviewed } from './acp';
 import { loginViews } from './login-views';
+import type { LoginState } from './login-state';
 import { builtins, compare, family, registry, runtime, setting, type Entry } from './registry';
 import type { Executable, InstallDeps, Machine } from './ports';
 import { isolatedEnv } from './local';
@@ -20,7 +21,7 @@ export function mediationFor(kind: InstallKind, entry: Entry, tested: boolean, h
   if (entry.mediation === 'http-hook' && entry.bridgeTokenVia === 'file') return 'helper';
   return entry.mediation;
 }
-export function discovery(d: InstallDeps, local: Machine) {
+export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginState['uninstalled']) {
   const entries = d.registry ?? registry;
   const definition = (kind: InstallKind) => entries[family(kind)];
   function machine(host: string | null) {
@@ -139,22 +140,34 @@ export function discovery(d: InstallDeps, local: Machine) {
     if (!current.supported) throw new KodaError('runtime.version_unsupported');
     return { ...location, ...current };
   }
+  async function candidate(m: Machine, kind: InstallKind, host: string | null, override?: string) {
+    try {
+      const { executable } = locate(kind, host, override);
+      const result = await inspect(m, kind, executable);
+      if (digest(executable) !== digest(locate(kind, host, override).executable))
+        throw new KodaError('runtime.not_executable');
+      if (override && !result.supported) throw new KodaError('runtime.version_unsupported');
+      return result;
+    } catch (error) {
+      if (!override && error instanceof KodaError && error.code === 'runtime.not_installed')
+        return null;
+      throw error;
+    }
+  }
   async function detect(kind: InstallKind, host: string | null, override?: string) {
     const m = machine(host),
       id = key(kind, host);
-    cache.delete(id);
+    if (!override) cache.delete(id);
     const preferred = override ?? selected(kind, host);
-    let result: Awaited<ReturnType<typeof inspect>> | null = null;
-    try {
-      const location = locate(kind, host, override);
-
-      result = await inspect(m, kind, location.executable);
-      if (digest(location.executable) !== digest(locate(kind, host, override).executable))
-        throw new KodaError('runtime.not_executable');
-    } catch (error) {
-      if (override || !(error instanceof KodaError) || error.code !== 'runtime.not_installed')
-        throw error;
-    }
+    const result = await candidate(m, kind, host, override);
+    const features = result
+      ? {
+          installed: true,
+          mediation: result.mediation,
+          effort: result.effort,
+          tested: result.tested,
+        }
+      : { installed: false };
     const save = (tx: WriteTx) => {
       tx.conn
         .prepare(
@@ -167,15 +180,11 @@ export function discovery(d: InstallDeps, local: Machine) {
           preferred ? 'user' : 'auto',
           result?.version ?? null,
           result?.supported ? 1 : 0,
-          JSON.stringify({
-            installed: !!result,
-            mediation: result?.mediation,
-            effort: result?.effort,
-            tested: result?.tested,
-          }),
+          JSON.stringify(features),
           m.platform,
           d.clock.now(),
         );
+      if (!result) uninstalled(tx, kind, host);
       d.events.append(tx, {
         name: 'runtime.detected',
         principal: 'system',

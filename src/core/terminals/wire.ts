@@ -4,6 +4,8 @@ import {
   TerminalSizeShape,
   TerminalSnapshotSchema,
 } from '@koda/contracts/entities/terminals';
+import { isListedEnvName } from '@koda/contracts/security/consumer-env';
+
 const id = z.int().positive();
 const text = z
   .string()
@@ -16,7 +18,10 @@ export const PtyCommand = z.discriminatedUnion('op', [
     op: z.literal('spawn'),
     command: text,
     args: z.array(text).max(4096),
-    env: z.record(z.string().regex(/^[\w]+$/), text),
+    env: z.record(
+      z.string().refine((name) => /^\w+$/.test(name) || isListedEnvName(name)),
+      text,
+    ),
     cwd: text,
     ...TerminalSizeShape,
     scrollback: lines,

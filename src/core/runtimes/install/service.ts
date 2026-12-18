@@ -9,14 +9,16 @@ import { credential, select } from './credentials';
 import { canonicalHost, discovery } from './detection';
 import { facts, launch } from './launch';
 import { localMachine } from './local';
+import { loginState } from './login-state';
 import type { InstallDeps } from './ports';
 import { builtins, family, runtime, setting } from './registry';
 import { terminals } from './terminals';
 
 export function createRuntimeInstalls(d: InstallDeps) {
   const local = localMachine(d);
-  const s = discovery(d, local);
-  const a = accounts(d, s);
+  const state = loginState(d);
+  const s = discovery(d, local, state.uninstalled);
+  const a = accounts(d, s, state);
   let started = false;
   const closed = new AbortController();
   let cancel: CancelTimer | undefined;
@@ -29,18 +31,16 @@ export function createRuntimeInstalls(d: InstallDeps) {
     const row = host === undefined ? credential(d, id) : select(d, id, host);
     const f = facts(s, row, false);
     const { enforcement, fullAccess } = d.enforcement(f, agentId, sessionId);
-    const models =
-      a.tested
-        .get(row.id)
-        ?.listing.map((m) => m.slug)
-        .slice(0, 500) ?? [];
+    const cached = a.tested.get(row.id);
+    const current = cached?.revision === f.revision && row.status === 'ok' ? cached : undefined;
+    const models = current?.listing.map((m) => m.slug).slice(0, 500) ?? [];
     return {
       models,
       enforcement,
       fullAccess,
       oneShot: f.oneShot,
       steer: f.steer ? 'native' : 'queue',
-      resume: f.runtime !== 'acp',
+      resume: f.runtime !== 'acp' || current?.resume === true,
       compact: f.runtime === 'claude-cli' || f.runtime === 'codex',
       permissionModes:
         f.mediation === 'none'
@@ -50,7 +50,7 @@ export function createRuntimeInstalls(d: InstallDeps) {
   }
   const service: Omit<RuntimesService, 'acknowledgeFullAccess' | 'revokeFullAccess'> = {
     ...acp(d, local),
-    ...terminals(d, s, a.probe, closed.signal),
+    ...terminals(d, s, a, closed.signal),
     list({ hostId }, caller) {
       const host = canonicalHost(hostId);
       return s.kinds().map((kind) => {
@@ -183,13 +183,14 @@ export function createRuntimeInstalls(d: InstallDeps) {
       })();
     });
   }
+  const release = (id: string) => d.redactor.release(`child:${id}`);
   return {
     service,
     subscriptions,
     providers: a.providers,
     expired: a.expired,
     tokenVia: (kind: ExternalStart['installation']) => s.definition(kind).bridgeTokenVia,
-    release: (session: string) => d.redactor.release(`child:${session}`),
+    release,
     start,
     facts: (id: string, host: string | null) => facts(s, select(d, id, canonicalHost(host))),
     hostFacts(id: string, hostId: string) {
@@ -208,10 +209,14 @@ export function createRuntimeInstalls(d: InstallDeps) {
       return facts(s, await a.ready(select(d, id, canonicalHost(host))));
     },
     async capabilities(kind: ExternalKind, id: string | null) {
-      if (!id || credential(d, id).runtime !== kind) throw new KodaError('provider.not_found');
+      if (!id) throw new KodaError('provider.not_found');
+      const row = credential(d, id);
+      if (row.runtime !== kind) throw new KodaError('provider.not_found');
+      // The engine pins resume support before launch, including the first turn after a restart.
+      if (kind === 'acp') await a.ready(row);
       return capabilities(id);
     },
-    async launch(kind: ExternalKind, start: ExternalStart) {
+    async launch(kind: ExternalKind, start: ExternalStart, childId: string | null = d.ids.ulid()) {
       if (!start.credentialId || closed.signal.aborted || start.signal.aborted)
         throw new KodaError('runtime.killed');
       const row = credential(d, start.credentialId);
@@ -224,7 +229,16 @@ export function createRuntimeInstalls(d: InstallDeps) {
         throw new KodaError('runtime.blocked_by_policy');
       const fresh = await a.ready(row);
       if (closed.signal.aborted || start.signal.aborted) throw new KodaError('runtime.killed');
-      return { ...facts(s, fresh), ...launch(d, s, fresh, start.sessionId) };
+      return {
+        ...facts(s, fresh),
+        ...launch(d, s, fresh, childId),
+        releaseChild() {
+          if (childId === null) return;
+          const id = childId;
+          childId = null;
+          release(id);
+        },
+      };
     },
     close() {
       closed.abort();

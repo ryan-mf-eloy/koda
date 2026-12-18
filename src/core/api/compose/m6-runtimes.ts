@@ -148,24 +148,21 @@ export function buildRuntimes(k: Kernel, d: Deps) {
       turnCapMinutes: runtimeLimit(k, 'runtimes.turnCapMinutes'),
     }),
     capabilities: installs.capabilities,
-    async launch(kind, start) {
+    async launch(kind, start, spawn = true) {
       const target = leases.verify(start);
-      const launch = await installs.launch(kind, start);
+      const launch = await installs.launch(kind, start, spawn ? undefined : null);
       try {
         const current = leases.verify(start);
         if (current !== target || target.runtime !== kind || launch.revision !== target.revision)
           throw new KodaError('runtime.ack_stale');
         return { ...launch, fullAccessAuthorized: target.mode === 'full-access' };
       } catch (error) {
-        installs.release(start.sessionId);
+        launch.releaseChild();
         throw error;
       }
     },
     oneShotStart: roles.oneShotStart,
-    lifecycle(start, event) {
-      if (event.type === 'exited') installs.release(start.sessionId);
-      engine.get().lifecycle(start, event);
-    },
+    lifecycle: (start, event) => engine.get().lifecycle(start, event),
     established: (...args) => engine.get().established(...args),
   };
   const helper = k.ports.runtimeHost?.helper;

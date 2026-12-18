@@ -1,11 +1,35 @@
 import { expect, it, vi } from 'vitest';
 import { join } from 'node:path';
-import { writeFileSync, statSync, realpathSync } from 'node:fs';
+import { writeFileSync, statSync, realpathSync, unlinkSync } from 'node:fs';
 import { migratedTestDb } from '../../db/testing';
 import { caller } from './fixture';
 import { installFixture, kind } from './install-fixture';
 
 const current = installFixture(migratedTestDb);
+
+it.skipIf(process.platform === 'win32')(
+  'L05 §4.2 the default connection disconnects once and needs a new login check after reinstall',
+  async () => {
+    current().changeDiscovery('path');
+    const { deps, installs, peer, detect, flag, login } = current();
+    const path = peer();
+    await detect();
+    await flag();
+    const credentialId = await login();
+    const disconnected = vi.fn();
+    deps.bus.on('provider.disconnected', disconnected);
+    unlinkSync(path);
+    await detect();
+    await detect();
+    expect(disconnected).toHaveBeenCalledOnce();
+    peer();
+    expect((await detect()).value[0]?.credentials).toMatchObject([
+      { id: credentialId, status: 'error' },
+    ]);
+    expect((await installs.service.probe({ credentialId }, caller)).value.signedIn).toBe(true);
+    expect(installs.facts(credentialId, null).credentialId).toBe(credentialId);
+  },
+);
 
 it.skipIf(process.platform === 'win32')(
   'L05 AC 5 signed out stays disconnected and duplicate system login is rejected',

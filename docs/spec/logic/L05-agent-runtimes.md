@@ -333,7 +333,7 @@ Unknown vendor messages are logged (redacted, sampled) and dropped; they never r
 | `runtimes.capabilities`          | query   | `{ agentId, hostId?, sessionId? }` or `{ credentialId }`                                                                                                                                                                                                                                                          | `RuntimeCapabilities` without `enforcement`                                                                                                        | remote-allowed             | —                                                                                                                       |
 | `runtimes.acknowledgeFullAccess` | command | `{ target: { sessionId, agentId? } \| { agentId, hostId? }, rows: { key, letter }[], ackVersion }` — the Core recomputes that target's `unenforced_json` (runtime, drive, OS, host column, mediation) and requires the union of still valid coverage and the new rows to cover it under the coverage order (§2.5) | `{ ackId }`                                                                                                                                        | local-only                 | `runtime.ack_stale` (the combined rows do not cover the recomputed set, or `ackVersion` is not current), `vault.locked` |
 | `runtimes.revokeFullAccess`      | command | `{ runtime, hostId? }` (absent = this machine)                                                                                                                                                                                                                                                                    | `{ ok }`; sessions in `full-access` on that runtime and target are capped at once by the rule of §4.4                                              | remote-allowed (narrowing) | —                                                                                                                       |
-| `runtimes.addAcpAgent`           | command | `{ connectionId?, registryId? , name, command, args, env }`                                                                                                                                                                                                                                                       | `AcpAgent`                                                                                                                                         | local-only                 | `runtime.not_executable`                                                                                                |
+| `runtimes.addAcpAgent`           | command | `{ connectionId?, registryId? , name, command, args, env }`                                                                                                                                                                                                                                                       | `AcpAgent`                                                                                                                                         | local-only                 | `runtime.not_executable`, `provider.limit_reached`                                                                      |
 | `runtimes.trustAcpAgent`         | command | `{ id, reviewHash }`                                                                                                                                                                                                                                                                                              | `AcpAgent`                                                                                                                                         | local-only                 | —                                                                                                                       |
 
 - R2388. Entries can include the registry disclosure version, installer and sign-in
@@ -352,6 +352,9 @@ Unknown vendor messages are logged (redacted, sampled) and dropped; they never r
   installation, including `grok` and `acp:<agent id>`. Both map to the ACP protocol
   while retaining distinct flags and accounts. `setFlag` also accepts `acp` for the
   generic ACP feature. A local `setPath` redeems a native file grant (L03 §5.8).
+- `list` and `detect` return at most 500 installations. Reserve four entries for built-ins.
+  Reject an ACP definition beyond the remaining 496 with `provider.limit_reached`, even
+  when reusing a connection. Leave connections and definitions unchanged (R3940).
 - `addAcpAgent.env` is an array of `{ key, secretFormId }`. Store all values in
   the vault, including values that might otherwise be treated as public. Return
   only the names, reviewed process arguments and a digest. Confirm the exact
@@ -414,6 +417,11 @@ process group (Windows: Job Object terminate), then SIGKILL. Idle CLI processes 
 
 For a credential with `host_id`, "probe" runs on that host (§5.14.6); while the host's link is not
 `online` (L24b §4.1) the state is kept and the probe waits for the link.
+
+When detection confirms an uninstall, mark every CLI login for that installation and
+machine with `error` and `runtime.not_installed` in the same transaction. Retain consent.
+If the executable disappears during the version check, discard the partial result.
+A pending probe from before removal cannot reconnect the account (R3942).
 
 ### 4.3 Handle on an agentless host (`drive = 'ssh-channel'`)
 
@@ -542,6 +550,9 @@ session still has access to the stored bytes. The text result keeps its untruste
   (per OS, §5.9.1), `oneShot` (§5.13), `fullAccessAckVersion` (§5.15), `installCommand` (per OS) and
   `isolatedHome` (§5.5). A newer CLI than `maxTestedVersion` runs with a "not yet tested with this
   version" label.
+- `setPath` rejects an unsupported version with `runtime.version_unsupported` before
+  replacing the selected path or its cached capabilities. Automatic detection still reports
+  an installed binary below the minimum with `supported = false` (R3941).
 - **On hosts** detection runs over SSH as part of L24b §5.8's probe: for each kind, `command -v` in
   the login shell's `PATH`, then the version command, with the same timeouts; results land in
   `runtime_installs` under that `host_id` (§5.14.4).
@@ -560,6 +571,9 @@ session still has access to the stored bytes. The text result keeps its untruste
 - Runs on credential creation, on "Test connection", on the first session per boot per credential,
   and after any `runtime.error` with an auth code. Result cached 24 h. A model call made by a probe
   goes to the ledger with purpose `probe` (L21).
+- Report `provider.cli_signed_out` when Claude’s last main assistant response carries
+  `authentication_failed` and the terminal result confirms failure. Ignore subagent errors,
+  free text and attempts that subsequently succeed (R3944).
 - An auth failure during a real session moves the credential to `signed-out` (L04 §4.1), raises an
   inbox item "Sign in to {CLI} again", and triggers fallback (L04 §5.9); with no fallback the run is
   `held(runtime-unavailable)` (L06 §4.2).
@@ -585,6 +599,10 @@ session still has access to the stored bytes. The text result keeps its untruste
   `authMethods` terminal command) with `env` = the runtime's config-home variable or isolated home
   (L03 §5.5 sign-in terminal) on the credential's machine (§5.14.6 for hosts); the user signs in in
   the vendor's UI; when the PTY exits 0, Koda probes. Koda never sees the token.
+  The new probe supersedes any in-flight test of that credential. A late result from before
+  sign-in cannot overwrite the new account state (R3943).
+  On Windows, keep canonical system names such as `ProgramFiles(x86)` intact on the PTY
+  transport. The sign-in command still uses the credential’s isolated home (R3948).
 - For generic ACP, advertise terminal authentication. Run only the reviewed executable and
   argument prefix with a terminal method's login arguments. Reject environment changes, unknown
   arguments, personal Google login and methods requiring the client to call `authenticate`.
@@ -779,11 +797,17 @@ model. See [ADR 0136](../../adr/0136-terminal-and-adapter-dependencies.md) (R235
 - `initialize` advertising client capabilities `fs.readTextFile`, `fs.writeTextFile`, `terminal`
   (all implemented by Koda through L08 with L09 checks); `session/new { cwd, mcpServers: [koda
 bridge] }` or `session/load`; `session/prompt`; `session/cancel`.
+- Report resume support only for a successful probe of the same credential and installation
+  revision with `agentCapabilities.loadSession = true`. Recheck it on the next process before
+  loading the saved external ID (R3945).
 - `session/update` kinds map per §3.2; `session/request_permission` → L09 → the chosen option id
   `allow_once` or `reject_once`; Koda never picks `allow_always` (or `reject_always`), for the
   reason given for `codex` above (core6#7).
 - Models, modes and effort from session config options (categories `model`, `mode`,
   `thought_level`) or the older `models`/`modes` fields; set with the matching setter.
+  Read flat and grouped choices. Ignore unrelated switches and accept a null option list.
+  Record the offered reasoning levels that Koda supports
+  and use the selected level as the default when available (R3946).
 
 **Grok Build**: an `acp` adapter launched with the command and args from the ACP registry entry for
 Grok Build; login is the CLI's SuperGrok sign-in. Connection brand `xai`, credential kind `cli`,
@@ -823,6 +847,9 @@ A new turn requires fresh trust.
 materialises skills in `cwd`; for an external-instruction run only the skills L12 §3.3 allows,
 §5.16); on exit, `runtime.process_exited` (L12 releases them). Idempotency keys (L06 §5.12) are
 never forwarded to tools that an external runtime executes itself.
+The working root must match the policy root exactly before launch. On Windows, convert the
+verified working and write roots to native separators, then exclude the run’s temporary directory
+from the roots monitored for CLI writes (R3949).
 
 **Taint marks for CLI writes** (agents6#2; L09 §5.15 effect 5 owns the rule). When a mediated
 write or edit request of a tainted run is allowed (`claude-cli` `Write`/`Edit`/`MultiEdit`/
@@ -900,6 +927,9 @@ and the env entries of the ACP agent definition (secret refs resolved at spawn).
 Name policy (R2385) is shared with the mock through a parser-free contract module.
 Compare reserved names across base, platform and consumer lists without regard
 to case. Core checks the names and references again before starting the process.
+Keep a separate redaction registration for each child process, including resumed processes
+and agents sharing a session. Recheck authority without registering another child. Release only
+that process’s registration on startup failure or exit (R3947).
 For Copilot the supervisor also provides `COPILOT_CONNECTION_TOKEN` only to that child for
 SDK authentication over loopback. This transport credential is independent of MCP (R2602). Process group
 (POSIX `detached: true`) or Job Object (Windows) per process; recorded in L06 `processes` (with

@@ -1,6 +1,6 @@
 import { KodaError, isKodaError, type CancelTimer } from '../../kernel';
 import type { ExternalStart, ExternalKind, ExternalTurn, RuntimeHandle } from '../ports';
-import type { AdapterDeps } from './ports';
+import type { AdapterDeps, PreparedBridge } from './ports';
 import { Process, check } from './process';
 import { Turn } from './turn';
 
@@ -56,24 +56,30 @@ export class Session {
       await this.closingTurn;
     }
   }
+  private launchStart(bridge?: PreparedBridge) {
+    return (
+      this.process?.start ?? {
+        ...this.start,
+        ...(this.externalId ? { resumeExternalId: this.externalId } : {}),
+        ...(bridge ? { bridge: bridge.spec } : {}),
+      }
+    );
+  }
   private async authorized(boot = false) {
-    const base = await this.deps.launch(this.kind, this.start);
-    if (this.disposed) throw new KodaError('runtime.killed');
-    if (this.process && this.process.launch.revision !== base.revision)
-      throw new KodaError('runtime.ack_stale');
-    const bridge =
-      boot && !this.shot ? await this.deps.prepareBridge?.(this.start, base) : undefined;
-    const launch = bridge?.launch ?? base;
-    const start = this.process?.start ?? {
-      ...this.start,
-      ...(this.externalId ? { resumeExternalId: this.externalId } : {}),
-      ...(bridge ? { bridge: bridge.spec } : {}),
-    };
+    const base = await this.deps.launch(this.kind, this.start, boot);
+    let bridge: PreparedBridge | undefined;
     try {
+      if (this.disposed) throw new KodaError('runtime.killed');
+      if (this.process && this.process.launch.revision !== base.revision)
+        throw new KodaError('runtime.ack_stale');
+      if (boot && !this.shot) bridge = await this.deps.prepareBridge?.(this.start, base);
+      const launch = bridge?.launch ?? base;
+      const start = this.launchStart(bridge);
       if (this.disposed) throw new KodaError('runtime.killed');
       check(start, launch, this.kind, this.shot);
       return { start, launch, bridge };
     } catch (error) {
+      base.releaseChild?.();
       await bridge?.close();
       throw error;
     }

@@ -8,7 +8,15 @@ const [trace, name, mode] = z
   .tuple([
     z.string(),
     z.enum(['Amber', 'Indigo', 'Grok']),
-    z.enum(['ready', 'terminal', 'override', 'invalid-args', 'personal', 'unsupported']),
+    z.enum([
+      'ready',
+      'resumable',
+      'terminal',
+      'override',
+      'invalid-args',
+      'personal',
+      'unsupported',
+    ]),
   ])
   .parse(process.argv.slice(2));
 const sessionId = 'session-' + name;
@@ -18,6 +26,7 @@ const emit = (frame: object) =>
 const shell = { id: 'sign-in', name: 'Sign in', type: 'terminal', args: ['auth', 'login'] };
 const methods = {
   ready: [],
+  resumable: [],
   terminal: [shell],
   override: [{ ...shell, env: { PATH: 'unsupported' } }],
   'invalid-args': [{ ...shell, args: ['auth', 'install'] }],
@@ -35,6 +44,25 @@ const model = {
     { value: 'selected', name: 'Selected' },
   ],
 };
+const effort = {
+  id: 'reasoning',
+  category: 'thought_level',
+  name: 'Reasoning',
+  type: 'select',
+  currentValue: 'low',
+  options: [
+    { value: 'low', name: 'Low' },
+    { value: 'high', name: 'High' },
+  ],
+};
+function configOptions() {
+  if (mode !== 'resumable') return [model];
+  return [model, effort].map((option) => ({
+    ...option,
+    options: [{ group: 'main', name: 'Main', options: option.options }],
+  }));
+}
+
 const request = z.object({
   id: z.union([z.string(), z.int()]),
   method: z.string().optional(),
@@ -47,6 +75,7 @@ const toolCallId = 'call-in-session';
 type Id = string | number;
 let pending: Id | undefined;
 let turn = 0;
+let previousTurns = 0;
 
 function invalid(field: string): never {
   mark('invalid ' + field);
@@ -61,7 +90,14 @@ function initialize(id: Id) {
   const credential = basename(home);
   if (!/^crd_[A-Za-z0-9]+$/.test(credential)) invalid('home');
   mark('initialize ' + credential);
-  emit({ id, result: { protocolVersion: 1, agentCapabilities: {}, authMethods: methods[mode] } });
+  emit({
+    id,
+    result: {
+      protocolVersion: 1,
+      agentCapabilities: mode === 'resumable' ? { loadSession: true } : {},
+      authMethods: methods[mode],
+    },
+  });
 }
 
 function open(id: Id, params: Record<string, unknown>) {
@@ -71,12 +107,13 @@ function open(id: Id, params: Record<string, unknown>) {
     .max(1)
     .parse(params.mcpServers);
   mark(bridges.length ? 'session koda' : 'probe');
-  if (mode !== 'ready') emit({ id, error: { code: -32000, message: 'Sign in' } });
-  else emit({ id, result: { sessionId, configOptions: [model] } });
+  if (mode === 'resumable' || mode === 'ready')
+    emit({ id, result: { sessionId, configOptions: configOptions() } });
+  else emit({ id, error: { code: -32000, message: 'Sign in' } });
 }
 
 function finish(id: Id) {
-  const content = { type: 'text', text: name + ' reply ' + turn };
+  const content = { type: 'text', text: name + ' reply ' + (previousTurns + turn) };
   emit({
     method: 'session/update',
     params: { sessionId, update: { sessionUpdate: 'agent_message_chunk', content } },
@@ -107,6 +144,7 @@ function permission(id: Id, foreign: boolean) {
 
 function respond(id: Id, params: Record<string, unknown>) {
   if (params.sessionId !== sessionId || model.currentValue !== 'selected') invalid('session');
+  if (mode === 'resumable' && effort.currentValue !== 'high') invalid('effort');
   const [{ text }] = prompt.parse(params.prompt);
   turn++;
   const message = turn === 1 ? text.split('\n\n').at(-1) : text;
@@ -152,7 +190,23 @@ for await (const line of createInterface({ input: process.stdin })) {
     case 'session/new':
       open(id, params);
       break;
+    case 'session/load':
+      if (mode !== 'resumable' || params.sessionId !== sessionId) invalid('load');
+      if (realpathSync(z.string().parse(params.cwd)) !== realpathSync(process.cwd()))
+        invalid('cwd');
+      z.tuple([z.object({ name: z.literal('koda') })]).parse(params.mcpServers);
+      mark('load ' + sessionId);
+      previousTurns = 1;
+      emit({ id, result: { configOptions: configOptions() } });
+      break;
     case 'session/set_config_option':
+      if (mode === 'resumable' && params.configId === effort.id) {
+        if (params.sessionId !== sessionId || params.value !== 'high') invalid('effort');
+        effort.currentValue = params.value;
+        mark('high');
+        emit({ id, result: { configOptions: configOptions() } });
+        break;
+      }
       if (
         params.sessionId !== sessionId ||
         params.configId !== model.id ||
@@ -161,7 +215,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         invalid('model');
       model.currentValue = params.value;
       mark('selected');
-      emit({ id, result: { configOptions: [model] } });
+      emit({ id, result: { configOptions: configOptions() } });
       break;
     case 'session/prompt':
       respond(id, params);

@@ -209,7 +209,11 @@ export class Process {
     try {
       await this.release();
     } finally {
-      await bridge?.close();
+      try {
+        await bridge?.close();
+      } finally {
+        this.launch.releaseChild?.();
+      }
     }
   }
   private async onExit() {

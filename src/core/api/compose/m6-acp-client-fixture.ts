@@ -20,6 +20,7 @@ export function peer(app: Desktop, name: 'Amber' | 'Indigo' | 'Grok', mode = 're
   const trace = join(app.home, name + '.log');
   return {
     name,
+    mode,
     args: ['--experimental-strip-types', script, trace, name, mode],
     lines: () => (existsSync(trace) ? readFileSync(trace, 'utf8').trim().split('\n') : []),
   };
@@ -86,16 +87,21 @@ export async function connect(
   expect(selected).toMatchObject({ runtime: 'acp', available: true, profileSource: 'runtime' });
   if (!selected.enabled)
     await client.providers.setModelEnabled({ modelId: selected.id, enabled: true });
-  const form = tableForm(connectionId, { name: child.name, modelId: selected.id });
+  const resume = child.mode === 'resumable';
+  const form = tableForm(connectionId, {
+    name: child.name,
+    modelId: selected.id,
+    ...(resume ? { effort: 'high' } : {}),
+  });
   const { agentId, conversationId, sessionId } = await startCliSession(client, form);
   const target = { agentId, sessionId };
   expect(await client.runtimes.capabilities(target)).toMatchObject({
     models: ['first', 'selected'],
-    resume: false,
+    resume,
   });
   expect(await client.guardrails.enforcement(target)).toMatchObject({ runtime: 'acp', agentId });
   const send = (text: string) =>
-    client.sessions.send({
+    app.client.sessions.send({
       conversationId,
       text: child.name + '/' + text,
       delivery: 'queue',

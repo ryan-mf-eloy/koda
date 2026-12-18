@@ -32,6 +32,7 @@ export interface RuntimeModel {
   defaultEffort: EffortLevel | null;
 }
 export interface ProbeResult extends RuntimeProbe {
+  resume?: boolean;
   terminalArgs?: string[];
   listing: RuntimeModel[];
 }

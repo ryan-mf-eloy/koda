@@ -47,6 +47,7 @@ const notification = (turnId: string, willRetry: boolean) => ({
   method: 'error',
   params: { threadId: 'T', turnId, willRetry, error: codexEnd().params.turn.error },
 });
+const signedOut = { type: 'runtime.error', error: { code: 'provider.cli_signed_out' } };
 const quota = { type: 'runtime.error', error: { code: 'provider.usage_limit' } };
 
 it('L04 AC 26: a failed Codex turn emits one quota refusal and a distinct window report', async () => {
@@ -187,7 +188,11 @@ it('L04 AC 26: a main Claude rate limit needs an error result, with no subagent 
   ]);
   expect(
     await send(assistant, { ...assistant, error: 'authentication_failed' }, result(true)),
-  ).toMatchObject([{ type: 'turn.started' }, { type: 'turn.completed', stopReason: 'error' }]);
+  ).toMatchObject([
+    { type: 'turn.started' },
+    signedOut,
+    { type: 'turn.completed', stopReason: 'error' },
+  ]);
   expect(await send({ ...result(true), result: 'rate_limit usageLimitExceeded' })).toMatchObject([
     { type: 'turn.started' },
     { type: 'turn.completed', stopReason: 'error' },
@@ -230,4 +235,24 @@ it('L04 AC 26: a malformed Codex reset does not erase a real measurement or auth
     { type: 'rate_limit.reported', windows: [{ key: 'primary', used: 99, resetsAt: null }] },
     { type: 'turn.completed', stopReason: 'end' },
   ]);
+});
+
+it('L05 §5.4 only a failed main Claude reply confirms sign-out for the current turn', async () => {
+  const send = await session('claude-cli');
+  const auth = { type: 'assistant', error: 'authentication_failed', message: { content: [] } };
+  const errors = async (...frames: object[]) =>
+    (await send(...frames)).filter((event) => event.type === 'runtime.error');
+  expect(await errors(auth, result(true))).toMatchObject([signedOut]);
+  expect(await errors(auth, claudeRate('allowed'), result(true))).toMatchObject([signedOut]);
+  expect(await errors(auth, { ...result(true), subtype: 'error_during_execution' })).toMatchObject([
+    signedOut,
+  ]);
+  expect(await errors(auth, result(false))).toEqual([]);
+  expect(await errors(result(true))).toEqual([]);
+  expect(await errors(auth, { ...auth, error: null }, result(true))).toEqual([]);
+  expect(await errors(auth, { ...auth, error: 'rate_limit' }, result(true))).toMatchObject([quota]);
+  expect(await errors({ ...auth, agent_id: 'nested' }, result(true))).toEqual([]);
+  expect(await errors({ ...auth, parent_tool_use_id: 'nested' }, result(true))).toEqual([]);
+  expect(await errors({ ...result(true), result: 'authentication_failed' })).toEqual([]);
+  expect(await errors(auth, { ...result(true), subtype: 'error_max_turns' })).toEqual([]);
 });

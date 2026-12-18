@@ -14,6 +14,8 @@ export interface AdapterLaunch {
   argv: readonly string[];
   env: Readonly<Record<string, string>>;
   runtimeEnvKeys?: readonly string[];
+  /** The process owns this registration from launch preparation until startup fails or it exits. */
+  releaseChild?(): void;
   mediation: 'http-hook' | 'helper' | 'none' | 'handler' | 'acp';
   /** The verified helper and transport arguments. No bearer material. */
   helper?: { command: string; prefix?: readonly string[]; args: readonly string[] };
@@ -24,6 +26,13 @@ export interface AdapterLaunch {
   /** Registry and consent revision. Changes require a fresh start. */
   revision: string;
   fullAccessAuthorized: boolean;
+}
+
+export interface PreparedBridge {
+  spec: BridgeSpec;
+  launch: AdapterLaunch;
+  check?(): Promise<void>;
+  close(): Promise<void>;
 }
 
 export interface AdapterRequest {
@@ -44,16 +53,8 @@ export interface AdapterDeps {
   limits(): { maxProcesses: number; idleProcessMinutes: number; turnCapMinutes: number };
   capabilities(kind: ExternalKind, credentialId: string | null): Promise<RuntimeCapabilities>;
   /** Re-evaluate launch authority for this exact target, credential and mode on every dispatch. */
-  launch(kind: ExternalKind, start: ExternalStart): Promise<AdapterLaunch>;
-  prepareBridge?(
-    start: ExternalStart,
-    launch: AdapterLaunch,
-  ): Promise<{
-    spec: BridgeSpec;
-    launch: AdapterLaunch;
-    check?(): Promise<void>;
-    close(): Promise<void>;
-  }>;
+  launch(kind: ExternalKind, start: ExternalStart, spawn?: boolean): Promise<AdapterLaunch>;
+  prepareBridge?(start: ExternalStart, launch: AdapterLaunch): Promise<PreparedBridge>;
   enterTurn?(
     start: ExternalStart,
     turn: ExternalTurn,
