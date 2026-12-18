@@ -119,16 +119,12 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
         throw failure(i, cmd, options);
       });
     if (primary) i.agent?.dispatched?.();
-    const chunks: Uint8Array[] = [];
-    const cap = Math.min(OUTPUT_BYTES, primary ? (i.maxBytes ?? OUTPUT_BYTES) : OUTPUT_BYTES);
-    let size = 0;
+    const output = collectOutput(i, cmd, primary);
     let finished = false;
     try {
       for await (const chunk of proc.output) {
         i.signal.throwIfAborted();
-        size += chunk.byteLength;
-        if (size > cap) throw new KodaError('rpc.payload_too_large');
-        chunks.push(chunk);
+        output.push(chunk);
       }
       const { exitCode, signal } = await proc.exited;
       finished = true;
@@ -139,7 +135,7 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
         !(options.exit ?? (primary ? i.acceptExit : undefined) ?? [0]).includes(exitCode)
       )
         throw failure(i, cmd, options);
-      return { stdout: Buffer.concat(chunks, size), exitCode };
+      return { stdout: output.finish(), exitCode };
     } catch (error) {
       if (!finished) proc.kill('SIGKILL');
       await proc.exited.catch(() => undefined);
@@ -147,5 +143,21 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
       if (error instanceof KodaError) throw error;
       throw failure(i, cmd, options);
     }
+  };
+}
+
+function collectOutput(i: GitInvocation, cmd: string, primary?: boolean) {
+  const consume = primary && cmd === 'diff' && !i.agent ? i.onDiffChunk : undefined;
+  const chunks: Uint8Array[] = [];
+  const cap = Math.min(OUTPUT_BYTES, primary ? (i.maxBytes ?? OUTPUT_BYTES) : OUTPUT_BYTES);
+  let size = 0;
+  return {
+    push(chunk: Uint8Array) {
+      size += chunk.byteLength;
+      if (size > cap) throw new KodaError('rpc.payload_too_large');
+      if (consume) consume(chunk);
+      else chunks.push(chunk);
+    },
+    finish: () => (consume ? Buffer.alloc(0) : Buffer.concat(chunks, size)),
   };
 }

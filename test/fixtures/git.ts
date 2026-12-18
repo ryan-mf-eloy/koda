@@ -77,3 +77,31 @@ export async function checkoutFixture(directory: string, format: 'sha1' | 'sha25
   await git('commit', '-m', 'base');
   return { root, git };
 }
+
+export async function writeExactDiff({
+  root,
+  git,
+}: Awaited<ReturnType<typeof checkoutFixture>>): Promise<void> {
+  const file = join(root, 'a.md');
+  const size = 1024 * 1024;
+  const rows = ('a'.repeat(1023) + '\n').repeat(1022);
+  // The checkout helper trims Git's final LF. Include it and the actual headers in the MiB.
+  const bytes = async () =>
+    Buffer.byteLength(
+      await git(
+        'diff',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--no-color',
+        '--find-renames',
+        '-z',
+        '--unified=3',
+        '--',
+        'a.md',
+      ),
+    ) + 1;
+  await writeFile(file, rows);
+  const padding = size - (await bytes());
+  await writeFile(file, 'a'.repeat(padding) + rows);
+  if ((await bytes()) !== size) throw new Error('Expected an exact 1 MiB Git patch');
+}

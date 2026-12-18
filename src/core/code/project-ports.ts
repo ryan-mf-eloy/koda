@@ -95,6 +95,8 @@ export type GitInvocation = {
   stdin?: Uint8Array;
   timeoutMs?: number;
   maxBytes?: number;
+  /** Private panel diff only. Consume borrowed bytes synchronously and publish nothing before exit. */
+  onDiffChunk?(chunk: Uint8Array): void;
   acceptExit?: readonly number[];
   /** Private temporary index owned by the checkpoint operation. */
   indexFile?: string;

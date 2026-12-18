@@ -578,7 +578,9 @@ Fix checks: creates or reuses a session and a run (L06 states apply).
   The agent shell tool, terminals and MCP servers never get a socket (L03).
 
 - Timeouts: status/diff/log 15 s; fetch/push/clone 120 s (clone 30 min); worktree add 60 s.
-  Output limit 32 MiB per call (diff larger → `truncated`).
+  Git output is limited to 32 MiB per call. Exceeding this limit stops the process
+  and fails with `rpc.payload_too_large`. The display limit in §5.5 applies only to a
+  successful read (R3590).
 - One write lock per worktree inside the Core serialises index-changing commands; a stale
   `index.lock` older than 10 min with no running git child is reported as `git.index_locked` with a
   "Remove lock" action (never removed silently).
@@ -725,9 +727,18 @@ polling before closing the account manager and storage (R3238).
   once per section), `recentCommits` = last 3, `notes` = `review_notes` of the worktree.
 - `Worktree.added/removed` = numstat of merge-base(base, HEAD) → working tree, plus untracked
   files' line counts; recomputed with the status refresh.
-- `DiffFile` parsing: unified diff → hunks/lines with old/new numbers; `language` from the file
-  extension map shared with the UI highlighter; binary files have no hunks and `binary: true`;
-  files over 1 MiB or 5 000 changed lines return the first 5 000 lines with `truncated: true`.
+- Parse unified diffs into `DiffFile` hunks with old and new line numbers. Use the
+  extension map shared with the UI highlighter for `language`. Binary files have
+  `binary: true` and no hunks. For text, return complete lines up to 1 MiB of patch
+  text or 5 000 additions and deletions combined. Set `truncated: true` when the next
+  nonempty line does not fit. Count headers, context and line endings toward the
+  byte limit.
+- For a tracked patch, decode UTF-8 as Git produces bytes, including across read
+  boundaries. Redact the whole decoded patch before parsing its lines on demand.
+  A multiline pattern can outgrow the live redactor's hold-back window (L03 §5.6).
+  Reject a cancelled read, failed process, invalid UTF-8 or invalid result without
+  sending partial hunks. Recheck working-file metadata and both paths of a rename
+  (R3590, R3591, [ADR 0174](../../adr/0174-project-diff-parsing.md)).
 - Refresh: a watcher on the worktree (native recursive watch locally and on remote Cores; 5 s
   polling of `status` for agentless hosts) debounced 300 ms, active only while the worktree is shown
   or has a running session. During a slow refresh, coalesce elapsed debounce windows into one
@@ -1372,7 +1383,11 @@ Git allowlist. The checkpoint fixture uses that policy directly (R2449).
 
 - `code.sourceControl` ≤ 150 ms for 1 000 changed files on a local SSD (porcelain v2 parse in a
   worker for > 2 000 entries).
-- `code.diff` streams parsing; first byte to the UI ≤ 100 ms for a 1 MiB diff.
+- `code.diff` parses incrementally. The UI must receive the first byte of a 1 MiB
+  diff within 100 ms. The [Core measurement](../../../src/core/api/compose/m6-diff-reply.test.ts)
+  times the complete in-process reply for a patch of exactly 1 MiB, including Git
+  headers. Record first use and 20 warm samples separately. Measure delivery to the
+  UI over the desktop transport as a separate check (R3592).
 - Status refresh coalesced (300 ms debounce, at most one git status per worktree in flight).
 - Forge lists answer from `forge_objects` immediately and refresh in the background.
 - Terminal output reaches the renderer within 1 frame of coalescing; idle terminals cost no timers.

@@ -1,12 +1,15 @@
 import { revealOnly } from './reveal';
 import { extname } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { DiffFileSchema, StashSchema, type SourceControlView } from '@koda/contracts/entities/code';
 import { KodaError, toIso } from '../../kernel';
+import type { WorkspaceStat } from '../../workspace';
 import type { ProjectService, WorkingCopy } from '../ports';
 import type { ProjectsDeps } from './ports';
 import { commands, contained } from './shared';
 import type { Catalog } from './catalog';
 import { parseStatus } from './parse-status';
+import { patchLines, trackedPatch } from './patch';
 const languages: Record<string, string> = {
   ts: 'typescript',
   tsx: 'tsx',
@@ -19,11 +22,17 @@ const languages: Record<string, string> = {
   sh: 'bash',
   yml: 'yaml',
 };
+const DISPLAY_BYTES = 1024 * 1024;
+const CHANGED_LINES = 5000;
+type Change = SourceControlView['changes'][number];
 type Hunk = ReturnType<typeof DiffFileSchema.parse>['hunks'][number];
-export function parseDiff(change: SourceControlView['changes'][number], data: string) {
-  const { path, previousPath } = change;
-  const ext = extname(path).slice(1).toLowerCase();
-  const language = languages[ext] ?? (ext || 'text');
+
+function parseHunks(data: string) {
+  // A retained slice or regexp match can keep an oversized patch alive. Preserve UTF-16 units.
+  function keep(value: string) {
+    return data.length > DISPLAY_BYTES ? Buffer.from(value, 'utf16le').toString('utf16le') : value;
+  }
+
   const hunks: Hunk[] = [];
   let hunk: Hunk | undefined,
     added = 0,
@@ -34,23 +43,23 @@ export function parseDiff(change: SourceControlView['changes'][number], data: st
     bytes = 0;
   const binary = /^Binary files |^GIT binary patch/m.test(data);
   if (!binary)
-    for (const line of data.split('\n')) {
-      if (!line) continue;
+    for (const line of patchLines(data)) {
       bytes += Buffer.byteLength(line) + 1;
-      if (bytes > 1048576 || added + removed >= 5000) {
+      if (bytes > DISPLAY_BYTES || added + removed >= CHANGED_LINES) {
         truncated = true;
         break;
       }
-      const header = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+      const header =
+        line.startsWith('@@ ') && /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(keep(line));
       if (header) {
         left = Number(header[1]);
         right = Number(header[2]);
-        hunk = { header: line.slice(0, 4096), lines: [] };
+        hunk = { header: header.input.slice(0, 4096), lines: [] };
         hunks.push(hunk);
         continue;
       }
       if (!hunk) continue;
-      const content = line.slice(1);
+      const content = keep(line.slice(1));
       if (line.startsWith('+')) {
         added++;
         hunk.lines.push({ kind: 'add', newNumber: right++, content });
@@ -60,7 +69,14 @@ export function parseDiff(change: SourceControlView['changes'][number], data: st
       } else if (line.startsWith(' '))
         hunk.lines.push({ kind: 'context', oldNumber: left++, newNumber: right++, content });
     }
-  return DiffFileSchema.parse({
+  return { added, removed, binary, truncated, hunks };
+}
+
+export function parseDiff(change: Change, data: string) {
+  const { path, previousPath } = change;
+  const ext = extname(path).slice(1).toLowerCase();
+  const language = languages[ext] ?? (ext || 'text');
+  const result = DiffFileSchema.safeParse({
     path,
     previousPath,
     status:
@@ -69,14 +85,41 @@ export function parseDiff(change: SourceControlView['changes'][number], data: st
         : change.status === 'conflicted'
           ? 'modified'
           : change.status,
-    added,
-    removed,
     language,
-    binary,
-    truncated,
-    hunks,
+    ...parseHunks(data),
   });
+  if (!result.success) throw new KodaError('core.internal');
+  return result.data;
 }
+
+async function finishDiff(
+  d: ProjectsDeps,
+  file: string,
+  change: Change,
+  data: string,
+  before: WorkspaceStat | null,
+  signal?: AbortSignal,
+) {
+  const regular = before?.kind === 'file';
+  async function currentFile() {
+    signal?.throwIfAborted();
+    const deleted = change.status === 'deleted';
+    if (deleted && change.staged) return null;
+    const current = await d.workspace.lstat(file);
+    if (!change.staged && (!isDeepStrictEqual(before, current) || (deleted && regular)))
+      throw new KodaError('code.hash_stale');
+    return deleted ? null : current;
+  }
+  const after = await currentFile();
+  signal?.throwIfAborted();
+  const parsed = parseDiff(change, d.redact(data));
+  if (after) parsed.revealOnly = await revealOnly(d, file, change.path);
+  // Checking the executable header is another asynchronous read that can race an editor.
+  if (regular) await currentFile();
+  signal?.throwIfAborted();
+  return parsed;
+}
+
 export function details(
   d: ProjectsDeps,
   c: Catalog,
@@ -86,6 +129,7 @@ export function details(
       const w = c.resolve(worktreeId),
         run = commands(d, w.root, signal);
       const file = await contained(d, w.root, path);
+      const before = staged ? null : await d.workspace.lstat(file);
       const listing = await run(['status', '--porcelain=v2', '-z', '--untracked-files=all']);
       const change = (await parseStatus(d.clock, listing.data, signal)).changes.find(
         (v) => v.staged === staged && v.path === path,
@@ -93,34 +137,30 @@ export function details(
       if (!change) throw new KodaError('git.path_not_changed');
       let data: string;
       if (change.status === 'untracked') {
-        const bytes = Buffer.from(await d.workspace.readFile(file, { offset: 0, length: 1048577 }));
+        const bytes = Buffer.from(
+          await d.workspace.readFile(file, { offset: 0, length: DISPLAY_BYTES + 1 }),
+        );
         const lines = bytes.toString().replace(/\n$/, '').split('\n');
         data = bytes.includes(0)
           ? 'GIT binary patch'
           : '@@ -0,0 +1,' + lines.length + ' @@\n+' + lines.join('\n+');
-      } else
-        data = (
-          await run(
-            [
-              'diff',
-              '--no-ext-diff',
-              '--no-textconv',
-              '--no-color',
-              '--find-renames',
-              '-z',
-              '--unified=' + contextLines,
-              ...(staged ? ['--cached'] : []),
-              '--',
-              ...(change.previousPath ? [change.previousPath] : []),
-              path,
-            ],
-            { maxBytes: 32 * 1024 * 1024 },
-          )
-        ).data;
-      const parsed = parseDiff(change, d.redact(data));
-      if (change.status !== 'deleted' && (await d.workspace.lstat(file)))
-        parsed.revealOnly = await revealOnly(d, file, path);
-      return parsed;
+      } else {
+        if (change.previousPath) await contained(d, w.root, change.previousPath);
+        data = await trackedPatch(run, [
+          'diff',
+          '--no-ext-diff',
+          '--no-textconv',
+          '--no-color',
+          '--find-renames',
+          '-z',
+          '--unified=' + contextLines,
+          ...(staged ? ['--cached'] : []),
+          '--',
+          ...(change.previousPath ? [change.previousPath] : []),
+          path,
+        ]);
+      }
+      return finishDiff(d, file, change, data, before, signal);
     },
     stashList({ worktreeId }, { signal }) {
       return stashes(d, c.resolve(worktreeId), signal);
