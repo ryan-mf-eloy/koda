@@ -2374,6 +2374,39 @@ separately in the M3 exit gate.
 | ----- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | R4007 | Port sampler shutdown | Stop the local port helper before joining the pending read on shutdown or loss of the final owner. Reap a late launch without installing its reader. Keep the sampler for remaining owners. | L20 §5.14, AC 18 |
 
+### M6 · Keep review controls aligned with the current pull request
+
+| #     | Topic            | Decision                                                                                                    | Documents      |
+| ----- | ---------------- | ----------------------------------------------------------------------------------------------------------- | -------------- |
+| R4041 | Merge method     | Allow method selection before Bitbucket consent. A change of method or head requires a new acknowledgement. | L20 §5.8, §9.6 |
+| R4046 | Reopened threads | Expand an unresolved review thread even when its resolved version was collapsed.                            | L20 §9.6       |
+| R4047 | Auto-merge       | Keep the switch disabled with the localized reason after GitHub reports that auto-merge is disabled.        | L20 §5.8, §9.6 |
+
+### M6 · Keep runtime warnings and session views current
+
+| #     | Topic                 | Decision                                                                                                                                      | Documents        |
+| ----- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| R4040 | Sidebar warnings      | Preserve the current conversation’s enforcement markers on both sidebar row types and clear them with the next projection.                    | L05 §5.15, §9    |
+| R4044 | Runtime invalidations | Supersede pending runtime, enforcement and session reads after a matching change. Coalesce refreshes and let a cold chat loader recover once. | L05 §9, L30 §5.6 |
+
+### M6 · Scope failure explanations to the current attempt
+
+| #     | Topic          | Decision                                                                                                   | Documents      |
+| ----- | -------------- | ---------------------------------------------------------------------------------------------------------- | -------------- |
+| R4042 | Pipeline retry | Discard earlier explanations and late replies when the start, commit or jobs change under a reused run ID. | L20 §5.9, §9.5 |
+
+### M6 · Confirm the branch pull request across pages
+
+| #     | Topic              | Decision                                                                                                                                    | Documents          |
+| ----- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R4043 | Published branches | Prefer the linked pull number, otherwise find the branch across open and draft pages. Offer creation only after both lists confirm absence. | L20 §9.3, L30 §5.9 |
+
+### M6 · Show the source control state in chat
+
+| #     | Topic           | Decision                                                                                                                                       | Documents          |
+| ----- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R4045 | Session changes | Show a count and a clean checkout only after reading the selected worktree. Distinguish loading, unavailable and failed reads and allow retry. | L20 §9.3, L30 §5.3 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

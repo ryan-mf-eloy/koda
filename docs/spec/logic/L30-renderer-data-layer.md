@@ -523,7 +523,9 @@ The chat view carries the optional digest reference, duration, page count, publi
 and compaction link supplied by the Core (R377). An audio block also carries its optional
 blob id and validated local source. Resolve the latest attachment rows
 by message id after a committed creation event. Keep the event cursor when merging
-a targeted `messages.around` result.
+a targeted `messages.around` result. Keep the project and `code.sourceControl` query
+states available to the session panel. Only a ready checkout with a successful empty
+snapshot can show zero changed files (R4045).
 
 ### 5.4 Commands: one optimistic update / rollback / error pattern
 
@@ -611,6 +613,11 @@ and disappears on `ready`. Budget: Core crash → window ready with fresh data �
   stale entries with subscribers refetch after a 50 ms debounce (one refetch per key per window);
   without subscribers they refetch on next mount. `op: 'delete'` on an entity topic sets the
   entity's `get` entries to `ready` with `data: undefined` (the screen shows its not-found state).
+- A matching change supersedes pending `runtimes.list`, `runtimes.capabilities`,
+  `providers.subscriptionOptions`, `guardrails.enforcement`, `sessions.list` and
+  `conversations.list` or `conversations.get` reads. Keep the same 50 ms window for
+  subscribers. A loader whose first request was superseded before mounting can make one
+  fresh attempt while that cache entry still exists (R4044).
 - Context usage, knowledge indexing and embedding progress coalesce feed-triggered reads
   for 500 ms per key. An invalidation during a request supersedes the older response.
   Summary rows returned by a save cannot replace the richer detail responses of memory,
@@ -754,7 +761,10 @@ A Code command invalidates affected projections instead of replacing entities by
 ids. Discard reads overtaken by a feed event and clear a cursor error on a successful
 retry (R2880–R2881). For row 14, Changes keeps view preferences, the active checkout and
 message drafts in the renderer. Core snapshots and commands own the index, commits, branch
-progress, notes and opened pull requests. (R2885–R2886). For row 15, only the preferred merge method remains in the review store.
+progress, notes and opened pull requests (R2885–R2886). An unlinked checkout uses the shared
+open and draft pull request pages. Stop pagination on a matching branch. Create requires
+complete, successful reads of both lists (R4043). For row 15, only the preferred merge method
+remains in the review store.
 Review actions, job status and issue assignments come from Core. This accounts for 27
 of 32 rows (R2890–R2892).
 

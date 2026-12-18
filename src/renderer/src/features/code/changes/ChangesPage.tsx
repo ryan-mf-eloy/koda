@@ -102,7 +102,7 @@ function Changes({
   refreshing,
 }: Props & { state: SourceControlView; refreshing: boolean }) {
   const { t } = useTranslation('code');
-  const pull = useWorktreePull(worktree);
+  const { pull, unresolved } = useWorktreePull(worktree);
   const number = worktree.pullRequestNumber ?? pull?.number;
   const fork = worktree.originPullHead === 'fork';
   const changes = useWorktreeChanges(state, !!number, fork);
@@ -144,6 +144,7 @@ function Changes({
           actions={actions}
           changes={changes}
           prNumber={number}
+          pullQuery={unresolved}
           refreshing={refreshing}
         />
       </aside>

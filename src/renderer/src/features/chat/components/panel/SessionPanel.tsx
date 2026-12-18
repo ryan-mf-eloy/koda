@@ -1,7 +1,7 @@
 import { GitBranch } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { SectionHeader } from '@/design-system/primitives';
+import { ComingSoon, SectionHeader } from '@/design-system/primitives';
 import type { FileChange } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useChat } from '../chat-context';
@@ -25,11 +25,33 @@ const statusTone: Record<FileChange['status'], string> = {
   conflicted: 'text-danger',
 };
 
+function ChangesStatus() {
+  const { t } = useTranslation('chat');
+  const { sourceQuery } = useChat();
+  if (sourceQuery?.status === 'unavailable') return <ComingSoon />;
+  if (sourceQuery?.error)
+    return (
+      <div role="alert">
+        <ComingSoon
+          errorKey={sourceQuery.error.messageRef.key}
+          onRetry={() => void sourceQuery.refetch()}
+        />
+      </div>
+    );
+  if (sourceQuery?.status === 'loading')
+    return (
+      <p role="status" className="px-2 py-3 text-xs text-fg-muted">
+        {t('common:state.loading')}
+      </p>
+    );
+  return <p className="px-2 py-3 text-xs text-fg-muted">{t('panel.changesUnavailable')}</p>;
+}
+
 /** Session side panel: the worktree, its changed files (each opens the changes page) and the context. */
 export function SessionPanel() {
   const { t } = useTranslation('chat');
   const { worktree, sourceControl, repo } = useChat();
-  const changes = sourceControl?.changes ?? [];
+  const changes = sourceControl?.changes;
   const changesUrl = worktree ? `/code/${worktree.repoId}/changes/${worktree.id}` : undefined;
 
   return (
@@ -53,8 +75,10 @@ export function SessionPanel() {
         </div>
       ) : null}
       <section className="flex flex-col gap-0.5">
-        <SectionHeader title={t('panel.changedFiles')} count={changes.length} />
-        {changes.length === 0 ? (
+        <SectionHeader title={t('panel.changedFiles')} count={changes?.length} />
+        {!changes ? (
+          <ChangesStatus />
+        ) : changes.length === 0 ? (
           <p className="px-2 py-3 text-xs text-fg-muted">{t('panel.noChanges')}</p>
         ) : (
           changes.map((change) => {

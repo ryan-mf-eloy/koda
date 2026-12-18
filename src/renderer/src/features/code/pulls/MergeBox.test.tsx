@@ -2,8 +2,7 @@ import { fireEvent, screen, render, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
 import { DataLayerProvider } from '@/services';
-import type { PullRequestView } from '@/services/code';
-import { codePeer, exampleRepo } from '@/services/data/code-test-peer';
+import { codePeer, examplePull as pr } from '@/services/data/code-test-peer';
 import { fixtureId, type Harness } from '@/services/data/test-harness';
 import { CommentBox } from './CommentBox';
 import * as deleteHook from '../hooks/use-delete-merged-branch';
@@ -17,30 +16,7 @@ afterEach(() => {
   peer?.layer.dispose();
   peer?.core.dispose();
 });
-const time = '2026-12-12T00:00:00Z';
-const pr: PullRequestView = {
-  repoId: exampleRepo.id,
-  number: 42,
-  title: 'Fix navigation',
-  body: 'Change',
-  state: 'open',
-  author: { kind: 'human', name: 'Dev' },
-  sourceBranch: 'topic',
-  targetBranch: 'main',
-  headSha: 'a'.repeat(64),
-  added: null,
-  removed: 0,
-  filesChanged: null,
-  commits: 1,
-  labels: [],
-  reviewers: [],
-  reviewDecision: 'approved',
-  mergeable: 'clean',
-  checks: [],
-  comments: [],
-  createdAt: time,
-  updatedAt: time,
-};
+const time = pr.createdAt;
 it('L20 §5.9: a non-atomic merge requires consent for this head; a stale head never retries automatically', async () => {
   const calls: unknown[] = [];
   peer = codePeer({

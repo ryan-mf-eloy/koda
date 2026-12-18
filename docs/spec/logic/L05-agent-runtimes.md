@@ -1415,7 +1415,9 @@ private interfaces with controlled peers. M10 supplies SSH.
    (§9) and cannot be dismissed while the mode lasts. Devices show it the same way.
    R2391. The sidebar uses the same keys projected onto each active conversation.
    Combine effective full-access bindings in matrix order. Closed sessions have
-   no current marker.
+   no current marker. Both conversation and worktree session rows read `notEnforced` from
+   that projection and clear the icon when the keys disappear. Rendering a row issues no
+   additional session query (R4040).
 4. **Caps that do not change.** Unattended runs and tainted-at-start runs keep §5.7 rule 3's cap and
    never use `full-access` (L09 §5.14); device-started runs stay at `auto-edit` (L09 §5.1); the
    acknowledgement changes none of these.
@@ -1604,7 +1606,9 @@ accepting full access, send only the uncovered rows and the version the
 user reviewed for that target. If the Core refuses stale rows, reload
 and require a new decision. Never apply a reply to another target.
 
-Labs reads the installations for one execution target. Its disclosure identifies
+Labs reads the installations for one execution target. If settings change while a
+read is pending, use the refreshed runtime, guardrail and session projections from
+L30 §5.6 (R4044). The disclosure identifies
 the CLI, partial guarantees, subscription charges and how to turn the runtime
 off. Bind acceptance to the displayed version. Use a native file grant to
 select a binary. Installation and sign-in open only the terminal returned by

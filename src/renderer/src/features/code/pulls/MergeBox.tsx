@@ -1,5 +1,5 @@
 import { CircleAlert, CircleCheck, GitMerge, GitPullRequestClosed, Loader } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCommand, useQuery } from '@/services';
 import { pullInput, type PullRequestView as PullRequest, type Project } from '@/services/code';
@@ -43,6 +43,8 @@ export function MergeBox({ pr, host }: MergeBoxProps) {
     pr.headSha,
     pr.sourceBranch,
     pr.targetBranch,
+    pr.autoMerge === true,
+    host,
   ]);
   return <MergeDecision key={identity} pr={pr} host={host} />;
 }
@@ -53,12 +55,16 @@ function MergeDecision({ pr, host }: MergeBoxProps) {
   const setMergeMethod = useReviewStore((s) => s.setMergeMethod);
   const merge = useCommand('code.merge');
   const auto = useCommand('code.setAutoMerge');
-  const [accept, setAccept] = useState(false);
+  const autoReason = useId();
+  const [acceptedMethod, setAcceptedMethod] = useState<MergeMethod>();
+  if (acceptedMethod && acceptedMethod !== method) setAcceptedMethod(undefined);
   const [deleteBranch, setDelete] = useState(false);
   const input = pullInput(pr.repoId, pr.number);
   const query = useQuery('code.getPull', input);
   const busy = merge.state === 'pending' || auto.state === 'pending';
   const atomic = host !== 'bitbucket';
+  const needsConsent = !atomic && acceptedMethod !== method;
+  const autoDisabled = auto.error?.code === 'forge.auto_merge_disabled';
   const state = mergeState(pr);
   const summary = summarizeChecks(pr.checks);
   const unavailable = state === 'ready' && pr.mergeable !== 'clean';
@@ -67,11 +73,10 @@ function MergeDecision({ pr, host }: MergeBoxProps) {
   const blocked =
     pr.mergeable !== 'clean' ||
     state !== 'ready' ||
-    (!atomic && !accept) ||
     !!query.error ||
     merge.error?.code === 'forge.head_changed';
   async function doMerge() {
-    if (blocked || busy) return;
+    if (blocked || busy || needsConsent) return;
     const result = await merge.run({
       ...input,
       method,
@@ -82,7 +87,7 @@ function MergeDecision({ pr, host }: MergeBoxProps) {
     if (result?.state === 'merged')
       toast({ title: t('merge.done', { number: pr.number }), tone: 'success' });
     if (!result) {
-      setAccept(false);
+      setAcceptedMethod(undefined);
       void query.refetch();
     }
   }
@@ -133,9 +138,9 @@ function MergeDecision({ pr, host }: MergeBoxProps) {
             <Checkbox
               label={t('merge.accept')}
               description={t('merge.risk', { sha: pr.headSha })}
-              checked={accept}
+              checked={!needsConsent}
               disabled={busy}
-              onCheckedChange={(v) => setAccept(v === true)}
+              onCheckedChange={(v) => setAcceptedMethod(v === true ? method : undefined)}
             />
           )}
           <SplitButton
@@ -144,6 +149,7 @@ function MergeDecision({ pr, host }: MergeBoxProps) {
             icon={<GitMerge strokeWidth={1.75} />}
             loading={busy}
             disabled={blocked}
+            actionDisabled={needsConsent}
             onClick={() => void doMerge()}
             selected={method}
             menuLabel={t('merge.methodLabel')}
@@ -159,14 +165,20 @@ function MergeDecision({ pr, host }: MergeBoxProps) {
           <Switch
             size="sm"
             checked={pr.autoMerge === true}
-            disabled={busy || !atomic || pr.state === 'draft'}
+            disabled={busy || !atomic || pr.state === 'draft' || autoDisabled}
+            aria-describedby={auto.error ? autoReason : undefined}
             onCheckedChange={(enabled) => void auto.run({ ...input, enabled, method })}
             label={<span className="text-xs text-fg-secondary">{t('merge.whenReady')}</span>}
           />
+          {auto.error && (
+            <div id={autoReason}>
+              <CommandError error={auto.error} />
+            </div>
+          )}
         </div>
       ) : null}
       {state === 'merged' && <DeleteMergedBranchButton pr={pr} />}
-      <CommandError error={merge.error ?? auto.error} />
+      <CommandError error={merge.error} />
     </div>
   );
 }

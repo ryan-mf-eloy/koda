@@ -1774,13 +1774,25 @@ even for the same path, replaces its line tokens. Show binary, truncated and pol
 The editor action needs a confirmed local host. A reveal-only path uses Show in folder,
 and the completion message follows the actual result. Report copying a path only after the clipboard confirms the write (R2897).
 
-Use the acknowledged worktree state for the primary action. Preserve a failed draft and
-any edits made while saving. Fork checkouts never offer Push or Commit and push. The stash
-menu uses Core indexes for Apply and drop. Chat, the worktree panel and the branch popover
-read the same checkout and source control as Changes (R2885–R2886).
+Use the acknowledged worktree state for the primary action. Prefer a linked pull request
+number. Otherwise follow open and draft pages until the branch matches or both lists end.
+Offer View for a match. Offer Create only after both lists confirm absence. A loading,
+unavailable or failed read cannot establish absence. Keep local actions available and offer
+Retry for the failed read (R4043).
+
+Preserve a failed draft and any edits made while saving. Fork checkouts never offer Push
+or Commit and push. The stash menu uses Core indexes for Apply and drop. Chat, the
+worktree panel and the branch popover read the same checkout and source control as
+Changes (R2885–R2886).
+
 Unstage a renamed file by resetting both literal paths in one command.
 Bulk unstage keeps the pair together at a batch boundary. A single-row
 action preserves unrelated index entries (R3985).
+
+In a session panel, show the file count and clean state only after a successful read for
+that checkout. Show loading while the project or changes are pending, unavailable for a
+missing checkout or unsupported query, and the reason and Retry after a failed read
+(R4045).
 
 ### 9.4 Issue navigation
 
@@ -1808,17 +1820,26 @@ configured CI agent and display streamed deltas, saved summaries or a failure se
 Use run targets for a GitHub workflow and job targets for individual retries. The workflow
 form accepts plain string, number or boolean inputs (R2888–R2889).
 
+Show saved or live explanations only for a failed attempt. When a forge reuses the run ID,
+a different start time, commit or set of job IDs starts a new explanation context.
+Close the old explanation and ignore late command replies and stream updates (R4042).
+
 ### 9.6 Review and merge controls
 
 Display the reported counts and preserve unknown values. Load each file diff separately
 and page through the review timeline. A draft note stays local to Koda until the user
 selects it for publication. Publishing an inline comment immediately uses a separate
 button. Resolve or reply only when a forge thread id is available. A request to an agent
-names the selected project reviewer or CI agent.
+names the selected project reviewer or CI agent. A reopened thread immediately shows its body,
+replies and available actions even if the resolved thread was collapsed (R4046).
 
 A merge binds the displayed head. Bitbucket requires a separate acknowledgement of the
-non-atomic check. A head change resets that consent and blocks resubmission of the stale
-request. The pre-merge delete option is explicit. A separate post-merge delete is disabled
+non-atomic check. The method selector remains available before acknowledgement. A change
+of method or head clears that consent, including a switch back to an earlier method. A stale
+head blocks resubmission (R4041).
+After `forge.auto_merge_disabled`, disable the switch for this pull revision and show the
+localized reason beside it. Other failures still allow another attempt (R4047).
+The pre-merge delete option is explicit. A separate post-merge delete is disabled
 until supported and must confirm the branch, head and risk of concurrent changes
 (R2890–R2892).
 

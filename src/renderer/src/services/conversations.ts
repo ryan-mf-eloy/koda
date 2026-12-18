@@ -32,6 +32,7 @@ export function toConversationView(row: CoreConversation, untitled?: string): Co
     unread: row.unread,
     ...(row.pinned ? { pinned: true } : {}),
     ...(row.worktreeId ? { worktreeId: legacyEntityId(row.worktreeId) } : {}),
+    ...(row.notEnforced ? { notEnforced: row.notEnforced } : {}),
     ...(row.modelId ? { modelId: legacyEntityId(row.modelId) } : {}),
   };
 }
