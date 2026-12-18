@@ -585,16 +585,6 @@ identifier and the 32-byte key separated by a dot, with the key in base64url.
 The helper receives only transport options and an optional private file path
 as arguments. Its MCP mode exchanges one JSON-RPC message per line.
 
-**Helper delivery (R3430).** Open only a canonical, private, single-link
-token file. Recheck its identity across the read. A file argument precludes
-environment fallback. Verify a hook decision or the JSON-RPC reply for
-the original request ID before writing a single line to stdout. Wait for the write to complete before
-processing another request. After the signed answer, allow ten seconds
-for output delivery, separately from the wait for a human decision.
-On failure, never send a second decision or retry a call. Return a deny
-decision for hook errors, or exit 2 if stdout itself fails. Exit 1 on
-MCP failure. Diagnostics and bearer material never enter either stream.
-
 **Mediation path** (`runtime_sessions.mediation`). How Koda sees each tool call before it runs:
 
 | Runtime      | Mediation                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -609,6 +599,23 @@ the helper for file-based bridge authentication. Direct HTTP requires
 the environment transport. The same registry entry drives both the
 reported enforcement and launch. An untested version or absent prompt
 tool still selects `none` (R2398).
+
+**Helper delivery (R3430).** Open only a canonical, private, single-link
+token file. Recheck its identity across the read. A file argument precludes
+environment fallback. Verify a hook decision or the JSON-RPC reply for
+the original request ID before writing a single line to stdout. Wait for
+the write to complete before processing another request. Allow ten seconds
+for output delivery after the reply, separately from the wait for a human decision.
+On failure, never send a second decision or retry a call. Return a deny
+decision for hook errors, or exit 2 if stdout itself fails. Exit 1 on
+MCP failure. Diagnostics and bearer material never enter either stream.
+
+**Local launch (R3431).** Resolve the executable in the host at launch
+([ADR 0167](../../adr/0167-local-runtime-helper.md)). Pass its fixed prefix
+followed by `pre-tool-use` or `mcp`, then the transport arguments above.
+A missing or invalid helper leaves file-based mediation unavailable.
+Use only the verified local command, never a search in the CLI working
+directory. The launcher must block the call if the hook cannot start.
 
 A runtime whose mediation resolves to `none` cannot honour `ask` or `auto-edit` (no call reaches
 Koda before it runs), so it offers `plan` (the CLI's own plan mode) and `full-access` behind the

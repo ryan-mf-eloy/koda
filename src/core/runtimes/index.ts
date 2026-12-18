@@ -6,6 +6,7 @@ import type { RuntimeKind } from '@koda/contracts/entities/runtime';
 import type { NativeRuntime, Runtime, RuntimeRegistry } from './ports';
 
 export type * from './ports';
+export { runRuntimeHelper } from './policy';
 export { runtimeEnvironment } from './install/environment';
 export { createNativeRuntime } from './native/runtime';
 
