@@ -606,6 +606,11 @@ and disappears on `ready`. Budget: Core crash â†’ window ready with fresh data â
   stale entries with subscribers refetch after a 50 ms debounce (one refetch per key per window);
   without subscribers they refetch on next mount. `op: 'delete'` on an entity topic sets the
   entity's `get` entries to `ready` with `data: undefined` (the screen shows its not-found state).
+- A matching change supersedes pending `runtimes.list`, `runtimes.capabilities`,
+  `providers.subscriptionOptions`, `guardrails.enforcement`, `sessions.list` and
+  `conversations.list` or `conversations.get` reads. Keep the same 50 ms window for
+  subscribers. A loader whose first request was superseded before mounting can make one
+  fresh attempt while that cache entry still exists (R4044).
 - Context usage, knowledge indexing and embedding progress coalesce feed-triggered reads
   for 500 ms per key. An invalidation during a request supersedes the older response.
   Summary rows returned by a save cannot replace the richer detail responses of memory,

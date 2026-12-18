@@ -2199,6 +2199,13 @@ separately in the M3 exit gate.
 | R4046 | Reopened threads | Expand an unresolved review thread even when its resolved version was collapsed.                            | L20 §9.6       |
 | R4047 | Auto-merge       | Keep the switch disabled with the localized reason after GitHub reports that auto-merge is disabled.        | L20 §5.8, §9.6 |
 
+### M6 · Keep runtime warnings and session views current
+
+| #     | Topic                 | Decision                                                                                                                                      | Documents        |
+| ----- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| R4040 | Sidebar warnings      | Preserve the current conversation’s enforcement markers on both sidebar row types and clear them with the next projection.                    | L05 §5.15, §9    |
+| R4044 | Runtime invalidations | Supersede pending runtime, enforcement and session reads after a matching change. Coalesce refreshes and let a cold chat loader recover once. | L05 §9, L30 §5.6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

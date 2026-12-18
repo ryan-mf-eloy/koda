@@ -39,6 +39,15 @@ export class QueryCache {
     'code.getRepo',
     'integrations.get',
   ]);
+  private readonly runtimeViews = new Set<ProcedurePath>([
+    'runtimes.list',
+    'runtimes.capabilities',
+    'providers.subscriptionOptions',
+    'guardrails.enforcement',
+    'sessions.list',
+    'conversations.list',
+    'conversations.get',
+  ]);
   private readonly progress = new Set([
     'context.usage',
     'knowledge.list',
@@ -305,6 +314,7 @@ export class QueryCache {
         entry.path.startsWith('code.') ||
         entry.path === 'mcp.getServer' ||
         entry.path === 'mcp.appAvailable' ||
+        this.runtimeViews.has(entry.path) ||
         this.progress.has(entry.path))
     ) {
       entry.requestSeq++;
