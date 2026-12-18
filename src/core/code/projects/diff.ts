@@ -1,10 +1,11 @@
 import { revealOnly } from './reveal';
 import { extname } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { DiffFileSchema, StashSchema, type SourceControlView } from '@koda/contracts/entities/code';
 import { KodaError, toIso } from '../../kernel';
 import type { ProjectService, WorkingCopy } from '../ports';
 import type { ProjectsDeps } from './ports';
-import { commands, contained } from './shared';
+import { commands, contained, readPair } from './shared';
 import type { Catalog } from './catalog';
 import { parseStatus } from './parse-status';
 const languages: Record<string, string> = {
@@ -87,32 +88,22 @@ export function details(
         run = commands(d, w.root, signal);
       const file = await contained(d, w.root, path);
       async function listing(paths: string[]) {
-        const out = await run([
-          'status',
-          '--porcelain=v2',
-          '-z',
-          '--untracked-files=all',
-          '--find-renames',
-          '--',
-          ...paths,
-        ]);
+        const out = await c.panelStatus.run(w.worktreeId, () =>
+          run([
+            'status',
+            '--porcelain=v2',
+            '-z',
+            '--untracked-files=all',
+            '--find-renames',
+            '--',
+            ...paths,
+          ]),
+        );
         return (await parseStatus(d.clock, out.data, signal)).changes;
       }
-      let changes = await listing([path]);
-      // A pathspec can turn a rename into an apparent addition or deletion.
-      if (changes.some((v) => v.path === path && (v.status === 'added' || v.status === 'deleted')))
-        changes = await listing([]);
-      const change = changes.find((v) => v.staged === staged && v.path === path);
-      if (!change) throw new KodaError('git.path_not_changed');
-      let data: string;
-      if (change.status === 'untracked') {
-        const bytes = Buffer.from(await d.workspace.readFile(file, { offset: 0, length: 1048577 }));
-        const lines = bytes.toString().replace(/\n$/, '').split('\n');
-        data = bytes.includes(0)
-          ? 'GIT binary patch'
-          : '@@ -0,0 +1,' + lines.length + ' @@\n+' + lines.join('\n+');
-      } else
-        data = (
+      async function patch(previousPath?: string) {
+        if (previousPath) await contained(d, w.root, previousPath);
+        return (
           await run(
             [
               'diff',
@@ -124,15 +115,43 @@ export function details(
               '--unified=' + contextLines,
               ...(staged ? ['--cached'] : []),
               '--',
-              ...(change.previousPath ? [change.previousPath] : []),
+              ...(previousPath ? [previousPath] : []),
               path,
             ],
             { maxBytes: 32 * 1024 * 1024 },
           )
         ).data;
+      }
+      async function selectedChange() {
+        let changes = await listing([path]);
+        // A pathspec can turn a rename into an apparent addition or deletion.
+        if (
+          changes.some((v) => v.path === path && (v.status === 'added' || v.status === 'deleted'))
+        )
+          changes = await listing([]);
+        const selected = changes.find((v) => v.staged === staged && v.path === path);
+        if (!selected) throw new KodaError('git.path_not_changed');
+        return selected;
+      }
+      // A directory pathspec can include other files. Only overlap reads for a contained file.
+      const before = staged ? null : await d.workspace.lstat(file);
+      const regular = before?.kind === 'file';
+      const [change, working] = await readPair(
+        selectedChange(),
+        Promise.resolve(regular ? patch() : undefined),
+      );
+      let data: string;
+      if (change.status === 'untracked') {
+        const bytes = Buffer.from(await d.workspace.readFile(file, { offset: 0, length: 1048577 }));
+        const lines = bytes.toString().replace(/\n$/, '').split('\n');
+        data = bytes.includes(0)
+          ? 'GIT binary patch'
+          : '@@ -0,0 +1,' + lines.length + ' @@\n+' + lines.join('\n+');
+      } else data = !working || change.previousPath ? await patch(change.previousPath) : working;
+      const after = change.status === 'deleted' ? null : await d.workspace.lstat(file);
+      if (regular && !isDeepStrictEqual(before, after)) throw new KodaError('code.hash_stale');
       const parsed = parseDiff(change, d.redact(data));
-      if (change.status !== 'deleted' && (await d.workspace.lstat(file)))
-        parsed.revealOnly = await revealOnly(d, file, path);
+      if (after) parsed.revealOnly = await revealOnly(d, file, path);
       return parsed;
     },
     stashList({ worktreeId }, { signal }) {

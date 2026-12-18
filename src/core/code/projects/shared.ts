@@ -33,6 +33,16 @@ export function commands(
 export function paths(input: readonly string[]) {
   return { stdin: Buffer.from(input.join('\0') + '\0') };
 }
+export async function readPair<A, B>(first: Promise<A>, second: Promise<B>) {
+  const reads = [first, second] as const;
+  try {
+    return await Promise.all(reads);
+  } catch (error) {
+    // Keep the refresh lock until the sibling has also stopped, including on cancellation.
+    await Promise.allSettled(reads);
+    throw error;
+  }
+}
 export function checked(d: ProjectsDeps, root: string, path: string) {
   d.git.validate(path, 'path');
   if (

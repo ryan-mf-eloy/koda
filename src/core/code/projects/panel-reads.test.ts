@@ -1,6 +1,6 @@
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
 import type { ObjectFormat } from '../ports';
 import { caller, setup } from './fixture';
@@ -62,7 +62,7 @@ describe.each(['sha1', 'sha256'] as const)('L20 §5.5, §8 / AC 1: live %s panel
   it('keeps deleted and untracked paths separate from a subsequent staged rename and same-size edits', async ({
     onTestFinished,
   }) => {
-    const { git, file, root, refresh, diff } = await checkout(format, onTestFinished);
+    const { git, file, root, refresh, diff, deps } = await checkout(format, onTestFinished);
     const name = 'new name.md',
       next = join(root, name);
     await rename(file, next);
@@ -94,7 +94,29 @@ describe.each(['sha1', 'sha256'] as const)('L20 §5.5, §8 / AC 1: live %s panel
     expect((await diff(name)).hunks[0]?.lines).toContainEqual(
       expect.objectContaining({ kind: 'add', content: 'public.txt' }),
     );
+    const allowed = deps.allowed;
+    deps.allowed = (path) => path !== file && allowed(path);
+    await expect(diff(name, true)).rejects.toMatchObject({ code: 'code.path_denied' });
     expect(await readFile(index)).toEqual(before);
+  });
+
+  it('counts binary changes as zero and resolves conflicts against HEAD', async ({
+    onTestFinished,
+  }) => {
+    const { git, file, refresh, diff, totals } = await checkout(format, onTestFinished);
+    await writeFile(file, Buffer.from([0, 1, 2]));
+    expect((await refresh()).changes).toMatchObject([{ status: 'modified', added: 0, removed: 0 }]);
+    expect(await diff('a.md')).toMatchObject({ binary: true, hunks: [] });
+    await git('switch', '-c', 'other');
+    await writeFile(file, 'other\n');
+    await git('commit', '-am', 'other');
+    await git('switch', 'main');
+    await writeFile(file, 'main\n');
+    await git('commit', '-am', 'main');
+    await expect(git('merge', '--no-commit', 'other')).rejects.toThrow('exit 1');
+    expect((await refresh()).changes).toMatchObject([{ status: 'conflicted', staged: false }]);
+    const [added, removed] = (await git('diff', '--numstat', 'HEAD', '--')).split('\t');
+    expect(totals()).toEqual({ added: Number(added), removed: Number(removed) });
   });
 
   it('reads again when an external commit lands after porcelain and before history', async ({
@@ -119,6 +141,85 @@ describe.each(['sha1', 'sha256'] as const)('L20 §5.5, §8 / AC 1: live %s panel
     expect(totals()).toEqual({ added: 0, removed: 0 });
   });
 
+  it('refreshes the column and counts when a file is staged during the read', async ({
+    onTestFinished,
+  }) => {
+    const { git, file, refresh, deps, totals } = await checkout(format, onTestFinished);
+    await writeFile(file, 'first\nsecond\n');
+    const run = deps.git.run;
+    let moved = false,
+      counts = 0;
+    deps.git.run = async (input) => {
+      if (input.argv.includes('--numstat')) counts++;
+      const result = await run(input);
+      if (!moved && input.argv[0] === 'status') {
+        moved = true;
+        await git('add', '--', 'a.md');
+      }
+      return result;
+    };
+    const state = await refresh();
+    expect(moved).toBe(true);
+    expect(state.changes).toMatchObject([{ path: 'a.md', staged: true, added: 2, removed: 1 }]);
+    expect(totals()).toEqual({ added: 2, removed: 1 });
+    counts = 0;
+    expect((await refresh()).changes).toEqual(state.changes);
+    expect(counts).toBe(1);
+    expect(await git('diff', '--numstat', 'HEAD', '--')).toBe('2\t1\ta.md');
+  });
+
+  it('fails closed after a second HEAD move without publishing partial state', async ({
+    onTestFinished,
+  }) => {
+    const { git, file, refresh, deps, totals, t } = await checkout(format, onTestFinished);
+    await writeFile(file, 'first\nsecond\n');
+    const initial = t.feed.head(),
+      before = totals(),
+      run = deps.git.run;
+    let moves = 0;
+    deps.git.run = async (input) => {
+      const result = await run(input);
+      if (input.argv[0] === 'status' && moves < 2)
+        await git('commit', '--allow-empty', '-m', 'outside ' + ++moves);
+      return result;
+    };
+    await expect(refresh()).rejects.toMatchObject({ code: 'code.hash_stale' });
+    expect(moves).toBe(2);
+    expect(t.feed.head()).toBe(initial);
+    expect(totals()).toEqual(before);
+    expect((await refresh()).changes).toMatchObject([{ path: 'a.md', added: 2, removed: 1 }]);
+  });
+
+  it('confines the requested file before either read and waits for both before returning a failure', async ({
+    onTestFinished,
+  }) => {
+    const { file, diff, deps } = await checkout(format, onTestFinished);
+    await writeFile(file, 'changed\n');
+    const allowed = deps.allowed;
+    deps.allowed = (path) => path !== file && allowed(path);
+    let listing = false,
+      patch = false,
+      finished = false;
+    const run = deps.git.run;
+    deps.git.run = async (input) => {
+      if (input.argv[0] === 'status') {
+        listing = true;
+        throw new Error('listing failed');
+      }
+      patch = true;
+      try {
+        return await run(input);
+      } finally {
+        finished = true;
+      }
+    };
+    await expect(diff('a.md')).rejects.toMatchObject({ code: 'code.path_denied' });
+    expect(listing || patch).toBe(false);
+    deps.allowed = allowed;
+    await expect(diff('a.md')).rejects.toThrow('listing failed');
+    expect(listing && patch && finished).toBe(true);
+  });
+
   it('publishes no partial counts on cancellation', async ({ onTestFinished }) => {
     const { file, refresh, deps, totals, t } = await checkout(format, onTestFinished);
     const run = deps.git.run,
@@ -136,5 +237,66 @@ describe.each(['sha1', 'sha256'] as const)('L20 §5.5, §8 / AC 1: live %s panel
     expect(t.feed.head()).toBe(initial);
     expect(totals()).toEqual(before);
     expect((await refresh()).changes).toMatchObject([{ path: 'a.md', added: 1, removed: 1 }]);
+  });
+
+  it('rejects a working patch if an editor replaces the file during the lookup', async ({
+    onTestFinished,
+  }) => {
+    const { file, diff, deps } = await checkout(format, onTestFinished);
+    await writeFile(file, 'before\n');
+    await writeFile(file + '.new', 'latest\n');
+    const run = deps.git.run;
+    let release = () => {};
+    const replaced = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    deps.git.run = async (input) => {
+      if (input.argv[0] === 'status') await replaced;
+      const result = await run(input);
+      if (input.argv[0] === 'diff') {
+        await rename(file + '.new', file);
+        release();
+      }
+      return result;
+    };
+    await expect(diff('a.md')).rejects.toMatchObject({ code: 'code.hash_stale' });
+    deps.git.run = run;
+    expect((await diff('a.md')).hunks[0]?.lines).toContainEqual(
+      expect.objectContaining({ kind: 'add', content: 'latest' }),
+    );
+  });
+
+  it('runs only one porcelain command when the panel and a file refresh together', async ({
+    onTestFinished,
+  }) => {
+    const { file, refresh, diff, deps } = await checkout(format, onTestFinished);
+    await writeFile(file, 'changed\n');
+    const run = deps.git.run;
+    let active = 0,
+      peak = 0,
+      release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    deps.git.run = async (input) => {
+      if (input.argv[0] !== 'status') {
+        release();
+        return run(input);
+      }
+      peak = Math.max(peak, ++active);
+      try {
+        if (active > 1) release();
+        await gate;
+        return await run(input);
+      } finally {
+        active--;
+      }
+    };
+    const panel = refresh();
+    await vi.waitFor(() => expect(active).toBe(1));
+    const [state, patch] = await Promise.all([panel, diff('a.md')]);
+    expect(state.changes[0]?.added).toBe(1);
+    expect(patch.added).toBe(1);
+    expect(peak).toBe(1);
   });
 });

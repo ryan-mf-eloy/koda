@@ -6,7 +6,7 @@ import {
 import { toIso, KodaError } from '../../kernel';
 import type { WorkingCopy } from '../ports';
 import type { ProjectsDeps } from './ports';
-import { commands, contained } from './shared';
+import { commands, contained, readPair } from './shared';
 import { executableHeader } from './reveal';
 import { listNotes } from './notes';
 import type { Catalog } from './catalog';
@@ -96,21 +96,39 @@ async function mergeBase(
   }
   return '';
 }
+function equivalent(s: Listing, base: string, staged: boolean, working: boolean) {
+  if (!base || base !== s.head) return;
+  if (!staged && !s.changes.some((v) => v.status === 'conflicted')) return 'working';
+  if (!working && s.changes.every((v) => v.status === 'modified')) return 'staged';
+}
 async function deltas(
   d: ProjectsDeps,
   signal: AbortSignal,
   run: ReturnType<typeof commands>,
   s: Listing,
-  base: string,
+  baseRead: Promise<string>,
 ) {
   const hasStaged = s.changes.some((v) => v.staged);
   const hasWorking = s.changes.some((v) => !v.staged && v.status !== 'untracked');
   const empty = new Map<string, { added: number; removed: number }>();
+  const [base, unstaged] = await readPair(
+    baseRead,
+    hasWorking ? stats(d, signal, run, []) : Promise.resolve(empty),
+  );
   const staged = hasStaged ? await stats(d, signal, run, ['--cached']) : empty;
-  const unstaged = hasWorking ? await stats(d, signal, run, []) : empty;
-  // Only an unchanged index makes the worktree delta identical to the merge-base delta.
-  const same = base === s.head && !hasStaged && !s.changes.some((v) => v.status === 'conflicted');
-  const totals = !base ? empty : same ? unstaged : await stats(d, signal, run, [base]);
+  // Moving a modification into or out of the index can invalidate porcelain without moving HEAD.
+  if (
+    s.changes.some(
+      (v) =>
+        v.status === 'modified' && !v.previousPath && !(v.staged ? staged : unstaged).has(v.path),
+    )
+  )
+    return;
+  const match = equivalent(s, base, hasStaged, hasWorking);
+  let totals = empty;
+  if (match === 'working') totals = unstaged;
+  else if (match === 'staged') totals = staged;
+  else if (base) totals = await stats(d, signal, run, [base]);
   return { staged, unstaged, totals };
 }
 export async function status(
@@ -124,21 +142,24 @@ export async function status(
   const baseBranch = c.tree(w.worktreeId).base_branch;
   const remote = c.row(w.repoId).remote_name;
   async function snapshot() {
-    const out = await run(
-      [
-        'status',
-        '--porcelain=v2',
-        '--branch',
-        '--untracked-files=all',
-        '--find-renames',
-        '-z',
-        ...(attach ? ['--ignored=matching'] : []),
-      ],
-      { maxBytes: 32 * 1024 * 1024 },
+    const out = await c.panelStatus.run(w.worktreeId, () =>
+      run(
+        [
+          'status',
+          '--porcelain=v2',
+          '--branch',
+          '--untracked-files=all',
+          '--find-renames',
+          '-z',
+          ...(attach ? ['--ignored=matching'] : []),
+        ],
+        { maxBytes: 32 * 1024 * 1024 },
+      ),
     );
     const s = await parseStatus(d.clock, out.data, signal);
-    const base = await mergeBase(d, w, run, s, remote, baseBranch);
+    const base = mergeBase(d, w, run, s, remote, baseBranch);
     const counts = await deltas(d, signal, run, s, base);
+    if (!counts) return;
     const recentCommits = s.head ? (await history(d, w, signal)).items : [];
     if (s.head && recentCommits[0]?.sha !== s.head) return;
     return { s, recentCommits, ...counts };

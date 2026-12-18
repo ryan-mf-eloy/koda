@@ -1386,13 +1386,25 @@ Read porcelain and effective Git configuration afresh on each request. Prefer th
 base. If it has no common ancestor and the checkout is on the local base branch, its
 reported commit is already the local merge base. With no upstream, a merge base equal to
 HEAD means zero commits ahead. When the index matches that base, reuse the working
-numstat for the worktree totals within this refresh. Keep staged and unstaged counts
-separate for a mixed index. If the history tip disagrees with porcelain, repeat the reads
-once before publishing. A second mismatch fails with `code.hash_stale` (R3530).
+numstat for the worktree totals within this refresh. When the base is HEAD and all
+changes are staged modifications, the staged numstat alone also gives the totals.
+Keep counts separate for a mixed index. If the history tip disagrees with porcelain
+or a modification disappears from its reported side of the index, repeat the reads
+once before publishing. A second mismatch fails with `code.hash_stale` (R3530, R3532).
 
 For a per-file diff, first ask for porcelain scoped to that literal path. An apparent
 addition or deletion can be one side of a rename. Resolve it against the full listing
-before selecting the staged or working entry and preserve both paths (R3531).
+before selecting the staged or working entry. Check both paths before reading a
+rename patch (R3531).
+
+Panel refresh and per-file queries serialize their porcelain commands per worktree.
+The working numstat can run while Git resolves the merge base. For an unstaged,
+contained regular file, the patch can run alongside its path lookup. Use it only
+after verifying the selected change. Discard it on a rename or an untracked file.
+If the working file's identity or metadata changes during the read, reject the
+patch with `code.hash_stale`.
+Both reads must finish before the request returns, including on failure (R3533).
+
 The [local test](../../../src/core/api/compose/m6-code-latency.test.ts) records first and
 warm timings as defined in [L27 §5.1](L27-performance.md#51-runner-classes-and-workloads).
 
