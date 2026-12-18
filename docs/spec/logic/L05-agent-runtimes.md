@@ -465,6 +465,12 @@ agent, including during an approval or input wait. The file lease outlives the l
 ends when the process exits. An external delivery rejected at intake leaves no message, receipt
 or run. See [ADR 0154](../../adr/0154-runtime-turn-ownership.md).
 
+In a channel, each agent has its own file lease, watcher and skill readiness.
+Check current membership, role and signed working scope for that agent on each
+use. Releasing its lease leaves other participants' files available. Skills
+sharing a physical directory still share checkout ownership (R3922,
+[ADR 0159](../../adr/0159-channel-runtime-membership.md)).
+
 **Credential on a host target** (R59). A CLI login lives on one machine, so a session whose target
 is host H uses a `cli` credential with `host_id = H`, chosen in this order: (1) the agent's own
 credential when it is bound to H; (2) H's credential of the same runtime whose probed `account`

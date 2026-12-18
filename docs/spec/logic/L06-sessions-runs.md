@@ -109,6 +109,9 @@ starts clean.
 
 Per-agent runtime state inside a session (runtime, external thread id, `live`/`idle`/`lost`) is
 L05's `runtime_sessions`, keyed `(session_id, agent_id)`; L06 has no table of its own for it.
+File reservations use the same pair. A channel member must remain active in
+the current session with a matching role. A request for that member's scope
+uses the member's signed permissions and output directory (R3922).
 
 ### 2.3 `runs` and `steps` (source)
 

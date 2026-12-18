@@ -11,7 +11,6 @@ import { view } from './queries';
 import type { Context } from './records';
 
 interface Live extends Reader {
-  agentId: string;
   root: string;
   external: boolean;
   ready?: ReadonlyMap<string, Verified>;

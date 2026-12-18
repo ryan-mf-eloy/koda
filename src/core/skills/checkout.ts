@@ -16,7 +16,7 @@ export interface Demand {
 
 export function warn(ctx: Context, readers: Reader[]) {
   ctx.logger.warn('Skill materialization failed.');
-  for (const r of readers) ctx.cli?.warn(r.sessionId, 'skills.materialize_failed');
+  for (const r of readers) ctx.cli?.warn(r.sessionId, 'skills.materialize_failed', r.agentId);
 }
 
 function unchanged(

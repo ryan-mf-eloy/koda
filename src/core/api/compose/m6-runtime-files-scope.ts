@@ -14,6 +14,7 @@ import type { AttachmentModel } from '../../uploads';
 import { insideGitDir, isWithin, rootsGuard, type Workspace } from '../../workspace';
 import type { buildContent } from './content';
 import { machineDenylist } from './guardrails';
+import { runtimeParticipant } from './m6-runtime-member';
 import type { Late } from './late';
 import type { M3Area } from './m3';
 import type { Kernel } from './types';
@@ -63,10 +64,6 @@ function outputOf(d: RuntimeFilesDeps, id: string) {
 
 export function fileAuthority(k: Kernel, d: RuntimeFilesDeps) {
   const denylist = machineDenylist(k);
-  const session = k.db.conn.prepare(`select 1 from sessions s
-    join conversations c on c.id=s.conversation_id and c.deleted_at is null and c.status='active'
-    join agents a on a.id=c.lead_agent_id and a.state='active'
-    where s.id=? and s.status='active' and s.host_id is null and a.id=? and c.id=?`);
   const pin = k.db.conn.prepare(`select 1 from runtime_sessions
     where session_id=? and agent_id=? and runtime=? and cwd=? and host_id is null
     and drive='local' and state!='lost'`);
@@ -83,10 +80,9 @@ export function fileAuthority(k: Kernel, d: RuntimeFilesDeps) {
   }
   function active(input: RuntimeFileRequest, output: string) {
     const { sessionId, agentId, conversationId, cwd, external } = input;
-    if (!session.get(sessionId, agentId, conversationId) || outputOf(d, agentId) !== output)
+    const facts = signedSession(sessionId, agentId);
+    if (!facts || facts.conversationId !== conversationId || outputOf(d, agentId) !== output)
       return false;
-    const facts = d.m3.guardrails.runs.forSession(sessionId);
-    if (!facts?.agentMacValid || facts.hostId !== null) return false;
     const expected = external
       ? join(output, 'external', conversationId)
       : (facts.worktree ?? output);
@@ -155,7 +151,7 @@ export function fileAuthority(k: Kernel, d: RuntimeFilesDeps) {
 
   function common(input: RuntimeFileRequest) {
     if (input.external) return;
-    const facts = d.m3.guardrails.runs.forSession(input.sessionId);
+    const facts = signedSession(input.sessionId, input.agentId);
     if (!facts?.repoRoot || facts.worktree !== input.cwd) return;
     const path = join(facts.repoRoot, '.git');
     if (input.gitCommonDir?.() === path) return path;
@@ -182,9 +178,10 @@ export function fileAuthority(k: Kernel, d: RuntimeFilesDeps) {
       if (
         k.db.conn
           .prepare(
-            'select 1 from conversations where id=? and lead_agent_id=? and deleted_at is null',
+            `select 1 from conversations c join agents a on a.id=?
+              where c.id=? and c.deleted_at is null and ${runtimeParticipant}`,
           )
-          .get(conversation, id)
+          .get(id, conversation)
       )
         return true;
     }
@@ -192,12 +189,12 @@ export function fileAuthority(k: Kernel, d: RuntimeFilesDeps) {
   }
   function signedSession(sessionId: string, agentId: string) {
     if (k.config.safeMode || d.secrets.vault.state() !== 'unlocked') return;
-    const facts = d.m3.guardrails.runs.forSession(sessionId);
+    const facts = d.m3.guardrails.runs.forSession(sessionId, agentId);
     if (
       !facts?.agentMacValid ||
       !facts.conversationId ||
       facts.hostId !== null ||
-      !session.get(sessionId, agentId, facts.conversationId)
+      facts.agentId !== agentId
     )
       return;
     return {

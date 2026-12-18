@@ -15,6 +15,7 @@ import type {
   createRuntimePolicy,
 } from '../../runtimes';
 import { routeCredential } from './runner-routing';
+import { runtimeParticipant } from './m6-runtime-member';
 import type { CoveredSigning } from './covered';
 
 type Login = Pick<ReturnType<typeof createRuntimeInstalls>, 'facts'>;
@@ -65,10 +66,7 @@ function subjects(db: Db) {
    join conversations c on c.id=s.conversation_id and c.active_session_id=s.id
    join agents a on a.id=coalesce(?,c.lead_agent_id) where s.id=? and s.status='active'
    and c.deleted_at is null and a.state in ('active','paused')
-   and ((c.kind<>'channel' and a.id=c.lead_agent_id) or
-        (c.kind='channel' and exists (select 1 from conversation_members m
-         where m.conversation_id=c.id and m.agent_id=a.id
-           and (m.role='lead')=(a.id=c.lead_agent_id))))`);
+   and ${runtimeParticipant}`);
   return (agentId?: string, sessionId?: string) => {
     const scope = sessionId
       ? session.get(agentId ?? null, sessionId)

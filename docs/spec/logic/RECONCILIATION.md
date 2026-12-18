@@ -2193,10 +2193,11 @@ separately in the M3 exit gate.
 
 ### M6 CLI handoff and file ownership
 
-| #     | Topic                                        | Decision                                                                                                                                                                                                      | Documents           |
-| ----- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
-| R3920 | Recheck the selected summary role at handoff | A CLI deadline can substitute the final message only while the original selection remains valid. Verify it again in the write that opens the next session. A stale role keeps the original model and session. | L05 §5.13, L06 §5.8 |
-| R3921 | Switching a nonresumable CLI model           | Open a handoff before a different model displaces the live process. A busy run finishes before dispatch uses the same check. Preserve supported resume and compatible reuse.                                  | L05 §6, L06 §5.8    |
+| #     | Topic                                        | Decision                                                                                                                                                                                                      | Documents                    |
+| ----- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| R3920 | Recheck the selected summary role at handoff | A CLI deadline can substitute the final message only while the original selection remains valid. Verify it again in the write that opens the next session. A stale role keeps the original model and session. | L05 §5.13, L06 §5.8          |
+| R3921 | Switching a nonresumable CLI model           | Open a handoff before a different model displaces the live process. A busy run finishes before dispatch uses the same check. Preserve supported resume and compatible reuse.                                  | L05 §6, L06 §5.8             |
+| R3922 | Channel file leases                          | Each session and agent pair owns its lease. Check active membership and signed scope on use. Route skill warnings by reader and share checkout cleanup by root.                                               | L05 §5.1, L06 §2.2, ADR 0159 |
 
 ## How to apply
 

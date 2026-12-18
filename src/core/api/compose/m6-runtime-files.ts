@@ -11,7 +11,7 @@ import {
 import { turnInputs } from './m6-runtime-files-input';
 import { attachmentCopies } from './m6-runtime-files-copies';
 import { observeTurn } from './m6-runtime-files-journal';
-import { cliSkills, watchSkills, type Reader } from './m6-runtime-files-skills';
+import { cliSkills, readerKey, watchSkills, type Reader } from './m6-runtime-files-skills';
 import type { Kernel } from './types';
 
 // Native filesystem errors can include workspace paths and original upload names.
@@ -32,7 +32,8 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
 
   function lease(input: RuntimeFileRequest) {
     const { sessionId, agentId, cwd, workspace } = input;
-    if (closing || readers.has(sessionId)) refused();
+    const key = readerKey(sessionId, agentId);
+    if (closing || readers.has(key)) refused();
     const scope = authority.acquire(input);
     let skill: SkillLease | undefined;
     let stopWatching: (() => void) | undefined;
@@ -76,7 +77,7 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
       else {
         skill = await skills().materialize(agentId, sessionId);
         if (authority.generated(skill.root))
-          stopWatching = watchSkills(k, reader, skill, () => mutex.run(sessionId, refresh));
+          stopWatching = watchSkills(k, reader, skill, () => mutex.run(key, refresh));
       }
       check(signal);
       const { items, verify } = await inputs.prepare(input, runId, signal, () => check(signal));
@@ -109,7 +110,7 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
     }
     function release() {
       return (released ??= mutex
-        .run(sessionId, async () => {
+        .run(key, async () => {
           stopWatching?.();
           try {
             if (current) await after(current);
@@ -118,13 +119,13 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
               await skill?.release();
             } finally {
               skill = undefined;
-              readers.delete(sessionId);
+              readers.delete(key);
             }
           }
         })
         .catch(turnFailure));
     }
-    readers.set(sessionId, reader);
+    readers.set(key, reader);
     return {
       outputDir: scope.outputDir,
       attachments(runId: string) {
@@ -140,8 +141,8 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
       valid,
       release,
       beforeTurn: (runId: string, signal: AbortSignal) =>
-        mutex.run(sessionId, () => before(runId, signal)).catch(turnFailure),
-      afterTurn: (runId: string) => mutex.run(sessionId, () => after(runId)).catch(turnFailure),
+        mutex.run(key, () => before(runId, signal)).catch(turnFailure),
+      afterTurn: (runId: string) => mutex.run(key, () => after(runId)).catch(turnFailure),
     };
   }
 
@@ -150,10 +151,9 @@ export function buildRuntimeFiles(k: Kernel, d: RuntimeFilesDeps, skills: () => 
     try {
       const target = authority.preview(input);
       if (!target) return false;
-      const reader = readers.get(input.sessionId);
+      const reader = readers.get(readerKey(input.sessionId, input.agentId));
       if (!reader) return skills().canMaterialize(input.agentId, target);
       return (
-        reader.input.agentId === input.agentId &&
         reader.input.target.runtime === target.runtime &&
         reader.input.cwd === target.root &&
         reader.input.external === target.external &&

@@ -15,6 +15,10 @@ export interface Reader {
   warned: boolean;
 }
 
+export function readerKey(sessionId: string, agentId: string) {
+  return sessionId + '/' + agentId;
+}
+
 function notice(k: Kernel, d: RuntimeFilesDeps, reader: Reader, key: string) {
   if (reader.warned) return;
   const { conversationId, sessionId } = reader.input;
@@ -54,8 +58,8 @@ export function cliSkills(
   return {
     ownership: skillOwnership(d.secrets.bound),
     session(agentId, sessionId) {
-      const current = readers.get(sessionId);
-      if (!current || current.input.agentId !== agentId || !current.valid()) return;
+      const current = readers.get(readerKey(sessionId, agentId));
+      if (!current?.valid()) return;
       const { cwd, target, external } = current.input;
       return { root: cwd, runtime: target.runtime, external };
     },
@@ -72,8 +76,8 @@ export function cliSkills(
       const holder = holders(root).find((r) => r.valid());
       if (holder) return authority.common(holder.input);
     },
-    taint(tx, sessionId) {
-      const root = readers.get(sessionId)?.input.cwd;
+    taint(tx, sessionId, _skillId, agentId) {
+      const root = readers.get(readerKey(sessionId, agentId))?.input.cwd;
       if (!root) return;
       const seen = marked.get(tx) ?? new Set<string>();
       marked.set(tx, seen);
@@ -84,8 +88,8 @@ export function cliSkills(
         d.m3.guardrails.policy.taint.raise(id, 'tainted', 'skill_external_edit', tx);
       }
     },
-    warn(sessionId, key) {
-      const reader = readers.get(sessionId);
+    warn(sessionId, key, agentId) {
+      const reader = readers.get(readerKey(sessionId, agentId));
       if (reader?.valid()) notice(k, d, reader, key);
     },
   };
