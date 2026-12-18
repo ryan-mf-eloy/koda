@@ -31,21 +31,30 @@ function changed(ctx: MockContext, t: WorktreeView) {
   t.removed = view.changes.reduce((n, c) => n + c.removed, 0);
   return result(view, change(ctx, t.repoId, t.id));
 }
-function edit(
-  ctx: MockContext,
-  { worktreeId, paths }: InputOf<'code.stage'>,
-  kind: 'stage' | 'unstage' | 'discard',
-) {
-  const t = ctx.state.code.active(worktreeId);
-  const panel = ctx.state.code.panel(t.id);
+type Edit = 'stage' | 'unstage' | 'discard';
+function selectedPaths(changes: SourceControlView['changes'], paths: string[], kind: Edit) {
   paths.forEach(safePath);
   const selected = new Set(paths);
-  if (
-    paths.some(
-      (path) => !panel.changes.some((c) => c.path === path && (kind !== 'discard' || !c.staged)),
+  const known = new Set<string>();
+  for (const file of changes) {
+    if (kind === 'discard' && file.staged) continue;
+    known.add(file.path);
+    if (
+      kind === 'unstage' &&
+      file.staged &&
+      file.status === 'renamed' &&
+      file.previousPath &&
+      selected.has(file.path)
     )
-  )
-    fail('git.path_not_changed');
+      known.add(file.previousPath);
+  }
+  if (paths.some((path) => !known.has(path))) fail('git.path_not_changed');
+  return selected;
+}
+function edit(ctx: MockContext, { worktreeId, paths }: InputOf<'code.stage'>, kind: Edit) {
+  const t = ctx.state.code.active(worktreeId);
+  const panel = ctx.state.code.panel(t.id);
+  const selected = selectedPaths(panel.changes, paths, kind);
   if (kind === 'discard')
     panel.changes = panel.changes.filter((c) => c.staged || !selected.has(c.path));
   else

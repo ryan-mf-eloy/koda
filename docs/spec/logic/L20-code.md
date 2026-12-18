@@ -1715,6 +1715,9 @@ Use the acknowledged worktree state for the primary action. Preserve a failed dr
 any edits made while saving. Fork checkouts never offer Push or Commit and push. The stash
 menu uses Core indexes for Apply and drop. Chat, the worktree panel and the branch popover
 read the same checkout and source control as Changes (R2885–R2886).
+Unstage a renamed file by resetting both literal paths in one command.
+Bulk unstage keeps the pair together at a batch boundary. A single-row
+action preserves unrelated index entries (R3985).
 
 ### 9.4 Issue navigation
 

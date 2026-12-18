@@ -2221,6 +2221,12 @@ separately in the M3 exit gate.
 | ----- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
 | R3984 | Report rejected panel pushes | Use the per-ref porcelain result for panel and agent pushes. Report a non-fast-forward rejection without a retry, a force push or a success event. | L20 §§5.19, 6 |
 
+### M6 · Unstage both sides of a rename
+
+| #     | Topic                          | Decision                                                                                                                                        | Documents            |
+| ----- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| R3985 | Unstage both sides of a rename | Unstage the source and destination as one pair for both row and bulk actions. Keep the pair in a single command, including at a batch boundary. | L20 §§5.5, 5.19, 9.3 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

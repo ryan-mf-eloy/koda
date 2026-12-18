@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
 import { panelCheckouts } from './panel-fixture';
+import { caller } from './fixture';
 
 const checkout = panelCheckouts(migratedTestDb);
 
@@ -86,6 +87,33 @@ describe.each(['sha1', 'sha256'] as const)('L20 §5.5, §8 / AC 1: live %s panel
     deps.allowed = (path) => path !== file && allowed(path);
     await expect(diff(name, true)).rejects.toMatchObject({ code: 'code.path_denied' });
     expect(await readFile(index)).toEqual(before);
+  });
+
+  it('L20 §5.19: unstage both literal rename paths without resetting the rest of the index', async ({
+    onTestFinished,
+  }) => {
+    const { api, git, root, refresh } = await checkout(format, onTestFinished);
+    const path = 'after [one].md';
+    await git('mv', '--', 'a.md', path);
+    await writeFile(join(root, 'keep.md'), 'separate change');
+    await git('add', '--', 'keep.md');
+    const state = await refresh();
+    expect(state.changes).toContainEqual(
+      expect.objectContaining({ path, previousPath: 'a.md', status: 'renamed', staged: true }),
+    );
+    const { value } = await api.unstage(
+      { worktreeId: state.worktreeId, paths: ['a.md', path] },
+      caller,
+    );
+    expect(await git('diff', '--cached', '--name-only')).toBe('keep.md');
+    expect(value.changes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: 'a.md', staged: false, status: 'deleted' }),
+        expect.objectContaining({ path, staged: false, status: 'untracked' }),
+        expect.objectContaining({ path: 'keep.md', staged: true }),
+      ]),
+    );
+    expect(await readFile(join(root, path), 'utf8')).toBe('base\n');
   });
 
   it('counts binary changes as zero and resolves conflicts against HEAD', async ({
