@@ -62,6 +62,13 @@ of the `linux-ci` tag (L28 §1).
 Physical laptops are not part of any gate. A maintainer may run `pnpm perf` on their own machine
 and attach the result to manual checklist item M18 (L28 §9); that run is informative.
 
+The optional [local project panel test](../../../src/core/api/compose/m6-code-latency.test.ts)
+measures L20 §8 through the composed Core client with one test worker. It changes 1,000
+tracked files in a temporary SHA-256 checkout, including one 1 MiB text file. Report the
+first request separately and compute the median and p95 from the next 20 requests for
+each operation. The diff timer ends at the complete bounded reply. IPC and the first
+byte received by the UI require a separate desktop measurement (R3253).
+
 Seeded workloads (`perf/fixtures`, generated deterministically by `pnpm perf:seed --seed 1`):
 
 | Id         | Contents                                                                                                                                                                                                                                                            |

@@ -68,6 +68,51 @@ async function stats(
   );
   return new Map(await parseStats(d.clock, data, signal));
 }
+type Listing = Awaited<ReturnType<typeof parseStatus>>;
+
+async function mergeBase(
+  d: ProjectsDeps,
+  w: WorkingCopy,
+  run: ReturnType<typeof commands>,
+  s: Listing,
+  remote: string,
+  branch: string,
+) {
+  if (!s.head) return '';
+  const head = d.git.oid(s.head, w.format);
+  for (const ref of ['refs/remotes/' + remote + '/' + branch, 'refs/heads/' + branch]) {
+    d.git.validate(ref, 'ref');
+    if (s.branch !== 'HEAD' && ref === 'refs/heads/' + s.branch) return head;
+    const result = await run(['merge-base', '--end-of-options', head, ref], {
+      acceptExit: [0, 1, 128],
+    });
+    if (result.exitCode) continue;
+    const base = d.git.oid(result.text, w.format);
+    if (!s.upstream && base !== head)
+      s.ahead = Number(
+        (await run(['rev-list', '--count', '--end-of-options', ref + '..' + head, '--'])).text,
+      );
+    return base;
+  }
+  return '';
+}
+async function deltas(
+  d: ProjectsDeps,
+  signal: AbortSignal,
+  run: ReturnType<typeof commands>,
+  s: Listing,
+  base: string,
+) {
+  const hasStaged = s.changes.some((v) => v.staged);
+  const hasWorking = s.changes.some((v) => !v.staged && v.status !== 'untracked');
+  const empty = new Map<string, { added: number; removed: number }>();
+  const staged = hasStaged ? await stats(d, signal, run, ['--cached']) : empty;
+  const unstaged = hasWorking ? await stats(d, signal, run, []) : empty;
+  // Only an unchanged index makes the worktree delta identical to the merge-base delta.
+  const same = base === s.head && !hasStaged && !s.changes.some((v) => v.status === 'conflicted');
+  const totals = !base ? empty : same ? unstaged : await stats(d, signal, run, [base]);
+  return { staged, unstaged, totals };
+}
 export async function status(
   d: ProjectsDeps,
   c: Catalog,
@@ -76,48 +121,32 @@ export async function status(
   attach = false,
 ) {
   const run = commands(d, w.root, signal);
-  const out = await run(
-    [
-      'status',
-      '--porcelain=v2',
-      '--branch',
-      '--untracked-files=all',
-      '--find-renames',
-      '-z',
-      ...(attach ? ['--ignored=matching'] : []),
-    ],
-    { maxBytes: 32 * 1024 * 1024 },
-  );
-  const s = await parseStatus(d.clock, out.data, signal);
-  const tree = c.tree(w.worktreeId);
-  const repo = c.row(w.repoId);
-  const baseBranch = tree.base_branch;
-  let base = '';
-  if (s.head) {
-    d.git.oid(s.head, w.format);
-    for (const ref of [
-      'refs/remotes/' + repo.remote_name + '/' + baseBranch,
-      'refs/heads/' + baseBranch,
-    ]) {
-      d.git.validate(ref, 'ref');
-      const result = await run(['merge-base', 'HEAD', ref], { acceptExit: [0, 1, 128] });
-      if (!result.exitCode) {
-        base = d.git.oid(result.text, w.format);
-        if (!s.upstream)
-          s.ahead = Number((await run(['rev-list', '--count', ref + '..HEAD', '--'])).text);
-        break;
-      }
-    }
+  const baseBranch = c.tree(w.worktreeId).base_branch;
+  const remote = c.row(w.repoId).remote_name;
+  async function snapshot() {
+    const out = await run(
+      [
+        'status',
+        '--porcelain=v2',
+        '--branch',
+        '--untracked-files=all',
+        '--find-renames',
+        '-z',
+        ...(attach ? ['--ignored=matching'] : []),
+      ],
+      { maxBytes: 32 * 1024 * 1024 },
+    );
+    const s = await parseStatus(d.clock, out.data, signal);
+    const base = await mergeBase(d, w, run, s, remote, baseBranch);
+    const counts = await deltas(d, signal, run, s, base);
+    const recentCommits = s.head ? (await history(d, w, signal)).items : [];
+    if (s.head && recentCommits[0]?.sha !== s.head) return;
+    return { s, recentCommits, ...counts };
   }
-  const staged = s.changes.some((v) => v.staged)
-    ? await stats(d, signal, run, ['--cached'])
-    : new Map<string, { added: number; removed: number }>();
-  const unstaged = s.changes.some((v) => !v.staged && v.status !== 'untracked')
-    ? await stats(d, signal, run, [])
-    : new Map<string, { added: number; removed: number }>();
-  const totals = base
-    ? await stats(d, signal, run, [base])
-    : new Map<string, { added: number; removed: number }>();
+  // A local commit can land between porcelain and log. Retry the reads before publishing.
+  const fresh = (await snapshot()) ?? (await snapshot());
+  if (!fresh) throw new KodaError('code.hash_stale');
+  const { s, recentCommits, totals, staged, unstaged } = fresh;
   let added = 0,
     removed = 0;
   for (const stat of totals.values()) {
@@ -165,7 +194,7 @@ export async function status(
       behind: s.behind,
       changes,
       truncated: s.changes.length > changes.length,
-      recentCommits: s.head ? (await history(d, w, signal)).items : [],
+      recentCommits,
       notes: listNotes(d, w.worktreeId),
     }),
     pushed: s.upstream && s.ahead === 0,

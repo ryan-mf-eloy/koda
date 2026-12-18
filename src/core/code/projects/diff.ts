@@ -86,10 +86,23 @@ export function details(
       const w = c.resolve(worktreeId),
         run = commands(d, w.root, signal);
       const file = await contained(d, w.root, path);
-      const listing = await run(['status', '--porcelain=v2', '-z', '--untracked-files=all']);
-      const change = (await parseStatus(d.clock, listing.data, signal)).changes.find(
-        (v) => v.staged === staged && v.path === path,
-      );
+      async function listing(paths: string[]) {
+        const out = await run([
+          'status',
+          '--porcelain=v2',
+          '-z',
+          '--untracked-files=all',
+          '--find-renames',
+          '--',
+          ...paths,
+        ]);
+        return (await parseStatus(d.clock, out.data, signal)).changes;
+      }
+      let changes = await listing([path]);
+      // A pathspec can turn a rename into an apparent addition or deletion.
+      if (changes.some((v) => v.path === path && (v.status === 'added' || v.status === 'deleted')))
+        changes = await listing([]);
+      const change = changes.find((v) => v.staged === staged && v.path === path);
       if (!change) throw new KodaError('git.path_not_changed');
       let data: string;
       if (change.status === 'untracked') {

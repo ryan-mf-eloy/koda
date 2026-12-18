@@ -1442,6 +1442,14 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | R3257 | Keep files, checkpoints and egress on the same checkout | Protect the private index across a restart. Keep a second writer on hold through the final checkpoint, isolate active repository destinations and permit plan readers. | L06 §§5.4, 5.13, L20 AC 19, L09 §5.11 |
 
+### M6 local source-control reads
+
+| #     | Topic                              | Decision                                                                                                                                                                                                             | Documents         |
+| ----- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| R3253 | Measure complete project queries   | Exercise the composed local client with 1,000 changed files and a 1 MiB text change. Report the first result and 20 warm samples separately. Measure IPC and UI delivery separately on desktop.                      | L20 §8, L27 §5.1  |
+| R3530 | Count an equivalent Git delta once | Use the current merge base and index to decide when one numstat covers both per-file and worktree totals. Keep configuration checks per command. Retry a mismatched history tip once before updating the projection. | L20 §§5.5, 8      |
+| R3531 | Look up one changed file           | Scope the initial status query to the selected literal path. Verify apparent additions and deletions against the complete rename-aware listing before choosing a side.                                               | L20 §§5.1, 5.5, 8 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
