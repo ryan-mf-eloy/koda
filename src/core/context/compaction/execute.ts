@@ -1,6 +1,7 @@
 import { idSchema } from '@koda/contracts/schemas/ids';
 import { KodaError } from '../../kernel';
 import type { CompactionDeps } from './deps';
+import { runtimeConfirmed } from './confirmation';
 import { check, apply, type Job, type Result } from './persist';
 import { type turns, splitTail, fit } from './layout';
 import { visible, summaryPreamble } from './project';
@@ -14,9 +15,11 @@ export async function execute(d: CompactionDeps, j: Job, r: Request) {
   check(d, j);
   const s = j.session;
   if (s.runtime !== 'native') {
-    if (!d.runtime?.supports(s.runtime)) throw new KodaError('context.unsupported_by_runtime');
-    const after = await d.runtime.compact(s.id, j.stop.signal, j.focus);
-    return apply(d, j, { strategy: 'runtime', prunes: [], tainted: false, after });
+    if (!d.runtime?.supports(s.runtime, s.id))
+      throw new KodaError('context.unsupported_by_runtime');
+    const result = await d.runtime.compact(s.id, j.stop.signal, j.focus);
+    check(d, j);
+    return runtimeConfirmed(d, j, typeof result === 'number' ? { afterTokens: result } : result);
   }
   const plan = r.entries
     ? historyPlan(d, j, r, { entries: visible(r.entries), measure: r.measure })

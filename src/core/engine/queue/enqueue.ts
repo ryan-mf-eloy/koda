@@ -1,3 +1,4 @@
+import type { CliRequest } from '../cli/ports';
 import type { Id } from '@koda/contracts/ids';
 import { isKnownErrorCode } from '@koda/contracts/errors';
 import type { PermissionMode } from '@koda/contracts/entities/common';
@@ -36,7 +37,11 @@ export interface EnqueueInput {
   inputMessageId?: string;
   inputOrigin?: 'send' | 'rewind';
   unattended?: boolean;
-  delivery?: { key: string; source: 'owner' | 'external' };
+  delivery?: {
+    key: string;
+    source: 'owner' | 'external';
+    deny?(request: CliRequest): never;
+  };
   retryOfRunId?: string;
   parentRunId?: string;
   rootRunId?: string;
@@ -56,9 +61,13 @@ function commandFor(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput) {
     : undefined;
   // A retry inherits the plan ceiling but must never repeat a memory write.
   if (!command || command.kind === 'plan' || input.inputOrigin !== 'send')
-    return { plan: command?.kind === 'plan', payload: {} };
+    return { plan: command?.kind === 'plan', requiresSkill: false, payload: {} };
   const action = resolveDirective(ctx, command, input.agent.id);
-  return { plan: false, payload: action && action.kind !== 'plan' ? { directive: action } : {} };
+  return {
+    plan: false,
+    requiresSkill: action?.kind === 'skill',
+    payload: action && action.kind !== 'plan' ? { directive: action } : {},
+  };
 }
 
 function runMode(
@@ -69,6 +78,50 @@ function runMode(
   const stored = (conv?.permission_mode ?? input.agent.permissionMode) as PermissionMode;
   if (input.delivery?.source === 'external') return stored === 'plan' ? 'plan' : 'ask';
   return plan ? 'plan' : capForPrincipal(MODES.includes(stored) ? stored : 'ask', input.principal);
+}
+
+function runSelection(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput) {
+  const conv = tx.conn
+    .prepare(
+      'select model_id, provider_connection_id, effort, permission_mode,external_thread_key from conversations where id = ?',
+    )
+    .get(input.conversationId) as ConversationModel | undefined;
+  if ((conv?.external_thread_key ?? null) !== (input.delivery?.key ?? null))
+    throw new KodaError('run.external_session_required');
+  const modelId = conv?.model_id ?? input.agent.modelId;
+  const connectionId = conv?.provider_connection_id ?? input.agent.providerConnectionId;
+  if (!modelId || !connectionId) {
+    throw new KodaError('agent.no_model', { params: { agentId: input.agent.id } });
+  }
+  const command = input.delivery
+    ? { plan: false, requiresSkill: false, payload: {} }
+    : commandFor(ctx, tx, input);
+  const mode = runMode(command.plan, input, conv);
+  return { conv, modelId, connectionId, command, mode };
+}
+
+function intake(
+  ctx: EngineCtx,
+  input: EnqueueInput,
+  { modelId, connectionId, command, mode }: ReturnType<typeof runSelection>,
+) {
+  return (
+    ctx.cli?.intake(
+      {
+        sessionId: input.sessionId,
+        conversationId: input.conversationId,
+        modelId,
+        connectionId,
+        agentId: input.agent.id,
+        mode,
+        unattended: !!input.unattended,
+        external: input.delivery?.source === 'external',
+        device: input.principal.startsWith('device:'),
+      },
+      input.delivery?.deny,
+      command.requiresSkill,
+    ) ?? 'native'
+  );
 }
 
 export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id<'run'> {
@@ -99,20 +152,9 @@ export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id
   if (queued >= QUEUE_MAX) {
     throw new KodaError('queue.full', { params: { max: QUEUE_MAX } });
   }
-  const conv = tx.conn
-    .prepare(
-      'select model_id, provider_connection_id, effort, permission_mode,external_thread_key from conversations where id = ?',
-    )
-    .get(input.conversationId) as ConversationModel | undefined;
-  if ((conv?.external_thread_key ?? null) !== (input.delivery?.key ?? null))
-    throw new KodaError('run.external_session_required');
-  const modelId = conv?.model_id ?? input.agent.modelId;
-  const connectionId = conv?.provider_connection_id ?? input.agent.providerConnectionId;
-  if (!modelId || !connectionId) {
-    throw new KodaError('agent.no_model', { params: { agentId: input.agent.id } });
-  }
-  const command = input.delivery ? { plan: false, payload: {} } : commandFor(ctx, tx, input);
-  const mode = runMode(command.plan, input, conv);
+  const selection = runSelection(ctx, tx, input);
+  const { conv, modelId, connectionId, command, mode } = selection;
+  const runtime = intake(ctx, input, selection);
   const ord = tx.conn
     .prepare('select coalesce(max(queue_ord), -1) + 1 from runs where session_id = ?')
     .pluck()
@@ -125,7 +167,7 @@ export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id
          initiating_principal,instruction_source, unattended, input_message_id, queue_ord, runtime, model_id,
          provider_connection_id, effort, permission_mode, retry_of_run_id, parent_run_id,
          root_run_id, queued_at, updated_at)
-       values (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, 'native', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       values (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
@@ -138,6 +180,7 @@ export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id
       input.unattended ? 1 : 0,
       input.inputMessageId ?? null,
       ord,
+      runtime,
       modelId,
       connectionId,
       conv?.effort ?? input.agent.effort,
@@ -182,11 +225,12 @@ export function enqueueRun(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput): Id
 export function headRun(tx: Pick<WriteTx, 'conn'>, sessionId: string) {
   return tx.conn
     .prepare(
-      `select id, status, agent_id, permission_mode from runs
+      `select id, status, agent_id, permission_mode,runtime from runs
         where session_id = ? and status in ${NON_TERMINAL_SQL} order by queue_ord limit 1`,
     )
     .get(sessionId) as
-    { id: Id<'run'>; status: string; agent_id: string; permission_mode: string } | undefined;
+    | { id: Id<'run'>; status: string; agent_id: string; permission_mode: string; runtime: string }
+    | undefined;
 }
 
 /** A failure code stored on a run is a catalogued code, or `core.internal`. */

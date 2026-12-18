@@ -473,3 +473,74 @@ it('L07 §5.5: failed manual summaries cannot move an already fitting boundary',
   expect(f.rows()).toMatchObject([{ status: 'failed', boundary_seq: null }]);
   expect(f.view().entries).toEqual(f.history(f.sessionId));
 });
+
+it.each([
+  { beforeTokens: 100, afterTokens: 40 },
+  { beforeTokens: 100, afterTokens: undefined },
+  { beforeTokens: undefined, afterTokens: 40 },
+  { beforeTokens: undefined, afterTokens: undefined },
+])('L07 AC 20: confirms only observed runtime counts %#', (report) => {
+  const f = fixture();
+  f.h.db.conn.prepare("update runs set runtime='acp' where session_id=?").run(f.sessionId);
+  f.h.db.conn.prepare('delete from context_snapshots where session_id=?').run(f.sessionId);
+  f.c.runtimeCompleted(f.sessionId, report);
+  const snapshot = f.c.snapshot(f.sessionId);
+  expect(snapshot.usedTokens).toBe(report.afterTokens ?? null);
+  expect(snapshot.lastCompaction?.freedTokens).toBe(
+    report.beforeTokens && report.afterTokens ? 60 : undefined,
+  );
+  if (report.beforeTokens === undefined) expect(f.rows()).toEqual([]);
+  else
+    expect(f.rows()).toMatchObject([
+      {
+        strategy: 'runtime',
+        tokens_before: 100,
+        tokens_after: report.afterTokens ?? null,
+        status: 'applied',
+      },
+    ]);
+  const raw = f.h.db.conn
+    .prepare(
+      'select notice from messages where session_id=? and notice is not null order by ord desc limit 1',
+    )
+    .pluck()
+    .get(f.sessionId);
+  const notice = JSON.parse(String(raw));
+  if (report.beforeTokens === undefined || report.afterTokens === undefined)
+    expect(notice).not.toHaveProperty('compactionId');
+  else expect(f.rows()).toMatchObject([{ id: notice.compactionId }]);
+  expect(notice).toMatchObject({
+    key: 'run.notice.context_compacted',
+    params: { strategy: 'runtime' },
+  });
+});
+
+it('L07 AC 20: manual compaction waits for its exact runtime and accepts a previously observed baseline', async () => {
+  const f = fixture();
+  f.h.db.conn.prepare("update runs set runtime='codex' where session_id=?").run(f.sessionId);
+  const supports = vi.fn(
+    (runtime: string, id?: string) => runtime === 'codex' && id === f.sessionId,
+  );
+  const compact = vi.fn(async () => ({ afterTokens: 20 }));
+  const c = createCompactions({ ...f.d, runtime: { supports, compact } });
+  c.runtimeReport({
+    sessionId: f.sessionId,
+    limit: 32000,
+    systemTokens: 5,
+    modelId: MODEL_A,
+    usage: { inputTokens: 80, cacheReadTokens: 0, cacheWriteTokens: 0 },
+  });
+  await c.service.compact({ conversationId: f.conversationId }, local);
+  await c.idle();
+  expect(compact).toHaveBeenCalledOnce();
+  expect(c.snapshot(f.sessionId).lastCompaction?.freedTokens).toBe(60);
+  expect(f.rows()).toMatchObject([
+    {
+      trigger: 'manual',
+      strategy: 'runtime',
+      tokens_before: 80,
+      tokens_after: 20,
+      status: 'applied',
+    },
+  ]);
+});

@@ -133,6 +133,8 @@ function trySteer(
     ['running', 'waiting_approval', 'waiting_input'].includes(head.status);
 
   if (!steering || !head) return { disposition: 'queued' };
+  if (head.runtime !== 'native' && !ctx.cli?.canSteer(head.id))
+    return { disposition: 'queued_no_steer' };
   const command = directive(input.text, principal);
   if (command && agents.some((a) => resolveDirective(ctx, command, a.id)))
     return { disposition: 'queued_no_steer' };

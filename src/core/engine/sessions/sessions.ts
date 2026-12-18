@@ -48,6 +48,7 @@ export function activeSession(
 }
 
 export interface OpenSessionInput {
+  id?: Id<'ses'>;
   conversationId: string;
   reason: SessionReason;
   seed: SessionSeed;
@@ -64,7 +65,7 @@ export interface OpenSessionInput {
 export function openSession(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput): Id<'ses'> {
   const previous = activeSession(tx, input.conversationId);
   const now = ctx.clock.now();
-  const id = ctx.ids.next('ses');
+  const id = input.id ?? ctx.ids.next('ses');
   if (previous) {
     if (input.reason === 'clear') {
       ctx.log.append(tx, previous.id, {
@@ -117,6 +118,7 @@ export function openSession(ctx: EngineCtx, tx: WriteTx, input: OpenSessionInput
   const taintFrom = input.taintFrom ?? input.parentSessionId ?? previous?.id;
   if (input.seed !== 'empty' && taintFrom) ctx.taint.seed(taintFrom, id, tx);
   if (previous) {
+    tx.afterCommit(() => ctx.cli?.endSession(previous.id));
     tx.afterCommit(() =>
       ctx.hub.publish(input.conversationId, {
         kind: 'session.switched',

@@ -103,7 +103,7 @@ L06 creates the `steps` row (kind `tool`, `ord`, timestamps) in the same transac
 | `host_id`                | TEXT    | yes  | NULL      | Execution target (L00 §4.8)                                                                          |
 | `executor`               | TEXT    | no   | `koda`    | `koda` (Koda runs it) \| `runtime` (an external runtime ran it, L05)                                 |
 | `tool_name`              | TEXT    | no   | —         | Not an FK: definitions can disappear (MCP server removed)                                            |
-| `provider_call_id`       | TEXT    | yes  | NULL      | Id the provider or runtime gave the call                                                             |
+| `provider_call_id`       | TEXT    | yes  | NULL      | Provider call id. A runtime stores a digest of the run id and call id (R3081).                       |
 | `args_json`              | TEXT    | no   | —         | Redacted canonical args (L03), ≤ 64 KB; larger: `{"truncated":true}`; never replayed (§5.6 "Replay") |
 | `args_blob`              | TEXT    | yes  | NULL      | `blb_…`                                                                                              |
 | `args_digest`            | TEXT    | no   | —         | sha256 of canonical args (loop detection, rules audit)                                               |

@@ -35,6 +35,26 @@ describe('chat.slashCommands (L07 §5.10)', () => {
     }
   });
 
+  it('L07 AC 20: binds compact and synchronized skills to the active CLI session', () => {
+    const conversation = {
+      id: CNV,
+      runtime: 'codex' as const,
+      sessionId: 'first',
+      skillsSynced: false,
+      skills: [{ id: 'notes', name: 'notes', description: 'Notes' }],
+    };
+    const facade = createSlashCommands({
+      conversations: { get: () => conversation },
+      supportsCompact: (runtime, id) => runtime === 'codex' && id === 'second',
+    });
+    const commands = () => facade.slashCommands({ conversationId: CNV }).map((c) => c.name);
+    expect(commands()).not.toContain('/notes');
+    expect(commands()).not.toContain('/compact');
+    conversation.sessionId = 'second';
+    conversation.skillsSynced = true;
+    expect(commands()).toEqual(expect.arrayContaining(['/notes', '/compact']));
+  });
+
   it('fails conversation.not_found for an unknown conversation', () => {
     const facade = createSlashCommands({ conversations: { get: () => undefined } });
     try {

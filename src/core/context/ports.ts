@@ -334,6 +334,8 @@ export interface Envelope {
 
 /** The conversation as `chat.slashCommands` reads it (engine `Conversations.get`). */
 export interface SlashConversation {
+  sessionId?: string;
+  skillsSynced?: boolean;
   skills?: readonly { id: string; name: string; description: string }[];
   id: string;
   runtime: RuntimeKind;

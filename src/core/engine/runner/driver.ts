@@ -116,6 +116,15 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
   const onSteer = (runId: string) => {
     const st = runs.get(runId);
     if (!st) return;
+    if (
+      ctx.cli?.steer(runId, () => {
+        finishMessage(st, 'steered');
+        return newMessage(st, facts(readRun.get(runId) as RunRow));
+      })
+    ) {
+      supersedeRequests(runId);
+      return;
+    }
     st.steered = true;
     st.stepCtl?.abort('steer');
     supersedeRequests(runId);
@@ -230,7 +239,10 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       }).catch((error: unknown) => summaryBlocked(st, run, error));
       st.stepCtl = null;
       if (outcome.kind === 'switch') {
-        run = { ...run, modelId: outcome.modelId };
+        if (outcome.sessionId && outcome.sessionId !== run.sessionId) {
+          finishMessage(st, 'stopped');
+          run = facts(readRun.get(run.runId) as RunRow);
+        } else run = { ...run, modelId: outcome.modelId };
         continue;
       }
       if (outcome.kind === 'failed') {
@@ -322,6 +334,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       ports.limits.enterRunning(runId);
       offSteer = watch.steers(runId, () => onSteer(runId));
       catchUp(runId, true);
+      if (ctx.cli?.reraise(runId)) return;
       // §6.2 (adv-m3 r2 N3): a `run_again` answered while nobody drove the run (paused, held,
       // interrupted) may still execute; the model sees its result, never a placeholder.
       const before = ctx.git?.begin(runId, st.ctl.signal);
@@ -330,7 +343,8 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
         if (st.ctl.signal.aborted || statusOf(runId) !== 'running') return;
       }
       await ports.retries?.settled?.(runId);
-      await loop(st, run);
+      const ready = ctx.cli ? await ctx.cli.boundary(run, st.ctl.signal) : run;
+      await loop(st, ready);
     } catch (error) {
       // A Core that closed under the run (quit, test teardown) has no database to record it in:
       // boot recovery finds the run `running` of another boot (L06 §6.1 step 2).
@@ -382,6 +396,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       runs.set(runId, st);
       st.done = drive(runId, st).finally(() => {
         if (runs.get(runId) === st) runs.delete(runId);
+        if (ctx.db.conn.open) ctx.cli?.drained(runId);
       });
       return st.done;
     },
@@ -395,6 +410,7 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       finishMessage(st, 'stopped');
     },
     abortAll(reason: 'kill' | 'quit') {
+      ctx.cli?.cancelHandoffs();
       ports.retries?.abortAll?.(reason);
       for (const runId of [...runs.keys()]) driver.abort(runId, reason);
     },

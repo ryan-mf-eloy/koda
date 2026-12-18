@@ -1,3 +1,5 @@
+import type { HistoryEntry } from '../../context';
+import type { CliEngine } from '../cli';
 import type { RunGitSessions } from '../checkpoints/git';
 import { appendMessage, nextOrd } from '../messages/append';
 import { parseEventPayload, type EventName } from '@koda/contracts/events';
@@ -91,15 +93,25 @@ export type EngineDomainEvent = Extract<
 
 export interface EngineCtx extends EngineRunsDeps {
   git?: RunGitSessions;
+  cli?: CliEngine;
   appendIn: BlockEffects['appendIn'];
   compactionNotice(
     tx: WriteTx,
     sessionId: string,
     conversationId: string,
-    id: string,
+    id: string | null,
     strategy: string,
   ): void;
   compactions?: {
+    forHandoff?(
+      sessionId: string,
+      entries: readonly HistoryEntry[],
+      modelId: string,
+    ): { entries: readonly HistoryEntry[]; preamble: string | null };
+    runtimeCompleted?(
+      sessionId: string,
+      report: { beforeTokens: number | undefined; afterTokens: number | undefined },
+    ): void;
     pause(sessionId: string): void;
     busy(sessionId: string): boolean;
     endRun(sessionId: string, runId: string, cancelled: boolean): void;
@@ -155,7 +167,12 @@ export function createEngineCtx(
           ord: nextOrd(tx, conversationId),
           author: { kind: 'system' },
           blocks: [],
-          notice: { kind: 'run', key, compactionId: id },
+          notice: {
+            kind: 'run',
+            key,
+            ...(id ? { compactionId: id } : {}),
+            ...(strategy === 'runtime' ? { params: { strategy } } : {}),
+          },
         },
         'system',
       );

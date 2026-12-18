@@ -30,7 +30,9 @@ export const RUN_AGAIN_REFUSED_LABEL = 'approvals.outcomeUnknown.runAgainRefused
  * `run_again` is offered only while the call's exact args are kept.
  */
 export function markUnknown(
-  deps: ConcludeDeps,
+  deps: Pick<ConcludeDeps, 'db' | 'log' | 'clock' | 'replayable'> & {
+    approvals: Pick<Approvals, 'raise'>;
+  },
   call: Omit<Call, 'agentId'>,
   executor: 'koda' | 'runtime',
   refused?: string,

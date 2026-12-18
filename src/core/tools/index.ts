@@ -34,7 +34,15 @@ export {
 export { nativeDefinitionRow } from './registry/sync';
 export { effectiveClasses, sortClasses } from './registry/effective';
 export { normaliseToolName, estimateTokens, sha256 as toolDigest } from './registry/definition';
-export { canonicalJson } from './pipeline/calls';
+export {
+  canonicalJson,
+  insertCall,
+  endCall,
+  event as toolCallEvent,
+  setStatus as setCallStatus,
+} from './pipeline/calls';
+export { markUnknown } from './pipeline/conclude';
+export { UpdatePlanInputSchema } from './ui/plan-react';
 export { wrapUntrusted, envelopeId } from './envelope/envelope';
 export { stripAnsi } from './truncate/truncate';
 export { unknownSetOf, outcomeUnknownOptions } from './pipeline/unknown';

@@ -4,7 +4,14 @@ import { KodaError, toIso } from '../../kernel';
 import type { JsonValue, WriteTx } from '../../db';
 import type { EngineCtx, EngineDomainEvent } from './context';
 import type { RunEventName, RunTransitions, TransitionFacts, TransitionResult } from './ports';
-import { TERMINAL, hasOrWillHaveUnknownStep, requireRun, snapshotOf, type RunRow } from './rows';
+import {
+  TERMINAL,
+  hasOpenRequest,
+  hasOrWillHaveUnknownStep,
+  requireRun,
+  snapshotOf,
+  type RunRow,
+} from './rows';
 import { COMMAND_EVENTS, decide, type Row, type Target } from './table';
 import { countSlots, limitFull } from '../scheduler/slots';
 
@@ -100,6 +107,14 @@ export function writeTransition(
   const now = ctx.clock.now();
   const from = row.status;
   const terminal = TERMINAL.has(target.state);
+  if (row.runtime !== 'native' && (terminal || rule.id === '14'))
+    ctx.cli?.denial(tx, row.id, terminal);
+  if (
+    row.runtime !== 'native' &&
+    (terminal || ['paused', 'interrupted', 'held'].includes(target.state))
+  ) {
+    ctx.cli?.leaving(tx, row.id, rule.id, target.holdReason);
+  }
   if (ctx.git && (terminal || target.state === 'interrupted'))
     tx.afterCommit(() => ctx.git?.finish(row.id));
   if (terminal) {
@@ -114,13 +129,21 @@ export function writeTransition(
       : target.state === 'paused'
         ? row.resume_to
         : null;
-  const errorCode = target.errorCode ?? (terminal ? (facts.errorCode ?? null) : row.error_code);
+  const errorCode =
+    target.errorCode ??
+    (terminal || holdReason === 'runtime-unavailable'
+      ? (facts.errorCode ?? null)
+      : row.hold_reason === 'runtime-unavailable'
+        ? null
+        : row.error_code);
   const errorParams =
     target.errorCode || facts.errorCode
       ? facts.errorParams
         ? JSON.stringify(facts.errorParams)
         : null
-      : row.error_params;
+      : row.hold_reason === 'runtime-unavailable'
+        ? null
+        : row.error_params;
   tx.conn
     .prepare(
       `update runs set status = ?, hold_reason = ?, hold_until = ?, resume_to = ?,
@@ -151,7 +174,7 @@ export function writeTransition(
       now,
       target.state,
       now,
-      rule.id === '33' ? 1 : 0,
+      rule.id === '33' || rule.id === '36' ? 1 : 0,
       now,
       row.id,
     );
@@ -212,6 +235,13 @@ export function createRunTransitions(ctx: EngineCtx): RunTransitions {
     apply(runId, event, principal, facts = {}, tx) {
       return ctx.inTx(tx, (inner): TransitionResult => {
         const row = requireRun(inner, runId);
+        // A single CLI turn can have several callbacks awaiting independent answers.
+        if (
+          row.runtime !== 'native' &&
+          (event === 'answered' || event === 'input_expired') &&
+          hasOpenRequest(inner, runId)
+        )
+          return { runId, from: row.status, to: row.status, row: null };
         const env = { ...facts, killEngaged: ctx.killSwitch.isEngaged() };
         if (env.slotFree === undefined && NEEDS_SLOT.has(event) && row.status !== 'running') {
           const full = limitFull(ctx, countSlots(inner, row.id), row);

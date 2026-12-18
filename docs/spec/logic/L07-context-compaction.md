@@ -642,6 +642,12 @@ insert summaries. For an external-instruction run each of these is reduced as th
 | Compaction notice         | when the runtime reports one, a `compacted` notice with `strategy = 'runtime'`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | External-instruction runs | (`instruction_source = 'external'`, L09 §5.6.1; core5#5) the CLI session's `cwd` and only root passed to the CLI is `<outputDir>/external/<cnv_id>/` (L05 `runtime_sessions.cwd`: "worktree, agent output dir, or the per-thread folder of an external-instruction run"); L12 materialises into it only the agent's own skills (L12 §3.3); no project instruction file (`AGENTS.md`, `CLAUDE.md`, …) is copied or written there; pinned memory is what L11's provider returns for the run (empty at the defaults, §5.1); the `koda` bridge offers only the tools L09 §5.6.1 leaves; the catch-up block holds only the delivering thread's session. Where the runtime's column does not enforce the folder (`approval`, `scope` or `denylist` `A`/`N`), the run is accepted only under L09 §5.6.1's runtime rule |
 
+A runtime confirms compaction by reporting completion. A command acknowledgement alone cannot
+produce an applied compaction. Use observed before and after totals for a numeric card, including
+a previously observed baseline when available. If either total is missing, show the confirmed
+`runtime` notice without a savings figure. Keep an unknown total unavailable until the runtime
+reports it. The panel and slash command check the current session's capability (R3082).
+
 #### 5.11.1 Catch-up injection
 
 A CLI agent owns its context and sees only its own turns, so in a channel (or any session with more

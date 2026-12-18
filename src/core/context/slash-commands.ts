@@ -37,7 +37,7 @@ export function slashCommandsFor(runtime: RuntimeKind, compact = false): SlashCo
 
 export function createSlashCommands(deps: {
   conversations: ConversationsRead;
-  supportsCompact?: (runtime: RuntimeKind) => boolean;
+  supportsCompact?: (runtime: RuntimeKind, sessionId?: string) => boolean;
 }): ContextFacade {
   return {
     slashCommands({ conversationId }) {
@@ -45,9 +45,9 @@ export function createSlashCommands(deps: {
       if (!conversation) throw new KodaError('conversation.not_found', { detail: conversationId });
       const builtins = slashCommandsFor(
         conversation.runtime,
-        deps.supportsCompact?.(conversation.runtime),
+        deps.supportsCompact?.(conversation.runtime, conversation.sessionId),
       );
-      if (conversation.runtime !== 'native') return builtins;
+      if (conversation.runtime !== 'native' && !conversation.skillsSynced) return builtins;
       for (const { id, name, description } of conversation.skills ?? []) {
         if (!isSkillCommand(name)) continue;
         const preview = description.slice(0, 200).replace(/[\uD800-\uDBFF]$/, '');

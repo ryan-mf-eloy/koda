@@ -211,7 +211,7 @@ export function createCallApprovals(deps: {
         // Row 13: Retry allowed a call nobody waits for any more; the next dispatch runs it. The
         // grant exists only once the answer commits: a rolled-back answer grants nothing.
         const r = row(stepId);
-        if (r && r.view_kind !== 'mcp-app') {
+        if (r && r.executor !== 'runtime' && r.view_kind !== 'mcp-app') {
           exactArgs(stepId);
           tx.afterCommit(() => {
             const set = grants.get(r.run_id) ?? new Set<string>();
@@ -223,6 +223,8 @@ export function createCallApprovals(deps: {
       resolve(stepId, result, tx);
     },
     resolveUnknown(stepId, resolution, tx) {
+      if (resolution === 'run_again' && row(stepId)?.executor === 'runtime')
+        throw new KodaError('approval.invalid_answer');
       // `run_again` only with the exact args; else the answer is refused and the card stays.
       const args = resolution === 'run_again' ? exactArgs(stepId) : null;
       tx.afterCommit(() => {
@@ -260,7 +262,7 @@ export function createCallApprovals(deps: {
     },
     decideAgain(stepId) {
       const r = row(stepId);
-      if (!r || r.view_kind === 'mcp-app') return undefined;
+      if (!r || r.executor === 'runtime' || r.view_kind === 'mcp-app') return undefined;
       const facts = preparedFacts.get(stepId);
       return deps.decide({
         runId: r.run_id,
@@ -297,7 +299,7 @@ export function createCallApprovals(deps: {
       const out: ToolCallRequest[] = [];
       for (const stepId of set ?? []) {
         const r = row(stepId);
-        if (!r) continue;
+        if (!r || r.executor === 'runtime') continue;
         const exact = deps.unknown().replayArgs(stepId);
         if (exact.kind !== 'ok') {
           deps.logger?.warn('retry grant without its exact args', { stepId, code: exact.code });

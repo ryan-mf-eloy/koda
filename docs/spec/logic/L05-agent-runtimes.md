@@ -434,6 +434,13 @@ another runtime is a provider switch with a handoff summary (L06 §5.8). Fallbac
 model on another runtime ends the current turn and continues in a new session of the same
 conversation with the handoff.
 
+**Turn ownership** (R3080). The engine verifies the selected credential and target again after
+acquiring the workspace and before sending the turn. A resumed process uses the same canonical
+working directory. A callback must match the launch, current PID and turn for the session and
+agent, including during an approval or input wait. The file lease outlives the last scan and
+ends when the process exits. An external delivery rejected at intake leaves no message, receipt
+or run. See [ADR 0154](../../adr/0154-runtime-turn-ownership.md).
+
 **Credential on a host target** (R59). A CLI login lives on one machine, so a session whose target
 is host H uses a `cli` credential with `host_id = H`, chosen in this order: (1) the agent's own
 credential when it is bound to H; (2) H's credential of the same runtime whose probed `account`

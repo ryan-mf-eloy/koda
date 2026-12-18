@@ -1488,6 +1488,21 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
 | R3267 | Separate the target of Git from desktop authority | Require a matching host id. Resolve LFS metadata on that workspace and pass only the Git-specific environment. Keep desktop authority out of host transfers. | L20 §5.1, ADR 0173 |
 
+### M6 runtime compaction
+
+| #     | Topic              | Decision                                                                                                                                                                    | Documents |
+| ----- | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R3082 | Runtime compaction | Confirm against the exact session. Preserve an acknowledgement of completed compaction with strategy `runtime` when the token counts needed to compute savings are missing. | L07 §5.11 |
+
+### M6 runtime turn ownership
+
+| #     | Topic                | Decision                                                                                                                                                                                             | Documents          |
+| ----- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R3080 | Process ownership    | Bind callbacks to the exact launch, PID and turn. Keep one credential and canonical working root per session and agent. Use R2311 for crossings.                                                     | L05 §5.1, L06 §5.8 |
+| R3081 | Concurrent CLI tools | Resolve the last blocker before resuming. Reconcile a start with its permission by digest and never replay a runtime action through Koda.                                                            | L06 §5.8, L08 §2.2 |
+| R3083 | Cumulative usage     | Scope thread references by credential, agent and session. Advance totals only with a newly recorded ledger row.                                                                                      | L21 §5.2           |
+| R3084 | Queued triggers      | Preserve the original triggering message across handoffs in one conversation. Apply each predecessor cutoff and require the current branch before interpreting a directive or staging an attachment. | L06 §5.8           |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

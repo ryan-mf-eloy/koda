@@ -11,7 +11,7 @@ import { clearSession, rebuildProjection } from '../sessions/maintenance';
 import { fork } from '../sessions/fork';
 import { rewind, type RewindInput } from '../sessions/rewind';
 import { listSessions } from '../sessions/sessions';
-import { switchModel, type SwitchModelInput } from '../sessions/switch-model';
+import { prepareSwitch, switchModel, type SwitchModelInput } from '../sessions/switch-model';
 import { sessionEvents, type EventsCredit } from '../streams/events-stream';
 import type { EngineCore } from './module';
 import { afterSend, sendIn } from '../queue/send';
@@ -119,17 +119,13 @@ export function createSessionsService(core: EngineCore, readConversation: (id: s
       return { value: conversation(done.conversationId), changeSeq: done.changeSeq };
     },
     switchModel(input: SwitchModelInput, principal: Principal) {
-      const commit = () => {
-        const done = switchModel(ctx, core.transitions, input, principal);
+      return prepareSwitch(ctx, input, principal, (change) => {
+        const done = switchModel(ctx, core.transitions, input, principal, change);
         return {
-          value: { conversation: conversation(input.id), handoff: false },
+          value: { conversation: conversation(input.id), handoff: done.handoff },
           changeSeq: done.changeSeq,
         };
-      };
-      if (!ctx.compactions) return commit();
-      if (ctx.models && !ctx.models.isAvailable(input.modelId, input.providerConnectionId))
-        return commit();
-      return ctx.compactions.prepareSwitch(input.id, input.modelId).then(commit);
+      });
     },
     exportMarkdown: (id: string, _principal: Principal) => exportConversation(ctx, id),
   };

@@ -259,6 +259,7 @@ export function createBootRecovery(deps: BootRecoveryDeps) {
         deps.logger?.warn('orphan processes not reaped', { error });
         return { reaped: [], skipped: [] };
       });
+      ctx.cli?.recover();
       const interrupted = interruptRuns(args);
       ctx.db.write((tx) => {
         for (const runId of deps.requests.takeLostRetries(tx)) {

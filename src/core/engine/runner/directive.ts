@@ -5,25 +5,40 @@ import { KodaError } from '../../kernel';
 import type { ToolCallOutcome, ToolCallRequest } from '../../tools';
 import type { EngineCtx } from '../runs/context';
 import { inputDirective } from '../queue/directive';
+import { triggerSession } from '../sessions/trigger';
 import type { RunFacts } from './model-step';
 
-/** A resumed drive must not repeat a command that opened a tool step before interruption. */
-export function firstTool(ctx: EngineCtx, run: RunFacts): ToolCallRequest | undefined {
-  const { runId, sessionId, agentId } = run;
+function queuedDirective(ctx: EngineCtx, { runId, sessionId }: RunFacts) {
   const row = ctx.db.conn
     .prepare(
-      `select e.payload from runs r join session_events e
-         on e.run_id=r.id and e.session_id=r.session_id and e.type='run.queued'
+      `select e.payload,e.session_id,r.input_message_id from runs r join session_events e
+         on e.run_id=r.id and e.type='run.queued'
         where r.id=? and r.steps_count=0 and r.trigger in ('user','channel')
           and r.instruction_source='owner' and r.unattended=0 and r.parent_run_id is null
           and e.payload->'$.directive' is not null`,
     )
-    .pluck()
-    .get(runId);
-  if (typeof row !== 'string') return;
-  const { directive, inputMessageId } = SESSION_EVENT_PAYLOADS['run.queued'].parse(JSON.parse(row));
+    .get(runId) as
+    { payload: string; session_id: string; input_message_id: string | null } | undefined;
+  if (!row) return;
+  const { directive, inputMessageId } = SESSION_EVENT_PAYLOADS['run.queued'].parse(
+    JSON.parse(row.payload),
+  );
   if (!directive || !inputMessageId) return;
-  const cmd = inputDirective(ctx.db, sessionId, inputMessageId);
+  if (
+    row.input_message_id !== inputMessageId ||
+    triggerSession(ctx.db, sessionId, inputMessageId) !== row.session_id
+  )
+    throw new KodaError('guardrail.denied');
+  const cmd = inputDirective(ctx.db, row.session_id, inputMessageId);
+  return { cmd, directive };
+}
+
+/** A resumed drive must not repeat a command that opened a tool step before interruption. */
+export function firstTool(ctx: EngineCtx, run: RunFacts): ToolCallRequest | undefined {
+  const { runId, sessionId, agentId } = run;
+  const queued = queuedDirective(ctx, run);
+  if (!queued) return;
+  const { cmd, directive } = queued;
   const base = { runId, sessionId, agentId, providerCallId: null, stepId: ctx.ids.next('stp') };
   if (directive.kind === 'remember' && cmd?.kind === 'remember') {
     const content = cmd.argument;

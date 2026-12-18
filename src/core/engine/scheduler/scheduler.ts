@@ -72,7 +72,7 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
       return ctx.holds?.blocking(run) === null ? null : 'budget';
     }
     if (ctx.agents.get(row.agent_id)?.state === 'paused') return 'agent-paused';
-    return ctx.holds?.blocking(run) ?? limitFull(ctx, slots, row);
+    return ctx.holds?.blocking(run) ?? ctx.cli?.blocking(row) ?? limitFull(ctx, slots, row);
   };
 
   /**
@@ -92,7 +92,7 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
     const moves: { row: RunRow; reason: HoldReason | null }[] = [];
     const now = ctx.clock.now();
     for (const row of orderHeads(heads(conn), now)) {
-      if (ctx.compactions?.busy(row.session_id)) continue;
+      if (ctx.compactions?.busy(row.session_id) || ctx.cli?.draining(row)) continue;
       if (row.status === 'held' && !rechecked(row, now)) continue;
       const reason = blocking(row, slots);
       if (row.status === 'held' && reason === row.hold_reason) continue;
