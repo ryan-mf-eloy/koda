@@ -103,6 +103,13 @@ export function acpProbe([init, session]: unknown[], keyed: boolean) {
       ? { terminalArgs: method.args ?? [] }
       : {};
   if (!session) return { ...signedOut, ...terminal };
+  return {
+    ...terminal,
+    resume: agentCapabilities?.loadSession === true,
+    ...ok(acpListing(session)),
+  };
+}
+function acpListing(session: unknown) {
   const response = z
     .object({
       sessionId: z.string().min(1),
@@ -112,26 +119,26 @@ export function acpProbe([init, session]: unknown[], keyed: boolean) {
       configOptions: z
         .array(
           z.object({
+            type: z.string().optional(),
             category: z.string().nullish(),
-            currentValue: z.string().optional(),
-            options: z.unknown(),
+            currentValue: z.unknown().optional(),
+            options: z.unknown().optional(),
           }),
         )
-        .default([]),
+        .nullish(),
     })
     .parse(session);
-  const option = (category: string) => response.configOptions.find((o) => o.category === category);
+  const option = (category: string) =>
+    response.configOptions?.find(
+      (o) => o.category === category && (o.type ?? 'select') === 'select',
+    );
   const models = option('model');
   const level = option('thought_level');
   const efforts = level ? acpValues.parse(level.options) : [];
   const names = models
     ? acpValues.parse(models.options)
     : (response.models?.availableModels ?? []).map((m) => m.modelId);
-  return {
-    ...terminal,
-    resume: agentCapabilities?.loadSession === true,
-    ...ok(names.map((name) => model(name, efforts, level?.currentValue))),
-  };
+  return names.map((name) => model(name, efforts, level?.currentValue));
 }
 async function copilot(p: ProbeProcesses, cmd: Command) {
   const { CopilotClient, RuntimeConnection } = await import('@microsoft/copilot-sdk');

@@ -803,7 +803,8 @@ bridge] }` or `session/load`; `session/prompt`; `session/cancel`.
   reason given for `codex` above (core6#7).
 - Models, modes and effort from session config options (categories `model`, `mode`,
   `thought_level`) or the older `models`/`modes` fields; set with the matching setter.
-  Read both flat and grouped choices. Record the offered reasoning levels that Koda supports
+  Read flat and grouped choices. Ignore unrelated switches and accept a null option list.
+  Record the offered reasoning levels that Koda supports
   and use the selected level as the default when available (R3946).
 
 **Grok Build**: an `acp` adapter launched with the command and args from the ACP registry entry for

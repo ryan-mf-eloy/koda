@@ -206,3 +206,17 @@ it('L05 §5.6 older ACP model lists retain the advertised reasoning choices', ()
     { slug: 'legacy', efforts: ['low', 'high'], defaultEffort: 'high' },
   ]);
 });
+
+it.each([
+  { configOptions: null },
+  { configOptions: [{ id: 'display', name: 'Display', type: 'boolean', currentValue: false }] },
+])(
+  'L05 §5.6 model discovery accepts nullable options and ignores unrelated ACP switches (%#)',
+  ({ configOptions }) => {
+    const models = { availableModels: [{ modelId: 'legacy' }] };
+    const session = { sessionId: 's', models, configOptions };
+    expect(acpProbe([{ protocolVersion: 1 }, session], false).listing).toMatchObject([
+      { slug: 'legacy', efforts: [], defaultEffort: null },
+    ]);
+  },
+);
