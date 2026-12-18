@@ -2055,6 +2055,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
 | R3269 | Measure full patch delivery in the desktop window | Measure status and patch delivery through the production renderer transport using a disposable project. Only test builds expose the two reader methods. Validate every path, the exact 1 MiB patch and its final line before accepting times. | L20 §8, L27 §5.4 |
 
+### M6 project terminal keyboard input
+
+| #     | Topic                         | Decision                                                                                                                                                                                                      | Documents       |
+| ----- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| R3314 | Exercise the real input field | After opening a project terminal, wait for the input field to be editable. Verify the running process replies twice across a renderer reload. Confirm the process stays alive while the close dialog is open. | L20 §9.7, AC 17 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

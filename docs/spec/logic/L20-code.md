@@ -1707,6 +1707,12 @@ Keep input disabled until the snapshot has been parsed and the attached pane has
 enabled input. Output and a successful resize can both precede that transition.
 Discard early keystrokes without replaying them when the pane becomes writable (R3313).
 
+The [desktop input test](../../../e2e/electron/terminal-input.electron.ts) opens
+a terminal in a reviewed project. It waits for the xterm input field to accept
+edits, types through the keyboard and verifies a reply from the child process.
+After a reload, a second reply must come from the original session. Requesting
+closure leaves the process running until the user confirms (R3314).
+
 Closing a live session asks before stopping the process. Leaving a tab only detaches the
 viewer. Show remote grants in each pane. The Stop remote input control requires the
 desktop command in L24 §3.4. The runtime dialog attaches to the Core's sign-in session
