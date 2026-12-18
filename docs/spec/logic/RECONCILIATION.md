@@ -2245,6 +2245,12 @@ separately in the M3 exit gate.
 | ----- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
 | R4028 | Check events | Show a live failure as soon as a check fails or is cancelled. Wait for all jobs to finish before storing the final result. Derive both events from the saved checks. | L20 §§3.6, 5.15, L17 §5.5 |
 
+### M6 · Retain confirmed GitHub reviews
+
+| #     | Topic             | Decision                                                                                                                                 | Documents |
+| ----- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R4029 | Review submission | Append the confirmed review once to the matching cached timeline, keeping the latest 50 entries. A comment and a review can share an ID. | L20 §5.8  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

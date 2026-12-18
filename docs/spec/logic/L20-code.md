@@ -1127,6 +1127,8 @@ A summary refresh preserves the last detailed comments and checks for the same
 account, pull, head and branches. Limit list previews to three comments while
 keeping the detail available for replies. A new revision or a fresh detail
 response replaces those collections, even when empty (R4025).
+Append a newly confirmed GitHub review to the same pull's cached timeline.
+Keep the latest 50 entries and distinguish review IDs from comment IDs (R4029).
 
 ### 5.9 Checks and pipelines
 

@@ -1,5 +1,9 @@
 import type { PullRequestView } from '@koda/contracts/entities/forge';
 
+export function recentComments(comments: PullRequestView['comments']) {
+  return comments.slice(-50);
+}
+
 export function retainDetail(summary: PullRequestView, previous: PullRequestView | null) {
   if (
     !previous ||
@@ -11,10 +15,15 @@ export function retainDetail(summary: PullRequestView, previous: PullRequestView
     summary.targetBranch !== previous.targetBranch
   )
     return summary;
+  // GitHub returns the submitted review separately. Comment and review IDs can overlap.
+  const submitted = summary.comments.filter(
+    (next) => !previous.comments.some((old) => old.review && old.id === next.id),
+  );
+  const count = previous.commentCount;
   return {
     ...summary,
-    commentCount: summary.commentCount ?? previous.commentCount,
-    comments: previous.comments,
+    commentCount: summary.commentCount ?? (count == null ? null : count + submitted.length),
+    comments: recentComments([...previous.comments, ...submitted]),
     checks: previous.checks,
   };
 }

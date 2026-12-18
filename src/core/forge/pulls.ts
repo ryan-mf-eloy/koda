@@ -6,7 +6,7 @@ import { fail, id, num, oid, parse, row, rows, stamp, text, wrap, type Row } fro
 import { suggested } from './target';
 import { login, timeline } from './reviews';
 import { checks } from './jobs';
-import { pullSummary } from './pull-summary';
+import { pullSummary, recentComments } from './pull-summary';
 import type { PullSource } from './ports';
 
 export async function project(c: Client) {
@@ -180,7 +180,7 @@ export async function checkedPull(c: Client, n: number) {
     p = present(c, v);
   const result = await timeline(c, n);
   p.commentCount = result.items.reduce((sum, item) => sum + 1 + (item.replies?.length ?? 0), 0);
-  p.comments = result.items.slice(-50);
+  p.comments = recentComments(result.items);
   if (c.gh) {
     p.reviewDecision =
       result.decision === 'APPROVED'
