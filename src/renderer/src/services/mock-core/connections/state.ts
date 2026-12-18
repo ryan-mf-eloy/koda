@@ -16,6 +16,8 @@ export type Probe = Owner & {
   id: string;
   mode: InputOf<'integrations.startConnect'>['mode'];
   method: ConnectMethodType;
+  site?: string;
+  region?: string;
   events: Journal<IntegrationConnectEvent>;
 };
 export type Authorization = Owner & { serverId: string; events: Journal<McpAuthEvent> };

@@ -217,6 +217,11 @@ Rules:
 
 ### 5.2 Mock Core
 
+R3242. Build connection methods and regional choices from the bundled catalogue.
+Use the same secret and public field descriptions as Core. Retain only the public
+region and site on accounts. Reject regional or store changes on reconnect before
+using the form. A mock identity remains a local fixture.
+
 M5 adds the 35 MCP and 20 integration procedures through one complete typed handler map (R1070). The empty seed contains catalogue metadata but no accounts or configured servers. The demo seed maps fixture slugs to stable ids. No mock launches a process, dials a service or sends a credential.
 
 Location `src/renderer/src/services/mock-core/` (layer `services`, may import `mocks`).

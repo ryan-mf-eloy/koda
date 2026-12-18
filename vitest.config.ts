@@ -1,11 +1,11 @@
 import { resolve } from 'node:path';
 import { defineConfig } from 'vitest/config';
-import { rendererConfig, rendererRoot, testHooksDefine } from './vite.shared';
+import { mockConnectionDefine,rendererConfig, rendererRoot, testHooksDefine } from './vite.shared';
 
 const contracts = resolve(import.meta.dirname, 'src/contracts');
 /** Unit and contract tests run with the test hooks on (fake brand, fake provider base). */
 const egressGuard = resolve(import.meta.dirname, 'test/setup/egress-guard.ts');
-const define = testHooksDefine(true);
+const define = {...testHooksDefine(true),...mockConnectionDefine()};
 /**
  * CI runners (the Windows one above all) are several times slower than a desk machine, and the
  * 5 s default has failed tests there that only derive a key or boot a Core. The limit bounds a

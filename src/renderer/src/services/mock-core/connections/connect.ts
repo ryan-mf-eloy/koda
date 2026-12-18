@@ -4,6 +4,7 @@ import type { MockContext } from '../handlers/types';
 import { KodaError } from '@koda/contracts/errors';
 import { fail, result } from '../kernel';
 import { account } from './catalogue';
+import { endpoint } from './endpoint';
 import { postgresTransport, type Transport } from './postgres';
 import { publish } from './accounts';
 import { Journal } from './stream';
@@ -31,7 +32,9 @@ function complete(
   const { accounts } = entry.view;
   const identities = ctx.state.connections.postgresIdentity;
   const existing = accounts.find((a) =>
-    pg ? identities.get(a.id) === pg.identity : (a.handle || a.name) === (handle || name),
+    pg
+      ? identities.get(a.id) === pg.identity
+      : a.site === row.site && (a.handle || a.name) === (handle || name),
   );
   if (row.mode.kind === 'reconnect' && existing?.id !== row.mode.accountId) {
     row.events.append({
@@ -56,6 +59,8 @@ function complete(
       agentIds: [],
       isDefault: !accounts.length,
       method: row.method,
+      ...(row.region ? { region: row.region } : {}),
+      ...(row.site ? { site: row.site } : {}),
       allowOnHosts: false,
       apiCredentialSet: false,
       apiScopes: [],
@@ -175,17 +180,34 @@ export const connectHandlers = {
       fail('integrations.limit_reached');
     const flowId = ctx.kernel.newId('flow');
     const events = new Journal<IntegrationConnectEvent>();
-    const row = { id, method, mode, events, clientId: ctx.clientId, until: ctx.kernel.now() + ttl };
+    const row: Probe = {
+      id,
+      method,
+      mode,
+      events,
+      clientId: ctx.clientId,
+      until: ctx.kernel.now() + ttl,
+    };
     events.deadline(ctx, ttl, { state: 'cancelled' });
     connections.probes.set(flowId, row);
-    function failed(code: 'integrations.method_unavailable' | 'integrations.limit_reached') {
+    function failed(
+      code:
+        | 'integrations.method_unavailable'
+        | 'integrations.limit_reached'
+        | 'integrations.account_mismatch'
+        | 'rpc.invalid_input',
+    ) {
       events.append({ state: 'failed', error: new KodaError(code).toJSON() });
       events.finish();
       return result({ flowId }, ctx.kernel.head);
     }
     const chosen = methods.find((m) => {
-      if (m.type !== method || !m.available) return false;
-      if (!form) return !manual;
+      const supplied =
+        m.type === 'device' &&
+        input.input?.clientId &&
+        m.reason?.key === 'integrations.registration_missing';
+      if (m.type !== method || (!m.available && !supplied)) return false;
+      if (!form) return !manual && !m.fields?.some((f) => f.secret && f.required);
       const required = m.fields?.filter((f) => f.secret) ?? [];
       return (
         required.length === form.fieldNames.length &&
@@ -194,6 +216,9 @@ export const connectHandlers = {
     });
     if (!chosen || (mode.kind === 'add' && !view.multiAccount))
       return failed('integrations.method_unavailable');
+    const location = endpoint(input, original);
+    if (typeof location === 'string') return failed(location);
+    Object.assign(row, location);
     if (!original && view.accounts.length >= (view.multiAccount ? 10 : 1))
       return failed('integrations.limit_reached');
     advance(ctx, row, prepared);

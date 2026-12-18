@@ -1876,6 +1876,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
 | R3245 | Retain native file results by producing step | Bind only during a running call, release failed or uncertain writes and preserve other owners. Keep the private association out of image rendering authority. | L02 §§2.3, 5.4, L08 §5.10, L14 §5, ADR 0166 |
 
+### M6 catalogue parity
+
+| #     | Topic                                          | Decision                                                                                                                                            | Documents                       |
+| ----- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| R3242 | Share method fields and keep the selected site | Use the bundled metadata for regional choices and secure form fields in both transports. Reject reconnects that change the original region or shop. | L16 §§5.2–3, L30 §5.2, ADR 0164 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
