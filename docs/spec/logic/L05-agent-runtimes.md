@@ -774,6 +774,26 @@ bridge] }` or `session/load`; `session/prompt`; `session/cancel`.
 Grok Build; login is the CLI's SuperGrok sign-in. Connection brand `xai`, credential kind `cli`,
 runtime `acp`.
 
+**Desktop verification over ACP** (R3790). Exercise the installed command through the
+validating desktop client with a local protocol peer. The login probe uses a temporary
+working directory and no MCP server. The live session receives only the Koda bridge.
+Select a model other than the peer's default, verify both successive prompts and replies,
+and match each run and subscription entry to the session's credential. When the peer
+reports no token counts, retain the missing-usage marker. Clearing the session must
+retire its process. The generic peer uses Node directly. The Grok test uses a POSIX
+launcher for `grok version` and `grok agent stdio`. A real Grok installation, the Windows
+Grok executable and vendor sign-in remain manual checks. A simulated terminal host
+checks each login command and the new probe after a successful exit.
+
+**ACP authority during a turn** (R3791). Only a reviewed command may probe an
+isolated credential. Offer terminal login only for a supported method with allowed
+arguments and no environment overrides. Never authenticate over the protocol pipes.
+A permission request for a different session is cancelled. Recheck the exact reviewed
+launch when answering a pending request. If its arguments have changed, reject the
+call even after the user selected a one-time approval. Losing authority also terminates
+the process. The file scan stays pending for recovery on the original roots (L09 §5.10).
+A new turn requires fresh trust.
+
 **Lifecycle hooks.** On every process start the adapter emits `runtime.process_started` (L12
 materialises skills in `cwd`; for an external-instruction run only the skills L12 §3.3 allows,
 §5.16); on exit, `runtime.process_exited` (L12 releases them). Idempotency keys (L06 §5.12) are
