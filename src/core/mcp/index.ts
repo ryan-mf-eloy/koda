@@ -5,6 +5,7 @@ export * from './oauth';
 export * from './launch';
 export { createMcpDialer, type DialerDeps } from './protocol/dialer';
 export * from './frames';
+export { question as elicitationQuestion } from './frames/questions';
 export { createMcpTools, type McpToolsDeps } from './tools';
 export type { Operation as McpOperation } from './protocol/requests';
 export type { Call as McpCall } from './tools/dispatch';

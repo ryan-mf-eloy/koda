@@ -117,7 +117,9 @@ function connect(c: Channel) {
       throw new KodaError('runtime.blocked_by_policy');
     if (method === 'elicitation/create')
       c.emit({ type: 'input.requested', requestId: String(requestId), schema: params });
-    return c.client(String(requestId), method, params);
+    const result = await c.client(String(requestId), method, params);
+    if (result === false || result === undefined) throw new KodaError('runtime.blocked_by_policy');
+    return result;
   });
   return app.connect(ndJsonStream(output, input, { maxMessageBytes: MAX_FRAME }));
 }
@@ -151,7 +153,11 @@ export async function acp(c: Channel): Promise<Protocol> {
   const agent = conn.agent;
   const capabilities = c.oneShot
     ? {}
-    : { fs: { readTextFile: true, writeTextFile: true }, terminal: true };
+    : {
+        fs: { readTextFile: true, writeTextFile: true },
+        terminal: true,
+        elicitation: { form: {} },
+      };
   const init = await agent.request<InitializeResponse>('initialize', {
     protocolVersion: PROTOCOL_VERSION,
     clientCapabilities: capabilities,

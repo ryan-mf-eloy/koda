@@ -192,3 +192,41 @@ it('L05 AC 41 binds approval to the original decision even when the same object 
   });
   expect(await m.permission(start, turn, request, abort.signal)).toBe(false);
 });
+
+it('L05 AC 24, 41: a Claude hook defers one exact call to its permission prompt', async () => {
+  const { m, start, turn, request, abort, ask } = fixture();
+  expect(await m.hook(start, turn, request, abort.signal)).toBe('ask');
+  expect(ask).not.toHaveBeenCalled();
+  expect(
+    await m.prompt(start, turn, { ...request, input: { command: 'other' } }, abort.signal),
+  ).toBe(false);
+  expect(await m.prompt(start, turn, request, abort.signal)).toBe(false);
+  expect(ask).not.toHaveBeenCalled();
+  expect(await m.hook(start, turn, request, abort.signal)).toBe('ask');
+  expect(await m.prompt(start, turn, request, abort.signal)).toBe(true);
+  expect(await m.prompt(start, turn, request, abort.signal)).toBe(false);
+  expect(ask).toHaveBeenCalledOnce();
+});
+
+it('L05 AC 19, 24: MCP transport accepts only an inventoried Koda tool and leaves the actual call guarded', async () => {
+  const { m, start, turn, request, abort, ask, run } = fixture();
+  const call = { ...request, tool: 'mcp__koda__echo', input: {} };
+  expect(await m.hook(start, turn, { ...call, tool: 'mcp__koda__missing' }, abort.signal)).toBe(
+    false,
+  );
+  expect(await m.hook(start, turn, call, abort.signal)).toBe(true);
+  expect(ask).not.toHaveBeenCalled();
+  expect(run).not.toHaveBeenCalled();
+  await m.call(start, turn, { ...call, tool: 'echo' }, abort.signal);
+  expect(run).toHaveBeenCalledOnce();
+});
+
+it('L05 AC 41: a prompt cannot cross the owner or decision that requested it', async () => {
+  const { m, start, turn, request, abort, ask, decision } = fixture();
+  expect(await m.hook(start, turn, request, abort.signal)).toBe('ask');
+  expect(await m.prompt({ ...start }, turn, request, abort.signal)).toBe(false);
+  expect(await m.hook(start, turn, request, abort.signal)).toBe('ask');
+  decision.taint = 'clean';
+  expect(await m.prompt(start, turn, request, abort.signal)).toBe(false);
+  expect(ask).not.toHaveBeenCalled();
+});

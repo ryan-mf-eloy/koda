@@ -103,9 +103,13 @@ export function recordDecision(
   deps: { log: ToolSessionLog; approvals: ToolApprovals; redactor: SecretRedactor },
   tx: WriteTx,
   call: ToolCallRequest,
-  prepared: PreparedCall,
+  prepared: Omit<
+    PreparedCall,
+    'spec' | 'kind' | 'input' | 'canonicalArgs' | 'facts' | 'timeoutMs'
+  > & { spec: Pick<PreparedCall['spec'], 'name'> },
   decision: Decision,
   now: number,
+  retryOf: string | null = null,
 ): string | null {
   const { log } = deps;
   insertCall(log, tx, {
@@ -121,8 +125,10 @@ export function recordDecision(
   });
   const reasonCodes = [...decision.reasonCodes];
   tx.conn
-    .prepare('update tool_calls set decision = ?, decision_reason = ? where step_id = ?')
-    .run(decision.decision, reasonCodes[0] ?? null, call.stepId);
+    .prepare(
+      'update tool_calls set decision = ?, decision_reason = ?, approval_id = ? where step_id = ?',
+    )
+    .run(decision.decision, reasonCodes[0] ?? null, retryOf, call.stepId);
   let approvalId: string | null = null;
   if (decision.decision === 'ask' && !prepared.proposing) {
     // §5.8.1: the kind follows the reasons; only `tool` approvals ever offer "Always allow".
@@ -158,7 +164,7 @@ export function recordDecision(
     runId: call.runId,
     decision: decision.decision,
     reasonCodes,
-    ...(approvalId ? { approvalId } : {}),
+    ...(approvalId || retryOf ? { approvalId: approvalId ?? retryOf } : {}),
   });
   if (decision.decision === 'deny') {
     recordDenied(log, tx, call, reasonCodes, now);

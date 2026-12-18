@@ -7,6 +7,23 @@ import type { NativeRuntime, Runtime, RuntimeRegistry } from './ports';
 
 export type * from './ports';
 export { runtimeEnvironment } from './install/environment';
+export {
+  createExternalRuntimes,
+  type AdapterDeps,
+  type AdapterLaunch,
+  type AdapterRequest,
+  type ExternalRuntimes,
+} from './adapters';
+export {
+  createRuntimeMediation,
+  createRuntimeScratch,
+  openRuntimeBridge,
+  runRuntimeHelper,
+  riskClasses,
+  runtimeKindOf,
+  type RuntimeMediation,
+  type MediationDeps,
+} from './policy';
 export { createNativeRuntime } from './native/runtime';
 
 /** The registry of L05 §5.1: only `native` at M3. */

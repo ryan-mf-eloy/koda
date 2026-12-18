@@ -57,9 +57,20 @@ function rate(raw: unknown) {
   });
   return [event({ type: 'rate_limit.reported', windows })];
 }
+function compacted(data: unknown) {
+  const info = record.safeParse(data).data;
+  const count = z.int().nonnegative();
+  const beforeTokens = count.safeParse(info?.beforeTokens ?? info?.pre_tokens).data;
+  const afterTokens = count.safeParse(info?.afterTokens ?? info?.post_tokens).data;
+  return event({
+    type: 'compaction.completed',
+    ...(beforeTokens !== undefined ? { beforeTokens } : {}),
+    ...(afterTokens !== undefined ? { afterTokens } : {}),
+  });
+}
 function claude(f: Frame): RuntimeEvent[] {
   if (f.type === 'system' && f.subtype === 'compact_boundary')
-    return [{ type: 'compaction.completed' }];
+    return [compacted(f.compact_metadata)];
   if (f.type === 'system' && f.subtype === 'init') return [model(f.model)];
   if (f.type === 'stream_event') {
     const block = record.parse(f.event);
@@ -127,7 +138,7 @@ function codex(f: Frame): RuntimeEvent[] {
       const item = record.parse(p.item);
       const started = f.method === 'item/started';
       if (item.type === 'contextCompaction')
-        return [{ type: started ? 'compaction.started' : 'compaction.completed' }];
+        return [started ? { type: 'compaction.started' } : compacted(item)];
       if (
         !['commandExecution', 'fileChange', 'mcpToolCall', 'webSearch', 'dynamicToolCall'].includes(
           z.string().parse(item.type),
@@ -200,7 +211,7 @@ function copilot(f: Frame): RuntimeEvent[] {
     case 'session.compaction_start':
       return [{ type: 'compaction.started' }];
     case 'session.compaction_complete':
-      return [{ type: 'compaction.completed' }];
+      return [compacted(d)];
     case 'session.usage_info':
       return [context(d.currentTokens, d.tokenLimit)];
     case 'session.model_change':

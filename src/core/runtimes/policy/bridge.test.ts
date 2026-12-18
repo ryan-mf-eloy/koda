@@ -56,6 +56,8 @@ async function fixture(socket = false, file = false) {
     crossSession = vi.fn();
   const mediation: RuntimeMediation = {
     permission,
+    hook: permission,
+    prompt: permission,
     call,
     clientTool: vi.fn(),
     finished: vi.fn(),

@@ -576,8 +576,12 @@ argv, never in a file inside the CLI's config dir.
 **Bridge transport (R2644).** The local HTTP endpoint is `/mcp` and the Claude
 hook endpoint is `/pre-tool-use`. Only direct local HTTP uses the per-process
 bearer header. A helper endpoint uses a private socket or numeric loopback port.
-Bind the bridge only after the first active turn identifies a process and
-its positive OS PID. Reuse it across turns of that same process only.
+Prepare an endpoint before spawning a process. Bind it to the positive OS PID once known.
+Before the first turn, permit metadata discovery only for one unambiguous active run of
+the same session, agent, host and runtime. No request can execute before the engine grants
+that process its turn. Reuse the endpoint across turns of that process only. Release the
+endpoint on failed spawn, rejected negotiation, exit or shutdown. Resume after exit creates
+a fresh endpoint even if the OS reassigns the PID (R3132).
 Each helper request uses a fresh connection. Send the §5.14.2 client nonce in
 `POST /challenge`, verify the returned proof, and complete `POST /proof` on
 that same connection before sending any tool data. Encode nonces and proofs
@@ -588,6 +592,36 @@ missing response MAC. The token file and child environment encode the process
 identifier and the 32-byte key separated by a dot, with the key in base64url.
 The helper receives only transport options and an optional private file path
 as arguments. Its MCP mode exchanges one JSON-RPC message per line.
+
+The Claude hook can defer a call to the permission-prompt tool. Match the same process,
+turn, call identifier, input, resolved targets and policy decision. Consume this deferred
+request at most once. Evaluate the actual Koda MCP call in L08, including any approval,
+after verifying that the exact tool is exposed. A permission check of the transport alone
+never dispatches a tool (R3133). A requested idle compaction reports its completion to the
+owning process even without a live turn. Ignore unsolicited or repeated acknowledgements.
+
+Keep the local bridge and launch files in private directories under the Core's temporary
+directory, outside the roots granted to file tools. Create the configuration files with
+exclusive handles and check the directory and file identities before writes and removal.
+A changed path never authorizes cleanup of its replacement. After a process exits, wait for
+private file cleanup before resuming the session or confirming disposal (R3137).
+
+The local bridge accepts the configured transport for the installed version. An unavailable
+verified helper or an incompatible hook fails before launch. A one-shot launch carries no
+bridge. Bind every operation to the engine's original session and turn objects, the live
+process and the persisted run. On loss of authority, stop pending work and close only its
+own requests. Keep mediated call identifiers in memory until the engine drains the turn,
+so reported tool events do not create a second execution record (R3134).
+
+Route ACP file requests to the scoped file tools and terminal requests to the shell and
+job tools. Only a terminal created by this turn is addressable. Preserve argument
+boundaries and the untrusted envelope when limiting output. Release outstanding jobs at
+turn close. Recheck ownership after waiting for output or exit. A confirmed release retires
+the terminal, including reads already in progress (R3140).
+Route supported client questions through the session's input service. Decline
+sensitive or invalid questions and bind answers to the original request (R3135).
+Check the original field identifiers and headers for credential requests before mapping
+them to internal form fields. The same check still applies to the displayed form (R3139).
 
 **Mediation path** (`runtime_sessions.mediation`). How Koda sees each tool call before it runs:
 

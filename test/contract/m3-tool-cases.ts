@@ -1,11 +1,12 @@
 import { expect } from 'vitest';
+import { nativeDefinitions } from '../fixtures/tools/catalogue';
 import type { KodaClient } from '@koda/contracts/rpc';
 
 /** L08 §3 through the same validating client as the UI's scripted runs. */
 export async function checkTools(client: KodaClient) {
-  const rows = await client.tools.list({ origin: 'native', limit: 100 });
+  const rows = await nativeDefinitions(client);
   const definitions = [];
-  for (const row of rows.items) {
+  for (const row of rows) {
     const detail = await client.tools.get({ name: row.name });
     expect(detail).toMatchObject(row);
     definitions.push(detail);

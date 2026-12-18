@@ -1,3 +1,4 @@
+import { nativeDefinitions } from '../../../../test/fixtures/tools/catalogue';
 import { terminalRun } from './testing-run';
 import { existsSync, linkSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -1364,7 +1365,7 @@ describe('request_secret in a run (L08 §5.10, L03 §5.4, AC 8)', { timeout: 30_
 describe('U tools in the registry (L08 §5.10 web and UI groups)', { timeout: 30_000 }, () => {
   it('web_fetch, render_block and request_secret reach the model; web_search is registered but not exposed (R109)', async () => {
     const h = await open(RUN_FIXTURES.textReply, 'ask');
-    const listed = (await h.client.tools.list({})).items.map((t) => t.name);
+    const listed = (await nativeDefinitions(h.client)).map((t) => t.name);
     for (const name of ['web_fetch', 'web_search', 'render_block', 'request_secret'])
       expect(listed).toContain(name);
     const runId = await h.send('hello');

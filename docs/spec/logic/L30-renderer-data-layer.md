@@ -877,6 +877,11 @@ show the library description, while built-ins carry message keys. The mock mirro
 public tool definitions and clears memory records and revisions on agent deletion. Empty
 memory scopes still invalidate. Shared prefix validation uses the schema-free ID module (R424).
 
+At M6 the local PTY registry supplies zero and an empty port list when idle. A missing
+source stays unknown (L22 §5.4). Git tools can take the native catalogue beyond the first
+page. Compare every page, including each public input schema, in the real and scripted
+clients (R3265).
+
 ### 5.13 Blobs on the PWA
 
 `koda-blob://`, `koda-artifact://` and `koda-frame://` do not exist in a browser (L24 §5.12,

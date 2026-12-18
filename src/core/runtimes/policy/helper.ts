@@ -60,7 +60,7 @@ async function* frames(input: NodeJS.ReadableStream, mcp: boolean) {
 const result = z.object({
   hookSpecificOutput: z.object({
     hookEventName: z.literal('PreToolUse'),
-    permissionDecision: z.enum(['allow', 'deny']),
+    permissionDecision: z.enum(['allow', 'deny', 'ask']),
   }),
 });
 export async function runRuntimeHelper(

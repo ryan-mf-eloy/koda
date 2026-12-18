@@ -95,7 +95,7 @@ describe('package L on a composed Core', () => {
       runningAgents: 0,
       needsYou: 0,
       todayTokens: 0,
-      ports: null,
+      ports: [],
       memoryBytes: null,
       sync: 'none',
       guardrails: { killSwitch: 'off', sandbox: { target: 'local' } },
@@ -194,10 +194,15 @@ describe('package L on a composed Core', () => {
     expect(listed).toMatchObject({ workingCount: 1, contextUsage: 0.6 });
   });
 
-  it('adv-m3 renderer #31: hosts and terminals are unknown (null) while nothing serves them', async () => {
+  it('L22 §5.4: distinguish an idle terminal registry from unavailable host counts (adv-m3 renderer #31)', async () => {
     const client = await open();
     const snapshot = await client.status.snapshot({});
-    expect(snapshot).toMatchObject({ terminals: null, hostsOnline: null, hostsTotal: null });
+    expect(snapshot).toMatchObject({
+      terminals: 0,
+      ports: [],
+      hostsOnline: null,
+      hostsTotal: null,
+    });
   });
 
   it('L21 §5.9.9 and L22 AC 3: usage.today and the snapshot read the same hourly rows', async () => {

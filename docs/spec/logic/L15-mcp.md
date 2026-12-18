@@ -952,6 +952,9 @@ insufficient-scope challenge signals the active call and never resends it (R734)
   same namespaced, approved tools and routes calls back to this module, so consent, hashing,
   guardrails, per-call logging and secret isolation still apply. Servers a CLI loads from its own
   config under the system login are outside Koda's control (L05 §5.9 marks them N).
+  Recompute the run's exposed definitions for each bridge request. Give the CLI only
+  model-visible descriptions, schemas and model results. A disabled tool must disappear
+  from discovery and lose any pending permission to dispatch (R3136).
 - **Roots**: one process per server per target is shared by all sessions (§8), so a stdio server's
   `roots` = the union of the worktrees or output dirs of the sessions currently using it (`file://`
   URIs); Koda sends `notifications/roots/list_changed` when the set changes. HTTP servers get none.

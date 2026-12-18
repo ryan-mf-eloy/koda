@@ -8,7 +8,9 @@ import { LEGS } from './transport';
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)
-    .filter(([, entry]) => entry.since !== '0.7')
+    .filter(
+      ([path, entry]) => entry.since !== '0.7' || (leg.name === 'real' && path.startsWith('code.')),
+    )
     .map(([path, { since }]) => `${path}@${since}`)
     .sort();
 
@@ -21,7 +23,7 @@ for (const leg of LEGS) {
           client: { kind: 'dev', version: '1' },
         });
         expect(Object.keys(meta)).toHaveLength(449);
-        expect(expected).toHaveLength(361);
+        expect(expected).toHaveLength(leg.name === 'real' ? 435 : 361);
         expect(connections.size).toBe(55);
         expect(
           Object.entries(meta)

@@ -105,3 +105,144 @@ describe('L05 process generation', () => {
     await registry.close();
   });
 });
+
+it('L05 §5.6: process ports bind before negotiation and rotate on resume with the same PID', async () => {
+  const {
+    deps,
+    start,
+    peers: [first, second],
+    turn,
+  } = fixture();
+  start.bridge = null;
+  const released = vi.fn(async () => {});
+  const done = vi.fn(async () => {});
+  let port = 15151;
+  const prepareBridge = vi.fn(
+    async (s: typeof start, base: Awaited<ReturnType<typeof deps.launch>>) => {
+      expect(s).toBe(start);
+      const spec = { url: 'http://127.0.0.1:' + port++ + '/mcp', tokenFile: null };
+      return { spec, launch: base, close: released };
+    },
+  );
+  const enterTurn = vi.fn(() => done);
+  const registry = createExternalRuntimes({ ...deps, prepareBridge, enterTurn });
+  const rt = registry.get('codex');
+  const h = await rt.start(start);
+  first.exit();
+  await vi.waitFor(() => expect(released).toHaveBeenCalledOnce());
+  await rt.send(h, turn);
+  expect(prepareBridge).toHaveBeenCalledTimes(2);
+  expect(enterTurn).toHaveBeenCalledWith(start, turn, second.proc.pid, expect.any(AbortSignal));
+  expect(second.out).toContainEqual(
+    expect.objectContaining({
+      method: 'thread/resume',
+      params: expect.objectContaining({
+        threadId: 'T',
+        config: {
+          mcp_servers: {
+            koda: { url: 'http://127.0.0.1:15152/mcp', bearer_token_env_var: 'KODA_BRIDGE_TOKEN' },
+          },
+        },
+      }),
+    }),
+  );
+  second.emit({
+    method: 'turn/completed',
+    params: { threadId: 'T', turn: { id: 'turn', status: 'completed' } },
+  });
+  await all(rt.events(h));
+  expect(done).toHaveBeenCalledOnce();
+  await registry.close();
+  expect(released).toHaveBeenCalledTimes(2);
+  expect(start.bridge).toBeNull();
+});
+
+it('L05 §5.6: a spawn error releases its unused transport exactly once', async () => {
+  const { start, spawn, deps, launch } = fixture();
+  const close = vi.fn(async () => {});
+  const prepareBridge = async () => ({
+    spec: { url: 'http://127.0.0.1:15151/mcp', tokenFile: null },
+    launch,
+    close,
+  });
+  spawn.mockRejectedValueOnce(new Error('unavailable'));
+  const registry = createExternalRuntimes({ ...deps, prepareBridge });
+  await expect(registry.get('codex').start(start)).rejects.toBeDefined();
+  await registry.close();
+  expect(close).toHaveBeenCalledOnce();
+});
+
+it('L05 §5.6: idle compaction only acknowledges its own request and physical process', async () => {
+  const {
+    start,
+    deps,
+    peers: [p],
+  } = fixture();
+  const compacted = vi.fn();
+  const registry = createExternalRuntimes({ ...deps, compacted });
+  const rt = registry.get('codex');
+  const h = await rt.start(start);
+  const original = p.input.getMockImplementation();
+  const completed = (threadId: string) =>
+    p.emit({
+      method: 'item/completed',
+      params: {
+        threadId,
+        turnId: 'compact',
+        item: { type: 'contextCompaction', beforeTokens: 180, afterTokens: 60 },
+      },
+    });
+  p.input.mockImplementation((msg) => {
+    if (msg.method !== 'thread/compact/start') return original?.(msg);
+    p.emit({ id: msg.id, result: {} });
+    completed('another');
+    completed('T');
+    completed('T');
+  });
+  expect(await rt.compact(h)).toBe('started');
+  await vi.waitFor(() =>
+    expect(compacted).toHaveBeenCalledExactlyOnceWith(start, p.proc.pid, {
+      type: 'compaction.completed',
+      beforeTokens: 180,
+      afterTokens: 60,
+    }),
+  );
+  await registry.close();
+});
+
+it('L05 §5.6: disposal drains the transport even after the physical process exited', async () => {
+  const {
+    deps,
+    start,
+    launch,
+    peers: [peer],
+  } = fixture();
+  let release!: () => void;
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const close = vi.fn(() => barrier);
+  const registry = createExternalRuntimes({
+    ...deps,
+    prepareBridge: async () => ({
+      launch,
+      spec: { url: 'http://127.0.0.1:15151/mcp', tokenFile: null },
+      close,
+    }),
+  });
+  const rt = registry.get('codex');
+  const h = await rt.start(start);
+  peer.exit();
+  await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
+  const disposed = vi.fn();
+  const done = rt.dispose(h).then(disposed);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  try {
+    expect(disposed).not.toHaveBeenCalled();
+  } finally {
+    release();
+    await done;
+    await registry.close();
+  }
+  expect(disposed).toHaveBeenCalledOnce();
+});

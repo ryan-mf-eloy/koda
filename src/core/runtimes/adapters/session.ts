@@ -15,6 +15,8 @@ export class Session {
   private timer: CancelTimer = () => {};
   private disposed = false;
   private pending = false;
+  private closingTurn = Promise.resolve();
+  private released = Promise.resolve();
   constructor(
     readonly start: ExternalStart,
     readonly kind: ExternalKind,
@@ -35,30 +37,46 @@ export class Session {
   private rest() {
     this.idle = this.deps.clock.now();
     this.timer = this.deps.clock.setTimer(this.deps.limits().idleProcessMinutes * 60000, () => {
-      void this.evict();
+      void this.evict().catch(() => {});
     });
   }
   async evict() {
     this.timer();
     this.idle = null;
     await this.process?.stop();
+    await this.released;
   }
   async dispose() {
     this.disposed = true;
     this.turn?.cancel();
-    await this.evict();
-    await this.opening?.catch(() => {});
+    try {
+      await this.evict();
+    } finally {
+      await this.opening?.catch(() => {});
+      await this.closingTurn;
+    }
   }
-  private async authorized() {
-    const start = this.externalId
-      ? { ...this.start, resumeExternalId: this.externalId }
-      : this.start;
-    const launch = await this.deps.launch(this.kind, this.start);
+  private async authorized(boot = false) {
+    const base = await this.deps.launch(this.kind, this.start);
     if (this.disposed) throw new KodaError('runtime.killed');
-    check(start, launch, this.kind, this.shot);
-    if (this.process && this.process.launch.revision !== launch.revision)
+    if (this.process && this.process.launch.revision !== base.revision)
       throw new KodaError('runtime.ack_stale');
-    return { start, launch };
+    const bridge =
+      boot && !this.shot ? await this.deps.prepareBridge?.(this.start, base) : undefined;
+    const launch = bridge?.launch ?? base;
+    const start = this.process?.start ?? {
+      ...this.start,
+      ...(this.externalId ? { resumeExternalId: this.externalId } : {}),
+      ...(bridge ? { bridge: bridge.spec } : {}),
+    };
+    try {
+      if (this.disposed) throw new KodaError('runtime.killed');
+      check(start, launch, this.kind, this.shot);
+      return { start, launch, bridge };
+    } catch (error) {
+      await bridge?.close();
+      throw error;
+    }
   }
   open() {
     this.opening ??= this.boot().finally(() => {
@@ -68,8 +86,9 @@ export class Session {
   }
   private async boot() {
     if (this.process) return;
+    await this.released;
     await this.reserve();
-    const { start, launch } = await this.authorized();
+    const { start, launch, bridge } = await this.authorized(true);
     const proc: Process = new Process(
       this.deps,
       this.kind,
@@ -83,16 +102,20 @@ export class Session {
         proc.acknowledged();
         const turn = this.turn;
         this.turn = undefined;
-        void turn.finish(reason, error);
+        this.closingTurn = turn.finish(reason, error);
         if (!error && !this.disposed) this.rest();
       },
-      () => {
+      (released) => {
         if (this.process === proc) {
+          // A spontaneous exit clears the PID before its private files have drained.
+          this.released = released;
+          void released.catch(() => {});
           this.process = undefined;
           this.timer();
           this.idle = null;
         }
       },
+      bridge,
     );
     this.process = proc;
     try {
@@ -118,6 +141,7 @@ export class Session {
     this.timer();
     this.idle = null;
     try {
+      await this.closingTurn;
       await this.open();
       this.timer();
       this.idle = null;
@@ -151,8 +175,16 @@ export class Session {
   }
   async compact() {
     await this.authorized();
-    if (this.turn || !this.process?.protocol?.compact) return 'unsupported' as const;
-    await this.process.protocol.compact();
+    const process = this.process;
+    if (this.turn || this.pending || process?.compacting || !process?.protocol?.compact)
+      return 'unsupported' as const;
+    process.compacting = true;
+    try {
+      await process.protocol.compact();
+    } catch (error) {
+      process.compacting = false;
+      throw error;
+    }
     return 'started' as const;
   }
 }

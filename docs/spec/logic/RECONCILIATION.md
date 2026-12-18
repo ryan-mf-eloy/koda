@@ -1454,6 +1454,28 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
 | R3248 | Limit local CLI discovery to the current host | The production host supplies the agent environment. Embedded and contract hosts without a runtime port cannot discover or launch installations on the machine. Isolated peers may opt into explicit test paths. | L05 §§5.3, 5.8, L28 §5.3 |
 
+### External runtime bridge
+
+| ID    | Area                        | Decision                                                                                                                                                                                                                                                     |
+| ----- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R3130 | Disconnected tool approvals | Cancel the external request's pending approval by step and approval id. Release the wait after the last blocking approval. Preserve answers, terminal states, other requests and native waits.                                                               |
+| R3131 | External tool authority     | CLI permissions record a redacted decision under the runtime executor. Koda tools retain the normal pipeline. A next-turn grant is consumed once and requires a matching prepared operation and account. Link the audit to the expired approval.             |
+| R3132 | Runtime process lifetime    | Prepare the transport once per physical spawn. Rebind after eviction, clean up on every exit and preserve the original session identity for lifecycle and idle compaction acknowledgements. Before turn dispatch allow only unambiguous inventory discovery. |
+| R3133 | Claude hook handoff         | A deferred prompt must match its request and current authority once. Route only inventoried Koda tools through MCP, leaving consent and execution to the actual tool pipeline.                                                                               |
+| R3134 | Bridge ownership            | Bind requests to the current process, turn and persisted run. Require the configured transport. Cancel pending work on revocation and retain mediated identifiers until the engine drains the turn.                                                          |
+| R3135 | Client operations           | Route scoped file, terminal and input operations through the Koda pipeline. Keep job ownership within the turn, preserve output trust boundaries and decline sensitive questions.                                                                            |
+| R3136 | CLI tool inventory          | Use the current model-visible registry for discovery and dispatch. Withdraw pending access when a definition disappears. Return only the pipeline's model result.                                                                                            |
+| R3137 | Private launch files        | Keep temporary launch files outside the tool workspace. Check directory and file identities and remove only the files that the launch created.                                                                                                               |
+| R3138 | Retry prompt identity       | Read the exact live grant's approval id for the next-turn prompt. This lookup cannot grant authority, spend a retry or select a different expired request.                                                                                                   |
+| R3139 | Runtime question fields     | Preserve original ids and headers for the shared credential check. Internal aliases never suppress a rejection. Keep the choice-only exception when no value can be typed.                                                                                   |
+| R3140 | ACP terminal release        | A terminal read can overlap a release. Verify the turn still owns that terminal before returning any pending output or exit status.                                                                                                                          |
+
+### M6 live inventory and status sources
+
+| #     | Topic                                                 | Decision                                                                                                                                                                             | Documents                     |
+| ----- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------- |
+| R3265 | Compare all public tools and live source availability | Read the catalogue through its last cursor and compare each exposed Git schema. Reflect an idle terminal source with zero and an empty port list. Leave missing host counts unknown. | L08 §3.2, L22 §5.4, L30 §5.12 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -1,10 +1,11 @@
 import type { Buffer } from 'node:buffer';
-import { open, lstat, unlink } from 'node:fs/promises';
+import { privateRuntimeFile } from './scratch';
 import { Server, createMcpHandler, PROTOCOL_VERSION_META_KEY } from '@modelcontextprotocol/server';
 import * as z from 'zod';
 import { KodaError, type Clock } from '../../kernel';
 import { listenRuntimeBridge } from '../../provider-net';
 import type { ExternalStart, ExternalTurn } from '../ports';
+import { canonicalJson, toolDigest, type ModelToolDefinition } from '../../tools';
 import type { RuntimeMediation } from './mediation';
 
 type Active = { start: ExternalStart; turn: ExternalTurn; pid: number };
@@ -16,9 +17,11 @@ export interface BridgeDeps {
   namespace?: string;
   mediation: RuntimeMediation;
   active(): Active | null;
+  startup?(): { start: ExternalStart; tools: readonly ModelToolDefinition[] } | null;
   rejected(count: number): void;
   crossSession(): void;
   tokenFile?: string;
+  verifyTokenDir?(): Promise<void>;
   socket?: string;
   helper?: boolean;
 }
@@ -84,7 +87,6 @@ function current(d: BridgeDeps, a: Active | null): a is Active {
   );
 }
 function dispatch(d: BridgeDeps) {
-  const { mediation } = d;
   let owner: Pick<Active, 'start' | 'pid'> | undefined;
   function bound(): Active | null {
     const live = d.active();
@@ -96,7 +98,7 @@ function dispatch(d: BridgeDeps) {
   return async (path: string, value: unknown, signal: AbortSignal) => {
     const a = bound();
     const callId = () => 'bridge-' + ++sequence;
-    async function check(tool: string, input: unknown, id?: string) {
+    async function check(phase: 'hook' | 'prompt', tool: string, input: unknown, id?: string) {
       if (
         !current(d, a) ||
         signal.aborted ||
@@ -104,21 +106,21 @@ function dispatch(d: BridgeDeps) {
         tool === 'mcp__koda__approve'
       )
         return false;
-      const ok = await mediation.permission(
+      const ok = await d.mediation[phase](
         a.start,
         a.turn,
-        { pid: a.pid, callId: id ?? callId(), tool, input },
+        { pid: a.pid, callId: id ?? toolDigest(canonicalJson([tool, input])), tool, input },
         signal,
       );
-      return ok && current(d, a) && !signal.aborted;
+      return current(d, a) && !signal.aborted ? ok : false;
     }
     if (path === '/pre-tool-use') {
       const h = hook.parse(value);
-      const allow = await check(h.tool_name, h.tool_input, h.tool_use_id);
+      const allow = await check('hook', h.tool_name, h.tool_input, h.tool_use_id);
       return JSON.stringify({
         hookSpecificOutput: {
           hookEventName: 'PreToolUse',
-          permissionDecision: allow ? 'allow' : 'deny',
+          permissionDecision: allow === 'ask' ? 'ask' : allow ? 'allow' : 'deny',
         },
       });
     }
@@ -130,16 +132,21 @@ function dispatch(d: BridgeDeps) {
           { capabilities: { tools: {} } },
         );
         server.setRequestHandler('tools/list', () => {
-          if (!current(d, a)) return { tools: [] };
-          const tools = mediation
-            .tools(a.start, a.turn, a.pid)
+          const source = current(d, a)
+            ? { start: a.start, tools: d.mediation.tools(a.start, a.turn, a.pid) }
+            : !a && !owner
+              ? d.startup?.()
+              : null;
+          if (!source || source.start.sessionId !== d.sessionId || source.start.signal.aborted)
+            return { tools: [] };
+          const tools = source.tools
             .filter((t) => t.name !== 'approve')
             .map(({ name, description, inputSchema }) => ({
               name,
               description,
               inputSchema: { ...inputSchema, type: 'object' as const },
             }));
-          if (a.start.installation === 'claude-cli')
+          if (source.start.installation === 'claude-cli')
             tools.push({
               name: 'approve',
               description: 'Koda permission request',
@@ -154,14 +161,14 @@ function dispatch(d: BridgeDeps) {
             let text: string;
             if (name === 'approve') {
               const p = approve.parse(input);
-              const allow = await check(p.tool_name, p.input, p.tool_use_id);
+              const allow = (await check('prompt', p.tool_name, p.input, p.tool_use_id)) === true;
               text = JSON.stringify(
                 allow
                   ? { behavior: 'allow', updatedInput: p.input }
                   : { behavior: 'deny', message: 'runtime.blocked_by_policy' },
               );
             } else {
-              text = await mediation.call(
+              text = await d.mediation.call(
                 a.start,
                 a.turn,
                 { pid: a.pid, callId: callId(), tool: name, input },
@@ -202,26 +209,15 @@ function dispatch(d: BridgeDeps) {
     }
   };
 }
-async function privateFile(path: string, token: string) {
-  const handle = await open(path, 'wx', 0o600);
-  const original = await handle.stat();
-  async function remove() {
-    const current = await lstat(path).catch(() => null);
-    if (current && current.ino === original.ino && current.dev === original.dev) await unlink(path);
-  }
-  try {
-    await handle.writeFile(token);
-  } catch {
-    await handle.close();
-    await remove();
-    throw failed();
-  }
-  await handle.close();
-  return remove;
-}
 export async function openRuntimeBridge(d: BridgeDeps) {
   const listener = await listenRuntimeBridge({
-    ...d,
+    clock: d.clock,
+    random: d.random,
+    processId: d.processId,
+    ...(d.namespace ? { namespace: d.namespace } : {}),
+    ...(d.socket ? { socket: d.socket } : {}),
+    rejected: (count) => d.rejected(count),
+    crossSession: () => d.crossSession(),
     helper: !!(d.helper || d.tokenFile),
     handle: dispatch(d),
   });
@@ -230,7 +226,7 @@ export async function openRuntimeBridge(d: BridgeDeps) {
     const env: Record<string, string> = {};
     let remove: (() => Promise<void>) | undefined;
     if (d.tokenFile) {
-      remove = await privateFile(d.tokenFile, listener.token);
+      remove = await privateRuntimeFile(d.tokenFile, listener.token, d.verifyTokenDir);
       args.push('--token-file', d.tokenFile);
     } else env.KODA_BRIDGE_TOKEN = listener.token;
     let cleanup: Promise<void> | undefined;

@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
+import { nativeDefinitions } from '../fixtures/tools/catalogue';
 import { checkTools } from './m3-tool-cases';
 import { LEGS, type ContractBackend } from './transport';
 
@@ -25,7 +26,18 @@ const PATHS = [
   'shellJobs.output',
 ] as const;
 
-const NATIVES = ['read_file', 'write_file', 'edit_file', 'shell', 'job_output', 'tool_search'];
+const NATIVES = [
+  'read_file',
+  'write_file',
+  'edit_file',
+  'shell',
+  'job_output',
+  'tool_search',
+  'git_status',
+  'git_diff',
+  'git_commit',
+  'git_push',
+];
 const KEY = '01JM3T000000000000000000K1';
 
 async function codeOf(call: Promise<unknown>): Promise<string> {
@@ -67,7 +79,7 @@ for (const leg of LEGS) {
     }, 30_000);
 
     it('tools.list and tools.get: the native catalogue with classes, group and input schema', async () => {
-      const { items } = await client().tools.list({ origin: 'native', limit: 100 });
+      const items = await nativeDefinitions(client());
       expect(items.map((i) => i.name)).toEqual(expect.arrayContaining(NATIVES));
       for (const item of items) expect(item.origin).toBe('native');
       const detail = await client().tools.get({ name: 'read_file' });
