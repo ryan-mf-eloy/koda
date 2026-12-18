@@ -63,6 +63,7 @@ export const ApprovalDetailSchema = z.object({
 export const ApprovalDetailsSchema = z.object({
   rows: z.array(ApprovalDetailSchema).max(20),
   warning: z.literal('memory.pin_limit').optional(),
+  noSandbox: z.literal(true).optional(),
   external: z.boolean(),
   global: z.boolean(),
 });

@@ -59,6 +59,9 @@ it('L05 AC 27, 41: a real approval survives the decision deadline and closes onl
   await t.waitForRun(turn.runId, 'waiting_approval');
   t.clock.advance(11_000);
   const approval = await answer();
+  expect(approval.classes).toContain('execute');
+  expect(approval.details.noSandbox).toBe(true);
+  expect(approval.details.rows.map((row) => row.labelKey)).not.toContain('approval.flag.noSandbox');
   await vi.waitFor(() => expect(p.out).toContainEqual({ id: 55, result: { decision: 'accept' } }));
   const row = () =>
     t.db

@@ -1509,6 +1509,12 @@ separately in the M3 exit gate.
 | ----- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
 | R3270 | Bind sandbox exceptions to the actual executor | Preserve the target availability check. Only a command confined by Koda can qualify as a read or use the active sandbox instead of the target acknowledgement. Exclude permission requests executed by the CLI itself. | L05 §5.9.1, L09 §§5.7.3, 5.10, ADR 0175 |
 
+### M6 command approval detail
+
+| #     | Topic                               | Decision                                                                                                                                                            | Documents                       |
+| ----- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| R3271 | Show which executor lacks a sandbox | Carry the decision to the command approval in an optional flag. Preserve the existing target warning and show a single localized detail when both conditions apply. | L09 §5.10, L05 §5.9.1, ADR 0175 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

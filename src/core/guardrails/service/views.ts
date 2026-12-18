@@ -60,6 +60,9 @@ export function approvalDetails(
   for (const target of e.targets) rows.push({ labelKey: detailKey('target'), value: cut(target) });
   return {
     rows: rows.slice(0, MAX_ROWS),
+    ...(call.unconfinedRuntime && e.classes.includes('execute')
+      ? { noSandbox: true as const }
+      : {}),
     external,
     global:
       call.protectedRecord?.global === true ||

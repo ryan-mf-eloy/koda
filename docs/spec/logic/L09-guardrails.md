@@ -1371,6 +1371,13 @@ rows (`sandbox_unavailable` with the reason L24b reports), until the user turns 
 acknowledgement below applies). The sandbox status of each host is shown in `guardrails.state.sandbox`
 and in the Hosts page.
 
+For a permission callback that will execute outside Koda confinement,
+set `details.noSandbox` to true on the command approval (R3271). Store
+this in the existing details array as the reserved `approval.flag.noSandbox`
+row. Keep the flag out of display rows. The pending card shows the localized
+warning once, even when the native sandbox is active. Older cards and
+native calls still use the target status.
+
 Without an active sandbox (a Windows desktop without the opt-in, an agentless host without a working
 mechanism, L24b §5.7): read-only classification is off, tainted `execute` always asks (step 14),
 unattended `execute` asks as in step 22 (an `applies_unattended` rule applies only once the target
@@ -2514,7 +2521,8 @@ always asks, flag `global`, step 16), L06 (fork of imported history starts taint
 ### Contracts (coordinator, at the owning milestone)
 
 - Error codes of §6.1 not yet in `src/contracts/errors` (`approval.not_continuable`); reason codes
-  `preauthorised_send`, `pin_request`; approval details flags `external` and `global`;
+  `preauthorised_send`, `pin_request`; approval details flags `external`, `global`
+  and optional `noSandbox: true` (R3271),
   `guardrails.setAllowUnsandboxed` input `{ value, acknowledge?, hostId? }`;
   `approvals.answer` input field `clickAt?` (§3.1; L23 §5.7);
   `guardrails.enforcement` input `hostId` and output `fullAccess`; `guardrails.reviewIntegrity`

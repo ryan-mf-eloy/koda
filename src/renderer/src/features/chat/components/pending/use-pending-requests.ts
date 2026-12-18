@@ -43,7 +43,7 @@ export function usePendingRequests(): PendingRequest[] {
     { state: 'pending', ...(sessionId ? { sessionId } : {}) },
     { enabled: sessionId !== undefined },
   );
-  // `guardrails.state` names the sandbox: a command asked without one says so on its card.
+  // A peer can run without confinement even when native commands on this target are isolated.
   const guardrails = useQuery('guardrails.state', {});
   const unsandboxed = guardrails.data?.sandbox.some(
     (row) =>
@@ -82,7 +82,8 @@ export function usePendingRequests(): PendingRequest[] {
   return useMemo(() => {
     const cards = approvals.data?.items.map((approval): PendingApproval => {
       const card = toApprovalCard(approval, translateMessage);
-      const noSandbox = unsandboxed && approval.classes.includes('execute');
+      const noSandbox =
+        (unsandboxed || approval.details.noSandbox) && approval.classes.includes('execute');
       return {
         ...card,
         details: noSandbox

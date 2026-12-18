@@ -14,15 +14,23 @@ const api = vi.hoisted(() => ({
   listing: { items: [] as unknown[], nextCursor: null as string | null },
   sessionId: 'ses_live',
   approvalId: 'apr_live',
+  targetStatus: 'active',
 }));
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('../chat-context', () => ({ useChat: () => ({ conversation: { id: 'chat' } }) }));
 vi.mock('@/services', () => ({
   readQuery: api.read,
-  useQuery: (path: string) =>
-    path === 'approvals.list' ? { data: api.listing, refetching: false } : {},
-  toApprovalCard: (item: unknown) => item,
+  useQuery: (path: string) => {
+    if (path === 'approvals.list') return { data: api.listing, refetching: false };
+    if (path === 'guardrails.state')
+      return { data: { sandbox: [{ target: 'local', status: api.targetStatus }] } };
+    return {};
+  },
+  toApprovalCard: (item: { details: { rows: unknown[] } }) => ({
+    ...item,
+    details: item.details.rows,
+  }),
   legacyEntityId: (id: string) => id,
 }));
 vi.mock('../model', async () => {
@@ -59,6 +67,7 @@ const hold = () => holdAnswer(api.approvalId, { optionId: 'deny' }, send);
 beforeEach(() => {
   api.listing = { items: [], nextCursor: null };
   api.sessionId = 'ses_live';
+  api.targetStatus = 'active';
   api.read.mockReset();
   send.mockClear();
   notice.mockClear();
@@ -70,6 +79,34 @@ afterEach(() => {
 });
 
 describe('a live answer and the approval list (L06 §5.11.1)', () => {
+  it.each([
+    ['active', true, 'execute', 1],
+    ['active', false, 'execute', 0],
+    ['unavailable', true, 'execute', 1],
+    ['unsandboxed', false, 'execute', 1],
+    ['unsandboxed', false, 'read', 0],
+  ] as const)(
+    'L09 §5.10: target %s, CLI warning %s, class %s yields %i sandbox rows',
+    (status, flag, cls, count) => {
+      api.targetStatus = status;
+      api.listing.items = [
+        {
+          id: api.approvalId,
+          kind: 'tool',
+          state: 'pending',
+          options: ['deny'],
+          expiresAt: null,
+          classes: [cls],
+          reasons: [],
+          details: { rows: [], ...(flag ? { noSandbox: true } : {}) },
+        },
+      ];
+      const { result } = renderHook(usePendingRequests);
+      const shown = result.current[0]?.approval?.details;
+      expect(shown?.map((row) => row.label)).toEqual(count === 1 ? ['pending.noSandbox'] : []);
+    },
+  );
+
   it('keeps Undo when a transcript block precedes the pending list', async () => {
     api.read.mockResolvedValue({
       id: api.approvalId,

@@ -58,12 +58,16 @@ export interface ApprovalRow {
 }
 
 export const FLAG_PIN_LIMIT = 'approval.flag.pinLimit';
+const FLAG_NO_SANDBOX = 'approval.flag.noSandbox';
 export const FLAG_EXTERNAL = 'approval.flag.external';
 export const FLAG_GLOBAL = 'approval.flag.global';
 
 /** Card rows plus flags as the stored JSON array. */
 export function detailsToJson(details: ApprovalDetails): string {
-  const rows = details.rows.filter((r) => r.labelKey !== FLAG_PIN_LIMIT);
+  const rows = details.rows.filter(
+    (r) => r.labelKey !== FLAG_PIN_LIMIT && r.labelKey !== FLAG_NO_SANDBOX,
+  );
+  if (details.noSandbox) rows.push({ labelKey: FLAG_NO_SANDBOX, value: 'true' });
   if (details.external) rows.push({ labelKey: FLAG_EXTERNAL, value: 'true' });
   if (details.global) rows.push({ labelKey: FLAG_GLOBAL, value: 'true' });
   return JSON.stringify(rows);
@@ -76,11 +80,15 @@ function detailsFromJson(text: string): ApprovalDetails {
   return {
     rows: rows.filter(
       (r) =>
-        r.labelKey !== FLAG_EXTERNAL && r.labelKey !== FLAG_GLOBAL && r.labelKey !== FLAG_PIN_LIMIT,
+        r.labelKey !== FLAG_EXTERNAL &&
+        r.labelKey !== FLAG_GLOBAL &&
+        r.labelKey !== FLAG_PIN_LIMIT &&
+        r.labelKey !== FLAG_NO_SANDBOX,
     ),
     ...(rows.some((r) => r.labelKey === FLAG_PIN_LIMIT)
       ? { warning: 'memory.pin_limit' as const }
       : {}),
+    ...(rows.some((r) => r.labelKey === FLAG_NO_SANDBOX) ? { noSandbox: true as const } : {}),
     external: rows.some((r) => r.labelKey === FLAG_EXTERNAL),
     global: rows.some((r) => r.labelKey === FLAG_GLOBAL),
   };
