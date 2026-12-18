@@ -75,6 +75,7 @@ function subjects(db: Db) {
       : agentId
         ? agent.get(agentId)
         : undefined;
+    if (!scope && !sessionId && agentId) throw new KodaError('agent.not_found');
     if (!scope || (agentId && scope.agentId !== agentId)) return blocked();
     return scope;
   };

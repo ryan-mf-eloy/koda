@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
-import { mockTransport } from './transport';
-import { refusal } from './m6-local';
+import { mockTransport, LEGS } from './transport';
+import { refusal, unknown } from './m6-local';
+import { drivenAgent } from './seed';
+import { feedSince, head } from './behaviour-feed';
 import { ContractViolation } from './validating-client';
 
 it('L04 §3: Providers creates isolated CLI credentials even with an existing system login', async () => {
@@ -52,6 +54,60 @@ it('L05 AC 17: Providers resolves one trusted ACP agent and refuses an ambiguous
     await backend.close();
   }
 });
+
+for (const leg of LEGS) {
+  it.skipIf(!leg.enabled)(
+    `L05 §3: consent errors respect the participant boundary on ${leg.name}`,
+    async () => {
+      const backend = await leg.factory('team');
+      try {
+        const { client } = backend;
+        const { guardrails, runtimes, vault, agents } = client;
+        if ((await vault.status({})).state !== 'unlocked')
+          await vault.setup({ method: 'passphrase', passphrase: 'contract fixture only' });
+        const member = await drivenAgent(client);
+        const other = (await agents.list({})).items.find((a) => a.id !== member.id);
+        if (!other) throw new Error('Missing second team member');
+        const {
+          value: { id: conversationId },
+        } = await client.conversations.create({ kind: 'dm', agentIds: [member.id] });
+        const {
+          value: { sessionId },
+        } = await client.sessions.clear({ conversationId });
+        const missing = 'agt_' + unknown;
+        const grant = (agentId: string, session?: string) =>
+          runtimes.acknowledgeFullAccess({
+            target: session ? { sessionId: session, agentId } : { agentId },
+            rows: [{ key: 'egress', letter: 'N' }],
+            ackVersion: 1,
+          });
+        expect((await guardrails.enforcement({ agentId: member.id, sessionId })).runtime).toBe(
+          'native',
+        );
+        const start = await head(client);
+        await refusal(grant(missing), 'agent.not_found');
+        await refusal(grant(other.id, sessionId), 'runtime.blocked_by_policy');
+        await refusal(grant(missing, sessionId), 'runtime.blocked_by_policy');
+        await refusal(grant(member.id, 'ses_' + unknown), 'runtime.blocked_by_policy');
+        await refusal(runtimes.capabilities({ agentId: missing }), 'agent.not_found');
+        await refusal(guardrails.enforcement({ agentId: missing }), 'agent.not_found');
+        await refusal(
+          guardrails.enforcement({ agentId: other.id, sessionId }),
+          'runtime.blocked_by_policy',
+        );
+        await refusal(
+          guardrails.enforcement({ agentId: missing, sessionId }),
+          'runtime.blocked_by_policy',
+        );
+        expect(
+          (await feedSince(client, start)).filter(([topic]) => topic === 'guardrails'),
+        ).toEqual([]);
+      } finally {
+        await backend.close();
+      }
+    },
+  );
+}
 
 it('L05 AC 13 a settings write cannot grant disclosure or duplicate a system login', async () => {
   const backend = await mockTransport('empty');

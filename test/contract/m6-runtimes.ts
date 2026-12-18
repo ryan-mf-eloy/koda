@@ -97,7 +97,7 @@ export async function demoConsent({ client }: ContractBackend) {
       rows,
       ackVersion: 1,
     }),
-  ).rejects.toMatchObject({ code: 'runtime.ack_stale' });
+  ).rejects.toMatchObject({ code: 'runtime.blocked_by_policy' });
   await expect(
     runtimes.acknowledgeFullAccess({ target, rows: rows.slice(1), ackVersion: 1 }),
   ).rejects.toMatchObject({ code: 'runtime.ack_stale' });

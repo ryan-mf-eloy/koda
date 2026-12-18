@@ -72,6 +72,29 @@ it('L05 AC 17: a Providers registration is visible for review without starting t
   expect((await runtimes.list({})).some((r) => r.acpAgent?.connectionId === id)).toBe(false);
 });
 
+it('L05 §3: missing agents and wrong participants never create full-access acknowledgements', async () => {
+  const app = await desktop();
+  const { client, db } = app;
+  const { conversationId } = await app.chat('Actual participant');
+  const sessionId = await newSession(app, conversationId);
+  const agentId = 'agt_01JM0CK0000000000000000082';
+  const acknowledge = (session?: string) =>
+    client.runtimes.acknowledgeFullAccess({
+      target: session ? { sessionId: session, agentId } : { agentId },
+      rows: [{ key: 'egress', letter: 'N' }],
+      ackVersion: 1,
+    });
+  await expect(client.guardrails.enforcement({ agentId })).rejects.toMatchObject({
+    code: 'agent.not_found',
+  });
+  await expect(client.guardrails.enforcement({ agentId, sessionId })).rejects.toMatchObject({
+    code: 'runtime.blocked_by_policy',
+  });
+  await expect(acknowledge()).rejects.toMatchObject({ code: 'agent.not_found' });
+  await expect(acknowledge(sessionId)).rejects.toMatchObject({ code: 'runtime.blocked_by_policy' });
+  expect(db.prepare('select count(*) from runtime_full_access_acks').pluck().get()).toBe(0);
+});
+
 it('L05 AC 4: isolated Core returns honest subscription options and cannot silently find a local installation', async () => {
   const { client } = await desktop();
   expect((await client.runtimes.detect({ kind })).value[0]).toMatchObject({

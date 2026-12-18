@@ -1807,7 +1807,10 @@ and approval details label every `A` and `N` row ("Koda can't limit this agent's
 target-specific runtime projection when available (R2640), and the native
 column for native runs. An unknown column has no rows, guarantee `none` and
 both acknowledgements required. Pass the effective runtime cap into §5.1 on
-every decision. Other applicable caps can further restrict it.
+every decision. Other applicable caps can further restrict it. For a session-scoped
+query, an unknown agent and a known agent outside the session both return
+`runtime.blocked_by_policy`. Only a standalone query identifies a missing agent
+with `agent.not_found` (R3290).
 
 **CLI decisions (R2643).** Bind each request to the live process, agent,
 session and turn. Before releasing a waiting action, recheck the decision

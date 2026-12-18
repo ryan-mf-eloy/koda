@@ -97,5 +97,7 @@ it('resolves switched session capabilities without changing the agent default', 
   expect(await runtimes.capabilities(target)).toMatchObject({ steer: 'native' });
   expect(await runtimes.capabilities({ agentId })).toMatchObject({ steer: 'queue' });
   const stale = { agentId, sessionId: fixtureId('ses', 'missing') };
-  await expect(runtimes.capabilities(stale)).rejects.toMatchObject({ code: 'runtime.ack_stale' });
+  await expect(runtimes.capabilities(stale)).rejects.toMatchObject({
+    code: 'runtime.blocked_by_policy',
+  });
 });

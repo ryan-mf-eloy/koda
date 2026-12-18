@@ -1759,6 +1759,12 @@ separately in the M3 exit gate.
 | ----- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | R3292 | Standalone PTY entry | Use the shared bundle resolver to reach the top-level PTY host. Verify the real attach, echo and restart path separately from repository setup. | L20 §5.13, L28 §5.3 |
 
+### M6 participant resolution
+
+| #     | Topic                           | Decision                                                                                                                                          | Documents               |
+| ----- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| R3290 | Missing runtime consent targets | Identify an absent standalone agent. Reject invalid session participants without identifying them. Neither selector can write an acknowledgement. | L05 §3, L09 §§3.1, 5.18 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -79,11 +79,17 @@ function resolve(ctx: MockContext, target: Target) {
   const log = target.sessionId
     ? ctx.sim.sessions.all().find((row) => row.sessionId === target.sessionId)
     : undefined;
-  if (target.sessionId && !log) fail('runtime.ack_stale');
-  const conversation = log ? ctx.state.conversation(log.conversationId) : undefined;
-  const id = target.agentId ?? conversation?.leadAgentId ?? fail('runtime.ack_stale');
-  if (conversation && !conversation.agentIds.some((candidate) => candidate === id))
-    fail('runtime.ack_stale');
+  const conversation = log ? ctx.state.conversations.get(log.conversationId) : undefined;
+  if (target.sessionId && !conversation) fail('runtime.blocked_by_policy');
+  const id = target.agentId ?? conversation?.leadAgentId ?? fail('runtime.blocked_by_policy');
+  if (conversation) {
+    const participant =
+      conversation.kind === 'channel'
+        ? conversation.agentIds.some((candidate) => candidate === id)
+        : conversation.leadAgentId === id;
+    if (!participant || !ctx.state.agents.some((a) => a.id === id && a.state !== 'archived'))
+      fail('runtime.blocked_by_policy');
+  }
   const agent = ctx.state.agent(id);
   const credential = selected(ctx.state, id, conversation);
   if (credential?.login) local(target.hostId);

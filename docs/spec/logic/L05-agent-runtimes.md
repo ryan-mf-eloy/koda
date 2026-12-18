@@ -358,6 +358,9 @@ Unknown vendor messages are logged (redacted, sampled) and dropped; they never r
   minimal matrix column. Include the current acknowledgement version and the
   uncovered rows for external runtimes. Preserve the full visible limitations
   after acceptance. External-run consent is independent.
+  Report `agent.not_found` for a missing agent selected alone. With a session selector,
+  reject an absent or mismatched participant with `runtime.blocked_by_policy`. Neither
+  case may create an acknowledgement (R3290).
 
 - `runtimes.acknowledgeFullAccess` is the only way to create an acknowledgement. It is local-only
   because it widens power (L09 §3.2); the dialog names the runtime and the target ("on this

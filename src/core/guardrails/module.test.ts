@@ -563,6 +563,9 @@ describe('guardrails policy over the database (L09)', () => {
     expect(view).toMatchObject({ runtime: 'native', guarantee: 'full' });
     expect(view.rows.length).toBeGreaterThan(0);
     expect(() => g.guardrails.enforcement('agt_missing', undefined)).toThrow(/agent.not_found/);
+    expect(() => g.guardrails.enforcement('agt_missing', undefined, S1)).toThrow(
+      /runtime.blocked_by_policy/,
+    );
   });
 
   it('an unknown run is denied, in plan, fail closed', () => {
