@@ -2191,6 +2191,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3325 | Keep fixtures local and test lifetimes explicit | Group bridge, native access, attachment, transfer, tool, panel, CLI and RPC tests by behavior. Preserve all test titles, host checks, database teardown and both object formats. | L00 §3, L05, L08, L20 |
 
+### M6 · Resolve inherited forge accounts
+
+| #     | Topic                            | Decision                                                                                                                                                                                                | Documents          |
+| ----- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R3980 | Resolve inherited forge accounts | Keep project reads available when the inherited Git profile belongs to another provider. Use the integration default on the project host, or show no account. Reject incompatible explicit assignments. | L20 §§3.1, 5.6–5.7 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -967,6 +967,10 @@ for reflected credential material before returning or caching it.
   selection visible and fail the operation. A removed profile account
   requires a new selection. Never infer an enterprise provider when
   multiple forge brands share a host (R2386).
+  If an inherited Git profile belongs to another provider, ignore its account
+  for forge reads. Resolve the integration default for the project host or
+  report `no-account`. Project settings remain readable. An explicit
+  incompatible choice still fails at `updateProject` (R3980).
 - Auth paths (device flow, `gh`/`glab` reuse, PAT, enterprise) are owned by L16 §5.2.
 - Mapping GitHub → views: PR `draft` → `state 'draft'`; `reviewDecision` from GraphQL
   (`REVIEW_REQUIRED` → `review-required`); `mergeable` from `mergeable_state` (`clean`,

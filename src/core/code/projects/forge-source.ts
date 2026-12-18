@@ -16,7 +16,7 @@ export function forgeSource(d: ProjectsDeps, c: Catalog) {
     if (tree && c.resolve(tree).repoId !== repoId) throw new KodaError('code.worktree_not_found');
     const base = URL.parse(r.forge_base_url);
     if (base?.protocol !== 'https:' || base.origin !== r.forge_base_url) return null;
-    const accountId = identity(d, r.git_profile_id, r.forge)?.accountId;
+    const accountId = identity(d, r.git_profile_id, r.forge, 'forge')?.accountId;
     return {
       repoId,
       provider: r.forge,

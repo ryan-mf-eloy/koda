@@ -72,11 +72,17 @@ function requireProfile(all: GitProfileView[], id: string) {
   if (!p) throw new KodaError('profile.invalid');
   return p;
 }
-export function identity(d: ProjectsDeps, id: string | null, host: RepoView['host']) {
+export function identity(
+  d: ProjectsDeps,
+  id: string | null,
+  host: RepoView['host'],
+  purpose: 'git' | 'forge' = 'git',
+) {
   const all = list(d);
   const pick = id ?? resolveRepoProfile(all.map(model), null).profile?.id;
   if (!pick) return;
   const p = requireProfile(all, pick);
+  if (purpose === 'forge' && id === null && p.provider !== host) return;
   if (!isCompatible(p.provider, host)) throw new KodaError('git.profile_incompatible');
   return p;
 }
