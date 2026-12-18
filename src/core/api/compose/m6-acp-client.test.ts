@@ -1,6 +1,8 @@
 import { realpathSync } from 'node:fs';
 import { loginCommands } from '../../../../test/fixtures/m6-acp-terminal';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import * as workspace from '../../workspace';
+import { silentWindowsSampler } from '../../../../test/fixtures/m6-port-sampler';
 import { POLL, type Desktop } from './m4-fixture';
 import {
   acpDesktop,
@@ -129,6 +131,31 @@ it.each(['terminal', 'override', 'invalid-args', 'unsupported', 'personal'])(
     expect(await app.calls()).toEqual([]);
   },
 );
+
+it('L05 AC 12, L20 AC 18: an instant sign-in exit retires a silent Windows port sampler', async () => {
+  const local = workspace.createLocalWorkspace;
+  const { withSampler, children } = silentWindowsSampler();
+  const build = vi
+    .spyOn(workspace, 'createLocalWorkspace')
+    .mockImplementation((opts) =>
+      local(opts.terminalHelperDirectory && opts.spawner ? withSampler(opts) : opts),
+    );
+  try {
+    const app = await acpDesktop();
+    const { kind, child } = await register(app, 'Amber', { mode: 'terminal' });
+    const { runtimes } = app.client;
+    const { value: login } = await runtimes.addLogin({ runtime: kind, isolated: true });
+    await runtimes.signIn(login);
+    await expect.poll(child.lines, POLL).toHaveLength(6);
+    expect(loginCommands(app.clock)).toHaveLength(1);
+    expect(children).toHaveLength(1);
+    expect(children[0]?.request.command).toMatch(/powershell\.exe$/i);
+    expect(children[0]?.signals).toEqual(['SIGKILL']);
+  } finally {
+    for (const proc of children) proc.exit(0);
+    build.mockRestore();
+  }
+});
 
 async function approve(chat: Awaited<ReturnType<typeof connect>>, beforeAnswer?: () => void) {
   const { app, send, target } = chat;

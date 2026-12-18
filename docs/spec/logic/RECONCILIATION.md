@@ -2368,6 +2368,12 @@ separately in the M3 exit gate.
 | ----- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | R4029 | Review submission | Append the confirmed review once to the matching cached timeline, keeping the latest 50 entries. A comment and a review can share an ID. | L20 §5.8  |
 
+### M6 desktop port sampler lifetime
+
+| #     | Topic                 | Decision                                                                                                                                                                                    | Documents        |
+| ----- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| R4007 | Port sampler shutdown | Stop the local port helper before joining the pending read on shutdown or loss of the final owner. Reap a late launch without installing its reader. Keep the sampler for remaining owners. | L20 §5.14, AC 18 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

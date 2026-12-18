@@ -1446,6 +1446,10 @@ when availability changes even without an output event (R2382).
 Retire each PID on process exit, even while the last screen or a tmux
 check is pending. Ignore late hints and removal from a previous owner of
 the same terminal ID (R3907).
+When the last owner leaves or the Core drains, interrupt the local helper
+before waiting for its output. Reap a helper that finishes starting after
+cancellation. A later owner can start a new sample. Release does not need
+a clock tick or a reply from the old helper (R4007).
 Job roots require a matching open
 process row. Do not poll an idle workspace (R2485–2486).
 

@@ -1,6 +1,6 @@
 import * as z from 'zod';
 import type { TerminalView } from '@koda/contracts/entities/terminals';
-import type { DomainEvents, CancelTimer } from '../kernel';
+import { KodaError, type DomainEvents, type CancelTimer } from '../kernel';
 import type { OwnedListener, Workspace } from '../workspace';
 import type { TerminalDeps } from './ports';
 type Scope = Pick<TerminalView, 'worktreeId' | 'hostId'>;
@@ -85,6 +85,28 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
     }
     if (changed) notify();
   }
+  let retiring: Promise<boolean> | undefined;
+  function retireSampler() {
+    return (retiring ??= d
+      .workspace()
+      .closePortSampler?.()
+      .then(
+        () => true,
+        () => false,
+      ));
+  }
+  async function excludeLocal(next: Map<string, Sample>) {
+    if (!d.excluded || ![...next.values()].some((s) => !s.hostId && s.ports.length)) return true;
+    try {
+      const own = new Set(await d.excluded());
+      for (const sample of next.values())
+        if (!sample.hostId) sample.ports = sample.ports.filter((p) => !own.has(p.port));
+      return true;
+    } catch {
+      next.clear();
+      return false;
+    }
+  }
   async function read() {
     const version = revision;
     const groups = groupRoots(active, background);
@@ -98,17 +120,8 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
       }
       if (closed || revision !== version) return;
     }
-    if (!groups.size) await d.workspace().closePortSampler?.();
-    else if (d.excluded && [...next.values()].some((s) => !s.hostId && s.ports.length)) {
-      try {
-        const own = new Set(await d.excluded());
-        for (const sample of next.values())
-          if (!sample.hostId) sample.ports = sample.ports.filter((p) => !own.has(p.port));
-      } catch {
-        available = false;
-        next.clear();
-      }
-    }
+    if (!groups.size) available = (await retireSampler()) ?? true;
+    else if (!(await excludeLocal(next))) available = false;
     if (!closed && version === revision) publish(next, available);
   }
   function request(changed = false) {
@@ -117,9 +130,13 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
     cancel?.();
     if (busy) {
       dirty = true;
+      // A silent helper cannot finish its read until its pipes close.
+      if (changed && !active.size && !background.length) void retireSampler();
       return;
     }
-    busy = read().finally(() => {
+    busy = read().finally(async () => {
+      if (retiring) await retiring;
+      retiring = undefined;
       busy = undefined;
       if (closed) return;
       if (dirty) {
@@ -199,8 +216,8 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
       off();
       retry?.();
       cancel?.();
-      await busy;
-      await d.workspace().closePortSampler?.();
+      const [released] = await Promise.all([retireSampler(), busy]);
+      if (released === false) throw new KodaError('tool.unavailable');
     },
   };
 }

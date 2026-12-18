@@ -69,18 +69,31 @@ export function desktopListeners(
   cwd: string,
 ) {
   let child: StreamingProcess | undefined, reader: AsyncIterator<Uint8Array> | undefined;
+  let opening: Promise<StreamingProcess> | undefined;
+  let closing: Promise<void> | undefined;
+  let revision = 0;
+  async function terminate(proc: StreamingProcess) {
+    proc.kill('SIGKILL');
+    await proc.exited;
+  }
   function close() {
+    if (closing) return closing;
+    revision++;
     const live = child;
+    const pending = opening;
     child = undefined;
+    opening = undefined;
     reader = undefined;
-    if (live) {
-      live.kill('SIGKILL');
-      return live.exited.then(() => {});
-    }
-    return Promise.resolve();
+    // The caller of start observes a failed spawn. Only a successful late launch needs reaping.
+    const cleanup = live ? terminate(live) : pending?.then(terminate, () => {});
+    if (!cleanup) return Promise.resolve();
+    closing = cleanup.finally(() => {
+      closing = undefined;
+    });
+    return closing;
   }
   async function start(command: string, args: string[]) {
-    child = await spawner.spawn({
+    const launch = spawner.spawn({
       owner: 'terminal',
       command,
       args,
@@ -91,7 +104,12 @@ export function desktopListeners(
       stepId: null,
       sandboxed: false,
     });
-    return child;
+    opening = launch;
+    const proc = await launch;
+    if (opening !== launch) throw unavailable();
+    opening = undefined;
+    child = proc;
+    return proc;
   }
   async function collect(command: string, args: string[], emptyAllowed = false) {
     const proc = await start(command, args);
@@ -107,7 +125,9 @@ export function desktopListeners(
     return text;
   }
   async function mac(roots: readonly number[]) {
+    const version = revision;
     const ids = descendants(await collect('/bin/ps', ['-axo', 'pid=,ppid=']), roots);
+    if (version !== revision) throw unavailable();
     const text = await collect(
       '/usr/sbin/lsof',
       ['-nP', '-iTCP', '-sTCP:LISTEN', '-a', '-p', [...ids].join(','), '-Fpcn'],
@@ -144,11 +164,14 @@ export function desktopListeners(
     async sample(pids: readonly number[]) {
       if (!pids.length) return [];
       const roots = z.array(pid).parse(pids);
-      const cancel = clock.setTimer(8000, () => void close());
+      const version = revision;
+      const cancel = clock.setTimer(8000, () => void close().catch(() => {}));
       try {
-        return await (platform === 'win32' ? windows(roots) : mac(roots));
+        const result = await (platform === 'win32' ? windows(roots) : mac(roots));
+        if (version !== revision) throw unavailable();
+        return result;
       } catch {
-        await close();
+        await close().catch(() => {});
         throw unavailable();
       } finally {
         cancel();
