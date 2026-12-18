@@ -2179,6 +2179,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3324 | Keep CLI and Git execution separate from projection | Move Git snapshots, CLI output, model fallback and listing preparation into internal files. Keep the same ports, callers, execution checks and persistence order. | L00 §3, L05, L06, L20 |
 
+### M6 · Keep acceptance cases discoverable in smaller suites
+
+| #     | Topic                                                | Decision                                                                                                                                                                           | Documents             |
+| ----- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| R3323 | Keep acceptance cases discoverable in smaller suites | Split the forge, tool, installer, migration and project suites by responsibility. Keep case names and parameter sets in test files and share only fixture code inside each module. | L00 §3, L05, L08, L20 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -81,6 +81,10 @@ formatting to `cli/output.ts`, and the model router delegates fallback to
 `runner/model-fallback.ts`. `providers/listed-model.ts` prepares discovered models before the sync
 transaction. These helpers stay internal to their owning modules (R3324).
 
+The acceptance index reads test titles directly from `*.test.ts` files. Group related cases there
+and keep reusable test setup in the owning module. Outside `db`, only test entries import
+`db/testing` and supply the database to the fixture (R3323).
+
 ## 4. Conventions
 
 ### 4.1 Identifiers and time
