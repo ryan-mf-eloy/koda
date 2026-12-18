@@ -1533,6 +1533,13 @@ separately in the M3 exit gate.
 | R3185 | CLI attachment cancellation                     | Record the empty file on open. Finish one authorized buffered part before honoring cancellation so cleanup can verify its digest. Preserve files left incomplete by an interrupted write.                                     | L14 §5.4                      |
 | R3186 | Late writes to retired skills                   | Check file identities and timestamps across the last archive read. Preserve a late edit made on an open file. Require instruction review before accepting a quarantined edit.                                                 | L12 §5.6, L09 §5.10           |
 
+### M6 local runtime helper
+
+| #     | Topic                         | Decision                                                                                                                                                                                     | Documents                    |
+| ----- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| R3430 | Authenticated helper delivery | Read only the original private token file. Deliver one validated decision at a time with a separate write deadline. If delivery fails, stop without replay and use the blocking hook status. | L05 §§5.6–5.7                |
+| R3431 | Local helper executable       | Use the current Node host or the development build interpreter with the adjacent bundle. For packaged Electron require the matching native helper and target pin.                            | L05 §5.6, L29 §5.2, ADR 0167 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

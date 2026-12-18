@@ -5,11 +5,16 @@ import { rendererConfig, targetDefine, testHooksDefine } from './vite.shared';
 
 const alias = { '@koda/contracts': resolve(import.meta.dirname, 'src/contracts') };
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ command, mode }) => ({
   main: {
     resolve: { alias },
     // The Core is in this bundle; `--mode test` turns its test hooks on (vite.shared.ts).
-    define: testHooksDefine(mode),
+    define: {
+      ...testHooksDefine(mode),
+      __KODA_DEVELOPMENT_NODE__: JSON.stringify(
+        command === 'serve' || mode === 'test' ? process.execPath : null,
+      ),
+    },
     // Test-mode bundles carry a marker that `pnpm package` refuses (scripts/release-bundle.ts).
     plugins: [testBuildMarker(mode)],
     build: {
@@ -28,6 +33,7 @@ export default defineConfig(({ mode }) => ({
           'artifact-preview': resolve(import.meta.dirname, 'src/core/artifacts/preview-worker.ts'),
           'status-worker': resolve(import.meta.dirname, 'src/core/code/projects/status-worker.ts'),
           'pty-host': resolve(import.meta.dirname, 'src/core/host/pty-entry.ts'),
+          'koda-hook': resolve(import.meta.dirname, 'src/core/host/runtime-helper-entry.ts'),
           'core-cli': resolve(import.meta.dirname, 'src/core/host/node-entry.ts'),
         },
       },
