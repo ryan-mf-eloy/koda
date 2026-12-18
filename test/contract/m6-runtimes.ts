@@ -1,5 +1,48 @@
 import { expect } from 'vitest';
 import type { ContractBackend } from './transport';
+import { refusal } from './m6-local';
+
+export async function providerRegistration(client: ContractBackend['client'], real: boolean) {
+  const input = {
+    kind: 'acp' as const,
+    name: 'New test peer',
+    acp: { command: '/mock/bin/test-peer', args: ['--stdio'] },
+    idempotencyKey: '01JM0CK0000000000000000093',
+  };
+  const base = { kind: input.kind, name: input.name };
+  for (const invalid of [
+    base,
+    { ...base, acp: input.acp, brand: 'openai' as const },
+    { ...base, acp: input.acp, baseUrl: 'https://example.invalid' },
+  ]) {
+    await refusal(client.providers.addConnection(invalid), 'rpc.invalid_input');
+  }
+  if (real) {
+    await refusal(client.providers.addConnection(input), 'runtime.not_installed');
+    expect((await client.providers.list({})).some((row) => row.name === input.name)).toBe(false);
+    return;
+  }
+  const added = await client.providers.addConnection(input);
+  expect(await client.providers.addConnection(input)).toEqual(added);
+  await refusal(
+    client.providers.addConnection({ ...input, name: 'Another' }),
+    'idempotency.conflict',
+  );
+  const { id } = added.value;
+  const matches = (await client.runtimes.list({})).filter((r) => r.acpAgent?.connectionId === id);
+  expect(matches).toHaveLength(1);
+  expect(matches[0]?.acpAgent).toMatchObject({
+    trusted: false,
+    command: input.acp.command,
+    args: input.acp.args,
+  });
+  await refusal(
+    client.providers.addCredential({ connectionId: id, kind: 'cli', label: 'Before review' }),
+    'runtime.disclosure_required',
+  );
+  await client.providers.removeConnection({ id });
+  expect((await client.runtimes.list({})).some((r) => r.acpAgent?.connectionId === id)).toBe(false);
+}
 
 export async function demoInstalls({ client, files }: ContractBackend) {
   const { app, code, runtimes, providers } = client;

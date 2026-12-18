@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { keyForm } from './key-form';
+import { providerRegistration } from './m6-runtimes';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { LEGS, type ContractBackend } from './transport';
 
@@ -94,51 +95,7 @@ for (const leg of LEGS) {
     });
 
     it('L05 AC 17: Providers requires a reviewed ACP definition and keeps registration separate from trust', async () => {
-      const input = {
-        kind: 'acp' as const,
-        name: 'New test peer',
-        acp: { command: '/mock/bin/test-peer', args: ['--stdio'] },
-        idempotencyKey: '01JM0CK0000000000000000093',
-      };
-      const base = { kind: input.kind, name: input.name };
-      for (const invalid of [
-        base,
-        { ...base, acp: input.acp, brand: 'openai' as const },
-        { ...base, acp: input.acp, baseUrl: 'https://example.invalid' },
-      ]) {
-        expect(await codeOf(client.providers.addConnection(invalid))).toBe('rpc.invalid_input');
-      }
-      if (leg.name === 'real') {
-        expect(await codeOf(client.providers.addConnection(input))).toBe('runtime.not_installed');
-        expect((await client.providers.list({})).some((row) => row.name === input.name)).toBe(
-          false,
-        );
-        return;
-      }
-      const added = await client.providers.addConnection(input);
-      expect(await client.providers.addConnection(input)).toEqual(added);
-      expect(await codeOf(client.providers.addConnection({ ...input, name: 'Another' }))).toBe(
-        'idempotency.conflict',
-      );
-      const { id } = added.value;
-      const matches = (await client.runtimes.list({})).filter(
-        (r) => r.acpAgent?.connectionId === id,
-      );
-      expect(matches).toHaveLength(1);
-      expect(matches[0]?.acpAgent).toMatchObject({
-        trusted: false,
-        command: input.acp.command,
-        args: input.acp.args,
-      });
-      expect(
-        await codeOf(
-          client.providers.addCredential({ connectionId: id, kind: 'cli', label: 'Before review' }),
-        ),
-      ).toBe('runtime.disclosure_required');
-      await client.providers.removeConnection({ id });
-      expect((await client.runtimes.list({})).some((r) => r.acpAgent?.connectionId === id)).toBe(
-        false,
-      );
+      await providerRegistration(client, leg.name === 'real');
     });
 
     it('rejects unavailable subscriptions, removal of built-in brands and unsupported pulls', async () => {
