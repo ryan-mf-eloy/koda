@@ -5,7 +5,7 @@ import type { ChangeFeed, Db, EventStore, SettingsRepository } from '../../db';
 import type { Clock, DomainBus, IdGenerator } from '../../kernel';
 import type { RowMac, PathGrants, SecretStore, SecretRedactor } from '../../secrets';
 import type { ProcessSpawner } from '../../processes';
-import type { TerminalSessions } from '../../terminals';
+import type { SignInCallbacks, TerminalSessions } from '../../terminals';
 import type { ExternalKind } from '../ports';
 import type { Entry, registry } from './registry';
 export interface InstallFacts {
@@ -57,7 +57,8 @@ export interface Machine {
   run(command: Command): Promise<{ stdout: string; code: number }>;
   probe(runtime: ExternalKind, command: Command): Promise<ProbeResult>;
   quota?(cmd: Command): Promise<{ key: string; used: number; resetsAt: string | null }[]>;
-  forward?(port: number): Promise<() => void>;
+  /** Revalidate connection and ownership before binding. Abort also cancels pending work. */
+  forward?: SignInCallbacks['forward'];
 }
 export interface InstallDeps {
   discovery?: 'system' | 'path' | 'disabled';
@@ -90,6 +91,12 @@ export interface InstallDeps {
     sessionId: string,
   ): { id: string; hostId: string | null } | null;
   remote?(hostId: string): Machine;
+  signInNotice?(notice: {
+    terminalId: string;
+    code: 'runtime.sign_in_port_busy';
+    params: { port: number; deviceCommand?: 'codex login --device-auth' };
+  }): void;
+  signInNoticeCleared?(notice: { terminalId: string; port: number }): void;
   notice?(
     key: 'runtime.blocked_by_policy' | 'provider.cli_signed_out',
     runtime: ExternalKind,

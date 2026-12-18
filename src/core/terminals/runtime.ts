@@ -4,9 +4,10 @@ import type { TerminalDeps } from './ports';
 import type { terminalRows } from './rows';
 import type { monitorPorts } from './port-monitor';
 import type { terminalAuthorization } from './authorization';
-import { launchPlan, type Intent } from './launch';
+import { checkTarget, launchPlan, type Intent } from './launch';
 import { deferred } from './bridge';
 import { runPty } from './lifetime';
+import { watchSignIn } from './sign-in-callbacks';
 import { checkLink, closeSession, tmuxSession, type HostLink } from './tmux';
 import { hostRecovery, type PendingLaunch } from './host-recovery';
 
@@ -30,7 +31,7 @@ export function terminalRuntime(
       link,
       ws,
     } = plan;
-    if (!link?.tmux) return;
+    if (!link?.tmux || plan.view.kind !== 'user') return;
     const session = tmuxSession(d, link, ws, id);
     if (recover) {
       if (!(await session.exists(signal))) {
@@ -66,14 +67,16 @@ export function terminalRuntime(
     if (plan.prefill) proc.write(Buffer.from(plan.prefill));
     access.invalidate(id);
     const changeSeq = rows.transition(id, 'running');
-    const listener = monitor.add(id, proc.pid, view);
-    const item: Live = runPty(d, rows, view, proc, proc.pty, listener.hint, link, tmux);
+    const listener =
+      view.kind === 'signin' && view.hostId ? undefined : monitor.add(id, proc.pid, view);
+    const item: Live = runPty(d, rows, view, proc, proc.pty, listener?.hint, link, tmux);
+    if (plan.callbacks && link) watchSignIn(d, plan.ws, link, id, proc, item.input, plan.callbacks);
     if (plan.restart) item.generation = changeSeq;
     running.set(id, item);
     const remove = () => {
       if (running.get(id) !== item) return;
       running.delete(id);
-      listener.remove();
+      listener?.remove();
     };
     void item.exited.then(remove, remove);
     return { id, exited: item.exited, changeSeq };
@@ -83,6 +86,10 @@ export function terminalRuntime(
     const { cols, rows: height, cwd } = view;
     const ready = () => {
       check?.();
+      if (plan.callbacks) {
+        checkTarget(ws, view.hostId);
+        plan.callbacks.check();
+      }
       checkLink(d, link);
       if (signal.aborted || closed) throw new KodaError('terminal.spawn_failed');
     };

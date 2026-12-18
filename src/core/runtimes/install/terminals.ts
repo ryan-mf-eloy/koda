@@ -1,35 +1,57 @@
 import { idSchema } from '@koda/contracts/schemas/ids';
 import { KodaError } from '../../kernel';
+import type { SignInCallbacks } from '../../terminals';
 import type { RuntimesService } from '../ports';
 import { canonicalHost, type Discovery } from './detection';
-import { credential } from './credentials';
+import { binding, credential, type Login } from './credentials';
 import { launch } from './launch';
-import type { InstallDeps, ProbeResult } from './ports';
+import type { InstallDeps, Machine, ProbeResult } from './ports';
 import { isolatedEnv } from './local';
 
 export function terminals(
   d: InstallDeps,
   s: Discovery,
   probe: (id: string) => Promise<ProbeResult>,
-  closed: () => boolean,
+  closed: AbortSignal,
 ): Pick<RuntimesService, 'signIn' | 'openInstaller'> {
+  function callbacks(row: Login, machine: Machine): SignInCallbacks {
+    const forward = machine.forward?.bind(machine);
+    const notice = d.signInNotice?.bind(d);
+    if (!forward || !notice) throw new KodaError('host.offline');
+    const expected = binding(row);
+    const deviceCommand =
+      row.installation === 'codex' ? s.definition(row.installation).deviceCommand : undefined;
+    return {
+      signal: closed,
+      check() {
+        if (closed.aborted) throw new KodaError('runtime.killed');
+        s.active(row.installation);
+        if (binding(credential(d, row.id)) !== expected)
+          throw new KodaError('runtime.blocked_by_policy');
+      },
+      forward,
+      busy(terminalId, port) {
+        notice({
+          terminalId,
+          code: 'runtime.sign_in_port_busy',
+          params: { port, ...(deviceCommand ? { deviceCommand } : {}) },
+        });
+      },
+      clear(terminalId, port) {
+        d.signInNoticeCleared?.({ terminalId, port });
+      },
+    };
+  }
   return {
     async signIn({ credentialId: id }) {
-      const row = credential(d, id),
-        host = row.host_id,
-        m = s.machine(host);
+      const row = credential(d, id);
+      const host = row.host_id;
       await s.ensure(row.installation, host);
-      let stop: (() => void) | undefined;
+      if (closed.aborted) throw new KodaError('runtime.killed');
+      const m = s.machine(host);
+      const target = host ? { hostId: host, callbacks: callbacks(row, m) } : {};
       const scratch = m.scratch(d.ids.ulid());
-      const release = () => {
-        stop?.();
-        scratch.close();
-      };
       try {
-        if (host && row.runtime === 'codex') {
-          stop = await m.forward?.(1455);
-          if (!stop) throw new KodaError('runtime.sign_in_port_busy');
-        }
         const interactive = row.installation.startsWith('acp:');
         const args = interactive ? (await probe(id)).terminalArgs : [];
         if (!args) throw new KodaError('runtime.blocked_by_policy');
@@ -38,12 +60,12 @@ export function terminals(
         const terminal = await d.terminals.spawnForSignIn({
           ...cmd,
           cwd: scratch.dir,
-          ...(host ? { hostId: host } : {}),
+          ...target,
         });
         void terminal.exited
-          .finally(release)
+          .finally(() => scratch.close())
           .then(async (code) => {
-            if (code === 0 && !closed()) await probe(id);
+            if (code === 0 && !closed.aborted) await probe(id);
           })
           .catch(() => {});
         return {
@@ -51,7 +73,7 @@ export function terminals(
           changeSeq: d.feed.head(),
         };
       } catch (error) {
-        release();
+        scratch.close();
         throw error;
       }
     },
@@ -72,7 +94,7 @@ export function terminals(
       });
       void terminal.exited
         .then(async () => {
-          if (!closed()) await s.detect(input.kind, host);
+          if (!closed.aborted) await s.detect(input.kind, host);
         })
         .catch(() => {});
       return {

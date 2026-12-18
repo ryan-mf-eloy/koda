@@ -2125,6 +2125,14 @@ separately in the M3 exit gate.
 | ----- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R3322 | Time the first short PTY chunk | Keep the original 16 ms deadline across a short burst. Check that an idle, flushed or disposed intake has no pending timer. Distinguish the deterministic parser check from live client throughput. | L20 §8 and L27 B24 |
 
+### M6 host sign-in callbacks
+
+| #     | Topic                          | Decision                                                                                                                                                                     | Documents                          |
+| ----- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| R3730 | Attribute callback listeners   | Sample only the direct host login's process group on its own Workspace every second. Require a matching host, process and numeric loopback bind. Keep these samples private. | L05 §5.14.6, L20 §5.13.5, ADR 0180 |
+| R3731 | End callbacks with their owner | Confirm the desktop bind for the original request and port. Cancel on lost ownership, stop or shutdown. Close late handles and probe only on a successful login exit.        | L05 §5.14.6, L20 §5.13.5           |
+| R3732 | Report port contention         | Report contention once per listener in its terminal. Clear that port on success or listener loss. Display a validated device-code command when available.                    | L05 §5.14.6, L20 §5.13.5           |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

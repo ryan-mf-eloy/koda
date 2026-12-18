@@ -4,6 +4,7 @@ import { KodaError } from '../kernel';
 import { remoteHost, requireLink } from './tmux';
 import { buildChildEnv } from '../secrets';
 import type { TerminalDeps, ScriptCommand, SignInCommand } from './ports';
+import type { Workspace } from '../workspace';
 import type { KodaInputs } from '@koda/contracts/rpc';
 
 type User = KodaInputs['code']['createTerminal'];
@@ -32,15 +33,26 @@ function scriptArgs(script: ScriptCommand, windows: boolean) {
     return ['-Command', script.commands.map((line) => line + '\nif (!$?) { exit 1 }').join('\n')];
   return ['-l', '-e', '-c', script.commands.join('\n')];
 }
-function workspace(d: TerminalDeps, hostId: string | undefined, user?: User) {
-  if (hostId !== undefined && !remoteHost(hostId)) throw new KodaError('core.no_host');
-  const link = user && hostId ? requireLink(d, hostId) : undefined;
-  const ws = d.workspace(hostId);
+export function checkTarget(ws: Workspace, hostId?: string) {
   if (
     hostId ? ws.target.kind !== 'host' || ws.target.hostId !== hostId : ws.target.kind !== 'local'
   )
     throw new KodaError('core.no_host');
-  return { link, ws };
+}
+function lifetime(intent: Intent) {
+  if ('user' in intent) return { linked: true, signal: intent.signal };
+  if ('script' in intent) return { linked: false, signal: intent.script.signal };
+  const { callbacks, hostId, prefill } = intent.login;
+  if (callbacks && (!hostId || prefill !== undefined)) throw invalid();
+  return { linked: !!callbacks, callbacks, signal: callbacks?.signal };
+}
+function workspace(d: TerminalDeps, hostId: string | undefined, intent: Intent) {
+  if (hostId !== undefined && !remoteHost(hostId)) throw new KodaError('core.no_host');
+  const { linked, callbacks, signal } = lifetime(intent);
+  const link = linked && hostId ? requireLink(d, hostId) : undefined;
+  const ws = d.workspace(hostId);
+  checkTarget(ws, hostId);
+  return { link, ws, callbacks, signal };
 }
 export async function launchPlan(d: TerminalDeps, intent: Intent) {
   const login = 'login' in intent ? intent.login : undefined;
@@ -56,7 +68,7 @@ export async function launchPlan(d: TerminalDeps, intent: Intent) {
       restart.repoId !== tree?.repoId)
   )
     throw new KodaError('code.path_denied');
-  const { link, ws } = workspace(d, hostId, user);
+  const { link, ws, callbacks, signal } = workspace(d, hostId, intent);
   const windows = ws.platform === 'win32';
   const path = windows ? win32 : posix;
   const dir = login?.cwd ?? user?.cwd ?? tree?.root ?? d.home;
@@ -126,7 +138,8 @@ export async function launchPlan(d: TerminalDeps, intent: Intent) {
     argv,
     env,
     prefill,
-    signal: 'user' in intent ? intent.signal : script?.signal,
+    callbacks,
+    signal,
     restart: !!restart,
     timeoutMs,
     scrollback: typeof lines === 'number' ? lines : 10000,

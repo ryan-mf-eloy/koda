@@ -24,6 +24,7 @@ const record = z.strictObject({
   reportsUsage: z.boolean(),
   args: z.array(z.string()),
   login: z.array(z.string()),
+  deviceCommand: z.literal('codex login --device-auth').optional(),
 });
 export const keys = ['claude-cli', 'codex', 'copilot', 'grok', 'acp'] as const;
 export const builtins = ['claude-cli', 'codex', 'copilot', 'grok'] as const;

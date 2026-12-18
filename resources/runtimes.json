@@ -43,6 +43,7 @@
     "steer": true,
     "reportsUsage": true,
     "args": [],
+    "deviceCommand": "codex login --device-auth",
     "login": ["login"]
   },
   "copilot": {
