@@ -2073,6 +2073,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
 | R3315 | Bind feedback to the observed pull revision | Use the current account and repository when saving a pull note. Check the head, both branches and available base and start commits across diff reads and agent reviews. Stop before sending further feedback if the revision changes. Keep confirmed receipts. | L20 §§2.4, 5.8 and ADR 0146 |
 
+### M6 worktree feedback through dev attach
+
+| #     | Topic                                        | Decision                                                                                                                                                                                                                               | Documents          |
+| ----- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R3316 | Check the feedback run after queue admission | Retain both notes on a refused send. Assign a reviewer, deliver one note through the real service and wait for the run to finish with a local model fixture. Verify the quoted lines, recipient, recorded taint and pending selection. | L20 §5.8 and AC 13 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -4,14 +4,14 @@ import { demoIssues, demoReviews, demoPipelines } from './m6-demo';
 import { demoAcp, demoConsent, demoInstalls } from './m6-runtimes';
 import { demoScript, demoProject } from './m6-local';
 import { realCode, realTerminal } from './m6-real';
+import { realFeedback } from './m6-feedback';
 import { answered, coverageRows, m6, type ContractMeta, type RunCase } from './matrix';
 
-// The headless leg has no vendor account, shell installer, linked session or remote.
+// The headless leg has no vendor account, shell installer or remote.
 const refusals = new Set([
   'code.fetch',
   'code.push',
   'code.openInEditor',
-  'code.sendNotes',
   'code.refreshForge',
   'code.listPulls',
   'code.getPull',
@@ -108,6 +108,10 @@ for (const leg of LEGS) {
       demo('L05 AC 31 reports enforceable rows and revokes the grant', demoConsent);
       demo('L05 AC 17 binds ACP trust to the reviewed inputs', demoAcp);
     } else {
+      scenario(
+        'L20 AC 13: deliver one worktree note and complete a real run through dev attach',
+        realFeedback,
+      );
       scenario(
         'L20 AC 17 starts the bundled PTY host, echoes input and restarts a terminal through dev attach',
         realTerminal,

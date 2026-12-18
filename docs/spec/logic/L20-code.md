@@ -1051,6 +1051,11 @@ A response that only marks a review as read cannot establish a change request.
   repository and number. A matching branch name alone cannot identify it. Prefer the latest
   active session that has an active lead and is visible, writable and local. For a new session,
   try the pull's author agent before the project reviewer. Local notes use the reviewer.
+  The [local feedback contract](../../../test/contract/m6-feedback.ts) exercises a
+  refusal with no reviewer, then assigns a reviewer and resends one selected
+  note. Observe run completion separately from the queue receipt. Verify the
+  session belongs to the worktree, the quoted context contains three lines,
+  the run reports taint and the unselected note stays pending (R3316).
   A pull can open its own checkout once a recipient is available.
   Validate the entire selection against the current head and diff before delivery. A reply
   without a line carries empty context. Deliver one quoted user message to the chosen lead.
