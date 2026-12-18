@@ -201,5 +201,6 @@ provider smoke was skipped. The Linux browser and Electron steps passed 149 and 
 Branch `claude/wizardly-archimedes-6qmdw3` only, no PR unless asked, no force-push. Nothing the owner
 asked for may be removed or limited. Honest numbers (unknown is a valid value). Failing test before
 each fix. Machine is memory-constrained: at most about four agents, one heavy command at a time.
-Use at most eight local test workers and keep lower limits in place.
+Use at most four local test workers across the shared queue, including retries
+and isolated guests. Keep stricter limits, test coverage and remote CI unchanged.
 Replies to the owner in Brazilian Portuguese, with progress in numbers.

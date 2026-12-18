@@ -136,7 +136,10 @@ simulations behind the mock transport.
 
 ## Evidence
 
-Use the shared queue for one heavy command at a time. Keep egress blocked.
+Use the shared queue for one heavy command at a time. Limit local tests to four
+workers, including retries and isolated guests. Keep stricter suite limits and
+run real contracts, Electron and performance measurements with one worker.
+Preserve full coverage and remote CI settings. Keep egress blocked.
 Test both the positive case and the closest failure before handing off a
 slice. Include impacted specification text and decisions with each change.
 Report exact revisions, command status, pass and skip counts, actual platform,
