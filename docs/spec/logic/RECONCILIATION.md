@@ -1783,6 +1783,14 @@ separately in the M3 exit gate.
 | ----- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | R3295 | CLI compaction in the browser | Without token counts, keep the request pending separately from numeric history. Confirm once with a system notice and leave usage unknown. Suppress confirmation for cancelled turns. | L07 §5.11, L05 §5.8 |
 
+### M6 CLI file custody on Windows
+
+| #     | Topic                      | Decision                                                                                                                                                                                                                                                                                             | Documents          |
+| ----- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R3830 | Instruction inventory      | Compare whole path components below each authorized root using the native separator. Preserve the file key, identity and fingerprint for review.                                                                                                                                                     | L09 §5.10          |
+| R3831 | Open skill writers         | Retain the authenticated checkout if a move fails. Verify the bounded file contents after final authorization. Record late edits in place even when timestamps are unchanged or a writer blocks a second move. Restore the signed receipt on a failed commit without replacing a competing checkout. | L12 §5.6           |
+| R3832 | Working directory identity | Keep the original journal pending and leave files untouched after a root change. Exercise native replacement and a controlled physical identity change under a live watcher.                                                                                                                         | L05 §3.1, L28 §5.9 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

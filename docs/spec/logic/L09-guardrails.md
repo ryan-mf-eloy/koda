@@ -1306,6 +1306,12 @@ the instruction files in §5.15 effect 2, skill folders and manifests, `.github/
 `.gitlab-ci.yml` and `.husky/**`. Koda preserves the files on disk. The pre-command decision still
 applies. Its approval cannot grant the Core permission to consume any resulting instructions.
 
+Match whole components under each write root using the host's directory
+separator (R3830). The inventory applies these rules on Windows too. A
+backslash in a POSIX filename is literal. Only the rule comparison uses
+slash-separated names. File keys and verified identities keep their original
+meaning.
+
 Before spawn and on exit, Koda inventories the write roots, run temp directory and overlay cache
 asynchronously. The walk has no entry cap and includes tracked files, hidden directories and
 dependencies. It never descends through a symlink. For a linked instruction it fingerprints a

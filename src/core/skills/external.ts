@@ -4,7 +4,7 @@ import { idSchema } from '@koda/contracts/schemas/ids';
 import { publishEvent } from '../db';
 import { KodaError } from '../kernel';
 import { stageFiles } from './attachments';
-import { authenticate, seal } from './cli-ownership';
+import { authenticate, directoryKey, seal } from './cli-ownership';
 import { editRoot, owned } from './cli-root';
 import { drop, type Checkout } from './cli-store';
 import { tree } from './cli-tree';
@@ -20,55 +20,60 @@ export interface Reader {
   sessionId: string;
   hostId?: string;
 }
-function preservePath(ctx: Context, item: Checkout) {
+export function retire(ctx: Context, item: Checkout) {
   const name = owned(ctx, item.root, item.dir);
   const dir = editRoot(ctx, item.root);
   const preferred = join(dir, name + '.external-' + ctx.clock.now());
   const path = lstatSync(preferred, { throwIfNoEntry: false })
     ? preferred + '-' + ctx.ids.ulid()
     : preferred;
+  const source = directoryKey(item.dir);
+  const destination = directoryKey(dir);
+  authenticate(ctx, 'checkout', item);
+  if (directoryKey(item.dir) !== source || directoryKey(dir) !== destination) unsafe();
   if (lstatSync(path, { throwIfNoEntry: false })) unsafe();
+  renameSync(item.dir, path);
   return path;
 }
 
-export function preserve(ctx: Context, item: Checkout, digest: string, readers: Reader[]) {
+export function preserve(
+  ctx: Context,
+  item: Checkout,
+  dir: string,
+  digest: string,
+  readers: Reader[],
+) {
   const { root, skillId, version } = item;
-  const dir = preservePath(ctx, item);
   const host = readers.find((r) => r.hostId)?.hostId;
-  authenticate(ctx, 'checkout', item);
-  const proof = seal(ctx, 'edit', { ...item, dir, treeHash: digest }, item.dir);
-  renameSync(item.dir, dir);
-  try {
-    authenticate(ctx, 'edit', { ...item, dir, treeHash: digest, proof });
-    ctx.db.write((tx) => {
-      tx.conn
-        .prepare(
-          `insert into skill_external_edits(root,skill_id,dir,tree_hash,version,detected_at,proof)
+  const edit = { ...item, dir, treeHash: digest };
+  authenticate(ctx, 'checkout', item, dir);
+  const proof = seal(ctx, 'edit', edit, dir);
+  authenticate(ctx, 'checkout', item, dir);
+  authenticate(ctx, 'edit', { ...edit, proof });
+  ctx.db.write((tx) => {
+    tx.conn
+      .prepare(
+        `insert into skill_external_edits(root,skill_id,dir,tree_hash,version,detected_at,proof)
     values(?,?,?,?,?,?,?)`,
-        )
-        .run(root, skillId, dir, digest, version, ctx.clock.now(), proof);
-      const { agentId } = read(ctx, skillId, undefined, true);
-      publishEvent(
-        ctx,
-        tx,
-        'skill.external_edit_detected',
-        'system',
-        {
-          root,
-          skillId,
-          ...(agentId ? { agentId } : {}),
-          ...(host ? { hostId: idSchema('hst').parse(host) } : {}),
-        },
-        { entityKind: 'skill', entityId: skillId },
-      );
-      for (const r of readers) ctx.cli?.taint(tx, r.sessionId, skillId);
-      drop(tx, item);
-    });
-  } catch (error) {
-    authenticate(ctx, 'checkout', item, dir);
-    if (!lstatSync(item.dir, { throwIfNoEntry: false })) renameSync(dir, item.dir);
-    throw error;
-  }
+      )
+      .run(root, skillId, dir, digest, version, ctx.clock.now(), proof);
+    const { agentId } = read(ctx, skillId, undefined, true);
+    publishEvent(
+      ctx,
+      tx,
+      'skill.external_edit_detected',
+      'system',
+      {
+        root,
+        skillId,
+        ...(agentId ? { agentId } : {}),
+        ...(host ? { hostId: idSchema('hst').parse(host) } : {}),
+      },
+      { entityKind: 'skill', entityId: skillId },
+    );
+    for (const r of readers) ctx.cli?.taint(tx, r.sessionId, skillId);
+    drop(tx, item);
+  });
 }
 
 type Edit = Omit<Checkout, 'refs'>;

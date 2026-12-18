@@ -630,6 +630,11 @@ to that command and does not propagate to test workers or the application.
 On Linux and macOS, the Node test project sets `KODA_REQUIRE_SANDBOX=1` in CI. An inactive
 probe fails the suite. The check job always reports the probe result, including failures.
 Windows runs the platform policy tests without requiring a POSIX sandbox (R174).
+Exercise a real working directory replacement during a CLI turn with the
+workspace watcher unavailable. Repeat with the watcher enabled. If Windows
+refuses the rename under a live watcher, supply the identity of another real
+directory for that root and require the same lease, journal and file checks.
+Exercise that identity substitution independently on every platform (R3832).
 
 | Gate                     | Jobs that must be green                                                                                                                                                                                                                                                                                                                                        | When                                                                      |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |

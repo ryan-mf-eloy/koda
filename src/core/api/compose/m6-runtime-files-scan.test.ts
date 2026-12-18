@@ -1,9 +1,14 @@
-import { mkdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { projectFixture } from '../../db/testing';
-import { fileDesktop } from './m6-runtime-files-fixture';
+import {
+  configureWatch,
+  fileDesktop,
+  replaceWorkingRoot,
+  rootMoves,
+} from './m6-runtime-files-fixture';
 
 async function setup() {
   const f = await fileDesktop(() => startFakeProviderServer([...defaultRoutes]));
@@ -98,25 +103,31 @@ it('L14 §5.6: overlapping inventories on one output retain each observed file�
   expect(f.artifact(one)).toMatchObject({ run_id: a.runId });
   expect(f.artifact(two)).toMatchObject({ run_id: b.runId });
 });
-it('L09 §5.10: a replacement at the same path leaves the original journal pending', async () => {
-  const f = await setup();
-  const a = await f.turn();
-  const lease = a.start();
-  await lease.beforeTurn(a.runId, signal);
-  renameSync(a.cwd, a.cwd + '-original');
-  mkdirSync(a.cwd);
-  const file = join(a.cwd, 'new-root.md');
-  writeFileSync(file, 'another directory');
-  expect(lease.valid()).toBe(false);
-  await expect(lease.afterTurn(a.runId)).rejects.toMatchObject({ code: 'guardrail.scope_race' });
-  expect(f.artifact(file)).toBeUndefined();
-  expect(
-    f.t.db
-      .prepare('select count(*) from sandbox_commands where scan_complete=0 and run_id=?')
-      .pluck()
-      .get(a.runId),
-  ).toBe(1);
-});
+it.each(rootMoves)(
+  'L09 §5.10: a replacement at the same path leaves the original journal pending (%s)',
+  async (mode) => {
+    const f = await setup();
+    const a = await f.turn();
+    configureWatch(a.opts.workspace, mode);
+    const lease = a.start();
+    await lease.beforeTurn(a.runId, signal);
+    expect(lease.valid()).toBe(true);
+    replaceWorkingRoot(a.cwd, mode);
+    const file = join(a.cwd, 'new-root.md');
+    writeFileSync(file, 'another directory');
+    expect(lease.valid()).toBe(false);
+    await expect(lease.afterTurn(a.runId)).rejects.toMatchObject({ code: 'guardrail.scope_race' });
+    await lease.release();
+    expect(readFileSync(file, 'utf8')).toBe('another directory');
+    expect(f.artifact(file)).toBeUndefined();
+    expect(
+      f.t.db
+        .prepare('select count(*) from sandbox_commands where scan_complete=0 and run_id=?')
+        .pluck()
+        .get(a.runId),
+    ).toBe(1);
+  },
+);
 it('L14 AC 28: an owner turn copying a file into another conversation’s folder does not confer origin', async () => {
   const f = await setup();
   const a = await f.turn();

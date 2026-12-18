@@ -1,5 +1,8 @@
+import type * as NativeFs from 'node:fs';
 import {
   closeSync,
+  lstatSync,
+  readdirSync,
   openSync,
   writeSync,
   existsSync,
@@ -9,30 +12,34 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
 import { KodaError } from '../kernel';
-import { createLibrary } from './library';
+import { checkoutFixture } from '../../../test/fixtures/m6-skill-checkout';
 import { createMaterializer } from './materialize';
-import { fixture, form, local } from './testing';
+import { local } from './testing';
 
-async function setup() {
+const delayed = vi.hoisted(() => ({ times: undefined as NativeFs.BigIntStats | undefined }));
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof NativeFs>();
+  return {
+    ...fs,
+    renameSync: vi.fn(fs.renameSync),
+    lstatSync(path: NativeFs.PathLike, options?: NativeFs.StatOptions) {
+      const stat = fs.lstatSync(path, options);
+      const held = delayed.times;
+      if (stat && held && stat.dev === held.dev && stat.ino === held.ino && 'mtimeNs' in stat) {
+        stat.mtimeNs = held.mtimeNs;
+        stat.ctimeNs = held.ctimeNs;
+      }
+      return stat;
+    },
+  };
+});
+
+function setup() {
   const t = migratedTestDb();
-  const f = fixture(t);
-  onTestFinished(() => f.close());
-  const { agentId, sessionId } = seedToolRun(t);
-  const root = join(f.out.path, 'work');
-  mkdirSync(root);
-  f.sessions.set(sessionId, { root, runtime: 'codex' });
-  const family = join(root, '.agents', 'skills');
-  const dir = join(family, 'koda-plan');
-  const spec = join(dir, 'SKILL.md');
-  const lib = createLibrary(f.deps);
-  const cli = createMaterializer(lib);
-  const skill = (await lib.service.create({ form: form('plan', agentId) }, local)).value;
-  const lease = await cli.materialize(agentId, sessionId);
-  expect(existsSync(spec)).toBe(true);
-  return { t, f, root, dir, spec, family, skill, lease, cli, lib };
+  return checkoutFixture(t, seedToolRun(t));
 }
 
 it('L12 AC 16: a byte-identical user replacement is not an owned folder on release or boot', async () => {
@@ -98,30 +105,124 @@ it('L12 AC 17: same-size bytes changed after inspection survive the retirement s
   expect(readFileSync(join(String(preserved), 'SKILL.md'), 'utf8')).toBe(replacement);
 });
 
+function hiddenWriter(root: string) {
+  const edits = join(root, '.koda', 'skill-edits', '.agents');
+  const name = readdirSync(edits).find((name) => name.startsWith('koda-plan.external-'));
+  if (!name) throw new Error('Missing retired checkout');
+  return openSync(join(edits, name, 'SKILL.md'), 'r+');
+}
+
+function refuseMove() {
+  vi.mocked(renameSync).mockImplementationOnce(() => {
+    throw Object.assign(new Error('Open descendant'), { code: 'EPERM' });
+  });
+}
+
+async function lateWrite(checkpoint: number, mode: 'native' | 'delayed' | 'blocked' | 'held') {
+  const { f, lease, spec, t, root, cli } = await setup();
+  const original = readFileSync(spec, 'utf8');
+  const replacement = Buffer.from(original.slice(0, -1) + '!');
+  const issuer = f.deps.cli?.ownership;
+  if (!issuer) throw new Error('Missing test authority');
+  const accept = issuer.accepts;
+  if (mode === 'delayed') delayed.times = lstatSync(spec, { bigint: true });
+  if (mode === 'blocked') refuseMove();
+  let writer = mode === 'delayed' || mode === 'held' ? undefined : openSync(spec, 'r+');
+  let hiddenChecks = 0;
+  function closeWriter() {
+    if (writer !== undefined) closeSync(writer);
+    writer = undefined;
+  }
+  try {
+    issuer.accepts = (...args) => {
+      if (!existsSync(spec)) {
+        ++hiddenChecks;
+        // If the OS disallows carrying the writer through a rename, open before the final read.
+        if (hiddenChecks === 1) writer ??= hiddenWriter(root);
+        if (hiddenChecks === checkpoint && writer !== undefined) {
+          writeSync(writer, replacement, 0, replacement.length, 0);
+          if (mode === 'held') refuseMove();
+          else if (process.platform === 'win32') closeWriter();
+        }
+      }
+      return accept(...args);
+    };
+    await lease.release();
+    if (mode === 'blocked') expect(hiddenChecks).toBe(0);
+    if (!hiddenChecks && writer !== undefined) {
+      expect(mode === 'blocked' || process.platform === 'win32').toBe(true);
+      expect(vi.mocked(renameSync).mock.results.at(-1)).toMatchObject({
+        type: 'throw',
+        value: { code: expect.stringMatching(/^(EPERM|EBUSY|EACCES)$/) },
+      });
+      expect(readFileSync(spec, 'utf8')).toBe(original);
+      expect(f.warnings).toHaveLength(1);
+      closeWriter();
+      await cli.recover();
+    }
+  } finally {
+    delayed.times = undefined;
+    vi.mocked(renameSync).mockReset();
+    closeWriter();
+  }
+  expect(hiddenChecks).toBeGreaterThanOrEqual(checkpoint);
+  const preserved = t.db.conn.prepare('select dir from skill_external_edits').pluck().get();
+  expect(preserved).toBeTypeOf('string');
+  expect(readFileSync(join(String(preserved), 'SKILL.md'))).toEqual(replacement);
+}
+
 it.each([2, 3])(
   'L12 AC 17: an existing writer can change the hidden checkout during retirement at check %i',
-  async (checkpoint) => {
-    const { f, lease, spec, t } = await setup();
-    const replacement = Buffer.from(readFileSync(spec, 'utf8').slice(0, -1) + '!');
-    const issuer = f.deps.cli?.ownership;
-    if (!issuer) throw new Error('Missing test authority');
-    const accept = issuer.accepts;
+  (checkpoint) => lateWrite(checkpoint, 'native'),
+);
+
+it.each([2, 3])(
+  'L12 AC 17: delayed file times cannot hide a same-size write at retirement check %i',
+  (checkpoint) => lateWrite(checkpoint, 'delayed'),
+);
+
+it.each([2, 3])(
+  'L12 AC 17: recovery after a refused move preserves a late write at hidden check %i',
+  (checkpoint) => lateWrite(checkpoint, 'blocked'),
+);
+
+it.each([2, 3])(
+  'L12 AC 17: a writer holding the retired folder cannot prevent review at check %i',
+  (checkpoint) => lateWrite(checkpoint, 'held'),
+);
+
+it.each([true, false])(
+  'L12 AC 16, 17: a refused rename retains ownership through recovery after a writer closes (edit %s)',
+  async (edit) => {
+    const { f, lease, spec, t, dir, cli } = await setup();
+    const original = readFileSync(spec);
+    const receipt = t.db.conn.prepare('select proof from skill_materializations').pluck();
+    const prior = receipt.get();
+    expect(prior).toBeTypeOf('string');
     const writer = openSync(spec, 'r+');
-    let hiddenChecks = 0;
+    refuseMove();
     try {
-      issuer.accepts = (...args) => {
-        // The writer opened the published path. Its handle survives the rename and archive read.
-        if (!existsSync(spec) && ++hiddenChecks === checkpoint)
-          writeSync(writer, replacement, 0, replacement.length, 0);
-        return accept(...args);
-      };
       await lease.release();
+      expect(renameSync).toHaveBeenLastCalledWith(
+        dir,
+        expect.stringContaining('koda-plan.external-'),
+      );
+      expect(f.warnings).toHaveLength(1);
+      expect(receipt.get()).toBe(prior);
+      expect(readFileSync(spec)).toEqual(original);
+      if (edit) writeSync(writer, Buffer.from('Edit'), 0, 4, original.length);
     } finally {
       closeSync(writer);
     }
-    expect(hiddenChecks).toBeGreaterThanOrEqual(checkpoint);
-    const preserved = t.db.conn.prepare('select dir from skill_external_edits').pluck().get();
-    expect(preserved).toBeTypeOf('string');
-    expect(readFileSync(join(String(preserved), 'SKILL.md'))).toEqual(replacement);
+    await cli.recover();
+    await cli.recover();
+    expect(receipt.get()).toBeUndefined();
+    expect(existsSync(spec)).toBe(false);
+    const edits = t.db.conn.prepare('select dir from skill_external_edits').pluck().all();
+    expect(edits).toHaveLength(edit ? 1 : 0);
+    if (edit)
+      expect(readFileSync(join(String(edits[0]), 'SKILL.md'), 'utf8')).toBe(
+        original.toString() + 'Edit',
+      );
   },
 );
