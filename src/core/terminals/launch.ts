@@ -1,6 +1,7 @@
 import { win32, posix } from 'node:path';
 import { TerminalViewSchema, type TerminalView } from '@koda/contracts/entities/terminals';
 import { KodaError } from '../kernel';
+import { remoteHost, requireLink } from './tmux';
 import { buildChildEnv } from '../secrets';
 import type { TerminalDeps, ScriptCommand, SignInCommand } from './ports';
 import type { KodaInputs } from '@koda/contracts/rpc';
@@ -31,6 +32,16 @@ function scriptArgs(script: ScriptCommand, windows: boolean) {
     return ['-Command', script.commands.map((line) => line + '\nif (!$?) { exit 1 }').join('\n')];
   return ['-l', '-e', '-c', script.commands.join('\n')];
 }
+function workspace(d: TerminalDeps, hostId: string | undefined, user?: User) {
+  if (hostId !== undefined && !remoteHost(hostId)) throw new KodaError('core.no_host');
+  const link = user && hostId ? requireLink(d, hostId) : undefined;
+  const ws = d.workspace(hostId);
+  if (
+    hostId ? ws.target.kind !== 'host' || ws.target.hostId !== hostId : ws.target.kind !== 'local'
+  )
+    throw new KodaError('core.no_host');
+  return { link, ws };
+}
 export async function launchPlan(d: TerminalDeps, intent: Intent) {
   const login = 'login' in intent ? intent.login : undefined;
   const user = 'user' in intent ? intent.user : undefined;
@@ -45,11 +56,7 @@ export async function launchPlan(d: TerminalDeps, intent: Intent) {
       restart.repoId !== tree?.repoId)
   )
     throw new KodaError('code.path_denied');
-  const ws = d.workspace(hostId);
-  if (
-    hostId ? ws.target.kind !== 'host' || ws.target.hostId !== hostId : ws.target.kind !== 'local'
-  )
-    throw new KodaError('core.no_host');
+  const { link, ws } = workspace(d, hostId, user);
   const windows = ws.platform === 'win32';
   const path = windows ? win32 : posix;
   const dir = login?.cwd ?? user?.cwd ?? tree?.root ?? d.home;
@@ -113,6 +120,7 @@ export async function launchPlan(d: TerminalDeps, intent: Intent) {
   const lines = d.settings.get('terminal.scrollback');
   const timeoutMs = script ? (script.kind === 'setup' ? 30 : 5) * 60000 : 0;
   return {
+    link,
     ws,
     view,
     argv,

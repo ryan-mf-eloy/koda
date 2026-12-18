@@ -22,6 +22,12 @@ interface Reader {
 }
 export type Screen = Pick<TerminalSnapshot, 'data' | 'seq'>;
 
+type EndStatus = number | null | 'lost';
+export function* terminalEnd(status: EndStatus, cursor = 0): Generator<Frame> {
+  if (status !== 'lost') yield { type: 'items', items: [{ kind: 'exit', code: status }], cursor };
+  yield { type: 'end', reason: 'completed' };
+}
+
 export function terminalOutput(clock: Clock, pty: PtyControl, redactor: SecretRedactor) {
   const replay: Chunk[] = [];
   const readers = new Set<Reader>();
@@ -29,7 +35,7 @@ export function terminalOutput(clock: Clock, pty: PtyControl, redactor: SecretRe
     seq = 0,
     paused = false,
     stopping = false,
-    ended: number | null | undefined,
+    ended: EndStatus | undefined,
     tail = '';
   function pressure() {
     const lag = stopping ? 0 : Math.max(0, ...Array.from(readers, (r) => r.lag()));
@@ -130,8 +136,7 @@ export function terminalOutput(clock: Clock, pty: PtyControl, redactor: SecretRe
             continue;
           }
         } else if (ended !== undefined) {
-          yield { type: 'items', items: [{ kind: 'exit', code: ended }], cursor };
-          yield { type: 'end', reason: 'completed' };
+          yield* terminalEnd(ended, cursor);
           return;
         }
         if (heartbeat) {
@@ -159,7 +164,7 @@ export function terminalOutput(clock: Clock, pty: PtyControl, redactor: SecretRe
     push,
     attach,
     snapshot,
-    finish(code: number | null) {
+    finish(code: EndStatus) {
       ended = code;
       tail = '';
       for (const reader of readers) reader.wake();

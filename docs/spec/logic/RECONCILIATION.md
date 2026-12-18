@@ -1426,6 +1426,14 @@ separately in the M3 exit gate.
 | R3481 | Keep input grants in memory     | Bind each grant to the current device authorization and PTY. Fix its deadline at the first approved write plus eight hours. Expose active grants without retaining input bytes.   | L20 §5.13.2, L24 §3.4        |
 | R3482 | Cancel stale terminal decisions | Stop cancels matching pending writes. Exit, replacement and shutdown discard stale decisions. Review live close independently of input. Allow an exited tab to close immediately. | L20 §§3.5, 5.13.2, L24 §3.4  |
 
+### M6 host terminal recovery
+
+| #     | Topic                        | Decision                                                                                                                                                                      | Documents                              |
+| ----- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| R3560 | Recover the original session | Create once and attach to the exact tmux target. A missing session exits. Recovery checks the host and workspace again and issues a fresh screen without previous grants.     | L20 §§4.3, 5.13.3, L24b §5.7, ADR 0172 |
+| R3561 | POSIX without tmux           | Follow L20 §4.3 when the link ends. Save the screen, mark the tab exited with a null code and require explicit restart.                                                       | L20 §4.3, L24b §§5.6–7                 |
+| R3562 | Close during link loss       | Delete from the user view immediately. Retain a private cleanup record until the same host confirms removal. Sealing a replacement clears the authority to act on the source. | L20 §§2.6, 5.13.3, L02 §4.4, ADR 0172  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

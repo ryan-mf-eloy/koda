@@ -5,11 +5,14 @@ import { TerminalViewSchema, type TerminalView } from '@koda/contracts/entities/
 import { KodaError } from '../kernel';
 import type { WriteTx } from '../db';
 import type { TerminalDeps } from './ports';
+import { hostRows } from './host-rows';
 
 const owner = (id: string) => ({ kind: 'terminal_scrollback' as const, id });
 export function terminalRows(d: TerminalDeps) {
   const { db, feed, domainBus, blobs } = d;
-  const select = `select id,repo_id as repoId,worktree_id as worktreeId,host_id as hostId,title,cwd,shell,kind,state,exit_code as exitCode,cols,rows from terminals`;
+  const hosts = hostRows(db);
+  // Restore clears tmux_session. An erased shell still excludes closed rows from every view.
+  const select = `select id,repo_id as repoId,worktree_id as worktreeId,host_id as hostId,title,cwd,shell,kind,state,exit_code as exitCode,cols,rows from terminals where shell<>'' and (tmux_session is null or tmux_session not like 'close:%')`;
   function view(raw: unknown) {
     return TerminalViewSchema.parse(
       Object.fromEntries(
@@ -20,12 +23,12 @@ export function terminalRows(d: TerminalDeps) {
     );
   }
   function current(id: string) {
-    const row = db.conn.prepare(select + ' where id=?').get(id);
+    const row = db.conn.prepare(select + ' and id=?').get(id);
     return row ? view(row) : undefined;
   }
   function list(worktreeId?: string) {
     return db.conn
-      .prepare(select + ' where (? is null or worktree_id=?) order by created_at,id')
+      .prepare(select + ' and (? is null or worktree_id=?) order by created_at,id')
       .all(worktreeId ?? null, worktreeId ?? null)
       .map(view);
   }
@@ -73,18 +76,30 @@ export function terminalRows(d: TerminalDeps) {
       const updated = tx.conn
         .prepare(
           `update terminals set state='starting',exit_code=null,shell=?,kind='user'
-      where id=? and state='exited' and cwd=? and repo_id is ? and worktree_id is ? and host_id is ?`,
+      where id=? and state='exited' and shell<>'' and tmux_session is null and cwd=? and repo_id is ? and worktree_id is ? and host_id is ?`,
         )
         .run(v.shell, v.id, v.cwd, v.repoId ?? null, v.worktreeId ?? null, v.hostId ?? null);
       if (!updated.changes) throw new KodaError('terminal.exited');
       changed(tx, v.id);
     });
   }
+  function connectionState(id: string, state: 'lost' | 'reattaching') {
+    db.write((tx) => {
+      const result = tx.conn
+        .prepare(
+          `update terminals set state=? where id=? and shell<>'' and state<>'exited' and state<>?`,
+        )
+        .run(state, id, state);
+      if (result.changes) changed(tx, id);
+    });
+  }
   function transition(id: string, state: 'running' | 'exited', code: number | null = null) {
     return db.write((tx) => {
       const updated = tx.conn
-        .prepare('update terminals set state=?,exit_code=? where id=?')
-        .run(state, code, id);
+        .prepare(
+          `update terminals set state=?,exit_code=?,tmux_session=case when ?='exited' then null else tmux_session end where id=? and shell<>''`,
+        )
+        .run(state, code, state, id);
       if (!updated.changes) return feed.head();
       if (state === 'running') {
         const old = blobId(id);
@@ -112,10 +127,12 @@ export function terminalRows(d: TerminalDeps) {
       return changed(tx, id);
     });
   }
-  function remove(id: string) {
+  function remove(id: string, deferHost?: string) {
     return db.write((tx) => {
       const old = blobId(id);
-      tx.conn.prepare('delete from terminals where id=?').run(id);
+      if (deferHost) hosts.defer(tx, id, deferHost);
+      else if (!tx.conn.prepare("delete from terminals where id=? and shell<>''").run(id).changes)
+        throw new KodaError('rpc.not_found');
       if (old) blobs.removeRef(tx, old, owner(id));
       tx.afterCommit(() => domainBus.emit('terminal.closed', { terminalId: terminalId.parse(id) }));
       return changed(tx, id, 'delete');
@@ -145,6 +162,23 @@ export function terminalRows(d: TerminalDeps) {
     if (!blob || blob.size > 16 * 1024 * 1024 || (await blobs.verify(key)) !== 'ok') return '';
     return d.redactor.redact(await readFile(blob.path, 'utf8')).text;
   }
-  for (const row of list()) if (row.state !== 'exited') transition(row.id, 'exited');
-  return { list, current, requireRow, reserve, restart, transition, update, remove, save, read };
+  for (const row of list()) {
+    if (row.state === 'exited') continue;
+    if (hosts.owns(row)) connectionState(row.id, 'lost');
+    else transition(row.id, 'exited');
+  }
+  return {
+    hosts,
+    connectionState,
+    list,
+    current,
+    requireRow,
+    reserve,
+    restart,
+    transition,
+    update,
+    remove,
+    save,
+    read,
+  };
 }

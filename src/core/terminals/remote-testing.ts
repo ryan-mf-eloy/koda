@@ -16,7 +16,10 @@ export const biometric = {
 export const denied = { code: 'rpc.forbidden', messageRef: { params: { reason: 'approval' } } };
 export const hours = 60 * 60 * 1000;
 
-export function paired<T extends Parameters<typeof sessionFixture>[0]>(t: T) {
+export function paired<T extends Parameters<typeof sessionFixture>[0]>(
+  t: T,
+  host?: Parameters<typeof sessionFixture>[3],
+) {
   const requests: TerminalRequest[] = [];
   const devices = new Map<string, { name: string; expiresAt: number; signal: AbortSignal }>();
   function add(id: string, name: string, lifetime = 24 * hours) {
@@ -39,7 +42,7 @@ export function paired<T extends Parameters<typeof sessionFixture>[0]>(t: T) {
       requests.push(call);
     },
   };
-  const f = sessionFixture(t, false, remote);
+  const f = sessionFixture(t, false, remote, host);
   function latest() {
     const call = requests.at(-1);
     if (!call) throw new Error('No terminal decision requested');

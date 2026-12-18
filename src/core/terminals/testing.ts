@@ -1,6 +1,11 @@
 import { onTestFinished, vi } from 'vitest';
 import { createDomainBus } from '../kernel';
-import { createLocalWorkspace, type ProcessHandle, type SpawnOpts } from '../workspace';
+import {
+  createLocalWorkspace,
+  type ProcessHandle,
+  type SpawnOpts,
+  type Workspace,
+} from '../workspace';
 import { createRedactor } from '../secrets';
 import { createTerminals, type TerminalDeps, type TerminalRemote } from './index';
 import { PassThrough } from 'node:stream';
@@ -14,6 +19,10 @@ export function sessionFixture<T extends FixtureKernel>(
   t: T,
   testEcho = false,
   remote?: TerminalRemote,
+  host?: Pick<TerminalDeps, 'hosts' | 'projects'> & {
+    exec: Workspace['exec'];
+    target?(id: string): string;
+  },
 ) {
   const redactor = createRedactor();
   const write = vi.fn(),
@@ -59,6 +68,7 @@ export function sessionFixture<T extends FixtureKernel>(
   });
   const deps: TerminalDeps = {
     ...(remote ? { remote } : {}),
+    ...(host?.hosts ? { hosts: host.hosts } : {}),
     ...t,
     settings: { get: () => 1000 },
     domainBus: createDomainBus(),
@@ -69,15 +79,20 @@ export function sessionFixture<T extends FixtureKernel>(
     redactor,
     workspace: (hostId) => ({
       ...workspace,
-      target: hostId ? { kind: 'host', hostId } : { kind: 'local' },
+      target: hostId
+        ? { kind: 'host', hostId: host?.target?.(hostId) ?? hostId }
+        : { kind: 'local' },
+      exec: host?.exec ?? vi.fn(),
       spawn,
       realpath,
       lstat: async () => ({ kind: 'dir', size: 0, dev: 0, ino: 0, mtimeMs: 0, mode: 0, nlink: 1 }),
       listListeningPorts: async () => [],
     }),
-    projects: () => {
-      throw new Error();
-    },
+    projects:
+      host?.projects ??
+      (() => {
+        throw new Error();
+      }),
     pty: { spawn: vi.fn(), close: vi.fn() },
   };
   let sessions = createTerminals(deps);
@@ -87,6 +102,7 @@ export function sessionFixture<T extends FixtureKernel>(
   });
   return {
     ...t,
+    domainBus: deps.domainBus,
     redactor,
     sessions,
     realpath,

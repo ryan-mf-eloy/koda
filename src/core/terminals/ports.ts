@@ -91,7 +91,13 @@ export interface TerminalRemote {
   request(call: TerminalRequest): void;
   bind(input: TerminalRemoteInput): () => void;
 }
+export interface TerminalHosts {
+  /** The signal identifies one authenticated connection. Abort it when that connection ends. */
+  connection(hostId: string): { tmux: boolean; signal: AbortSignal } | undefined;
+  onConnected(recover: (hostId: string) => Promise<void>): () => void;
+}
 export interface TerminalDeps {
+  hosts?: TerminalHosts;
   remote?: TerminalRemote;
   clock: Clock;
   ids: IdGenerator;

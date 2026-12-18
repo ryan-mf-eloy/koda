@@ -1,0 +1,222 @@
+import type { TerminalView } from '@koda/contracts/entities/terminals';
+import { KodaError } from '../kernel';
+import type { TerminalDeps } from './ports';
+import type { terminalRows } from './rows';
+import type { monitorPorts } from './port-monitor';
+import type { terminalAuthorization } from './authorization';
+import { launchPlan, type Intent } from './launch';
+import { deferred } from './bridge';
+import { runPty } from './lifetime';
+import { checkLink, closeSession, tmuxSession, type HostLink } from './tmux';
+import { hostRecovery, type PendingLaunch } from './host-recovery';
+
+type Live = ReturnType<typeof runPty> & { generation?: number };
+type Plan = Awaited<ReturnType<typeof launchPlan>>;
+export function terminalRuntime(
+  d: TerminalDeps,
+  rows: ReturnType<typeof terminalRows>,
+  monitor: ReturnType<typeof monitorPorts>,
+  access: ReturnType<typeof terminalAuthorization>,
+) {
+  const running = new Map<string, Live>();
+  const pending = new Map<string, PendingLaunch>();
+  const preparing = new Map<string, AbortController>();
+  const ending = new Map<string, Promise<number>>();
+  let closed = false;
+  const busy = (id: string) => preparing.has(id) || pending.has(id) || ending.has(id);
+  async function begin(plan: Plan, signal: AbortSignal, recover: boolean) {
+    const {
+      view: { id, cwd, cols, rows: height },
+      link,
+      ws,
+    } = plan;
+    if (!link?.tmux) return;
+    const session = tmuxSession(d, link, ws, id);
+    if (recover) {
+      if (!(await session.exists(signal))) {
+        rows.transition(id, 'exited');
+        throw new KodaError('terminal.exited');
+      }
+    } else {
+      await session.create(cwd, cols, height, signal);
+      try {
+        rows.hosts.record(id, link.hostId);
+      } catch (error) {
+        await closeSession(d, link.hostId, id);
+        throw error;
+      }
+    }
+    return session;
+  }
+  async function fail(view: TerminalView, recover: boolean) {
+    const { id, hostId } = view;
+    if (recover) rows.connectionState(id, 'lost');
+    else if (hostId && rows.hosts.owns(view) && !(await closeSession(d, hostId, id)))
+      rows.remove(id, hostId);
+    else rows.transition(id, 'exited');
+  }
+  function dispatch(
+    plan: Plan,
+    proc: Awaited<ReturnType<Plan['ws']['spawn']>>,
+    tmux: Awaited<ReturnType<typeof begin>>,
+  ) {
+    const { view, link } = plan;
+    const { id } = view;
+    if (!proc.pty || !rows.current(id)) throw new KodaError('terminal.spawn_failed');
+    if (plan.prefill) proc.write(Buffer.from(plan.prefill));
+    access.invalidate(id);
+    const changeSeq = rows.transition(id, 'running');
+    const listener = monitor.add(id, proc.pid, view);
+    const item: Live = runPty(d, rows, view, proc, proc.pty, listener.hint, link, tmux);
+    if (plan.restart) item.generation = changeSeq;
+    running.set(id, item);
+    const remove = () => {
+      if (running.get(id) !== item) return;
+      running.delete(id);
+      listener.remove();
+    };
+    void item.exited.then(remove, remove);
+    return { id, exited: item.exited, changeSeq };
+  }
+  async function spawn(plan: Plan, signal: AbortSignal, recover: boolean, check?: () => void) {
+    const { view, env, ws, argv, scrollback, timeoutMs, link } = plan;
+    const { cols, rows: height, cwd } = view;
+    const ready = () => {
+      check?.();
+      checkLink(d, link);
+      if (signal.aborted || closed) throw new KodaError('terminal.spawn_failed');
+    };
+    let proc;
+    try {
+      const tmux = await begin(plan, signal, recover);
+      ready();
+      proc = await ws.spawn(tmux?.attach ?? argv, {
+        owner: 'terminal',
+        cwd,
+        env,
+        signal,
+        timeoutMs,
+        stdin: 'pipe',
+        pty: { cols, rows: height, term: 'xterm-256color', scrollback },
+      });
+      ready();
+      return dispatch(plan, proc, tmux);
+    } catch (error) {
+      proc?.kill('SIGKILL');
+      proc?.pty?.dispose?.();
+      await fail(view, recover);
+      if (error instanceof KodaError && error.code === 'rpc.forbidden') throw error;
+      throw new KodaError('terminal.spawn_failed');
+    }
+  }
+  function ready(plan: Plan, recovery?: HostLink) {
+    if (closed) throw new KodaError('core.shutting_down');
+    checkLink(d, plan.link);
+    if (plan.restart && plan.signal?.aborted) throw new KodaError('terminal.exited');
+    plan.signal?.throwIfAborted();
+    if (recovery && (!plan.link?.tmux || plan.link.signal !== recovery.signal))
+      throw new KodaError('core.no_host');
+  }
+  async function launch(intent: Intent, check?: () => void, recovery?: HostLink) {
+    const plan = await launchPlan(d, intent);
+    const { link, view } = plan;
+    check?.();
+    ready(plan, recovery);
+    const controller = new AbortController();
+    const signals = [controller.signal];
+    if (plan.signal) signals.push(plan.signal);
+    if (link) signals.push(link.signal);
+    if (!recovery) {
+      if (plan.restart) rows.restart(view);
+      else rows.reserve(view);
+    }
+    const started = deferred<void>();
+    pending.set(view.id, { link, controller, started: started.promise });
+    try {
+      return await spawn(plan, AbortSignal.any(signals), !!recovery, check);
+    } finally {
+      pending.delete(view.id);
+      started.resolve();
+    }
+  }
+  async function restart(user: TerminalView, check?: () => void, recovery?: HostLink) {
+    const { id } = user;
+    if (busy(id)) throw new KodaError('rpc.invalid_input');
+    access.invalidate(id);
+    const controller = new AbortController();
+    preparing.set(id, controller);
+    try {
+      if (recovery) rows.connectionState(id, 'reattaching');
+      return await launch({ user, restart: user, signal: controller.signal }, check, recovery);
+    } finally {
+      preparing.delete(id);
+    }
+  }
+  const unsubscribe = hostRecovery(d, rows, { running, ending, pending }, async (row, link) => {
+    if (busy(row.id)) return;
+    try {
+      await restart(row, undefined, link);
+    } catch {
+      rows.connectionState(row.id, 'lost');
+    }
+  });
+  function cancelStart(id: string) {
+    access.invalidate(id);
+    preparing.get(id)?.abort();
+    const waiting = pending.get(id);
+    if (waiting) {
+      waiting.controller.abort();
+      return waiting.started;
+    }
+  }
+  function removeSession(row: TerminalView) {
+    if (row.hostId && rows.hosts.owns(row)) return closeSession(d, row.hostId, row.id);
+  }
+  async function stop(id: string, close: boolean) {
+    const start = cancelStart(id);
+    if (start) await start;
+    const row = rows.requireRow(id);
+    const removal = removeSession(row);
+    const item = running.get(id);
+    if (item) {
+      item.stop(removal);
+      await item.exited;
+    }
+    const removed = !removal || (await removal);
+    if (close) return rows.remove(id, removed ? undefined : row.hostId);
+    if (!removed) throw new KodaError('terminal.lost');
+    if (removal && rows.current(id)?.state !== 'exited') return rows.transition(id, 'exited');
+    return d.feed.head();
+  }
+  async function end(id: string, close: boolean) {
+    if (ending.has(id)) throw new KodaError('rpc.invalid_input');
+    const task = stop(id, close);
+    ending.set(id, task);
+    try {
+      return await task;
+    } finally {
+      ending.delete(id);
+    }
+  }
+  async function shutdown() {
+    if (closed) return;
+    closed = true;
+    access.close();
+    const recovery = unsubscribe();
+    for (const controller of preparing.values()) controller.abort();
+    for (const { controller } of pending.values()) controller.abort();
+    for (const item of running.values()) item.disconnect();
+    try {
+      await Promise.all([
+        recovery,
+        monitor.close(),
+        ...Array.from(pending.values(), (p) => p.started),
+        ...Array.from(running.values(), (item) => item.exited),
+        Promise.allSettled(ending.values()),
+      ]);
+    } finally {
+      d.pty.close();
+    }
+  }
+  return { running, pending, busy, launch, restart, end, shutdown };
+}

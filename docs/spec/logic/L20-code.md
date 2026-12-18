@@ -169,7 +169,7 @@ INTEGER, PRIMARY KEY(repo_id, resource))` — one row per polled list or object.
 | `shell`                         | TEXT    | no       | argv[0]                                                               |
 | `kind`                          | TEXT    | no       | `user` \| `setup` \| `archive` \| `signin` (L05 runtime sign-in)      |
 | `state`                         | TEXT    | no       | `starting` \| `running` \| `lost` \| `reattaching` \| `exited` (§4.3) |
-| `tmux_session`                  | TEXT    | yes      | `koda-<trm id>` on agentless hosts with tmux; null locally            |
+| `tmux_session`                  | TEXT    | yes      | `koda-<trm id>` or a deferred close (§5.13.3), null locally           |
 | `exit_code`                     | INTEGER | yes      |                                                                       |
 | `scrollback_blob_id`            | TEXT    | yes      | last 2 000 lines saved on exit or Core shutdown                       |
 | `cols` / `rows`                 | INTEGER | no       |                                                                       |
@@ -500,11 +500,11 @@ unpublished branch can have zero local commits ahead (R2358).
 | `running`     | host link lost (`host.disconnected`), terminal has `tmux_session`                            | `lost` (input refused with `terminal.lost`)                                    |
 | `running`     | host link lost, no tmux                                                                      | `exited` (`exit_code = null`, scrollback saved)                                |
 | `lost`        | `host.connected`                                                                             | `reattaching`                                                                  |
-| `reattaching` | `tmux attach -t koda-<id>` succeeds / session gone                                           | `running` (snapshot re-sent) / `exited`                                        |
+| `reattaching` | `tmux attach -t =koda-<id>` succeeds / session gone                                          | `running` (snapshot re-sent) / `exited`                                        |
 | `lost`        | `closeTerminal`                                                                              | removed; `tmux kill-session` sent on next connect                              |
 | `exited`      | Restart                                                                                      | `starting` (same id, cwd, title; tmux: same session name after `kill-session`) |
 | `running`     | Core or PTY-host shutdown (local)                                                            | `exited` (`exit_code = null`, scrollback saved)                                |
-| any           | `closeTerminal` (a `device:` caller needs an approval unless the terminal is `exited`, §3.5) | removed; for tmux terminals `tmux kill-session -t koda-<id>`                   |
+| any           | `closeTerminal` (a `device:` caller needs an approval unless the terminal is `exited`, §3.5) | removed; for tmux terminals `tmux kill-session -t =koda-<id>`                  |
 
 Renderer detach/attach does not change state.
 
@@ -1189,6 +1189,22 @@ never authorizes kill or close. Closing an exited tab needs no decision.
 For a live terminal, review the close separately and reject it if the
 process changes. M6 exercises this boundary with an injected device peer.
 R104 still denies parked calls at the router pending M10.
+
+#### 5.13.3 Host connection lifetime (R3560–R3562)
+
+Only interactive user terminals use the host tmux session. Start one
+detached session and attach a PTY client to its exact name. End the old
+client's input grants immediately on disconnect, including replacement of
+the connection to the same host. Finish saving its screen before attaching
+another client. A detached reader gets no false exit event. Recovery
+checks the host, worktree and cwd again and sends a fresh screen. If
+the session is gone, report an exit with unknown status. Never recreate it
+on reconnect. A failed probe leaves the terminal lost for a later attempt.
+
+An offline close publishes deletion without waiting for the host. Keep the private
+cleanup record specified by ADR 0172. It cannot count toward the tab
+limits, appear in history or be restarted. Retry on the original host and
+forget it once the session is gone. Restore and import clear that authority.
 
 ### 5.14 Port detection
 
