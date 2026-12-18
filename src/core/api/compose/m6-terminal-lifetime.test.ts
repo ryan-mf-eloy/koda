@@ -193,7 +193,7 @@ it.each(['opened', 'returned'])(
   },
 );
 
-it('L20 AC 18 / L22 AC 27: release ports and activity while close waits for the last screen', async () => {
+it('L20 AC 18 / L22 §5.4: release ports and activity while close waits for the last screen', async () => {
   const f = desktop();
   const host = f.connect();
   const {

@@ -2230,6 +2230,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | R4002 | Missed skill notifications | Use a two-second check of the live skill manifest in addition to the 100 ms event debounce. Pending events trigger a full tree check even if metadata appears unchanged. Run one refresh at a time per lease, and cancel pending work on release. | L12 §5.6, L09 AC 52 |
 
+### M6 local terminal test scope
+
+| #     | Topic                                | Decision                                                                                                                                                                | Documents     |
+| ----- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| R4003 | Local and multi-host terminal counts | Keep the last-screen test under L20 AC 18 and L22 §5.4. Count L22 AC 27 only after two local terminals and a third on another host go from three live processes to two. | L22 §5.4, §10 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

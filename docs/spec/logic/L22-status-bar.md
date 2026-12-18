@@ -339,7 +339,9 @@ persistent write (R2382).
 
 Notify status watchers when the live PTY count changes. Stop counting
 a process on exit, even while its tab waits for the final screen or for
-a tmux status check (R3907).
+a tmux status check (R3907). The local exit test covers the process count
+while the final screen is pending. AC 27 also needs the remote host source
+from L24b in M10 (R4003).
 
 Detection is L20's (§5.14 there: ports owned by terminal process trees and agent shell background
 processes, its own sampling cadence, `ports.changed`); forwarded ports from remote hosts are L24b's.
