@@ -2,7 +2,8 @@ import type { PullRequestView, ReviewCommentView } from '@koda/contracts/entitie
 import type { MockContext } from '../handlers/types';
 import { fail, result } from '../kernel';
 import { change, prKey, type Handlers } from '../code/shared';
-import { selected, sendToTree } from '../code/notes';
+import { sendFeedback } from '../code/feedback';
+import { selected } from '../code/notes';
 import { files, pull, timeline } from './lists';
 import { changed } from './pulls';
 
@@ -108,15 +109,11 @@ export const reviewHandlers = {
   },
   'code.sendCommentsToAgent': (i, ctx) => {
     const p = pull(ctx, i);
-    const repo = ctx.state.code.repo(i.repoId);
     const all = timeline(ctx, i).flatMap((c) => [c, ...(c.replies ?? [])]);
     const comments = [...new Set(i.commentIds)].map(
       (id) => all.find((c) => c.id === id) ?? fail('forge.not_found'),
     );
-    const tree =
-      repo.worktrees.find((t) => t.pullRequestNumber === p.number || t.branch === p.sourceBranch) ??
-      fail('code.no_session');
-    const { sessionId } = sendToTree(ctx, tree.id, comments.map((c) => c.body).join('\n\n'));
-    return result({ sessionId }, change(ctx, i.repoId, tree.id));
+    const { sessionId, worktreeId } = sendFeedback(ctx, p, comments);
+    return result({ sessionId }, change(ctx, i.repoId, worktreeId));
   },
 } satisfies Handlers;

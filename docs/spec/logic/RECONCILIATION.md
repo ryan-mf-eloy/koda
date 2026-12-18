@@ -1791,6 +1791,20 @@ separately in the M3 exit gate.
 | R3831 | Open skill writers         | Retain the authenticated checkout if a move fails. Verify the bounded file contents after final authorization. Record late edits in place even when timestamps are unchanged or a writer blocks a second move. Restore the signed receipt on a failed commit without replacing a competing checkout. | L12 §5.6           |
 | R3832 | Working directory identity | Keep the original journal pending and leave files untouched after a root change. Exercise native replacement and a controlled physical identity change under a live watcher.                                                                                                                         | L05 §3.1, L28 §5.9 |
 
+### M6 web review feedback
+
+| #     | Topic                     | Decision                                                                                                                                                                                                               | Documents                        |
+| ----- | ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| R3860 | Select the coding session | Use the latest eligible session on the ready checkout. Ignore hidden, imported, archived and external conversations. Bind pull checkouts by repository and pull number.                                                | L20 §5.8, L06 §3.2, L30 §5.2     |
+| R3861 | Create a destination      | Use an active pull author agent or the project reviewer when there is no current session. Check eligibility before creating a checkout or session. Reject an absent recipient with `code.no_session`.                  | L20 §§3.2, 3.4, 5.8, L30 §5.2    |
+| R3862 | Keep review content inert | Validate the selected rows and current head. Quote only those rows with their diff context. Taint the session before queueing and keep mentions and slash commands inside the quote. Mark notes only after acceptance. | L20 §§5.8, 5.18, AC 13, L08 §5.5 |
+
+### M6 review note anchors
+
+| #     | Topic               | Decision                                                                                                                             | Documents          |
+| ----- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| R3296 | Review note anchors | Resolve the path, side and changed line from the selected local or pull diff before testing successful delivery through the browser. | L28 §5.4, L20 §5.8 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

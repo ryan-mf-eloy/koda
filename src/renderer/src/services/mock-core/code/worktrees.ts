@@ -59,7 +59,7 @@ export function runScript(ctx: MockContext, t: WorktreeView, kind: 'setup' | 'ar
   if (kind === 'setup') t.setupState = failed ? 'failed' : 'done';
   return term.id;
 }
-function fresh(ctx: MockContext, r: RepoView, i: Start): WorktreeView {
+function fresh(ctx: MockContext, r: RepoView, i: Start, setup: boolean): WorktreeView {
   const code = ctx.state.code;
   const original = source(ctx, r, i);
   const name = i.name ?? original;
@@ -87,6 +87,8 @@ function fresh(ctx: MockContext, r: RepoView, i: Start): WorktreeView {
       ? { pullRequestNumber: i.from.pull, originPullHead: 'same-repo' as const }
       : {}),
   };
+  // An approved setup must be able to start before the new checkout becomes visible.
+  if (setup) code.terminals.checkCapacity(tree.id);
   code.panels.set(tree.id, cleanPanel([...code.panel(base.id).commits]));
   ctx.state.worktrees.set(tree.id, tree.id);
   r.worktrees.push(tree);
@@ -96,8 +98,9 @@ export function createTree(ctx: MockContext, i: Start) {
   const r = ctx.state.code.repo(i.repoId);
   trusted(r);
   if (i.agentId) ctx.state.agent(i.agentId);
-  const tree = 'missing' in i.from ? restore(ctx, r, i.from.missing) : fresh(ctx, r, i);
-  if (ctx.state.code.reviews.get(r.id)?.approved.has('setup')) runScript(ctx, tree, 'setup');
+  const setup = ctx.state.code.reviews.get(r.id)?.approved.has('setup') ?? false;
+  const tree = 'missing' in i.from ? restore(ctx, r, i.from.missing) : fresh(ctx, r, i, setup);
+  if (setup) runScript(ctx, tree, 'setup');
   return result(tree, change(ctx, r.id, tree.id));
 }
 export function forget(ctx: MockContext, t: WorktreeView) {

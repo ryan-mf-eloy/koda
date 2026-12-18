@@ -277,6 +277,8 @@ scenario. The test client sets `KODA_TEST_CODE_PICKER=1` only for its own
 headless Core with test hooks enabled. The Git fixture has no remote,
 uses a private home and commits two initial files with a synthetic author.
 Run it with SHA-1 and SHA-256 to check the object IDs in the commit log.
+For review feedback in the browser, derive each note from a changed line in the
+current checkout or pull diff. Use the staged flag from source control (R3296).
 Each scenario moves the second checkout within the fixture to exercise
 recovery. The terminal must echo the input with the test prefix before
 it exits. Tests for unavailable operations use no vendor credentials,

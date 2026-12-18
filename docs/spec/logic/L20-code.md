@@ -977,6 +977,16 @@ A response that only marks a review as read cannot establish a change request.
   notes unsent. CI actions still use `code.no_agent` (R3288). The message carries each note as
   `{ path, line, side, body, codeContext (3 lines) }` and is marked as quoted forge content
   (untrusted when written by others).
+  The web simulator applies the same rules to local and pull feedback (R3860–R3862).
+  A local note belongs to its ready checkout. A pull needs a ready checkout bound to its
+  repository and number. A matching branch name alone cannot identify it. Prefer the latest
+  active session that has an active lead and is visible, writable and local. For a new session,
+  try the pull's author agent before the project reviewer. Local notes use the reviewer.
+  A pull can open its own checkout once a recipient is available.
+  Validate the entire selection against the current head and diff before delivery. A reply
+  without a line carries empty context. Deliver one quoted user message to the chosen lead.
+  Treat the quoted data as untrusted, including mentions and slash commands. Mark only
+  accepted notes as sent.
 - Merge: methods allowed by the repo settings only (`forge.method_not_allowed`); `expectedHeadSha`
   must match (`forge.head_changed`); `deleteBranch` default true for PRs in `koda_pulls`.
   "Merge when ready": GitHub GraphQL `enablePullRequestAutoMerge` (requires the repo's auto-merge

@@ -1,7 +1,9 @@
 import type { DiffNoteView } from '@koda/contracts/entities/code';
+import { pullSearchTarget } from '@koda/contracts/lib/pull-query';
+import { pull } from '../forge/lists';
 import type { MockContext } from '../handlers/types';
-import { send } from '../handlers/sessions';
 import { fail, result } from '../kernel';
+import { sendFeedback } from './feedback';
 import { change, ok, safePath, type Handlers } from './shared';
 
 function target(ctx: MockContext, scope: string) {
@@ -18,16 +20,6 @@ export function selected(ctx: MockContext, scope: string, ids: string[]) {
   const rows = ctx.state.code.scoped(scope).filter((n) => set.has(n.id));
   if (rows.length !== set.size) fail('rpc.invalid_input');
   return rows;
-}
-export function sendToTree(ctx: MockContext, id: string, text: string) {
-  const c =
-    [...ctx.state.conversations.values()].find(
-      (c) => c.worktreeId === id && c.kind === 'session' && c.status === 'active',
-    ) ?? fail('code.no_session');
-  const {
-    value: { runId },
-  } = send({ conversationId: c.id, text, delivery: 'queue' }, ctx);
-  return { sessionId: ctx.sim.sessions.log(c.id).sessionId, runId };
 }
 export const noteHandlers = {
   'code.listNotes': ({ scope }, ctx) => {
@@ -65,18 +57,11 @@ export const noteHandlers = {
   'code.sendNotes': ({ scope, noteIds }, ctx) => {
     const { repoId, id } = target(ctx, scope);
     const notes = selected(ctx, scope, noteIds);
-    const worktreeId =
-      id ??
-      ctx.state.code
-        .repo(repoId)
-        .worktrees.find((t) => t.pullRequestNumber === Number(scope.split('#')[1]))?.id ??
-      fail('code.no_session');
-    const { sessionId } = sendToTree(
-      ctx,
-      worktreeId,
-      notes.map((n) => n.path + ':' + n.line + '\n' + n.body).join('\n\n'),
-    );
+    const subject = id
+      ? ctx.state.code.active(id)
+      : pull(ctx, pullSearchTarget(scope.slice(3)) ?? fail('rpc.invalid_input'));
+    const { sessionId, worktreeId } = sendFeedback(ctx, subject, notes);
     for (const note of notes) note.sentToAgent = true;
-    return result({ sessionId }, change(ctx, repoId, id));
+    return result({ sessionId }, change(ctx, repoId, worktreeId));
   },
 } satisfies Handlers;

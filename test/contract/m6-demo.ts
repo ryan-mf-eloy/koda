@@ -17,6 +17,11 @@ export async function demo(client: KodaClient) {
   await code.updateProject({ repoId, ciAgentId: agentId, reviewerAgentId: agentId });
   return { code, subject, agentId, worktreeId, repoId };
 }
+export function addedPosition(diff: Awaited<ReturnType<KodaClient['code']['diff']>>) {
+  const line = diff.hunks.flatMap((h) => h.lines).find((l) => l.kind === 'add')?.newNumber;
+  if (!line) throw new Error('missing changed line');
+  return { path: diff.path, line, side: 'new' } as const;
+}
 export async function demoReviews(client: KodaClient) {
   const { code, subject, repoId } = await demo(client);
   expect((await code.forgeStatus({ repoId })).state).toBe('ok');
@@ -31,9 +36,7 @@ export async function demoReviews(client: KodaClient) {
   const path = files[0]?.path;
   if (!path) throw new Error('missing pull files');
   const diff = await code.pullDiff({ ...subject, path });
-  const line = diff.hunks.flatMap((h) => h.lines).find((l) => l.kind === 'add')?.newNumber;
-  if (!line) throw new Error('missing changed line');
-  const pos = { path, line, side: 'new' } as const;
+  const pos = addedPosition(diff);
   const { value: comment } = await code.addReviewComment({ ...subject, ...pos, body: 'Why here?' });
   const thread = { ...subject, threadId: comment.threadId ?? '' };
   await code.replyThread({ ...thread, body: 'Inline answer' });

@@ -5,7 +5,7 @@ import { toKodaError } from '@koda/contracts/errors';
 import type { ContractBackend } from './transport';
 import { head, feedSince } from './behaviour-feed';
 import { drivenAgent } from './seed';
-import { demo } from './m6-demo';
+import { addedPosition, demo } from './m6-demo';
 
 export const unknown = '01JM0CK0000000000000000082';
 const key = '01JM0CK0000000000000000083';
@@ -215,12 +215,14 @@ export async function demoScript(client: KodaClient) {
     (await code.listTerminals({ worktreeId })).find((t) => t.id === terminalId)?.exitCode,
   ).toBe(0);
   await code.fetch({ repoId });
+  const { changes } = await code.sourceControl({ worktreeId });
+  const change = changes.find((file) => file.added > 0);
+  if (!change) throw new Error('Missing demo change');
+  const diff = await code.diff({ worktreeId, path: change.path, staged: change.staged });
   const scope = worktreeId;
   const { value: note } = await code.addNote({
     scope,
-    path: 'review.txt',
-    line: 1,
-    side: 'new',
+    ...addedPosition(diff),
     body: 'Check the update',
   });
   expect((await code.sendNotes({ scope, noteIds: [note.id] })).value.sessionId).toMatch(/^ses_/);
