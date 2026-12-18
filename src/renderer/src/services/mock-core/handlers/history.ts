@@ -36,7 +36,7 @@ export function sessionView(log: ConversationLog): SessionView {
     closedAt: log.reason === 'import' ? log.createdAt : null,
     messageCount: log.messages.filter((row) => row.sessionId === log.sessionId).length,
     syncState: null,
-    notEnforced: [],
+    notEnforced: log.notEnforced ?? [],
   };
 }
 
@@ -46,7 +46,7 @@ export function switchSession(ctx: MockContext, log: ConversationLog, target?: S
   const next = ctx.kernel.newId('ses');
   const reason = target ? 'rewind' : 'clear';
   const at = ctx.kernel.iso();
-  log.closed.push({ ...sessionView(log), status: 'closed', closedAt: at });
+  log.closed.push({ ...sessionView(log), notEnforced: [], status: 'closed', closedAt: at });
   if (target) {
     log.parents.set(next, target.sessionId);
     if (log.tainted.has(target.sessionId)) log.tainted.add(next);
@@ -54,6 +54,7 @@ export function switchSession(ctx: MockContext, log: ConversationLog, target?: S
   sessions.append(log, 'session.closed', { reason }, null);
   log.archived.set(from, log.events);
   log.sessionId = next;
+  sessions.setEnforcement(log, []);
   log.reason = reason;
   log.createdAt = at;
   log.events = [];

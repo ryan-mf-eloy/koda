@@ -65,6 +65,7 @@ export class MockSimulator {
         approvals: this.approvals,
         ambient: this.ambient,
         usage: this.usage,
+        terminals: state.code.terminals,
         version: options.version,
       },
       options.seed,

@@ -31,7 +31,7 @@ export function page<T>(rows: T[], cursor?: string, limit = 50) {
 export function privateForm(
   ctx: MockContext,
   requestId: string,
-  kind: 'integration-connect' | 'mcp',
+  kind: 'integration-connect' | 'mcp' | 'provider-credential',
   id?: string,
   purpose?: string,
 ) {

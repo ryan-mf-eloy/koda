@@ -1,3 +1,4 @@
+import { codeHandlers } from './code';
 import { connectionHandlers } from './connections';
 import type { KodaClient } from '@koda/contracts/rpc';
 import {
@@ -163,6 +164,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...usageHandlers,
     ...contextHandlers,
     ...connectionHandlers,
+    ...codeHandlers,
     ...(__KODA_TEST_HOOKS__ ? fixtureHandlers : {}),
   };
   let nextWindow = 0;

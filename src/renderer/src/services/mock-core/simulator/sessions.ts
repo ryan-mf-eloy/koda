@@ -30,6 +30,7 @@ export interface StreamingBlock {
 
 /** The event stream follows the active session. The transcript keeps closed sessions too. */
 export interface ConversationLog {
+  notEnforced?: string[];
   conversationId: string;
   sessionId: `ses_${string}`;
   createdAt: string;
@@ -133,6 +134,17 @@ export class MockSessions {
   }
 
   /** Records a change of the conversation's messages or runs (L06 §5.10). */
+  setEnforcement(log: ConversationLog, keys: readonly string[]) {
+    const active = this.state.conversation(log.conversationId);
+    if (!keys.length) {
+      delete log.notEnforced;
+      delete active.notEnforced;
+      return;
+    }
+    const effective = [...new Set(keys)];
+    log.notEnforced = effective;
+    active.notEnforced = [...effective];
+  }
   touch(log: ConversationLog): number {
     return this.kernel.change('conversations', log.conversationId);
   }
@@ -153,6 +165,7 @@ export class MockSessions {
       createdAt: this.kernel.iso(),
       blocks,
       ...extra,
+      sessionId: log.sessionId,
     };
     const ord = imported?.ord ?? log.nextOrd;
     log.nextOrd = Math.max(log.nextOrd, ord + 1);
@@ -259,7 +272,10 @@ export class MockSessions {
       ids.set(legacy.id, fixtureId('msg', `${slug}:${legacy.id}`));
     }
     for (const legacy of messagesByConversation[slug] ?? []) {
-      const message = fromFixture(legacy, log.conversationId, ids, slug);
+      const message = {
+        ...fromFixture(legacy, log.conversationId, ids, slug),
+        sessionId: log.sessionId,
+      };
       log.messages.push({ sessionId: log.sessionId, createdSeq: 0, ord: log.nextOrd, message });
       log.nextOrd += 1;
     }

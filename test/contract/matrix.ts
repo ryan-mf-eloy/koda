@@ -1,3 +1,4 @@
+import { codeMeta } from '../../src/contracts/code-meta';
 import { connectionMeta } from '../../src/contracts/connection-meta';
 import type { TaskMeta } from 'vitest';
 import type { KodaErrorCode } from '@koda/contracts/errors';
@@ -19,6 +20,7 @@ export interface RunCase {
   calls: Observation[];
 }
 
+export const m6 = new Set([...Object.keys(codeMeta), 'providers.subscriptionOptions']);
 export const m5 = new Set(Object.keys(connectionMeta));
 
 // L28 §5.4. Keep both storage commands in the M4 report, including recount covered by M1.
@@ -144,6 +146,7 @@ function cell(cases: RunCase[], path: string, leg: Leg) {
     ...counts,
     m4: m4.has(path),
     m5: m5.has(path),
+    m6: m6.has(path),
     files: [...files].sort(),
     errors: [...errors].sort(),
   };

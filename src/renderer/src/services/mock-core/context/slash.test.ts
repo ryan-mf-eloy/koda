@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { topicsOf } from '../../procedures';
 import { createMockCore, fixtureId } from '..';
-it('L07 AC 20: offers compact for native runtimes and remember for both', async () => {
+it('L07 AC 20: offers compact for capable runtimes and remember for all', async () => {
   const core = createMockCore({ params: new URLSearchParams('live=off') });
   const conversationId = fixtureId('cnv', 'dm-nova');
   const model = core.state.providers.models[0]!;
@@ -21,11 +21,11 @@ it('L07 AC 20: offers compact for native runtimes and remember for both', async 
     'export',
     'help',
   ]);
-  model.profile.runtime = 'claude-cli';
+  model.profile.runtime = 'copilot';
   expect(await list()).toEqual(['clear', 'remember', 'model', 'fork', 'plan', 'export', 'help']);
   expect(await core.client.context.usage({ conversationId })).toMatchObject({
     source: 'unknown',
-    managedBy: 'claude-cli',
+    managedBy: 'copilot',
     usedTokens: null,
     categories: [],
     canCompact: false,
@@ -33,6 +33,32 @@ it('L07 AC 20: offers compact for native runtimes and remember for both', async 
   await expect(core.client.context.compact({ conversationId })).rejects.toMatchObject({
     code: 'context.unsupported_by_runtime',
   });
+  for (const runtime of ['claude-cli', 'codex'] as const) {
+    model.profile.runtime = runtime;
+    expect(await list()).toContain('compact');
+    const context = core.client.context;
+    const query = { conversationId };
+    expect(await context.usage(query)).toMatchObject({
+      source: 'unknown',
+      managedBy: runtime,
+      canCompact: true,
+      usedTokens: null,
+      categories: [],
+    });
+    const log = core.sim.sessions.log(conversationId);
+    core.sim.sessions.addMessage(log, { kind: 'user' }, [{ type: 'text', markdown: 'message' }]);
+    const {
+      value: { compactionId },
+    } = await context.compact(query);
+    expect((await context.compactions(query)).items[0]).toMatchObject({
+      id: compactionId,
+      strategy: 'runtime',
+      status: 'applied',
+    });
+    await expect(context.summary({ compactionId })).rejects.toMatchObject({
+      code: 'context.no_summary',
+    });
+  }
   core.dispose();
 });
 

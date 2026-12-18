@@ -1,3 +1,4 @@
+import { postgresDestination } from '../connections/postgres';
 import { maskKey } from '../../mask-key';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import type { MockSecureForm, ScriptedOutcome } from '../providers-state';
@@ -34,7 +35,7 @@ function form(
  * The `ui` Secure Form of L03 §5.4 (`secrets.createForm`, `submitRequested`, `cancelRequested`):
  * enough for a key typed in onboarding or the Providers page to reach `providers.test({ draft })`
  * and `providers.addCredential` by `secretFormId`. Like the Core, the mock stores no value
- * (`submitRequested` is `sensitive`, L01 §5.10): it keeps the hint and the scripted outcome only.
+ * (`submitRequested` is `sensitive`, L01 §5.10): it keeps a hint and a scripted outcome, plus the destination for reviewed PostgreSQL connections.
  */
 export const secretHandlers: MockHandlers = {
   'secrets.createForm': (input, ctx) =>
@@ -60,7 +61,7 @@ export const secretHandlers: MockHandlers = {
       });
       return result({ requestId: id }, ctx.kernel.change('vault', null));
     }),
-  'secrets.submitRequested': (input, ctx) => {
+  'secrets.submitRequested': async (input, ctx) => {
     const target = form(
       ctx.state.providers.forms,
       str(input, 'requestId'),
@@ -77,6 +78,15 @@ export const secretHandlers: MockHandlers = {
     const first = values[target.fieldNames[0] ?? ''];
     if (typeof first !== 'string' || first.length === 0)
       fail('rpc.invalid_input', 'a required field is missing');
+    if (
+      target.kind === 'integration-connect' &&
+      target.targetId === 'postgres' &&
+      target.fieldNames[0] === 'connectionString'
+    ) {
+      const pg = await postgresDestination(first);
+      form(ctx.state.providers.forms, target.id, ctx.kernel.now(), ctx.clientId);
+      if (pg) target.postgres = pg;
+    }
     target.hint = target.kind === 'provider-credential' ? maskKey(first) : null;
     target.outcome = classifyKey(first);
     target.state = 'submitted';

@@ -55,6 +55,7 @@ function disconnect(ctx: MockContext, id: string, accountId?: string) {
   entry.view.accounts = entry.view.accounts.filter((row) => {
     if (accountId && row.id !== accountId) return true;
     connections.confirmations.delete(row.id);
+    connections.postgresIdentity.delete(row.id);
     return false;
   });
   retireUnlinked(ctx, entry, entry.view.agentIds);

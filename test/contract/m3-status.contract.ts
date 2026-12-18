@@ -60,15 +60,14 @@ for (const leg of LEGS) {
       );
       expect(snapshot.running).toEqual([]);
       expect(snapshot.runningAgents).toBe(0);
+      expect(snapshot).toMatchObject({ terminals: 0, ports: [] });
       if (leg.name === 'real') {
         // A real Core invents no number it cannot measure (AGENTS.md rule 12).
         expect(snapshot).toMatchObject({
-          ports: [],
           memoryBytes: null,
           cpuPercent: null,
           processes: null,
           sync: 'none',
-          terminals: 0,
           hostsOnline: null,
           hostsTotal: null,
           guardrails: { killSwitch: 'off' },

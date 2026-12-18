@@ -1,3 +1,5 @@
+import { MockRuntimes } from './runtimes/state';
+import { MockCode } from './code/state';
 import { Connections } from './connections/state';
 import type {
   Agent,
@@ -33,12 +35,14 @@ export type MockTemplate = AgentTemplate & { deletedAt: number | null };
 
 /** Everything one mock Core stores, in memory (lost on reload, like the legacy mock). */
 export class MockState {
+  readonly runtimes: MockRuntimes;
   /** Sidebar order is the array order (`agents.reorder`). */
   agents: Agent[];
   readonly conversations = new Map<string, Conversation>();
   readonly worktrees = new Map<string, `wtr_${string}`>();
   readonly tools: MockTools;
   readonly connections: Connections;
+  readonly code: MockCode;
   readonly files: MockFiles;
   readonly transfers = new MockTransfers();
   readonly measurements = new Map<string, string>();
@@ -104,6 +108,7 @@ export class MockState {
     readonly kernel: MockKernel,
     seed: MockSeed,
   ) {
+    this.code = new MockCode(kernel, seed.agents.length > 0);
     this.connections = new Connections(seed.agents.length > 0);
     this.tools = new MockTools(kernel);
     this.files = new MockFiles(kernel);
@@ -116,6 +121,7 @@ export class MockState {
     this.profile = seed.profile;
     this.providers = new MockProviders(kernel, seed.providers);
     this.providers.localServers = seed.localServers;
+    this.runtimes = new MockRuntimes(this.providers, this.settings);
     // A seeded workspace has been through onboarding; an empty one is a first run.
     this.onboarding = {
       completedAt: seed.agents.length > 0 ? new Date(kernel.startedAt).toISOString() : null,

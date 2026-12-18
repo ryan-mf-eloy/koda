@@ -405,6 +405,39 @@ turn. Only a scripted model turn records model usage.
   L10 §3.3, L22 §3.2), which the renderer's stream registry reads as the frames they stand for.
   Fixture images whose `data:` URL exceeds the contract's 2 048 characters are served as `blob:`
   URLs of the same bytes.
+- **Code in the web build** (M6, ADR 0151). Each mock Core owns the registered
+  projects, profile assignments, worktree changes, notes and terminals. The
+  picker consumes a directory grant once, in the requesting window. The mock
+  checks review hashes before trust or script approval. A missing checkout
+  keeps its ID and branch. Recovery refuses an occupied destination.
+  Terminal output is a bounded replay stream with snapshot fallback. Running
+  terminals contribute to status. An empty local Core has zero terminals
+  and an empty measured list of ports. Script results and editor actions
+  are simulated. No command is executed on the host.
+- **Forge fixtures** (M6). The demo supplies paged pull requests, issues and
+  pipelines. Cached pull pages only include the current account. Summaries
+  omit logs and include at most three top-level comments. Inline reviews
+  validate all selected notes against the same head before publishing.
+  Failed jobs expose byte offsets for replay and a separate explanation
+  stream. Remediation creates a simulated run, linked to its session.
+  Assigning a demo issue associates a task ID and worktree with that issue
+  in memory. No external tracker, repository or CI system is contacted.
+- **Runtime accounts** (M6). In the browser, detection, installers and
+  sign-in use simulated installations and terminal events. No executable
+  runs. System and isolated logins have independent state. Local credentials
+  stay out of remote listings. A settings edit alone cannot enable a runtime.
+  ACP trust covers the reviewed launch and each secret field consumes a
+  private form. Full Access requires all currently uncovered rows. Revoking
+  the grant restores the prompt. Claude CLI and Codex report runtime
+  compaction without a native summary. Copilot and ACP omit the command.
+  Restarting an exited terminal preserves its name and size and opens a
+  fresh user shell without repeating the old command.
+- **PostgreSQL in the browser** (M6). A private form keeps the endpoint,
+  TLS mode and an identity digest for the simulated connection. The mock
+  drops the submitted string. Reconnecting must preserve the account
+  identity. Weaker TLS choices require the reviewed host and port, except
+  when TLS is disabled on loopback. No probe reaches a database. The write
+  privilege remains unknown.
 - **Startup parameters** (web target only, read once at boot):
 
 | Parameter       | Values                                   | Default                       | Effect                                                                                                               |

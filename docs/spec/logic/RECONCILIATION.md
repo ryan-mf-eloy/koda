@@ -1664,6 +1664,42 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
 | R3283 | Observe process status before accepting the CLI login | Compare successful and failed auth probes with the same structured output using a portable child. Only a successful probe can supply the account and models. A running turn may outlive a cooldown but must stop on a changed pin or revoked consent (R3285). | L05 §5.4, §7, AC 5 and 14 |
 
+### M6 browser project and terminal state
+
+| #     | Topic             | Decision                                                                                                                                                                                            | Documents          |
+| ----- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R2930 | Browser worktrees | Share one project and terminal model across windows of a mock Core. Use the existing grants, receipts, stream registry and fixture IDs. Exercise missing checkout recovery against that same model. | L30 §5.2, ADR 0151 |
+
+### M6 browser forge data
+
+| #     | Topic          | Decision                                                                                                                                                                                           | Documents |
+| ----- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R2931 | Reviews and CI | Keep account-scoped cached pull pages separate from live lists. Match inline comments to the reviewed head, stream log cursors in bytes and use the existing session simulator for follow-up runs. | L30 §5.2  |
+
+### M6 browser runtime consent
+
+| #     | Topic             | Decision                                                                                                                                                                                                                      | Documents |
+| ----- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R2932 | Runtime selection | Require disclosure before a simulated CLI can run. Scope logins to their installation and enforce Full Access against the selected identity and the current approval rows. Only supported CLIs can compact their own context. | L30 §5.2  |
+
+### M6 browser PostgreSQL connection checks
+
+| #     | Topic           | Decision                                                                                                                                                                                               | Documents |
+| ----- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
+| R2933 | PostgreSQL form | Bind weaker transport choices to the reviewed destination from a private form. Use an identity digest for reconnects. The browser cannot observe database privileges and returns roleCanWrite as null. | L30 §5.2  |
+
+### M6 Code and runtime contract coverage
+
+| #     | Topic     | Decision                                                                                                                                                                                                                           | Documents |
+| ----- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R2934 | M6 matrix | Count the Code metadata and subscription discovery on each leg. Check exact headless refusals and distinguish validated stream frames from opens and empty streams. Keep project and terminal inputs confined to a temporary home. | L28 §5.4  |
+
+### M6 chat compaction routing
+
+| #     | Topic                             | Decision                                                                                                                                                     | Documents            |
+| ----- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- |
+| R3287 | Runtime-dependent compact command | Exercise chat with the command list and usage supplied by each runtime. Keep rejected commands editable. Only capable runtimes receive a compaction request. | L07 §§5.11, 9, AC 20 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

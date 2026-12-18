@@ -626,20 +626,34 @@ describe('L07 §9: action routing from the chat', () => {
     expect(harness.callsTo('sessions.clear')).toHaveLength(0);
     expect(harness.callsTo('sessions.send')).toHaveLength(0);
   });
-  it('L07 AC 20: a CLI connection does not submit a typed compact command as a chat message', async () => {
-    const box = await open();
-    fireEvent.click(await screen.findByRole('button', { name: 'Context usage unavailable' }));
-    expect(await screen.findByText('Managed by claude-cli')).toBeVisible();
-    expect(screen.queryByRole('button', { name: 'Compact now' })).toBeNull();
-    fireEvent.keyDown(document, { key: 'Escape' });
-    await advance(300);
-    fireEvent.change(box, { target: { value: '/compact' } });
-    fireEvent.keyDown(box, { key: 'Enter' });
-    await advance(300);
-    expect(box).toHaveValue('/compact');
-    expect(harness.callsTo('sessions.send')).toHaveLength(0);
-    expect(harness.callsTo('context.compact')).toHaveLength(0);
-  });
+  it.each([
+    ['copilot', false],
+    ['claude-cli', true],
+    ['codex', true],
+  ] as const)(
+    'L07 AC 20: %s offers only supported compaction, never posts the command to chat',
+    async (runtime, supported) => {
+      const conversationId = fixtureId('cnv', 'dm-nova');
+      const { state } = harness.core;
+      const model = state.providers.models[0]!;
+      model.profile.runtime = runtime;
+      state.conversation(conversationId).modelId = model.id;
+      const box = await open();
+      fireEvent.click(await screen.findByRole('button', { name: 'Context usage unavailable' }));
+      expect(await screen.findByText('Managed by ' + runtime)).toBeVisible();
+      if (!supported) expect(screen.queryByRole('button', { name: 'Compact now' })).toBeNull();
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await advance(300);
+      fireEvent.change(box, { target: { value: '/compact' } });
+      fireEvent.keyDown(box, { key: 'Enter' });
+      await advance(300);
+      expect(box).toHaveValue('/compact');
+      expect(harness.callsTo('sessions.send')).toHaveLength(0);
+      const calls = harness.callsTo('context.compact');
+      expect(calls).toHaveLength(supported ? 1 : 0);
+      if (supported) expect(calls[0]?.input).toMatchObject({ conversationId });
+    },
+  );
   it('arms plan for one message, lets the person cancel and keeps the stored permission setting', async () => {
     const box = await open();
     const plan = async () => {

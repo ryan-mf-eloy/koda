@@ -1,5 +1,6 @@
 import type { StatusSnapshotEntity } from '@koda/contracts/entities/status';
 import { statusSnapshot as fixture } from '../../../mocks/workspace';
+import type { MockTerminals } from '../code/terminal-state';
 import type { MockKernel } from '../kernel';
 import type { MockSeedName } from '../seed';
 import type { MockAmbient } from './ambient';
@@ -9,6 +10,7 @@ import type { MockUsage } from './usage';
 
 export interface StatusDeps {
   kernel: MockKernel;
+  terminals: MockTerminals;
   runs: MockRuns;
   approvals: MockApprovals;
   ambient: MockAmbient;
@@ -24,7 +26,6 @@ interface Base {
   todayCostUsd: number | null;
   branch?: string;
   ci?: StatusSnapshotEntity['ci'];
-  terminals: number | null;
   ports: StatusSnapshotEntity['ports'];
   memoryBytes: number | null;
   processes: StatusSnapshotEntity['processes'];
@@ -38,9 +39,7 @@ function baseFor(seed: MockSeedName): Base {
     return {
       todayTokens: 0,
       todayCostUsd: null,
-      // As the real Core: no source for terminals or hosts yet, so unknown (adv-m3 #31).
-      terminals: null,
-      ports: null,
+      ports: [],
       memoryBytes: null,
       processes: null,
       hostsOnline: null,
@@ -53,7 +52,6 @@ function baseFor(seed: MockSeedName): Base {
     todayCostUsd: fixture.todayCostUsd,
     ...(fixture.branch ? { branch: fixture.branch } : {}),
     ...(fixture.ci ? { ci: fixture.ci } : {}),
-    terminals: fixture.terminals,
     ports: fixture.ports.map((port) => ({ ...port, pid: null, hostId: null })),
     memoryBytes: Math.round(fixture.memoryBytes),
     // The web demo's split of the fixture memory (the real Core measures it, L22 §3.1).
@@ -134,6 +132,7 @@ export class MockStatus {
         })),
       },
       ...facts,
+      terminals: this.deps.terminals.list().filter((row) => row.state === 'running').length,
       cpuPercent: null,
       syncDetail: { lastSuccessAt: null, failing: 0, jobs: [] },
       usage: [],

@@ -1,6 +1,7 @@
 import type { Agent } from '@koda/contracts/entities/agent';
 import type { InputOf } from '../../procedures';
 import type { SessionCursor } from '@koda/contracts/entities/message';
+import { dispatch } from '../runtimes/policy';
 import { inspectAttachments, sendBody } from '../context/voice';
 import { fail, optionalKey, record, result, str } from '../kernel';
 import { sessionEvents } from '../simulator/events-stream';
@@ -53,6 +54,12 @@ function prepareSend(input: Record<string, unknown>, ctx: MockContext) {
   if (!reply) fail('agent.no_lead', conversation.id);
   if (current.modelId === null && ctx.state.agent(reply.agentId).modelId === null)
     fail('agent.no_model', reply.agentId);
+  dispatch(
+    ctx.state,
+    reply.agentId,
+    current,
+    current.permissionMode ?? ctx.state.agent(reply.agentId).permissions.mode,
+  );
   if (log.runs.filter((run) => run.state === 'queued').length >= QUEUE_MAX) fail('queue.full');
   const replyToId = typeof input.replyToId === 'string' ? input.replyToId : undefined;
   if (replyToId) ctx.sim.sessions.find(replyToId);

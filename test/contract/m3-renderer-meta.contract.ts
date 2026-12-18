@@ -99,9 +99,10 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
     const commands = await client.chat.slashCommands({ conversationId });
     const names = commands.map((command) => command.name);
     expect(names).toContain('/remember');
-    expect(names).not.toContain('/compact');
+    expect(names).toContain('/compact');
     expect(await client.context.usage({ conversationId })).toMatchObject({
-      canCompact: false,
+      canCompact: true,
+      managedBy: 'claude-cli',
       source: 'unknown',
     });
     const page = await client.messages.list({ conversationId, limit: 50 });
@@ -274,7 +275,7 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
 
     await checkTranscript(client);
     await checkTools(client);
-    await checkPolicy(client);
+    await checkPolicy(client, mock.fixtureId('agt', 'juno'));
     const connectionId = 'prv_01JM0CK0000000000000000098';
     expect(
       (await client.test.fakeModel.load({ connectionId, script: '{"turns":[]}' })).value.turns,

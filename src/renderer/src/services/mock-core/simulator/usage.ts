@@ -39,6 +39,7 @@ export class MockUsage {
   private input = 0;
   private output = 0;
   private requests = 0;
+  private cliTurns = 0;
   private estimates = 0;
   private cached = 0;
   private unpriced = 0;
@@ -74,7 +75,7 @@ export class MockUsage {
     return computeCost(counts, {}, rule).micro;
   }
 
-  record({ modelId, agentId }: RunView, usage: ScriptTurn['usage']): void {
+  record({ modelId, agentId, runtime }: RunView, usage: ScriptTurn['usage']): void {
     if (!usage) return;
     const model = this.state.providers.models.find((row) => row.id === modelId);
     const cached = (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0);
@@ -84,6 +85,7 @@ export class MockUsage {
     this.input += usage.input;
     this.output += usage.output;
     this.requests += 1;
+    if (runtime !== 'native') this.cliTurns++;
     this.cached += cached;
     if (usage.estimated) this.estimates++;
     if (micro === null) this.unpriced++;
@@ -116,7 +118,7 @@ export class MockUsage {
       cachedTokens: this.cached,
       tokens: total,
       requests: this.requests,
-      cliTurns: 0,
+      cliTurns: this.cliTurns,
       ...this.charges.values(),
       unpricedRequests: this.unpriced,
       estimatedRequests: this.estimates,

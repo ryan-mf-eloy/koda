@@ -121,7 +121,7 @@ export function seedCatalogue(demo: boolean) {
     const kind = kindOf(id),
       delivery = deliveryOf(id, kind);
     const types: ConnectMethodType[] = methods[id] ?? ['oauth-pkce', 'byo-oauth'];
-    const available = delivery === 'M5';
+    const available = delivery !== 'M7';
     const accounts: IntegrationAccountView[] = !demo
       ? []
       : row.accounts.map((a) => ({

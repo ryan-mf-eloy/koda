@@ -24,6 +24,7 @@ export class Connections {
   readonly servers: ReturnType<typeof seedServers>;
   readonly auth = new Map<string, Authorization>();
   readonly probes = new Map<string, Probe>();
+  readonly postgresIdentity = new Map<string, string>();
   readonly confirmations = new Map<string, Owner & { challenge: string }>();
   readonly jobs = new Map<string, Journal<McpRuntimeEvent>>();
   readonly imports = new Map<string, string>();

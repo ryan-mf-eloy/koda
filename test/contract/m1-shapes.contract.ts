@@ -354,8 +354,8 @@ for (const leg of LEGS) {
             )
           )
             continue;
-          // The M3 procedures have theirs (`m3-renderer-meta.contract.ts`, mock leg).
-          if (since === '0.4' || since === '0.5' || since === '0.6') continue;
+          // Dedicated suites cover capabilities introduced from M3 onwards.
+          if (since === '0.4' || since === '0.5' || since === '0.6' || since === '0.7') continue;
           expect(called.has(path), `${path} not exercised`).toBe(true);
         }
       }

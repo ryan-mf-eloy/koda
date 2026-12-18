@@ -259,6 +259,23 @@ scenarios for a live run and a run waiting for user input.
 
 ### 5.4 Contract tests: mock Core versus real Core
 
+The M6 rows use the Code procedure metadata and
+`providers.subscriptionOptions` (R2934). On the web leg every row must
+have a validated output or stream frame. On the headless leg the suite
+checks the exact set of operations covered only by a typed refusal. The
+other rows require a validated reply. An unread stream, empty iterator,
+absent route or failed test earns no credit.
+
+The test build can supply a directory picker and an echo process for this
+scenario. The test client sets `KODA_TEST_CODE_PICKER=1` only for its own
+headless Core with test hooks enabled. The Git fixture has no remote,
+uses a private home and commits two initial files with a synthetic author.
+Run it with SHA-1 and SHA-256 to check the object IDs in the commit log.
+Each scenario moves the second checkout within the fixture to exercise
+recovery. The terminal must echo the input with the test prefix before
+it exits. Tests for unavailable operations use no vendor credentials,
+external services or shell installers.
+
 Run the client against a good MCP list reply before and after removing `items`
 from one copy. The changed reply must fail output validation for that exact
 procedure (R787). Only the validated calls count as successes.

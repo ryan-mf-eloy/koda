@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startFakeProviderServer, type FakeProviderServer } from '../fake-provider-http';
@@ -28,8 +28,16 @@ export async function headlessScenario(shared?: FakeProviderServer) {
     const firstRequest = provider.requests.length;
     const guard = new HeadlessCanaries();
     const cores: RealCore[] = [];
-    const launch = async (pair: typeof dirs, faults?: string) => {
-      const core = await startCore(pair, provider, guard, faults);
+    const launch = async (pair: typeof dirs, faults?: string, codePicker = false) => {
+      // Git records physical checkout paths. Keep the picker, worktree root and dev data on the same spelling even when the OS aliases its temp directory.
+      const paths = codePicker
+        ? {
+            home: await realpath(pair.home),
+            dataDir: await realpath(pair.dataDir),
+            temp: await realpath(pair.temp),
+          }
+        : pair;
+      const core = await startCore(paths, provider, guard, faults, codePicker);
       cores.push(core);
       return core;
     };
@@ -49,7 +57,7 @@ export async function headlessScenario(shared?: FakeProviderServer) {
     return {
       dirs,
       provider,
-      start: (faults?: string) => launch(dirs, faults),
+      start: (faults?: string, codePicker = false) => launch(dirs, faults, codePicker),
       async peer() {
         const pair = await createDirs(root, 'peer-');
         return { dataDir: pair.dataDir, core: await launch(pair) };

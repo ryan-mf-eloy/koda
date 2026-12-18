@@ -1,0 +1,182 @@
+import type { EnforcementView } from '@koda/contracts/entities/guardrails';
+import type {
+  EnforcementLevel,
+  EnforcementRow,
+  EnforcementRowKey,
+} from '@koda/contracts/entities/runtime';
+import type { FullAccessRow } from '@koda/contracts/entities/runtime-access';
+import type { PermissionMode } from '@koda/contracts/entities/common';
+import type { Conversation } from '@koda/contracts/entities/conversation';
+import type { MockState } from '../state';
+import type { MockCredential } from '../providers-state';
+import type { MockContext } from '../handlers/types';
+import { selectedCredential } from '../simulator/credential-holds';
+import { fail, result } from '../kernel';
+import { ok, type Handlers } from '../code/shared';
+import { family, local, registry, runtime, supportsCompact } from './state';
+import { login } from './credentials';
+
+const rank = { M: 0, O: 0, A: 1, N: 2 };
+const own = new Set(['approval', 'cli_sandbox', 'egress', 'taint', 'mcp']);
+const external = new Set(['approval', 'scope', 'denylist']);
+const after = new Set([...external, 'egress', 'taint']);
+const passive = new Set(['redaction', 'loops', 'kill', 'budgets']);
+type Login = NonNullable<MockCredential['login']>;
+function levels(identity: Login, mode: PermissionMode): EnforcementRow[] {
+  const rt = runtime(identity.kind);
+  const codex = rt === 'codex',
+    acp = rt === 'acp';
+  const approval = acp ? 'N' : !codex || mode === 'ask' ? 'M' : mode === 'plan' ? 'O' : 'N';
+  const rows: Record<EnforcementRowKey, EnforcementLevel> = {
+    approval,
+    scope: 'N',
+    denylist: 'N',
+    cli_sandbox: codex || rt === 'claude-cli' ? 'O' : 'N',
+    koda_sandbox: 'N',
+    egress: codex ? 'O' : 'N',
+    taint: acp ? 'N' : codex ? 'A' : 'M',
+    loops: 'A',
+    budgets: acp ? 'N' : 'A',
+    redaction: 'N',
+    env: 'M',
+    mcp: 'N',
+    kill: 'A',
+  };
+  return (Object.keys(rows) as EnforcementRowKey[]).map((guardrail) => {
+    const overridden = !identity.isolated && own.has(guardrail);
+    const level = overridden ? 'N' : rows[guardrail];
+    return {
+      guardrail,
+      level,
+      noteKey: overridden ? 'own_config' : 'runtime.guarantee.' + guardrail + '.' + level,
+    };
+  });
+}
+function acceptedBy(wanted: FullAccessRow, accepted: FullAccessRow[]) {
+  return accepted.some((a) => a.key === wanted.key && rank[a.letter] >= rank[wanted.letter]);
+}
+function access(state: MockState, identity: Login) {
+  const unenforced = levels(identity, 'full-access').filter(
+    (r) =>
+      (r.level === 'N' && !passive.has(r.guardrail)) || (r.level === 'A' && after.has(r.guardrail)),
+  );
+  const wanted = unenforced.map(({ guardrail: key, level: letter }) => ({ key, letter }));
+  const accepted =
+    state.vault.state === 'unlocked'
+      ? (state.runtimes.coverage.get(runtime(identity.kind)) ?? [])
+      : [];
+  const uncovered = wanted.filter((r) => !acceptedBy(r, accepted));
+  return { ackVersion: 1, ackRequired: !!uncovered.length, uncovered, unenforced };
+}
+function selected(state: MockState, agentId: string, conversation?: Conversation) {
+  const agent = state.agent(agentId);
+  const model = conversation?.modelId ?? agent.modelId;
+  const provider = conversation?.providerConnectionId ?? model?.split(':')[0] ?? agent.providerId;
+  if (provider) return selectedCredential(state, agent.id, provider);
+}
+type Target = { agentId?: string; hostId?: string; sessionId?: string };
+function resolve(ctx: MockContext, target: Target) {
+  const log = target.sessionId
+    ? ctx.sim.sessions.all().find((row) => row.sessionId === target.sessionId)
+    : undefined;
+  if (target.sessionId && !log) fail('runtime.ack_stale');
+  const conversation = log ? ctx.state.conversation(log.conversationId) : undefined;
+  const id = target.agentId ?? conversation?.leadAgentId ?? fail('runtime.ack_stale');
+  if (conversation && !conversation.agentIds.some((candidate) => candidate === id))
+    fail('runtime.ack_stale');
+  const agent = ctx.state.agent(id);
+  const credential = selected(ctx.state, id, conversation);
+  if (credential?.login) local(target.hostId);
+  const mode = conversation?.permissionMode ?? agent.permissions.mode;
+  return { agent, credential, mode };
+}
+export function enforcement(ctx: MockContext, target: Target): EnforcementView | undefined {
+  const { agent, credential, mode } = resolve(ctx, target);
+  const identity = credential?.login;
+  if (!identity) return;
+  const rt = runtime(identity.kind);
+  const unenforced = levels(identity, 'ask').filter(
+    (row) => external.has(row.guardrail) && rank[row.level] > 0,
+  );
+  return {
+    agentId: agent.id,
+    runtime: rt,
+    target: 'local',
+    rows: levels(identity, mode),
+    guarantee: rt === 'acp' ? 'minimal' : 'partial',
+    fullAccess: access(ctx.state, identity),
+    external: { ackRequired: !!unenforced.length, unenforced },
+  };
+}
+export function dispatch(
+  state: MockState,
+  id: string,
+  conversation: Conversation,
+  mode: PermissionMode,
+  tainted = false,
+) {
+  const credential = selected(state, id, conversation);
+  const identity = credential?.login;
+  if (!identity) return { runtime: 'native', permissionMode: mode, notEnforced: [] };
+  const flag = registry[family(identity.kind)].flag;
+  if (!state.runtimes.accepted.has(flag) || state.setting(flag) !== true)
+    fail('runtime.disclosure_required');
+  if (credential.status === 'signed-out') fail('provider.cli_signed_out');
+  const caps = access(state, identity);
+  const permissionMode =
+    mode === 'full-access' && (caps.ackRequired || tainted) ? 'auto-edit' : mode;
+  const notEnforced =
+    permissionMode === 'full-access' ? caps.unenforced.map((row) => row.guardrail) : [];
+  return { runtime: runtime(identity.kind), permissionMode, notEnforced };
+}
+export const policyHandlers = {
+  'runtimes.capabilities': (i, ctx) => {
+    const id =
+      'credentialId' in i
+        ? i.credentialId
+        : (resolve(ctx, i).credential?.id ?? fail('provider.not_found'));
+    const { credential, kind, isolated } = login(ctx, id);
+    const rt = runtime(kind);
+    const { ackRequired, unenforced } = access(ctx.state, { kind, isolated });
+    const models =
+      credential.status === 'ok'
+        ? ctx.state.providers
+            .modelsOf(credential.connectionId)
+            .filter((m) => m.available)
+            .map((m) => m.profile.slug)
+            .slice(0, 500)
+        : [];
+    return {
+      steer: rt === 'codex' ? 'native' : 'queue',
+      compact: supportsCompact(rt),
+      resume: rt !== 'acp',
+      oneShot: registry[family(kind)].oneShot,
+      models,
+      permissionModes: ['ask', 'auto-edit', 'plan', 'full-access'],
+      fullAccess: { ackRequired, unenforced },
+    };
+  },
+  'runtimes.acknowledgeFullAccess': ({ target, rows, ackVersion }, ctx) => {
+    if (ctx.state.vault.state !== 'unlocked') fail('vault.locked');
+    const view = enforcement(ctx, target) ?? fail('runtime.ack_stale');
+    const { fullAccess: required } = view;
+    const stale = rows.some(
+      (r) => !required.unenforced.some((w) => w.guardrail === r.key && w.level === r.letter),
+    );
+    const missing = required.uncovered?.some((r) => !acceptedBy(r, rows));
+    if (ackVersion !== required.ackVersion || missing || stale) fail('runtime.ack_stale');
+    const grants = ctx.state.runtimes.coverage;
+    const accepted = grants.get(view.runtime) ?? [];
+    grants.set(view.runtime, [...accepted, ...rows.filter((r) => !acceptedBy(r, accepted))]);
+    return result(
+      { ackId: ctx.kernel.newId('fac') },
+      ctx.kernel.change('guardrails', null, 'invalidate'),
+    );
+  },
+  'runtimes.revokeFullAccess': ({ hostId, runtime }, ctx) => {
+    local(hostId);
+    ctx.state.runtimes.coverage.delete(runtime);
+    ctx.sim.runs.capRuntime(runtime);
+    return result(ok, ctx.kernel.change('guardrails', null, 'invalidate'));
+  },
+} satisfies Handlers;
