@@ -4,9 +4,9 @@ import type { MockContext } from '../handlers/types';
 import { fail, result } from '../kernel';
 import { LIMITS, limitReached, afterTest } from '../providers-ops';
 import { emptyConnection } from '../providers-seed';
-import type { MockCredential } from '../providers-state';
+import type { MockConnection, MockCredential } from '../providers-state';
 import type { Handlers } from '../code/shared';
-import { ensure, family, local, registry, runtime, googlePeer } from './state';
+import { ensure, family, local, registry, runtime, googlePeer, forBrand } from './state';
 
 export function login(ctx: MockContext, id: string) {
   const credential = ctx.state.providers.credential(id);
@@ -29,6 +29,19 @@ function connectionFor(ctx: MockContext, kind: InstallKind, id?: string) {
   providers.connections.push(row);
   return row;
 }
+export function providerRuntime(ctx: MockContext, connection: MockConnection): InstallKind {
+  const builtin = forBrand(connection.brand);
+  if (builtin) return builtin;
+  if (connection.brand === 'acp') {
+    const matches = [...ctx.state.runtimes.agents.values()].filter(
+      (a) => a.connectionId === connection.id,
+    );
+    const [single] = matches;
+    if (single && matches.length === 1) return `acp:${single.id}`;
+  }
+  return fail('provider.subscription_unsupported');
+}
+
 export function addLogin(ctx: MockContext, i: InputOf<'runtimes.addLogin'>, connectionId?: string) {
   local(i.hostId);
   if (ctx.state.vault.state !== 'unlocked') fail('vault.locked');

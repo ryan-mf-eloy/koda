@@ -3,6 +3,56 @@ import { mockTransport } from './transport';
 import { refusal } from './m6-local';
 import { ContractViolation } from './validating-client';
 
+it('L04 §3: Providers creates isolated CLI credentials even with an existing system login', async () => {
+  const backend = await mockTransport('empty');
+  try {
+    const { providers, runtimes } = backend.client;
+    const id = (await providers.list({})).find((p) => p.brand === 'openai')?.id;
+    if (!id) throw new Error('Missing OpenAI connection');
+    const input = { connectionId: id, kind: 'cli' as const, label: 'New login' };
+    await runtimes.detect({ kind: 'codex' });
+    await runtimes.setFlag({ kind: 'codex', enabled: true, disclosureVersion: 1 });
+    const system = await runtimes.addLogin({ runtime: 'codex', isolated: false });
+    await refusal(
+      providers.addCredential({ ...input, secretFormId: 'sfm_01JM0CK0000000000000000094' }),
+      'provider.subscription_unsupported',
+    );
+    const extra = await providers.addCredential(input);
+    const row = (await runtimes.list({})).find((r) => r.kind === 'codex');
+    expect(row?.credentials).toEqual([
+      expect.objectContaining({ id: system.value.credentialId, isolated: false }),
+      expect.objectContaining({ id: extra.value.id, isolated: true }),
+    ]);
+  } finally {
+    await backend.close();
+  }
+});
+
+it('L05 AC 17: Providers resolves one trusted ACP agent and refuses an ambiguous login', async () => {
+  const backend = await mockTransport('empty');
+  try {
+    const { providers, runtimes } = backend.client;
+    const peer = { name: 'Private peer', command: '/mock/bin/peer', args: ['--stdio'] };
+    const { value: agent } = await runtimes.addAcpAgent(peer);
+    await runtimes.trustAcpAgent({ id: agent.id, reviewHash: agent.reviewHash });
+    const kind = `acp:${agent.id}` as const;
+    await runtimes.detect({ kind });
+    await runtimes.setFlag({ kind: 'acp', enabled: true, disclosureVersion: 1 });
+    const input = { connectionId: agent.connectionId, kind: 'cli' as const, label: 'Peer one' };
+    const login = await providers.addCredential(input);
+    expect((await runtimes.list({})).find((r) => r.kind === kind)?.credentials).toMatchObject([
+      { id: login.value.id, isolated: true },
+    ]);
+    await runtimes.addAcpAgent({ ...peer, name: 'Other peer', connectionId: agent.connectionId });
+    await refusal(
+      providers.addCredential({ ...input, label: 'Peer two' }),
+      'provider.subscription_unsupported',
+    );
+  } finally {
+    await backend.close();
+  }
+});
+
 it('L05 AC 13 a settings write cannot grant disclosure or duplicate a system login', async () => {
   const backend = await mockTransport('empty');
   try {

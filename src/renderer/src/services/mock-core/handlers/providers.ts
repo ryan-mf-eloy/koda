@@ -1,5 +1,6 @@
-import { addLogin } from '../runtimes/credentials';
-import { forBrand } from '../runtimes/state';
+import { addLogin, providerRuntime } from '../runtimes/credentials';
+import { registerProviderAgent } from '../runtimes/acp';
+import { hashOf } from '../connections/config';
 import { KodaError } from '@koda/contracts/errors';
 import type { CredentialKind, ProviderBrand } from '@koda/contracts/entities/provider';
 import { BRANDS, catalogApiBrand } from '@koda/contracts/providers/brands';
@@ -32,15 +33,22 @@ const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 
 /** Every command honours `idempotencyKey` (L01 §5.10). */
 function command(path: string, run: (input: Record<string, unknown>, ctx: MockContext) => unknown) {
-  const handler: MockHandler = (input, ctx) =>
-    ctx.kernel.once(optionalKey(input), path, () => run(input, ctx));
+  const handler: MockHandler = (input, ctx) => {
+    const key = optionalKey(input);
+    // ACP registration is asynchronous. Cache successful replies only, scoped to this client and payload.
+    if (path === 'providers.addConnection' && key)
+      return hashOf([path, input]).then((digest) =>
+        ctx.kernel.writeOnce(ctx.clientId + '\0' + key, digest, () => run(input, ctx)),
+      );
+    return ctx.kernel.once(key, path, () => run(input, ctx));
+  };
   return handler;
 }
 
 function addConnection(input: Record<string, unknown>, ctx: MockContext) {
   const providers = ctx.state.providers;
   const kind = str(input, 'kind');
-  if (kind === 'acp') fail('provider.subscription_unsupported', 'acp');
+  if (kind === 'acp') return registerProviderAgent(input, ctx);
   if (providers.connections.length >= LIMITS.connections) limitReached('connections');
   const name = str(input, 'name').trim();
   if (providers.connections.some((row) => sameName(row.name, name))) fail('provider.name_taken');
@@ -172,11 +180,12 @@ function addCredential(input: Record<string, unknown>, ctx: MockContext) {
   const connection = providers.connection(input.connectionId);
   const kind = str(input, 'kind') as CredentialKind;
   if (kind === 'cli') {
-    const runtime = forBrand(connection.brand) ?? fail('provider.subscription_unsupported');
+    if (input.secretFormId !== undefined) fail('provider.subscription_unsupported');
+    const runtime = providerRuntime(ctx, connection);
     const {
       value: { credentialId },
       changeSeq,
-    } = addLogin(ctx, { runtime, isolated: false, label: str(input, 'label') }, connection.id);
+    } = addLogin(ctx, { runtime, isolated: true, label: str(input, 'label') }, connection.id);
     return result(
       providers.credentialView(providers.credential(credentialId), connection),
       changeSeq,

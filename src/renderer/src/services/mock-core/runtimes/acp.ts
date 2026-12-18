@@ -2,7 +2,7 @@ import { allowedAcpEnvName } from '@koda/contracts/security/acp-env';
 import type { AcpAgent } from '@koda/contracts/entities/runtime-access';
 import type { InputOf } from '../../procedures';
 import type { MockContext } from '../handlers/types';
-import { fail, result } from '../kernel';
+import { fail, result, record, str } from '../kernel';
 import { privateForm } from '../connections/shared';
 import { hashOf } from '../connections/config';
 import { LIMITS, limitReached } from '../providers-ops';
@@ -73,6 +73,21 @@ async function add(input: InputOf<'runtimes.addAcpAgent'>, ctx: MockContext) {
   runtimes.agents.set(id, row);
   return result(row, providers.touch(connection.id));
 }
+export async function registerProviderAgent(input: Record<string, unknown>, ctx: MockContext) {
+  if (input.baseUrl !== undefined || (input.brand !== undefined && input.brand !== 'acp'))
+    fail('rpc.invalid_input');
+  const definition = record(input.acp);
+  const args = definition.args === undefined ? [] : definition.args;
+  if (!Array.isArray(args) || !args.every((v): v is string => typeof v === 'string'))
+    fail('rpc.invalid_input');
+  const { value, changeSeq } = await add(
+    { name: str(input, 'name'), command: str(definition, 'command'), args },
+    ctx,
+  );
+  const { providers } = ctx.state;
+  return result(providers.providerView(providers.connection(value.connectionId)), changeSeq);
+}
+
 export const acpHandlers = {
   'runtimes.addAcpAgent': add,
   'runtimes.trustAcpAgent': ({ id, reviewHash }, ctx) => {

@@ -43,6 +43,35 @@ it('L05 AC 1, L09 AC 34: guardrails.enforcement binds the runtime to the actual 
   ).rejects.toMatchObject({ code: 'runtime.blocked_by_policy' });
 });
 
+it('L05 AC 17: a Providers registration is visible for review without starting the executable', async () => {
+  const {
+    client: { providers, runtimes },
+  } = await isolated();
+  const input = {
+    kind: 'acp' as const,
+    name: 'Local ACP candidate',
+    acp: { command: process.execPath, args: ['--stdio'] },
+    idempotencyKey: '01JM0CK0000000000000000093',
+  };
+  const added = await providers.addConnection(input);
+  expect(await providers.addConnection(input)).toEqual(added);
+  await expect(providers.addConnection({ ...input, name: 'Different' })).rejects.toMatchObject({
+    code: 'idempotency.conflict',
+  });
+  const { id } = added.value;
+  const registered = (await runtimes.list({})).filter((r) => r.acpAgent?.connectionId === id);
+  expect(registered).toHaveLength(1);
+  const candidate = registered[0];
+  if (!candidate?.acpAgent) throw new Error('Missing ACP connection');
+  expect(candidate.acpAgent).toMatchObject({ trusted: false, args: ['--stdio'] });
+  expect(candidate.credentials).toEqual([]);
+  await expect(runtimes.detect({ kind: candidate.kind })).rejects.toMatchObject({
+    code: 'runtime.blocked_by_policy',
+  });
+  await providers.removeConnection({ id });
+  expect((await runtimes.list({})).some((r) => r.acpAgent?.connectionId === id)).toBe(false);
+});
+
 it('L05 AC 4: isolated Core returns honest subscription options and cannot silently find a local installation', async () => {
   const { client } = await desktop();
   expect((await client.runtimes.detect({ kind })).value[0]).toMatchObject({

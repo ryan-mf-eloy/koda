@@ -385,7 +385,11 @@ crosses the RPC as a value.
 `addConnection` and `addCredential` also fail `provider.limit_reached` (`params.limit`) at the §5.12
 caps, as does `setModelEnabled` past 200 enabled models. A new ACP connection requires an explicit
 agent definition and a separate L05 trust decision. Adding a CLI credential through Providers
-creates an isolated login. Use `runtimes.addLogin` for a specific installation, system login or
+creates an isolated login. Both transports resolve an ACP login only when the
+connection has exactly one agent. Reject an API credential form on a CLI login.
+Registering an agent through Providers creates the same untrusted record as
+`runtimes.addAcpAgent`, with separate review before use (R3286).
+Use `runtimes.addLogin` for a specific installation, system login or
 host. Testing and syncing a CLI default calls its runtime probe with no provider API key. `removeConnection` with `force`
 clears the pins of agents whose model or credential was on the connection; their model ids are
 kept and show `modelStatus: 'missing'` (L10 §6): nothing is re-pointed to another provider (§7).

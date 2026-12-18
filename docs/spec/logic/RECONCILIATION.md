@@ -1735,6 +1735,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
 | R3297 | Missing features and missing data | Exercise all project pages and Git profiles with and without the matching capability. A missing procedure issues no query. An available one returns the matching empty state without fixtures. | L30 §5.3, §5.12 and AC 15 |
 
+### M6 provider and runtime parity
+
+| #     | Topic                                                             | Decision                                                                                                                                                                                                           | Documents                      |
+| ----- | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
+| R3286 | Match provider registration and isolated logins across transports | Share ACP registration, trust and login handling with the runtime procedures. Reject missing peer definitions, conflicting replays, ambiguous agents and attached API forms. Keep the headless test host isolated. | L04 §3, L05 §§5.4–5, L01 §5.10 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

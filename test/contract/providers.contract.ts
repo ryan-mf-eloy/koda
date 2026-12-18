@@ -93,7 +93,55 @@ for (const leg of LEGS) {
       expect(removed.value).toEqual({ ok: true, unpinnedAgents: [] });
     });
 
-    it('refuses what M2 does not allow with catalogued codes', async () => {
+    it('L05 AC 17: Providers requires a reviewed ACP definition and keeps registration separate from trust', async () => {
+      const input = {
+        kind: 'acp' as const,
+        name: 'New test peer',
+        acp: { command: '/mock/bin/test-peer', args: ['--stdio'] },
+        idempotencyKey: '01JM0CK0000000000000000093',
+      };
+      const base = { kind: input.kind, name: input.name };
+      for (const invalid of [
+        base,
+        { ...base, acp: input.acp, brand: 'openai' as const },
+        { ...base, acp: input.acp, baseUrl: 'https://example.invalid' },
+      ]) {
+        expect(await codeOf(client.providers.addConnection(invalid))).toBe('rpc.invalid_input');
+      }
+      if (leg.name === 'real') {
+        expect(await codeOf(client.providers.addConnection(input))).toBe('runtime.not_installed');
+        expect((await client.providers.list({})).some((row) => row.name === input.name)).toBe(
+          false,
+        );
+        return;
+      }
+      const added = await client.providers.addConnection(input);
+      expect(await client.providers.addConnection(input)).toEqual(added);
+      expect(await codeOf(client.providers.addConnection({ ...input, name: 'Another' }))).toBe(
+        'idempotency.conflict',
+      );
+      const { id } = added.value;
+      const matches = (await client.runtimes.list({})).filter(
+        (r) => r.acpAgent?.connectionId === id,
+      );
+      expect(matches).toHaveLength(1);
+      expect(matches[0]?.acpAgent).toMatchObject({
+        trusted: false,
+        command: input.acp.command,
+        args: input.acp.args,
+      });
+      expect(
+        await codeOf(
+          client.providers.addCredential({ connectionId: id, kind: 'cli', label: 'Before review' }),
+        ),
+      ).toBe('runtime.disclosure_required');
+      await client.providers.removeConnection({ id });
+      expect((await client.runtimes.list({})).some((r) => r.acpAgent?.connectionId === id)).toBe(
+        false,
+      );
+    });
+
+    it('rejects unavailable subscriptions, removal of built-in brands and unsupported pulls', async () => {
       const list = await client.providers.list({});
       const id = (brand: string) => list.find((p) => p.brand === brand)?.id ?? '';
       expect(
@@ -101,9 +149,6 @@ for (const leg of LEGS) {
           client.providers.addCredential({ connectionId: id('google'), kind: 'cli', label: 'Sub' }),
         ),
       ).toBe('provider.subscription_unsupported');
-      expect(await codeOf(client.providers.addConnection({ kind: 'acp', name: 'Acp' }))).toBe(
-        'provider.subscription_unsupported',
-      );
       expect(await codeOf(client.providers.removeConnection({ id: id('openai') }))).toBe(
         'provider.not_removable',
       );
