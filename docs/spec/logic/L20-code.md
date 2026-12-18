@@ -1151,7 +1151,9 @@ provide a path around a tool's sandbox.
   (L01). It runs on Electron's own utility-process Node, so it does not depend on the `RunAsNode`
   fuse. Intake cap 5 MiB/s per terminal: above it the PTY is paused until the parser catches up.
   If `pty-host` crashes, its terminals become `exited` with saved scrollback and main restarts it
-  (L01 backoff).
+  (L01 backoff). A standalone Core forks the top-level `pty-host.js` entry. Resolve the
+  worker from the bundle layout even when the caller is emitted under `chunks/`.
+  A terminal started over dev attach exercises this path without supplying an entry (R3292).
 - On hosts, PTYs are L24b §5.6's PTY variant (an exec channel with `pty-req` and the fixed exec
   string, never a shell channel); both kinds sit behind
   `Workspace.spawn(argv, { pty: { cols, rows }, cwd, env })` (L08 §5.7). On agentless hosts with

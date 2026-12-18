@@ -3,7 +3,7 @@ import { LEGS, type ContractBackend } from './transport';
 import { demoIssues, demoReviews, demoPipelines } from './m6-demo';
 import { demoAcp, demoConsent, demoInstalls } from './m6-runtimes';
 import { demoScript, demoProject } from './m6-local';
-import { realCode } from './m6-real';
+import { realCode, realTerminal } from './m6-real';
 import { answered, coverageRows, m6, type ContractMeta, type RunCase } from './matrix';
 
 // The headless leg has no vendor account, shell installer, linked session or remote.
@@ -112,8 +112,11 @@ for (const leg of LEGS) {
       demo('L05 AC 17 binds ACP trust to the reviewed inputs', demoAcp);
     } else {
       scenario(
-        'L30 AC 2 and L20 AC 17 exercise local Git, PTY, ACP and provider refusals through dev attach',
-        () => realCode('sha1'),
+        'L20 AC 17 starts the bundled PTY host, echoes input and restarts a terminal through dev attach',
+        realTerminal,
+      );
+      scenario('L30 AC 2 exercises local Git, ACP and provider refusals through dev attach', () =>
+        realCode('sha1'),
       );
       scenario('L20 AC 1 preserves SHA-256 objects in a local worktree through dev attach', () =>
         realCode('sha256'),

@@ -152,6 +152,17 @@ async function noVendor({ providers, runtimes }: KodaClient) {
   await refusal(runtimes.trustAcpAgent({ id, reviewHash: '0'.repeat(64) }), 'runtime.ack_stale');
   expect((await runtimes.trustAcpAgent({ id, reviewHash })).value.trusted).toBe(true);
 }
+export async function realTerminal() {
+  const scenario = await headlessScenario();
+  try {
+    const { client } = await scenario.start(undefined, true);
+    await client.vault.setup({ method: 'passphrase', passphrase: 'contract fixture only' });
+    await terminal(client, true);
+  } finally {
+    await scenario.close();
+  }
+}
+
 export async function realCode(format: Format) {
   const scenario = await headlessScenario();
   try {
@@ -183,7 +194,6 @@ export async function realCode(format: Format) {
     expect(restored.value).toMatchObject({ id: tree.id, branch: tree.branch, state: 'ready' });
     await code.removeWorktree({ worktreeId: tree.id });
     if (format === 'sha1') {
-      await terminal(client, true);
       await noAccount(client, repoId, worktreeId);
       await noVendor(client);
     }

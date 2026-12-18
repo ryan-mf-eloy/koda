@@ -1,10 +1,10 @@
 import { fork } from 'node:child_process';
-import { join } from 'node:path';
+import { workerEntry } from '../kernel';
 
 /** No inherited stdio or execArgv (in particular no inspector or loader). */
 export function forkPtyHost(
   env: Readonly<Record<string, string>>,
-  entry = join(import.meta.dirname, 'pty-host.js'),
+  entry: string | URL = workerEntry(import.meta.url, '../host/pty-entry.ts', 'pty-host.js'),
 ) {
   const child = fork(entry, [], {
     env,

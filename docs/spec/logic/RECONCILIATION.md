@@ -1753,6 +1753,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------ |
 | R3289 | Primary checkout resolution | Distinguish an unknown repository from a missing primary checkout on the failure path. Do not invoke Git for either. | L20 §§3, 3.2 |
 
+### M6 standalone PTY process
+
+| #     | Topic                | Decision                                                                                                                                        | Documents           |
+| ----- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R3292 | Standalone PTY entry | Use the shared bundle resolver to reach the top-level PTY host. Verify the real attach, echo and restart path separately from repository setup. | L20 §5.13, L28 §5.3 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
