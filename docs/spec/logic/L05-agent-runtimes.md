@@ -669,7 +669,9 @@ MCP failure. Diagnostics and bearer material never enter either stream.
 **Local launch (R3431).** Resolve the executable in the host at launch
 ([ADR 0167](../../adr/0167-local-runtime-helper.md)). Pass its fixed prefix
 followed by `pre-tool-use` or `mcp`, then the transport arguments above.
-A missing or invalid helper leaves file-based mediation unavailable.
+Each physical start, including a resume after exit, rechecks the installed helper before
+creating the bridge or launching a child (R3263). A missing or invalid helper leaves file-based
+mediation unavailable.
 Use only the verified local command, never a search in the CLI working
 directory. The launcher must block the call if the hook cannot start.
 

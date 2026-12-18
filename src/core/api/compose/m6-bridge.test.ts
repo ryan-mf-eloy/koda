@@ -29,6 +29,22 @@ it('L05 AC 19, 20: discovery may precede a turn but no operation can, and a resu
   await rt.dispose(h);
   expect(existsSync(next.at(-1) ?? '')).toBe(false);
 });
+it('L05 §5.6: a removed helper cannot be reused after its first session', async () => {
+  const { rt, start, turn, spawn, peers, helper } = await liveFixture();
+  expect(helper).not.toHaveBeenCalled();
+  const h = await rt.start(start);
+  expect(helper).toHaveBeenCalledTimes(1);
+  const grant = config(peers[0].out).at(-1);
+  if (!grant) throw new Error('Missing bridge grant');
+  await rt.send(h, turn);
+  peers[0].exit();
+  await vi.waitFor(() => expect(existsSync(grant)).toBe(false));
+  helper.mockReturnValue(undefined);
+  await expect(rt.resume(h)).rejects.toMatchObject({ code: 'runtime.helper_unavailable' });
+  expect(helper).toHaveBeenCalledTimes(2);
+  expect(spawn).toHaveBeenCalledTimes(1);
+});
+
 it('L05 §5.6: refuses an unavailable helper before spawn', async () => {
   const { rt, start, spawn } = await liveFixture('codex', { withoutHelper: true });
   await expect(rt.start(start)).rejects.toMatchObject({ code: 'runtime.helper_unavailable' });

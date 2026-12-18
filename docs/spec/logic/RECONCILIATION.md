@@ -1540,6 +1540,12 @@ separately in the M3 exit gate.
 | R3430 | Authenticated helper delivery | Read only the original private token file. Deliver one validated decision at a time with a separate write deadline. If delivery fails, stop without replay and use the blocking hook status. | L05 §§5.6–5.7                |
 | R3431 | Local helper executable       | Use the current Node host or the development build interpreter with the adjacent bundle. For packaged Electron require the matching native helper and target pin.                            | L05 §5.6, L29 §5.2, ADR 0167 |
 
+### M6 host and runtime mediation
+
+| #     | Topic                                   | Decision                                                                                                                     | Documents                    |
+| ----- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| R3263 | Verify the local helper at every launch | Resolve the helper from the dedicated host when the current start needs it. A removed executable cannot be reused on resume. | L05 §5.6, L29 §5.2, ADR 0167 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

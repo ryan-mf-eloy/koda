@@ -71,7 +71,7 @@ export interface CorePorts {
   runtimeHost?: {
     discovery: 'system' | 'path';
     env: Readonly<Record<string, string>>;
-    helper?: { command: string; args: readonly string[] };
+    helper?(): { command: string; args: readonly string[] } | undefined;
   };
   clock: Clock;
   ids: IdGenerator;

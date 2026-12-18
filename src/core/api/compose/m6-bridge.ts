@@ -35,7 +35,7 @@ export interface M6BridgeDeps {
     | 'scratch'
   >;
   /** Verified deployment prefix, without any runtime-selected arguments. */
-  helper?: { command: string; args: readonly string[] };
+  helper?(): { command: string; args: readonly string[] } | undefined;
   tokenVia(start: ExternalStart): 'env' | 'file';
   active(start: ExternalStart, turn: ExternalTurn, pid: number): boolean;
   crossSession(start: ExternalStart, pid: number): void;
@@ -62,7 +62,7 @@ function transport(d: M6BridgeDeps, start: ExternalStart, base: AdapterLaunch) {
   if (base.mediation === 'http-hook' && via === 'file') throw blocked();
   const needsHelper =
     via === 'file' || kind === 'acp' || kind === 'copilot' || base.mediation === 'helper';
-  const helper = needsHelper ? d.helper : undefined;
+  const helper = needsHelper ? d.helper?.() : undefined;
   if (needsHelper && !helper?.command) throw new KodaError('runtime.helper_unavailable');
   return { helper, via };
 }

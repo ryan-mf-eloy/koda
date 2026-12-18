@@ -1,3 +1,4 @@
+import { resolveRuntimeHelper } from './runtime-helper';
 import { appendFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { dirname, join, relative } from 'node:path';
@@ -154,6 +155,7 @@ export function productionPorts(
       : {
           runtimeHost: {
             discovery: 'system',
+            helper: resolveRuntimeHelper,
             env: buildChildEnv({
               source: env,
               platform: process.platform,

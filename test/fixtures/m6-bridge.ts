@@ -112,12 +112,16 @@ export async function liveFixture(
       s === start && u === turn && pid === f.peers[0].proc.pid,
   );
   const crossSession = vi.fn();
+  const helper = vi.fn((): { command: string; args: string[] } | undefined => ({
+    command: 'koda-test',
+    args: ['test-entry'],
+  }));
   const bridge = createM6Bridge(k, {
     m3,
     runner: () => runner,
     redactor: secrets.redactor,
     adapters: { ...f.deps, clock: k.clock },
-    ...(options.withoutHelper ? {} : { helper: { command: 'koda-test', args: ['test-entry'] } }),
+    ...(options.withoutHelper ? {} : { helper }),
     tokenVia: () => via,
     active,
     crossSession,
@@ -186,6 +190,7 @@ export async function liveFixture(
   };
   return {
     ...f,
+    helper,
     t,
     k,
     m3,

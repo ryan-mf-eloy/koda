@@ -1,3 +1,4 @@
+import { resolveRuntimeHelper } from './runtime-helper';
 import { join } from 'node:path';
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -25,6 +26,7 @@ it.each(['desktop', 'headless'] as const)(
       expect(ports.runtimeHost?.env).not.toHaveProperty('PRIVATE_OVERRIDE');
       expect(ports.runtimeHost?.env).not.toHaveProperty('KODA_FAULTS');
       expect(ports.runtimeHost?.discovery).toBe('system');
+      expect(ports.runtimeHost?.helper).toBe(resolveRuntimeHelper);
       expect(
         productionPorts([], config, { ...source, KODA_TEST_HOOKS: '1' }).ports.runtimeHost,
       ).toBeUndefined();
