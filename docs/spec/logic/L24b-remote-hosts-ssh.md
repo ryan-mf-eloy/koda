@@ -1131,10 +1131,10 @@ then runs the command **under a supervisor** instead of `exec`ing it. A streamin
 started without one. POSIX hosts have two tiers, as Windows hosts do (§5.30), chosen per host by the
 probe and stored as `capabilities.posix.supervisor` (core5#6):
 
-| Tier | `posix.supervisor` | Chosen when                                                                                                     | Implementation                                                                                                                                                                                                                                                        |
-| ---- | ------------------ | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | `hook`             | a `koda-hook` build exists for the host's platform and passes its self-test from `~/.koda/bin/<sha256>/` (§2.6) | `koda-hook supervise`, verified per connect                                                                                                                                                                                                                           |
-| 2    | `sh`               | no build for the platform (other POSIX, an unusual architecture), or it cannot execute (a `noexec` home)        | a pure `/bin/sh` supervisor inside the stdin script: it starts the command with `setsid` (or `set -m` job control where `setsid` is absent), reads the same line-framed stream, touches a heartbeat stamp in `run/` per frame, and a watchdog subshell applies item 3 |
+| Tier | `posix.supervisor` | Chosen when                                                                                                     | Implementation                                                                                                                                                                                                                          |
+| ---- | ------------------ | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | `hook`             | a `koda-hook` build exists for the host's platform and passes its self-test from `~/.koda/bin/<sha256>/` (§2.6) | `koda-hook supervise`, verified per connect                                                                                                                                                                                             |
+| 2    | `sh`               | no build for the platform (other POSIX, an unusual architecture), or it cannot execute (a `noexec` home)        | the launcher starts a `/bin/sh` supervisor with `setsid` or verified `set -m` job control. It runs the CLI in its own group, reads the frame stream and refreshes a private stamp on each heartbeat. A watchdog subshell applies item 3 |
 
 The difference is a host capability shown on the host card ("Supervisor: shell"); the guarantees
 below are the same for both tiers. Nothing a streaming spawn starts outlives the link:
@@ -1145,13 +1145,35 @@ below are the same for both tiers. Nothing a streaming spawn starts outlives the
 2. The channel's stdin carries a frame stream, not raw bytes: `data` frames are written to the
    child's stdin, `heartbeat` frames arrive from the desktop every 5 s, `close` closes the child's
    stdin. A frame that does not parse ends the session (the desktop is the only writer).
-3. The supervisor kills the whole process group (`TERM`, `KILL` after 2 s) when the channel's stdin
-   reaches EOF, on `SIGHUP`, or when no heartbeat arrived for 15 s, then exits. A link loss therefore
-   ends every streaming process on the host within 15 s, whether or not the desktop reconnects.
-4. Tier 2 (`sh`): the watchdog kills the process group on stdin EOF, on `SIGHUP`, or when the stamp
-   is older than 15 s, checked every second.
+3. On channel EOF, `SIGHUP` or missing heartbeats the supervisor terminates the entire
+   process group. The 15 s deadline includes the 2 s grace between `TERM` and `KILL`.
+   The host enforces it independently of a reconnect.
+4. Tier 2 (`sh`) uses a watchdog in the new group. It checks once per second and sends
+   `TERM` after eleven consecutive checks without a heartbeat. This reserves one second
+   each for sampling and scheduling, plus the two-second grace. Data alone cannot renew
+   the deadline. EOF and `SIGHUP` begin termination immediately (R3671).
 5. Windows: `koda-winsup run --stream` (tier 1) or the tier-2 PowerShell supervisor (§5.30) applies
    the same frame stream, heartbeat and 15 s rule, and its kill-on-close Job Object covers the tree.
+
+**Private pipe format (R3670–R3672).** The controlled POSIX launcher supplies a
+fresh process group, a private run directory and an approved argument vector. The
+shell verifies that it leads the group before spawning the CLI. The first stderr line
+is the decimal group id, one space, the decimal start time and LF. The desktop rejects
+an invalid or missing identity within 5 s, buffers at most 32 identity bytes and drains
+subsequent diagnostics separately. A transport error ends the handle and releases
+pending reads even if the host never supplies an exit status. Only a valid exit code or
+signal may cross that boundary.
+The identity is for accounting. No frame can select a command or a signal target.
+
+Each data line starts with `D`, four decimal digits giving the encoded byte count,
+and `:`, followed by 4–4,096 bytes of padded Base64 and LF. Control lines contain
+`H0000` (heartbeat), `C0000` (close CLI input), `T0000` (group TERM) or `K0000`
+(immediate group KILL), followed by LF. Only control frames are valid after close.
+The desktop bounds queued writes to 16 MiB per channel and closes a stalled channel
+at that limit. The reader and watchdog remain independent while CLI input is blocked.
+The watchdog ends the group if the leader exits and a descendant still holds a pipe.
+See [ADR 0178](../../adr/0178-posix-runtime-pipes.md). Real host launch and reconnect
+accounting remain M10 work.
 
 **PTY variant (hosts-a #5).** A terminal or sign-in terminal needs the child to own a real
 terminal, so no frame can travel on its channel. The request is an exec channel with `pty-req` and
@@ -2309,7 +2331,7 @@ Durable across link loss like any host run.
    §5.6 supervisor (POSIX: `koda-hook supervise` or the tier-2 `sh` supervisor; Windows:
    `koda-winsup run --stream` or the tier-2 PowerShell supervisor, §5.30), argv per L05's adapter, environment per L05 §5.8 resolved on the
    desktop and sent only in the stdin script. The supervisor kills the CLI's whole process group on
-   stdin EOF or after 15 s without a heartbeat, so the CLI never outlives the link and never runs
+   stdin EOF or within 15 s without a heartbeat, so the CLI never outlives the link and never runs
    unbudgeted or past the kill switch: L05 §5.14.5's `budgets` and `kill` rows read "process killed
    by its supervisor within 15 s of link loss" (core4#5).
 2. **Files.** The stdin script creates `~/.koda/n/<ns>/run/rts/<prc_id>/` under `umask 077` and
