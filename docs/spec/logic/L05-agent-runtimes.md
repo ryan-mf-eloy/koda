@@ -1116,8 +1116,9 @@ sessionId, count }` is written at most once a minute per session. The session is
 
 **No-helper pipe lifetime (R3670–R3672).** A controlled host can supply an already
 authorized exec channel to the private Workspace supervisor. The channel preserves
-the adapter's binary data and the CLI's exit status. Closing CLI input leaves
-heartbeats and cancellation available. An interrupt during a connected turn
+the adapter's binary data and the CLI's exit status. The heartbeat interval starts
+when the channel opens. Closing CLI input leaves heartbeats and cancellation
+available. An interrupt during a connected turn
 uses §5.9.3. A simultaneous link failure also starts the host deadline in
 L24b §5.6. The first hard stop wins. Identity and diagnostics stay out of CLI
 output. Live SSH, host selection, run holds and reconnect belong to M10.

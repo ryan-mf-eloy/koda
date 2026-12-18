@@ -105,9 +105,10 @@ export function superviseRuntime(channel: RuntimeChannel, clock: Clock, signal: 
     let ended = false;
     let closing = false;
     let terminated = false;
-    let cancel: CancelTimer = clock.setTimer(HEARTBEAT_MS, () =>
-      finish(new KodaError('runtime.start_timeout')),
-    );
+    let cancel: CancelTimer = clock.setTimer(HEARTBEAT_MS, () => {
+      if (active) heartbeat();
+      else finish(new KodaError('runtime.start_timeout'));
+    });
     let drain = () => {};
 
     function finish(error?: KodaError) {
@@ -185,8 +186,6 @@ export function superviseRuntime(channel: RuntimeChannel, clock: Clock, signal: 
       ([pid, procStartTime]) => {
         if (ended) return;
         active = true;
-        cancel();
-        cancel = clock.setTimer(HEARTBEAT_MS, heartbeat);
         resolve({
           pid,
           pgid: pid,

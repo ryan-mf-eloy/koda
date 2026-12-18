@@ -17,11 +17,12 @@ including any descendants still holding an output pipe after the CLI exits.
 Each signal targets only that group while the sender belongs to it. Report the
 group and start time for accounting. Never use a number from a frame as a target.
 
-The desktop sends heartbeats every five seconds. On the shell tier, start
-termination after eleven missed one-second observations. This leaves up to one
-second to observe a heartbeat, two for graceful termination and one for scheduling
-within the 15-second deadline. Preserve the separate five-second intervals for
-a connected adapter's interrupt and escalation.
+The desktop sends heartbeats every five seconds from channel opening. The first
+heartbeat keeps its original deadline even if the identity takes time to arrive.
+On the shell tier, start termination after nine missed one-second observations.
+This leaves one second to observe a heartbeat, two for graceful termination and
+three for scheduling within the 15-second deadline. Preserve the separate
+five-second intervals for a connected adapter's interrupt and escalation.
 
 ## Consequences
 
@@ -32,6 +33,7 @@ Actual SSH launch, capability probes and reconnect accounting remain with M10.
 
 ## Alternatives considered
 
+A one-second scheduling allowance exceeded the deadline in a blocked-pipe test.
 A desktop timer cannot stop a process after link loss. A reader that owns the
 only timer can block on a full pipe. Looking up descendants after the leader
 exits risks acting on a reused identifier.

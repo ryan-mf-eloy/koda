@@ -1149,9 +1149,10 @@ below are the same for both tiers. Nothing a streaming spawn starts outlives the
    process group. The 15 s deadline includes the 2 s grace between `TERM` and `KILL`.
    The host enforces it independently of a reconnect.
 4. Tier 2 (`sh`) uses a watchdog in the new group. It checks once per second and sends
-   `TERM` after eleven consecutive checks without a heartbeat. This reserves one second
-   each for sampling and scheduling, plus the two-second grace. Data alone cannot renew
-   the deadline. EOF and `SIGHUP` begin termination immediately (R3671).
+   `TERM` after nine consecutive checks without a heartbeat. The budget reserves one
+   second for sampling, two for graceful termination and three for scheduling. Data
+   alone cannot renew the deadline. Reading EOF or receiving `SIGHUP` starts termination
+   immediately (R3671).
 5. Windows: `koda-winsup run --stream` (tier 1) or the tier-2 PowerShell supervisor (§5.30) applies
    the same frame stream, heartbeat and 15 s rule, and its kill-on-close Job Object covers the tree.
 
@@ -1163,7 +1164,9 @@ an invalid or missing identity within 5 s, buffers at most 32 identity bytes and
 subsequent diagnostics separately. A transport error ends the handle and releases
 pending reads even if the host never supplies an exit status. Only a valid exit code or
 signal may cross that boundary.
-The identity is for accounting. No frame can select a command or a signal target.
+The first heartbeat is due 5 s after opening the channel. Receiving the identity does
+not restart that interval. The identity is for accounting. No frame can select a command
+or a signal target.
 
 Each data line starts with `D`, four decimal digits giving the encoded byte count,
 and `:`, followed by 4–4,096 bytes of padded Base64 and LF. Control lines contain

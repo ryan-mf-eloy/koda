@@ -49,7 +49,8 @@ watchdog() {
     else
       missed=$((missed + 1))
     fi
-    [ "$missed" -lt 11 ] || lost
+    # Include sampling, the two-second grace and scheduling in the 15 s bound.
+    [ "$missed" -lt 9 ] || lost
   done
   hard
 }

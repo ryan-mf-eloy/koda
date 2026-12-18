@@ -79,6 +79,22 @@ it.each([
   expect(p.frames).toEqual([]);
 });
 
+it('L05 AC 37: a slow preamble does not defer the first heartbeat beyond five seconds', async () => {
+  const p = peer();
+  const ready = p.open();
+  p.clock.advance(4999);
+  p.stderr.write('240 56\n');
+  const proc = await ready;
+  expect(p.frames).toEqual([]);
+  p.clock.advance(1);
+  expect(p.frames).toEqual(['H0000\n']);
+  p.clock.advance(5000);
+  expect(p.frames).toEqual(['H0000\n', 'H0000\n']);
+  p.end({ exitCode: 0, signal: null });
+  await proc.exited;
+  expect(p.clock.pendingTimers()).toBe(0);
+});
+
 it('L05 AC 22: a missing preamble or cancelled opening cannot retain a live control pipe', async () => {
   const p = peer();
   const ready = p.open();

@@ -1538,7 +1538,7 @@ separately in the M3 exit gate.
 | #     | Topic             | Decision                                                                                                                                                                                     | Documents                        |
 | ----- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
 | R3670 | Process ownership | Require an isolated group before starting the approved CLI. The supervisor reports identity for accounting. Only members of the owned group signal it, using their original leader identity. | L05 §5.14.2, L24b §5.6, ADR 0178 |
-| R3671 | Silent link       | Count the grace period and sampling inside the 15-second deadline. Keep the watchdog independent of blocked CLI input. Only a heartbeat renews the deadline.                                 | L05 §4.3, L24b §§5.6, 5.31       |
+| R3671 | Silent link       | Reserve three seconds for scheduling, one for sampling and two for grace within 15 seconds. Count the first interval from channel opening. Keep the watchdog independent of blocked input.   | L05 §4.3, L24b §§5.6, 5.31       |
 | R3672 | Streaming pipe    | Bound data frames, isolate diagnostics and keep control available after closing CLI input. Preserve the connected adapter's interruption sequence and accept immediate hard kill.            | L05 §§5.9.3, 5.14.2, L24b §5.6   |
 
 ## How to apply
