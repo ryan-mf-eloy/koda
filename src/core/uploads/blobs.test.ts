@@ -371,3 +371,38 @@ it('L15 AC 18: a paired frame needs both a visible message and a live app on eac
   granted = false;
   await expect(read()).rejects.toMatchObject({ code: 'blob.forbidden' });
 });
+
+it('L14 §5.5 / L16 AC 27: repairs native ownership without rendering a digest and expires deleted messages', async () => {
+  const { step, sessionId, runId, agentId } = seedImageRead(t, 'running');
+  const { conn } = t.db;
+  const messageId = t.ids.next('msg');
+  conn
+    .prepare(
+      `insert into messages(id,conversation_id,session_id,run_id,ord,author_kind,author_agent_id,status,blocks,first_seq,last_seq,created_at,updated_at)
+    select ?,conversation_id,?,?,1,'agent',?,'complete','[]',1,1,0,0 from runs where id=?`,
+    )
+    .run(messageId, sessionId, runId, agentId, runId);
+  conn.prepare('update steps set message_id=? where id=?').run(messageId, step);
+  const owner = { kind: 'tool_result' as const, id: step };
+  const { id } = await u.deps.blobs.put(Buffer.from('vendor'), owner, { mime: 'image/png' });
+  conn.prepare('insert into native_tool_files(step_id,blob_id) values(?,?)').run(step, id);
+  conn
+    .prepare("update tool_calls set status='done',tool_name='dropbox__read_file' where step_id=?")
+    .run(step);
+  t.db.write((tx) => u.deps.blobs.removeRef(tx, id, owner));
+  await service.reconcile();
+  expect(u.deps.blobs.info(id)?.refs).toBe(1);
+  visible = true;
+  for (const principal of [desktop, device]) {
+    await expect(service.blobs.url({ blobId: id }, principal)).rejects.toMatchObject({
+      code: 'blob.forbidden',
+    });
+    await expect(
+      service.blobs.read({ blobId: id, offset: 0, length: 1 }, principal),
+    ).rejects.toMatchObject({ code: 'blob.forbidden' });
+  }
+  await expect(service.resolve({ id })).resolves.toBeNull();
+  conn.prepare("update messages set status='deleted' where id=?").run(messageId);
+  await service.expire();
+  expect(u.deps.blobs.info(id)?.refs).toBe(0);
+});

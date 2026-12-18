@@ -8,6 +8,7 @@ import * as z from 'zod';
 import type { ChangeFeed, Db, WriteTx } from '../db';
 import { KodaError, type CancelTimer, type Clock, type IdGenerator } from '../kernel';
 import { vaultTopic, type Emitter } from './emit';
+import type { OneUseForms } from './one-use-forms';
 import type { AgentFormOutcome, AgentFormRequest, AgentForms } from './ports';
 
 /**
@@ -45,6 +46,7 @@ export interface AgentFormsDeps {
   clock: Clock;
   ids: IdGenerator;
   emit: Emitter;
+  once: OneUseForms;
   /** Subscribes to form changes the store commits (submit, cancel, expiry, sweep). */
   onFormChanged(listener: (formId: string) => void): () => void;
   changed(tx: WriteTx, formId: string): void;
@@ -90,7 +92,31 @@ export function createAgentForms(deps: AgentFormsDeps): AgentForms {
     return ref === undefined ? { state: 'expired' } : { state: 'submitted', ref };
   }
 
-  return {
+  const forms: AgentForms = {
+    openOnce(tx, request, check) {
+      const { id, field } = forms.open(tx, request);
+      const expiresAt = get(id)?.expires_at;
+      if (expiresAt === undefined) throw new KodaError('secure_form.not_found');
+      // The marker survives a restart so a lost invocation can never become a vault write.
+      tx.conn
+        .prepare('update secure_forms set claimed_by = ? where id = ?')
+        .run(deps.once.marker, id);
+      const take = deps.once.issue(tx, id, request, field, expiresAt, check);
+      let waited = false;
+      return {
+        id,
+        field,
+        expiresAt,
+        async wait(signal) {
+          if (waited) throw new KodaError('secure_form.answered');
+          waited = true;
+          const outcome = await forms.wait(id, signal);
+          const value = take();
+          if (value !== undefined && !signal.aborted) return { state: 'submitted', value };
+          return { state: outcome.state === 'expired' ? 'expired' : 'cancelled' };
+        },
+      };
+    },
     open(tx: WriteTx, request: AgentFormRequest) {
       const id = deps.ids.next('sfm');
       const now = clock.now();
@@ -165,10 +191,12 @@ export function createAgentForms(deps: AgentFormsDeps): AgentForms {
             reject(error instanceof KodaError ? error : new KodaError('core.internal'));
           }
         };
-        const onAbort = () => {
-          db.write((tx) => close(tx, id, 'cancelled'));
-          check();
-        };
+        const onAbort = () =>
+          db.whenIdle(() => {
+            if (done) return;
+            db.write((tx) => close(tx, id, 'cancelled'));
+            check();
+          });
         const row = get(id);
         if (!row) {
           reject(new KodaError('secure_form.not_found'));
@@ -187,4 +215,5 @@ export function createAgentForms(deps: AgentFormsDeps): AgentForms {
       });
     },
   };
+  return forms;
 }

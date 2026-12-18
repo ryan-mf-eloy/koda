@@ -6,10 +6,13 @@ import type { ConnectionTransport } from '../../provider-net';
 import type { IntegrationCataloguePort, IntegrationIdentity } from '../ports';
 
 export interface NativeDeps {
+  scopedPush?: boolean;
   pushBranch?: (input: {
     accountId: string;
     origin: string;
     project: number;
+    projectPath?: string | undefined;
+    verifyBranch(): Promise<void>;
     repoId: string;
     branch: string;
     sha: string;
@@ -21,6 +24,10 @@ export interface NativeDeps {
   cliToken?: (binary: 'gh' | 'glab', host: string, signal: AbortSignal) => Promise<string>;
 }
 export interface NativeContext {
+  claim?(name: string, args: unknown): void;
+  guard?(): void;
+  dispose?(): void;
+  pushBranch?: NativeDeps['pushBranch'];
   storeBlob?: (input: {
     bytes: Uint8Array;
     name: string;
@@ -28,12 +35,13 @@ export interface NativeContext {
     signal: AbortSignal;
   }) => Promise<string>;
   environmentValue?: (input: {
+    origin: string;
     accountId: string;
     teamId: string;
     projectId: string;
     key: string;
     target: 'production' | 'preview';
-    formId: string;
+    formId?: string | undefined;
     signal: AbortSignal;
   }) => Promise<string>;
   integrationId: string;

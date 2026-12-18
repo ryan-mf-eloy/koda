@@ -785,6 +785,9 @@ commit.gpgsign=true` (user's gpg-agent and pinentry). The signing programs are a
   writer for an agent mutation. A failed selected commit can leave those files staged,
   just as an explicit stage followed by a failed commit can. Publish events after the
   actual Git result and invalidate the checkout (R2832–R2833).
+  A prepared push also identifies its repository, worktree, destination
+  branch and full HEAD for a native connector. Compare those fields to
+  the approved request. The display text carries no authority (R3330).
 - Co-author: with setting `git.coAuthor` on, commits made inside an agent run append
   `Co-authored-by: <Agent name> (Koda) <<agent slug>@agents.koda.invalid>`.
 - Messages are typed by people or written by agents in their runs; Koda does not generate commit

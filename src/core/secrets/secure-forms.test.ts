@@ -2,10 +2,10 @@ import { Buffer } from 'node:buffer';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { SecureFormField } from '@koda/contracts/entities/vault';
+import { SECURE_FORM_TTL_MS, type SecureFormField } from '@koda/contracts/entities/vault';
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../kernel';
-import { migratedTestDb, type MigratedTestDb } from '../db/testing';
+import { migratedTestDb, seedToolRun, type MigratedTestDb } from '../db/testing';
 import type { Secrets } from './create-secrets';
 import { secretsHarness } from './test-harness';
 
@@ -229,5 +229,107 @@ describe('Secure Form (L03 §4.2, §5.4)', () => {
     expect((await failure(s.api.submitForm({ requestId, value: API_KEY }, P))).code).toBe(
       'secure_form.answered',
     );
+  });
+});
+
+describe('L03 AC 8, 9, 24: invocation-bound agent form', () => {
+  function open(check: () => void = () => undefined) {
+    const { agentId, runId } = seedToolRun(t);
+    const conversationId = t.db.conn
+      .prepare<[string], { id: string }>('select conversation_id id from runs where id=?')
+      .get(runId)?.id;
+    if (!conversationId) throw new Error('missing seeded conversation');
+    const request = {
+      agentId,
+      runId,
+      conversationId,
+      name: 'Vercel',
+      origin: 'https://api.vercel.com',
+    };
+    return t.db.write((tx) => s.agentForms.openOnce(tx, request, check));
+  }
+
+  it('delivers one local submission to its caller and never stores a reusable credential', async () => {
+    expect(typeof s.agentForms.openOnce).toBe('function');
+    const form = open();
+    const signal = new AbortController().signal;
+    const outcome = form.wait(signal);
+    const input = { requestId: form.id, values: { value: API_KEY } };
+    await expect(s.api.submitForm(input, DEVICE)).rejects.toMatchObject({ code: 'rpc.forbidden' });
+    const [one, two] = await Promise.allSettled([
+      s.api.submitForm(input, P),
+      s.api.submitForm(input, P),
+    ]);
+    expect(one).toMatchObject({ status: 'fulfilled', value: { value: { ok: true, refs: {} } } });
+    expect(two).toMatchObject({ status: 'rejected', reason: { code: 'secure_form.answered' } });
+    const answer = await outcome;
+    expect(answer.state === 'submitted' && answer.value === API_KEY).toBe(true);
+    await expect(form.wait(signal)).rejects.toMatchObject({ code: 'secure_form.answered' });
+    expect(await s.agentForms.wait(form.id, signal)).toEqual({ state: 'cancelled' });
+    expect(t.db.conn.prepare('select count(*) from secrets').pluck().get()).toBe(0);
+    expect(dataDirBytes().some((b) => b.includes(API_KEY))).toBe(false);
+  });
+
+  it('checks the same live requester even when the row or the grant changes', async () => {
+    let valid = true;
+    const form = open(() => {
+      if (!valid) throw new KodaError('guardrail.denied');
+    });
+    const cancel = new AbortController();
+    const outcome = form.wait(cancel.signal);
+    const submit = () => s.api.submitForm({ requestId: form.id, value: API_KEY }, P);
+    valid = false;
+    await expect(submit()).rejects.toMatchObject({ code: 'guardrail.denied' });
+    valid = true;
+    t.db.write(({ conn }) =>
+      conn.prepare("update secure_forms set agent_id='other' where id=?").run(form.id),
+    );
+    await expect(submit()).rejects.toMatchObject({ code: 'secure_form.not_found' });
+    cancel.abort();
+    expect(await outcome).toEqual({ state: 'cancelled' });
+    await expect(submit()).rejects.toMatchObject({ code: 'secure_form.answered' });
+    expect(t.db.conn.prepare('select count(*) from secrets').pluck().get()).toBe(0);
+  });
+
+  it('discards a rolled-back answer and observes cancellation during another commit', async () => {
+    const form = open();
+    const cancel = new AbortController();
+    const outcome = form.wait(cancel.signal);
+    t.db.setBeforeCommit(() => {
+      throw new KodaError('core.internal');
+    });
+    try {
+      await expect(
+        s.api.submitForm({ requestId: form.id, value: API_KEY }, P),
+      ).rejects.toMatchObject({ code: 'core.internal' });
+    } finally {
+      t.db.setBeforeCommit(undefined);
+    }
+    t.db.write(() => cancel.abort());
+    expect(await outcome).toEqual({ state: 'cancelled' });
+    expect(
+      t.db.conn.prepare('select state from secure_forms where id=?').pluck().get(form.id),
+    ).toBe('cancelled');
+    expect(dataDirBytes().some((b) => b.includes(API_KEY))).toBe(false);
+  });
+
+  it('resists a lost in-memory claimant, expiry and reference substitution', async () => {
+    const form = open();
+    const outcome = form.wait(new AbortController().signal);
+    await expect(
+      s.api.submitForm({ requestId: form.id, value: 'secret://' + t.ids.next('sec') }, P),
+    ).rejects.toMatchObject({ code: 'tool.secret_ref_not_accepted' });
+    const another = secretsHarness(t, { noRowMac: true });
+    try {
+      await another.api.vaultUnlock({ passphrase: 'correct horse battery' }, P);
+      await expect(
+        another.api.submitForm({ requestId: form.id, value: API_KEY }, P),
+      ).rejects.toMatchObject({ code: 'secure_form.not_found' });
+    } finally {
+      another.close();
+    }
+    t.clock.advance(SECURE_FORM_TTL_MS);
+    expect(await outcome).toEqual({ state: 'expired' });
+    expect(t.db.conn.prepare('select count(*) from secrets').pluck().get()).toBe(0);
   });
 });

@@ -632,6 +632,13 @@ Two kinds of form share the table, the block and `secrets.submitRequested`.
    about to send to: the request URL for HTTP tools, the field's frame origin for browser fill (L23).
    A mismatch fails `secret.origin_mismatch` and writes an audit event; nothing is sent.
 
+A one-use deployment value is an exception to steps 4 and 5 (R3331,
+ADR 0163). Core asks again for each Vercel environment change and shows
+the exact destination and requester. Only the active invocation can take
+the answer. The desktop receives an empty reference map. The vault and
+transcript never receive the value. Dismissal, expiry, revocation and
+restart leave no reusable answer.
+
 **UI forms** (`origin = 'ui'`): owner screens that need a credential (Providers add/test key, L04
 `secretFormId`; Integrations connect, L16 `startConnect`; host passphrase or password, L24b;
 webhook secret, L18) call `secrets.createForm`, render the same Secure Form, submit with
@@ -754,6 +761,9 @@ A static test (storage-secrets #18) collects every environment variable name tha
   it, so a secret echoed before its first use in this process is still caught (core#38). Values
   are held only inside the automaton. Scoped primes (`redactor.prime`) add values for one browser
   page or one child process and are released with it (L23, L15).
+- When only presence matters, stop at the first exact match (R3334). A repetitive attachment
+  must not allocate one record per occurrence just to reject the file. If an exact match is
+  absent, check the patterns below. Redaction and streaming still find every match.
 - Layer 2, patterns: PEM private-key blocks, `Authorization:` header values, URL userinfo,
   `sk-…`, `ghp_…`, `github_pat_…`, `glpat-…`, `xox[abprs]-…`, `AKIA[0-9A-Z]{16}`, JWT-shaped tokens;
   replaced with `[redacted:<pattern>]`.

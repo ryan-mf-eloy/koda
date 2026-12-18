@@ -1721,3 +1721,34 @@ column changes.
   even for a supplied Admin token. Exclude YouTube public keys from writes
   and caption reads. Zoom transcript and detail reads require distinct
   opt-in permissions. Respect the current grant on every dispatch.
+- **Per-call native authority (R3333).** A GitLab push adds publication and
+  network risk to the declared write. Verify the requested project by its
+  numeric ID, namespace path and object format. After approval, require the
+  [GitLab Branches API](https://docs.gitlab.com/api/branches/) to return the
+  exact branch with `protected=false` and `can_push=true`. A new branch or
+  insufficient REST access denies this connector operation. The independent
+  Git push tools retain their own rules. Wait for a new Secure
+  Form on every Vercel environment write. An optional supplied form ID
+  never identifies an answer. Suspend the transport timer only for the
+  input wait. Send one request. Treat an ambiguous response as an
+  unknown outcome and return only the verified key on success.
+- **Invocation lifetime (R3335).** Before resolving credentials, bind the
+  live agent, account, session, step, operation, effective classes and
+  argument digest. Require the current grant and the recorded decision.
+  Check again after waits and before each effect. A stopped run, a revoked
+  account or a changed destination invalidates the binding. The deployment
+  form must display the original key, target, team, project, account,
+  requesting agent, run and origin until the person submits the value.
+  Require the displayed origin to equal the transport destination.
+  Never store that value as a secret or include it in the tool result.
+- **Binary results (R3335).** Limit the sum of all attachments in one
+  native call to 25 MiB. Reject paths, control characters, active
+  credentials and secret references. Use the digest as the blob identity
+  and attach inert data to the producing step. Reserve agent and workspace
+  storage before writing. Release both reservations on success or failure.
+  A native attachment alone gives no permission to display a blob.
+- **GitLab publication (R3335).** Use the signed account and project
+  selection for the current checkout. Require one permitted HTTPS remote,
+  the exact repository path, branch and full HEAD on the prepared Git
+  operation. Recheck after the branch lookup. Reconcile the remote ref
+  before attempting a non-force push through the existing Git executor.

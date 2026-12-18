@@ -152,6 +152,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     clock,
     ids,
     emit,
+    once: forms.once,
     onFormChanged: forms.onFormChanged,
     changed: forms.changed,
   });
@@ -238,6 +239,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     bound: createBoundSealer(vault, random),
     close() {
       cancelSweep?.();
+      forms.once.close();
       rowMac.close();
       vault.close();
     },

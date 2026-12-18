@@ -25,8 +25,8 @@ import type { WriteTx } from '../db';
  * Ports of `core/secrets` (L03 §3.1). The module needs the HostBridge (main's `safeStorage`,
  * `os.confirm`, the clipboard, `os.openExternal`) and a key wrapper; it offers the vault, the
  * secret store, the Secure Form, the redactor, folder trust, path grants, the audit list and the
- * child-environment builder. Nothing here ever returns a secret value except `SecretStore.resolve`
- * (in-Core use) and the `secrets.reveal` path.
+ * child-environment builder. Only an in-Core resolution, an invocation-bound answer and the
+ * `secrets.reveal` path can return a secret value.
  */
 
 // ---------------------------------------------------------------------------------------------
@@ -322,6 +322,19 @@ export type AgentFormOutcome =
  * `secure_forms`.
  */
 export interface AgentForms {
+  /** The answer is available only to the original caller. No reusable secret or reference is created. */
+  openOnce(
+    tx: WriteTx,
+    request: AgentFormRequest,
+    check: () => void,
+  ): {
+    id: Id<'sfm'>;
+    field: SecureFormField;
+    expiresAt: number;
+    wait(
+      signal: AbortSignal,
+    ): Promise<{ state: 'submitted'; value: string } | { state: 'expired' | 'cancelled' }>;
+  };
   open(tx: WriteTx, request: AgentFormRequest): { id: Id<'sfm'>; field: SecureFormField };
   /** Resolves once the person submits, the form expires, or `signal` stops the run. */
   wait(id: Id<'sfm'>, signal: AbortSignal): Promise<AgentFormOutcome>;

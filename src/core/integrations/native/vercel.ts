@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { KodaError } from '../../kernel';
 import { SecureFormIdSchema } from '@koda/contracts/entities/vault';
 import { parse, label } from './identity';
 import { slug, operation } from './operation';
@@ -94,24 +95,32 @@ export const projects = {
       ...project,
       key: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]{0,254}$/),
       target: z.enum(['production', 'preview']),
-      formId: SecureFormIdSchema,
+      formId: SecureFormIdSchema.optional(),
     }),
     name,
     async (c, a) => {
       if (!c.environmentValue) return unavailable();
-      const value = await c.environmentValue({ ...a, accountId: c.accountId, signal: c.signal });
-      if (!value) return invalid();
-      const reply = await c.json(
-        '/v10/projects/' + a.projectId + '/env' + query(a.teamId),
-        post({ key: a.key, target: [a.target], type: 'sensitive', value }),
-      );
-      return parse(
-        z.object({
+      c.clean(a);
+      const value = await c.environmentValue({
+        ...a,
+        origin: c.origin,
+        accountId: c.accountId,
+        signal: c.signal,
+      });
+      if (!value || value.trimStart().startsWith('secret://')) return invalid();
+      c.clean(value);
+      const reply = await c.json('/v10/projects/' + a.projectId + '/env' + query(a.teamId), {
+        ...post({ key: a.key, target: [a.target], type: 'sensitive', value }),
+        singleAttempt: true,
+      });
+      const result = z
+        .object({
           created: z.object({ key: z.literal(a.key) }),
           failed: z.array(z.unknown()).max(0).optional(),
-        }),
-        reply.data,
-      ).created;
+        })
+        .safeParse(reply.data);
+      if (!result.success) throw new KodaError('run.outcome_unknown');
+      return result.data.created;
     },
   ),
 };

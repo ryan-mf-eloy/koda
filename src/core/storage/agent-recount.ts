@@ -35,6 +35,17 @@ export function createAgentRecount(deps: Deps) {
   const { db, quota, clock } = deps;
   const shutdown = new AbortController();
   const lock = createKeyedMutex();
+  // A cascade can invalidate a measured owner without passing through the in-memory ledger.
+  // Keep its signal transactional and scoped to the current serialized worker batch.
+  db.write(({ conn }) =>
+    conn.exec(`
+    CREATE TEMP TABLE IF NOT EXISTS invalidated_recounts(agent_id TEXT PRIMARY KEY) STRICT;
+    CREATE TEMP TRIGGER IF NOT EXISTS invalidate_recount AFTER UPDATE OF recounted_at ON main.agent_storage_usage
+      WHEN NEW.recounted_at IS NULL
+      BEGIN INSERT INTO invalidated_recounts VALUES(NEW.agent_id) ON CONFLICT(agent_id) DO NOTHING; END;
+  `),
+  );
+  const invalidated = db.conn.prepare('select 1 from invalidated_recounts where agent_id=?');
 
   function active(id: string) {
     return (
@@ -83,6 +94,7 @@ export function createAgentRecount(deps: Deps) {
     if (
       quota.pending(id) ||
       quota.revision(id) !== row.revision ||
+      invalidated.get(id) ||
       folders(id).outputDir !== row.outputDir
     )
       return false;
@@ -108,6 +120,7 @@ export function createAgentRecount(deps: Deps) {
   async function batch(ids: string[]) {
     let error: unknown;
     for (let attempt = 0; ids.length && attempt < ATTEMPTS; attempt++) {
+      db.write(({ conn }) => conn.prepare('delete from invalidated_recounts').run());
       const { rows, error: invalid } = snapshotAll(ids);
       error ??= invalid;
       if (!rows.length) break;

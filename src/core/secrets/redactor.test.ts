@@ -9,6 +9,50 @@ import { createRedactor } from './redactor';
 const KEY = 'my-very-secret-value-123';
 
 describe('Aho-Corasick', () => {
+  it('L03 §5.6: caps the predicate at one match while keeping duplicate and overlapping positions for masking', () => {
+    const search = new AhoCorasick(['аб🜁', 'аб🜁г', 'б🜁', 'аб🜁']);
+    const sample = 'аб🜁г'.repeat(400);
+    const all = search.findAll(sample);
+    expect(all).toHaveLength(1600);
+    expect(search.findAll(sample, 1)).toEqual(all.slice(0, 1));
+    expect(search.findAll('аб', 1)).toEqual([]);
+    expect(selectNonOverlapping(all)).toHaveLength(400);
+    expect(selectNonOverlapping(all)[0]).toMatchObject({ start: 0, end: 5 });
+  });
+
+  it('L03 §5.6: presence agrees with redaction for overlapping values, replacements and removals', () => {
+    const r = createRedactor();
+    const short = 'épreuve🜁';
+    const full = short + ' and suffix';
+    const changed = 'changed fixture';
+    const input = [
+      short.slice(0, -2),
+      short,
+      full,
+      changed,
+      encodeURIComponent(full),
+      'Authorization: synthetic',
+    ];
+    function compare() {
+      for (const text of input) expect(r.containsSecret(text)).toBe(r.redact(text).hits > 0);
+    }
+    compare();
+    r.prime('fixture', [short], 'Short');
+    r.addSecret('one', 'Long', 'env', full);
+    compare();
+    expect(r.redact([full, short, full].join(' '))).toEqual({
+      text: '[secret:Long] [secret:Short] [secret:Long]',
+      hits: 3,
+    });
+    r.addSecret('one', 'Other', 'env', changed);
+    r.release('fixture');
+    compare();
+    expect(r.containsSecret(full)).toBe(false);
+    r.removeSecret('one');
+    compare();
+    expect(r.containsSecret(changed)).toBe(false);
+  });
+
   it('finds every occurrence and keeps the leftmost-longest non-overlapping ones', () => {
     const ac = new AhoCorasick(['abc', 'abcdef', 'cde', 'xyz']);
     const all = ac.findAll('zzabcdefzzxyzabc');

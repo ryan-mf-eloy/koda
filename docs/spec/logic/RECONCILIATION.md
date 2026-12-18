@@ -1859,6 +1859,23 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- |
 | R3305 | Recount the integrated 0.7.0 contract | R2383 and R2384 add two commands to R2340. The 74 Code procedures, 13 runtime procedures and one subscription query bring the production total to 446. Keep the three test hooks separate. | L01 §3, L20 §3, M6 §2.1 |
 
+### M6 native invocation authority
+
+| ID    | Topic                    | Decision                                                                                                                                                                     | Applies to          |
+| ----- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R3330 | Git push identity        | A prepared push exposes the repository, checkout, branch and full HEAD from the reviewed operation. Consumers compare these fields before calling the same executor.         | L20 §5.6            |
+| R3331 | One-use deployment value | Mark the agent form as owned by a single invocation at creation. A submit requires its live in-memory claimant. Return no reference and create no vault entry.               | L03 §5.4, L16 AC 27 |
+| R3332 | Native file accounting   | Charge each step and digest once. Repair retention without granting display rights. Discard an in-flight measurement after a deletion invalidates its owner.                 | L02 §5, L14 §5      |
+| R3333 | Native side effects      | Bind GitLab to verified project metadata and publication risk. Keep the deployment answer out of retries and retain uncertainty if a write loses its reply.                  | L16 §12             |
+| R3334 | Bounded secret detection | Stop the exact-value presence check at its first match. Keep full matching for substitution and streaming.                                                                   | L03 §5.6            |
+| R3335 | Native invocation scope  | Recheck the step and current grant through credential resolution, form submission, file attachment and Git push. Reject stale destinations and release storage reservations. | L16 §12, L08 §5.3   |
+
+### M6 native file retention
+
+| #     | Topic                                        | Decision                                                                                                                                                      | Documents                                   |
+| ----- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| R3245 | Retain native file results by producing step | Bind only during a running call, release failed or uncertain writes and preserve other owners. Keep the private association out of image rendering authority. | L02 §§2.3, 5.4, L08 §5.10, L14 §5, ADR 0166 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

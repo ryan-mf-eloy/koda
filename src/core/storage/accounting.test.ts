@@ -5,6 +5,7 @@ import { AgentStorageSchema } from '@koda/contracts/entities/agent-import';
 import { createEventStore, createKernelMeta } from '../db';
 import { MIGRATIONS, migratedTestDb, seedToolRun, type MigratedTestDb } from '../db/testing';
 import { createDomainBus, KodaError, seededRandom, toIso } from '../kernel';
+import { seedImageRead } from '../../../test/fixtures/tool-image';
 import { tempDir } from '../kernel/testing';
 import { createStorage, type Storage } from './index';
 
@@ -310,4 +311,28 @@ it('never reserves growth against an unconfirmed boot folder and permits growth 
   await app.runner.drain();
   expect(app.accounting.summary(id)).toEqual({ usedBytes: 7, status: 'ok' });
   app.accounting.reserve(id, 1).release();
+});
+
+it('L02 §5.6 / L16 AC 27: recounts live native files after replacement or deletion during a worker snapshot', async () => {
+  const seeded = seedImageRead(t, 'running');
+  id = seeded.agentId;
+  const owner = { kind: 'tool_result' as const, id: seeded.step };
+  const old = await app.blobs.put(Buffer.from('first'), owner);
+  const fresh = await app.blobs.put(Buffer.from('next'), owner);
+  const bind = t.db.conn.prepare('insert into native_tool_files(step_id,blob_id) values(?,?)');
+  bind.run(seeded.step, old.id);
+  expect((await view(true)).breakdown.artifacts).toBe(5);
+  beforeCommit = () => {
+    beforeCommit = undefined;
+    t.db.write(({ conn }) => {
+      conn.prepare('delete from native_tool_files where step_id=?').run(seeded.step);
+      bind.run(seeded.step, fresh.id);
+    });
+  };
+  expect((await view(true)).breakdown.artifacts).toBe(4);
+  beforeCommit = () => {
+    beforeCommit = undefined;
+    t.db.conn.prepare('delete from steps where id=?').run(seeded.step);
+  };
+  expect((await view(true)).breakdown.artifacts).toBe(0);
 });

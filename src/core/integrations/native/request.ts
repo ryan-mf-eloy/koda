@@ -88,13 +88,25 @@ async function rejectResponse(response: Response, id: string, url: URL) {
     throw new HealthError('sso_required');
 }
 interface Call {
+  singleAttempt?: true;
   method?: string;
   body?: string | Uint8Array<ArrayBuffer>;
   headers?: Record<string, string>;
   host?: string;
 }
+async function transportStage<T>(call: Call, run: () => Promise<T>) {
+  try {
+    return await run();
+  } catch (error) {
+    if (call.singleAttempt) throw new KodaError('run.outcome_unknown');
+    throw error;
+  }
+}
+
 export async function client(deps: NativeDeps, ctx: NativeContext, signal: AbortSignal) {
+  ctx.guard?.();
   const { row, origin, headers, clean, grantScopes } = await authorize(deps, ctx, signal);
+  ctx.guard?.();
   function destination(path: string, call: Call, revoke: boolean) {
     const target = revoke
       ? 'https://oauth2.googleapis.com'
@@ -115,6 +127,7 @@ export async function client(deps: NativeDeps, ctx: NativeContext, signal: Abort
     const { url, policy } = destination(path, call, revoke);
     for (let attempt = 1; attempt <= attempts; attempt++) {
       signal.throwIfAborted();
+      ctx.guard?.();
       const request = new Request(url, {
         method: call.method ?? 'GET',
         headers: { ...call.headers, ...(revoke ? {} : headers) },
@@ -122,15 +135,21 @@ export async function client(deps: NativeDeps, ctx: NativeContext, signal: Abort
         signal,
         redirect: 'manual',
       });
-      const res = await deps.transport.send(request, policy);
+      const res = await transportStage(call, () => deps.transport.send(request, policy));
       if (res.redirected || !res.ok) {
         await rejectResponse(res, row.id, url);
-        if (res.status !== 429 || attempt === attempts) failure(res.status);
+        if (call.singleAttempt && res.status >= 500) throw new KodaError('run.outcome_unknown');
+        if (call.singleAttempt || res.status !== 429 || attempt === attempts) failure(res.status);
         signal.throwIfAborted();
         await wait(deps.clock, signal, res.headers.get('retry-after'), attempt - 1);
         continue;
       }
-      return { bytes: await read(res, limit), headers: res.headers, status: res.status };
+      return transportStage(call, async () => {
+        const bytes = await read(res, limit);
+        signal.throwIfAborted();
+        ctx.guard?.();
+        return { bytes, headers: res.headers, status: res.status };
+      });
     }
     throw new KodaError('rpc.rate_limited');
   }
@@ -159,15 +178,21 @@ export async function client(deps: NativeDeps, ctx: NativeContext, signal: Abort
         status,
       };
     } catch {
+      if (call?.singleAttempt) throw new KodaError('run.outcome_unknown');
       return invalid();
     }
   }
   return {
-    download: (raw: string, webUrl?: string) => download(deps, signal, row.id, clean(raw), webUrl),
+    download: async (raw: string, webUrl?: string) => {
+      ctx.guard?.();
+      const bytes = await download(deps, signal, row.id, clean(raw), webUrl);
+      ctx.guard?.();
+      return bytes;
+    },
     grantScopes,
     tenant: ctx.fields?.accountId,
     accountId: ctx.accountId,
-    pushBranch: deps.pushBranch,
+    pushBranch: deps.scopedPush ? ctx.pushBranch : deps.pushBranch,
     storeBlob: ctx.storeBlob,
     environmentValue: ctx.environmentValue,
     key: row.id === 'youtube' && ctx.methodIndex === 2,
@@ -191,15 +216,37 @@ export async function guarded<T>(
   run: (client: Client) => Promise<T>,
 ) {
   const timeout = new AbortController();
-  const stop = deps.clock.setTimer(nativeRequestTimeoutMs, () => timeout.abort());
+  const began = deps.clock.now();
+  const expire = () => timeout.abort();
+  let stop = deps.clock.setTimer(nativeRequestTimeoutMs, expire);
+  // The input lifecycle owns the 30-minute wait. Only transport consumes this deadline.
+  const ask = ctx.environmentValue;
+  if (ask) {
+    ctx = {
+      ...ctx,
+      async environmentValue(input) {
+        input.signal.throwIfAborted();
+        const remaining = Math.max(0, nativeRequestTimeoutMs - (deps.clock.now() - began));
+        stop();
+        try {
+          return await ask(input);
+        } finally {
+          stop = deps.clock.setTimer(remaining, expire);
+        }
+      },
+    };
+  }
   const signal = AbortSignal.any([closed, timeout.signal, ...(ctx.signal ? [ctx.signal] : [])]);
   try {
     signal.throwIfAborted();
     const c = await client(deps, ctx, signal);
     const result = await run(c);
     signal.throwIfAborted();
+    ctx.guard?.();
     return c.clean(result);
   } catch (error) {
+    if (error instanceof KodaError && error.code === 'run.outcome_unknown')
+      throw new KodaError('run.outcome_unknown');
     if (signal.aborted)
       throw new KodaError(timeout.signal.aborted ? 'net.timeout' : 'rpc.cancelled');
     if (error instanceof HealthError) throw error;

@@ -441,7 +441,7 @@ stored for a readable image, with a `tool_result` reference to its step (R322). 
 model request checks conversation history, the image modality and the owner before loading it.
 
 Reconcile each step's `tool_result` references against its argument and result blobs and
-`tool_result_images` (R420). Allow in-flight writes to finish. A reference alone grants
+both `tool_result_images` (R420) and `native_tool_files` (R3245). Allow in-flight writes to finish. A reference alone grants
 no direct blob read, including on desktop. An independent visible owner can still grant
 a read of identical bytes. To reuse a rendition, require the exact image association
 and reference, matching agent and session, and a current, visible message. Rewinding or

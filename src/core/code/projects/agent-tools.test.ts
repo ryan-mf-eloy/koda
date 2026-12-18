@@ -322,6 +322,16 @@ describe.each(['sha1', 'sha256'] as const)('%s agent tools', (format) => {
     await expect(plan({ kind: 'status' })).rejects.toMatchObject({ code: 'tool.unavailable' });
   });
 
+  it('L16 AC 18 / L20 AC 8: bind a push to its checkout, full HEAD and destination branch', async ({
+    onTestFinished,
+  }) => {
+    const { plan, git, repoId, worktreeId } = await project(format, onTestFinished);
+    const head = await git('rev-parse', 'HEAD');
+    const push = await plan({ kind: 'push', branch: 'release/topic', force: false });
+    expect(push.push).toEqual({ head, branch: 'release/topic', repoId, worktreeId });
+    expect((await plan({ kind: 'fetch' })).push).toBeUndefined();
+  });
+
   it('L08 AC 23 / L20 AC 8: classify the actual destination, lease a full ref and reconcile only exact remote results', async ({
     onTestFinished,
   }) => {

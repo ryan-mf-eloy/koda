@@ -212,6 +212,11 @@ export function attachmentStore(
     images.release(tx, id);
     tx.conn
       .prepare(
+        'delete from native_tool_files where step_id in (select id from steps where message_id=?)',
+      )
+      .run(id);
+    tx.conn
+      .prepare(
         'delete from tool_result_images where step_id in (select id from steps where message_id=?)',
       )
       .run(id);

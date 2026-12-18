@@ -20,6 +20,8 @@ export interface FormRow {
   ui_target_id?: string | null;
   /** Agent forms (L03 §5.4): the requesting agent and the origins the value may reach. */
   agent_id?: string | null;
+  run_id?: string | null;
+  conversation_id?: string | null;
   target_origins?: string | null;
   purpose_key: string;
   fields: string;

@@ -59,7 +59,7 @@ export function createBlobMaintenance(deps: {
   const c = db.conn;
   const refs = c
     .prepare(
-      'select exists(select 1 from blob_refs where blob_id = @id) or exists(select 1 from tool_result_images where blob_id=@id)',
+      'select exists(select 1 from blob_refs where blob_id = @id) or exists(select 1 from tool_result_images where blob_id=@id) or exists(select 1 from native_tool_files where blob_id=@id)',
     )
     .pluck();
   const row = c.prepare('select zero_ref_since from blobs where id = ?');

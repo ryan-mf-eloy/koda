@@ -55,6 +55,7 @@ export interface GitToolContext extends Required<GitToolOwner> {
   allowHost(input: { host: string; port: number }): boolean;
 }
 export interface GitToolPlan {
+  push?: { head: string; branch: string; repoId: string; worktreeId: string };
   accountId?: string;
   target: string;
   binding: string;

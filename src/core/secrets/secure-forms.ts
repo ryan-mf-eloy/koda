@@ -11,6 +11,7 @@ import { hintFor } from './crypto';
 import { distinctEntries, ownerTopic, vaultTopic } from './emit';
 import { formAccess, checkFormClient } from './form-access';
 import { createFormClaims } from './form-claims';
+import { oneUseForms } from './one-use-forms';
 import { expireInTx, fieldsOf, formPayload, isDue, valuesFor, type FormRow } from './form-rows';
 import { REVEALABLE_KINDS, refOf } from './secret-rows';
 import type { StoreDeps } from './secret-store';
@@ -34,9 +35,11 @@ function agentBinding(form: FormRow): { agentId: string; origins: string } | nul
 
 export function createSecureForms(deps: StoreDeps) {
   const { db, feed, clock, emit, cipher, redactor } = deps;
+  const once = oneUseForms();
   const listeners = new Set<(formId: string) => void>();
   const changed = (tx: { afterCommit(fn: () => void): void }, formId: string) =>
     tx.afterCommit(() => {
+      once.changed(formId);
       for (const listener of [...listeners]) listener(formId);
     });
   const byId = db.conn.prepare('select * from secure_forms where id = ?');
@@ -101,6 +104,7 @@ export function createSecureForms(deps: StoreDeps) {
     const values = valuesFor(fieldsOf(form), input);
     const binding = agentBinding(form);
     deps.vault.requireUnlocked();
+    const deliver = once.submission(form, values);
     const now = clock.now();
     const refs: Record<string, SecretRef> = {};
     const created: { id: string; field: SecureFormField; value: string }[] = [];
@@ -111,6 +115,12 @@ export function createSecureForms(deps: StoreDeps) {
         )
         .run(now, form.id).changes;
       if (won === 0) throw new KodaError('secure_form.answered');
+      if (deliver) {
+        deliver(tx);
+        emit.emit(tx, 'secure_form.submitted', principal, formPayload(form));
+        changed(tx, form.id);
+        return feed.append(tx, [vaultTopic()]);
+      }
       // An agent form's value is owned by the requesting agent and bound to the form's origins
       // from its first write (§5.4 step 4): no unowned window, nothing outside L03 binds it.
       const insert = tx.conn.prepare(
@@ -227,6 +237,7 @@ export function createSecureForms(deps: StoreDeps) {
     peek: claims.peek,
     sweep,
     changed,
+    once,
     /** Form changes after their commit (agent forms wait on them, `agent-forms.ts`). */
     onFormChanged(listener: (formId: string) => void): () => void {
       listeners.add(listener);

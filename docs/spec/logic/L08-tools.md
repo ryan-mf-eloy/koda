@@ -1171,6 +1171,13 @@ the checked-out branch. Explicit remote and branch are both mandatory on a fork 
 A missing protection decision requires the publish permission. A force request uses an
 explicit full lease and never overwrites a known protected or default branch.
 
+**Private files from connectors** (R3245). Record a native download in
+`native_tool_files(step_id, blob_id)` only while its tool call is running.
+Both columns are non-null text keys with a composite primary key. Deleting
+the tool call cascades. A blob with a live owner cannot be deleted. Failed,
+cancelled, denied, skipped and unknown calls release their temporary claim.
+The association never satisfies an image access check.
+
 **Git and forge** (L20; git runs with `Workspace.exec`, never through a shell, always with §5.12)
 
 R3244. Git pathspecs use slash separators. Resolve them against the checkout with
