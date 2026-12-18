@@ -2229,9 +2229,9 @@ separately in the M3 exit gate.
 
 ### M6 · Bind GitLab traces to the selected pipeline
 
-| #     | Topic           | Decision                                                                                                                                                     | Documents |
-| ----- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
-| R4023 | Fix and Explain | Carry the pipeline ID and commit through log collection, including checks selected from a pull. Reject missing or mismatched parents before reading a trace. | L20 §5.9  |
+| #     | Topic           | Decision                                                                                                                                                                              | Documents |
+| ----- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R4023 | Fix and Explain | Read jobs, pipeline ID and commit from the same selection. Verify the head when both a pull and a pipeline are selected. Reject missing or mismatched parents before reading a trace. | L20 §5.9  |
 
 ### M6 · Select an eligible feedback recipient
 

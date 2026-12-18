@@ -1146,7 +1146,9 @@ cannot be converted to a fresh dispatch.
   `action_required` → `failure`, `cancelled`, `skipped`/`neutral` → `skipped`). GitLab: the head
   pipeline's jobs. For GitLab Fix and Explain, match each job's pipeline ID
   and commit against the selected pipeline or the pull's head pipeline
-  before requesting its trace. A mismatch stops delivery to the agent (R4023).
+  before requesting its trace. If both a pull and a pipeline are selected,
+  their commits must match. Use the selected pipeline's jobs and ID together.
+  A mismatch stops delivery to the agent (R4023).
 - Pipelines: GitHub Actions workflow runs (`trigger` from `event`: `push`, `pull_request` →
   `pull-request`, `schedule`, `workflow_dispatch` → `manual`). GitLab: pipelines with native
   stages. Bitbucket: one stage per pipeline, steps as jobs (Bitbucket's own `stage` blocks map to

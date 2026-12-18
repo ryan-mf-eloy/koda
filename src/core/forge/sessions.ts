@@ -111,18 +111,10 @@ export async function fix(c: Client, i: Code['fixChecks'], caller: ConnectionCal
   const pull = source?.pull;
   const run = i.pipelineId ? await pipeline(c, i.pipelineId) : null;
   if (pull && run && pull.headSha !== run.commitSha) fail('forge.head_changed');
-  const jobs = run ? run.stages.flatMap((s) => s.jobs) : (pull?.checks ?? []);
   const input = pull
     ? target(c, pull.number, pull.sourceBranch, false, i.agentId)
     : { repoId: i.repoId, agentId: i.agentId ?? role(c) };
-  const logs = await tails(
-    c,
-    jobs,
-    i.checkIds,
-    65536,
-    run?.commitSha ?? pull?.headSha,
-    run?.id ?? source?.pipelineId,
-  );
+  const logs = await tails(c, run ?? source ?? fail('forge.not_found'), i.checkIds, 65536);
   c.check();
   const { runId, sessionId } = await c.d.run(
     {
@@ -159,14 +151,7 @@ export async function explain(c: Client, i: Code['explainFailure'], caller: Conn
       .run(explanationId, i.repoId, p.id, i.jobId ?? null, agentId, clock.now());
   });
   async function launch() {
-    const logs = await tails(
-      c,
-      p.stages.flatMap((s) => s.jobs),
-      i.jobId ? [i.jobId] : undefined,
-      32768,
-      p.commitSha,
-      p.id,
-    );
+    const logs = await tails(c, p, i.jobId ? [i.jobId] : undefined, 32768);
     c.check();
     const result = await c.d.run(
       {

@@ -50,7 +50,7 @@ it.each(['pipeline', 'sha', 'missing'])(
       }, POLL)
       .not.toBe('running');
     expect(state()).toBe('failed');
-    for (const subject of [pipeline, { repoId, number: 3 }]) {
+    for (const subject of [pipeline, { repoId, number: 3 }, { ...pipeline, number: 3 }]) {
       await expect(code.fixChecks({ ...subject, checkIds: ['41'] })).rejects.toMatchObject({
         code: 'forge.log_unavailable',
       });

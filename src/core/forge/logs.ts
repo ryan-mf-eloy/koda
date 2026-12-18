@@ -1,5 +1,7 @@
 import { logDownload } from './downloads';
 import { stripVTControlCharacters } from 'node:util';
+import type { PipelineView } from '@koda/contracts/entities/forge';
+import type { checkedPull } from './pulls';
 import type { Client } from './client';
 import { matchesGitLabPipeline, status } from './jobs';
 import { fail, id, row, segment, text, wait, type Row } from './protocol';
@@ -109,12 +111,18 @@ export async function* log(c: Client, jobId: string, after = 0) {
 
 export async function tails(
   c: Client,
-  jobs: { name: string; id: string; status: string }[],
+  source: PipelineView | Awaited<ReturnType<typeof checkedPull>>,
   ids: string[] | undefined,
   max: number,
-  sha: string | undefined,
-  pipelineId: string | undefined,
 ) {
+  const { jobs, sha, pipelineId } =
+    'pull' in source
+      ? { jobs: source.pull.checks, sha: source.pull.headSha, pipelineId: source.pipelineId }
+      : {
+          jobs: source.stages.flatMap((stage) => stage.jobs),
+          sha: source.commitSha,
+          pipelineId: source.id,
+        };
   const failed = jobs.filter((j) => j.status === 'failure' && (!ids || ids.includes(j.id)));
   if (!failed.length || (ids && new Set(ids).size !== failed.length)) fail('forge.not_found');
   const parts = [];
