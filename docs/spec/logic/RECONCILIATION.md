@@ -2191,6 +2191,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3325 | Keep fixtures local and test lifetimes explicit | Group bridge, native access, attachment, transfer, tool, panel, CLI and RPC tests by behavior. Preserve all test titles, host checks, database teardown and both object formats. | L00 §3, L05, L08, L20 |
 
+### M6 CLI handoff and file ownership
+
+| #     | Topic                                        | Decision                                                                                                                                                                                                      | Documents           |
+| ----- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R3920 | Recheck the selected summary role at handoff | A CLI deadline can substitute the final message only while the original selection remains valid. Verify it again in the write that opens the next session. A stale role keeps the original model and session. | L05 §5.13, L06 §5.8 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

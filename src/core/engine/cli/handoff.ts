@@ -3,7 +3,7 @@ import type { Principal } from '@koda/contracts/principal';
 import { summaryInstructions, validSummary } from '../../context';
 import type { WriteTx } from '../../db';
 import { KodaError, isKodaError } from '../../kernel';
-import { sameRole } from '../../model-policy';
+import { sameRole, type ResolvedRole } from '../../model-policy';
 import { activeSession, openSession } from '../sessions/sessions';
 import type { RunFacts } from '../runner/model-step';
 import { requireRun } from '../runs/rows';
@@ -47,12 +47,18 @@ async function visibleHistory({ ctx, deps }: CliHost, { sessionId, modelId }: Tr
 
   return { current, entries };
 }
-async function summary(
-  host: CliHost,
-  from: Transfer,
-  signal: AbortSignal,
-  onTimeout: (tail: string) => void,
-) {
+type Selection = { role?: ResolvedRole; tail?: string };
+
+function checkRole({ deps }: CliHost, from: Transfer, { role }: Selection) {
+  if (!role) return;
+  const current = deps.role.resolveRole('title', {
+    forModelId: from.modelId,
+    agentId: from.agentId,
+  });
+  if (!sameRole(role, current)) throw new KodaError('handoff.failed');
+}
+
+async function summary(host: CliHost, from: Transfer, signal: AbortSignal, selected: Selection) {
   const { deps } = host;
   const { sessionId, agentId, conversationId, modelId } = from;
   const { current, entries } = await visibleHistory(host, from);
@@ -69,7 +75,8 @@ async function summary(
     .join('\n');
   ready(host, from);
   if (signal.aborted) throw new KodaError('handoff.failed');
-  if (role.runtime !== 'native') onTimeout(tail);
+  selected.role = role;
+  if (role.runtime !== 'native') selected.tail = tail;
   const result = await deps
     .oneShot(
       {
@@ -102,8 +109,6 @@ async function summary(
         throw error;
       return null;
     });
-  if (!sameRole(role, deps.role.resolveRole('title', options)))
-    throw new KodaError('handoff.failed');
   if (!result) return tail;
   const text = clean(result.text).trim().slice(0, MAX_SUMMARY);
   if (!validSummary(text, false)) throw new KodaError('handoff.failed');
@@ -120,29 +125,27 @@ export function handoffs(host: CliHost) {
     const stop = ctx.clock.setTimer(TIMEOUT, () => cut.abort());
     const signal = from.signal ? AbortSignal.any([from.signal, ctl.signal]) : ctl.signal;
     const call = AbortSignal.any([signal, cut.signal]);
-    let tail: string | undefined;
+    const selected: Selection = {};
     const aborted = new Promise<string>((resolve, reject) =>
       call.addEventListener(
         'abort',
         () => {
-          if (!signal.aborted && tail !== undefined) resolve(tail);
+          if (!signal.aborted && selected.tail !== undefined) resolve(selected.tail);
           else reject(new KodaError('handoff.failed'));
         },
         { once: true },
       ),
     );
     try {
-      const text = await Promise.race([
-        summary(host, from, call, (value) => {
-          tail = value;
-        }),
-        aborted,
-      ]);
+      const text = await Promise.race([summary(host, from, call, selected), aborted]);
+      checkRole(host, from, selected);
       const id = ctx.ids.next('ses');
       const bind = (tx: WriteTx, blob?: string) => {
         const latest = ready(host, from);
         if (signal.aborted || latest.last_seq !== prior.last_seq)
           throw new KodaError('handoff.failed');
+        // Blob storage can outlive the authorization that produced the summary or fallback.
+        checkRole(host, from, selected);
         openSession(ctx, tx, {
           conversationId: from.conversationId,
           reason: 'handoff',

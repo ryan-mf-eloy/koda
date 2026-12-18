@@ -1072,7 +1072,9 @@ clears that authorization. Use L14 policy on every context assembly.
   When no role model is callable one-shot (only `cli` credentials, L05 §5.13) or none is reachable,
   the handoff uses L04's degraded rule, the last message truncated to 8,000 chars.
   The same rule applies when a supported CLI one-shot fails to respond within the
-  deadline (L05 §5.13, R3264). While the kill
+  deadline (L05 §5.13, R3264). If the selected role changes, including during
+  summary storage, return `handoff.failed` and preserve the original session
+  and model even when using the last message (R3920). While the kill
   switch is engaged no handoff call is made: `conversations.switchModel` across runtimes returns
   `guardrail.killed` (L09 §5.16). The transcript continues without a
   divider; a `model-switched` notice offers "View handoff summary". L17 reuses the same handoff when
