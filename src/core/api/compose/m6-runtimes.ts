@@ -86,6 +86,7 @@ function accounts(k: Kernel, d: Deps, revoked: CliEngine['revoked']) {
     terminals: d.code.terminals,
     signInNotice: d.code.terminals.signInNotice,
     signInNoticeCleared: d.code.terminals.signInNoticeCleared,
+    uuid: randomUUID,
     spawner: m3.procs.processes.spawner,
     rowMac: secrets.rowMac,
     dataDir: k.config.dataDir,

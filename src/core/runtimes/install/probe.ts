@@ -1,5 +1,4 @@
 import type { CopilotClient as CopilotClientType } from '@microsoft/copilot-sdk';
-import { randomUUID } from 'node:crypto';
 import * as z from 'zod';
 import { EFFORT_LEVELS, EffortLevelSchema } from '@koda/contracts/entities/common';
 import type { ExternalKind } from '../ports';
@@ -142,7 +141,7 @@ function acpListing(session: unknown) {
 }
 async function copilot(p: ProbeProcesses, cmd: Command) {
   const { CopilotClient, RuntimeConnection } = await import('@microsoft/copilot-sdk');
-  const connectionToken = randomUUID();
+  const connectionToken = p.uuid();
   let release: (() => Promise<void>) | undefined;
   let result: ProbeResult | undefined;
   try {

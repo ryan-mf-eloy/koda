@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, it } from 'vitest';
 import { copilotPeer } from '../../../../test/fixtures/m6-copilot-peer';
 import { acpProbe, codexProbe } from './probe';
@@ -56,10 +57,10 @@ import { probeSpawner } from './fixture';
 import { tempDir } from '../../kernel/testing';
 import { ProbeProcesses } from './process';
 import { probe, quota } from './probe';
-function processFixture() {
+function processFixture(uuid: () => string = randomUUID) {
   const dir = tempDir();
   const t = migratedTestDb();
-  const p = new ProbeProcesses(t.clock, probeSpawner(t));
+  const p = new ProbeProcesses(t.clock, probeSpawner(t), uuid);
   const script = join(dir.path, 'peer.cjs');
   onTestFinished(() => {
     p.close();
@@ -142,14 +143,36 @@ it('L05 AC 4 caps probe output and never returns the raw diagnostic', async () =
   await expect(p.run(cmd)).rejects.toMatchObject({ code: 'runtime.protocol_error' });
 });
 it('L05 AC 6 probes Copilot with the SDK over supervised, authenticated loopback without creating a session', async () => {
-  const { cmd, p, script } = processFixture();
-  writeFileSync(script, copilotPeer('probe'));
-  expect(await probe(p, 'copilot', cmd)).toMatchObject({
-    signedIn: true,
-    models: 1,
-    account: 'test',
-    listing: [{ slug: 'model', efforts: ['medium', 'high'], defaultEffort: 'medium' }],
+  let requests = 0;
+  const { cmd, p, script } = processFixture(() => {
+    requests += 1;
+    return randomUUID();
   });
+  writeFileSync(script, copilotPeer('probe'));
+  for (const count of [1, 2]) {
+    expect(await probe(p, 'copilot', cmd)).toMatchObject({
+      signedIn: true,
+      models: 1,
+      account: 'test',
+      listing: [{ slug: 'model', efforts: ['medium', 'high'], defaultEffort: 'medium' }],
+    });
+    expect(requests).toBe(count);
+  }
+});
+
+it('L05 AC 6 never launches Copilot when loopback credential generation fails', async () => {
+  const { cmd, p, script } = processFixture(() => {
+    throw new Error('source unavailable');
+  });
+  let launched = false;
+  const run = p.run.bind(p);
+  p.run = (...args) => {
+    launched = true;
+    return run(...args);
+  };
+  writeFileSync(script, 'process.exit(1)');
+  await expect(probe(p, 'copilot', cmd)).rejects.toMatchObject({ code: 'runtime.protocol_error' });
+  expect(launched).toBe(false);
 });
 
 it.each([true, false])(

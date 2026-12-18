@@ -23,7 +23,7 @@ function inside(root: string, path: string) {
 }
 export function localMachine(d: InstallDeps) {
   const data = realpathSync(d.dataDir);
-  const processes = new ProbeProcesses(d.clock, d.spawner);
+  const processes = new ProbeProcesses(d.clock, d.spawner, d.uuid);
   const env = buildChildEnv({ platform: d.platform, source: d.env, consumer: 'agent-cli' });
   const home = env.HOME ?? env.USERPROFILE;
   const dirs =

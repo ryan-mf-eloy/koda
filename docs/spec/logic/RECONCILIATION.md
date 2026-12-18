@@ -2251,6 +2251,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
 | R4003 | Local and multi-host terminal counts | Keep the last-screen test under L20 AC 18 and L22 §5.4. Count L22 AC 27 only after two local terminals and a third on another host go from three live processes to two. | L22 §5.4, §10 |
 
+### M6 Copilot account probes
+
+| #     | Topic                   | Decision                                                                                                                                                   | Documents      |
+| ----- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| R4004 | Loopback authentication | Inject the cryptographic UUID factory at composition. Request a fresh credential on each Copilot account probe and fail before launch if generation fails. | L05 §5.8, AC 6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

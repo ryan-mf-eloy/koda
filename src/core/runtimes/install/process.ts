@@ -10,6 +10,7 @@ export class ProbeProcesses {
   constructor(
     private readonly clock: Clock,
     private readonly spawner: ProcessSpawner,
+    readonly uuid: () => string,
   ) {}
   close() {
     this.closed = true;

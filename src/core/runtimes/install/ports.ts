@@ -63,6 +63,7 @@ export interface Machine {
 }
 export interface InstallDeps {
   discovery?: 'system' | 'path' | 'disabled';
+  uuid: () => string;
   spawner: ProcessSpawner;
   db: Db;
   feed: ChangeFeed;

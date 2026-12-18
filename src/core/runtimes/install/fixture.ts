@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { runtimeEnvironment } from './environment';
 import { createProcesses } from '../../processes';
 import { join } from 'node:path';
@@ -54,6 +55,7 @@ export async function fixture(
   await secrets.rowMac.load();
   const source = { PATH: dir.path, HOME: dir.path, NOT_ALLOWED: 'bad' };
   const deps: InstallDeps = {
+    uuid: randomUUID,
     spawner: probeSpawner(t),
     bus: createDomainBus(),
     redactor: secrets.redactor,
