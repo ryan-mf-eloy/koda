@@ -869,8 +869,11 @@ cancel pending work on shutdown and resume overdue work on unlock.
   (L00 §5.1) until `vault.unlocked`.
 - **Run-time expiry (R1840, R3038).** Release the running slot on expiry and link sign-in to
   the selected account in Integrations. Native Forge also checks the active checkout, step and
-  account identity before requesting sign-in or vault unlock. Only a local desktop reconnect
-  committed for that account, external identity, region and site answers the request. Recheck
+  account identity before requesting sign-in or vault unlock. Verify a forge 401 or
+  permission denial against the selected account. A successful identity check
+  leaves the account usable. Start a sign-in wait for that step only after
+  confirming expiry (R4020). Only a local desktop reconnect committed for that
+  account, external identity, region and site answers the request. Recheck
   the signed grant, membership and live run. A health probe alone cannot answer. Expire on
   cancellation, pause, removal, loss of access or the earlier of the tool deadline and ten
   minutes. Preserve the original failure after reconnect. Never replay the operation automatically.

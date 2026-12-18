@@ -1,6 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import type { ForgeTarget } from '../../forge';
-import { createIntegrationCatalogue, type AccountContext } from '../../integrations';
+import {
+  createIntegrationCatalogue,
+  type AccountContext,
+  type AccountManager,
+} from '../../integrations';
 import { FakeClock } from '../../kernel';
 import { forgeAuthorization } from './m6-forge-auth';
 
@@ -38,8 +42,9 @@ function setup(t: ForgeTarget, override: Partial<AccountContext> = {}) {
   };
   const nativeContext = vi.fn(async () => ctx);
   const verify = vi.fn(async () => {});
-  const authorize = forgeAuthorization(deps, { nativeContext }, verify);
-  return { verify, nativeContext, authorize, lifetime, value };
+  const checkAccount = vi.fn<AccountManager['checkAccount']>();
+  const authorize = forgeAuthorization(deps, { nativeContext, checkAccount }, verify);
+  return { verify, nativeContext, authorize, lifetime, value, checkAccount };
 }
 it.each([
   ['github', 'https://api.github.com'],
@@ -64,6 +69,8 @@ it.each([
     expect(auth.clean(bytes)).toBe(bytes);
     s.lifetime.abort();
     expect(auth.signal.aborted).toBe(true);
+    await expect(auth.verifyExpiry?.()).rejects.toThrow();
+    expect(s.checkAccount).not.toHaveBeenCalled();
     expect(deps.transport.send).not.toHaveBeenCalled();
   },
 );

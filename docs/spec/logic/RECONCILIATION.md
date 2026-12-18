@@ -2221,6 +2221,12 @@ separately in the M3 exit gate.
 | ----- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
 | R4021 | Failed jobs | Verify the original pipeline attempt before the first write. Allow its status and update time to advance after that write. Recheck each remaining failed job without adding new ones. | L20 §§5.7, 5.9 |
 
+### M6 · Verify the selected forge account
+
+| #     | Topic          | Decision                                                                                                                                                                    | Documents          |
+| ----- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R4020 | Forge identity | Check account health before requesting sign-in for the current step. Clear the transient denial after verification and preserve the original failed call through reconnect. | L16 §5.6, L20 §4.4 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -76,6 +76,7 @@ export interface ForgeDeps extends EventPublisher {
     headers: Record<string, string>;
     clean<T>(v: T): T;
     signal: AbortSignal;
+    verifyExpiry?(): Promise<boolean>;
   }>;
   pushed(worktreeId: string, signal: AbortSignal): Promise<{ branch: string; headSha: string }>;
   activeAgent(worktreeId: string): string | undefined;

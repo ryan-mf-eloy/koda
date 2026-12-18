@@ -70,6 +70,16 @@ export class Pool {
   low(t: ForgeTarget) {
     return this.limits.get(t.accountId)?.low ?? false;
   }
+  async denied(t: ForgeTarget, status: number, verifyExpiry?: () => Promise<boolean>) {
+    if (status !== 401 && this.until(t)) fail('rpc.rate_limited');
+    if (status !== 401 && status !== 403) return;
+    if (verifyExpiry) {
+      // A transient denial must not outlive a successful identity check or a reconnect.
+      const expired = await verifyExpiry().finally(() => this.expired.delete(scope(t)));
+      if (expired) fail('integrations.account_expired');
+    }
+    fail(status === 401 ? 'integrations.account_expired' : 'integrations.scope_missing');
+  }
   observe(t: ForgeTarget, r: Response) {
     if (r.status === 401) this.expired.add(scope(t));
     else if (r.ok || r.status === 304) this.expired.delete(scope(t));

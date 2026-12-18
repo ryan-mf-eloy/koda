@@ -29,6 +29,7 @@ export async function gitLabProject(
   desktop: () => Promise<Desktop>,
   format: Format,
   reply: ProjectReply,
+  identity?: () => Response | undefined,
 ) {
   const token = makeCanary();
   const transport = api(token, format, []);
@@ -37,6 +38,8 @@ export async function gitLabProject(
   transport.send = async (request, policy) => {
     if (request.headers.get('private-token') !== token) return new Response(null, { status: 401 });
     const endpoint = request.url.split('?')[0];
+    if (endpoint === 'https://' + host + '/api/v4/user' && identity)
+      return identity() ?? send(request, policy);
     if (request.method === 'GET' && endpoint === base)
       return Response.json({
         id: 4,
@@ -89,7 +92,16 @@ export async function gitLabProject(
   const { value } = await code.trustProject({ repoId, reviewHash: preview.reviewHash });
   const tree = value.worktrees.find((w) => w.primary);
   if (!tree) throw new Error('Missing primary checkout');
-  return { app, code, tree, root, git, repoId };
+  return {
+    app,
+    code,
+    tree,
+    root,
+    git,
+    repoId,
+    accountId,
+    reconnect: () => tokenAccount(app, 'gitlab', token, accountId),
+  };
 }
 
 export const firstLine = 'início: ação\n';
