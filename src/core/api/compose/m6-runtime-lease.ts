@@ -52,6 +52,9 @@ export function runtimeLeases({ runner, m3, code, files, access }: Deps) {
     );
     const scope = m3.guardrails.scope(runId, sessionId, agentId);
     if (signal.aborted || !scope || scope.cwd !== workingRoot || !current()) stale();
+    // Policy uses forward slashes on Windows. The CLI and run temp directory use native paths.
+    const nativePath = (path: string) =>
+      workspace.platform === 'win32' ? path.replaceAll('/', '\\') : path;
     const checkout = scope.worktreeId;
     const file = files.lease({
       agentId,
@@ -60,9 +63,9 @@ export function runtimeLeases({ runner, m3, code, files, access }: Deps) {
       external: request.external,
       conversationId: request.conversationId,
       workspace,
-      cwd: workingRoot,
+      cwd: nativePath(workingRoot),
       valid: current,
-      writeRoots: scope.write.filter((root) => root !== tempDir),
+      writeRoots: scope.write.map(nativePath).filter((root) => root !== tempDir),
       ...(checkout
         ? {
             gitCommonDir: () => join(code.projects.access.sessionTarget(checkout).mainRoot, '.git'),

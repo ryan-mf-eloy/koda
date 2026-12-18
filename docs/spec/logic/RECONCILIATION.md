@@ -2158,6 +2158,7 @@ separately in the M3 exit gate.
 | R3946 | Select grouped ACP options          | Read flat and grouped selects, ignore boolean switches and accept null lists. Store recognized reasoning levels and the selected default with the model.                                  | L05 §5.6                     |
 | R3947 | Own each process registration       | Give each child an independent registration even within one session. Keep it through dispatch checks and release it once at startup failure or exit.                                      | L05 §§5.8, 5.12              |
 | R3948 | Carry Windows sign-in paths         | Use the canonical Windows environment names from the terminal producer, including ProgramFiles(x86). Reject arbitrary punctuation on the PTY transport.                                   | L03 §5.5, L05 §5.5, L20 §3.2 |
+| R3949 | Use native CLI working paths        | Verify the exact policy root first. Convert separators on Windows for the working and writable roots before excluding the native run temporary directory.                                 | L05 §5.6, L09 §5.9           |
 
 ### M6 desktop ACP sessions
 

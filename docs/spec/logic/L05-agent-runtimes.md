@@ -847,6 +847,9 @@ A new turn requires fresh trust.
 materialises skills in `cwd`; for an external-instruction run only the skills L12 §3.3 allows,
 §5.16); on exit, `runtime.process_exited` (L12 releases them). Idempotency keys (L06 §5.12) are
 never forwarded to tools that an external runtime executes itself.
+The working root must match the policy root exactly before launch. On Windows, convert the
+verified working and write roots to native separators, then exclude the run’s temporary directory
+from the roots monitored for CLI writes (R3949).
 
 **Taint marks for CLI writes** (agents6#2; L09 §5.15 effect 5 owns the rule). When a mediated
 write or edit request of a tainted run is allowed (`claude-cli` `Write`/`Edit`/`MultiEdit`/
