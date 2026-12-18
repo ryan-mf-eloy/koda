@@ -14,7 +14,7 @@ import type { SearchSource } from '../search';
 import { json, parse, scope } from './protocol';
 import type { Client } from './client';
 import type { ForgeDeps } from './ports';
-import { retainDetail } from './pull-summary';
+import { checkChange, retainDetail } from './pull-summary';
 type Kind = 'pull' | 'issue' | 'pipeline';
 function key(c: Client, id: string | number) {
   return scope(c.t) + ':' + id;
@@ -176,18 +176,14 @@ export function savePull(c: Client, p: PullRequestView, detail?: { finished: str
           reviewId: r.id,
           dedupKey: dedup('pr.review_submitted', r.id),
         });
-    if (p.checks.length && JSON.stringify(p.checks) !== JSON.stringify(prev?.checks)) {
-      const state = p.checks.some((j) => j.status === 'running' || j.status === 'queued')
-        ? 'running'
-        : p.checks.some((j) => j.status === 'failure' || j.status === 'cancelled')
-          ? 'failing'
-          : 'passing';
-      publishEvent(c.d, tx, 'checks.updated', 'system', { ...base, state });
-      if (state !== 'running' && finished)
+    const update = checkChange(data, prev);
+    if (update) {
+      publishEvent(c.d, tx, 'checks.updated', 'system', { ...base, state: update.state });
+      if (update.final && finished)
         emit(c, tx, 'checks.completed', {
           ...base,
-          state,
-          dedupKey: dedup('checks.completed', [p.headSha, state, finished].join(':')),
+          state: update.final,
+          dedupKey: dedup('checks.completed', [data.headSha, update.final, finished].join(':')),
         });
     }
   });

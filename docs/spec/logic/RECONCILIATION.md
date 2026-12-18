@@ -2239,6 +2239,12 @@ separately in the M3 exit gate.
 | ----- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | R4022 | Coding sessions | Filter inactive leads before choosing the latest session. Skip inactive authors and reviewers. With no eligible recipient, preserve the selected notes for later delivery. | L20 §5.8  |
 
+### M6 · Separate live check failures from final results
+
+| #     | Topic        | Decision                                                                                                                                                             | Documents                 |
+| ----- | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| R4028 | Check events | Show a live failure as soon as a check fails or is cancelled. Wait for all jobs to finish before storing the final result. Derive both events from the saved checks. | L20 §§3.6, 5.15, L17 §5.5 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

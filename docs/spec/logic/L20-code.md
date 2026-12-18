@@ -435,6 +435,11 @@ draft, label or assignee change emits its `pr.updated` or `issue.updated`.
 (`{ worktreeId?, hostId?, ports: { port, pid?, label, state: 'listening' | 'unavailable' }[] }`,
 §5.14).
 
+For `checks.updated`, use the cached head's checks. A failed or cancelled job
+makes the live state `failing` even while another job is queued or running.
+Publish `checks.completed` only after every job has finished. Refreshing a pull
+summary cannot create a check transition by itself (R4028).
+
 Consumed: `integration.account_removed`, `integration.account_expired`,
 `integration.account_error` (forge state), `run.*` (worktree status), `host.connected` /
 `host.disconnected` (L24b; §6), `agent.deleted`.
