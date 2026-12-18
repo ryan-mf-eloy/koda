@@ -1076,7 +1076,8 @@ A response that only marks a review as read cannot establish a change request.
   starting a run or posting an inline comment. A title change alone is fine.
   Check again after an agent review, before each selected comment and before
   following those comments with a review body or decision. Preserve receipts
-  for comments already posted (R3315).
+  for comments already posted (R3315). Apply the same revision check to
+  `pr_diff` before returning the files or updating the cached pull (R4024).
 - Merge: methods allowed by the repo settings only (`forge.method_not_allowed`); `expectedHeadSha`
   must match (`forge.head_changed`); `deleteBranch` default true for PRs in `koda_pulls`.
   "Merge when ready": GitHub GraphQL `enablePullRequestAutoMerge` (requires the repo's auto-merge

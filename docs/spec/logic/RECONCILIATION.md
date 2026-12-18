@@ -2197,6 +2197,12 @@ separately in the M3 exit gate.
 | ----- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | R4027 | Commit acknowledgement | Report an explicit rejection or rollback as a failed write. Keep a lost acknowledgement or indeterminate status unknown. Never replay the command. | L16 §5.12, L08 §4.1 |
 
+### M6 · Check the entire reviewed revision
+
+| #     | Topic            | Decision                                                                                                                          | Documents |
+| ----- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R4024 | Agent pull diffs | Recheck the source and target branches, head and any base and start commits after reading the files. Accept a title change alone. | L20 §5.8  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

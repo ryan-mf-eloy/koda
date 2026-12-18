@@ -8,7 +8,8 @@ import { create } from './changes';
 import { merge } from './merge';
 import { inlineNote, submit, thread } from './notes';
 import { comment } from './reviews';
-import { detail, pulls, present, rawPull } from './pulls';
+import { detail, pulls, present } from './pulls';
+import { readReview, reviewSource } from './revisions';
 import { files } from './diff';
 import { fail, parse, row } from './protocol';
 import { savePull } from './cache';
@@ -76,11 +77,10 @@ export async function pullAction(
     case 'pr_get':
       return { output: await detail(c, a.number) };
     case 'pr_diff': {
-      const pull = present(c, await rawPull(c, a.number));
+      const { revision } = await reviewSource(c, a.number);
       const diff = await files(c, a.number);
-      const latest = present(c, await rawPull(c, a.number));
-      if (pull.headSha !== latest.headSha || pull.targetBranch !== latest.targetBranch)
-        fail('forge.head_changed');
+      const { raw } = await readReview(c, a.number, revision);
+      const latest = present(c, raw);
       savePull(c, latest);
       return { output: { headSha: latest.headSha, files: diff } };
     }
