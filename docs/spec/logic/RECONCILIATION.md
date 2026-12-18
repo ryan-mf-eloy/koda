@@ -1555,6 +1555,13 @@ separately in the M3 exit gate.
 | R3382 | Role usage                | Each invoked CLI job owns one subscription report with the caller's purpose and attribution. Keep unknown usage distinct from zero and reuse the job key on ledger retry. Provider-net records native calls.                  | L21 §§5.1, 5.2, 5.8, L05 §5.13  |
 | R3383 | Consolidation retries     | Retry only failed groups from an eligible window after checking current membership, revision and the role grant. Preserve the original threshold date so later entries remain eligible.                                       | L05 §5.13, L11 §5.7, AC 11, 36  |
 
+### M6 CLI quota and fallback
+
+| #     | Topic                | Decision                                                                                                                                                                                                                           | Documents          |
+| ----- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R3500 | Subscription refusal | A failed turn must confirm a structured quota refusal. Keep usage reports separate. Use an observed future deadline or a full window on the affected credential. Apply the saved crossing consent to attended and unattended runs. | L04 §5.9, L05 §3.2 |
+| R3501 | CLI effects          | A CLI may act before its turn fails. Keep unresolved outcomes with their approvals. After a possible write or other side effect in this step, retain the partial reply and fail without a handoff or timed replay.                 | L04 §5.9, L06 §5.8 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

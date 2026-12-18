@@ -9,12 +9,28 @@ import { idSchema } from '@koda/contracts/schemas/ids';
 import { limitTokensOf, type ContextRun } from '../../context';
 import { publishEvent, type WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
-import type { RunFacts } from '../runner/model-step';
+import type { RunFacts, StepOutcome } from '../runner/model-step';
 import { linkUsage } from '../runner/step-rows';
 import type { CliHost, Instance } from './host';
 import { identity } from './state';
 type Report = Extract<RuntimeEvent, { type: 'usage.reported' }>;
 type Limit = Extract<RuntimeEvent, { type: 'rate_limit.reported' }>;
+
+export function cliFailure(
+  error: KodaError,
+  now: number,
+  reset: unknown = error.messageRef.params?.['resetAt'],
+): Extract<StepOutcome, { kind: 'failed' }> {
+  const resetAt =
+    error.code === 'provider.usage_limit' &&
+    typeof reset === 'number' &&
+    Number.isSafeInteger(reset) &&
+    reset > now &&
+    reset < Date.UTC(10000, 0, 1)
+      ? reset
+      : null;
+  return { kind: 'failed', error, resetAt };
+}
 function difference(tx: WriteTx, s: Instance, report: Report, at: number) {
   const current = UsageCountsSchema.parse(report.usage);
   if (report.reportKind !== 'cumulative') return { counts: current, reset: false, save: () => {} };

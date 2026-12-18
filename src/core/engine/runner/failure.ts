@@ -1,7 +1,10 @@
 import type { HoldReason } from '@koda/contracts/entities/session';
+import type { Db } from '../../db';
 import { KodaError, isKodaError, type Logger } from '../../kernel';
+import { requireRun } from '../runs/rows';
 import type { RunTransitions } from '../runs/ports';
-import type { RunnerCommits } from './ports';
+import type { StepOutcome } from './model-step';
+import type { RoutedModel, RunnerCommits, RunnerRouting } from './ports';
 
 /**
  * How a run leaves `running` after a failure (L06 rows 26, 27, 31; §6.3): a usage or rate limit
@@ -13,11 +16,43 @@ import type { RunnerCommits } from './ports';
  * successful commit (§4.2, "When the append that would record `held(storage)` itself fails").
  */
 
-export const USAGE_LIMIT_CODES: ReadonlySet<string> = new Set([
+type Failed = Extract<StepOutcome, { kind: 'failed' }>;
+
+const USAGE_LIMIT_CODES: ReadonlySet<string> = new Set([
   'provider.usage_limit',
   'provider.billing',
   'provider.rate_limited',
 ]);
+
+export function noteCredentialLimit(routing: RunnerRouting, model: RoutedModel, failure: Failed) {
+  const { error, cliAttempt, resetAt } = failure;
+  if (USAGE_LIMIT_CODES.has(error.code) || (error.retryable && resetAt !== null)) {
+    // A remote turn can run under a different login from the one selected locally.
+    const account = cliAttempt ? { ...model, credentialId: cliAttempt.credentialId } : model;
+    failure.resetAt = routing.limit(account, error.code, resetAt);
+  }
+}
+
+/** L06 §5.8. A permission callback can commit a call without an item in the CLI stream. */
+export function preventCliReplay(db: Db, runId: string, failure: Failed) {
+  const attempt = failure.cliAttempt;
+  if (!attempt) return;
+  // The driver leaves a blocking approval or an existing hold in charge of the next transition.
+  if (requireRun(db, runId).status !== 'running') return failure;
+  const executed =
+    attempt.fileChanged ||
+    db.conn
+      .prepare(
+        `select 1 from steps s join tool_calls c on c.step_id = s.id
+       where s.run_id = ? and s.ord > (select ord from steps where id = ?)
+         and c.started_at is not null and c.status not in ('denied', 'skipped')
+         and exists (select 1 from json_each(c.classes) where value <> 'read')
+       limit 1`,
+      )
+      .get(runId, attempt.stepId);
+  if (executed)
+    return { kind: 'failed' as const, error: new KodaError('run.interrupted'), resetAt: null };
+}
 
 const CONDITIONS: Readonly<Record<string, HoldReason>> = {
   'vault.locked': 'credentials',

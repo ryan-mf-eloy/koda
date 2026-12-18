@@ -11,7 +11,7 @@ import {
   type StepDeps,
   type StepOutcome,
 } from './model-step';
-import { USAGE_LIMIT_CODES } from './failure';
+import { noteCredentialLimit, preventCliReplay } from './failure';
 import { crossingBlocked, modelNotice } from './model-notice';
 import type { RoutedModel, RunnerRouting } from './ports';
 
@@ -197,9 +197,11 @@ function loginFailed(
 ): Moving {
   const code = outcome.error.code;
   // The selected account can be local while the actual login belongs to a remote host.
-  const credential = d.ctx.cli?.credential(run);
+  const credential = outcome.cliAttempt?.credentialId ?? d.ctx.cli?.credential(run);
   const permitted = routing.permitted(run.runId, run.agentId, model);
   if (credential) routing.rejectCredential(credential);
+  const stop = preventCliReplay(d.ctx.db, run.runId, outcome);
+  if (stop) return stop;
   if (permitted) {
     const move = fallback(d, routing, run, model, code, outcome.discardPartial);
     if (move) return move;
@@ -224,9 +226,9 @@ function afterFailure(
     return loginFailed(d, routing, run, model, outcome);
   }
   if (code === 'provider.auth_failed') routing.rejectCredential(model.credentialId);
-  if (USAGE_LIMIT_CODES.has(code) || (outcome.error.retryable && outcome.resetAt !== null)) {
-    outcome.resetAt = routing.limit(model, code, outcome.resetAt);
-  }
+  noteCredentialLimit(routing, model, outcome);
+  const stop = preventCliReplay(d.ctx.db, run.runId, outcome);
+  if (stop) return stop;
   if (!routing.permitted(run.runId, run.agentId, model)) {
     crossingBlocked(d.ctx, run, run.modelId);
     return outcome;

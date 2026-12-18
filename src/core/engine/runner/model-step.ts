@@ -46,6 +46,8 @@ export type StepOutcome =
       kind: 'failed';
       error: KodaError;
       resetAt: number | null;
+      /** A CLI can execute tools during a failed model step (L04 §5.9). */
+      cliAttempt?: { stepId: string; credentialId: string; fileChanged: boolean };
       /** Only a switch discards partial output. A terminal failure keeps it stopped. */
       discardPartial?: (tx: WriteTx) => void;
     };

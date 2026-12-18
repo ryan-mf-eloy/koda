@@ -12,6 +12,7 @@ import type { Processes } from './process';
 import { prompt } from './prompt';
 import { state } from './state';
 import { stream } from './stream';
+import { cliFailure } from './usage';
 
 function crashed(host: CliHost, s: Instance, runId: string): StepOutcome {
   const { ctx, transitions } = host;
@@ -89,7 +90,7 @@ export function createStep(host: CliHost, pool: Processes) {
       }
       if (s?.start.resumeExternalId || (s?.handle && s.pid === null)) {
         state(ctx, s, 'lost');
-        return { kind: 'failed', error, resetAt: null };
+        return cliFailure(error, ctx.clock.now());
       }
       if (error.code === 'runtime.process_exited' && s?.handle) return crashed(host, s, runId);
       if (
@@ -105,7 +106,7 @@ export function createStep(host: CliHost, pool: Processes) {
         if (approved) pool.denied.set(runId, approved);
         return held(host, runId, 'runtime-unavailable', error);
       }
-      return { kind: 'failed', error, resetAt: null };
+      return cliFailure(error, ctx.clock.now());
     }
     const onAbort = () => {
       const reason = control.signal.reason;
