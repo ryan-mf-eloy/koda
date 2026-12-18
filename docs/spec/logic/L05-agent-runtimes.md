@@ -549,6 +549,8 @@ session still has access to the stored bytes. The text result keeps its untruste
 | `copilot`     | SDK auth status call                                                                                            | read the CLI's token store                                                                        |
 | `grok`, `acp` | ACP `initialize`; if `authMethods` is non-empty, `session/new` on a temp dir and observe `auth_required`        | invoke an auth method other than the ones in §5.11                                                |
 
+- A nonzero Claude CLI status means signed out even when standard output contains a
+  positive login record. Discard that record and its model list on every platform (R3283).
 - Runs on credential creation, on "Test connection", on the first session per boot per credential,
   and after any `runtime.error` with an auth code. Result cached 24 h. A model call made by a probe
   goes to the ledger with purpose `probe` (L21).

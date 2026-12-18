@@ -75,6 +75,25 @@ function processFixture() {
     },
   };
 }
+it('L05 AC 5: a failing auth status overrides identical positive output on every platform', async () => {
+  const { p, cmd, script } = processFixture();
+  writeFileSync(
+    script,
+    `
+if (process.argv.slice(3).join(' ') !== 'auth status') process.exit(9);
+console.log(JSON.stringify({loggedIn:true,email:'test@example.invalid'}));
+process.exitCode = Number(process.argv[2]);
+`,
+  );
+  const check = (code: number) =>
+    probe(p, 'claude-cli', {
+      ...cmd,
+      argv: [...cmd.argv, String(code)],
+    });
+  expect(await check(0)).toMatchObject({ signedIn: true, account: 'test@example.invalid' });
+  expect(await check(1)).toEqual({ signedIn: false, models: 0, listing: [] });
+});
+
 it('L05 AC 14 reads Codex account and model metadata from a short-lived child with no inference', async () => {
   const { p, cmd, script } = processFixture();
   writeFileSync(

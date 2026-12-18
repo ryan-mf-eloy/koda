@@ -129,9 +129,18 @@ it('L05 AC 14: eligibility for future rotation cannot keep an old CLI pin active
   const rotated = routing.select(run);
   expect(rotated).toMatchObject({ credentialId: primary, cooldownUntil: null });
   if (!rotated) throw new Error('Missing alternate route');
-  expect(access.authorize({ ...request, ...rotated })).toMatchObject({ credentialId: primary });
+  const attempt = { ...request, ...rotated };
+  const target = access.authorize(attempt);
+  expect(target.credentialId).toBe(primary);
+  clock.advance(60_000);
+  expect(routing.select(run)?.credentialId).toBe(second);
+  expect(access.current(attempt, target)).toBe(true);
+  pin.mockReturnValue(primary);
+  expect(access.current(attempt, target)).toBe(false);
+  pin.mockReturnValue(second);
   providers.facade.updateCredential({ id: primary, rotateOnLimit: false }, desktop);
-  expect(() => access.authorize({ ...request, ...rotated })).toThrow(blocked);
+  expect(access.current(attempt, target)).toBe(false);
+  expect(() => access.authorize(attempt)).toThrow(blocked);
 });
 
 it('L05 AC 14: disabled and disconnected logins cannot authorize a turn', async () => {

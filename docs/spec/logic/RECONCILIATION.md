@@ -1658,6 +1658,12 @@ separately in the M3 exit gate.
 | ----- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------- |
 | R3285 | Bind a rotating CLI to the account it replaced | Retain the selected route only while its original account and rotation permission are still current. Do not accept an obsolete pin merely because that account is eligible for future rotations. | L04 §5.2, L05 §7, ADR 0168 |
 
+### M6 CLI availability
+
+| #     | Topic                                                 | Decision                                                                                                                                                                                                                                                      | Documents                 |
+| ----- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| R3283 | Observe process status before accepting the CLI login | Compare successful and failed auth probes with the same structured output using a portable child. Only a successful probe can supply the account and models. A running turn may outlive a cooldown but must stop on a changed pin or revoked consent (R3285). | L05 §5.4, §7, AC 5 and 14 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
