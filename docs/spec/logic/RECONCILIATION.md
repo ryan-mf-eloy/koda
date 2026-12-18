@@ -1418,6 +1418,14 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | R3232 | Deliver review feedback to a trusted checkout | Revalidate the selected checkout and the recorded head. Quote the current three-line context for each selected note. Prefer the active agent over the configured reviewer. | L20 §§5.8, 5.18 |
 
+### M6 terminal input grants
+
+| #     | Topic                           | Decision                                                                                                                                                                          | Documents                    |
+| ----- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| R3480 | Bind approvals to their caller  | Keep the device principal. Require the desktop for create, restart and write even with verified biometrics. The optional internal port leaves R104 in force until M10.            | L20 §3.5, L24 §3.4, ADR 0169 |
+| R3481 | Keep input grants in memory     | Bind each grant to the current device authorization and PTY. Fix its deadline at the first approved write plus eight hours. Expose active grants without retaining input bytes.   | L20 §5.13.2, L24 §3.4        |
+| R3482 | Cancel stale terminal decisions | Stop cancels matching pending writes. Exit, replacement and shutdown discard stale decisions. Review live close independently of input. Allow an exited tab to close immediately. | L20 §§3.5, 5.13.2, L24 §3.4  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

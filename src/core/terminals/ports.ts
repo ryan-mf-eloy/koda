@@ -1,5 +1,6 @@
 import type { TerminalView } from '@koda/contracts/entities/terminals';
-import type { CodeService } from '@koda/contracts/rpc/connection-service';
+import type { Approval } from '@koda/contracts/entities/approval';
+import type { CodeService, ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import type { terminalContract } from '@koda/contracts/rpc/terminals';
 
 export type TerminalService = Pick<CodeService, keyof typeof terminalContract>;
@@ -59,7 +60,39 @@ import type { Workspace } from '../workspace';
 export type TerminalProjects = Pick<ProjectAccess, 'resolve' | 'primary'> & {
   scriptTarget?(id: string): WorkingCopy;
 };
+export type TerminalAction =
+  | {
+      path: 'code.createTerminal';
+      target: Readonly<Parameters<TerminalService['createTerminal']>[0]>;
+    }
+  | { path: 'code.restartTerminal' | 'code.killTerminal' | 'code.closeTerminal'; id: string }
+  | { path: 'code.writeTerminal'; id: string; bytes: number };
+
+type Decision = Pick<Approval, 'answer' | 'answeredBy'> & { verified?: true };
+export type TerminalRequest = TerminalAction & {
+  principal: ConnectionCaller['principal'];
+  clientId: string;
+  generation?: number;
+  desktopApprovalOnly: boolean;
+  signal: AbortSignal;
+  /** Only the trusted approval adapter may attest to user verification. */
+  answer(
+    decision: Decision,
+  ): 'accepted' | 'closed' | 'remote.desktop_confirm_only' | 'approval.forbidden_principal';
+};
+export interface TerminalRemoteInput {
+  grantFor(deviceId: string, terminalId: string): { until: string } | null;
+  listForTerminal(terminalId: string): NonNullable<TerminalView['remoteInput']>;
+  endInputGrant(caller: ConnectionCaller, terminalId: string, deviceId?: string): number;
+}
+export interface TerminalRemote {
+  /** Active, authorized devices only. Abort the stable lifetime on revocation or scope loss. */
+  device(deviceId: string): { name: string; expiresAt: number; signal: AbortSignal } | undefined;
+  request(call: TerminalRequest): void;
+  bind(input: TerminalRemoteInput): () => void;
+}
 export interface TerminalDeps {
+  remote?: TerminalRemote;
   clock: Clock;
   ids: IdGenerator;
   db: Db;

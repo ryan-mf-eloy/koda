@@ -1175,6 +1175,21 @@ lose output after the last checkpoint. A sign-in tab has only live output,
 never a durable screen. No device can read a CLI sign-in. Reject a prefill
 containing control characters. Remote execution requires a matching Workspace.
 
+#### 5.13.2 Device input (R3480–R3482)
+
+A device writes only to the process reviewed by the desktop. Match the
+current device authorization and live PTY even when a restart keeps the
+tab id. End input as soon as the process exits or is stopped, before its
+last screen is saved. A delayed decision cannot follow a restart. The
+desktop can end a single device's input or all input on a terminal. This
+also cancels matching writes still waiting for an answer.
+
+Create and restart require separate desktop decisions. An input grant
+never authorizes kill or close. Closing an exited tab needs no decision.
+For a live terminal, review the close separately and reject it if the
+process changes. M6 exercises this boundary with an injected device peer.
+R104 still denies parked calls at the router pending M10.
+
 ### 5.14 Port detection
 
 - Listening TCP ports owned by processes in each terminal's process tree (and by agent shell

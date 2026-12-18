@@ -14,6 +14,10 @@ export function runPty(
   onText: (s: string) => void,
 ) {
   const { id } = view;
+  // An exited PTY must stop accepting input even while its last screen is still draining.
+  const input = new AbortController();
+  const endInput = () => input.abort();
+  void proc.exited.then(endInput, endInput);
   const output = terminalOutput(d.clock, pty, d.redactor);
   let checkpoint: CancelTimer | undefined,
     writing = Promise.resolve();
@@ -35,6 +39,7 @@ export function runPty(
   function stop() {
     if (stopped) return;
     stopped = true;
+    endInput();
     output.unblock();
     proc.kill('SIGKILL');
   }
@@ -63,5 +68,5 @@ export function runPty(
     rows.transition(id, 'exited', code);
     return code;
   }
-  return { proc, pty, stop, output, exited: finish() };
+  return { proc, pty, stop, output, input: input.signal, exited: finish() };
 }
