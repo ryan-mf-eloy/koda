@@ -1,8 +1,8 @@
 import { appendFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Workspace } from '../../workspace';
+import type { ProjectGitDeps } from './index';
 import type { GitAuthorization, ObjectFormat } from '../ports';
-import { setup } from './testing';
 
 export const url = 'https://forge.invalid:8443/org/repo.git';
 export const accountId = 'acc_01ARZ3NDEKTSV4RRFFQ69G5FAV';
@@ -22,9 +22,15 @@ export function reply(exitCode = 0, body = '') {
     endInput() {},
   };
 }
-export function transfers(migratedTestDb: () => Parameters<typeof setup>[1]) {
+interface Checkout {
+  root: string;
+  config: string;
+  deps: ProjectGitDeps;
+}
+
+export function transfers<T extends Checkout>(create: (format: ObjectFormat) => Promise<T>) {
   return async function network(format: ObjectFormat, remote = url) {
-    const t = await setup(format, migratedTestDb());
+    const t = await create(format);
     await appendFile(t.config, '\n[remote "origin"]\nurl = ' + remote + '\n');
     const operations: Parameters<Workspace['exec']>[] = [];
     const orig = t.deps.workspace.exec;

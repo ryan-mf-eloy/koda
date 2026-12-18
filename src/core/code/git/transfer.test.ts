@@ -5,7 +5,9 @@ import { describe, it, expect } from 'vitest';
 import { matchesGitCredential } from './index';
 import { transfers, url, fetch, push, transfer, reply } from './transfer-fixture';
 
-const network = transfers(migratedTestDb);
+import { setup } from './testing';
+
+const network = transfers((format) => setup(format, migratedTestDb()));
 
 describe.each(['sha1', 'sha256'] as const)('%s', (format) => {
   it('L20 AC 45: the helper can detect local transport changes made during a transfer', async () => {

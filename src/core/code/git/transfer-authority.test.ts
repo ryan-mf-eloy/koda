@@ -4,7 +4,9 @@ import { appendFile } from 'node:fs/promises';
 import { describe, it, expect } from 'vitest';
 import { transfers, url, push, transfer } from './transfer-fixture';
 
-const network = transfers(migratedTestDb);
+import { setup } from './testing';
+
+const network = transfers((format) => setup(format, migratedTestDb()));
 
 describe.each(['sha1', 'sha256'] as const)('%s agent authority', (format) => {
   it('L20 AC 8, 23: a repeated push URL cannot dispatch twice under one approval', async () => {

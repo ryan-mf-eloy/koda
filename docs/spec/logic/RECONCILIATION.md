@@ -2191,6 +2191,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3325 | Keep fixtures local and test lifetimes explicit | Group bridge, native access, attachment, transfer, tool, panel, CLI and RPC tests by behavior. Preserve all test titles, host checks, database teardown and both object formats. | L00 §3, L05, L08, L20 |
 
+### M6 test entry points for the Git and CLI scenarios
+
+| #     | Topic             | Decision                                                                                                                                                                                                           | Documents         |
+| ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------- |
+| R4001 | Factory ownership | Keep the Git and CLI scenario factories in their test entries. Shared scenario code receives the factories and retains the existing per-test cleanup. This preserves the production import check for test doubles. | L00 §3, L28 AC 12 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

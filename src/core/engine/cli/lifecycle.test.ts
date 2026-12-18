@@ -2,13 +2,16 @@ import { expect, it, vi } from 'vitest';
 import { join } from 'node:path';
 import { migratedTestDb } from '../../db/testing';
 import { KodaError } from '../../kernel';
-import { type fixture, grantFullAccess } from './testing';
+import { fixture, grantFullAccess } from './testing';
 import { cliScenario } from './session-fixture';
 
 let h: ReturnType<typeof fixture>;
-const { session, run } = cliScenario(migratedTestDb, (state) => {
-  h = state;
-});
+const { session, run } = cliScenario(
+  () => fixture(migratedTestDb()),
+  (state) => {
+    h = state;
+  },
+);
 
 it('L05 AC 16, 25: owns the process, clears PID on exit and resumes one pinned thread', async () => {
   const started = vi.fn(),

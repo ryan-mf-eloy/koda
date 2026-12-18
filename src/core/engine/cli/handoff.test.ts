@@ -2,13 +2,16 @@ import { expect, it, vi } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
 import { summaryInstructions } from '../../context';
 import { MODEL_A, MODEL_B, PRV_A } from '../runs/testing';
-import type { fixture } from './testing';
+import { fixture } from './testing';
 import { cliScenario } from './session-fixture';
 
 let h: ReturnType<typeof fixture>;
-const { source, change, active } = cliScenario(migratedTestDb, (state) => {
-  h = state;
-});
+const { source, change, active } = cliScenario(
+  () => fixture(migratedTestDb()),
+  (state) => {
+    h = state;
+  },
+);
 
 it('L06 AC 25, 53: bounded handoff through the reachable title role, atomic taint seed and six-message tail', async () => {
   const parent = source('very old');

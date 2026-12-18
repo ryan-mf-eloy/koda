@@ -86,7 +86,10 @@ and keep reusable test setup in the owning module. Outside `db`, only test entri
 `db/testing` and supply the database to the fixture (R3323).
 
 For CLI and Git scenarios, keep process, database and checkout cleanup tied to the individual test,
-including cases parameterized by Git object format (R3325).
+including cases parameterized by Git object format (R3325). Test entries also
+supply factories for their local Git checkout and CLI harness. The reusable
+scenarios depend on the methods they use. Test entries own the imports of
+local test implementations (L28 AC 12, R4001).
 
 ## 4. Conventions
 

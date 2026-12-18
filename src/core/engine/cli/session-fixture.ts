@@ -1,14 +1,22 @@
 import { afterEach, beforeEach } from 'vitest';
-import { fixture } from './testing';
-import { MODEL_B, PRV_A } from '../runs/testing';
+import type { RuntimeKind } from '@koda/contracts/entities/runtime';
+import { MODEL_B, PRV_A, type EngineHarness } from '../runs/testing';
+import type { createSessionsService } from '../runs/service';
+import type { RunDriver } from '../runner/ports';
 
-export function cliScenario(
-  migratedTestDb: () => Parameters<typeof fixture>[0],
-  start: (h: ReturnType<typeof fixture>) => void,
-) {
-  let h: ReturnType<typeof fixture>;
+interface Session extends Pick<EngineHarness, 'db' | 'send' | 'core' | 'run'> {
+  agentId: string;
+  conversationId: string;
+  state: { kind: RuntimeKind };
+  driver: Pick<RunDriver, 'start'>;
+  service: Pick<ReturnType<typeof createSessionsService>, 'switchModel'>;
+  close(): Promise<void>;
+}
+
+export function cliScenario<T extends Session>(create: () => T, start: (h: T) => void) {
+  let h: T;
   beforeEach(() => {
-    h = fixture(migratedTestDb());
+    h = create();
     start(h);
   });
   afterEach(async () => {

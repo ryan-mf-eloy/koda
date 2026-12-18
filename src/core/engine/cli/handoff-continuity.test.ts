@@ -2,14 +2,17 @@ import { expect, it, vi } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
 import { KodaError } from '../../kernel';
 import { MODEL_A, MODEL_B, PRV_A } from '../runs/testing';
-import type { fixture } from './testing';
+import { fixture } from './testing';
 import { triggerSession } from '../sessions/trigger';
 import { cliScenario } from './session-fixture';
 
 let h: ReturnType<typeof fixture>;
-const { active } = cliScenario(migratedTestDb, (state) => {
-  h = state;
-});
+const { active } = cliScenario(
+  () => fixture(migratedTestDb()),
+  (state) => {
+    h = state;
+  },
+);
 
 it('L05 §5.1: a fallback cannot change the pinned credential within the same CLI runtime', async () => {
   const { runId } = h.send(h.conversationId, 'one');

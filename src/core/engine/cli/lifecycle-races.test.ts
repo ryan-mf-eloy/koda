@@ -1,13 +1,16 @@
 import { expect, it, vi } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
 import { KodaError } from '../../kernel';
-import type { fixture } from './testing';
+import { fixture } from './testing';
 import { cliScenario } from './session-fixture';
 
 let h: ReturnType<typeof fixture>;
-const { session, run } = cliScenario(migratedTestDb, (state) => {
-  h = state;
-});
+const { session, run } = cliScenario(
+  () => fixture(migratedTestDb()),
+  (state) => {
+    h = state;
+  },
+);
 
 it('L07 AC 20: waits for compact confirmation from the exact session and pid, and rejects an abandoned wait', async () => {
   const id = await run();
