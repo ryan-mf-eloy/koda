@@ -39,3 +39,12 @@ The coordinator ran `CI=1 pnpm check` serially before each merge commit. The tab
 | `c782923eebfb` | `6fc1216a1d0d` | `568d4e56d9f5` | reviewed CLI sign-in for registered hosts                   |   8608 |      46 |   580.1 |
 | `7b439cd41289` | `74985ee747a8` | `88d500c3104c` | ACP and Grok process tests through composition              |   8620 |      46 |   583.7 |
 | `d211c18a78ea` | `47760f931c7d` | `04829d4bfd65` | Codex session recovery and revocation                       |   8641 |      48 |   631.4 |
+| `29248957111a` | `fff9f4225000` | `06d47951dc2c` | preserve files and checkout ownership during rewind         |   8658 |      48 |   571.0 |
+| `eb26b15fecfe` | `0183b8c9a5b0` | `c86860388209` | preserve terminal buffers and process lifetime on restart   |   8674 |      48 |   574.3 |
+| `d1b5446cd6be` | `6b81014533ba` | `9b1a17a55822` | recover missed filesystem notifications for CLI skills      |   8677 |      48 |   566.1 |
+| `5cfa2a5a6c88` | `97683996dbc8` | `064add58b806` | reconcile login, ACP features and Windows launch paths      |   8707 |      48 |   566.3 |
+| `2c0aaa52f8d4` | `7257912baa25` | `296f556778b4` | use per-agent file leases and guarded CLI handoffs          |   8723 |      48 |   574.0 |
+| `3977dbc65e2f` | `763b8d57dc6c` | `d4f947bdd8fb` | notify open project views of session and check changes      |   8726 |      48 |   570.5 |
+| `39355ab4f74f` | `de1c9d3be824` | `dbd5f068f110` | align retention and activity with the current project       |   8747 |      48 |   615.0 |
+| `6a225eee03de` | `dc95eed9ff02` | `57597f027c9a` | verify selected reviews, pipeline attempts and delivery     |   8781 |      48 |   633.4 |
+| `c7ffedbc8910` | `2807869cffc5` | `9856062fc803` | keep current session and code controls in sync              |   8823 |      48 |  1048.9 |

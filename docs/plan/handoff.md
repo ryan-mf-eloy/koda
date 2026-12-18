@@ -7,8 +7,11 @@ uses [`87103ff7`](https://github.com/ryan-mf-eloy/koda/actions/runs/50098037619)
 `claude/wizardly-archimedes-6qmdw3`. Confirm the branch and its latest
 workflow before integrating the next change.
 
-M6 is in progress. The [35 integration checks](m6-reports/integration-history.md)
-match the trees and parents listed in the [implementation reports](m6-reports/implementation.md).
+M6 is in progress. The [44 integration checks](m6-reports/integration-history.md)
+cover 35 [initial deliveries](m6-reports/implementation.md) and nine merges
+after [round one](adversarial-m6-round1.md). Two reports described the same
+pull selection error. Retest all 45 distinct defects on the combined revision,
+including checkpoint recovery and pipeline explanations after a retry.
 The [exit gate](m6-work-breakdown.md#52-exit-gate) still needs the final
 review, test and platform evidence. Keep the [phase plan](logic-phase.pt-BR.md#5-implementação-em-loop-marcos-da-base-às-pontas)
 and the [retests by producer](m6-work-breakdown.md#53-later-producers-and-retests)
