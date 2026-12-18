@@ -2224,6 +2224,12 @@ separately in the M3 exit gate.
 | R3962 | Checkpoint exclusions  | Retain path fingerprints for ignored and oversized entries in the private start commit. Preserve these entries and files currently ignored by Git. Recheck the eligible set during review, keep the actual index unchanged and return only restored paths. | L06 §5.13, L20 §5.6, ADR 0141 |
 | R3963 | Normalized Git content | Compare the same bytes with the path-aware Git blob conversion used during capture before declaring a mismatch. Continue to bind confirmation to the digest of the actual working bytes and mode.                                                          | L06 §5.13, L20 §5.6           |
 
+### M6 live instruction edits
+
+| #     | Topic                      | Decision                                                                                                                                                                                                                                          | Documents           |
+| ----- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R4002 | Missed skill notifications | Use a two-second check of the live skill manifest in addition to the 100 ms event debounce. Pending events trigger a full tree check even if metadata appears unchanged. Run one refresh at a time per lease, and cancel pending work on release. | L12 §5.6, L09 AC 52 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -92,6 +92,7 @@ export function cliSkills(
 }
 
 const SETTLE_MS = 100;
+const MANIFEST_CHECK_MS = 2_000;
 export function watchSkills(
   k: Kernel,
   reader: Reader,
@@ -99,23 +100,54 @@ export function watchSkills(
   refresh: () => Promise<void>,
 ) {
   let watch: WatchHandle | undefined;
-  let cancel: (() => void) | undefined;
+  let cancelEvent: (() => void) | undefined;
+  let cancelProbe: (() => void) | undefined;
+  let checking = false;
+  let dirty = false;
+  let closed = false;
+
+  function changed() {
+    if (closed) return;
+    dirty = true;
+    if (checking) return;
+    cancelEvent?.();
+    cancelEvent = k.clock.setTimer(SETTLE_MS, check);
+  }
+  function arm() {
+    // Native events may be lost. Debouncing a steady stream must not postpone this check.
+    cancelProbe = k.clock.setTimer(MANIFEST_CHECK_MS, check);
+  }
+  function check() {
+    if (closed || checking) return;
+    cancelEvent?.();
+    cancelProbe?.();
+    const received = dirty;
+    dirty = false;
+    if (!reader.valid() || (!received && lease.synced())) {
+      arm();
+      return;
+    }
+    checking = true;
+    void refresh()
+      .catch(() => k.logger.warn('Skill refresh failed.'))
+      .finally(() => {
+        checking = false;
+        if (closed) return;
+        arm();
+        if (dirty) changed();
+      });
+  }
   try {
     skillDirectories.exact(lease.root);
-    watch = reader.input.workspace.watch(lease.root, { recursive: true, ignore: [] }, () => {
-      cancel?.();
-      cancel = k.clock.setTimer(SETTLE_MS, () => {
-        if (watch && reader.valid())
-          void refresh().catch(() => k.logger.warn('Skill refresh failed.'));
-      });
-    });
+    watch = reader.input.workspace.watch(lease.root, { recursive: true, ignore: [] }, changed);
   } catch {
-    // Turn boundaries still verify the tree when the operating system cannot watch it.
     k.logger.warn('Skill watcher unavailable.');
   }
+  arm();
   return () => {
-    cancel?.();
+    closed = true;
+    cancelEvent?.();
+    cancelProbe?.();
     watch?.[Symbol.dispose]();
-    watch = undefined;
   };
 }
