@@ -1,6 +1,8 @@
 import { Check, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Integration } from '@/domain';
+import type { AccountView } from '@/services/integrations';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { Badge } from '@/design-system/primitives';
 import { useCatalogText } from '../lib/use-catalog-text';
 import { BrandTile } from './BrandTile';
@@ -8,19 +10,15 @@ import { KodaLink } from './KodaLink';
 
 export interface ConnectScopesStepProps {
   integration: Integration;
-  reconnect: boolean;
   /** Account being signed in again. */
-  accountHandle?: string;
+  account?: AccountView;
 }
 
 /** Only enabled scopes belong in the connect request. */
-export function ConnectScopesStep({
-  integration,
-  reconnect,
-  accountHandle,
-}: ConnectScopesStepProps) {
+export function ConnectScopesStep({ integration, account }: ConnectScopesStepProps) {
   const { t } = useTranslation('integrations');
   const text = useCatalogText();
+  const expired = account?.status === 'expired';
 
   return (
     <div className="flex flex-col gap-4">
@@ -28,17 +26,29 @@ export function ConnectScopesStep({
         <BrandTile brand={integration.brand} size="xl" />
       </KodaLink>
 
-      {reconnect ? (
+      {account?.status === 'connected' ? (
+        <p className="text-sm break-words text-fg-secondary">
+          {account.name} · {account.handle}
+        </p>
+      ) : account ? (
         <div className="flex items-start gap-2.5 rounded-lg border border-warning-line bg-warning-soft p-3">
           <TriangleAlert strokeWidth={1.75} className="mt-0.5 size-4 shrink-0 text-warning" />
           <div className="flex flex-col gap-0.5">
-            <span className="text-sm font-medium">{t('attention.title')}</span>
-            <span className="text-xs text-fg-secondary">
-              {t('attention.description', {
-                name: integration.name,
-                account: accountHandle ?? integration.name,
-              })}
+            <span className="text-sm font-medium break-words">
+              {expired
+                ? t('attention.title')
+                : t('core.attention', { name: integration.name, account: account.handle })}
             </span>
+            <span className="text-xs break-words text-fg-secondary">
+              {account.statusReason
+                ? translateMessage(account.statusReason)
+                : expired
+                  ? t('attention.description', { name: integration.name, account: account.handle })
+                  : null}
+            </span>
+            {expired && account.statusReason ? (
+              <span className="text-xs break-words">{account.handle}</span>
+            ) : null}
           </div>
         </div>
       ) : null}

@@ -38,7 +38,7 @@ vi.mock('@/services/data/hooks', () => ({
       },
     ],
   }),
-  useConnection: () => ({ capabilities: null }),
+  useConnection: () => ({ state: 'ready', capabilities: null }),
   useDataLayer: () => ({ subscribeStream: api.listen }),
 }));
 vi.mock('@/services/integrations', () => ({

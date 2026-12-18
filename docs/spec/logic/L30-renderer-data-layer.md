@@ -1049,6 +1049,18 @@ MCP review, transitions and logs use their own data-layer calls. Client
 registration uses the authorization flow ID,
 which can differ from the outer account connection flow (R762).
 
+**Account connection forms (R3820–R3822).** Read `integrations.connectMethods`
+for the selected entry and mode only when the connection can start and track a
+flow. A missing procedure or unavailable method does not authorize a fallback
+request. While disconnected, remove the input controls and show connection
+status. Recreate a clean form on return. Require the local Secure Form procedures
+for credential fields. Only nonsecret choices may enter local component state.
+In particular, send PostgreSQL TLS, timeout and an explicit destination
+acknowledgement in `startConnect` alongside a Secure Form ID. Use the refreshed
+account for the completed flow and render its transport observations (L16 §9).
+If that read fails, offer to retry the read. Keep the old transport details hidden
+and do not submit credentials again.
+
 | UI                                                     | Source / change                                                                                                                                                                                                                                                                                                                                                                     |
 | ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Every screen using `useResource(() => services.x.y())` | unchanged until its row in §5.9 migrates; then `useQuery('x.y', input)`                                                                                                                                                                                                                                                                                                             |

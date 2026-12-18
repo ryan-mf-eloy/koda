@@ -8,6 +8,7 @@ import { Button, Field, Input } from '@/design-system/primitives';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { changeIntegration, refreshIntegrations } from '../lib/commands';
 import { saveEventKey, httpsLink } from '../lib/connection';
+import { PostgresStatus } from './PostgresStatus';
 import { HostGrants } from './HostGrants';
 
 interface Props {
@@ -39,6 +40,7 @@ export function AccountDetails({ integration, account }: Props) {
     integration.kind === 'local-mcp';
   return (
     <div className="flex flex-col gap-2 pb-3 text-xs text-fg-secondary">
+      <PostgresStatus postgres={account.postgres} />
       {account.statusReason ? <p>{translateMessage(account.statusReason)}</p> : null}
       <div className="flex flex-wrap items-center gap-2">
         {account.site} {account.region}

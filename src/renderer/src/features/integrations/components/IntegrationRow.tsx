@@ -48,7 +48,7 @@ function useRowAction(integration: CatalogueItem) {
     : broken
       ? t('core.attention', { name, account: broken.handle })
       : !available
-        ? t(id === 'postgres' ? 'core.tls' : 'core.later')
+        ? t('core.later')
         : text.description(integration);
   return { act, label, description, broken, alternative, link };
 }

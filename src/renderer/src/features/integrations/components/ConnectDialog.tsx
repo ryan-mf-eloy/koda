@@ -1,18 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toKodaError } from '@/services/integrations';
-import type { ConnectMethod, ConnectMode } from '@/services/integrations';
+import type { ConnectMethod, ConnectMode, MessageRef } from '@/services/integrations';
 import { Button, Dialog, Skeleton, ComingSoon } from '@/design-system/primitives';
 import { useIntegrationViews, type CatalogueItem } from '@/services/integrations';
 import { runCommand, useDataLayer } from '@/services/data/hooks';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { useIntegrations } from '../store';
+import type { PostgresDraft } from '../lib/postgres';
 import { openConnection } from '../lib/connection';
 import { receiveFlow, terminal, type FlowEvent } from '../lib/flow';
 import { refreshIntegrations, setMembers } from '../lib/commands';
 import { ConnectionProgress } from './ConnectionProgress';
 import { MethodForm } from './MethodForm';
 import { ConnectSuccessStep } from './ConnectSuccessStep';
+
+function failureText(id: string, message: MessageRef) {
+  return translateMessage(
+    id === 'postgres' && message.key === 'rpc.invalid_input'
+      ? { key: 'integrations.database.invalid' }
+      : message,
+  );
+}
 
 function cancel(flowId: string) {
   void runCommand('integrations.cancelConnect', { flowId }).catch(() => {});
@@ -39,6 +48,22 @@ interface Props {
   hostFlowId?: string;
   close: () => void;
 }
+function completion(
+  event: FlowEvent | undefined,
+  integration: CatalogueItem,
+  query: ReturnType<typeof useIntegrationViews>,
+  refreshing: boolean,
+) {
+  const done = event?.state === 'completed' ? event : undefined;
+  // A failed refresh can retain the pre-reconnect account in the query cache.
+  const waiting = refreshing || query.refetching || query.status === 'loading';
+  const account =
+    done && !waiting && query.status === 'ready'
+      ? integration.accounts.find((row) => row.id === done.accountId)
+      : undefined;
+  return { done, account, waiting };
+}
+
 function ConnectionDialog({ integration, mode, hostFlowId, close }: Props) {
   const { t } = useTranslation('integrations');
   const layer = useDataLayer();
@@ -50,7 +75,8 @@ function ConnectionDialog({ integration, mode, hostFlowId, close }: Props) {
   const [event, setEvent] = useState<FlowEvent>();
   const [failure, setFailure] = useState<string>();
   const [picked, setPicked] = useState<string[]>();
-  const { refetch, status, error } = useIntegrationViews();
+  const query = useIntegrationViews();
+  const { refetch, error } = query;
   useEffect(() => {
     active.current = new AbortController();
     return () => {
@@ -83,20 +109,20 @@ function ConnectionDialog({ integration, mode, hostFlowId, close }: Props) {
         if (next.state === 'interrupted') cancel(flowId);
         setFailure(
           next.state === 'failed'
-            ? translateMessage(next.error.message)
+            ? failureText(integration.id, next.error.message)
             : t(next.state === 'cancelled' ? 'core.cancelled' : 'core.failedFlow'),
         );
         setFlowId(undefined);
       }),
     );
   }, [flowId, layer, t, refetch, integration.id]);
-  const start = async (method: ConnectMethod, form: HTMLFormElement) => {
+  const start = async (method: ConnectMethod, form: HTMLFormElement, database?: PostgresDraft) => {
     setPending(true);
     setFailure(undefined);
     setEvent(undefined);
     try {
       const signal = active.current?.signal;
-      const result = await openConnection(integration.id, mode, method, form, signal);
+      const result = await openConnection(integration.id, mode, method, form, signal, database);
       if (signal?.aborted) {
         cancel(result.flowId);
         return;
@@ -104,15 +130,12 @@ function ConnectionDialog({ integration, mode, hostFlowId, close }: Props) {
       live.current = result.flowId;
       setFlowId(result.flowId);
     } catch (caught) {
-      setFailure(translateMessage(toKodaError(caught).messageRef));
+      setFailure(failureText(integration.id, toKodaError(caught).messageRef));
     } finally {
       setPending(false);
     }
   };
-  const done = event?.state === 'completed' ? event : undefined;
-  const account = refreshing
-    ? undefined
-    : integration.accounts.find((row) => row.id === done?.accountId);
+  const { done, account, waiting } = completion(event, integration, query, refreshing);
   const finish = async () => {
     if (!account) return;
     if (picked) {
@@ -161,7 +184,7 @@ function ConnectionDialog({ integration, mode, hostFlowId, close }: Props) {
               picked={picked ?? account.agentIds}
               onPickedChange={setPicked}
             />
-          ) : refreshing || status === 'loading' ? (
+          ) : waiting ? (
             <Skeleton lines={2} />
           ) : (
             <ComingSoon errorKey={error?.code ?? 'core.unavailable'} onRetry={refetch} />

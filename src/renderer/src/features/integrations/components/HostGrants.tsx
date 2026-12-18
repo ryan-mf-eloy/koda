@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { IntegrationHostGrant } from '@/services/integrations';
-import type { AccountView } from '@/services/integrations';
-import type { MessageRef } from '@/services/integrations';
+import type { AccountView, IntegrationHostGrant, MessageRef } from '@/services/integrations';
 import { KODA_TARGET } from '@/services/target';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { Button, Switch, ConfirmDialog } from '@/design-system/primitives';
@@ -16,14 +14,24 @@ interface Props {
   account?: AccountView;
   owed?: OwedGrant[];
 }
+function hasHostSetting(account?: AccountView) {
+  return (
+    KODA_TARGET !== 'pwa' &&
+    account &&
+    !account.expiresAt &&
+    !['cli', 'none'].includes(account.method)
+  );
+}
+
 export function HostGrants({ id, account, owed }: Props) {
   const { t } = useTranslation('integrations');
   const [risk, setRisk] = useState<{ challenge: string; message: MessageRef }>();
   const grants = account?.grantsOnHosts ?? owed ?? [];
   const openConnect = useIntegrations((state) => state.openConnect);
   const local = KODA_TARGET !== 'pwa';
+  const localOnly = id === 'postgres';
   const allow = async (value: boolean, challenge?: string) => {
-    if (!account) return;
+    if (!account || (value && localOnly)) return;
     const result = await changeIntegration('integrations.setAllowOnHosts', {
       id,
       accountId: account.id,
@@ -32,15 +40,26 @@ export function HostGrants({ id, account, owed }: Props) {
     });
     if (result && 'confirmationRequired' in result) setRisk(result);
   };
-  const offer = local && account && !account.expiresAt && !['cli', 'none'].includes(account.method);
+  const offer = hasHostSetting(account);
+  const canAuthorize = local && !localOnly;
   if (!offer && !grants.length) return null;
   return (
     <div className="flex flex-col gap-2">
       <h4 className="text-xs font-medium">{t('core.hosts')}</h4>
       {offer && account ? (
         <label className="flex items-center justify-between gap-3">
-          {t('core.allow')}
-          <Switch size="sm" checked={account.allowOnHosts} onCheckedChange={allow} />
+          <span className="flex flex-col gap-1">
+            {t('core.allow')}
+            {localOnly ? (
+              <span className="text-xs text-fg-muted">{t('database.local')}</span>
+            ) : null}
+          </span>
+          <Switch
+            size="sm"
+            checked={account.allowOnHosts}
+            disabled={localOnly && !account.allowOnHosts}
+            onCheckedChange={allow}
+          />
         </label>
       ) : null}
       {grants.map((grant) => {
@@ -51,7 +70,7 @@ export function HostGrants({ id, account, owed }: Props) {
             <span className="break-all">
               {label} {grant.hostId} · {t(`core.status.${grant.status}`)}
             </span>
-            {local && account && grant.status === 'needs_reauthorize' ? (
+            {canAuthorize && account && grant.status === 'needs_reauthorize' ? (
               <Button
                 size="sm"
                 onClick={async () => {

@@ -1828,6 +1828,14 @@ separately in the M3 exit gate.
 | ----- | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
 | R3300 | Local script and editor coverage | Use the desktop Core to check script approval, rejection after changes and terminal state. Observe which shell method handles each file type. Substitute the PTY process and desktop shell, leaving project review and path checks in place. Check the installer buffer, rediscovery and executable selection in a temporary home. | L28 §5.4, L20 AC 4, 25, 43, L05 §5.3 and AC 34 |
 
+### M6 native account controls
+
+| ID    | Decision           | Resolution                                                                                                                                                                                                                                | Applies to             |
+| ----- | ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------- |
+| R3820 | PostgreSQL consent | Start every connection with verified TLS. Require separate, single-attempt consent for the exact mode, host and port for each weaker setting. Invalidate it on edits and keep the connection string in the private form.                  | L16 §§3, 9, L30 §9     |
+| R3821 | Database status    | Preserve the account timeout on reconnect. Show the observed TLS mode, timeout and three possible results of the write probe without changing an agent's grant. Explain why the database runs locally and keep host revocation available. | L16 §§2, 9, L30 §9     |
+| R3822 | Method selection   | Use Core availability and account status, retain region and store identity on reconnect, limit Intercom MCP to the US and stop sensitive input while offline.                                                                             | L16 §§5, 9, L30 §§4, 9 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -38,7 +38,7 @@
     "client": "ID do cliente do aplicativo",
     "clientSecret": "Segredo do cliente (opcional)",
     "authorize": "Autorizar novamente",
-    "tls": "O Postgres exige TLS verificado. A opção para certificado autoassinado ficará disponível com o conector.",
+    "unavailableMethod": "Indisponível para esta conexão",
     "status": {
       "active": "Ativo",
       "push_owed": "Envio pendente",
@@ -61,6 +61,43 @@
       "authorize-token": "Autorizar token",
       "client-credentials": "Credenciais de cliente"
     }
+  },
+  "credentials": {
+    "shop": "Subdomínio da loja",
+    "shopHint": "Digite a parte antes de .myshopify.com.",
+    "token": "Token de acesso",
+    "apiKey": "Chave de API",
+    "email": "E-mail da conta",
+    "accountId": "ID da conta",
+    "clientSecret": "Segredo do cliente"
+  },
+  "database": {
+    "local": "A conexão PostgreSQL fica neste computador porque outros hosts não podem aplicar estas configurações de TLS.",
+    "uri": "String de conexão do banco de dados",
+    "tls": "Segurança da conexão",
+    "mode": {
+      "verify-full": "TLS com verificação do servidor (verify-full)",
+      "require": "TLS sem verificar o servidor (require)",
+      "disable": "Sem TLS (disable)"
+    },
+    "timeout": "Tempo limite da consulta (segundos)",
+    "timeoutHint": "Digite um número inteiro de 1 a 300.",
+    "risk": {
+      "require": "Sem verificar o certificado do servidor, você pode enviar credenciais e consultas a um impostor.",
+      "disable": "Sem criptografia, outras pessoas na rede podem ler credenciais, consultas e resultados."
+    },
+    "host": "Servidor do banco de dados",
+    "hostHint": "Digite só o nome do servidor ou o endereço IP.",
+    "port": "Porta",
+    "accept": "Aceito o risco de usar {{tls}} em {{host}} na porta {{port}}.",
+    "enterTarget": "Informe o servidor e a porta para confirmar o risco.",
+    "duration": "Tempo limite de {{seconds}} s",
+    "role": {
+      "write": "O papel permite gravação",
+      "read": "O papel não permite gravação",
+      "unknown": "Permissão de gravação do papel desconhecida"
+    },
+    "invalid": "Confira a string de conexão, o modo TLS, o servidor e a porta antes de tentar de novo."
   },
   "title": "Integrações",
   "description": "Ferramentas para seus agentes",
@@ -555,7 +592,7 @@
       }
     },
     "postgres": {
-      "description": "Consulte um banco com um papel somente leitura para responder perguntas sobre dados.",
+      "description": "Explore esquemas e consulte dados com as permissões que você conceder.",
       "scopes": {
         "select": {
           "label": "Executar consultas de leitura",
