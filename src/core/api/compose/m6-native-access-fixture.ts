@@ -7,53 +7,16 @@ import {
   type NativeContext,
 } from '../../integrations';
 import type { Kernel } from './types';
-import type { GitToolPlan, ProjectGitTools } from '../../code';
 import { KodaError } from '../../kernel';
-import {
-  normaliseToolName,
-  toolDigest,
-  type DynamicToolDefinition,
-  type DynamicToolSource,
-} from '../../tools';
+import { normaliseToolName, toolDigest, type DynamicToolDefinition } from '../../tools';
 import { type desktopFixture, turn } from './m4-fixture';
-import * as dispatcher from './m5-dispatch';
-import * as runners from './runner';
-import * as tools from './tools';
 import { buildNativeAccess } from './m6-native-access';
-import type { AccessDeps, Invocation } from './m6-native-access-authority';
+import type { Invocation } from './m6-native-access-authority';
+import { desktopSource, projectAccess } from './m6-native-access-source';
 
 export const env = { projectId: 'app', teamId: 'team', key: 'FEATURE', target: 'preview' };
 export const file = { path: 'id:one' };
 
-async function desktopSource(desktop: ReturnType<typeof desktopFixture>, name: string) {
-  const makeRunner = vi.spyOn(runners, 'buildRunner');
-  const makeDispatch = vi.spyOn(dispatcher, 'dynamicTools');
-  const execute = vi.fn<DynamicToolSource['execute']>();
-  const current: { def?: DynamicToolDefinition; accountId: string | null } = { accountId: null };
-
-  const dynamic: DynamicToolSource = {
-    lookup: (key) => (key === name ? current.def : undefined),
-    list: () => (current.def ? [current.def] : []),
-    target: () => ({ serverId: null, accountId: current.accountId, configHash: toolDigest(name) }),
-    execute,
-  };
-  const create = tools.createTools;
-  const makeTools = vi
-    .spyOn(tools, 'createTools')
-    .mockImplementation((k, d) => create(k, { ...d, dynamic }));
-  onTestFinished(() => {
-    makeTools.mockRestore();
-    makeRunner.mockRestore();
-    makeDispatch.mockRestore();
-  });
-  const t = await desktop();
-  const call = makeRunner.mock.calls[0];
-  const runner = makeRunner.mock.results[0]?.value;
-  const policy = makeDispatch.mock.calls[0]?.[0].definitions.policy;
-  if (!call || !runner || !policy) throw new Error('missing composition');
-  const [k, { m3, storage, secrets, engineRuns }] = call;
-  return { t, k, policy, m3, storage, secrets, engineRuns, runner, current, execute };
-}
 export async function accessFixture(
   integrationId: 'vercel' | 'dropbox' | 'gitlab',
   desktop: ReturnType<typeof desktopFixture>,
@@ -174,51 +137,8 @@ export async function accessFixture(
     agentIds: [agent.id],
   });
   const source = new AbortController();
-  const worktree = projectFixture?.(k) ?? null;
-  const repoId = worktree
-    ? String(t.db.prepare('select repo_id from worktrees where id=?').pluck().get(worktree))
-    : '';
-  const push = { project: 4, repoId, sha: 'f'.repeat(64), branch: 'feature/topic' };
-  const branch = { name: push.branch, protected: false, can_push: true };
-  const branchProbe = vi.fn(() => Response.json(branch));
-  const performed: string[] = [];
-  const target = {
-    repoId,
-    provider: 'gitlab' as const,
-    host: 'gitlab.com',
-    path: 'team/app',
-    accountId: account,
-    handle: 'fixture',
-    format: 'sha256' as const,
-  };
-  const plan: GitToolPlan = {
-    target: 'display only',
-    binding: 'fixture',
-    accountId: account,
-    paths: [],
-    runsCode: false,
-    publish: true,
-    push: { repoId, worktreeId: worktree ?? '', branch: push.branch, head: push.sha },
-    endpoint: {
-      host: target.host,
-      port: 443,
-      protocol: 'https',
-      digest: toolDigest('https://gitlab.com/team/app.git'),
-    },
-    perform: async (signal, check, retry) => {
-      signal.throwIfAborted();
-      check();
-      performed.push(retry ? 'reconcile' : 'new');
-      return 'fixture';
-    },
-  };
-  const prepare = vi.fn<ProjectGitTools['prepare']>(async () => plan);
-  const allowHost = vi.fn<ReturnType<AccessDeps['git']>['allowHost']>(() => true);
-  const git: AccessDeps['git'] = () => ({
-    gitTools: { available: () => true, prepare },
-    resolve: () => ({ ...target }),
-    allowHost,
-  });
+  const { git, worktree, push, branch, branchProbe, prepare, allowHost, performed, target, plan } =
+    projectAccess(k, account, t, projectFixture);
   function signCheckout(runId: string) {
     if (!worktree) return;
     const facts = m3.guardrails.runs.forRun(runId);

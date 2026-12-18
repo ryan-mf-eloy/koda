@@ -85,6 +85,9 @@ The acceptance index reads test titles directly from `*.test.ts` files. Group re
 and keep reusable test setup in the owning module. Outside `db`, only test entries import
 `db/testing` and supply the database to the fixture (R3323).
 
+For CLI and Git scenarios, keep process, database and checkout cleanup tied to the individual test,
+including cases parameterized by Git object format (R3325).
+
 ## 4. Conventions
 
 ### 4.1 Identifiers and time

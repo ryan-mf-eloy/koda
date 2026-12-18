@@ -2185,6 +2185,12 @@ separately in the M3 exit gate.
 | ----- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3323 | Keep acceptance cases discoverable in smaller suites | Split the forge, tool, installer, migration and project suites by responsibility. Keep case names and parameter sets in test files and share only fixture code inside each module. | L00 §3, L05, L08, L20 |
 
+### M6 · Keep fixtures local and test lifetimes explicit
+
+| #     | Topic                                           | Decision                                                                                                                                                                         | Documents             |
+| ----- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| R3325 | Keep fixtures local and test lifetimes explicit | Group bridge, native access, attachment, transfer, tool, panel, CLI and RPC tests by behavior. Preserve all test titles, host checks, database teardown and both object formats. | L00 §3, L05, L08, L20 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
