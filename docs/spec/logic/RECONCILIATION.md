@@ -1580,6 +1580,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
 | R3278 | Observe committed decisions when testing resumed tool calls | Check the paused queue destination, then await the same run’s committed decision and terminal state. Check start order and stop a failed test’s unfinished run before reusing its provider. Keep the test deadline unchanged. | L06 §4.1 rows 10, 21, 23 |
 
+### M6 pending command warnings
+
+| #     | Topic                                  | Decision                                                                                                                                                                                              | Documents             |
+| ----- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| R3279 | Retain the warning on pinned approvals | Show the complete unconfined execution notice once above the options on a compact approval even when ordinary detail rows are suppressed. Keep the transcript detail and independent session notices. | L09 §5.10, L05 §5.9.1 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -132,6 +132,10 @@ export function DecisionBlock({
     );
   }
 
+  const sandboxNotice =
+    compact && block.id.startsWith('apr_')
+      ? block.details?.find((row) => row.label === tChat('pending.noSandbox'))
+      : undefined;
   return (
     <BlockCard
       ref={root}
@@ -164,6 +168,12 @@ export function DecisionBlock({
             </div>
           ))}
         </dl>
+      ) : null}
+      {sandboxNotice ? (
+        <p className="flex flex-col gap-1 text-xs">
+          <span className="font-medium text-warning">{sandboxNotice.label}</span>
+          <span className="text-fg-secondary">{sandboxNotice.value}</span>
+        </p>
       ) : null}
       <DecisionOptions options={block.options} onChoose={choose} compact={compact} />
     </BlockCard>

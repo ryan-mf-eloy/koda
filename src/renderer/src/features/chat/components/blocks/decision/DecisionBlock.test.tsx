@@ -45,6 +45,36 @@ describe('DecisionBlock', () => {
     expect(screen.queryByText(/pending\./)).toBeNull();
   });
 
+  it.each([true, false])(
+    'L09 §5.10: the execution warning appears once with its full text (compact %s)',
+    (compact) => {
+      const text = 'This command can change everything you can.';
+      renderDecision({
+        compact,
+        block: {
+          ...block,
+          id: 'apr_shell',
+          title: 'Allow shell?',
+          details: [
+            { label: 'Tool', value: 'shell' },
+            { label: 'No sandbox', value: text },
+          ],
+        },
+      });
+      expect(screen.getByText('No sandbox')).toBeVisible();
+      expect(screen.getByText(text).closest('[class*="line-clamp"]')).toBeNull();
+      if (compact) expect(screen.queryByText('Tool')).toBeNull();
+    },
+  );
+
+  it('L09 §5.10: a regular compact decision cannot display a sandbox warning from a matching label', () => {
+    renderDecision({
+      compact: true,
+      block: { ...block, details: [{ label: 'No sandbox', value: 'synthetic' }] },
+    });
+    expect(screen.queryByText('No sandbox')).toBeNull();
+  });
+
   it('shows an approval that closed without an answer as expired, not as pending', () => {
     renderDecision({
       block: {

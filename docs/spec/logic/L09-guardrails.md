@@ -1393,7 +1393,8 @@ For a permission callback that will execute outside Koda confinement,
 set `details.noSandbox` to true on the command approval (R3271). Store
 this in the existing details array as the reserved `approval.flag.noSandbox`
 row. Keep the flag out of display rows. The pending card shows the localized
-warning once, even when the native sandbox is active. Older cards and
+warning once, even when the native sandbox is active. Show the complete warning above
+the answer options in compact mode even when other rows are hidden (R3279). Older cards and
 native calls still use the target status.
 
 Without an active sandbox (a Windows desktop without the opt-in, an agentless host without a working
