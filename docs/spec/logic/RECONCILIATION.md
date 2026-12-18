@@ -1604,6 +1604,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | R3273 | Keep checkpoint forks on their source host | Require the original host checkpoint for a mirror. Validate repository, checkout, session and host before dispatch and after creation. A new mirror keeps its target and waits for its own host session. | L06 §§5.6, 5.17, L20 §5.4, L24b §5.24 |
 
+### M6 runtime identity
+
+| #     | Topic                                                    | Decision                                                                                                                                                                                    | Documents                      |
+| ----- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| R2399 | Bind the selected CLI account to the current participant | Verify the session and membership before dispatch. Resolve the signed pin, recheck rotation consent, installation and host, and cap the requested permission mode at the signed agent mode. | L05 §§5, 7, L09 §5.1, L19 §2.1 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

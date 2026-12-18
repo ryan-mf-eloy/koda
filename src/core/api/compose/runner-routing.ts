@@ -5,13 +5,42 @@ import type { ModelPolicyModule } from '../../model-policy';
 import type { Providers } from '../../providers';
 import type { Kernel } from './types';
 
-/** The scheduler and the native chat must consult the same pin and live credential status. */
+/** Keep the selected login identity for the runtime-unavailable hold. It cannot authorize a launch. */
+export function routeCredential(
+  providers: Pick<Providers, 'selection' | 'directory'>,
+  policy: Pick<ModelPolicyModule, 'pin'>,
+  agentId: string,
+  modelId: string,
+  unavailable?: ReadonlySet<string>,
+) {
+  const model = providers.directory.model(modelId);
+  if (!model) return null;
+  const credentialId = policy.pin(agentId, modelId);
+  const selected = providers.selection.selectCredential(
+    model.connectionId,
+    { credentialId },
+    unavailable,
+  );
+  if (model.profile.runtime === 'native') return selected?.kind === 'cli' ? null : selected;
+  if (selected?.kind === 'cli') return selected;
+  const pinned =
+    credentialId ?? providers.directory.connection(model.connectionId)?.defaultCredentialId;
+  if (!pinned || unavailable?.has(pinned)) return null;
+  const login = providers.directory.credential(pinned);
+  return login?.kind === 'cli' &&
+    login.status === 'signed-out' &&
+    login.connectionId === model.connectionId
+    ? login
+    : null;
+}
 type Routing = NonNullable<RunnerPorts['routing']>;
 export function nativeRoutingOf(
-  k: Kernel,
+  k: Pick<Kernel, 'db' | 'clock'>,
   providers: Providers,
-  policy: ModelPolicyModule,
-  catalogue: CatalogueModule,
+  policy: Pick<ModelPolicyModule, 'pin' | 'fallbacks'> & {
+    policy: Pick<ModelPolicyModule['policy'], 'isCrossingHop'>;
+  },
+  catalogue: { effort: Pick<CatalogueModule['effort'], 'resolve'> },
 ): Routing & {
   activeCredential(runId: string): string | null;
   target: Providers['targets']['target'];
@@ -19,13 +48,8 @@ export function nativeRoutingOf(
   const find = k.db.conn.prepare('select agent_id, model_id from runs where id = ?');
   const read = (runId: string) =>
     find.get(runId) as { agent_id: string; model_id: string } | undefined;
-  function credential(agentId: string, modelId: string, unavailable?: ReadonlySet<string>) {
-    const model = providers.directory.model(modelId);
-    if (!model) return null;
-    const credentialId = policy.pin(agentId, modelId);
-    return providers.selection.selectCredential(model.connectionId, { credentialId }, unavailable);
-  }
-
+  const credential = (agentId: string, modelId: string, unavailable?: ReadonlySet<string>) =>
+    routeCredential(providers, policy, agentId, modelId, unavailable);
   const activeCredential = (runId: string) => {
     const run = read(runId);
     return run ? (credential(run.agent_id, run.model_id)?.id ?? null) : null;
@@ -71,7 +95,6 @@ export function nativeRoutingOf(
       if (
         !model?.enabled ||
         !model.available ||
-        model.profile.runtime !== 'native' ||
         !providers.directory.connection(model.connectionId)?.enabled
       )
         return null;
@@ -81,13 +104,17 @@ export function nativeRoutingOf(
       // A signed rotation can avoid a cooling credential on this very model.
       for (;;) {
         const selected = credential(agentId, modelId, excluded);
-        if (!selected || selected.kind === 'cli') return cooling;
+        if (!selected) return cooling;
         const candidate = {
           modelId,
           connectionId: model.connectionId,
           credentialId: selected.id,
+          runtime: model.profile.runtime,
           effort: effortForModel,
-          cooldownUntil: providers.cooldowns.until(modelId, selected.id),
+          cooldownUntil:
+            selected.status === 'signed-out'
+              ? null
+              : providers.cooldowns.until(modelId, selected.id),
         };
         if (candidate.cooldownUntil === null) return candidate;
         cooling ??= candidate;

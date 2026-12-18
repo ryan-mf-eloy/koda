@@ -1347,6 +1347,15 @@ Restart and recovery:
 
 ## 7. Security
 
+R2399. At dispatch, resolve the agent in the active conversation and verify
+membership in a channel. Re-read the selected model, account, installation
+and host. A conversation override can only reduce the verified agent mode.
+An alternate credential requires explicit rotation consent. A stale account,
+disabled model or mismatched host invalidates the attempted dispatch.
+When no compatible rotation is available, retain the identity of a signed-out CLI
+login only to enter the runtime hold. Reject the dispatch before a lease or process
+is created and clear the hold only after the runtime is available.
+
 - Koda never reads, copies, stores or forwards CLI tokens; isolated config dirs are created by Koda
   but their contents are written only by the CLI. File tools deny those dirs (L09 denylist).
 - The bridge and the HTTP hook endpoint listen on loopback only (on an agentless host: a socket in a

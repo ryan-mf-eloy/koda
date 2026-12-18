@@ -3,6 +3,7 @@
  * switch and loop limits (package A).
  */
 export type * from './ports';
+export { minMode } from './modes/effective';
 export { createGuardrailsPolicy, type GuardrailsPolicy, type GuardrailsPolicyDeps } from './module';
 export type { GuardrailsService } from './service/guardrails';
 export { scopeOf, type MachineFacts } from './service/policy-context';
