@@ -36,8 +36,18 @@ async function drain<T>(cursor: Cursor<unknown>, req: PgRequest<T>) {
   await cursor.close();
   return req.sink.finish(count);
 }
+function rejectedCommit(error: unknown) {
+  // A connection exception or an explicit statement_completion_unknown is not a verdict.
+  return (
+    error instanceof pg.DatabaseError &&
+    error.severity === 'ERROR' &&
+    !!error.code &&
+    !error.code.startsWith('08') &&
+    error.code !== '40003'
+  );
+}
 export function failure(error: unknown, phase: 'open' | 'query' | 'commit') {
-  if (phase === 'commit')
+  if (phase === 'commit' && !rejectedCommit(error))
     return new KodaError('run.outcome_unknown', { detail: 'commit_outcome_unknown' });
   if (isKodaError(error)) return error;
   const code = z.object({ code: z.string() }).safeParse(error).data?.code;
@@ -94,6 +104,7 @@ export function driver(deps: PostgresDeps, c: PostgresConnection, address: strin
     req.guard();
     await extended(write ? 'BEGIN READ WRITE' : 'BEGIN READ ONLY');
 
+    let result: T;
     try {
       req.guard();
       const cursor = new Cursor<unknown>(text, values, {
@@ -101,21 +112,25 @@ export function driver(deps: PostgresDeps, c: PostgresConnection, address: strin
         types: { getTypeParser: () => (value: string) => value },
       });
       client.query(cursor);
-      const result = await drain(cursor, req);
+      result = await drain(cursor, req);
       req.guard();
-      committing = write;
-      if (write) {
-        const response = await extended('COMMIT');
-        if (response.command !== 'COMMIT') throw new KodaError('tool.terminated');
-      } else {
+      if (!write) {
         await extended('ROLLBACK');
         await extended('DISCARD ALL');
       }
-      return result;
     } catch (error) {
-      if (!committing && !socket.destroyed) await extended('ROLLBACK').catch(close);
-      throw failure(error, committing ? 'commit' : 'query');
+      if (!socket.destroyed) await extended('ROLLBACK').catch(close);
+      throw failure(error, 'query');
     }
+    if (write) {
+      committing = true;
+      const response = await extended('COMMIT').catch((error: unknown) => {
+        throw failure(error, 'commit');
+      });
+      committing = false;
+      if (response.command !== 'COMMIT') throw new KodaError('tool.terminated');
+    }
+    return result;
   }
   return {
     run,

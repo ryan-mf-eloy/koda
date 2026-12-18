@@ -1234,7 +1234,9 @@ on`, inside `BEGIN READ ONLY`, with `statement_timeout` (default 30 s, 1–300 s
     the connection after writes, cancellation or errors. Never automatically retry a write
     when the commit outcome is unknown. Report `run.outcome_unknown` when the
     connection drops during COMMIT. The user resolves this before a retry
-    (R3246, L08 §4.1). See [ADR 0147](../../adr/0147-postgres.md).
+    (R3246, L08 §4.1). A server rejection such as a deferred constraint violation
+    or an explicit ROLLBACK response is a known failure. Keep an indeterminate
+    completion or connection exception unknown (R4027). See [ADR 0147](../../adr/0147-postgres.md).
     PostgreSQL runs at home until M10 can propagate the signed destination and TLS decision
     to a host and enforce them there.
 - **Identity.** Each connector's `identity.ts` calls the vendor's "who am I" endpoint (Google

@@ -2191,6 +2191,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3325 | Keep fixtures local and test lifetimes explicit | Group bridge, native access, attachment, transfer, tool, panel, CLI and RPC tests by behavior. Preserve all test titles, host checks, database teardown and both object formats. | L00 §3, L05, L08, L20 |
 
+### M6 · Distinguish PostgreSQL commit outcomes
+
+| #     | Topic                  | Decision                                                                                                                                           | Documents           |
+| ----- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R4027 | Commit acknowledgement | Report an explicit rejection or rollback as a failed write. Keep a lost acknowledgement or indeterminate status unknown. Never replay the command. | L16 §5.12, L08 §4.1 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

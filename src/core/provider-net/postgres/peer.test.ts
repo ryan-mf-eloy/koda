@@ -28,7 +28,7 @@ const cleanups: (() => void)[] = [];
 afterEach(() => {
   while (cleanups.length) cleanups.pop()?.();
 });
-async function fixture() {
+async function fixture(commit?: '23503' | 'ROLLBACK' | '40003' | '08007') {
   const statements: string[] = [];
   const frames: string[] = [];
   const sockets = new Set<Socket>();
@@ -66,6 +66,14 @@ async function fixture() {
         if (type === 'D') socket.write(sql.startsWith('SELECT') ? column : packet('n'));
         if (type === 'E') {
           onExecute(sql);
+          if (sql === 'COMMIT' && commit) {
+            socket.write(
+              commit === 'ROLLBACK'
+                ? packet('C', Buffer.from('ROLLBACK\0'))
+                : packet('E', Buffer.from('SERROR\0C' + commit + '\0Mfake-fixture\0\0')),
+            );
+            continue;
+          }
           if (sql === 'SELECT 404') continue;
           if (sql === 'SELECT 413') {
             socket.write(Buffer.concat([Buffer.from('D'), number(9000000)]));
@@ -172,6 +180,20 @@ it('L16 AC 28 guards the commit, isolates accounts and never retries an ambiguou
   await f.query('SELECT 1', { ...f.ctx, accountId: 'b' });
   await f.query('SELECT 2');
   expect(f.connects()).toBe(4);
+});
+it.each([
+  ['23503', 'tool.terminated'],
+  ['ROLLBACK', 'tool.terminated'],
+  ['40003', 'run.outcome_unknown'],
+  ['08007', 'run.outcome_unknown'],
+] as const)('R4027: classify COMMIT response %s as %s', async (commit, code) => {
+  const f = await fixture(commit);
+  const result = await f.pg
+    .execute(f.ctx, 'execute', { sql: 'INSERT INTO t VALUES(4)' }, () => {})
+    .catch((e: unknown) => e);
+  expect(result).toMatchObject({ code, retryable: false });
+  expect(f.statements.filter((s) => s === 'COMMIT')).toHaveLength(1);
+  expect(JSON.stringify(result)).not.toContain('fake-fixture');
 });
 it('L16 AC 28 drops canceled queue entries, closes the active peer and maps authentication rejection', async () => {
   const f = await fixture();
