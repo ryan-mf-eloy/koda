@@ -9,6 +9,7 @@ import { KodaError } from '../../kernel';
 import { authorized, changed, digest, sign } from './authority';
 import { reviewed } from './acp';
 import { loginViews } from './login-views';
+import type { LoginState } from './login-state';
 import { builtins, compare, family, registry, runtime, setting, type Entry } from './registry';
 import type { Executable, InstallDeps, Machine } from './ports';
 import { isolatedEnv } from './local';
@@ -20,7 +21,7 @@ export function mediationFor(kind: InstallKind, entry: Entry, tested: boolean, h
   if (entry.mediation === 'http-hook' && entry.bridgeTokenVia === 'file') return 'helper';
   return entry.mediation;
 }
-export function discovery(d: InstallDeps, local: Machine) {
+export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginState['uninstalled']) {
   const entries = d.registry ?? registry;
   const definition = (kind: InstallKind) => entries[family(kind)];
   function machine(host: string | null) {
@@ -177,6 +178,7 @@ export function discovery(d: InstallDeps, local: Machine) {
           m.platform,
           d.clock.now(),
         );
+      if (!result) uninstalled(tx, kind, host);
       d.events.append(tx, {
         name: 'runtime.detected',
         principal: 'system',

@@ -6,15 +6,11 @@ import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-pr
 import { desktopFixture, turn, type Desktop } from './m4-fixture';
 import { authorize, listed } from './m4-knowledge-fixture';
 
-import { connectClaude, kind } from './m6-cli-fixture';
+import { claudeDesktop, connectClaude, kind } from './m6-cli-fixture';
 
 const server = () => startFakeProviderServer([listed, ...defaultRoutes]);
 const desktop = desktopFixture(server);
-const isolated = desktopFixture(server, undefined, undefined, (home) => ({
-  discovery: 'path',
-  env: { HOME: home, PATH: home },
-  helper: () => ({ command: process.execPath, args: [join(home, 'peer.mjs')] }),
-}));
+const isolated = claudeDesktop(server);
 
 async function newSession(app: Desktop, conversationId: string) {
   return (await app.client.sessions.clear({ conversationId })).value.sessionId;

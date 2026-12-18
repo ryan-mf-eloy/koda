@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { KodaError } from '../../kernel';
 import { decode, usageLimit } from './events';
 import { lines } from './lines';
 import type { Channel, Protocol } from './protocol';
@@ -10,12 +11,16 @@ export function claude(c: Channel, id: string): Protocol {
   let refusal: ReturnType<typeof usageLimit> | undefined;
   function observe(f: Record<string, unknown>) {
     if (f.agent_id != null || f.parent_tool_use_id != null) return;
-    if (f.type === 'rate_limit_event') {
+    if (f.type === 'rate_limit_event' && refusal?.error.code !== 'provider.cli_signed_out') {
       const info = record.parse(f.rate_limit_info);
       refusal = info.status === 'rejected' ? usageLimit(info.resetsAt) : undefined;
     }
-    if (f.type === 'assistant')
-      refusal = f.error === 'rate_limit' ? (refusal ?? usageLimit()) : undefined;
+    if (f.type !== 'assistant') return;
+    if (f.error === 'authentication_failed') {
+      refusal = { type: 'runtime.error', error: new KodaError('provider.cli_signed_out').toJSON() };
+    } else if (f.error === 'rate_limit') {
+      if (refusal?.error.code !== 'provider.usage_limit') refusal = usageLimit();
+    } else refusal = undefined;
   }
   function accept(frame: unknown) {
     for (const event of decode('claude-cli', frame)) {

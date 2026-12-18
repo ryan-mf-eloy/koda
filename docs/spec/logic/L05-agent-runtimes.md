@@ -418,6 +418,10 @@ process group (Windows: Job Object terminate), then SIGKILL. Idle CLI processes 
 For a credential with `host_id`, "probe" runs on that host (§5.14.6); while the host's link is not
 `online` (L24b §4.1) the state is kept and the probe waits for the link.
 
+When detection confirms an uninstall, mark every CLI login for that installation and
+machine with `error` and `runtime.not_installed` in the same transaction. Retain consent.
+A pending probe from before removal cannot reconnect the account (R3942).
+
 ### 4.3 Handle on an agentless host (`drive = 'ssh-channel'`)
 
 The §4.1 table applies, with one more event, **link lost** (L24b §4.1 leaves `online`):
@@ -566,6 +570,9 @@ session still has access to the stored bytes. The text result keeps its untruste
 - Runs on credential creation, on "Test connection", on the first session per boot per credential,
   and after any `runtime.error` with an auth code. Result cached 24 h. A model call made by a probe
   goes to the ledger with purpose `probe` (L21).
+- Report `provider.cli_signed_out` when Claude’s last main assistant response carries
+  `authentication_failed` and the terminal result confirms failure. Ignore subagent errors,
+  free text and attempts that subsequently succeed (R3944).
 - An auth failure during a real session moves the credential to `signed-out` (L04 §4.1), raises an
   inbox item "Sign in to {CLI} again", and triggers fallback (L04 §5.9); with no fallback the run is
   `held(runtime-unavailable)` (L06 §4.2).
@@ -591,6 +598,8 @@ session still has access to the stored bytes. The text result keeps its untruste
   `authMethods` terminal command) with `env` = the runtime's config-home variable or isolated home
   (L03 §5.5 sign-in terminal) on the credential's machine (§5.14.6 for hosts); the user signs in in
   the vendor's UI; when the PTY exits 0, Koda probes. Koda never sees the token.
+  The new probe supersedes any in-flight test of that credential. A late result from before
+  sign-in cannot overwrite the new account state (R3943).
 - For generic ACP, advertise terminal authentication. Run only the reviewed executable and
   argument prefix with a terminal method's login arguments. Reject environment changes, unknown
   arguments, personal Google login and methods requiring the client to call `authenticate`.

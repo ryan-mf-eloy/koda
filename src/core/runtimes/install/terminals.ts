@@ -5,13 +5,14 @@ import type { RuntimesService } from '../ports';
 import { canonicalHost, type Discovery } from './detection';
 import { binding, credential, type Login } from './credentials';
 import { launch } from './launch';
-import type { InstallDeps, Machine, ProbeResult } from './ports';
+import type { accounts } from './accounts';
+import type { InstallDeps, Machine } from './ports';
 import { isolatedEnv } from './local';
 
 export function terminals(
   d: InstallDeps,
   s: Discovery,
-  probe: (id: string) => Promise<ProbeResult>,
+  login: Pick<ReturnType<typeof accounts>, 'probe' | 'refresh'>,
   closed: AbortSignal,
 ): Pick<RuntimesService, 'signIn' | 'openInstaller'> {
   function callbacks(row: Login, machine: Machine): SignInCallbacks {
@@ -53,7 +54,7 @@ export function terminals(
       const scratch = m.scratch(d.ids.ulid());
       try {
         const interactive = row.installation.startsWith('acp:');
-        const args = interactive ? (await probe(id)).terminalArgs : [];
+        const args = interactive ? (await login.probe(id)).terminalArgs : [];
         if (!args) throw new KodaError('runtime.blocked_by_policy');
         const cmd = launch(d, s, credential(d, id), d.ids.ulid(), true);
         cmd.argv.push(...args);
@@ -65,7 +66,7 @@ export function terminals(
         void terminal.exited
           .finally(() => scratch.close())
           .then(async (code) => {
-            if (code === 0 && !closed.aborted) await probe(id);
+            if (code === 0 && !closed.aborted) await login.refresh(id);
           })
           .catch(() => {});
         return {

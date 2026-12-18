@@ -9,14 +9,16 @@ import { credential, select } from './credentials';
 import { canonicalHost, discovery } from './detection';
 import { facts, launch } from './launch';
 import { localMachine } from './local';
+import { loginState } from './login-state';
 import type { InstallDeps } from './ports';
 import { builtins, family, runtime, setting } from './registry';
 import { terminals } from './terminals';
 
 export function createRuntimeInstalls(d: InstallDeps) {
   const local = localMachine(d);
-  const s = discovery(d, local);
-  const a = accounts(d, s);
+  const state = loginState(d);
+  const s = discovery(d, local, state.uninstalled);
+  const a = accounts(d, s, state);
   let started = false;
   const closed = new AbortController();
   let cancel: CancelTimer | undefined;
@@ -50,7 +52,7 @@ export function createRuntimeInstalls(d: InstallDeps) {
   }
   const service: Omit<RuntimesService, 'acknowledgeFullAccess' | 'revokeFullAccess'> = {
     ...acp(d, local),
-    ...terminals(d, s, a.probe, closed.signal),
+    ...terminals(d, s, a, closed.signal),
     list({ hostId }, caller) {
       const host = canonicalHost(hostId);
       return s.kinds().map((kind) => {

@@ -3,9 +3,17 @@ import { join } from 'node:path';
 import { expect } from 'vitest';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { shellQuote } from '../../sandbox';
-import type { Desktop } from './m4-fixture';
+import { desktopFixture, type Desktop } from './m4-fixture';
 
 export const kind = 'claude-cli';
+
+export function claudeDesktop(server: Parameters<typeof desktopFixture>[0]) {
+  return desktopFixture(server, undefined, undefined, (home) => ({
+    discovery: 'path',
+    env: { HOME: home, PATH: home },
+    helper: () => ({ command: process.execPath, args: [join(home, 'peer.mjs')] }),
+  }));
+}
 
 type Form = ReturnType<typeof tableForm>;
 async function cliConversation(client: Desktop['client'], form: Form) {
@@ -39,6 +47,11 @@ for await (const line of lines) {
  const expensive=!existsSync(marker)&&msg.message.content.includes('Spend one run budget');
  appendFileSync(marker,String(process.pid)+'\\n');
 
+ if(msg.message.content.includes('Report expired login')){
+  emit({type:'assistant',error:'authentication_failed',message:{content:[]}});
+  emit({type:'result',subtype:'error_during_execution',is_error:true,total_cost_usd:0,usage:{input_tokens:12,output_tokens:0}});
+  continue;
+ }
  const refusal=/Quota window ([0-9]+)/.exec(msg.message.content);
  if(refusal){
   emit({type:'rate_limit_event',rate_limit_info:{status:'rejected',utilization:1,rateLimitType:'five_hour',resetsAt:Number(refusal[1])}});

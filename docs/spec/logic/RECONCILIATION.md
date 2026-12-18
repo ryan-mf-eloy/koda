@@ -2151,6 +2151,9 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | R3940 | Bound the installation list         | Reserve four entries for built-in installations. Count all ACP definitions in the registration transaction, including those sharing a connection. Reject overflow before saving anything. | L05 §3.3, L01 §5.10 |
 | R3941 | Preserve the last working selection | A rejected explicit selection preserves the authorized path and the previous detection. Automatic discovery can still report an unsupported binary.                                       | L05 §§3.3, 5.3      |
+| R3942 | Remove stale login availability     | A missing executable invalidates only logins for that installation on that machine. Publish the account change with the installation update and retain consent.                           | L05 §4.2, L04 §4.2  |
+| R3943 | Refresh after sign-in               | Probe again after a successful terminal exit. Discard any older test of the same login even if it finishes last.                                                                          | L05 §§4.2, 5.5      |
+| R3944 | Confirm Claude sign-out             | Only a failed main reply with a structured authentication failure signs out the selected credential. Ignore nested reports and successful retries.                                        | L05 §5.4, L04 §5.9  |
 
 ### M6 desktop ACP sessions
 
