@@ -131,6 +131,10 @@ export function buildCode(k: Kernel, d: Deps) {
   owner.set(projects);
   runs.ctx.git = createGitSessions(runs.ctx, project);
   m3.tools.registerGit(projects.gitTools, { allowHost: (input) => m3.egress.decide(input).allow });
+  m3.tools.registerForge(forge.agentTools, projects.gitTools, connections.policy, {
+    hold: (call, signal) => connections.accountWait().hold(call, signal),
+    request: (call, signal) => connections.accountWait().request(call, signal),
+  });
   const service: CodeService = { ...projects.service, ...forge.service, ...terminals.service };
   const names = k.db.conn.prepare<[string], { name: string }>(
     'SELECT name FROM worktrees WHERE id=?',

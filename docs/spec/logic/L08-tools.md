@@ -1180,6 +1180,11 @@ The association never satisfies an image access check.
 
 **Git and forge** (L20; git runs with `Workspace.exec`, never through a shell, always with §5.12)
 
+R3255. The Core registers the 18 forge tools against the same trusted project, account
+manager and signed grants as the desktop. Each policy lookup resolves the active checkout
+and current account membership again. An expired account uses the same hold and
+reconnection flow as a connected integration tool (L16 AC 24).
+
 R3244. Git pathspecs use slash separators. Resolve them against the checkout with
 native separators before comparing the absolute path to the workspace result.
 An alternate spelling cannot substitute for the approved canonical target.

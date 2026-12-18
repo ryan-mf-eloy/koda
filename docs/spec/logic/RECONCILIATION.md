@@ -1912,6 +1912,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3262 | Open public audience review from the inbox | Show the active local policy on the Permissions page. Do not widen access or replay an external event on navigation. | L10 §5.5.1, L25 AC 38 |
 
+### M6 forge tool registration
+
+| #     | Topic                                            | Decision                                                                                                                                                                | Documents                      |
+| ----- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| R3255 | Register forge operations with the project owner | Resolve current project and signed grants on each policy lookup. Share account holds with the native integrations and require a new decision after a membership change. | L08 §5.12, L16 AC 24, L20 §5.8 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -243,6 +243,7 @@ export function buildConnections(
   let stopping: Promise<void> | undefined;
   return {
     bind,
+    accountWait: wait.get,
     cliToken: cli.cliToken,
     mcp,
     integrations,
