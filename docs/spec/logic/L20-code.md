@@ -189,7 +189,9 @@ Principal shorthand: **L** local-only, **R** remote-allowed, **A** remote-with-a
 where the user opted in, R30), **D** remote-with-approval confirmable **only** at `local-desktop`
 (no device opt-in; edge#2). A `device:` principal calling an **L** procedure gets `rpc.forbidden`
 with `params.reason = 'local_only'` (L01 §5.9, R33). `repoId` errors: `code.repo_not_found`; `worktreeId` errors:
-`code.worktree_not_found`. Any user- or agent-supplied ref, branch, path, remote or URL is
+`code.worktree_not_found`. When resolving a primary checkout, distinguish an unknown
+repository from a registered one with no primary worktree before starting Git (R3289).
+Any user- or agent-supplied ref, branch, path, remote or URL is
 validated per §5.1 (`git.invalid_ref`, `git.url_refused`).
 
 At the local boundary `path` and `into` in `addProject` are single-use folder

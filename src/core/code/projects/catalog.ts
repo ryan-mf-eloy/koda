@@ -182,7 +182,10 @@ export function catalog(d: ProjectsDeps) {
   }
   function primary(repoId: string) {
     const t = trees(repoId).find((t) => t.is_primary);
-    if (!t) throw new KodaError('code.worktree_not_found');
+    if (!t) {
+      row(repoId);
+      throw new KodaError('code.worktree_not_found');
+    }
     return resolve(t.id);
   }
   async function reviewed(w: WorkingCopy, signal = new AbortController().signal) {

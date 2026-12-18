@@ -1747,6 +1747,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
 | R3288 | Review feedback without a destination | Return `code.no_session` when local notes, pull notes or comments have no coding session or reviewer. Keep CI agent errors distinct. | L20 §§3.2, 3.4, 5.8 |
 
+### M6 repository resolution
+
+| #     | Topic                       | Decision                                                                                                             | Documents    |
+| ----- | --------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------ |
+| R3289 | Primary checkout resolution | Distinguish an unknown repository from a missing primary checkout on the failure path. Do not invoke Git for either. | L20 §§3, 3.2 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

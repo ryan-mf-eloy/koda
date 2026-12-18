@@ -216,6 +216,22 @@ it('L20 §5.5: a binary diff stays opaque, large line counts are truncated, stat
 });
 
 describe.each(['sha1', 'sha256'] as const)('%s recovery', (format) => {
+  it('L20 §3: fetch distinguishes an unknown repository from a missing primary checkout', async ({
+    onTestFinished,
+  }) => {
+    const { api, repoId, worktreeId, t, deps } = await panel(format, onTestFinished);
+    const run = vi.spyOn(deps.git, 'run');
+    await expect(api.fetch({ repoId: t.ids.next('rep') }, caller)).rejects.toMatchObject({
+      code: 'code.repo_not_found',
+    });
+    t.db.conn
+      .prepare("update worktrees set origin_kind='ref',is_primary=0 where id=?")
+      .run(worktreeId);
+    await expect(api.fetch({ repoId }, caller)).rejects.toMatchObject({
+      code: 'code.worktree_not_found',
+    });
+    expect(run).not.toHaveBeenCalled();
+  });
   it('L20 AC 25: changed Git config halts commit, push and foreground fetch before any effect', async ({
     onTestFinished,
   }) => {
