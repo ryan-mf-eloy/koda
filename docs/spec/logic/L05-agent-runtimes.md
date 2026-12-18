@@ -1125,7 +1125,7 @@ upload (core4#5–7, R73); this section keeps only what the adapter does.
    (§5.6, §5.8) and calls `Workspace.spawn(argv, { streaming: true, cwd, env })`. The CLI runs
    under a supervisor of L24b §5.6 — on POSIX tier 1 `koda-hook supervise`, tier 2 the `/bin/sh`
    supervisor inside the stdin script (capability `posix.supervisor`, core5#6); on Windows per L24b
-   §5.30 — which kills the whole process group on stdin EOF or after 15 s without the desktop's
+   §5.30 — which kills the whole process group on stdin EOF or within 15 s without the desktop's
    heartbeat, so the CLI never outlives the link. A streaming spawn never starts without one of
    them. The CLI's stdin and stdout (stream-json, JSON-RPC or ACP) are the exec
    channel's pipes; the `processes` row carries `host_id` and the group id the supervisor reports.
@@ -1179,6 +1179,15 @@ sessionId, count }` is written at most once a minute per session. The session is
    CLI in it with the L09 §5.10 profile for the session's roots (L24b §5.7 owns the mechanism);
    otherwise the `koda_sandbox` row is `N` there.
 8. **Link loss** follows §4.3: the supervisor kills the process group within 15 s.
+
+**No-helper pipe lifetime (R3670–R3672).** A controlled host can supply an already
+authorized exec channel to the private Workspace supervisor. The channel preserves
+the adapter's binary data and the CLI's exit status. The heartbeat interval starts
+when the channel opens. Closing CLI input lets the CLI finish normally while
+heartbeats and cancellation stay available. An interrupt during a connected turn
+uses §5.9.3. A simultaneous link failure also starts the host deadline in
+L24b §5.6. The first hard stop wins. Identity and diagnostics stay out of CLI
+output. Live SSH, host selection, run holds and reconnect belong to M10.
 
 #### 5.14.3 Remote-core drive
 

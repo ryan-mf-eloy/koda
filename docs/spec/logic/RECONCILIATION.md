@@ -2098,6 +2098,14 @@ separately in the M3 exit gate.
 | R3640 | Bind CLI dispatch to the selected host login | Verify the selected credential, installation, enabled flag and host directory on both peers. Send the host's configuration directory or null. Include the precise signed rows and grant id only for a covered full-access run.                                                                    | L05 §§2.5, 5.14.3, 5.15                     |
 | R3641 | Recompute coverage on the receiving host     | Check the authenticated run binding before accepting the runtime member. Apply the host's current column and acknowledgement version, keep any tighter cap and record an insufficient grant in the session log for the mirror. M6 uses a controlled link. M10 owns the transport and live mirror. | L05 §§4.4, 5.14.3, L06 §3.4, L24b §§5.15–16 |
 
+### M6 POSIX runtime supervision
+
+| #     | Topic             | Decision                                                                                                                                                                                     | Documents                        |
+| ----- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| R3670 | Process ownership | Require an isolated group before starting the approved CLI. The supervisor reports identity for accounting. Only members of the owned group signal it, using their original leader identity. | L05 §5.14.2, L24b §5.6, ADR 0178 |
+| R3671 | Silent link       | Reserve three seconds for scheduling, one for sampling and two for grace within 15 seconds. Count the first interval from channel opening. Keep the watchdog independent of blocked input.   | L05 §4.3, L24b §§5.6, 5.31       |
+| R3672 | Streaming pipe    | Bound data frames and isolate diagnostics. Give the frame reader sole ownership of the FIFO writer so input closes independently of heartbeats and group cancellation.                       | L05 §§5.9.3, 5.14.2, L24b §5.6   |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
