@@ -55,24 +55,34 @@ export function attachPtyHost(core: UtilityProcess) {
       env,
     });
     const windows = new Set<NodeJS.EventEmitter>();
-    const events = ['show', 'hide', 'minimize', 'restore', 'closed'] as const;
+    const events = ['show', 'hide', 'minimize', 'restore'] as const;
     function report() {
       child.postMessage({
         op: 'visible',
         visible: BrowserWindow.getAllWindows().some((w) => w.isVisible() && !w.isMinimized()),
       });
     }
+    function unwatch(win: NodeJS.EventEmitter) {
+      windows.delete(win);
+      for (const event of events) win.off(event, report);
+      win.off('closed', onClosed);
+    }
+    function onClosed(this: NodeJS.EventEmitter) {
+      unwatch(this);
+      report();
+    }
     function watch(win: BrowserWindow) {
+      if (windows.has(win)) return;
       windows.add(win);
       const emitter: NodeJS.EventEmitter = win;
       for (const event of events) emitter.on(event, report);
-      win.once('closed', () => windows.delete(win));
+      emitter.once('closed', onClosed);
       report();
     }
     const created = (_event: unknown, win: BrowserWindow) => watch(win);
     child.once('exit', () => {
       app.off('browser-window-created', created);
-      for (const win of windows) for (const event of events) win.off(event, report);
+      for (const win of windows) unwatch(win);
       failed();
     });
     child.once('spawn', () => {

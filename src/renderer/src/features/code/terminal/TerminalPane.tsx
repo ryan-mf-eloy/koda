@@ -46,6 +46,40 @@ function RemoteInput({ session, refresh }: Pick<PaneProps, 'session' | 'refresh'
   );
 }
 
+function StopTerminal({
+  name,
+  disabled,
+  stop,
+}: {
+  name: string;
+  disabled: boolean;
+  stop: () => Promise<void>;
+}) {
+  const { t } = useTranslation('code');
+  const [open, ask] = useState(false);
+  return (
+    <>
+      <IconButton
+        size="sm"
+        label={t('terminal.kill')}
+        disabled={disabled}
+        onClick={() => ask(true)}
+      >
+        <Square strokeWidth={1.75} />
+      </IconButton>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={ask}
+        title={t('terminal.kill')}
+        description={t('terminal.endWarning', { name })}
+        confirmLabel={t('terminal.kill')}
+        cancelLabel={t('common:actions.cancel')}
+        onConfirm={stop}
+      />
+    </>
+  );
+}
+
 function TerminalActions({
   session,
   refresh,
@@ -62,7 +96,6 @@ function TerminalActions({
   const hosts = useQuery('code.listHosts', {}, { enabled: reconnecting && !!session.hostId });
   const host = hosts.data?.find((item) => item.id === session.hostId);
   const [title, edit] = useState<string>();
-  const [confirm, ask] = useState(false);
   const rename = useCommand('code.renameTerminal');
   const kill = useCommand('code.killTerminal');
   const restart = useRestartTerminal();
@@ -103,14 +136,14 @@ function TerminalActions({
           </IconButton>
         )}
         {session.state !== 'exited' && (
-          <IconButton
-            size="sm"
-            label={t('terminal.kill')}
+          <StopTerminal
+            key={[id, session.state, session.generation].join(':')}
+            name={session.title}
             disabled={busy}
-            onClick={() => ask(true)}
-          >
-            <Square strokeWidth={1.75} />
-          </IconButton>
+            stop={async () => {
+              if (await kill.run({ id })) void refresh();
+            }}
+          />
         )}
         {session.state === 'exited' && session.kind === 'user' && (
           <IconButton
@@ -124,17 +157,6 @@ function TerminalActions({
         )}
       </div>
       <CommandError error={kill.error ?? restart?.error} />
-      <ConfirmDialog
-        open={confirm}
-        onOpenChange={ask}
-        title={t('terminal.kill')}
-        description={t('terminal.endWarning', { name: session.title })}
-        confirmLabel={t('terminal.kill')}
-        cancelLabel={t('common:actions.cancel')}
-        onConfirm={async () => {
-          if (await kill.run({ id })) void refresh();
-        }}
-      />
       <Dialog
         open={title !== undefined}
         onOpenChange={(open) => {

@@ -4,7 +4,7 @@ import type { TerminalDeps } from './ports';
 import type { terminalRows } from './rows';
 import type { monitorPorts } from './port-monitor';
 import type { terminalAuthorization } from './authorization';
-import { checkTarget, launchPlan, type Intent } from './launch';
+import { checkTarget, launchPlan, launchSignal, type Intent } from './launch';
 import { deferred } from './bridge';
 import { runPty } from './lifetime';
 import { watchSignIn } from './sign-in-callbacks';
@@ -16,6 +16,7 @@ type Live = ReturnType<typeof runPty> & {
   notices?: Map<number, TerminalSignInNotice>;
 };
 type Plan = Awaited<ReturnType<typeof launchPlan>>;
+type Start = { check?: () => void; request?: AbortSignal | undefined; recovery?: HostLink };
 export function terminalRuntime(
   d: TerminalDeps,
   rows: ReturnType<typeof terminalRows>,
@@ -23,6 +24,7 @@ export function terminalRuntime(
   access: ReturnType<typeof terminalAuthorization>,
 ) {
   const running = new Map<string, Live>();
+  let active = 0;
   const pending = new Map<string, PendingLaunch>();
   const preparing = new Map<string, AbortController>();
   const ending = new Map<string, Promise<number>>();
@@ -77,17 +79,29 @@ export function terminalRuntime(
     if (plan.callbacks) item.notices = new Map();
     if (plan.restart) item.generation = changeSeq;
     running.set(id, item);
-    const remove = () => {
-      if (running.get(id) !== item) return;
-      running.delete(id);
+    // A final snapshot or tmux check still owns the tab, but no longer owns a live PID.
+    active++;
+    monitor.activityChanged();
+    const exited = () => {
+      active--;
       listener?.remove();
+      monitor.activityChanged();
+    };
+    void proc.exited.then(exited, exited);
+    const remove = () => {
+      if (running.get(id) === item) running.delete(id);
     };
     void item.exited.then(remove, remove);
     return { id, exited: item.exited, changeSeq };
   }
-  async function spawn(plan: Plan, signal: AbortSignal, recover: boolean, check?: () => void) {
+  async function spawn(
+    plan: Plan,
+    controller: AbortController,
+    { check, request, recovery }: Start,
+  ) {
     const { view, env, ws, argv, scrollback, timeoutMs, link } = plan;
     const { cols, rows: height, cwd } = view;
+    const { signal, detach } = launchSignal(plan, controller, request);
     const ready = () => {
       check?.();
       if (plan.callbacks) {
@@ -99,7 +113,8 @@ export function terminalRuntime(
     };
     let proc;
     try {
-      const tmux = await begin(plan, signal, recover);
+      signal.throwIfAborted();
+      const tmux = await begin(plan, signal, !!recovery);
       ready();
       proc = await ws.spawn(tmux?.attach ?? argv, {
         owner: 'terminal',
@@ -111,11 +126,14 @@ export function terminalRuntime(
         pty: { cols, rows: height, term: 'xterm-256color', scrollback },
       });
       ready();
+      // Publishers can synchronously disconnect the caller when the session opens.
+      detach();
       return dispatch(plan, proc, tmux);
     } catch (error) {
+      detach();
       proc?.kill('SIGKILL');
       proc?.pty?.dispose?.();
-      await fail(view, recover);
+      await fail(view, !!recovery);
       if (error instanceof KodaError && error.code === 'rpc.forbidden') throw error;
       throw new KodaError('terminal.spawn_failed');
     }
@@ -128,37 +146,35 @@ export function terminalRuntime(
     if (recovery && (!plan.link?.tmux || plan.link.signal !== recovery.signal))
       throw new KodaError('core.no_host');
   }
-  async function launch(intent: Intent, check?: () => void, recovery?: HostLink) {
+  async function launch(intent: Intent, start: Start = {}) {
     const plan = await launchPlan(d, intent);
     const { link, view } = plan;
-    check?.();
-    ready(plan, recovery);
+    start.check?.();
+    ready(plan, start.recovery);
+    if (start.request?.aborted) throw new KodaError('terminal.spawn_failed');
     const controller = new AbortController();
-    const signals = [controller.signal];
-    if (plan.signal) signals.push(plan.signal);
-    if (link) signals.push(link.signal);
-    if (!recovery) {
+    if (!start.recovery) {
       if (plan.restart) rows.restart(view);
       else rows.reserve(view);
     }
     const started = deferred<void>();
     pending.set(view.id, { link, controller, started: started.promise });
     try {
-      return await spawn(plan, AbortSignal.any(signals), !!recovery, check);
+      return await spawn(plan, controller, start);
     } finally {
       pending.delete(view.id);
       started.resolve();
     }
   }
-  async function restart(user: TerminalView, check?: () => void, recovery?: HostLink) {
+  async function restart(user: TerminalView, start: Start) {
     const { id } = user;
     if (busy(id)) throw new KodaError('rpc.invalid_input');
     access.invalidate(id);
     const controller = new AbortController();
     preparing.set(id, controller);
     try {
-      if (recovery) rows.connectionState(id, 'reattaching');
-      return await launch({ user, restart: user, signal: controller.signal }, check, recovery);
+      if (start.recovery) rows.connectionState(id, 'reattaching');
+      return await launch({ user, restart: user, signal: controller.signal }, start);
     } finally {
       preparing.delete(id);
     }
@@ -166,7 +182,7 @@ export function terminalRuntime(
   const unsubscribe = hostRecovery(d, rows, { running, ending, pending }, async (row, link) => {
     if (busy(row.id)) return;
     try {
-      await restart(row, undefined, link);
+      await restart(row, { recovery: link });
     } catch {
       rows.connectionState(row.id, 'lost');
     }
@@ -229,5 +245,5 @@ export function terminalRuntime(
       d.pty.close();
     }
   }
-  return { running, pending, busy, launch, restart, end, shutdown };
+  return { running, activeCount: () => active, pending, busy, launch, restart, end, shutdown };
 }

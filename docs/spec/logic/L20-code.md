@@ -1257,10 +1257,17 @@ documents use `pull`, topic `pulls`, key `<repoId>#<number>` and the repo as par
 
 [ADR 0139](../../adr/0139-terminal-channels.md) defines host ownership (R2480–2481).
 The standalone Core forks a Node child lazily and uses private IPC. Desktop
-uses a fresh MessageChannel for every PTY epoch. A disconnect ends every
-handle from that generation. The host waits for its parser to drain before
-reporting exit and keeps the screen until the final read. Terminal PTYs never
-provide a path around a tool's sandbox.
+uses a fresh MessageChannel for every PTY epoch. Main releases the window
+visibility and close handlers when the window closes or that host exits
+(R3902). A disconnect ends every handle from that generation. The host
+waits for its parser to drain before reporting exit and keeps the screen
+until the final read. Terminal PTYs never provide a path around a tool's
+sandbox.
+
+ConPTY may reject a resize after the process exits while its output pipe
+is still draining. Ignore that late resize and wait for the final output
+and exit event (R3900). Report a missing native exit code as `null` and
+keep sibling PTYs on the same channel running (R3901).
 
 - **PTY host process** (edge#16). Local PTYs (`node-pty`, ConPTY on Windows) and every terminal's
   `@xterm/headless` instance live in a dedicated `pty-host` process, not on the Core thread: an
@@ -1297,7 +1304,9 @@ provide a path around a tool's sandbox.
 #### 5.13.1 Session lifetime (R2482–2484)
 
 A desktop spawn may wait up to ten seconds for port delivery (R2487).
-Abort a cancelled start before posting to a newly connected host. Never
+If the caller cancels a pending create or restart, do not post it to a
+newly connected host. Detach the caller's cancellation signal before announcing
+the new process so a disconnect leaves a running shell intact (R3904). Never
 redispatch an earlier generation's request after a crash.
 Restart (R2384) takes the id of an exited tab. Recheck its workspace, host
 and canonical cwd and open a fresh user shell with the same size and title.
@@ -1313,9 +1322,11 @@ reading the screen so a racing write belongs to either the snapshot or the
 next batch. A client keeping its screen can request incremental replay using
 the last consumed sequence. Other readers omit the cursor.
 
-Save a bounded, redacted checkpoint after output and on exit. A hard crash can
-lose output after the last checkpoint. A sign-in tab has only live output,
-never a durable screen. No device can read a CLI sign-in. Reject a prefill
+Save a bounded, redacted checkpoint after output and on exit. If a capture
+fails, keep the last accepted screen. Only a live reader may fall back to
+the bounded output replay (R3906). A hard crash can lose output after the
+last checkpoint. A sign-in tab has only live output, never a durable screen.
+No device can read a CLI sign-in. Reject a prefill
 containing control characters. Remote execution requires a matching Workspace.
 
 #### 5.13.2 Device input (R3480–R3482)
@@ -1398,6 +1409,9 @@ observations never grant network access. Return null on probe failure, and
 an empty list after the last owner exits. Count live PTYs for the status
 bar and quit decision. Exclude Koda listeners and notify status subscribers
 when availability changes even without an output event (R2382).
+Retire each PID on process exit, even while the last screen or a tmux
+check is pending. Ignore late hints and removal from a previous owner of
+the same terminal ID (R3907).
 Job roots require a matching open
 process row. Do not poll an idle workspace (R2485–2486).
 
@@ -1762,6 +1776,10 @@ Typing and resizing are disabled or suspended when the connection cannot accept 
 Serialize input writes at UTF-8 boundaries and stop on refusal without replaying pasted
 text. Keep terminal contents outside React and the query cache.
 
+If the PTY channel refuses a write or a resize, return `terminal.exited`.
+Keep the previous dimensions and never resend the command to a replacement
+host (R3905).
+
 Keep input disabled until the snapshot has been parsed and the attached pane has
 enabled input. Output and a successful resize can both precede that transition.
 Discard early keystrokes without replaying them when the pane becomes writable (R3313).
@@ -1771,6 +1789,10 @@ a terminal in a reviewed project. It waits for the xterm input field to accept
 edits, types through the keyboard and verifies a reply from the child process.
 After a reload, a second reply must come from the original session. Requesting
 closure leaves the process running until the user confirms (R3314).
+
+Bind a stop confirmation to the selected terminal and its process generation.
+If another window restarts it, dismiss the old dialog immediately and require
+a fresh confirmation, including while the new generation is starting (R3903).
 
 Closing a live session asks before stopping the process. Leaving a tab only detaches the
 viewer. Show remote grants in each pane. The Stop remote input control requires the

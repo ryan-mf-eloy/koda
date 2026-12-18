@@ -57,6 +57,9 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
     background: { pid: number }[] = [];
   let current: number[] | null = [];
   const subscribers = new Set<() => void>();
+  function notify() {
+    for (const subscriber of subscribers) subscriber();
+  }
   let cancel: CancelTimer | undefined, busy: Promise<void> | undefined;
   let dirty = false,
     closed = false,
@@ -80,7 +83,7 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
       changed = true;
       d.domainBus.emit('ports.changed', sample);
     }
-    if (changed) for (const subscriber of subscribers) subscriber();
+    if (changed) notify();
   }
   async function read() {
     const version = revision;
@@ -159,12 +162,14 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
   return {
     add(id: string, pid: number, { worktreeId, hostId }: Scope) {
       const scope = { ...(worktreeId ? { worktreeId } : {}), ...(hostId ? { hostId } : {}) };
-      active.set(id, { scope, pid });
+      const owner = { scope, pid };
+      active.set(id, owner);
       request(true);
       let tail = '',
         last = -Infinity;
       return {
         hint(data: string) {
+          if (active.get(id) !== owner) return;
           const text = tail + data;
           tail = text.slice(-32);
           if (/https?:\/\/localhost:\d+/i.test(text) && d.clock.now() - last >= 500) {
@@ -173,6 +178,7 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
           }
         },
         remove() {
+          if (active.get(id) !== owner) return;
           active.delete(id);
           request(true);
         },
@@ -180,6 +186,7 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
     },
     ports: () => current,
     listeners: () => (current === null ? null : [...samples.values()]),
+    activityChanged: notify,
     onPortsChanged(fn: () => void) {
       subscribers.add(fn);
       return () => {

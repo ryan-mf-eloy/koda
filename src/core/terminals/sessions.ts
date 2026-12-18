@@ -77,7 +77,7 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
     const user = get(id, caller);
     if (user.state !== 'exited' || runtime.busy(id)) throw new KodaError('rpc.invalid_input');
     return access.run(caller, { path: 'code.restartTerminal', id }, async (check) =>
-      started(await runtime.restart(user, check)),
+      started(await runtime.restart(user, { check, request: caller.signal })),
     );
   }
   async function terminate(
@@ -122,7 +122,7 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
     ports: monitor.ports,
     listeners: monitor.listeners,
     onPortsChanged: monitor.onPortsChanged,
-    activeCount: () => running.size,
+    activeCount: runtime.activeCount,
     close: runtime.shutdown,
     service: {
       listTerminals: ({ worktreeId }, caller) =>
@@ -135,7 +135,8 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
         return access.run(
           caller,
           { path: 'code.createTerminal', target: d.redactor.redactValue(target) },
-          async (check) => started(await launch({ user: target }, check)),
+          async (check) =>
+            started(await launch({ user: target }, { check, request: caller.signal })),
         );
       },
       restartTerminal: ({ id }, caller) => restart(id, caller),

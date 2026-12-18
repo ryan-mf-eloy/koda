@@ -2119,6 +2119,19 @@ separately in the M3 exit gate.
 | ----- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3321 | Verify all new tables | Compare the table inventory across the M5 upgrade. Check all nineteen additions against SQLite's strict flag and retain the idempotence, backup, existing-data and foreign-key checks. | L02 §5.4 and ADR 0135 |
 
+### M6 terminal lifetime
+
+| #     | Topic             | Decision                                                                                                | Documents           |
+| ----- | ----------------- | ------------------------------------------------------------------------------------------------------- | ------------------- |
+| R3900 | ConPTY exit drain | Ignore a resize refused because the process has exited. Drain the parser and use the native exit event. | L20 §5.13           |
+| R3901 | Missing exit code | Report an unknown status as null so the channel stays usable by sibling PTYs.                           | L20 §§4.3, 5.13     |
+| R3902 | Window visibility | Release all window listeners when the window closes or the PTY host exits.                              | L20 §5.13           |
+| R3903 | Stop confirmation | Dismiss the old confirmation on restart. Require a new decision for the replacement shell.              | L20 §9.7            |
+| R3904 | Launch ownership  | Stop a cancelled launch before posting. Detach the caller's signal before announcing a running PTY.     | L20 §5.13.1         |
+| R3905 | Command refusal   | Reject writes and resizes refused by the transport. Keep the previous size and never retry the input.   | L20 §9.7            |
+| R3906 | Screen recovery   | Preserve the last complete checkpoint on capture failure. Reserve bounded replay for live readers.      | L20 §5.13.1         |
+| R3907 | Live PTY count    | Remove the PID and decrement the count on exit. Close waits for the last screen and tmux cleanup.       | L20 §5.14, L22 §5.4 |
+
 ### M6 terminal coalescing
 
 | #     | Topic                          | Decision                                                                                                                                                                                            | Documents          |
