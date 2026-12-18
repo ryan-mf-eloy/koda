@@ -86,10 +86,7 @@ export function CommitPanel({
     if (locked) return;
     switch (changes.stage) {
       case 'stage':
-        return actions.apply(
-          'stage',
-          changes.unstaged.map((c) => c.path),
-        );
+        return actions.apply('stage', changes.unstaged);
       case 'commit':
         return save();
       case 'push':

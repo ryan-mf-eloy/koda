@@ -2272,6 +2272,42 @@ separately in the M3 exit gate.
 | ----- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------- |
 | R4000 | Worktree activity | Invalidate the owning project in the transaction that changes its sessions, run state or cached pull. Omit deleted conversations. Unchanged pulls and unrelated conversations leave the project feed alone. Keep the existing list and detail subscriptions. | L20 §5.15, L30 §5.6 |
 
+### M6 · Resolve inherited forge accounts
+
+| #     | Topic                            | Decision                                                                                                                                                                                                | Documents          |
+| ----- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R3980 | Resolve inherited forge accounts | Keep project reads available when the inherited Git profile belongs to another provider. Use the integration default on the project host, or show no account. Reject incompatible explicit assignments. | L20 §§3.1, 5.6–5.7 |
+
+### M6 · Scope worktree pull activity
+
+| #     | Topic                        | Decision                                                                                                                           | Documents                   |
+| ----- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| R3981 | Scope worktree pull activity | Show an open or draft pull and its checks only for the selected remote and account. Keep fork provenance independent of this view. | L20 §§5.4, 5.7, 5.8.1, 5.15 |
+
+### M6 · Report cancelled checks as failing
+
+| #     | Topic                              | Decision                                                                                                                               | Documents |
+| ----- | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R3982 | Report cancelled checks as failing | Use the same precedence for cancelled and failed checks in worktree activity, including when other checks are still queued or running. | L20 §5.15 |
+
+### M6 · Renew cleanup notices after account switches
+
+| #     | Topic                                        | Decision                                                                                                                                                         | Documents |
+| ----- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R3983 | Renew cleanup notices after account switches | A return to a previously selected account needs a fresh 24-hour warning, even when the interim account had no merge. Recheck the linked checkout during archive. | L20 §5.4  |
+
+### M6 · Report rejected panel pushes
+
+| #     | Topic                        | Decision                                                                                                                                           | Documents     |
+| ----- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| R3984 | Report rejected panel pushes | Use the per-ref porcelain result for panel and agent pushes. Report a non-fast-forward rejection without a retry, a force push or a success event. | L20 §§5.19, 6 |
+
+### M6 · Unstage both sides of a rename
+
+| #     | Topic                          | Decision                                                                                                                                        | Documents            |
+| ----- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| R3985 | Unstage both sides of a rename | Unstage the source and destination as one pair for both row and bulk actions. Keep the pair in a single command, including at a batch boundary. | L20 §§5.5, 5.19, 9.3 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

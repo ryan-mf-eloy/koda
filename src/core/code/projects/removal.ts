@@ -72,8 +72,11 @@ export function removal(
       try {
         if (c.trusted(r)) await script(d, c, w, 'archive', signal);
         if (c.busy(id)) throw new KodaError('worktree.sessions_running');
-        if (automatic)
-          checkCleanup((await listed(d, main.root, signal)).find((a) => a.path === w.root));
+        if (automatic) {
+          const current = (await listed(d, main.root, signal)).find((a) => a.path === w.root);
+          c.resolve(id, true);
+          checkCleanup(current);
+        }
         transition(d, c, id, 'removing');
         const run = commands(d, main.root, signal);
         await run([

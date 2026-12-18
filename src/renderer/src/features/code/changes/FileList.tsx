@@ -25,7 +25,7 @@ export function FileList({ actions, changes, selected, onSelect }: FileListProps
   const [discarding, setDiscarding] = useState<FileChange | null>(null);
 
   const toggle = (change: FileChange) =>
-    void actions.apply(change.staged ? 'unstage' : 'stage', [change.path]);
+    void actions.apply(change.staged ? 'unstage' : 'stage', [change]);
   const total = changes.staged.length + changes.unstaged.length;
 
   return (
@@ -63,12 +63,7 @@ export function FileList({ actions, changes, selected, onSelect }: FileListProps
           selectedPath={selected?.staged === true ? selected.path : undefined}
           bulkLabel={t('changes.unstageAll')}
           bulkAction="unstage"
-          onBulk={() =>
-            void actions.apply(
-              'unstage',
-              changes.staged.map((change) => change.path),
-            )
-          }
+          onBulk={() => void actions.apply('unstage', changes.staged)}
           onSelect={(path) => onSelect({ path, staged: true })}
           onToggleStage={toggle}
           onDiscard={setDiscarding}
@@ -80,12 +75,7 @@ export function FileList({ actions, changes, selected, onSelect }: FileListProps
           selectedPath={selected?.staged === false ? selected.path : undefined}
           bulkLabel={t('changes.stageAll')}
           bulkAction="stage"
-          onBulk={() =>
-            void actions.apply(
-              'stage',
-              changes.unstaged.map((change) => change.path),
-            )
-          }
+          onBulk={() => void actions.apply('stage', changes.unstaged)}
           onSelect={(path) => onSelect({ path, staged: false })}
           onToggleStage={toggle}
           onDiscard={setDiscarding}
@@ -99,7 +89,7 @@ export function FileList({ actions, changes, selected, onSelect }: FileListProps
         confirmLabel={t('changes.discard')}
         cancelLabel={t('common:actions.cancel')}
         onConfirm={async () => {
-          if (discarding) await actions.apply('discard', [discarding.path]);
+          if (discarding) await actions.apply('discard', [discarding]);
         }}
       />
     </div>

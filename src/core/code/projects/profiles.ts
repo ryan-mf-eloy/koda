@@ -15,6 +15,7 @@ import type { WriteTx } from '../../db';
 import type { ProjectService } from '../ports';
 import type { ProjectsDeps } from './ports';
 import { hash } from './shared';
+import { writeSelection } from './retention';
 
 type Methods =
   | 'listGitProfiles'
@@ -72,11 +73,17 @@ function requireProfile(all: GitProfileView[], id: string) {
   if (!p) throw new KodaError('profile.invalid');
   return p;
 }
-export function identity(d: ProjectsDeps, id: string | null, host: RepoView['host']) {
+export function identity(
+  d: ProjectsDeps,
+  id: string | null,
+  host: RepoView['host'],
+  purpose: 'git' | 'forge' = 'git',
+) {
   const all = list(d);
   const pick = id ?? resolveRepoProfile(all.map(model), null).profile?.id;
   if (!pick) return;
   const p = requireProfile(all, pick);
+  if (purpose === 'forge' && id === null && p.provider !== host) return;
   if (!isCompatible(p.provider, host)) throw new KodaError('git.profile_incompatible');
   return p;
 }
@@ -157,7 +164,7 @@ export function profiles(d: ProjectsDeps): Pick<ProjectService, Methods> {
       };
     },
     createGitProfile({ idempotencyKey: _, ...input }) {
-      return d.db.write((tx) => {
+      return writeSelection(d, (tx) => {
         const count = list(d).length;
         if (count >= 500) throw new KodaError('profile.invalid');
         return {
@@ -175,7 +182,7 @@ export function profiles(d: ProjectsDeps): Pick<ProjectService, Methods> {
       });
     },
     updateGitProfile({ id, patch }) {
-      return d.db.write((tx) => {
+      return writeSelection(d, (tx) => {
         const old = requireProfile(list(d), id);
         const value = { ...old, ...patch };
         if (value.provider === 'local') delete value.accountId;
@@ -183,13 +190,13 @@ export function profiles(d: ProjectsDeps): Pick<ProjectService, Methods> {
       });
     },
     setDefaultGitProfile({ id }) {
-      return d.db.write((tx) => {
+      return writeSelection(d, (tx) => {
         promote(tx, id);
         return { value: list(d), changeSeq: changed(tx) };
       });
     },
     removeGitProfile({ id, moveTo }, { clientId }) {
-      return d.db.write((tx) => {
+      return writeSelection(d, (tx) => {
         const all = list(d),
           removed = requireProfile(all, id);
         if (moveTo === id) throw new KodaError('profile.invalid');
@@ -223,7 +230,7 @@ export function profiles(d: ProjectsDeps): Pick<ProjectService, Methods> {
       });
     },
     restoreGitProfiles({ snapshotToken }, { clientId }) {
-      return d.db.write((tx) => {
+      return writeSelection(d, (tx) => {
         if (
           !undo ||
           undo.client !== clientId ||

@@ -747,6 +747,11 @@ polling before closing the account manager and storage (R3238).
   `targetDigest` of that scoped pull, head and last update. Verify again
   after the archive script. Resuming cleanup, a new merge or a change of
   account requires a new 24-hour notice (R2362).
+  Only the latest notice for that worktree can authorize removal. A change
+  in the effective forge selection invalidates it immediately. Returning
+  to the prior account starts a fresh notice period even if the interim
+  account had no merge. Recheck membership, trust and the current merge
+  while the checkout is still in the archive phase (R3983).
   Parent creation checks the pending checkout, workspace path and signed
   repository at each directory. Only a verified checkout receives file
   access during copying. A session or hook still requires a ready tree.
@@ -977,6 +982,10 @@ for reflected credential material before returning or caching it.
   selection visible and fail the operation. A removed profile account
   requires a new selection. Never infer an enterprise provider when
   multiple forge brands share a host (R2386).
+  If an inherited Git profile belongs to another provider, ignore its account
+  for forge reads. Resolve the integration default for the project host or
+  report `no-account`. Project settings remain readable. An explicit
+  incompatible choice still fails at `updateProject` (R3980).
 - Auth paths (device flow, `gh`/`glab` reuse, PAT, enterprise) are owned by L16 §5.2.
 - Mapping GitHub → views: PR `draft` → `state 'draft'`; `reviewDecision` from GraphQL
   (`REVIEW_REQUIRED` → `review-required`); `mergeable` from `mergeable_state` (`clean`,
@@ -1448,6 +1457,12 @@ process row. Do not poll an idle workspace (R2485–2486).
   `completed` within 24 h → `done`; else `idle`.
 - `Worktree.pullRequestNumber` and `checks` come from the forge cache for the branch's open PR
   (`passing` / `failing` / `pending` from `overallChecks`).
+  Look up an open or draft pull in the selected endpoint and account.
+  For a worktree created from a pull, use its number in that scope because
+  the generated branch can differ from the source branch. Without a match,
+  omit both fields and retain the checkout's fork provenance (R3981).
+  A failed or cancelled check takes precedence over running or queued checks.
+  Omit the summary when the check list is empty (R3982).
 
 ### 5.16 External trackers and providers in the types
 
@@ -1504,6 +1519,9 @@ Bulk stage, unstage and discard use a NUL-delimited literal pathspec file
 on stdin. Unstage resets only the specified index entries. Panel commit
 and push reserve the pending command receipt durably before dispatch. A
 lost receipt response cannot cause an automatic second push (R2445).
+Read the per-ref status from `git push --porcelain`. A non-fast-forward
+rejection returns `git.rejected_non_fast_forward` without retrying, forcing
+the update or publishing `branch.pushed` (R3984).
 
 On recovery, interrupted setup becomes failed without running the script
 again. Refresh worktree membership against Git on open and prune stale
@@ -1731,6 +1749,9 @@ Use the acknowledged worktree state for the primary action. Preserve a failed dr
 any edits made while saving. Fork checkouts never offer Push or Commit and push. The stash
 menu uses Core indexes for Apply and drop. Chat, the worktree panel and the branch popover
 read the same checkout and source control as Changes (R2885–R2886).
+Unstage a renamed file by resetting both literal paths in one command.
+Bulk unstage keeps the pair together at a batch boundary. A single-row
+action preserves unrelated index entries (R3985).
 
 ### 9.4 Issue navigation
 

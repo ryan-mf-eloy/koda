@@ -1,6 +1,7 @@
 import { forgeSource } from './forge-source';
 import { agentGitTools } from './agent-tools';
 import { schedule } from './maintenance';
+import { watchForgeDefault } from './retention';
 import { KodaError } from '../../kernel';
 import type { ProjectAccess, ProjectService, WorkingCopy } from '../ports';
 import type { ProjectsDeps } from './ports';
@@ -20,6 +21,7 @@ export function createProjects(d: ProjectsDeps) {
   const c = catalog(d);
   const stop = new AbortController();
   const watch = monitor(d, c, stop.signal);
+  const stopDefaults = watchForgeDefault(d);
   const service: ProjectService = {
     ...registry(d, c, watch.forget),
     ...profiles(d),
@@ -105,6 +107,7 @@ export function createProjects(d: ProjectsDeps) {
     },
     service,
     async close() {
+      stopDefaults();
       stop.abort();
       await cancel?.();
       await watch.close();
