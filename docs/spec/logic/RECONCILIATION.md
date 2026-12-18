@@ -2043,6 +2043,12 @@ separately in the M3 exit gate.
 | R3591 | Protected patch content       | Redact the whole patch before walking lines. A multiline pattern can span more than the live redactor retains. Validate the patch and recheck working-file metadata before sending the full reply. | L20 §5.5, ADR 0174 |
 | R3592 | Diff latency                  | Include Git headers in the 1 MiB fixture. Time the whole in-process reply and record desktop delivery separately against the 100 ms UI budget.                                                     | L20 §8             |
 
+### M6 desktop terminal delivery
+
+| #     | Topic                          | Decision                                                                                                                                                                                | Documents             |
+| ----- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| R3620 | Verify the window's PTY stream | Attach from the built renderer through a test-only reader. Use a fixed peer under a temporary home to prove that reload preserves the process, replay and listening socket until close. | L20 §5.13.2, AC 17–18 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

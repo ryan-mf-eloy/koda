@@ -1,4 +1,4 @@
-import type { KodaClient } from '@koda/contracts/rpc';
+import type { KodaClient, KodaInputs } from '@koda/contracts/rpc';
 import type { KodaTarget } from '../target';
 import { createIpcTransport } from './core-client';
 import { selectTransport } from './select';
@@ -48,6 +48,10 @@ export async function createTransport(
         frameUrl: transport.client.artifacts.frameUrl,
         register: transport.client.frames.register,
         fromPaths: transport.client.uploads.fromPaths,
+      };
+      (globalThis as { kodaTerminalTest?: unknown }).kodaTerminalTest = {
+        attachTerminal: (input: KodaInputs['code']['attachTerminal']) =>
+          transport.client.code.attachTerminal(input),
       };
     }
     return transport;
