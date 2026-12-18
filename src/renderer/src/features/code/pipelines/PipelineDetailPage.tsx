@@ -3,11 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router';
 import { Mascot } from '@/design-system/mascots';
 import { EmptyState } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { usePipeline } from '@/services/code';
+import { CodeQueryState } from '../shared/CodeQueryState';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { useRepo } from '../hooks/use-repo';
-import { applyJobStatuses } from '../lib/pipeline';
-import { useReviewStore } from '../store/review-store';
 import { ListSkeleton } from '../shared/ListSkeleton';
 import { CodeFrame } from '../shared/CodeFrame';
 import { RepoPanel } from '../shared/RepoPanel';
@@ -18,11 +17,7 @@ export function PipelineDetailPage() {
   const { repoId = '', pipelineId = '' } = useParams();
   const { t } = useTranslation('code');
   const { repo } = useRepo(repoId);
-  const pipeline = useResource(
-    () => services.code.pipeline(repoId, pipelineId),
-    [repoId, pipelineId],
-  );
-  const statuses = useReviewStore((s) => s.statuses);
+  const pipeline = usePipeline(repoId, pipelineId);
   usePageTab({
     title: pipeline.data
       ? `${pipeline.data.name} · ${pipeline.data.commitSha}`
@@ -33,12 +28,13 @@ export function PipelineDetailPage() {
   return (
     <CodeFrame repoId={repoId} tab="pipelines">
       {pipeline.status !== 'ready' ? (
-        <ListSkeleton />
-      ) : pipeline.data ? (
-        <PipelineDetail
-          key={pipeline.data.id}
-          pipeline={applyJobStatuses(pipeline.data, statuses)}
-        />
+        pipeline.status === 'loading' ? (
+          <ListSkeleton />
+        ) : (
+          <CodeQueryState query={pipeline} />
+        )
+      ) : pipeline.data && repo ? (
+        <PipelineDetail key={repo.id + pipeline.data.id} repo={repo} pipeline={pipeline.data} />
       ) : (
         <EmptyState
           className="h-full"

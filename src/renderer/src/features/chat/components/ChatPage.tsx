@@ -13,9 +13,10 @@ import {
   loadConversationView,
   loadConversationViews,
   loadProviderViews,
-  services,
+  useQuery,
   useResource,
 } from '@/services';
+import { treeInput, useProjects } from '@/services/code';
 import { usePageTab } from '@/shared/layout';
 import { loadTranscript } from '../store/chat-load';
 import { ChatSkeleton } from './ChatSkeleton';
@@ -32,14 +33,6 @@ function defaultComposer(conversation: Conversation, agents: Agent[]): ComposerS
   };
 }
 
-/** A screen's extra data that the Core does not serve yet is left out, not faked (L30 §5.3). */
-function optional<T>(load: Promise<T>, fallback: T): Promise<T> {
-  return load.catch((error: unknown) => {
-    if (isLegacyUnavailable(error) || errorCode(error) === 'rpc.not_found') return fallback;
-    throw error;
-  });
-}
-
 async function loadChat(conversationId: string) {
   const [conversation, agents] = await Promise.all([
     loadConversationView(conversationId),
@@ -47,20 +40,16 @@ async function loadChat(conversationId: string) {
   ]);
   if (!conversation) return undefined;
   await loadTranscript(conversationId, defaultComposer(conversation, agents));
-  const [providers, repos, conversations] = await Promise.all([
+  const [providers, conversations] = await Promise.all([
     loadProviderViews().catch(() => []),
-    optional(services.code.repos(), []),
+
     loadConversationViews(),
   ]);
-  const sourceControl = conversation?.worktreeId
-    ? await optional(services.code.sourceControl(conversation.worktreeId), undefined)
-    : undefined;
   return {
     conversation,
     agents,
     providers,
-    repos,
-    sourceControl,
+
     conversations,
   };
 }
@@ -93,6 +82,14 @@ export function ChatPage() {
   const { conversationId = '' } = useParams();
   const data = useResource(() => loadChat(conversationId), [conversationId]);
   const conversation = data.data?.conversation;
+  const repos = useProjects();
+  const id = conversation?.worktreeId;
+  const ready =
+    !!id &&
+    !!repos.data?.some((repo) =>
+      repo.worktrees.some((tree) => tree.id === id && tree.state === 'ready'),
+    );
+  const source = useQuery('code.sourceControl', treeInput(id ?? ''), { enabled: ready });
 
   usePageTab({
     title: conversation
@@ -113,7 +110,14 @@ export function ChatPage() {
   }
   if (data.status === 'error') return <ConversationNotFound />;
   if (!data.data) return <MissingConversation id={conversationId} />;
-  return <ChatView key={data.data.conversation.id} {...data.data} />;
+  return (
+    <ChatView
+      key={data.data.conversation.id}
+      {...data.data}
+      repos={repos.data ?? []}
+      sourceControl={ready && source.status === 'ready' ? source.data : undefined}
+    />
+  );
 }
 
 function ConversationNotFound() {

@@ -1,7 +1,8 @@
 import { ArrowLeft, FileCode2, GitCommitHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { PullRequest } from '@/domain';
+import type { PullRequestView as PullRequest } from '@/services/code';
+import { legacyEntityId } from '@/services';
 import { Timestamp } from '@/design-system/primitives';
 import { AuthorAvatar } from '../shared/AuthorAvatar';
 import { DiffStat } from '../shared/DiffStat';
@@ -25,7 +26,7 @@ export function PullHeader({ pr }: PullHeaderProps) {
   return (
     <div className="flex flex-col gap-2.5 px-6 pt-4 pb-3">
       <Link
-        to={`/code/${pr.repoId}/pulls`}
+        to={`/code/${legacyEntityId(pr.repoId)}/pulls`}
         className="inline-flex w-fit items-center gap-1 text-xs text-fg-muted hover:text-fg"
       >
         <ArrowLeft strokeWidth={1.75} className="size-3.5" />
@@ -52,11 +53,11 @@ export function PullHeader({ pr }: PullHeaderProps) {
         <span className="inline-flex items-center gap-3 text-xs text-fg-muted">
           <span className="inline-flex items-center gap-1">
             <GitCommitHorizontal strokeWidth={1.75} className="size-3.5" />
-            {t('pulls.commits', { count: pr.commits })}
+            {pr.commits === null ? '—' : t('pulls.commits', { count: pr.commits })}
           </span>
           <span className="inline-flex items-center gap-1">
             <FileCode2 strokeWidth={1.75} className="size-3.5" />
-            {t('pulls.filesCount', { count: pr.filesChanged })}
+            {pr.filesChanged === null ? '—' : t('pulls.filesCount', { count: pr.filesChanged })}
           </span>
           <DiffStat added={pr.added} removed={pr.removed} />
         </span>

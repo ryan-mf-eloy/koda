@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { CreationForm } from '@koda/contracts/entities/agent';
 import type { KodaClient } from '@koda/contracts/rpc';
 import { CONTRACT_VERSION } from '@koda/contracts/version';
 import { head, feedSince } from './behaviour-feed';
 import { contextScenarios } from './context-behaviour';
+import { registerProject, changeProjectRoles } from './m6-local';
 import { drivenAgent, type ContractModel } from './seed';
 import { LEGS, type ContractBackend } from './transport';
 
@@ -44,6 +45,7 @@ const SCENARIOS: Record<
   (client: KodaClient, model: ContractModel, leg: 'mock' | 'real') => Promise<void>
 > = {
   ...contextScenarios,
+  'code.updateProject': changeProjectRoles,
   'settings.set': async (client) => {
     const before = await head(client);
     await client.settings.set({ key: 'density', value: 'compact' });
@@ -322,13 +324,11 @@ describe('behaviour list (L28 §5.4)', () => {
 for (const leg of LEGS) {
   describe.skipIf(!leg.enabled)(`behaviour cases on the ${leg.name} Core`, () => {
     let backend: ContractBackend | undefined;
-    const ready = (): ContractBackend => {
-      if (!backend) throw new Error(`the ${leg.name} backend did not start`);
+    const start = async (project = false) => {
+      backend = await leg.factory('team', { project });
+      if (project) await registerProject(backend);
       return backend;
     };
-    beforeEach(async () => {
-      backend = await leg.factory('team');
-    }, 30_000);
     afterEach(async () => {
       // A factory that failed has already stopped its Core.
       await backend?.close();
@@ -336,7 +336,8 @@ for (const leg of LEGS) {
     });
 
     it('a first start reports coreEpoch 1 (L01 §3.1), as the desktop Core does', async () => {
-      const hello = await ready().client.system.hello({
+      const { client } = await start();
+      const hello = await client.system.hello({
         contractVersion: CONTRACT_VERSION,
         client: { kind: 'dev', version: '1' },
       });
@@ -345,6 +346,8 @@ for (const leg of LEGS) {
 
     const regressions = [
       'app.chooseFolder',
+      'code.updateProject',
+      'skills.export',
       'conversations.create',
       'memory.create',
       'memory.clear',
@@ -356,7 +359,7 @@ for (const leg of LEGS) {
       it(`L30 AC 2: ${command}`, async () => {
         const scenario = SCENARIOS[command];
         if (!scenario) throw new Error(`no scenario for ${command}`);
-        const { client, model } = ready();
+        const { client, model } = await start(command === 'code.updateProject');
         if (!model) throw new Error('a team backend names a model');
         await scenario(client, model, leg.name);
       });

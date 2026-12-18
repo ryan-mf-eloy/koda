@@ -378,6 +378,10 @@ bridge request and Core behavior, leaving the actual OS trash to the platform ch
   order, the entity's fields that the owning document says change, the follow-up query results,
   the feed topics) on both backends. Values that are data (names, timestamps, IDs) may differ;
   states, transitions and counts may not.
+  In M6, register a disposable project for `code.updateProject`. Assign both roles, reject a
+  nonexistent agent without changing either role or publishing an update, and clear only the
+  reviewer. Check the persisted roles and one repository change per successful command.
+  Retain this case and `skills.export` as regressions when the ranking changes (R3293).
   The M4 list includes memory edits, confirmed clearing, skill export, repository
   validation, opening an existing direct conversation and upload cancellation (R516).
   After a partial append, cancelling twice must succeed without a feed entry. The next

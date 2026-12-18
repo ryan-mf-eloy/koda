@@ -1,10 +1,13 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { PullRequest } from '@/domain';
+import type { PullRequestView as PullRequest } from '@/services/code';
 import { cn } from '@/shared/lib/cn';
 import { buildFileTree, type FileTreeNode } from '../lib/file-tree';
 import { prKey } from '../store/review-store';
-import { useChangesStore } from '../store/changes-store';
+import { useCommand, useQuery, usePagedQuery, type PagedQueryResult } from '@/services';
+import { CodeQueryState, MoreRows } from '../shared/CodeQueryState';
+import { CommandError } from '../shared/CommandError';
+import { projectInput, pullInput } from '@/services/code';
 import { ChangeNotes } from '../changes/ChangeNotes';
 import { DiffViewer } from '../diff/DiffViewer';
 import { DiffStat } from '../shared/DiffStat';
@@ -14,23 +17,33 @@ import type { DiffFile } from '@/domain';
 
 export interface FilesTabProps {
   pr: PullRequest;
+  timeline: PagedQueryResult<unknown>;
   userName: string;
 }
 
 /** File tree + the shared diff viewer, with review threads inline. */
-export function FilesTab({ pr, userName }: FilesTabProps) {
+export function FilesTab({ pr, userName, timeline }: FilesTabProps) {
   const { t } = useTranslation('code');
   const key = prKey(pr.repoId, pr.number);
-  const scope = `pr:${key}`;
-  const [selected, setSelected] = useState(pr.files[0]?.path);
-  const notes = useChangesStore((s) => s.notes[scope]);
-  const addNote = useChangesStore((s) => s.addNote);
-  const file = pr.files.find((f) => f.path === selected) ?? pr.files[0];
-  const index = file ? pr.files.indexOf(file) : -1;
-  const tree = buildFileTree(pr.files, (f) => f.path);
-
-  if (!file) return <p className="p-6 text-sm text-fg-muted">{t('pulls.noFiles')}</p>;
-
+  const scope = `pr:${projectInput(pr.repoId).repoId}#${pr.number}`;
+  const [selected, setSelected] = useState<string>();
+  const input = pullInput(pr.repoId, pr.number);
+  const files = usePagedQuery('code.pullFiles', input);
+  const local = useQuery('code.listNotes', { scope });
+  const addNote = useCommand('code.addNote');
+  const publish = useCommand('code.addReviewComment');
+  const file = files.items.find((f) => f.path === selected) ?? files.items[0];
+  const index = file ? files.items.indexOf(file) : -1;
+  const tree = buildFileTree(files.items, (f) => f.path);
+  const diff = useQuery('code.pullDiff', { ...input, path: file?.path ?? '' }, { enabled: !!file });
+  if (files.status !== 'ready') return <CodeQueryState query={files} />;
+  if (!file)
+    return (
+      <div>
+        <p className="p-6 text-sm text-fg-muted">{t('pulls.noFiles')}</p>
+        <MoreRows query={files} />
+      </div>
+    );
   return (
     <div className="flex min-h-0 flex-1">
       <nav
@@ -38,60 +51,69 @@ export function FilesTab({ pr, userName }: FilesTabProps) {
         className="w-64 shrink-0 overflow-y-auto border-r border-line p-1.5"
       >
         <TreeNodes nodes={tree} depth={0} selected={file.path} onSelect={setSelected} />
+        <MoreRows query={files} />
+        <MoreRows query={timeline} />
+        <CodeQueryState query={local} />
       </nav>
-      <DiffViewer
-        key={file.path}
-        className="flex-1"
-        file={file}
-        cacheKey={`${key}:${file.path}`}
-        userName={userName}
-        onPrev={index > 0 ? () => setSelected(pr.files[index - 1]?.path) : undefined}
-        onNext={
-          index < pr.files.length - 1 ? () => setSelected(pr.files[index + 1]?.path) : undefined
-        }
-        renderNotes={(side, line) => {
-          const threads =
-            side === 'new'
-              ? pr.comments.filter((c) => c.path === file.path && c.line === line)
-              : [];
-          const mine = (notes ?? []).filter(
-            (n) => n.path === file.path && n.side === side && n.line === line,
-          );
-          if (threads.length === 0 && mine.length === 0) return null;
-          return (
-            <>
-              {threads.map((thread) => (
-                <ReviewThread
-                  key={thread.id}
-                  thread={thread}
-                  cacheKey={`${key}:${file.path}`}
-                  userName={userName}
-                />
-              ))}
-              {mine.length ? (
-                <ChangeNotes scope={scope} notes={mine} agentName={pr.author.name} />
-              ) : null}
-            </>
-          );
-        }}
-        onAddNote={(side, line, body) =>
-          addNote(scope, {
-            id: `note-${Date.now()}`,
-            author: { name: userName, kind: 'human' },
-            at: new Date().toISOString(),
-            body,
-            path: file.path,
-            line,
-            side,
-          })
-        }
-      />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <CommandError error={publish.error ?? addNote.error} />
+        {diff.status === 'ready' && diff.data && !diff.error ? (
+          <DiffViewer
+            key={file.path}
+            className="flex-1"
+            file={diff.data}
+            cacheKey={`${key}:${file.path}`}
+            userName={userName}
+            onPrev={index > 0 ? () => setSelected(files.items[index - 1]?.path) : undefined}
+            onNext={
+              index < files.items.length - 1
+                ? () => setSelected(files.items[index + 1]?.path)
+                : undefined
+            }
+            renderNotes={(side, line) => {
+              const threads = pr.comments.filter(
+                (c) => c.path === file.path && c.line === line && (c.side ?? 'new') === side,
+              );
+              const mine = (local.data ?? []).filter(
+                (n) =>
+                  n.path === file.path &&
+                  n.side === side &&
+                  n.line === line &&
+                  (!n.commitSha || n.commitSha === pr.headSha),
+              );
+              if (threads.length === 0 && mine.length === 0) return null;
+              return (
+                <>
+                  {threads.map((thread) => (
+                    <ReviewThread
+                      key={thread.id}
+                      thread={thread}
+                      subject={input}
+                      cacheKey={`${key}:${file.path}`}
+                      userName={userName}
+                    />
+                  ))}
+                  {mine.length ? <ChangeNotes scope={scope} notes={mine} /> : null}
+                </>
+              );
+            }}
+            onPublish={async (side, line, body) =>
+              !!(await publish.run({ ...input, path: file.path, side, line, body }))
+            }
+            onAddNote={async (side, line, body) =>
+              !!(await addNote.run({ scope, path: file.path, side, line, body }))
+            }
+          />
+        ) : (
+          <CodeQueryState query={diff} />
+        )}
+      </div>
     </div>
   );
 }
 
 interface TreeNodesProps {
-  nodes: FileTreeNode<DiffFile>[];
+  nodes: FileTreeNode<Pick<DiffFile, 'path' | 'added' | 'removed'>>[];
   depth: number;
   selected: string;
   onSelect: (path: string) => void;

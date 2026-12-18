@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Repo } from '@/domain';
 import { KeyValue, StatusGlyph, Timestamp } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { usePipelines, pipelineHref } from '@/services/code';
 import { CheckGlyph } from './CheckGlyph';
 import { DiffStat } from './DiffStat';
 import { PanelSection } from './PanelSection';
@@ -14,7 +14,7 @@ export interface RepoPanelProps {
 /** Right panel for the list pages: repository facts, worktrees and the latest pipeline runs. */
 export function RepoPanel({ repo }: RepoPanelProps) {
   const { t } = useTranslation('code');
-  const pipelines = useResource(() => services.code.pipelines(repo.id), [repo.id]);
+  const pipelines = usePipelines(repo.id);
   return (
     <div className="flex flex-col gap-5 p-3">
       <PanelSection title={t('panel.repository')}>
@@ -53,10 +53,10 @@ export function RepoPanel({ repo }: RepoPanelProps) {
       </PanelSection>
       <PanelSection title={t('panel.recentRuns')}>
         <div className="flex flex-col">
-          {(pipelines.data ?? []).slice(0, 4).map((pipeline) => (
+          {pipelines.items.slice(0, 4).map((pipeline) => (
             <Link
               key={pipeline.id}
-              to={`/code/${repo.id}/pipelines/${pipeline.id}`}
+              to={pipelineHref(repo.id, pipeline.id)}
               className="flex items-center gap-2 rounded-md px-1.5 py-1.5 hover:bg-hover"
             >
               <CheckGlyph status={pipeline.status} size={13} />

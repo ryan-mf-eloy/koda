@@ -229,3 +229,87 @@ describe('mock feed credit (L01 §5.7, L30 §5.2)', () => {
     await acked.return();
   });
 });
+
+describe('Code stream delivery', () => {
+  it('L20 AC 17 / L30 AC 34: resumes the applied cursor on reconnect, but a new terminal needs the full screen', async () => {
+    const { registry, acks, last } = setup();
+    const key = { id: 'term' };
+    let applied: () => void = () => undefined;
+    const close = registry.subscribe(
+      'code.attachTerminal',
+      key,
+      () =>
+        new Promise<void>((resolve) => {
+          applied = resolve;
+        }),
+    );
+    last().stream.push({
+      type: 'snapshot',
+      cursor: 9,
+      value: { kind: 'snapshot', seq: 9, data: 'ready' },
+    });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(acks).toHaveLength(0);
+    applied();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(acks.map((row) => row.cursor)).toEqual([9]);
+    registry.dropAll();
+    registry.reopenAll();
+    expect(last().input).toMatchObject({ after: 9 });
+    close();
+    const remove = registry.subscribe('code.attachTerminal', key, vi.fn());
+    await vi.advanceTimersByTimeAsync(1);
+    expect(last().input).not.toHaveProperty('after');
+    remove();
+    await vi.advanceTimersByTimeAsync(STREAM_TIMING.closeAfterMs);
+    expect(registry.cursorOf('code.attachTerminal', key)).toBeUndefined();
+  });
+  it('L20 §5.11: handles a raw byte cursor, a log replacement and a new viewer within grace', async () => {
+    const { registry, last } = setup();
+    const key = { jobId: 'job' };
+    const close = registry.subscribe('code.jobLog', key, vi.fn());
+    last().stream.push({ type: 'items', items: [{ offset: 0, text: 'é' }], cursor: 8 });
+    await vi.advanceTimersByTimeAsync(1);
+    registry.dropAll();
+    registry.reopenAll();
+    expect(last().input).toMatchObject({ after: 8 });
+    last().stream.push({ type: 'resync', head: 0 });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(last().input).toMatchObject({ after: 0 });
+    close();
+    const remove = registry.subscribe('code.jobLog', key, vi.fn());
+    await vi.advanceTimersByTimeAsync(1);
+    expect(last().input).not.toHaveProperty('after');
+    remove();
+  });
+  it('L20 AC 15: explanation has no after and clears the display before replay', async () => {
+    const { registry, last } = setup();
+    const reader = vi.fn();
+    registry.subscribe('code.explanation', { explanationId: 'abc' }, reader);
+    last().stream.push(items(1));
+    await vi.advanceTimersByTimeAsync(1);
+    registry.dropAll();
+    registry.reopenAll();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(last().input).not.toHaveProperty('after');
+    expect(reader).toHaveBeenLastCalledWith({ type: 'resync', head: 0 });
+  });
+  it('L30 §5.7: an unavailable Code stream reports an end without an idle retry loop', async () => {
+    const open = vi.fn(async () => {
+      throw { code: 'rpc.not_found' };
+    });
+    const registry = new StreamRegistry({
+      timers: realTimers,
+      isReady: () => true,
+      newStreamId: () => 'stream-1',
+      ack: vi.fn(),
+      seen: vi.fn(),
+      open,
+    });
+    const reader = vi.fn();
+    registry.subscribe('code.jobLog', { jobId: 'x' }, reader);
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(open).toHaveBeenCalledOnce();
+    expect(reader).toHaveBeenCalledWith({ type: 'end', reason: 'unavailable' });
+  });
+});

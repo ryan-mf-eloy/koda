@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import type { PullRequest } from '@/domain';
+import type { PullRequestView as PullRequest } from '@/services/code';
 import { StatusGlyph, type AgentStatus } from '@/design-system/primitives';
 import { summarizeChecks } from '../lib/merge-state';
 

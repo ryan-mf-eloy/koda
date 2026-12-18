@@ -1,0 +1,51 @@
+import { useTranslation } from 'react-i18next';
+import { Button, Dialog } from '@/design-system/primitives';
+import { useQuery } from '@/services';
+import { CodeQueryState } from '../shared/CodeQueryState';
+import { CommandError } from '../shared/CommandError';
+import { TerminalPane, useCloseTerminal } from './TerminalPane';
+
+export interface RuntimeTerminalProps {
+  terminalId: string;
+  onClose: () => void;
+}
+
+/** The Core owns the login command and installer prefill. Never synthesize Enter. */
+export function RuntimeTerminal({ terminalId, onClose }: RuntimeTerminalProps) {
+  const { t } = useTranslation('code');
+  const query = useQuery('code.listTerminals', {});
+  const session = query.data?.find((row) => row.id === terminalId && row.kind === 'signin');
+  const close = useCloseTerminal(session ? [session] : []);
+  function dismiss() {
+    if (close.pending || query.status === 'loading') return;
+    if (session) close.request(session, onClose);
+    else onClose();
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) dismiss();
+      }}
+      size="xl"
+      hideClose={query.status === 'loading' || close.pending}
+      closeLabel={t('common:actions.close')}
+      title={session?.title ?? t('terminal.signin')}
+    >
+      <div className="flex h-[55vh] min-h-0 flex-col">
+        <CodeQueryState query={query} />
+        <CommandError error={close.error} />
+        {session ? (
+          <TerminalPane key={terminalId} session={session} active refresh={query.refetch} />
+        ) : (
+          query.status === 'ready' && (
+            <Button size="sm" onClick={() => void query.refetch()}>
+              {t('terminal.missing')}
+            </Button>
+          )
+        )}
+        {close.dialog}
+      </div>
+    </Dialog>
+  );
+}

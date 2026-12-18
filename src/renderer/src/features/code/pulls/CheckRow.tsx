@@ -1,27 +1,26 @@
 import { ChevronRight, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import type { PullRequestView } from '@/services/code';
 import type { Check } from '@/domain';
-import { Button, toast } from '@/design-system/primitives';
+import { Button } from '@/design-system/primitives';
 import { Collapse } from '@/design-system/motion';
 import { cn } from '@/shared/lib/cn';
 import { formatDuration } from '@/shared/lib/format';
-import { useAgents } from '../hooks/use-agents';
-import { HandoffAvatar } from '../shared/HandoffAvatar';
+import { FixChecks } from '../shared/FixChecks';
 import { CheckGlyph } from '../shared/CheckGlyph';
 import { LogView } from '../shared/LogView';
 
 export interface CheckRowProps {
   check: Check;
+  pr: PullRequestView;
+  disabled: boolean;
   onRerun: () => void;
 }
 
-/** A check with its status; expands to a log excerpt with Re-run and "Fix with Rune". */
-export function CheckRow({ check, onRerun }: CheckRowProps) {
+/** A check with its status; expands to a log excerpt with retry and agent actions. */
+export function CheckRow({ check, onRerun, pr, disabled }: CheckRowProps) {
   const { t } = useTranslation('code');
-  const navigate = useNavigate();
-  const rune = useAgents().byId.get('rune');
   const failed = check.status === 'failure';
   const [open, setOpen] = useState(failed);
   const busy = check.status === 'running' || check.status === 'queued';
@@ -64,30 +63,19 @@ export function CheckRow({ check, onRerun }: CheckRowProps) {
               size="sm"
               variant="secondary"
               icon={<RotateCw strokeWidth={1.75} />}
-              disabled={busy}
+              disabled={busy || disabled}
               onClick={onRerun}
             >
               {t('checks.rerun')}
             </Button>
-            {failed ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={<HandoffAvatar agent={rune} />}
-                onClick={() =>
-                  toast({
-                    title: t('checks.fixing', { name: check.name }),
-                    tone: 'info',
-                    action: {
-                      label: t('checks.openChat'),
-                      onClick: () => navigate('/chat/dm-rune'),
-                    },
-                  })
-                }
-              >
-                {t('checks.fixWithRune')}
-              </Button>
-            ) : null}
+            {failed && (
+              <FixChecks
+                repoId={pr.repoId}
+                number={pr.number}
+                agentId={pr.fixAgentId}
+                checkIds={[check.id]}
+              />
+            )}
           </div>
         </div>
       </Collapse>

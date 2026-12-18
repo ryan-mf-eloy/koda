@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import type { Repo, Worktree } from '@/domain';
 import { Button, PopoverClose, StatusGlyph } from '@/design-system/primitives';
-import { services, useResource, type StatusSnapshotEntity } from '@/services';
+import { treeInput } from '@/services/code';
+import { useQuery, type StatusSnapshotEntity } from '@/services';
 import { formatRelative } from '@/shared/lib/format';
 import { PopoverSection } from './PopoverSection';
 import { ciStatus } from '../lib/ci';
@@ -19,7 +20,7 @@ export interface BranchPopoverProps {
 export function BranchPopover({ repo, worktree, ci }: BranchPopoverProps) {
   const { t, i18n } = useTranslation('statusbar');
   const navigate = useNavigate();
-  const scm = useResource(() => services.code.sourceControl(worktree.id), [worktree.id]);
+  const scm = useQuery('code.sourceControl', treeInput(worktree.id));
   const commit = scm.data?.recentCommits[0];
 
   return (
@@ -49,11 +50,11 @@ export function BranchPopover({ repo, worktree, ci }: BranchPopoverProps) {
       <div className="flex items-center gap-3 text-fg-secondary tabular">
         <span className="flex items-center gap-1">
           <ArrowUp strokeWidth={1.75} className="size-3.5 text-fg-muted" />
-          {t('branch.ahead', { count: scm.data?.ahead ?? worktree.sessionIds.length + 2 })}
+          {scm.data ? t('branch.ahead', { count: scm.data.ahead }) : '—'}
         </span>
         <span className="flex items-center gap-1">
           <ArrowDown strokeWidth={1.75} className="size-3.5 text-fg-muted" />
-          {t('branch.behind', { count: scm.data?.behind ?? 0 })}
+          {scm.data ? t('branch.behind', { count: scm.data.behind }) : '—'}
         </span>
         <span className="ml-auto">
           <span className="text-success">+{worktree.added}</span>{' '}

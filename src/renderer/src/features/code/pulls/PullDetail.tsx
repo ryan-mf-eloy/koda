@@ -1,11 +1,15 @@
 import type { ReactNode } from 'react';
-import type { PullRequest } from '@/domain';
+import type { PullRequestView as PullRequest } from '@/services/code';
 import { ChecksTab } from './ChecksTab';
 import { ConversationTab } from './ConversationTab';
 import { FilesTab } from './FilesTab';
 import { PullHeader } from './PullHeader';
 
+import type { Project } from '@/services/code';
+import type { PagedQueryResult } from '@/services';
 export interface PullDetailProps {
+  repo: Project;
+  timeline: PagedQueryResult<unknown>;
   pr: PullRequest;
   tab: string;
   tabs: ReactNode;
@@ -13,15 +17,15 @@ export interface PullDetailProps {
 }
 
 /** Header, section tabs and the selected section of a pull request. */
-export function PullDetail({ pr, tab, tabs, userName }: PullDetailProps) {
+export function PullDetail({ pr, repo, timeline, tab, tabs, userName }: PullDetailProps) {
   const files = tab === 'files';
   const content =
     tab === 'files' ? (
-      <FilesTab pr={pr} userName={userName} />
+      <FilesTab pr={pr} timeline={timeline} userName={userName} />
     ) : tab === 'checks' ? (
-      <ChecksTab pr={pr} />
+      <ChecksTab pr={pr} host={repo.host} />
     ) : (
-      <ConversationTab pr={pr} userName={userName} />
+      <ConversationTab pr={pr} repo={repo} timeline={timeline} userName={userName} />
     );
   const head = (
     <>

@@ -11,7 +11,9 @@ import {
   PageHeader,
   Skeleton,
 } from '@/design-system/primitives';
-import { services, useResource } from '@/services';
+import { useQuery } from '@/services';
+import { ProjectControls, ForgeNotice } from '../projects/ProjectControls';
+import { CodeQueryState } from './CodeQueryState';
 import { useRepo } from '../hooks/use-repo';
 import { CodeTabs, type CodeTab } from './CodeTabs';
 import { GitProfileButton } from './GitProfileButton';
@@ -31,8 +33,9 @@ export interface CodeFrameProps {
 export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFrameProps) {
   const { t } = useTranslation('code');
   const navigate = useNavigate();
-  const { status, repo, worktree, unavailable } = useRepo(repoId, worktreeId);
-  const hosts = useResource(() => services.code.hosts(), []);
+  const query = useRepo(repoId, worktreeId);
+  const { status, repo, worktree, unavailable } = query;
+  const hosts = useQuery('code.listHosts', {});
 
   if (unavailable) {
     return (
@@ -43,7 +46,17 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
     );
   }
 
-  if (status === 'ready' && !repo) {
+  if (
+    status === 'error' &&
+    query.error?.code !== 'code.repo_not_found' &&
+    query.error?.code !== 'rpc.invalid_input'
+  )
+    return (
+      <Page>
+        <CodeQueryState query={query} />
+      </Page>
+    );
+  if (status !== 'loading' && !repo) {
     return (
       <Page>
         <EmptyState
@@ -57,9 +70,7 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
           }
           title={t('notFound.title')}
           description={t('notFound.description')}
-          action={
-            <Button onClick={() => navigate('/code/acme-web')}>{t('notFound.action')}</Button>
-          }
+          action={<Button onClick={() => navigate('/code')}>{t('notFound.action')}</Button>}
         />
       </Page>
     );
@@ -80,9 +91,10 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
           )
         }
         actions={
-          repo && worktree ? (
+          repo ? (
             <>
               {actions}
+              <ProjectControls key={repo.id} repo={repo} />
               <GitProfileButton repo={repo} />
               <span className="hidden @3xl/code:flex">
                 <HostChip
@@ -90,12 +102,13 @@ export function CodeFrame({ repoId, tab, worktreeId, actions, children }: CodeFr
                   machine={hosts.data?.find((h) => h.id === repo.hostId)}
                 />
               </span>
-              <WorktreeSwitcher repo={repo} current={worktree} />
+              {worktree && <WorktreeSwitcher repo={repo} current={worktree} />}
             </>
           ) : null
         }
-        tabs={<CodeTabs repoId={repoId} worktreeId={worktree?.id} value={tab} />}
+        tabs={repo ? <CodeTabs repoId={repoId} worktreeId={worktree?.id} value={tab} /> : undefined}
       />
+      {repo && <ForgeNotice repo={repo} />}
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
     </Page>
   );

@@ -30,7 +30,7 @@ export function useIntegrationViews() {
   return useQuery('integrations.list', {}, { select: catalogue });
 }
 
-/** Only the older Git profile screens still join web fixtures by account slug. */
+/** Git profile editors send the canonical account id back to the Core. */
 export function useGitIntegrations() {
   const query = useIntegrationViews();
   const data = useMemo(
@@ -39,7 +39,6 @@ export function useGitIntegrations() {
         ...item,
         accounts: item.accounts.map((account) => ({
           ...account,
-          id: legacyEntityId(account.id),
           avatarUrl: account.avatarBlobId ? 'koda-blob://' + account.avatarBlobId : undefined,
         })),
       })),

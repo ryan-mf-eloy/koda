@@ -6,10 +6,10 @@
     "settings.set",
     "secrets.submitRequested",
     "uploads.cancel",
+    "app.chooseFolder",
     "approvals.answer",
+    "code.updateProject",
     "memory.update",
-    "secrets.createForm",
-    "skills.export",
-    "app.chooseFolder"
+    "secrets.createForm"
   ]
 }

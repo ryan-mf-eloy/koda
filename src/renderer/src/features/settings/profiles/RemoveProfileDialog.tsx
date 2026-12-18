@@ -14,6 +14,7 @@ export interface RemoveProfileDialogProps {
   projects: number;
   onOpenChange: (open: boolean) => void;
   /** `choice` is the picked profile: where its projects go, or the new default. */
+  busy: boolean;
   onConfirm: (choice: ID | undefined) => void;
 }
 
@@ -27,6 +28,7 @@ export function RemoveProfileDialog({
   profiles,
   projects,
   onOpenChange,
+  busy,
   onConfirm,
 }: RemoveProfileDialogProps) {
   const { t } = useTranslation('settings');
@@ -73,7 +75,9 @@ export function RemoveProfileDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        if (!busy) onOpenChange(next);
+      }}
       size="sm"
       title={t('profiles.removeDialog.title', { label })}
       description={t('profiles.removeDialog.description')}
@@ -82,14 +86,14 @@ export function RemoveProfileDialog({
       initialFocus="first"
       footer={
         <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
             {t('common:actions.cancel')}
           </Button>
           <Button
+            loading={busy}
             variant="danger"
             onClick={() => {
               onConfirm(choice);
-              onOpenChange(false);
             }}
           >
             {t('profiles.removeDialog.confirm')}

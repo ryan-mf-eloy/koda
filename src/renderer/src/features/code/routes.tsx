@@ -1,5 +1,6 @@
 import type { RouteObject } from 'react-router';
 import { ChangesPage } from './changes/ChangesPage';
+import { ProjectsPage } from './projects/ProjectsPage';
 import { CodeIndexRedirect } from './shared/CodeIndexRedirect';
 import { IssuesPage } from './issues/IssuesPage';
 import { PipelineDetailPage } from './pipelines/PipelineDetailPage';
@@ -9,6 +10,7 @@ import { PullsPage } from './pulls/PullsPage';
 import { TerminalPage } from './terminal/TerminalPage';
 
 export const routes: RouteObject[] = [
+  { path: 'code', element: <ProjectsPage /> },
   { path: 'code/:repoId', element: <CodeIndexRedirect /> },
   { path: 'code/:repoId/changes/:worktreeId', element: <ChangesPage /> },
   { path: 'code/:repoId/pulls', element: <PullsPage /> },

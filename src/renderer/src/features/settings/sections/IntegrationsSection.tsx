@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { BrandIcon } from '@/design-system/brands';
 import { useDataLayer } from '@/services';
 import { useGitIntegrations } from '@/services/integrations';
-import { useGitProfiles } from '@/shared/git-profiles';
+import { useGitProfiles } from '@/services/code';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { SummaryList } from '../components/SummaryList';

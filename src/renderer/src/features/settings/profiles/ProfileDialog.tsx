@@ -18,7 +18,8 @@ export interface ProfileDialogProps {
   /** Undefined while loading. */
   integrations?: Integration[];
   user?: User;
-  onSubmit: (input: GitProfileInput) => void;
+  busy: boolean;
+  onSubmit: (input: GitProfileInput) => Promise<boolean>;
 }
 
 type SigningKind = GitProfileInput['signing']['kind'];
@@ -33,6 +34,7 @@ export function ProfileDialog({
   profiles,
   integrations,
   user,
+  busy,
   onSubmit,
 }: ProfileDialogProps) {
   const { t } = useTranslation('settings');
@@ -70,21 +72,25 @@ export function ProfileDialog({
   };
   const patch = (next: Partial<GitProfileInput>) => setDraft({ ...draft, ...next });
 
-  const submit = () => {
+  const [failed, setFailed] = useState(false);
+  const submit = async () => {
+    if (busy) return;
+    setFailed(false);
     setTouched(true);
     if (issues.length) return;
     const signing =
       draft.signing.kind === 'none'
         ? { kind: 'none' as const }
         : { kind: draft.signing.kind, key: draft.signing.key?.trim() };
-    onSubmit({
+    const saved = await onSubmit({
       ...draft,
       label: draft.label.trim(),
       authorName: draft.authorName.trim(),
       authorEmail: draft.authorEmail.trim(),
       signing,
     });
-    onOpenChange(false);
+    if (saved) onOpenChange(false);
+    else setFailed(true);
   };
 
   // Spelled out, not built from the kind, so a search for each key finds its use.
@@ -96,19 +102,22 @@ export function ProfileDialog({
   return (
     <Dialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        if (!busy) onOpenChange(next);
+      }}
       title={t(editingId ? 'profiles.dialog.editTitle' : 'profiles.dialog.addTitle')}
       description={t('profiles.dialog.description')}
       closeLabel={t('common:actions.close')}
       footer={
         <>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+          <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>
             {t('common:actions.cancel')}
           </Button>
           <Button
             variant="primary"
             type="submit"
             form="git-profile-form"
+            loading={busy}
             disabled={touched && issues.length > 0}
           >
             {t(editingId ? 'profiles.dialog.save' : 'profiles.dialog.create')}
@@ -122,9 +131,14 @@ export function ProfileDialog({
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
-          submit();
+          void submit();
         }}
       >
+        {failed ? (
+          <p role="alert" className="text-sm text-danger">
+            {t('profiles.saveFailed')}
+          </p>
+        ) : null}
         <Field label={t('profiles.dialog.label')} error={error('label', 'label-taken')}>
           <Input
             value={draft.label}

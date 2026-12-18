@@ -1,0 +1,90 @@
+import { Settings2, GitBranchPlus } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router';
+import { Button, IconButton, MenuItem } from '@/design-system/primitives';
+import { useCommand } from '@/services';
+import { projectInput, type Project, type RepoDetails } from '@/services/code';
+import { ProjectSettings } from './ProjectSettings';
+import { NewWorktreeDialog } from './NewWorktreeDialog';
+
+export type ProjectDialog = 'settings' | 'new';
+type ProjectProps = { repo: Pick<Project, 'id' | 'defaultBranch'> };
+export function ProjectMenuItems({ open }: { open: (dialog: ProjectDialog) => void }) {
+  const { t } = useTranslation('code');
+  return (
+    <>
+      <MenuItem icon={<GitBranchPlus strokeWidth={1.75} />} onSelect={() => open('new')}>
+        {t('trees.new')}
+      </MenuItem>
+      <MenuItem icon={<Settings2 strokeWidth={1.75} />} onSelect={() => open('settings')}>
+        {t('projects.settings')}
+      </MenuItem>
+    </>
+  );
+}
+export function ProjectDialogs({
+  repo,
+  dialog,
+  onClose,
+}: ProjectProps & { dialog?: ProjectDialog; onClose: () => void }) {
+  if (dialog === 'settings') return <ProjectSettings repoId={repo.id} onClose={onClose} />;
+  if (dialog === 'new')
+    return (
+      <NewWorktreeDialog repoId={repo.id} defaultBranch={repo.defaultBranch} onClose={onClose} />
+    );
+  return null;
+}
+export function ProjectControls({ repo }: { repo: Project<RepoDetails> }) {
+  const { t } = useTranslation('code');
+  const [dialog, open] = useState<ProjectDialog>();
+  return (
+    <>
+      {repo.trust === 'untrusted' && (
+        <Button size="sm" variant="ghost" onClick={() => open('settings')}>
+          {t('review.required')}
+        </Button>
+      )}
+      <IconButton label={t('trees.new')} onClick={() => open('new')}>
+        <GitBranchPlus strokeWidth={1.75} />
+      </IconButton>
+      <IconButton label={t('projects.settings')} onClick={() => open('settings')}>
+        <Settings2 strokeWidth={1.75} />
+      </IconButton>
+      <ProjectDialogs repo={repo} dialog={dialog} onClose={() => open(undefined)} />
+    </>
+  );
+}
+
+export function ForgeNotice({ repo }: { repo: Project<RepoDetails> }) {
+  const { t, i18n } = useTranslation('code');
+  const navigate = useNavigate();
+  const refresh = useCommand('code.refreshForge');
+  const { state, resetAt } = repo.forgeStatus;
+  if (state === 'ok' || repo.host === 'local') return null;
+  return (
+    <div
+      className="flex flex-wrap items-center gap-2 border-b border-line px-4 py-1 text-xs text-fg-muted"
+      role="status"
+    >
+      <span className="rounded-full bg-hover px-2 py-1">{t(`forge.${state}`)}</span>
+      {resetAt && (
+        <span>{t('forge.reset', { time: new Date(resetAt).toLocaleString(i18n?.language) })}</span>
+      )}
+      {state === 'expired' || state === 'no-account' ? (
+        <Button size="sm" variant="ghost" onClick={() => void navigate('/integrations')}>
+          {t('forge.connect')}
+        </Button>
+      ) : (
+        <Button
+          size="sm"
+          variant="ghost"
+          loading={refresh.state === 'pending'}
+          onClick={() => void refresh.run(projectInput(repo.id))}
+        >
+          {t('common:actions.retry')}
+        </Button>
+      )}
+    </div>
+  );
+}

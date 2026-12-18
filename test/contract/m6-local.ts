@@ -3,6 +3,8 @@ import type { KodaClient } from '@koda/contracts/rpc';
 import type { KodaErrorCode } from '@koda/contracts/errors';
 import { toKodaError } from '@koda/contracts/errors';
 import type { ContractBackend } from './transport';
+import { head, feedSince } from './behaviour-feed';
+import { drivenAgent } from './seed';
 import { demo } from './m6-demo';
 
 export const unknown = '01JM0CK0000000000000000082';
@@ -39,7 +41,7 @@ async function profiles({ code }: KodaClient, repoId: string) {
   await code.restoreGitProfiles({ snapshotToken });
   expect((await code.getRepo({ repoId })).gitProfileId).toBe(id);
 }
-export async function setupProject({ client, files }: ContractBackend) {
+export async function registerProject({ client, files }: ContractBackend) {
   const { app, code } = client;
   const encoded = new TextEncoder();
   files?.offer({
@@ -53,6 +55,42 @@ export async function setupProject({ client, files }: ContractBackend) {
   const [path] = (await app.pickGrants({ kind: 'directory' })).value.grants;
   if (!path) throw new Error('Missing directory grant');
   const { value: repo } = await code.addProject({ path });
+  return repo;
+}
+export async function changeProjectRoles(client: KodaClient) {
+  const { code } = client;
+  const agent = await drivenAgent(client);
+  const { items } = await code.listRepos({});
+  expect(items).toHaveLength(1);
+  const [repo] = items;
+  if (!repo) throw new Error('Missing registered project');
+  const repoId = repo.id;
+  const roles = { reviewerAgentId: agent.id, ciAgentId: agent.id };
+  const start = await head(client);
+  const assigned = await code.updateProject({ repoId, ...roles });
+  expect(assigned.value).toMatchObject(roles);
+  expect(await code.getRepo({ repoId })).toMatchObject(roles);
+  expect(await feedSince(client, start)).toEqual([['repos', repoId]]);
+
+  const before = await head(client);
+  await refusal(
+    code.updateProject({ repoId, reviewerAgentId: null, ciAgentId: 'agt_' + unknown }),
+    'agent.not_found',
+  );
+  expect(await code.getRepo({ repoId })).toMatchObject(roles);
+  expect(await feedSince(client, before)).toEqual([]);
+  const cleared = await code.updateProject({ repoId, reviewerAgentId: null });
+  expect(cleared.value.reviewerAgentId).toBeUndefined();
+  const current = await code.getRepo({ repoId });
+  expect(current.reviewerAgentId).toBeUndefined();
+  expect(current.ciAgentId).toBe(agent.id);
+  expect(await feedSince(client, before)).toEqual([['repos', repoId]]);
+}
+
+export async function setupProject(backend: ContractBackend) {
+  const { client } = backend;
+  const { code } = client;
+  const repo = await registerProject(backend);
   const repoId = repo.id;
   expect((await code.listRepos({})).items.some((row) => row.id === repoId)).toBe(true);
   const worktreeId = repo.worktrees.find((t) => t.primary)?.id;

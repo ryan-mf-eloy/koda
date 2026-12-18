@@ -1,5 +1,7 @@
 import { X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useReducer } from 'react';
+import { legacyEntityId, useStream } from '@/services';
+import { applyExplanation, initial } from './explanation';
 import { useTranslation } from 'react-i18next';
 import { AgentAvatar } from '@/design-system/mascots';
 import { IconButton } from '@/design-system/primitives';
@@ -8,26 +10,38 @@ import { useAgents } from '../hooks/use-agents';
 import { Markdown } from '../shared/Markdown';
 
 export interface ExplainFailureProps {
-  summary: string;
+  summary?: string;
+  agentId?: string;
   onClose: () => void;
 }
 
-/** Bolt's plain-language explanation of a failed run, "thought about" for a moment first. */
-export function ExplainFailure({ summary, onClose }: ExplainFailureProps) {
+export function ActiveExplanation({ id, ...props }: ExplainFailureProps & { id: string }) {
+  const [state, dispatch] = useReducer(applyExplanation, initial);
+  useStream('code.explanation', { explanationId: id }, dispatch);
+  return (
+    <ExplainFailure
+      {...props}
+      summary={state.text}
+      thinking={state.thinking}
+      failed={state.failed}
+    />
+  );
+}
+export function ExplainFailure({
+  summary,
+  agentId,
+  onClose,
+  thinking,
+  failed,
+}: ExplainFailureProps & { thinking?: boolean; failed?: boolean }) {
   const { t } = useTranslation('code');
-  const bolt = useAgents().byId.get('bolt');
-  const [thinking, setThinking] = useState(true);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setThinking(false), 1100);
-    return () => clearTimeout(timer);
-  }, []);
-
+  const agents = useAgents();
+  const agent = agentId ? agents.byId.get(legacyEntityId(agentId)) : undefined;
   return (
     <div className="flex animate-fade-up gap-3 rounded-lg border border-ai-line bg-ai-soft p-3">
-      {bolt ? (
+      {agent ? (
         <AgentAvatar
-          agent={bolt}
+          agent={agent}
           mood={thinking ? 'thinking' : 'speaking'}
           size="md"
           showStatus={false}
@@ -35,15 +49,21 @@ export function ExplainFailure({ summary, onClose }: ExplainFailureProps) {
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-center gap-1.5 text-xs">
-          <span className="text-sm font-medium text-fg">{bolt?.name}</span>
+          <span className="text-sm font-medium text-fg">{agent?.name}</span>
           <span className="text-ai">{t('pipelines.explanation')}</span>
         </div>
+        {failed && (
+          <p role="alert" className="text-danger">
+            {t('load.failed')}
+          </p>
+        )}
         {thinking ? (
           <TypingDots
             className="mt-1 text-ai"
-            label={t('pipelines.explaining', { name: bolt?.name ?? '' })}
+            label={t('pipelines.explaining', { name: agent?.name ?? '' })}
           />
-        ) : (
+        ) : null}
+        {summary && (
           <Reveal>
             <Markdown>{summary}</Markdown>
           </Reveal>

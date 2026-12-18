@@ -416,6 +416,18 @@
     "backupNow": {
       "label": "Backups locais",
       "description": "Restaurar um backup substitui os dados atuais e reinicia o Koda."
+    },
+    "projectsFolder": {
+      "label": "Pasta de projetos",
+      "description": "Pasta padrão para projetos clonados."
+    },
+    "autoCleanupWorktrees": {
+      "label": "Limpar árvores de trabalho após o merge",
+      "description": "Agende a limpeza de árvores inativas e sem alterações. Preserve árvores específicas nos ajustes do projeto."
+    },
+    "terminalScrollback": {
+      "label": "Histórico do terminal",
+      "description": "Linhas armazenadas por terminal, de 1.000 a 100.000."
     }
   },
   "options": {
@@ -727,7 +739,8 @@
     "accountStatus": {
       "expired": "precisa entrar de novo",
       "error": "recusada"
-    }
+    },
+    "saveFailed": "Não foi possível salvar o perfil. Confira a autoria, a assinatura e a conta conectada."
   },
   "chooseFolder": {
     "workspace": "Escolha a pasta do espaço de trabalho",
@@ -756,5 +769,12 @@
     "typeToDelete": "Digite {{word}} para confirmar",
     "word": "EXCLUIR",
     "remove": "Remover"
+  },
+  "gitOptions": {
+    "choose": "Escolher",
+    "off": "Desativado",
+    "1d": "Após 1 dia",
+    "7d": "Após 7 dias",
+    "30d": "Após 30 dias"
   }
 }

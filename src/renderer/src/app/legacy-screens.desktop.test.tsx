@@ -17,9 +17,8 @@ import { GitProfilesLoader } from './git-profiles/GitProfilesLoader';
 import { localeBundles, shellRoutes } from './registry';
 
 /**
- * The screens still on `services.*` (L30 §5.3) on the desktop build: the real Core serves none of
- * their data, so each shows the app's "Coming soon" state, never a spinner that does not end, an
- * error, or a fixture value (AGENTS.md rule 12).
+ * Exercise both a desktop missing a capability and a current desktop with no records.
+ * A missing feature can show "Coming soon". A missing project needs its own empty state.
  */
 
 vi.mock('@/services/target', async (original) => ({
@@ -43,6 +42,9 @@ const SCREENS: [string, string][] = [
   ['reports', '/reports'],
   ['inbox', '/inbox'],
   ['the tools of an agent', `/agents/${fixtureId('agt', 'nova')}?section=tools`],
+];
+
+const PROJECT_SCREENS: [string, string][] = [
   ['a project', '/code/acme-web'],
   ['changes', '/code/acme-web/changes/wt-1'],
   ['pull requests', '/code/acme-web/pulls'],
@@ -62,12 +64,20 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function open(path: string, connections = false) {
+async function open(path: string, mode: 'legacy' | 'current' | 'empty' = 'legacy') {
   harness = createHarness({
     target: 'desktop',
-    params: 'live=off',
-    ...(!connections
-      ? { client: withoutCapabilities('integrations.list', 'mcp.listServers', 'mcp.listRuntimes') }
+    params: mode === 'empty' ? 'live=off&seed=empty' : 'live=off',
+    ...(mode === 'legacy'
+      ? {
+          client: withoutCapabilities(
+            'integrations.list',
+            'mcp.listServers',
+            'mcp.listRuntimes',
+            'code.getRepo',
+            'code.listGitProfiles',
+          ),
+        }
       : {}),
   });
   setDataLayerForTests(harness.layer);
@@ -102,7 +112,7 @@ describe('legacy screens on the desktop build', () => {
   ])(
     'L30 AC 15: %s uses the advertised Core account and MCP capabilities',
     async (path, procedure) => {
-      await open(path, true);
+      await open(path, 'current');
       await waitFor(() => expect(harness.callsTo(procedure).length).toBeGreaterThan(0));
       expect(harness.callsTo('integrations.list').length).toBeGreaterThan(0);
       expect(screen.queryByText('Coming soon')).toBeNull();
@@ -111,19 +121,50 @@ describe('legacy screens on the desktop build', () => {
     },
   );
 
-  it.each(SCREENS)('%s shows "Coming soon" and no loader or fixture', async (_name, path) => {
-    await open(path);
-    await waitFor(() => expect(screen.getAllByText('Coming soon').length).toBeGreaterThan(0));
-    // No page loader left spinning.
+  it.each(PROJECT_SCREENS)(
+    'L30 AC 15: %s reports an absent project when Code is available',
+    async (_name, path) => {
+      const repoId = fixtureId('rep', 'gone');
+      await open(path.replace('acme-web', repoId), 'empty');
+      expect(await screen.findByText('Project not found')).toBeVisible();
+      expect(harness.callsTo('code.getRepo')).toContainEqual(
+        expect.objectContaining({ input: expect.objectContaining({ repoId }) }),
+      );
+      expect(screen.queryByText('Coming soon')).toBeNull();
+      expect(screen.queryByRole('status')).toBeNull();
+      for (const text of FIXTURE_TEXT) expect(screen.queryByText(text)).toBeNull();
+    },
+  );
+
+  it('L30 AC 15: an empty project profile list offers creation when available', async () => {
+    await open('/settings/git', 'empty');
+    expect(await screen.findByRole('button', { name: 'Add profile' })).toBeEnabled();
+    expect(harness.callsTo('code.listGitProfiles')).toHaveLength(1);
+    expect(screen.queryByText('Coming soon')).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
     for (const text of FIXTURE_TEXT) expect(screen.queryByText(text)).toBeNull();
   });
+
+  it.each([...SCREENS, ...PROJECT_SCREENS])(
+    '%s shows "Coming soon" and no loader or fixture',
+    async (_name, path) => {
+      await open(path);
+      expect(harness.callsTo('code.getRepo')).toHaveLength(0);
+      expect(harness.callsTo('code.listGitProfiles')).toHaveLength(0);
+      await waitFor(() => expect(screen.getAllByText('Coming soon').length).toBeGreaterThan(0));
+      // No page loader left spinning.
+      expect(screen.queryByRole('status')).toBeNull();
+      for (const text of FIXTURE_TEXT) expect(screen.queryByText(text)).toBeNull();
+    },
+  );
 
   it.each([
     ['the Git profiles', '/settings/git'],
     ['the integrations summary', '/settings/integrations'],
   ])('%s of the settings say "Coming soon" too', async (_name, path) => {
     await open(path);
+    expect(harness.callsTo('code.getRepo')).toHaveLength(0);
+    expect(harness.callsTo('code.listGitProfiles')).toHaveLength(0);
     await waitFor(() => expect(screen.getAllByText('Coming soon').length).toBeGreaterThan(0));
     expect(screen.queryByRole('status')).toBeNull();
   });

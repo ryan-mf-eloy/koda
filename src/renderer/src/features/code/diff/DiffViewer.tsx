@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { DiffFile } from '@/domain';
 import { cn } from '@/shared/lib/cn';
 import { useSyntaxTokens } from '../hooks/use-syntax-tokens';
@@ -17,7 +18,9 @@ export interface DiffViewerProps {
   /** Notes and threads anchored to a line. */
   renderNotes?: (side: 'old' | 'new', line: number) => ReactNode;
   /** Enables the hover "+" on lines. */
-  onAddNote?: (side: 'old' | 'new', line: number, body: string) => void;
+  onAddNote?: (side: 'old' | 'new', line: number, body: string) => Promise<boolean>;
+  onPublish?: (side: 'old' | 'new', line: number, body: string) => Promise<boolean>;
+  editor?: { worktreeId: string; revealOnly: boolean };
   onPrev?: () => void;
   onNext?: () => void;
   className?: string;
@@ -33,10 +36,13 @@ export function DiffViewer({
   userName,
   renderNotes,
   onAddNote,
+  onPublish,
+  editor,
   onPrev,
   onNext,
   className,
 }: DiffViewerProps) {
+  const { t } = useTranslation('code');
   const mode = useChangesStore((state) => state.diffMode);
   const wrap = useChangesStore((state) => state.wrap);
   const setDiffMode = useChangesStore((state) => state.setDiffMode);
@@ -87,10 +93,8 @@ export function DiffViewer({
         userName={userName}
         line={target.line}
         onCancel={() => setComposer(null)}
-        onSubmit={(body) => {
-          onAddNote?.(target.side, target.line, body);
-          setComposer(null);
-        }}
+        onPublish={onPublish ? (body) => onPublish(target.side, target.line, body) : undefined}
+        onSubmit={(body) => onAddNote?.(target.side, target.line, body) ?? Promise.resolve(false)}
       />
     ),
   };
@@ -113,6 +117,7 @@ export function DiffViewer({
       <DiffHeader
         file={file}
         mode={mode}
+        editor={editor}
         wrap={wrap}
         onModeChange={changeMode}
         onToggleWrap={() => {
@@ -127,14 +132,19 @@ export function DiffViewer({
         data-diff-mode={mode}
         className="@container/diff min-h-0 flex-1 overflow-auto"
       >
-        <Body
-          file={file}
-          tokens={tokens}
-          wrap={wrap}
-          collapsed={collapsed}
-          onToggleHunk={toggleHunk}
-          interaction={interaction}
-        />
+        {file.truncated && <p className="p-3 text-sm text-warning">{t('diff.truncated')}</p>}
+        {file.binary ? (
+          <p className="p-3 text-sm text-fg-muted">{t('diff.binary')}</p>
+        ) : (
+          <Body
+            file={file}
+            tokens={tokens}
+            wrap={wrap}
+            collapsed={collapsed}
+            onToggleHunk={toggleHunk}
+            interaction={interaction}
+          />
+        )}
       </div>
     </section>
   );

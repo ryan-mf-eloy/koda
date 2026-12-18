@@ -1,8 +1,6 @@
 import type {
   Agent,
-  Pipeline,
   Provider,
-  PullRequest,
   Repo,
   SourceControlState,
   StatusSnapshot,
@@ -18,7 +16,13 @@ import {
   services,
   useResource,
 } from '@/services';
-import { currentWorktree, type CurrentWorktree } from '../lib/summary';
+import { loadProjects, loadProjectActivity } from '@/services/code';
+import {
+  currentWorktree,
+  type CurrentWorktree,
+  type HomePull,
+  type HomePipeline,
+} from '../lib/summary';
 
 /** Everything the home screen reads, loaded in one go so the page paints at once. */
 export interface HomeData {
@@ -31,10 +35,11 @@ export interface HomeData {
   providers: Provider[];
   /** Where the user is working, if a repository is open. */
   current?: CurrentWorktree;
-  sourceControl?: SourceControlState;
-  pipelines: Pipeline[];
+  sourceControl?: Pick<SourceControlState, 'branch' | 'changes'>;
+  pipelines: HomePipeline[];
+  partialActivity?: boolean;
   /** Pull requests across every repository. */
-  pulls: PullRequest[];
+  pulls: HomePull[];
   repos: Repo[];
 }
 
@@ -46,16 +51,10 @@ async function loadHome(): Promise<HomeData> {
     services.tasks.workflow(),
     loadAgentViews(),
     loadProviderViews().catch(() => []),
-    services.code.repos(),
+    loadProjects(),
   ]);
   const current = currentWorktree(repos, status.branch);
-  const [pulls, sourceControl, pipelines] = await Promise.all([
-    Promise.all(repos.map((repo) => services.code.pullRequests(repo.id))).then((lists) =>
-      lists.flat(),
-    ),
-    current ? services.code.sourceControl(current.worktree.id) : Promise.resolve(undefined),
-    current ? services.code.pipelines(current.repo.id) : Promise.resolve([]),
-  ]);
+  const activity = await loadProjectActivity(repos, current);
   return {
     user,
     status,
@@ -64,9 +63,7 @@ async function loadHome(): Promise<HomeData> {
     agents,
     providers,
     current,
-    sourceControl,
-    pipelines,
-    pulls,
+    ...activity,
     repos,
   };
 }
@@ -81,6 +78,7 @@ export function freshWorkspace(data: HomeData): HomeData {
     providers: data.providers.map((provider) => ({ ...provider, usage: [] })),
     current: undefined,
     sourceControl: undefined,
+    partialActivity: false,
     pipelines: [],
     pulls: [],
     repos: [],

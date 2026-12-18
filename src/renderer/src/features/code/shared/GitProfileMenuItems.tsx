@@ -20,9 +20,11 @@ const icon = { strokeWidth: 1.75 } as const;
 export function GitProfileMenuItems({ repo }: GitProfileMenuItemsProps) {
   const { t } = useTranslation('code');
   const navigate = useNavigate();
-  const { options, value, inherited, choose } = useGitProfilePicker(repo);
+  const { options, value, inherited, choose, status } = useGitProfilePicker(repo);
   const fallback = options.find((option) => option.profile.isDefault)?.profile;
 
+  if (status !== 'ready')
+    return <MenuItem onSelect={() => navigate('/settings/git')}>{t('profile.manage')}</MenuItem>;
   if (options.length === 0) {
     return (
       <MenuItem icon={<UserRoundPlus {...icon} />} onSelect={() => navigate('/settings/git')}>

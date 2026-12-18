@@ -34,7 +34,7 @@ export function NoteCard({ note, agentName, sent, onSend, onDelete }: NoteCardPr
             sent ? (
               <span className="inline-flex items-center gap-1 text-xs text-success">
                 <Check strokeWidth={1.75} className="size-3.5" />
-                {t('notes.sentTo', { name: agentName })}
+                {agentName ? t('notes.sentTo', { name: agentName }) : t('notes.sent')}
               </span>
             ) : (
               <Button

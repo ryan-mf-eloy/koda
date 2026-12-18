@@ -1,3 +1,4 @@
+import { legacyEntityId } from '@/services';
 import { useBlobUrl } from '@/services/use-blob-url';
 import type { ReviewComment } from '@/domain';
 import { Avatar } from '@/design-system/primitives';
@@ -19,7 +20,7 @@ export function AuthorAvatar({ author, size = 'sm', className }: AuthorAvatarPro
   const { byId, byName } = useAgents();
   const faces = useProfileFaces();
   const agent =
-    (author.agentId ? byId.get(author.agentId) : undefined) ??
+    (author.agentId ? byId.get(legacyEntityId(author.agentId)) : undefined) ??
     byName.get(author.name.toLowerCase());
   const face = faces.get(author.name.toLowerCase());
   const avatar = useBlobUrl(agent ? undefined : face?.avatarUrl);

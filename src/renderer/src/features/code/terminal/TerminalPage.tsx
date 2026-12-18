@@ -1,90 +1,140 @@
-import { Columns2, Eraser, Plus, SquareTerminal, X } from 'lucide-react';
-import { useState } from 'react';
+import { Columns2, Plus, SquareTerminal, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useParams } from 'react-router';
-import type { TerminalSession } from '@/domain';
-import { IconButton, Tooltip } from '@/design-system/primitives';
-import { MascotLoader } from '@/design-system/mascots';
-import { services, useResource } from '@/services';
+import { useParams, useSearchParams } from 'react-router';
+import { Button, IconButton, Tooltip } from '@/design-system/primitives';
+import { useCommand, useQuery } from '@/services';
+import { treeInput, type Checkout } from '@/services/code';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
 import { cn } from '@/shared/lib/cn';
 import { useRepo } from '../hooks/use-repo';
 import { WorktreePanel } from '../changes/WorktreePanel';
 import { CodeFrame } from '../shared/CodeFrame';
-import { TerminalViewport } from './TerminalViewport';
+import { CodeQueryState } from '../shared/CodeQueryState';
+import { CommandError } from '../shared/CommandError';
+import { TerminalPane, useCloseTerminal } from './TerminalPane';
 
-/** `/code/:repoId/terminal` — the worktree's terminal sessions (visual only). */
 export function TerminalPage() {
   const { repoId = '' } = useParams();
+  const [params] = useSearchParams();
   const { t } = useTranslation('code');
   usePageTab({ title: t('tabs.terminal'), icon: <SquareTerminal strokeWidth={1.75} /> });
-  const { repo, worktree } = useRepo(repoId);
-  const worktreeId = worktree?.id ?? '';
-  const fixtures = useResource(() => services.code.terminals(worktreeId), [worktreeId]);
-  const [local, setLocal] = useState<{ worktreeId: string; sessions: TerminalSession[] } | null>(
-    null,
-  );
-  const [activeId, setActiveId] = useState<string>();
-  const [split, setSplit] = useState(false);
-
-  const sessions = local?.worktreeId === worktreeId ? local.sessions : (fixtures.data ?? []);
-  const active = sessions.find((s) => s.id === activeId) ?? sessions[0];
-  const second = split ? sessions.find((s) => s.id !== active?.id) : undefined;
-  const update = (next: TerminalSession[]) => setLocal({ worktreeId, sessions: next });
-
-  const add = () => {
-    const session: TerminalSession = {
-      id: `term-new-${Date.now()}`,
-      title: 'zsh',
-      cwd: sessions[0]?.cwd ?? '~',
-      running: false,
-      lines: [],
-    };
-    update([...sessions, session]);
-    setActiveId(session.id);
-  };
-
+  const selected = params.get('worktree') ?? undefined;
+  const { repo, worktree } = useRepo(repoId, selected);
   return (
-    <CodeFrame repoId={repoId} tab="terminal">
+    <CodeFrame repoId={repoId} tab="terminal" worktreeId={selected}>
+      {repo && worktree ? (
+        <>
+          <TerminalSessions key={worktree.id} worktree={worktree} />
+          <RightPanelContent>
+            <WorktreePanel repo={repo} worktree={worktree} />
+          </RightPanelContent>
+        </>
+      ) : (
+        repo && <p className="p-3 text-sm text-fg-muted">{t('load.unavailable')}</p>
+      )}
+    </CodeFrame>
+  );
+}
+
+export function TerminalSessions({ worktree }: { worktree: Checkout }) {
+  const { t } = useTranslation('code');
+  const [params, setParams] = useSearchParams();
+  const [split, setSplit] = useState(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const input = treeInput(worktree.id);
+  const query = useQuery('code.listTerminals', input);
+  const create = useCommand('code.createTerminal');
+  const sessions = (query.data ?? []).filter(
+    (session) => session.worktreeId === input.worktreeId && session.kind !== 'signin',
+  );
+  const close = useCloseTerminal(sessions);
+  const activeId = params.get('terminal');
+  const active = activeId ? sessions.find((row) => row.id === activeId) : sessions[0];
+  const second = split && active ? sessions.find((row) => row.id !== active.id) : undefined;
+  const canCreate =
+    query.status === 'ready' &&
+    !query.error &&
+    worktree.state === 'ready' &&
+    create.state !== 'pending';
+  function select(id?: string) {
+    if (!mounted.current) return;
+    const next = new URLSearchParams(params);
+    if (id) next.set('terminal', id);
+    else next.delete('terminal');
+    setParams(next, { replace: true });
+  }
+  async function add() {
+    if (!canCreate) return;
+    const result = await create.run({
+      ...input,
+      cols: active?.cols ?? 80,
+      rows: active?.rows ?? 24,
+    });
+    if (result) select(result.id);
+  }
+  return (
+    <>
       <div
         className="flex h-10 shrink-0 items-center gap-1 border-b border-line px-3"
         role="group"
         aria-label={t('terminal.sessions')}
       >
-        {sessions.map((session) => (
-          <div
-            key={session.id}
-            className={cn(
-              'group flex h-7 items-center gap-1.5 rounded-md pr-1 pl-2.5 text-sm',
-              session.id === active?.id
-                ? 'bg-selected text-fg'
-                : 'text-fg-muted hover:bg-hover hover:text-fg-secondary',
-            )}
-          >
-            <button
-              type="button"
-              aria-pressed={session.id === active?.id}
-              onClick={() => setActiveId(session.id)}
-              className="flex items-center gap-1.5"
+        <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
+          {sessions.map((session) => (
+            <div
+              key={session.id}
+              className={cn(
+                'group flex h-7 shrink-0 items-center gap-1.5 rounded-md pr-1 pl-2.5 text-sm',
+                session.id === active?.id
+                  ? 'bg-selected text-fg'
+                  : 'text-fg-muted hover:bg-hover hover:text-fg-secondary',
+              )}
             >
-              <SquareTerminal strokeWidth={1.75} className="size-3.5" />
-              <span className="max-w-40 truncate">{session.title}</span>
-              {session.running ? (
-                <span aria-hidden className="size-1.5 animate-pulse-soft rounded-full bg-warning" />
-              ) : null}
-            </button>
-            <IconButton
-              size="sm"
-              label={t('terminal.close', { name: session.title })}
-              className="size-5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-              onClick={() => update(sessions.filter((s) => s.id !== session.id))}
-            >
-              <X strokeWidth={1.75} />
-            </IconButton>
-          </div>
-        ))}
+              <button
+                type="button"
+                aria-pressed={session.id === active?.id}
+                onClick={() => select(session.id)}
+                className="flex items-center gap-1.5"
+              >
+                <SquareTerminal strokeWidth={1.75} className="size-3.5" />
+                <span className="max-w-40 truncate">{session.title}</span>
+                {session.state === 'running' && (
+                  <span
+                    aria-hidden
+                    className="size-1.5 animate-pulse-soft rounded-full bg-warning"
+                  />
+                )}
+              </button>
+              <IconButton
+                size="sm"
+                label={t('terminal.close', { name: session.title })}
+                className="size-5 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                disabled={close.pending}
+                onClick={() =>
+                  close.request(session, () => {
+                    if (activeId === session.id) select();
+                  })
+                }
+              >
+                <X strokeWidth={1.75} />
+              </IconButton>
+            </div>
+          ))}
+        </div>
         <Tooltip content={t('terminal.new')}>
-          <IconButton size="sm" label={t('terminal.new')} onClick={add}>
+          <IconButton
+            size="sm"
+            label={t('terminal.new')}
+            disabled={!canCreate}
+            onClick={() => void add()}
+          >
             <Plus strokeWidth={1.75} />
           </IconButton>
         </Tooltip>
@@ -92,62 +142,46 @@ export function TerminalPage() {
         <IconButton
           size="sm"
           label={t('terminal.split')}
-          active={split}
-          aria-pressed={split}
-          onClick={() => setSplit((v) => !v)}
-          disabled={sessions.length < 2}
+          active={!!second}
+          aria-pressed={!!second}
+          onClick={() => setSplit(!second)}
+          disabled={!active || sessions.length < 2}
         >
           <Columns2 strokeWidth={1.75} />
         </IconButton>
-        <IconButton
-          size="sm"
-          label={t('terminal.clear')}
-          disabled={!active}
-          onClick={() =>
-            active && update(sessions.map((s) => (s.id === active.id ? { ...s, lines: [] } : s)))
-          }
-        >
-          <Eraser strokeWidth={1.75} />
-        </IconButton>
       </div>
-      {fixtures.status !== 'ready' ? (
-        <MascotLoader variant="page" className="flex-1" />
-      ) : active ? (
+      <CodeQueryState query={query} />
+      <CommandError error={create.error ?? close.error} />
+      {close.dialog}
+      {active ? (
         <div
           className={cn(
             'grid min-h-0 flex-1',
             second ? 'grid-cols-2 divide-x divide-line' : 'grid-cols-1',
           )}
         >
-          <TerminalViewport
-            session={active}
-            branch={worktree?.branch ?? ''}
-            active
-            className="min-h-0"
-          />
-          {second ? (
-            <TerminalViewport
-              session={second}
-              branch={worktree?.branch ?? ''}
-              active={false}
-              className="min-h-0"
-            />
-          ) : null}
+          <TerminalPane key={active.id} session={active} active refresh={query.refetch} />
+          {second && (
+            <TerminalPane key={second.id} session={second} active={false} refresh={query.refetch} />
+          )}
         </div>
       ) : (
-        <button
-          type="button"
-          onClick={add}
-          className="m-4 flex flex-1 items-center justify-center rounded-lg bg-inset text-sm text-fg-muted hover:text-fg"
-        >
-          {t('terminal.empty')}
-        </button>
+        query.status === 'ready' &&
+        (activeId ? (
+          <Button size="sm" className="m-3" onClick={() => void query.refetch()}>
+            {t('terminal.missing')}
+          </Button>
+        ) : (
+          <button
+            type="button"
+            disabled={!canCreate}
+            onClick={() => void add()}
+            className="m-4 flex flex-1 items-center justify-center rounded-lg bg-inset text-sm text-fg-muted hover:text-fg"
+          >
+            {canCreate ? t('terminal.empty') : t('load.unavailable')}
+          </button>
+        ))
       )}
-      {repo && worktree ? (
-        <RightPanelContent>
-          <WorktreePanel repo={repo} worktree={worktree} />
-        </RightPanelContent>
-      ) : null}
-    </CodeFrame>
+    </>
   );
 }

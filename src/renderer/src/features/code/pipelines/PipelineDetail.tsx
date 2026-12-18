@@ -2,29 +2,48 @@ import { ArrowLeft, Ban, GitBranch, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Pipeline } from '@/domain';
+import type { PipelineView as Pipeline } from '@/services/code';
 import { Button, Timestamp } from '@/design-system/primitives';
 import { formatDuration } from '@/shared/lib/format';
-import { defaultJob, jobKey } from '../lib/pipeline';
-import { useReviewStore } from '../store/review-store';
+import { defaultJob, rerunIds, canRerun } from '../lib/pipeline';
+import { useCommand, legacyEntityId } from '@/services';
+import { projectInput, type Project } from '@/services/code';
+import { ProjectSettings } from '../projects/ProjectSettings';
+import { FixChecks } from '../shared/FixChecks';
+import { CommandError } from '../shared/CommandError';
 import { useAgents } from '../hooks/use-agents';
 import { CheckGlyph } from '../shared/CheckGlyph';
 import { HandoffAvatar } from '../shared/HandoffAvatar';
-import { ExplainFailure } from './ExplainFailure';
+import { ExplainFailure, ActiveExplanation } from './ExplainFailure';
 import { JobLogPanel } from './JobLogPanel';
 import { PipelineGraph } from './PipelineGraph';
 import { TriggerLabel } from './TriggerLabel';
 
 export interface PipelineDetailProps {
   pipeline: Pipeline;
+  repo: Project;
 }
 
 /** Run summary, actions, stage graph and the selected job's log. */
-export function PipelineDetail({ pipeline }: PipelineDetailProps) {
+export function PipelineDetail({ pipeline, repo }: PipelineDetailProps) {
   const { t } = useTranslation('code');
-  const rerun = useReviewStore((s) => s.rerun);
-  const cancel = useReviewStore((s) => s.cancel);
-  const bolt = useAgents().byId.get('bolt');
+  const rerun = useCommand('code.rerunChecks');
+  const cancel = useCommand('code.cancelPipeline');
+  const explain = useCommand('code.explainFailure');
+  const input = { ...projectInput(repo.id), pipelineId: pipeline.id };
+  const [settings, showSettings] = useState(false);
+  const [explanation, setExplanation] = useState<string>();
+  const agents = useAgents();
+  const agent = repo.ciAgentId ? agents.byId.get(legacyEntityId(repo.ciAgentId)) : undefined;
+  const busy = rerun.state === 'pending' || cancel.state === 'pending';
+  async function explainRun() {
+    if (!repo.ciAgentId) {
+      showSettings(true);
+      return;
+    }
+    const result = await explain.run(input);
+    if (result) setExplanation(result.explanationId);
+  }
   const [selectedId, setSelectedId] = useState(() => defaultJob(pipeline)?.id);
   const [explaining, setExplaining] = useState(false);
   const jobs = pipeline.stages.flatMap((stage) =>
@@ -35,13 +54,20 @@ export function PipelineDetail({ pipeline }: PipelineDetailProps) {
   const active = jobs
     .filter(({ job }) => job.status === 'running' || job.status === 'queued')
     .map(({ job }) => job);
-  const canExplain = !!pipeline.failureSummary && pipeline.status === 'failure';
+  const canExplain = pipeline.status === 'failure';
+  const all = jobs.map(({ job }) => job);
+  const github = repo.host === 'github';
+  const rerunDisabled = busy || !canRerun(repo.host);
+  function retry(failedOnly: boolean) {
+    const ids = rerunIds(repo.host, pipeline.id, failedOnly ? failed : all);
+    if (ids.length) void rerun.run({ ...projectInput(repo.id), ids, failedOnly });
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div className="flex flex-col gap-2 border-b border-line px-6 pt-4 pb-4">
         <Link
-          to={`/code/${pipeline.repoId}/pipelines`}
+          to={`/code/${repo.id}/pipelines`}
           className="inline-flex w-fit items-center gap-1 text-xs text-fg-muted hover:text-fg"
         >
           <ArrowLeft strokeWidth={1.75} className="size-3.5" />
@@ -54,17 +80,23 @@ export function PipelineDetail({ pipeline }: PipelineDetailProps) {
           {canExplain ? (
             <Button
               variant="ghost"
-              icon={<HandoffAvatar agent={bolt} size={18} />}
-              onClick={() => setExplaining(true)}
+              icon={<HandoffAvatar agent={agent} size={18} />}
+              loading={explain.state === 'pending'}
+              onClick={() => void explainRun()}
             >
-              {t('pipelines.explain')}
+              {!repo.ciAgentId
+                ? t('pipelines.choose')
+                : agent
+                  ? t('pipelines.explain', { name: agent.name })
+                  : t('pipelines.explainFailure')}
             </Button>
           ) : null}
           {active.length > 0 ? (
             <Button
               variant="secondary"
               icon={<Ban strokeWidth={1.75} />}
-              onClick={() => cancel(active.map(jobKey))}
+              disabled={busy}
+              onClick={() => void cancel.run(input)}
             >
               {t('pipelines.cancel')}
             </Button>
@@ -72,8 +104,8 @@ export function PipelineDetail({ pipeline }: PipelineDetailProps) {
           <Button
             variant="secondary"
             icon={<RotateCw strokeWidth={1.75} />}
-            disabled={failed.length === 0}
-            onClick={() => rerun(failed.map(jobKey))}
+            disabled={rerunDisabled || failed.length === 0 || (!github && failed.length > 1000)}
+            onClick={() => retry(true)}
           >
             {t('pipelines.rerunFailed')}
           </Button>
@@ -93,14 +125,59 @@ export function PipelineDetail({ pipeline }: PipelineDetailProps) {
             <span className="tabular">{formatDuration(pipeline.durationSeconds)}</span>
           ) : null}
         </div>
-        {explaining && pipeline.failureSummary ? (
-          <div className="mt-2">
-            <ExplainFailure
-              summary={pipeline.failureSummary}
-              onClose={() => setExplaining(false)}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={
+              rerunDisabled || !!active.length || !jobs.length || (!github && jobs.length > 1000)
+            }
+            onClick={() => retry(false)}
+          >
+            {t('pipelines.rerunAll')}
+          </Button>
+          {failed.length > 0 && (
+            <FixChecks
+              repoId={repo.id}
+              pipelineId={pipeline.id}
+              checkIds={failed.map((job) => job.id)}
             />
-          </div>
+          )}
+          {pipeline.workflowUrl && (
+            <a
+              target="_blank"
+              rel="noreferrer"
+              href={pipeline.workflowUrl}
+              className="text-sm text-info hover:underline"
+            >
+              {t('pipelines.workflow')}
+            </a>
+          )}
+          {pipeline.failureSummary && !explanation && !explaining && (
+            <Button size="sm" variant="ghost" onClick={() => setExplaining(true)}>
+              {t('pipelines.saved')}
+            </Button>
+          )}
+        </div>
+        <CommandError error={rerun.error ?? cancel.error ?? explain.error} />
+        {explanation ? (
+          <ActiveExplanation
+            id={explanation}
+            key={explanation}
+            agentId={repo.ciAgentId}
+            onClose={() => setExplanation(undefined)}
+          />
+        ) : explaining && pipeline.failureSummary ? (
+          <ExplainFailure
+            agentId={repo.ciAgentId}
+            summary={pipeline.failureSummary}
+            onClose={() => setExplaining(false)}
+          />
         ) : null}
+        {settings && <ProjectSettings repoId={repo.id} onClose={() => showSettings(false)} />}
+        {github && pipeline.stagesInferred && (
+          <p className="text-xs text-fg-muted">{t('pipelines.inferred')}</p>
+        )}
       </div>
       <PipelineGraph
         pipeline={pipeline}
@@ -109,10 +186,15 @@ export function PipelineDetail({ pipeline }: PipelineDetailProps) {
       />
       {selected ? (
         <JobLogPanel
-          key={selected.job.id}
+          key={selected.job.id + selected.job.status}
+          repoId={repo.id}
+          github={github}
+          busy={rerunDisabled}
           job={selected.job}
           stage={selected.stage}
-          onRerun={() => rerun([jobKey(selected.job)])}
+          onRerun={() =>
+            void rerun.run({ ...projectInput(repo.id), ids: [selected.job.id], failedOnly: false })
+          }
         />
       ) : null}
     </div>

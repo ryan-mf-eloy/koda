@@ -7,6 +7,8 @@ import {
   useConversationViews,
   useResource,
 } from '@/services';
+import { useProjects } from '@/services/code';
+import { useQuery } from '@/services';
 import type { Placement } from '../lib/sidebar-model';
 import { useSidebarStore } from '../lib/sidebar-store';
 
@@ -40,14 +42,14 @@ function placements(conversations: Conversation[], repos: Repo[]): Placement[] {
 /**
  * Everything the sidebar renders. The layout is the device's (`koda.sidebar`, seeded from the
  * renderer's default); the rows come from `agents.list` and `conversations.list` (L30 §5.10).
- * Repos, hosts, inbox and tasks stay on the legacy reads until their milestones; a target that has
+ * Inbox and tasks stay on the legacy reads until their milestones; a target that has
  * none (`legacy-unavailable`) shows the sidebar without them.
  */
 export function useSidebarData(): SidebarData {
   const agents = useAgentViews();
   const conversations = useConversationViews();
-  const repos = useResource(() => services.code.repos(), []);
-  const hosts = useResource(() => services.code.hosts(), []);
+  const repos = useProjects();
+  const hosts = useQuery('code.listHosts', {});
   const inbox = useResource(() => services.inbox.list(), []);
   const tasks = useResource(() => services.tasks.list(), []);
   const seed = useSidebarStore((state) => state.seed);

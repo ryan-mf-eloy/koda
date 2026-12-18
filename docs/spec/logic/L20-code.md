@@ -1450,6 +1450,90 @@ state, exitCode?, hostId?, remoteInput? }` with `state` including `lost` and `re
     while a remote-input grant is live (L24 §3.4); PR detail gains Close / Reopen
     (`code.updatePull { state }`).
 
+### 9.1 Project navigation and identity
+
+The project picker at `/code` lists every project through `code.listRepos`. Code commands
+can carry a destination tab through this picker. An explicit worktree URL selects only a
+member of that project. Registration and clone redeem one freshly selected directory
+grant. An empty or cancelled picker issues no registration command. Profile changes use
+the account id reported by Integrations. The Core reports profile usage and sign-in
+state. Settings also project `git.projectsFolder`, `git.autoCleanupWorktrees` and
+`terminal.scrollback` from the registered L26 settings (R2880–R2882).
+
+### 9.2 Local review and checkout recovery
+
+The project menu opens a local review that displays the previewed real path, Git entries,
+the current configuration digest and setup and archive commands. Project trust binds the
+review digest. Script approval binds one script at a time. After a stale hash, refresh the
+preview and wait for the user to review again. A Git configuration confirmation never retries
+the blocked operation. Show a missing comparison separately from an empty set of changes.
+
+The new worktree form accepts a starting ref, issue or pull request and an optional agent.
+A missing non-primary checkout offers Recreate by the same id or Forget. Removal is a
+separate confirmation with independent, initially unchecked force and branch deletion choices.
+Keeping a worktree after merge changes its own exemption. The project menu also selects the
+reviewer and CI agent and the Git remote (R2883–R2884).
+
+### 9.3 Source control
+
+Read the exact project member before requesting source control. Keep staged and unstaged
+entries separate by path and index, including the diff and syntax tokens. A new snapshot,
+even for the same path, replaces its line tokens. Show binary, truncated and polling states.
+The editor action needs a confirmed local host. A reveal-only path uses Show in folder,
+and the completion message follows the actual result. Report copying a path only after the clipboard confirms the write (R2897).
+
+Use the acknowledged worktree state for the primary action. Preserve a failed draft and
+any edits made while saving. Fork checkouts never offer Push or Commit and push. The stash
+menu uses Core indexes for Apply and drop. Chat, the worktree panel and the branch popover
+read the same checkout and source control as Changes (R2885–R2886).
+
+### 9.4 Issue navigation
+
+The issue drawer reads its own number even when it is outside the current filtered page.
+The browser button uses the verified detail URL. Missing totals appear as a dash and
+partial comment histories show their coverage. Only a confirmed assignment receipt
+links to a newly created task and worktree. Independent worktree creation remains
+available without task creation (R2887).
+
+### 9.5 Pipeline views
+
+A live GitHub job displays steps until the job log is available. Inferred stages have a
+visible marker. On a new log frame advance by its raw cursor, since the displayed text can
+be redacted or stripped. Keep a 64 KiB tail. Request explanations through the project's
+configured CI agent and display streamed deltas, saved summaries or a failure separately.
+Use run targets for a GitHub workflow and job targets for individual retries. The workflow
+form accepts plain string, number or boolean inputs (R2888–R2889).
+
+### 9.6 Review and merge controls
+
+Display the reported counts and preserve unknown values. Load each file diff separately
+and page through the review timeline. A draft note stays local to Koda until the user
+selects it for publication. Publishing an inline comment immediately uses a separate
+button. Resolve or reply only when a forge thread id is available. A request to an agent
+names the selected project reviewer or CI agent.
+
+A merge binds the displayed head. Bitbucket requires a separate acknowledgement of the
+non-atomic check. A head change resets that consent and blocks resubmission of the stale
+request. The pre-merge delete option is explicit. A separate post-merge delete is disabled
+until supported and must confirm the branch, head and risk of concurrent changes
+(R2890–R2892).
+
+### 9.7 Terminal rendering
+
+Project tabs retain the selected checkout and show lower bounds for partial counts (R2896).
+Attach only to a session of the selected worktree or to the requested sign-in terminal.
+Each pane has its own xterm screen. A restart changes the stream generation. A new pane
+starts with a snapshot, a reconnect resumes its cursor and a resync resets the parser.
+Acknowledge a frame after the parser callback, including each output chunk in a batch.
+Typing and resizing are disabled or suspended when the connection cannot accept commands.
+Serialize input writes at UTF-8 boundaries and stop on refusal without replaying pasted
+text. Keep terminal contents outside React and the query cache.
+
+Closing a live session asks before stopping the process. Leaving a tab only detaches the
+viewer. Show remote grants in each pane. The Stop remote input control requires the
+desktop command in L24 §3.4. The runtime dialog attaches to the Core's sign-in session
+and does not submit prefilled installer commands (R2893–R2895).
+
 ## 10. Acceptance criteria
 
 Each criterion carries where it runs (L28): `linux-ci`, `macos-ci`, `windows-ci` or `manual`.

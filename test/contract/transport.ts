@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { realpath } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { KodaClient } from '@koda/contracts/rpc';
 import type { FakeProviderServer } from '../fake-provider-http';
@@ -47,7 +48,10 @@ export interface ContractBackend {
  */
 export type BackendState = 'fresh' | 'empty' | 'team';
 
-export type TransportFactory = (state?: BackendState) => Promise<ContractBackend>;
+export type TransportFactory = (
+  state?: BackendState,
+  options?: { project: boolean },
+) => Promise<ContractBackend>;
 
 /** What the suites need from `services/mock-core` (declared here: its source is renderer code). */
 interface MockCoreModule {
@@ -117,14 +121,18 @@ if (REAL_CORE_LEG && !existsSync(CORE_CLI)) {
  * (`pnpm test:contract:real` builds with `--mode test`), so `KODA_TEST_PROVIDER_BASE` points every
  * brand, models.dev and local discovery at a fake provider server started for this backend.
  */
-export const realTransport: TransportFactory = async (state = 'fresh') => {
+export const realTransport: TransportFactory = async (state = 'fresh', options) => {
   const scenario = await headlessScenario();
   const {
     provider,
     dirs: { home, dataDir },
   } = scenario;
   try {
-    const core = await scenario.start();
+    if (options?.project) {
+      const { project } = await import('./m6-real');
+      await project(await realpath(home), scenario.dirs.temp, 'sha1');
+    }
+    const core = await scenario.start(undefined, options?.project);
     const { client, calls } = core;
     if (state === 'team') await seedTeam(client);
     const model = state === 'team' ? await connectFakeModel(client, provider.url) : undefined;
