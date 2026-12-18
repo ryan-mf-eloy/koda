@@ -1548,6 +1548,10 @@ Git allowlist. The checkpoint fixture uses that policy directly (R2449).
 - Forge lists answer from `forge_objects` immediately and refresh in the background.
 - Terminal output reaches the renderer within 1 frame of coalescing; idle terminals cost no timers.
   Terminal parsing runs in `pty-host`, so a flooding terminal cannot stall Core RPC.
+  [The burst test](../../../src/core/host/pty.test.ts) uses the injected clock to
+  verify delivery to the parser within 16 ms of the first short chunk. A second
+  chunk does not restart the timer. Explicit flush and disposal cancel pending
+  work (R3322). Measure real client delivery separately under B24.
 - Checkpoint ≤ 2 s p95 on a 100 000-file repo with a warm index (new L27 budget); enforced by a
   deadline (§5.6).
 - Port sampling stops when no terminal runs; watchers are attached only to visible/active

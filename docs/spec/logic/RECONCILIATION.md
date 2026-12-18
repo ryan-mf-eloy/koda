@@ -2119,6 +2119,12 @@ separately in the M3 exit gate.
 | ----- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3321 | Verify all new tables | Compare the table inventory across the M5 upgrade. Check all nineteen additions against SQLite's strict flag and retain the idempotence, backup, existing-data and foreign-key checks. | L02 §5.4 and ADR 0135 |
 
+### M6 terminal coalescing
+
+| #     | Topic                          | Decision                                                                                                                                                                                            | Documents          |
+| ----- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R3322 | Time the first short PTY chunk | Keep the original 16 ms deadline across a short burst. Check that an idle, flushed or disposed intake has no pending timer. Distinguish the deterministic parser check from live client throughput. | L20 §8 and L27 B24 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

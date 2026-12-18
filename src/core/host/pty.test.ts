@@ -74,6 +74,35 @@ it('L20 AC 17: refuses stale host epochs and confined workspace requests', async
 });
 import { intake } from './pty-intake';
 import { FakeClock } from '../kernel';
+it('L20 §8: coalesce a burst within its first frame and leave no idle timer', () => {
+  const clock = new FakeClock(0);
+  const frames: string[] = [];
+  const source = intake(clock, { pause: vi.fn(), resume: vi.fn() }, (data, parsed) => {
+    frames.push(data);
+    parsed();
+  });
+  expect(clock.pendingTimers()).toBe(0);
+  source.push('a');
+  clock.advance(15);
+  source.push('b');
+  expect(frames).toEqual([]);
+  expect(clock.pendingTimers()).toBe(1);
+  clock.advance(1);
+  expect(frames).toEqual(['ab']);
+  source.ack(2);
+  expect(clock.pendingTimers()).toBe(0);
+
+  source.push('c');
+  source.flush();
+  expect(frames).toEqual(['ab', 'c']);
+  expect(clock.pendingTimers()).toBe(0);
+  source.push('d');
+  source.dispose();
+  expect(clock.pendingTimers()).toBe(0);
+  clock.advance(16);
+  expect(frames).toEqual(['ab', 'c']);
+});
+
 it('L20 AC 17, L27 AC 11: pauses at the producer and on unacknowledged output, splits only complete UTF-8', () => {
   const clock = new FakeClock(0);
   const pty = { pause: vi.fn(), resume: vi.fn() };
