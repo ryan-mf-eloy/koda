@@ -20,6 +20,37 @@ const rule = (
 
 const run = (call: CallFacts, ctx: ContextOverrides = {}) =>
   evaluate(call, policyContext(ctx), opts);
+it('L05 AC 24, L09 §5.7.3: only commands confined by Koda qualify for read-only treatment', () => {
+  const native = classCall(['execute'], {
+    toolName: 'commandExecution',
+    command: { line: 'printf local', target: 'posix' },
+  });
+  const peer = { ...native, unconfinedRuntime: true } as const;
+  expect(run(native)).toMatchObject({ decision: 'allow', classes: ['read'] });
+  expect(run(peer)).toMatchObject({ decision: 'ask', classes: ['execute'] });
+  expect(run(peer, { mode: 'plan' })).toMatchObject({ decision: 'deny', reasons: ['mode_plan'] });
+  expect(run(peer, { mode: 'full-access', taint: 'tainted' }).reasons).toContain(
+    'tainted_sensitive',
+  );
+  const missing = { required: true, active: false, allowUnsandboxed: false };
+  expect(run(peer, { sandbox: missing })).toMatchObject({
+    decision: 'deny',
+    reasons: ['sandbox_unavailable'],
+  });
+  expect(run(peer, { sandbox: { ...missing, allowUnsandboxed: true } }).decision).toBe('ask');
+});
+
+it('L09 AC 20: an unwrapped CLI needs the target acknowledgement for unattended allow rules', () => {
+  const toolName = 'commandExecution';
+  const rules = [rule('rul_u', 'allow', { kind: 'tool' }, { toolName, appliesUnattended: true })];
+  const call = classCall(['execute'], { toolName, unconfinedRuntime: true });
+  const sandbox = { required: true, active: true, allowUnsandboxed: false, acknowledged: false };
+  const ctx = { sandbox, rules, unattended: true };
+  expect(run(call, ctx).reasons).toEqual(['unattended_sensitive']);
+  expect(run(call, { ...ctx, sandbox: { ...sandbox, acknowledged: true } }).decision).toBe('allow');
+  expect(run(classCall(['execute'], { toolName }), ctx).decision).toBe('allow');
+});
+
 it('L16 AC 28 keeps destructive SQL one-shot after an allow rule, including full access', () => {
   const toolName = 'postgres__execute';
   const rules = [rule('rul_saved', 'allow', { kind: 'tool' }, { toolName })];

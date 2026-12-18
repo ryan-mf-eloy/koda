@@ -4,7 +4,7 @@ import type { Id } from '@koda/contracts/ids';
 import { inAny, isDenylisted, isWithin } from '../paths/scope';
 import { isPathRule, pathTooBroad } from '../rules/matchers';
 import { proposeRule } from '../rules/propose';
-import { analyse, type Analysis } from './analyse';
+import { analyse, sandboxApplies, type Analysis } from './analyse';
 import { baseOutcome } from './base-table';
 import { matchingAllowRule, matchingAskRule, readRuleFor } from './rule-match';
 import type { CallFacts, Evaluation, PolicyContext } from './types';
@@ -136,7 +136,7 @@ function askSteps(
     const opaque = a.line?.opaque === true;
     // §5.10: on a target without an active sandbox an `applies_unattended` rule applies only
     // once the target is acknowledged.
-    const acknowledged = ctx.sandbox.active || ctx.sandbox.acknowledged !== false;
+    const acknowledged = sandboxApplies(call, ctx) || ctx.sandbox.acknowledged !== false;
     const exempt =
       acknowledged &&
       !has(classes, 'spend') &&

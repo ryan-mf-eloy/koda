@@ -910,6 +910,12 @@ acknowledgement of §5.15, which lists `koda_sandbox: N` among the rows (§5.7 r
 measured fact about nesting sandboxes, recorded by the spike, not a withheld capability: when a
 later spike passes, a `runtimes.json` update turns the cell to "yes" and the row to `M`.
 
+For the current launchers the permission callback describes an operation
+executed by the CLI outside Koda's sandbox (R3270). Mark that fact in the
+trusted adapter, including unknown tool kinds. A CLI's own confinement does
+not establish Koda confinement. A tool relayed back to Koda for execution
+uses the normal Koda policy path. See L09 §§5.7.3, 5.10.
+
 #### 5.9.2 Tool kinds to risk classes
 
 How each runtime's tool kinds become L00 §4.9 classes for L09's decision. Names are confirmed against

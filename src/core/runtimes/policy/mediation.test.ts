@@ -154,6 +154,9 @@ it('L05 AC 24 records unasked decisions without arguments or path facts', async 
     decide.mockReturnValueOnce({ ...decision, decision: result });
     expect(await m.permission(start, turn, request, abort.signal)).toBe(result === 'allow');
   }
+  expect(decide).toHaveBeenCalledWith(
+    expect.objectContaining({ facts: expect.objectContaining({ unconfinedRuntime: true }) }),
+  );
   expect(audit).toHaveBeenCalledTimes(2);
   expect(audit.mock.calls[0]?.[0]).toMatchObject({ args: {}, toolName: 'Bash' });
   expect(audit.mock.calls[0]?.[0]).not.toHaveProperty('facts');

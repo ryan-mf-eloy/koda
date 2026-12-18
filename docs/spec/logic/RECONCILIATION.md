@@ -1503,6 +1503,12 @@ separately in the M3 exit gate.
 | R3083 | Cumulative usage     | Scope thread references by credential, agent and session. Advance totals only with a newly recorded ledger row.                                                                                      | L21 §5.2           |
 | R3084 | Queued triggers      | Preserve the original triggering message across handoffs in one conversation. Apply each predecessor cutoff and require the current branch before interpreting a directive or staging an attachment. | L06 §5.8           |
 
+### M6 command confinement
+
+| #     | Topic                                          | Decision                                                                                                                                                                                                               | Documents                               |
+| ----- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| R3270 | Bind sandbox exceptions to the actual executor | Preserve the target availability check. Only a command confined by Koda can qualify as a read or use the active sandbox instead of the target acknowledgement. Exclude permission requests executed by the CLI itself. | L05 §5.9.1, L09 §§5.7.3, 5.10, ADR 0175 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

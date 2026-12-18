@@ -130,6 +130,7 @@ export function deriveCallFacts(o: DeriveOptions): CallFacts {
       : null);
   const inexact = inexactLine || (o.facts === undefined && looksRedacted(o.args));
   return {
+    ...(f.unconfinedRuntime ? { unconfinedRuntime: true } : {}),
     ...(f.git ? { git: f.git } : gitRetry(o)),
     toolName: o.toolName,
     classes: o.classes,

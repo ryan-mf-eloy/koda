@@ -117,7 +117,8 @@ export function createRuntimeMediation(d: MediationDeps) {
         classes,
         argsDigest: digest(operationInput(kind, input)),
         args: input,
-        facts,
+        // The current CLI launchers never install a Koda sandbox around the peer.
+        facts: { ...facts, unconfinedRuntime: true },
       };
       assertActive(start, turn, pid, signal);
       const decision = d.guardrails.decide(request);

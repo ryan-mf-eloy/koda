@@ -62,6 +62,10 @@ function shellPaths(line: CommandLine, judge: PathJudge): PathTarget[] {
   return out;
 }
 
+export function sandboxApplies(call: CallFacts, ctx: PolicyContext): boolean {
+  return ctx.sandbox.active && !call.unconfinedRuntime;
+}
+
 export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
   const cwd = call.command?.cwd ?? ctx.scope.cwd;
   const judge = judgeFor(ctx, cwd);
@@ -88,7 +92,7 @@ export function analyse(call: CallFacts, ctx: PolicyContext): Analysis {
       classes.add('read');
       paths.push({ path: cwd, access: 'read' });
     }
-    const sandboxed = ctx.sandbox.active && line.target === 'posix';
+    const sandboxed = sandboxApplies(call, ctx) && line.target === 'posix';
     const ro = sandboxed ? classifyReadOnly(line, judge) : null;
     let readOnly = ro?.readOnly === true;
     if (ro && readOnly) {

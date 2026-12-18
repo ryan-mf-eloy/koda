@@ -918,7 +918,12 @@ only if no sensitive-pattern file (step 18 list) exists under the paths searched
 lister, at most 10,000 entries; over the cap → `execute`). If one exists, the line carries reason
 `sensitive_file` (step 18).
 
-Without an active sandbox every shell command is `execute`.
+Without an active sandbox every shell command is `execute`. Check confinement
+for the operation being approved (R3270). A working native launcher cannot
+downgrade an external CLI's own commands to reads. It also cannot stand
+in for the target acknowledgement at step 22 for those calls. Step 9 still
+refuses a command on a target missing its required sandbox unless the target's
+switch permits it. Koda tools called over the bridge use their own executor.
 
 #### 5.7.4 Dangerous patterns (step 21)
 
