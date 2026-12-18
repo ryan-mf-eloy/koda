@@ -3,6 +3,20 @@ import { TOOL_CLASSES, ToolNameSchema } from '../../../src/contracts/entities/to
 import { loadFakeScript } from '../../fake-model';
 import { RUN_FIXTURES } from '../runs';
 import { FIXTURE_TOOLS } from '.';
+import { catalogue } from '../../../src/renderer/src/services/mock-core/catalogue';
+import { desktopFixture } from '../../../src/core/api/compose/m4-fixture';
+import { defaultRoutes, startFakeProviderServer } from '../../fake-provider-http';
+import { nativeDefinitions } from './catalogue';
+
+const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
+
+it('L30 AC 2 keeps every browser tool schema in sync with the paged Core catalogue', async () => {
+  const { client } = await desktop();
+  const rows = await nativeDefinitions(client);
+  const details = [];
+  for (const { name } of rows) details.push(await client.tools.get({ name }));
+  expect(catalogue).toEqual(details);
+});
 
 describe('shared M3 fixtures', () => {
   it('every run fixture is a JSON script test.fakeModel.load accepts', () => {

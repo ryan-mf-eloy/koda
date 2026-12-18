@@ -138,6 +138,7 @@ it.each(['sha1', 'sha256'] as const)(
     ]);
     expect(await code.getIssue({ repoId, number: 23 })).toMatchObject({
       number: 23,
+      assignmentAvailable: false,
       comments: [{ body: 'Reproducible' }],
     });
     expect((await code.listPipelines({ repoId, branch })).items).toMatchObject([

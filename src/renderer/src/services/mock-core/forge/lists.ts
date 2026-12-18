@@ -113,7 +113,7 @@ export const listHandlers = {
       .map(({ comments: _, ...issue }) => issue);
     return page(ctx, i, 'issues:' + i.state, items, 100);
   },
-  'code.getIssue': (i, ctx) => issue(ctx, i),
+  'code.getIssue': (i, ctx) => ({ ...issue(ctx, i), assignmentAvailable: true }),
   'code.listPipelines': (i, ctx) => {
     const items = [...ctx.state.code.pipelines.values()]
       .filter((v) => v.repoId === i.repoId && (!i.branch || v.branch === i.branch))

@@ -29,7 +29,7 @@ export function IssueDrawer({ repo, number, onClose }: IssueDrawerProps) {
   const issue = query.status === 'ready' ? query.data : undefined;
   const assign = useCommand('code.assignIssue');
   const { capabilities } = useConnection();
-  const available = !!capabilities?.has('code.assignIssue');
+  const available = issue?.assignmentAvailable === true && !!capabilities?.has('code.assignIssue');
   const [created, setCreated] = useState<{
     agentId: string;
     taskId: string;

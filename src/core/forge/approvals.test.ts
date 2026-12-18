@@ -113,6 +113,8 @@ it('L20 §5.10 passes one canonical issue to the work import port without changi
     },
   );
   const input = { ...f.subject, agentId: f.agentId };
+  expect(await f.service.getIssue(f.subject, caller)).toMatchObject({ assignmentAvailable: true });
+  expect(assigned).toEqual([]);
   await f.service.assignIssue(input, caller);
   expect(assigned).toEqual([
     { ...input, title: pull.title, url: 'https://github.com/org/project/issues/3' },

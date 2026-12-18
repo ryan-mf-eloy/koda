@@ -361,7 +361,10 @@ turn. Only a scripted model turn records model usage.
   A simulated Core crash stops that instance.
   Other builds omit all three hooks.
 - **Tools.** A snapshot of the native tools' public details supplies the browser catalogue.
-  The contract suite compares every definition with the headless Core. Fixture tools appear in
+  Compare every definition from all pages with the composed Core during local checks
+  and with the headless Core in the contract suite. The snapshot includes the 18
+  forge tools registered in M6. Their schemas describe the available operations.
+  Project and account checks still apply when a tool runs (R3308). Fixture tools appear in
   that catalogue only in test builds. Overrides affect the workspace and its scripted decisions.
   Tool calls expose the displayed target, lifecycle, and paged fixture output. A simulated
   background shell job streams the echoed command until cancellation. No process is launched.

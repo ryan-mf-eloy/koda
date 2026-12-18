@@ -140,6 +140,7 @@ export async function demoIssues(client: KodaClient) {
   );
   if (!issue) throw new Error('missing issue');
   const input = { repoId, number: issue.number };
+  expect(await code.getIssue(input)).toMatchObject({ assignmentAvailable: true });
   const assigned = await code.assignIssue({ ...input, agentId });
   expect((await code.getIssue(input)).assigneeAgentId).toEqual(agentId);
   const { worktreeId } = assigned.value;

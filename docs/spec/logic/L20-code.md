@@ -1130,6 +1130,13 @@ cannot be converted to a fresh dispatch.
   in it (a user-started run, L17 §5.13), and writes `issue_links`. `Issue.assigneeAgentId` comes from `issue_links`. Koda does not
   change the forge issue's assignee.
 
+R3303. The optional `assignmentAvailable` boolean on `code.getIssue`
+reflects whether the work import service can receive the issue. It describes
+availability only. The command must still check the selected issue, project,
+account and agent. Keep the command registered when the producer is absent
+and refuse the request before any side effect. The browser mock can create
+a fixture assignment.
+
 ### 5.11 Agent roles per project
 
 Record the ephemeral model purpose with the queued plan run (L06 §2.3, R2389).
@@ -1552,7 +1559,10 @@ The issue drawer reads its own number even when it is outside the current filter
 The browser button uses the verified detail URL. Missing totals appear as a dash and
 partial comment histories show their coverage. Only a confirmed assignment receipt
 links to a newly created task and worktree. Independent worktree creation remains
-available without task creation (R2887).
+available without task creation (R2887). Enable assignment only when the
+connection advertises `code.assignIssue` and the current detail sets
+`assignmentAvailable` to true. A missing or false value uses the existing
+unavailable message (R3303).
 
 ### 9.5 Pipeline views
 

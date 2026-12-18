@@ -110,7 +110,8 @@ export function createForge(d: ForgeDeps) {
       );
     },
     async getIssue(i, a) {
-      return (await issue(client(i, a), i.number)).item;
+      const { item } = await issue(client(i, a), i.number);
+      return { ...item, assignmentAvailable: !!d.issues };
     },
     async listPipelines(i, a) {
       const c = client(i, a);

@@ -1948,6 +1948,18 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R3304 | Run approved setup through dev attach | Exercise the bundled PTY host with two approved local exit codes in both Git object formats. Check revocation on edit, failed setup and successful recovery. Require validated results for both approval and execution on each contract leg. | L20 AC 4, L28 §5.4 |
 
+### M6 issue assignment readiness
+
+| #     | Topic                      | Decision                                                                                                                                                                                              | Documents          |
+| ----- | -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R3303 | Issue assignment readiness | Ask the current issue detail whether work import is available. Advertising the command alone does not establish readiness. Preserve independent worktree creation, typed refusal and mock assignment. | L20 §§5.10 and 9.4 |
+
+### M6 browser catalogue coverage
+
+| #     | Topic                  | Decision                                                                                                                                                                         | Documents                  |
+| ----- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| R3308 | Native forge catalogue | Mirror all 18 registered forge tools in the browser. Read every page and compare full definitions in local tests as well as the two-leg contract suite. Keep fixtures test-only. | L08 §5, L30 §5.12 and AC 2 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

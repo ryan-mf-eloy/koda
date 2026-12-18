@@ -117,6 +117,7 @@ export const IssueSummarySchema = z.strictObject({
   createdAt: at,
 });
 export const IssueSchema = IssueSummarySchema.extend({
+  assignmentAvailable: z.boolean().optional(),
   comments: z.array(z.strictObject({ id: label, author: label, at, body })).max(50),
 });
 const stage = z.strictObject({ name: label, jobs: z.array(job).max(1000) });
