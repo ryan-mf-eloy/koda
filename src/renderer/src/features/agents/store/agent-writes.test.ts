@@ -93,3 +93,33 @@ describe('saving an agent (L30 §5.9 rows 4, 7)', () => {
     ]);
   });
 });
+
+it('L10 AC 33: a scope approval and opt-ins travel with the audience in one patch, outside full access', async () => {
+  const externalRuntimeAcks: AgentView['externalRuntimeAcks'] = [
+    { runtime: 'codex', targetKey: 'local', rows: [{ key: 'scope', letter: 'N' }] },
+  ];
+  const permissions = { ...nova.permissions, audience: 'anyone' as const };
+  const before = {
+    ...nova,
+    permissions: { ...nova.permissions, audience: 'only-me' as const },
+    externalRuntimeAcks: [],
+    externalMemory: 'off' as const,
+    externalKnowledge: false,
+  };
+  const next = {
+    ...before,
+    permissions,
+    externalRuntimeAcks,
+    externalMemory: 'pinned' as const,
+    externalKnowledge: true,
+  };
+  await applyAgentEdit(before, next);
+  expect(updates()).toEqual([
+    expect.objectContaining({
+      patch: {
+        permissions: { ...permissions, externalMemory: 'pinned', externalKnowledge: true },
+        externalRuntimeAcks,
+      },
+    }),
+  ]);
+});

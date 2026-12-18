@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, Ref } from 'react';
+import { useState, type ButtonHTMLAttributes, type Ref } from 'react';
 import { CircleHelp } from 'lucide-react';
 import { RingProgress, Tooltip } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
@@ -25,8 +25,9 @@ export function ContextTrigger({
   ref,
   ...props
 }: ContextTriggerProps) {
+  const [hint, setHint] = useState(false);
   return (
-    <Tooltip content={tooltip} open={open ? false : undefined}>
+    <Tooltip content={tooltip} open={!open && hint} onOpenChange={setHint}>
       <button
         ref={ref}
         type="button"

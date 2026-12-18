@@ -789,6 +789,11 @@ loop. Keep a ledger row for each actual call and never log the vendor error body
 
 ## 9. UI mapping
 
+A runtime may support manual compaction without reporting token counts.
+Keep that action when the Core offers it. Never add a meter, threshold or
+estimated saving to an unreported count. Unsupported commands stay in the
+draft and do not become chat messages.
+
 | UI piece                                           | Change                                                                                                                                                                                                                                                                     |
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `services.chat.contextUsage`                       | becomes `context.usage`; refetched on `conversation:<id>` changes                                                                                                                                                                                                          |

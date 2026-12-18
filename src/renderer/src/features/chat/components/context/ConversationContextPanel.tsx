@@ -8,6 +8,7 @@ import { cn } from '@/shared/lib/cn';
 import { ClearConversationDialog } from './ClearConversationDialog';
 import { LastSummary } from './SummaryLink';
 import { ContextModelLine } from './ContextModelLine';
+import { ContextControls } from './ContextControls';
 import { ContextUsagePanel } from './ContextUsagePanel';
 import { hasUsage, useConversationContext } from './use-conversation-context';
 
@@ -43,7 +44,7 @@ export function ConversationContextPanel({
     return <p className="text-xs text-fg-muted">{t('context.unavailable')}</p>;
   }
   const compact = async () => {
-    if (sending) return;
+    if (sending || !usage.canCompact || usage.compacting || usage.pendingCompaction) return;
     setSending(true);
     try {
       if (await compactConversation(conversation.id)) await refetch();
@@ -55,6 +56,8 @@ export function ConversationContextPanel({
   const managed = !!usage.managedBy || usage.source === 'runtime';
   const actions = variant === 'full' && !readOnly;
   const clear = onRequestClear ?? (() => setConfirmClear(true));
+  const canCompact = usage.canCompact && !sending && !usage.compacting && !usage.pendingCompaction;
+  const onCompact = actions && (!managed || usage.canCompact) ? () => void compact() : undefined;
   return (
     <>
       <div className={cn('flex flex-col gap-3', className)}>
@@ -75,9 +78,7 @@ export function ConversationContextPanel({
             heading={heading}
             variant={variant}
             pendingCompaction={usage.pendingCompaction && !usage.compacting}
-            canCompact={
-              usage.canCompact && !sending && !usage.compacting && !usage.pendingCompaction
-            }
+            canCompact={canCompact}
             onAutoCompactChange={
               actions && !managed
                 ? (value: AutoCompactSetting) =>
@@ -86,13 +87,16 @@ export function ConversationContextPanel({
                     )
                 : undefined
             }
-            onCompact={actions && (!managed || usage.canCompact) ? () => void compact() : undefined}
+            onCompact={onCompact}
             onClear={actions ? clear : undefined}
           />
         ) : actions ? (
-          <Button size="sm" variant="ghost" onClick={clear}>
-            {t('context.clear')}
-          </Button>
+          <ContextControls
+            usage={usage}
+            canCompact={canCompact}
+            onCompact={usage.canCompact ? onCompact : undefined}
+            onClear={clear}
+          />
         ) : null}
         {usage.lastCompaction && variant === 'full' ? (
           <LastSummary conversationId={conversation.id} compactionId={usage.lastCompaction.id} />

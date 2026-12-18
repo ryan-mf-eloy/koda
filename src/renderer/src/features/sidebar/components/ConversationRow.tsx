@@ -1,3 +1,4 @@
+import { SidebarWarning } from '@/features/providers';
 import { BellOff, Pin } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { Conversation } from '@/domain';
@@ -95,6 +96,7 @@ export function ConversationRow({
           <span className={cn('truncate', bold ? 'font-semibold text-fg' : 'font-medium')}>
             {name}
           </span>
+          <SidebarWarning row={conversation} />
           {pinned ? (
             <Pin
               strokeWidth={1.75}

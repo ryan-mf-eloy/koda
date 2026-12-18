@@ -135,7 +135,8 @@
     "integrations": "Integrações",
     "git": "Git",
     "privacy": "Privacidade e dados",
-    "about": "Sobre"
+    "about": "Sobre",
+    "labs": "Labs"
   },
   "sectionDescriptions": {
     "memory": "Escolha como o Koda pesquisa seus dados e lê texto em imagens.",
@@ -149,7 +150,8 @@
     "integrations": "Apps e serviços que seus agentes podem usar.",
     "git": "Perfis, branches, commits e pull requests dos seus agentes.",
     "privacy": "O que o Koda guarda e o que sai da sua máquina.",
-    "about": "Versão, atualizações e quem faz o Koda."
+    "about": "Versão, atualizações e quem faz o Koda.",
+    "labs": "Conecte CLIs de agentes e gerencie os limites de processos."
   },
   "groups": {
     "memorySearch": "Pesquisa",
@@ -178,7 +180,8 @@
     "danger": "Zona de perigo",
     "updates": "Atualizações",
     "imageHosts": "Imagens remotas",
-    "backups": "Backups"
+    "backups": "Backups",
+    "agentRuntimes": "Runtimes de CLI"
   },
   "rows": {
     "addAgents": {
@@ -428,6 +431,22 @@
     "terminalScrollback": {
       "label": "Histórico do terminal",
       "description": "Linhas armazenadas por terminal, de 1.000 a 100.000."
+    },
+    "agentClis": {
+      "label": "CLIs de agentes",
+      "description": "Assinaturas de Claude Code, Codex, GitHub Copilot, Grok Build e ACP"
+    },
+    "maxProcesses": {
+      "label": "Processos de CLI simultâneos",
+      "description": "Número máximo de processos ativos, de 1 a 32."
+    },
+    "idleProcessMinutes": {
+      "label": "Parar processos inativos após",
+      "description": "Entre 1 e 60 minutos."
+    },
+    "turnCapMinutes": {
+      "label": "Tempo máximo por turno",
+      "description": "Entre 1 e 240 minutos. O Koda também aplica esse limite quando uma CLI não informa o uso."
     }
   },
   "options": {
@@ -653,7 +672,8 @@
       "integrations": "Configurações: Integrações",
       "git": "Configurações: Git",
       "privacy": "Configurações: Privacidade e dados",
-      "about": "Configurações: Sobre"
+      "about": "Configurações: Sobre",
+      "labs": "Configurações de Labs"
     },
     "themeDark": "Mudar para o tema escuro",
     "themeLight": "Mudar para o tema claro",

@@ -1,3 +1,4 @@
+import type { OutputOf } from '@/services';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -647,7 +648,9 @@ describe('L07 §9: action routing from the chat', () => {
       const box = await open();
       fireEvent.click(await screen.findByRole('button', { name: 'Context usage unavailable' }));
       expect(await screen.findByText('Managed by ' + runtime)).toBeVisible();
-      if (!supported) expect(screen.queryByRole('button', { name: 'Compact now' })).toBeNull();
+      const button = screen.queryByRole('button', { name: 'Compact now' });
+      if (supported) expect(button).toBeEnabled();
+      else expect(button).toBeNull();
       fireEvent.keyDown(document, { key: 'Escape' });
       await advance(300);
       fireEvent.change(box, { target: { value: '/compact' } });
@@ -713,7 +716,7 @@ describe('L07 §9: action routing from the chat', () => {
     expect(harness.callsTo('conversations.export')).toHaveLength(2);
     expect(box).toHaveValue('');
   });
-  it('keeps a concurrent draft and locks sends during a smaller-window handoff', async () => {
+  it('L06 AC 25: keeps a concurrent draft and refreshes the transcript after a smaller-window handoff', async () => {
     let release!: () => void;
     const waiting = new Promise<void>((resolve) => {
       release = resolve;
@@ -727,7 +730,11 @@ describe('L07 §9: action routing from the chat', () => {
             ? call
             : async (input, options) => {
                 await waiting;
-                return call(input, options);
+                const response = (await call(
+                  input,
+                  options,
+                )) as OutputOf<'conversations.switchModel'>;
+                return { ...response, value: { ...response.value, handoff: true } };
               },
         ),
     });
@@ -740,8 +747,10 @@ describe('L07 §9: action routing from the chat', () => {
     fireEvent.change(box, { target: { value: 'keep this draft' } });
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(harness.callsTo('sessions.send')).toHaveLength(0);
+    const before = harness.callsTo('messages.list').length;
     release();
     await advance(1000);
+    expect(harness.callsTo('messages.list').length).toBeGreaterThan(before);
     expect(screen.queryByText('Summarising before switching…')).toBeNull();
     expect(box).toHaveValue('keep this draft');
     expect(await screen.findByRole('button', { name: /of context used/ })).toBeVisible();

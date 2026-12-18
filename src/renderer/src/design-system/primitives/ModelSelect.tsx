@@ -21,6 +21,7 @@ export interface ModelSelectLabels {
   tier: Record<Model['tier'], string>;
   /** Badge on a provider group that is not connected. */
   offline?: string;
+  runtime?: (model: Model) => string;
 }
 
 export interface ModelSelectProps {
@@ -93,6 +94,9 @@ export function ModelSelect({
         className="shrink-0 text-fg-secondary"
       />
       <span className="truncate text-fg">{current.model.name}</span>
+      {labels.runtime?.(current.model) && (
+        <span className="truncate text-xs text-fg-muted">{labels.runtime(current.model)}</span>
+      )}
       {variant === 'field' ? (
         <span className="hidden truncate text-fg-muted @[16rem]:inline">
           {current.provider.name}
@@ -212,7 +216,14 @@ export function ModelSelect({
                     <Command.Item
                       key={model.id}
                       value={model.id}
-                      keywords={[model.name, model.slug, provider.name, labels.tier[model.tier]]}
+                      keywords={[
+                        model.name,
+                        model.slug,
+                        provider.name,
+                        labels.tier[model.tier],
+                        labels.runtime?.(model) ?? '',
+                      ]}
+                      disabled={offline || !model.enabled || !model.available}
                       onSelect={() => choose(model.id)}
                       className={itemClass}
                     >
@@ -232,6 +243,7 @@ export function ModelSelect({
                           </span>
                         </span>
                         <span className="truncate text-xs text-fg-muted tabular-nums">
+                          {labels.runtime?.(model) && <>{labels.runtime(model)} · </>}
                           {labels.context(model.contextWindow)}
                           <span aria-hidden> · </span>
                           {labels.price(model.inputPricePerMTok, model.outputPricePerMTok)}

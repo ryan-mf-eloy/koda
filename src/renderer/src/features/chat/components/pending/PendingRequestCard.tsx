@@ -1,3 +1,4 @@
+import { ApprovalWarning } from '@/features/providers';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { ChevronLeft, ChevronRight, LocateFixed } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -132,6 +133,7 @@ export function PendingRequestCard({ ref }: PendingRequestCardProps) {
               ? translateMessage({ key: current.block.title })
               : current.block.title}
           </span>
+          <ApprovalWarning approval={current.approval?.source} />
           <span className="truncate text-xs text-fg-muted">
             {label}
             {current.block.expiresAt ? <Expiry expiresAt={current.block.expiresAt} /> : null}

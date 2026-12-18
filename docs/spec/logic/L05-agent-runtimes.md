@@ -1434,6 +1434,34 @@ in-process helper measurement excludes executable startup and user response.
 
 ## 9. UI mapping
 
+Confirm that removing a CLI login deletes its separate configuration folder,
+when present. If the Core reports pinned agents, name them in a second
+confirmation. Only that decision can force removal of the individual login.
+
+Use the active conversation projection for the sidebar warning and the
+specific session for persisted work or approvals. Display the Core's row
+keys in the header popover. A later session must never stamp its warning
+on an inherited message.
+
+The composer reads the lead agent and active session together. Before
+accepting full access, send only the uncovered rows and the version the
+user reviewed for that target. If the Core refuses stale rows, reload
+and require a new decision. Never apply a reply to another target.
+
+Labs reads the installations for one execution target. Its disclosure identifies
+the CLI, partial guarantees, subscription charges and how to turn the runtime
+off. Bind acceptance to the displayed version. Use a native file grant to
+select a binary. Installation and sign-in open only the terminal returned by
+the Core. On close, refresh detection and account state. Unknown installer or
+login availability must never lead to a fabricated terminal.
+
+For custom ACP agents show the resolved executable, individual arguments and
+environment names before sending the review digest. Each environment value
+uses its own provider Secure Form. Clear the inputs and cancel unclaimed forms on failure. Allow
+review of a saved, untrusted definition after leaving the dialog.
+The shared ACP flag cannot substitute for trust in a specific definition.
+Finish an account check before allowing sign-in or removal in that row.
+
 - Agent editor **Model** section: `ModelSelect` lists models of every connected connection; models
   from a `cli` credential show the runtime as a small label ("via Claude Code"). Effort from the
   runtime profile (L04 §5.6).

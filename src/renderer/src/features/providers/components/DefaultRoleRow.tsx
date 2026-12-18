@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { ModelSelect, toast } from '@/design-system/primitives';
 import { formatCost } from '@/shared/lib/format';
 import { blendedPrice } from '../lib/models';
+import { useOneShotProviders } from '../runtimes/roles';
 import { setDefault } from '../lib/actions';
 import { useProvidersData } from '../lib/data';
 import { allModels, type DefaultRole } from '../store';
@@ -16,9 +17,13 @@ export function DefaultRoleRow({ role }: DefaultRoleRowProps) {
   const { t, i18n } = useTranslation('providers');
   const { providers, defaults } = useProvidersData();
   const value = defaults[role];
+  const single = role === 'fast' || role === 'title';
+  const { choices, local, loading } = useOneShotProviders(providers);
+  const options = single ? choices : providers;
+  const empty = single && !loading && !options.some((p) => p.models.length > 0);
   const labels = useModelSelectLabels();
-  const model = allModels(providers).find((item) => item.id === value);
-  const price = model ? blendedPrice(model) : 0;
+  const model = allModels(options).find((item) => item.id === value);
+  const price = model ? blendedPrice(model) : null;
   const provider = model ? providers.find((item) => item.id === model.providerId) : undefined;
   // Every conversation's text reaches this provider (L04 §5.8 role consent): said, not buried.
   const consent =
@@ -42,7 +47,8 @@ export function DefaultRoleRow({ role }: DefaultRoleRowProps) {
         {consent ? <span className="text-xs text-fg-muted">{consent}</span> : null}
       </div>
       <ModelSelect
-        providers={providers}
+        providers={options}
+        disabled={single && (!local || empty)}
         value={value}
         onValueChange={(modelId) => {
           if (!modelId || modelId === value) return;
@@ -50,7 +56,7 @@ export function DefaultRoleRow({ role }: DefaultRoleRowProps) {
             if (saved) toast({ tone: 'success', title: t('toast.defaultSet', { role: title }) });
           });
         }}
-        labels={labels}
+        labels={empty ? { ...labels, placeholder: t('runtime.noRole.' + role) } : labels}
         align="end"
         aria-label={t('defaults.modelFor', { role: title })}
         className="w-64"

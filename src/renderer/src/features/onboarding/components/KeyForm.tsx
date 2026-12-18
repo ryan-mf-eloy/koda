@@ -2,13 +2,14 @@ import { CircleAlert, CircleCheck, RotateCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { brandLabel } from '@/design-system/brands';
 import { Button, Field, Input } from '@/design-system/primitives';
-import { useKeyInput } from '@/features/providers';
+import { SubscriptionChoice, useKeyInput } from '@/features/providers';
 import { supportsSubscription } from '@/services';
-import type { OnboardingState, ProviderChoice } from '../lib/onboarding-reducer';
+import type { OnboardingAction, OnboardingState, ProviderChoice } from '../lib/onboarding-reducer';
 import { canTest } from '../lib/onboarding-reducer';
 
 export interface KeyFormProps {
   provider: ProviderChoice;
+  dispatch: (action: OnboardingAction) => void;
   state: OnboardingState;
   onKeyEdited: (filled: boolean) => void;
   onBaseUrl: (baseUrl: string) => void;
@@ -20,7 +21,14 @@ export interface KeyFormProps {
  * The key field (a Secure Form field: uncontrolled, its value goes to the Core on Test), local
  * detection for Ollama, or base URL + optional key for "Other" (L26 §5.9).
  */
-export function KeyForm({ provider, state, onKeyEdited, onBaseUrl, onTest }: KeyFormProps) {
+export function KeyForm({
+  provider,
+  dispatch,
+  state,
+  onKeyEdited,
+  onBaseUrl,
+  onTest,
+}: KeyFormProps) {
   const { t } = useTranslation('onboarding');
   const { attach, onChange, read, clear } = useKeyInput();
   const status = state.keyStatus;
@@ -56,17 +64,33 @@ export function KeyForm({ provider, state, onKeyEdited, onBaseUrl, onTest }: Key
     ) : null;
 
   const retry =
-    status === 'error' ? (
+    status === 'error' && ready ? (
       <Button size="sm" variant="ghost" icon={<RotateCw strokeWidth={1.75} />} onClick={run}>
         {t('connect.retry')}
       </Button>
     ) : null;
 
-  // "Use my subscription" waits for L05 (M6): only the quiet Labs line, for brands that have one.
   const labs =
     provider !== 'other' && provider !== 'ollama' && supportsSubscription(provider) ? (
-      <p className="text-xs text-fg-muted">{t('connect.cli_in_labs')}</p>
+      <SubscriptionChoice
+        brand={provider}
+        disabled={status === 'testing' || status === 'ok'}
+        onStart={() => {
+          clear();
+          onKeyEdited(false);
+          dispatch({ type: 'testStart' });
+        }}
+        onResult={(outcome) => dispatch({ type: 'testDone', outcome, provider })}
+      />
     ) : null;
+
+  if (provider === 'copilot')
+    return (
+      <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-4">
+        {labs}
+        {result}
+      </div>
+    );
 
   if (local) {
     return (

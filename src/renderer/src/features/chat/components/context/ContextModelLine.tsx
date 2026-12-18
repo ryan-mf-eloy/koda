@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { ModelIcon } from '@/design-system/brands';
 import { EffortPill } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
-import { useEffortLabels } from '@/shared/models';
+import { useEffortLabels, useModelSelectLabels } from '@/shared/models';
 import { useChat } from '../chat-context';
 import { useChatStore } from '../model';
 
@@ -12,6 +12,7 @@ export function ContextModelLine({ className }: { className?: string }) {
   const { conversation, providers } = useChat();
   const settings = useChatStore((state) => state.chats[conversation.id]?.composer);
   const efforts = useEffortLabels();
+  const labels = useModelSelectLabels();
   if (!settings?.modelId) return null;
   const provider = providers.find((p) => p.models.some((m) => m.id === settings.modelId));
   const model = provider?.models.find((m) => m.id === settings.modelId);
@@ -28,7 +29,9 @@ export function ContextModelLine({ className }: { className?: string }) {
         className="shrink-0"
       />
       <span className="min-w-0 truncate font-medium text-fg">
-        {model?.name ?? settings.modelId}
+        {[model?.name ?? settings.modelId, model && labels.runtime(model)]
+          .filter(Boolean)
+          .join(' · ')}
       </span>
       <EffortPill effort={settings.effort} label={efforts[settings.effort]} size="sm" />
     </p>

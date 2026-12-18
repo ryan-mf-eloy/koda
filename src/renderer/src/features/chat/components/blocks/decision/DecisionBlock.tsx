@@ -1,5 +1,5 @@
 import { CircleHelp } from 'lucide-react';
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { cn } from '@/shared/lib/cn';
@@ -24,6 +24,7 @@ export const UNDO_MS = UNDO_WINDOW_MS;
 
 export interface DecisionBlockProps {
   block: DecisionBlockData;
+  warning?: ReactNode;
   onChange?: (next: DecisionBlockData) => void;
   /**
    * Answers through the Core: resolves `true` once it took the answer. The first answer wins
@@ -40,6 +41,7 @@ export interface DecisionBlockProps {
 /** The agent asks before acting. Amber hairline and label while pending; one line once answered. */
 export function DecisionBlock({
   block: raw,
+  warning,
   onChange,
   onAnswer,
   expiresAt,
@@ -122,6 +124,7 @@ export function DecisionBlock({
   if (resolved) {
     return (
       <div ref={root}>
+        {warning}
         <DecisionResolved
           title={block.title}
           option={resolved.label}
@@ -153,6 +156,7 @@ export function DecisionBlock({
         <h3 className={cn('font-medium text-fg', compact ? 'text-sm' : 'text-base')}>
           {block.title}
         </h3>
+        {warning}
         {block.description ? (
           <p className={cn('text-sm text-fg-secondary', compact && 'line-clamp-2 text-xs')}>
             {block.description}

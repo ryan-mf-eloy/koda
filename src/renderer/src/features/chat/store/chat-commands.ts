@@ -173,14 +173,27 @@ export async function switchChatModel(
       effort,
     }),
   );
-  const updated = result?.conversation;
-  if (!updated?.modelId || !useChatStore.getState().chats[id]) return false;
+  if (!result) return false;
+  const updated = result.conversation;
+  if (!updated.modelId || !useChatStore.getState().chats[id]) return false;
   useChatStore
     .getState()
     .setComposer(id, { modelId: legacyModelId(updated.modelId), effort: updated.effort ?? effort });
   // Acknowledgement may precede (or replace) our own window's change-feed delivery.
   const input = { conversationId: conversation(id) };
-  await Promise.all([prefetch('context.usage', input), prefetch('chat.slashCommands', input)]);
+  const agentId = updated.leadAgentId ?? updated.agentIds[0];
+  const sessionId = useChatStore.getState().chats[id]?.asOf?.sessionId;
+  const target = agentId && { agentId, ...(sessionId ? { sessionId } : {}) };
+  const refresh = result.handoff
+    ? refreshTranscript(id)
+    : target
+      ? prefetch('guardrails.enforcement', target)
+      : undefined;
+  await Promise.all([
+    refresh,
+    prefetch('context.usage', input),
+    prefetch('chat.slashCommands', input),
+  ]);
   return true;
 }
 

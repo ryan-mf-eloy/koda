@@ -249,5 +249,199 @@
     "title": "Credentials",
     "default": "Default credential",
     "rotate": "Use {{label}} when at limit"
+  },
+  "runtime": {
+    "name": {
+      "claude-cli": "Claude Code",
+      "codex": "ChatGPT (Codex)",
+      "grok": "Grok Build",
+      "copilot": "GitHub Copilot",
+      "acp": "ACP agents",
+      "native": "Koda"
+    },
+    "enable": "Enable {{name}}?",
+    "terms": "Koda starts your installed {{name}} CLI. You sign in yourself. Koda never reads the CLI’s credentials. Usage counts against your plan under the provider’s terms.",
+    "risks": {
+      "claude-cli": "Shell commands can reach files and network destinations outside Koda’s rules. Some versions cannot ask Koda for approval.",
+      "codex": "The CLI can read files beyond the allowed folders. Some modes run commands without asking Koda for approval.",
+      "copilot": "Shell commands can bypass folder, command and network restrictions. The CLI may run without a sandbox.",
+      "grok": "Grok can use its own tools and servers without requesting approval. Koda cannot enforce file or network limits on those calls.",
+      "acp": "ACP agents can run tools or load servers without notifying Koda. Folder, approval, network and budget limits may not apply. This switch applies to all trusted ACP agents."
+    },
+    "limits": "The CLI can act before Koda detects excess usage, stops a loop or interrupts a command. Its own output may include private data. On another host it uses the login from that host.",
+    "disableHint": "Turn this off in Settings → Labs to stop new sessions.",
+    "disclosureVersion": "Notice version {{version}}",
+    "accept": "Accept and enable",
+    "detect": "Check again",
+    "choose": "Choose executable",
+    "install": "Install",
+    "installed": "Installed",
+    "unsupported": "Unsupported or blocked",
+    "missing": "CLI not detected",
+    "degraded": "Titles and summaries use a simple rule until Koda verifies {{name}}.",
+    "labs": "Turn on CLI subscriptions in Settings → Labs.",
+    "none": "No agent CLIs are available.",
+    "addLogin": "Add account",
+    "label": "Account label",
+    "location": "Login configuration",
+    "isolated": "Separate login",
+    "system": "System login",
+    "isolatedHint": "Use a separate configuration folder. Check the account after signing in. Some CLIs may reuse your system login.",
+    "systemHint": "The CLI uses its own settings, which may override Koda’s limits.",
+    "systemExists": "A system login already exists for this CLI.",
+    "duplicate": "This is the same account as your system login.",
+    "state": {
+      "ok": "Signed in",
+      "signed-out": "Signed out",
+      "error": "Could not verify login",
+      "untested": "Login not checked"
+    },
+    "models_one": "{{count}} model",
+    "models_other": "{{count}} models",
+    "signIn": "Sign in",
+    "probe": "Check sign-in",
+    "remove": "Remove login",
+    "removeTitle": "Remove {{name}}?",
+    "removeHint": "Agents pinned to this login will lose that selection. Your system login will remain on this device.",
+    "removeIsolated": "Koda will delete this login’s separate configuration folder and clear it from agents using it.",
+    "revoke": "Revoke full access",
+    "revokeTitle": "Revoke full access for {{name}}?",
+    "revokeHint": "This revokes all approvals for this runtime on {{target}}. Current runs may be interrupted. Grok and other ACP agents share this permission.",
+    "local": "this computer",
+    "addAcp": "Add ACP agent",
+    "acpHint": "Keep secrets out of the command and arguments. Use the protected fields below. Google agents require GEMINI_API_KEY and a separate login.",
+    "agentName": "Name",
+    "command": "Executable",
+    "args": "Arguments, one per line",
+    "registryId": "Registry ID",
+    "env": "Environment variable names",
+    "envHint": "Separate names with commas. Enter each value in its own protected field.",
+    "invalidEnv": "Choose up to 64 unique variable names using letters, digits and underscores.",
+    "review": "Review command",
+    "trustTitle": "Trust {{name}}?",
+    "trustHint": "This program can run commands with your user permissions. Verify every argument before trusting it.",
+    "trust": "Trust and check",
+    "untrusted": "Review required before launch",
+    "digest": "Review digest",
+    "failure": "Couldn’t check agent CLIs.",
+    "retry": "Retry",
+    "loading": "Checking agent CLIs…",
+    "subscription": "Use my subscription",
+    "selectAccount": "Choose a signed-in account",
+    "editPlan": "Plan for {{name}}",
+    "planHint": "Choose a suggestion or enter a plan. Only the price you save counts toward your subscription costs.",
+    "suggestions": "Suggested plans",
+    "choosePlan": "Choose a plan",
+    "planName": "Plan name",
+    "monthly": "Monthly price you pay (USD)",
+    "unknownPrice": "Leave blank if unknown.",
+    "priceRange": "Enter an amount from 0 to 10,000 USD.",
+    "usageUnknown": "This CLI doesn’t report usage limits.",
+    "staleAt": "Last reported {{time}}",
+    "stale": "Usage data is out of date.",
+    "via": "via {{name}}",
+    "noRole": {
+      "title": "None — titles use the first message",
+      "fast": "None — consolidation is off"
+    },
+    "acpSetup": "Add and review an agent first.",
+    "detectFailed": "Detection failed. Check the installation and try again.",
+    "guarantee": {
+      "approval": {
+        "name": "Approval before sensitive actions",
+        "A": "Koda may interrupt sensitive actions only after they start.",
+        "N": "The CLI can act without waiting for your approval."
+      },
+      "scope": {
+        "name": "File and folder boundaries",
+        "A": "The CLI may access files outside the project folder before Koda can stop it.",
+        "N": "Koda cannot keep the CLI inside the project folder."
+      },
+      "denylist": {
+        "name": "Blocked commands and files",
+        "A": "Koda may detect blocked commands or file access only after they start.",
+        "N": "The CLI can reach files or run commands on your block list."
+      },
+      "cli_sandbox": {
+        "name": "CLI process isolation",
+        "N": "The CLI may run without its own operating system sandbox."
+      },
+      "koda_sandbox": {
+        "name": "Koda process isolation",
+        "N": "Commands run with your full user rights and can read or change Koda’s own data, including these safeguards."
+      },
+      "egress": {
+        "name": "Network access",
+        "A": "Network requests may leave the computer before Koda can interrupt them.",
+        "N": "Koda cannot stop shell commands from reaching the network."
+      },
+      "taint": {
+        "name": "Untrusted content",
+        "A": "Koda may detect untrusted input only after the CLI acts on it.",
+        "N": "Koda cannot guarantee that untrusted input will be blocked."
+      },
+      "loops": {
+        "name": "Repeated actions",
+        "A": "Koda interrupts repeated actions after detecting them.",
+        "N": "Koda may not stop repeated actions."
+      },
+      "budgets": {
+        "name": "Spending limits",
+        "A": "Koda checks reported costs after the action and interrupts the run if it exceeds the budget.",
+        "N": "The CLI may spend more than your budget."
+      },
+      "redaction": {
+        "name": "Hiding sensitive values",
+        "N": "Koda hides sensitive values in its display and storage. The CLI can still see them."
+      },
+      "env": {
+        "name": "Environment variables",
+        "N": "The CLI may see environment variables outside Koda’s control."
+      },
+      "mcp": {
+        "name": "MCP tool access",
+        "N": "Koda cannot enforce limits on every MCP tool the CLI can reach."
+      },
+      "kill": {
+        "name": "Emergency stop",
+        "A": "Koda interrupts the CLI and can end its process if it keeps running.",
+        "N": "An emergency stop may leave CLI processes running."
+      }
+    },
+    "removeAllLogins": "Koda will also delete any separate CLI login folders for this provider.",
+    "removeUnknown": "This also deletes any separate login folder for this account. The system login stays on the device.",
+    "usedBy": "These agents use this login and will lose their account selection if you continue. {{agents}}",
+    "unpin": "Unpin and remove",
+    "loginUnavailable": "This login is unavailable on this computer. Check Labs and sign-in status."
+  },
+  "policy": {
+    "saveFirst": "Save the model and account before changing permissions.",
+    "unavailable": "Permissions unavailable. Check the model and try again.",
+    "unsupported": "This runtime does not support this permission mode.",
+    "desktop": "Change this setting on the desktop.",
+    "title": "Review full access",
+    "keep": "Keep {{mode}}",
+    "use": "Use full access",
+    "limits": "Unattended runs, runs started on other devices and runs with untrusted input still use Auto-edit or a stricter mode.",
+    "legend": "M means Koda checks before the action. O means the CLI sandbox enforces the limit. A means Koda can respond only after the action. N means Koda cannot guarantee the limit.",
+    "ownConfig": "Your system login may override some CLI settings.",
+    "guarantee": {
+      "full": "Full safeguards",
+      "partial": "Partial safeguards",
+      "minimal": "Minimal safeguards",
+      "none": "No guaranteed safeguards"
+    },
+    "warning": "Not enforced by Koda",
+    "defaultTitle": "Set full access as the default?",
+    "defaultHint": "This changes the default mode. Each CLI still needs your approval for its own limits on each computer.",
+    "noCompact": "This runtime does not support compaction.",
+    "resume": "The runtime can resume the session.",
+    "newSession": "This runtime starts a new session after a restart.",
+    "steer": "You can steer a running reply.",
+    "queue": "Messages wait for the current reply to finish.",
+    "compact": "You can compact the conversation.",
+    "assignment": "Assigned model and account",
+    "modelMissing": "This agent’s model is unavailable. Check the provider before starting.",
+    "manage": "Manage {{name}} accounts"
   }
 }

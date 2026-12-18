@@ -22,6 +22,7 @@ import { MentionTextarea } from './MentionTextarea';
 import { PriorityIcon } from './PriorityIcon';
 import { PropertyButton } from './PropertyButton';
 import { StateGlyph } from './StateGlyph';
+import { TaskRuntime } from './TaskRuntime';
 import { StatePicker } from './StatePicker';
 
 export interface NewTaskDialogProps {
@@ -59,6 +60,7 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
   const column = states.find((state) => state.id === columnStateId);
   const initial =
     column && !closedCategories.has(column.category) ? column : defaultState(states, 'planned');
+  const assigned = agents.find((agent) => agent.id === assignee);
   const chosen = states.find((state) => state.id === pickedState) ?? initial;
 
   const reset = () => {
@@ -202,6 +204,7 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
             />
           </Field>
         </div>
+        {assigned && <TaskRuntime key={assigned.id} agent={assigned} />}
         <div className="grid grid-cols-2 gap-3">
           <Field label={t('fields.status')}>
             <StatePicker

@@ -1,3 +1,4 @@
+import { ApprovalWarning } from '@/features/providers';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Kbd } from '@/design-system/primitives';
@@ -57,6 +58,7 @@ export function DecisionBox({ item }: DecisionBoxProps) {
     <section className="relative overflow-hidden rounded-lg border border-line bg-surface">
       <span aria-hidden className="absolute inset-y-0 left-0 w-0.5 bg-warning" />
       <div className="flex flex-col gap-3 p-4 pl-5">
+        <ApprovalWarning approval={approval.data} />
         {steps.length ? (
           <div>
             <p className="mb-1.5 text-xs font-medium text-fg-muted">{t('decision.willHappen')}</p>

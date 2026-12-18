@@ -1,3 +1,4 @@
+import { SessionWarning } from '@/features/providers';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { translateMessage } from '@/shared/i18n/translate-message';
@@ -59,6 +60,11 @@ function ClosedElicitation({
   );
 }
 
+function Warning({ context }: { context: BlockContext }) {
+  if (!context.sessionId) return null;
+  return <SessionWarning conversationId={context.conversationId} sessionId={context.sessionId} />;
+}
+
 function RequestBlock({ block, context, onChange }: BlockRendererProps & { block: PendingBlock }) {
   const closed = closedElicitation(block);
   if (closed) return <ClosedElicitation {...closed} />;
@@ -66,6 +72,7 @@ function RequestBlock({ block, context, onChange }: BlockRendererProps & { block
   if (block.type === 'decision') {
     return (
       <DecisionBlock
+        warning={<Warning context={context} />}
         block={block}
         onChange={onChange}
         onAnswer={answers && ((option) => answers.decide(block.id, option))}
@@ -140,7 +147,9 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
     case 'error':
       return <ErrorBlock block={block} />;
     case 'work':
-      return <WorkBlock block={block} mascot={context.mascot} />;
+      return (
+        <WorkBlock block={block} mascot={context.mascot} warning={<Warning context={context} />} />
+      );
     case 'worker':
       return <WorkerBlock block={block} />;
     case 'mcp-app':

@@ -86,6 +86,7 @@ export function usePendingRequests(): PendingRequest[] {
         (unsandboxed || approval.details.noSandbox) && approval.classes.includes('execute');
       return {
         ...card,
+        source: { conversationId: approval.conversationId, sessionId: approval.sessionId },
         details: noSandbox
           ? [
               ...card.details,
