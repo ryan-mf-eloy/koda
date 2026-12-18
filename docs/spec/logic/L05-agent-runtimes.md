@@ -1271,7 +1271,9 @@ Restart and recovery:
 ## 8. Performance
 
 - Native: first token latency is the provider's; Koda's overhead from send to request ≤ 50 ms
-  excluding context assembly (L07).
+  excluding context assembly (L07). Measure from the local client invocation to the SDK
+  stream request. Time the assembled context separately and keep the first sample
+  distinct from the twenty warm samples (R3258).
 - External: process start is the main cost; idle processes are kept 10 min to make the next turn
   start in ≤ 1 s. Detection and probes run off the startup path.
 - Event parsing for stream-json and JSON-RPC is line-based and incremental; deltas are coalesced per

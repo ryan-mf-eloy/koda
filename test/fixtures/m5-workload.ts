@@ -5,7 +5,10 @@ export async function timed(operation: () => unknown) {
     await operation();
     samples.push(performance.now() - start);
   }
-  const first = samples.shift();
+  return summary(samples);
+}
+
+export function summary([first, ...samples]: readonly number[]) {
   samples.sort((a, b) => a - b);
   const percentile = (p: number) => samples[Math.ceil(p * samples.length) - 1];
   return { unit: 'ms', first, n: samples.length, p50: percentile(0.5), p95: percentile(0.95) };

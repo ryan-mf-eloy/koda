@@ -1442,6 +1442,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | R3257 | Keep files, checkpoints and egress on the same checkout | Protect the private index across a restart. Keep a second writer on hold through the final checkpoint, isolate active repository destinations and permit plan readers. | L06 §§5.4, 5.13, L20 AC 19, L09 §5.11 |
 
+### M6 native dispatch budget
+
+| #     | Topic                                     | Decision                                                                                                                                    | Documents        |
+| ----- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| R3258 | Measure the local cost of native dispatch | Observe the real send, assembly and scripted model invocation. Report cold and warm overhead independently of context and provider latency. | L05 §8, L27 §5.4 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
