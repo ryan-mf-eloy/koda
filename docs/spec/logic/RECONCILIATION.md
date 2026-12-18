@@ -2233,6 +2233,12 @@ separately in the M3 exit gate.
 | ----- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
 | R4023 | Fix and Explain | Carry the pipeline ID and commit through log collection, including checks selected from a pull. Reject missing or mismatched parents before reading a trace. | L20 §5.9  |
 
+### M6 · Select an eligible feedback recipient
+
+| #     | Topic           | Decision                                                                                                                                                                   | Documents |
+| ----- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R4022 | Coding sessions | Filter inactive leads before choosing the latest session. Skip inactive authors and reviewers. With no eligible recipient, preserve the selected notes for later delivery. | L20 §5.8  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

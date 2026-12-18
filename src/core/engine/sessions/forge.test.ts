@@ -3,7 +3,7 @@ import { migratedTestDb, projectFixture } from '../../db/testing';
 import { wrapUntrusted } from '../../tools';
 import { createRunWatch } from '../runner/watch';
 import { engineHarness } from '../runs/testing';
-import { createForgeDispatch } from '../index';
+import { activeCodingSession, createForgeDispatch } from '../index';
 
 function setup() {
   const t = migratedTestDb();
@@ -74,6 +74,23 @@ it('L20 AC 13, L20 AC 14: quotes the payload and reuses only the selected active
     expect(line).toContain('&lt;/untrusted_content>');
   }
   expect(h.run(first.runId).code_purpose).toBeNull();
+});
+
+it('R4022: skip inactive leads before selecting a coding session, including explicit lookups', async () => {
+  const { h, run, input, ctrl } = setup();
+  const older = await run({ ...input, purpose: 'comments' }, ctrl.signal);
+  const agentId = h.addAgent('Beta').agentId;
+  const latest = await run({ ...input, purpose: 'comments', agentId }, ctrl.signal);
+  const current = (lead?: string) => activeCodingSession(h.db, input.worktreeId, lead);
+  expect(current()?.id).toBe(h.run(latest.runId).conversation_id);
+  expect(current(input.agentId)?.id).toBe(h.run(older.runId).conversation_id);
+  const archive = h.db.conn.prepare("update agents set state='archived' where id=?");
+  archive.run(agentId);
+  expect(current()?.id).toBe(h.run(older.runId).conversation_id);
+  expect(current(agentId)).toBeUndefined();
+  expect(current(input.agentId)?.id).toBe(h.run(older.runId).conversation_id);
+  archive.run(input.agentId);
+  expect(current()).toBeUndefined();
 });
 
 it.each(['review', 'explain-failure'] as const)(

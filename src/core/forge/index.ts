@@ -4,6 +4,7 @@ import { AsyncIteratorClass } from '@orpc/contract';
 import { idSchema } from '@koda/contracts/schemas/ids';
 export type * from './ports';
 export { context as reviewContext } from './diff';
+export { eligibleAgent } from './target';
 export type * from './agent-ports';
 import { agentTools } from './agent';
 import type { ForgeDeps, ForgeService, ProjectForge } from './ports';

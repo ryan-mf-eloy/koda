@@ -1064,6 +1064,9 @@ A response that only marks a review as read cannot establish a change request.
   repository and number. A matching branch name alone cannot identify it. Prefer the latest
   active session that has an active lead and is visible, writable and local. For a new session,
   try the pull's author agent before the project reviewer. Local notes use the reviewer.
+  Skip inactive leads before ranking sessions and skip inactive authors and
+  reviewers before dispatch. A later selection of an active reviewer can
+  deliver a pending note (R4022).
   The [local feedback contract](../../../test/contract/m6-feedback.ts) exercises a
   refusal with no reviewer, then assigns a reviewer and resends one selected
   note. Observe run completion separately from the queue receipt. Verify the
