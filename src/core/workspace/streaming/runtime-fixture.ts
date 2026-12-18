@@ -82,6 +82,14 @@ export function noHelperRuntime(dir: string, clock: Clock, open: () => Promise<R
   return { registry, rt: registry.get('claude-cli'), start, expectExit };
 }
 
+export const resistant = `
+trap '' HUP TERM
+(trap '' TERM HUP; exec sleep 24) &
+child=$!
+: > started
+wait "$child"
+`;
+
 export const interruptible = `
 trap 'printf "term\\n" >> observed' TERM
 (trap '' TERM HUP; exec sleep 24) &

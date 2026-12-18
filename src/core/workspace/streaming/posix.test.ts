@@ -6,19 +6,11 @@ import { realClock } from '../../kernel';
 import { createProcesses, type SpawnedProcess } from '../../processes';
 import { superviseRuntime } from './pipe';
 import { POSIX_STREAM_SUPERVISOR } from './posix';
-import { interruptible, noHelperRuntime } from './runtime-fixture';
+import { interruptible, noHelperRuntime, resistant } from './runtime-fixture';
 
 let t: MigratedTestDb;
 let spawner: ReturnType<typeof createProcesses>['spawner'];
 let children: SpawnedProcess[];
-
-const resistant = `
-trap '' HUP TERM
-(trap '' TERM HUP; exec sleep 24) &
-child=$!
-: > started
-wait "$child"
-`;
 
 function pipes(proc: SpawnedProcess) {
   const { stdin, stdout, stderr, exited } = proc;
@@ -27,11 +19,17 @@ function pipes(proc: SpawnedProcess) {
   return { stdin, stdout, stderr, exited };
 }
 
-async function launch(script: string, mode: 'group' | 'witness' | 'member' = 'group') {
+const shells = existsSync('/bin/dash')
+  ? (['/bin/sh', '/bin/dash'] as const)
+  : (['/bin/sh'] as const);
+type Launch = (typeof shells)[number] | 'witness' | 'member' | 'occupied';
+
+async function launch(script: string, mode: Launch = '/bin/sh') {
   const base = ['-c', script, 'fixture'];
   const dir = join(t.dir, 'private');
   const supervised = ['-c', POSIX_STREAM_SUPERVISOR, 'supervisor', dir, '/bin/sh', ...base];
   if (mode !== 'witness') mkdirSync(dir, { mode: 0o700 });
+  if (mode === 'occupied') mkdirSync(join(dir, 'input'));
   const args =
     mode === 'member'
       ? ['-c', '/bin/sh "$@"; exit $?', 'owner', ...supervised]
@@ -42,7 +40,7 @@ async function launch(script: string, mode: 'group' | 'witness' | 'member' = 'gr
     owner: 'runtime',
     runId: null,
     stepId: null,
-    command: '/bin/sh',
+    command: mode === '/bin/dash' ? mode : '/bin/sh',
     args,
     cwd: t.dir,
     env: { HOME: t.dir, PATH: '/usr/bin:/bin' },
@@ -104,14 +102,18 @@ describe.skipIf(process.platform === 'win32')(
       t.close();
     });
 
-    it('L05 AC 37: refuses to run a CLI in a group it does not own', async () => {
-      const channel = await launch('touch unexpected', 'member');
-      await expect(
-        superviseRuntime(channel, t.clock, new AbortController().signal),
-      ).rejects.toMatchObject({ code: 'runtime.protocol_error' });
-      expect((await channel.exited).exitCode).toBe(125);
-      expect(existsSync(join(t.dir, 'unexpected'))).toBe(false);
-    });
+    it.each(['member', 'occupied'] as const)(
+      'L05 AC 37: invalid setup (%s) leaves no CLI or watchdog',
+      async (mode) => {
+        const channel = await launch('touch unexpected', mode);
+        await expect(
+          superviseRuntime(channel, t.clock, new AbortController().signal),
+        ).rejects.toMatchObject({ code: 'runtime.protocol_error' });
+        expect((await channel.exited).exitCode).toBe(125);
+        await ended(channel);
+        expect(existsSync(join(t.dir, 'unexpected'))).toBe(false);
+      },
+    );
 
     it('L05 AC 22: a normally exiting CLI does not leave a resistant child holding stdout', async () => {
       const channel = await launch("trap '' TERM HUP; sleep 24 & exit 8");
@@ -122,22 +124,27 @@ describe.skipIf(process.platform === 'win32')(
       expect((await handle.exited).exitCode).toBe(8);
     });
 
-    it('L05 AC 22: accepts binary data across frame boundaries, keeps stderr separate and conveys normal exit', async () => {
-      const channel = await launch('echo diagnostic >&2; cat; exit 7');
-      const proc = await superviseRuntime(channel, t.clock, new AbortController().signal);
-      const bytes = Buffer.concat([
-        Buffer.alloc(8192, 0xff),
-        Buffer.from('\0\n$(touch unexpected)\r'),
-      ]);
-      proc.write(bytes);
-      proc.endInput();
-      const parts = [];
-      for await (const chunk of proc.output) parts.push(Buffer.from(chunk));
-      expect(Buffer.concat(parts)).toEqual(bytes);
-      expect(await proc.exited).toEqual({ exitCode: 7, signal: null });
-      expect(existsSync(join(t.dir, 'unexpected'))).toBe(false);
-      await ended(channel);
-    });
+    it.each(shells)(
+      'L05 AC 22: %s accepts binary data and closes input before the watchdog',
+      async (shell) => {
+        const channel = await launch('echo diagnostic >&2; cat; exit 7', shell);
+        const proc = await superviseRuntime(channel, t.clock, new AbortController().signal);
+        const bytes = Buffer.concat([
+          Buffer.alloc(8192, 0xff),
+          Buffer.from('\0\n$(touch unexpected)\r'),
+        ]);
+        proc.write(bytes);
+        const closed = realClock.now();
+        proc.endInput();
+        const parts = [];
+        for await (const chunk of proc.output) parts.push(Buffer.from(chunk));
+        expect(Buffer.concat(parts)).toEqual(bytes);
+        expect(await proc.exited).toEqual({ exitCode: 7, signal: null });
+        expect(realClock.now() - closed).toBeLessThan(5000);
+        expect(existsSync(join(t.dir, 'unexpected'))).toBe(false);
+        await ended(channel);
+      },
+    );
 
     it.each(['stdin EOF', 'SIGHUP', 'hard kill'])(
       'L05 AC 37: %s stops the resistant group and spares a sibling',

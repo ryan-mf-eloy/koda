@@ -14,6 +14,8 @@ group for the shell. Verify its leadership before starting the approved argument
 vector. Run the frame reader and watchdog in that same group so a blocked write
 cannot delay the deadline. The watchdog remains a member until it ends the group,
 including any descendants still holding an output pipe after the CLI exits.
+Finish FIFO setup before starting the watchdog. Close its copies of the descriptors
+permanently so the shell cannot retain a writer to restore after a function call.
 Each signal targets only that group while the sender belongs to it. Report the
 group and start time for accounting. Never use a number from a frame as a target.
 

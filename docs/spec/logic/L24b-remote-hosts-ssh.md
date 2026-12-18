@@ -1173,7 +1173,10 @@ and `:`, followed by 4–4,096 bytes of padded Base64 and LF. Control lines cont
 `H0000` (heartbeat), `C0000` (close CLI input), `T0000` (group TERM) or `K0000`
 (immediate group KILL), followed by LF. Only control frames are valid after close.
 The desktop bounds queued writes to 16 MiB per channel and closes a stalled channel
-at that limit. The reader and watchdog remain independent while CLI input is blocked.
+at that limit. The shell finishes FIFO setup before starting the watchdog. The watchdog
+permanently closes both FIFO descriptors. Only the frame reader retains a writer, so a
+close frame delivers EOF to the CLI while the control channel remains open. The reader
+and watchdog remain independent while CLI input is blocked.
 The watchdog ends the group if the leader exits and a descendant still holds a pipe.
 See [ADR 0178](../../adr/0178-posix-runtime-pipes.md). Real host launch and reconnect
 accounting remain M10 work.

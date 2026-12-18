@@ -40,6 +40,8 @@ lost() {
 }
 
 watchdog() {
+  # A function redirection can preserve a saved FIFO writer until it returns.
+  exec 4>&- 5<&- </dev/null
   trap '' TERM
   missed=0
   while sleep 1; do
@@ -98,7 +100,7 @@ exec 4<>"$run/input"
 exec 5<"$run/input"
 rm "$run/input" || exit 125
 trap lost HUP PIPE TERM
-watchdog 4>&- 5<&- </dev/null &
+watchdog &
 printf '%s %s\\n' "$$" "$start" >&2 || exit 125
 PATH="$child_path" "$@" <&5 5<&- 4>&- &
 child=$!
