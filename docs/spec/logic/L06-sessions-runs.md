@@ -1283,6 +1283,10 @@ paths, endTreeSha, force, expectedConflictDigest })`, which sets each affected p
    Git restore binds confirmation to the worktree, both tree ids, ref, selected
    paths and current file content and mode. It rechecks the digest under the
    writer reservation and uses a private index loaded from E (R2440).
+   The selected worktree also owns file-tool writes across restart. Another writer
+   can start only after the final snapshot settles. Plan runs use no writer slot
+   or Git checkpoint. A run's Git destinations follow its own checkout and the grant
+   ends with the run (R3257).
    Both records must remain available in the same worktree. C's ref must
    still resolve to its recorded start tree. E may come from a later run
    in the rewind range (R2448).

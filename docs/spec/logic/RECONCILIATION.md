@@ -1436,6 +1436,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
 | R3238 | Share one project authority in Core | Compose the signed project, repository search, Git operations, session checkout, checkpoints, forge, terminals and status. Stop project consumers before account teardown. Require explicit grants for project selection. | L20 §§5.4, 5.8, 5.13, L06 §5, ADR 0161 |
 
+### M6 project writer lifecycle
+
+| #     | Topic                                                   | Decision                                                                                                                                                               | Documents                             |
+| ----- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| R3257 | Keep files, checkpoints and egress on the same checkout | Protect the private index across a restart. Keep a second writer on hold through the final checkpoint, isolate active repository destinations and permit plan readers. | L06 §§5.4, 5.13, L20 AC 19, L09 §5.11 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
