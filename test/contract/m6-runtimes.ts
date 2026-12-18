@@ -1,4 +1,6 @@
 import { expect } from 'vitest';
+import type { EnforcementView } from '@koda/contracts/entities/guardrails';
+import { CliRuntimeSchema } from '@koda/contracts/entities/provider';
 import type { ContractBackend } from './transport';
 import { refusal } from './m6-local';
 
@@ -115,25 +117,36 @@ export async function demoInstalls({ client, files }: ContractBackend) {
 }
 
 export async function demoConsent({ client }: ContractBackend) {
-  const { agents, guardrails, runtimes } = client;
+  const { agents, guardrails } = client;
   const agent = (await agents.list({})).items.find((a) => a.name === 'Rune');
   if (!agent) throw new Error('Missing runtime fixture');
   const target = { agentId: agent.id };
   const view = await guardrails.enforcement(target);
   expect(view).toMatchObject({
+    agentId: agent.id,
     runtime: 'claude-cli',
     guarantee: 'partial',
-    fullAccess: { ackRequired: true },
   });
   expect(view.rows).toHaveLength(13);
   expect(view.rows.find((r) => r.guardrail === 'approval')).toMatchObject({
     level: 'N',
     noteKey: 'own_config',
   });
+  await checkConsent(client, view);
+}
+
+export async function checkConsent(
+  { guardrails, runtimes }: ContractBackend['client'],
+  view: EnforcementView,
+) {
+  const runtime = CliRuntimeSchema.parse(view.runtime);
+  const target = { agentId: view.agentId };
+  expect(view.fullAccess).toMatchObject({ ackRequired: true, ackVersion: 1 });
   const rows = view.fullAccess.unenforced.map(({ guardrail: key, level: letter }) => ({
     key,
     letter,
   }));
+  expect(rows.length).toBeGreaterThan(1);
   await expect(
     runtimes.acknowledgeFullAccess({
       target: { ...target, sessionId: 'ses_01JM0CK0000000000000000082' },
@@ -144,11 +157,12 @@ export async function demoConsent({ client }: ContractBackend) {
   await expect(
     runtimes.acknowledgeFullAccess({ target, rows: rows.slice(1), ackVersion: 1 }),
   ).rejects.toMatchObject({ code: 'runtime.ack_stale' });
+  expect((await guardrails.enforcement(target)).fullAccess.ackRequired).toBe(true);
   expect(
     (await runtimes.acknowledgeFullAccess({ target, rows, ackVersion: 1 })).value.ackId,
   ).toMatch(/^fac_/);
   expect((await guardrails.enforcement(target)).fullAccess.ackRequired).toBe(false);
-  await runtimes.revokeFullAccess({ runtime: 'claude-cli' });
+  expect((await runtimes.revokeFullAccess({ runtime })).value.ok).toBe(true);
   expect((await guardrails.enforcement(target)).fullAccess.ackRequired).toBe(true);
 }
 

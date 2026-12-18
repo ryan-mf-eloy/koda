@@ -785,6 +785,16 @@ launcher for `grok version` and `grok agent stdio`. A real Grok installation, th
 Grok executable and vendor sign-in remain manual checks. A simulated terminal host
 checks each login command and the new probe after a successful exit.
 
+The [headless contract](../../../test/contract/m6-acp.ts) also runs the generic
+peer through dev attach in a temporary home. Confirm that no peer runs before
+trust and disclosure. After opt-in, match both the automatic and explicit
+probe to the isolated login and verify its two model choices. The local
+protocol exercise uses no vendor account (R3317). Bind an agent to the
+selected model. The real Core and the mock must reject a missing session
+and an incomplete row set. Record a complete acknowledgement, observe that
+it applies, then revoke it and check that consent is needed again. No CLI turn
+starts while the acknowledgement is active (R3320).
+
 **ACP authority during a turn** (R3791). Only a reviewed command may probe an
 isolated credential. Offer terminal login only for a supported method with allowed
 arguments and no environment overrides. Never authenticate over the protocol pipes.

@@ -5,6 +5,7 @@ import { demoAcp, demoConsent, demoInstalls } from './m6-runtimes';
 import { demoScript, demoProject } from './m6-local';
 import { realCode, realTerminal } from './m6-real';
 import { realFeedback } from './m6-feedback';
+import { realAcp } from './m6-acp';
 import { answered, coverageRows, m6, type ContractMeta, type RunCase } from './matrix';
 
 // The headless leg has no vendor account, shell installer or remote.
@@ -42,12 +43,8 @@ const refusals = new Set([
   'code.explanation',
   'code.assignIssue',
   'runtimes.setPath',
-  'runtimes.addLogin',
-  'runtimes.probe',
   'runtimes.signIn',
-  'runtimes.capabilities',
   'runtimes.openInstaller',
-  'runtimes.acknowledgeFullAccess',
 ]);
 for (const leg of LEGS) {
   describe.skipIf(!leg.enabled)('M6 Code and runtimes on ' + leg.name, () => {
@@ -111,6 +108,10 @@ for (const leg of LEGS) {
       scenario(
         'L20 AC 13: deliver one worktree note and complete a real run through dev attach',
         realFeedback,
+      );
+      scenario(
+        'L05 AC 17 and L05 AC 31: probe an ACP peer and revoke acknowledgement through dev attach',
+        realAcp,
       );
       scenario(
         'L20 AC 17 starts the bundled PTY host, echoes input and restarts a terminal through dev attach',

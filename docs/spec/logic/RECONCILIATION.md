@@ -2152,6 +2152,13 @@ separately in the M3 exit gate.
 | R3790 | Verify the selected ACP process       | Follow each prompt through the desktop client, real process supervisor and ACP SDK. Correlate two replies with the selected model, session, credential and usage rows. Check that clearing the session retires the process.                               | L05 §§5.3–6, L04 §5.2                 |
 | R3791 | Preserve ACP authority across prompts | Restrict terminal sign-in to a supported method. Bind each permission to its session and current reviewed launch. Cancel a foreign request and deny a pending approval after the launch changes. Recover its interrupted file scan on the original roots. | L05 §§5.4, 5.6, 5.11, L09 §§5.1, 5.10 |
 
+### M6 ACP probes and consent through dev attach
+
+| #     | Topic                                  | Decision                                                                                                                                                                                                         | Documents                 |
+| ----- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| R3317 | Exercise a reviewed ACP login          | Confirm that the test peer stays idle until review and opt-in. Match its isolated login, automatic and explicit probes and two available models through dev attach. Disable the flag before ending the scenario. | L05 §§5.6, 5.10 and AC 17 |
+| R3320 | Exercise the acknowledgement lifecycle | Attach a test agent to the negotiated model. Verify the same failed confirmation, accepted set and subsequent revocation on each leg. Keep the existing unknown-agent refusal.                                   | L05 §2.5 and AC 31        |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
