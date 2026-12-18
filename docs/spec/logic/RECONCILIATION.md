@@ -2139,6 +2139,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | R3275 | Deliver host login notices beside the PTY | Expose only active callback notices to the desktop, independently clear each port and display only the reviewed device command. No notice is sent as terminal traffic or saved to scrollback. | L05 §5.14.6, L20 §3.2, ADR 0183 |
 
+### M6 · Callback delivery on recovery
+
+| #     | Topic                        | Decision                                                                                                                                                                                                 | Documents                    |
+| ----- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| R3326 | Retry sign-in notice removal | Keep notice delivery state independent of the forward. Retry a failed clear on the next active poll even after listener loss or successful binding. Bound pending notices together with current notices. | L05 §5.14.6, L20 §3.2, R3275 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

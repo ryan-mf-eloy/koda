@@ -32,7 +32,6 @@ interface Slot {
   endpoint: Endpoint;
   attempt?: AbortController;
   lease?: SignInForward;
-  notified: boolean;
 }
 
 function same(a: Endpoint, b: Endpoint) {
@@ -107,27 +106,36 @@ export function watchSignIn(
   const lifetime = AbortSignal.any([input, link.signal, callbacks.signal]);
   if (lifetime.aborted) return;
   const slots = new Map<number, Slot>();
+  const notified = new Set<number>();
   let cancel: CancelTimer,
     stopped = false,
     pending = false,
     generation = 0;
 
-  function notify(slot: Slot, busy: boolean) {
-    if (busy === slot.notified) return;
-    slot.notified = busy;
+  function notify(port: number, busy: boolean) {
+    if (busy === notified.has(port) || (busy && notified.size >= MAX_SIGN_IN_PORTS)) return;
+    if (busy) notified.add(port);
+    else notified.delete(port);
     try {
-      if (busy) callbacks.busy(terminalId, slot.endpoint.port);
-      else callbacks.clear(terminalId, slot.endpoint.port);
+      if (busy) callbacks.busy(terminalId, port);
+      else callbacks.clear(terminalId, port);
     } catch {
-      // Allow a later poll to retry a failed delivery without interrupting the vendor session.
-      slot.notified = !busy;
+      // A failed clear can outlive its listener or a successful bind.
+      if (busy) notified.delete(port);
+      else notified.add(port);
+    }
+  }
+  function retryClears() {
+    for (const port of [...notified]) {
+      const slot = slots.get(port);
+      if (!slot || slot.lease) notify(port, false);
     }
   }
   function retire(slot: Slot) {
     slots.delete(slot.endpoint.port);
     slot.attempt?.abort();
     close(slot.lease);
-    notify(slot, false);
+    notify(slot.endpoint.port, false);
   }
   function retireAll() {
     for (const slot of slots.values()) retire(slot);
@@ -170,13 +178,13 @@ export function watchSignIn(
       if (!live()) return;
       if (!bound.safeParse(lease).success || lease.request !== request) return;
       if (lease.localPort !== request.port) {
-        notify(slot, true);
+        notify(slot.endpoint.port, true);
         return;
       }
       slot.lease = lease;
-      notify(slot, false);
+      notify(slot.endpoint.port, false);
     } catch (error) {
-      if (live() && contention.safeParse(error).success) notify(slot, true);
+      if (live() && contention.safeParse(error).success) notify(slot.endpoint.port, true);
     } finally {
       if (!slot.lease) {
         attempt.abort();
@@ -192,7 +200,7 @@ export function watchSignIn(
     }
     for (const [number, endpoint] of next) {
       if (stopped) return;
-      const slot: Slot = slots.get(number) ?? { endpoint, notified: false };
+      const slot: Slot = slots.get(number) ?? { endpoint };
       slots.set(number, slot);
       if (!slot.attempt) void acquire(slot);
     }
@@ -201,6 +209,7 @@ export function watchSignIn(
     if (!current()) return;
     cancel = d.clock.setTimer(POLL_MS, () => void poll());
     const revision = ++generation;
+    retryClears();
     // Never overlap a stalled sampler or renew authority with a stale result.
     if (pending) return retireAll();
     pending = true;

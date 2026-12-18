@@ -1293,7 +1293,10 @@ Require the host adapter to confirm that the same request bound
 `127.0.0.1` on the requested desktop port. Retry contention on a later
 sample and report it once per continuous listener. Deliver the notice
 only to the affected terminal. Clear it for that port after a successful
-bind or when the listener disappears. The Codex registry entry includes the
+bind or when the listener disappears. If the feed update fails, the
+next poll retries that clear independently of the forward. Count notices
+awaiting clearance towards the terminal limit of 32. A pending clear
+must never reopen a working forward (R3326). The Codex registry entry includes the
 [device code command](https://developers.openai.com/codex/auth/) for
 display. Never type or execute it on the user's behalf. M6 exercises the
 private interfaces with controlled peers. M10 supplies SSH.
