@@ -10,7 +10,11 @@ import { useDraft } from '../store/draft-context';
 import { SectionFrame } from './SectionFrame';
 import { SettingRow } from './SettingRow';
 
-export function PermissionsSection() {
+export function PermissionsSection({
+  onCloseAudience,
+}: {
+  onCloseAudience?: (() => void) | undefined;
+}) {
   const { t } = useTranslation('agents');
   const agent = useDraft((state) => state.draft);
   const { permissions } = agent;
@@ -92,6 +96,7 @@ export function PermissionsSection() {
       </div>
 
       <ExternalAccess
+        onCloseAudience={onCloseAudience}
         policy={gate.policy}
         agent={agent}
         dirty={dirty}

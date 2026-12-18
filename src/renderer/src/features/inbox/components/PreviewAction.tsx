@@ -16,7 +16,18 @@ export interface PreviewActionProps {
 /** The inline action for each kind of item. */
 export function PreviewAction({ item, agentName, onOpen }: PreviewActionProps) {
   const { t } = useTranslation('inbox');
-  const openLabel = t(openLabelKey(item.href));
+  const destination = openLabelKey(item.href);
+  const openLabel = t(destination);
+  if (item.kind === 'failed' && destination === 'open.review')
+    return (
+      <Button
+        className="self-start"
+        onClick={onOpen}
+        iconRight={<ArrowUpRight strokeWidth={1.75} />}
+      >
+        {openLabel}
+      </Button>
+    );
 
   if (item.kind === 'decision') {
     return (

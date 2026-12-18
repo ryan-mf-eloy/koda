@@ -8,6 +8,7 @@ import { createHarness, type Harness } from '@/services/data/test-harness';
 import { initI18n } from '@/shared/i18n';
 import en from '../i18n/en.json';
 import pt from '../i18n/pt-BR.json';
+import { editorLocation } from '../lib/sections';
 import { ExternalAccess } from './ExternalAccess';
 
 let harness: Harness;
@@ -53,6 +54,46 @@ afterEach(() => {
   setDataLayerForTests(undefined);
   harness.layer.dispose();
   harness.core.dispose();
+});
+it('L25 AC 38: the audience link reaches permissions and never grants access on navigation', () => {
+  const params = new URLSearchParams('dialog=audience');
+  expect(editorLocation(params)).toEqual({ section: 'permissions', audience: true });
+  expect(editorLocation(new URLSearchParams('section=tools'))).toEqual({
+    section: 'tools',
+    audience: false,
+  });
+  const close = vi.fn(),
+    patch = vi.fn();
+  const current: AgentView = {
+    ...agent,
+    permissions: { ...agent.permissions, audience: 'anyone' },
+    externalRuntimeAcks: [
+      { runtime: 'codex', targetKey: 'local', rows: [{ key: 'scope', letter: 'N' }] },
+    ],
+  };
+  const target = (value: AgentView, local: boolean, dirty = false, link = true) => (
+    <TooltipProvider>
+      <ExternalAccess
+        agent={value}
+        policy={{ ...policy, local }}
+        dirty={dirty}
+        patch={patch}
+        {...(link ? { onCloseAudience: close } : {})}
+      />
+    </TooltipProvider>
+  );
+  const { rerender } = render(target(current, false));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  rerender(target(current, true, true));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  rerender(target(agent, true));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  rerender(target(current, true));
+  fireEvent.click(within(screen.getByRole('dialog')).getByText('Cancel'));
+  expect(close).toHaveBeenCalledOnce();
+  rerender(target(current, true, false, false));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(patch).not.toHaveBeenCalled();
 });
 it('L10 AC 33: outside scope is reviewed separately from full access, cancel writes nothing, explicit accept writes one patch', () => {
   const patch = vi.fn();

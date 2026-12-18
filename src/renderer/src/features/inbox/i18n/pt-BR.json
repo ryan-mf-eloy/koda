@@ -28,6 +28,7 @@
     "title": "Adiado até amanhã às 9h"
   },
   "open": {
+    "review": "Revisar",
     "conversation": "Abrir conversa",
     "task": "Abrir tarefa",
     "pullRequest": "Abrir pull request",

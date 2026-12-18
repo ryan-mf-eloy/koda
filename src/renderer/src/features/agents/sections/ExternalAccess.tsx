@@ -13,6 +13,7 @@ interface Props {
   policy: RuntimePolicy;
   dirty?: boolean;
   compact?: boolean;
+  onCloseAudience?: (() => void) | undefined;
   patch: (
     next: Partial<
       Pick<
@@ -30,7 +31,7 @@ function blockedReason(policy: RuntimePolicy, hasRows: boolean, dirty?: boolean)
     return 'providers:policy.unavailable';
 }
 
-export function ExternalAccess({ agent, policy, dirty, compact, patch }: Props) {
+export function ExternalAccess({ agent, policy, dirty, compact, patch, onCloseAudience }: Props) {
   const { t } = useTranslation('agents');
   const [review, setReview] = useState<string>();
   const [dismissed, setDismissed] = useState<string>();
@@ -40,10 +41,11 @@ export function ExternalAccess({ agent, policy, dirty, compact, patch }: Props) 
   const { entry, saved, missing, signature } = audienceReview(agent, view);
   const reason = blockedReason(policy, !!entry, dirty);
   const blocked = reason && t(reason);
-  const auto = active && missing && dismissed !== signature;
+  const auto = active && (!!onCloseAudience || (missing && dismissed !== signature));
   const close = () => {
     setReview(undefined);
     setDismissed(signature);
+    onCloseAudience?.();
   };
   const disabled = (value: AgentPermissions['audience']) =>
     (value === 'anyone' && !!blocked) ||

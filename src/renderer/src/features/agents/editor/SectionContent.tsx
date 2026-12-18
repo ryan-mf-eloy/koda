@@ -17,10 +17,11 @@ import { ToolsSection } from '../sections/ToolsSection';
 
 export interface SectionContentProps {
   section: EditorSection;
+  onCloseAudience?: (() => void) | undefined;
   onSelectSection: (section: EditorSection) => void;
 }
 
-export function SectionContent({ section, onSelectSection }: SectionContentProps) {
+export function SectionContent({ section, onSelectSection, onCloseAudience }: SectionContentProps) {
   const variants = useVariants(fadeUp);
   return (
     <AnimatePresence mode="wait" initial={false}>
@@ -36,7 +37,9 @@ export function SectionContent({ section, onSelectSection }: SectionContentProps
         {section === 'routines' ? <RoutinesSection /> : null}
         {section === 'artifacts' ? <ArtifactsSection /> : null}
         {section === 'storage' ? <StorageSection /> : null}
-        {section === 'permissions' ? <PermissionsSection /> : null}
+        {section === 'permissions' ? (
+          <PermissionsSection onCloseAudience={onCloseAudience} />
+        ) : null}
         {section === 'danger' ? <DangerSection /> : null}
       </motion.div>
     </AnimatePresence>

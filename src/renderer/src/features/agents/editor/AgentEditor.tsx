@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router';
 import type { AgentView } from '@/services';
 import { ScrollArea } from '@/design-system/primitives';
 import { RightPanelContent } from '@/shared/layout';
-import { isEditorSection, type EditorSection } from '../lib/sections';
+import { editorLocation, type EditorSection } from '../lib/sections';
 import { DraftProvider } from '../store/draft-context';
 import { createDraftStore, isDirty } from '../store/draft-store';
 import { EditorHeader } from './EditorHeader';
@@ -26,8 +26,7 @@ export function AgentEditor({ agent }: AgentEditorProps) {
     if (agent.rev !== state.original.rev && !isDirty(state)) state.rebase(agent, false);
   }, [agent, store]);
   const [params, setParams] = useSearchParams();
-  const raw = params.get('section');
-  const section: EditorSection = isEditorSection(raw) ? raw : 'overview';
+  const { section, audience } = editorLocation(params);
   const select = (next: EditorSection) =>
     setParams(next === 'overview' ? {} : { section: next }, { replace: true });
 
@@ -42,7 +41,11 @@ export function AgentEditor({ agent }: AgentEditorProps) {
               className="max-w-[720px] min-w-0 flex-1"
               aria-labelledby={`section-${section}`}
             >
-              <SectionContent section={section} onSelectSection={select} />
+              <SectionContent
+                section={section}
+                onSelectSection={select}
+                onCloseAudience={audience ? () => select('permissions') : undefined}
+              />
             </section>
           </div>
         </ScrollArea>

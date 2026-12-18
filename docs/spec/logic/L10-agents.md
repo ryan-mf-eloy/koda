@@ -539,6 +539,12 @@ senders are put there (core5#5, L14 §5.6). The dialog that sets audience `anyon
 
 #### 5.5.1 The `audience = anyone` dialog
 
+A review link (`?dialog=audience`, R3262) selects Permissions. For an agent whose
+audience is still public, it opens the current runtime review only on the local
+desktop when its policy is available and the model and credential are saved.
+Closing returns to Permissions without changing the draft. The link grants
+nothing and does not replay the refused external event.
+
 L09 §5.6.1 owns what an external-instruction run may do and when it is accepted; L05 §5.9 owns the
 per-runtime matrix; this section owns the dialog. It opens at `local-desktop` when the user sets
 audience `anyone` (a widening patch, local-only, §3.2), and again when an `anyone` agent is moved to

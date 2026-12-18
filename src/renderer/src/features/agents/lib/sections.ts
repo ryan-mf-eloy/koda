@@ -22,6 +22,16 @@ export function isEditorSection(value: string | null): value is EditorSection {
   return value !== null && (editorSections as readonly string[]).includes(value);
 }
 
+export function editorLocation(params: URLSearchParams): {
+  section: EditorSection;
+  audience: boolean;
+} {
+  const audience = params.get('dialog') === 'audience';
+  const raw = params.get('section');
+  const section = isEditorSection(raw) ? raw : 'overview';
+  return { section: audience ? 'permissions' : section, audience };
+}
+
 /** Which agent fields each section edits — used to mark sections with unsaved changes. */
 export const sectionFields: Partial<Record<EditorSection, (keyof Agent)[]>> = {
   identity: ['name', 'role', 'description', 'mascot'],

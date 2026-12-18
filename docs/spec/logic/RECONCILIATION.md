@@ -1906,6 +1906,12 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | R2393 | Identify the visible project and live terminals | Scope focus by validated route ids. Resolve worktrees by identity when branch names repeat. Subscribe to the global terminal list without one request per tree. | L20 §§5.7, 5.12, L22 §5.2, L30 §5.9 |
 
+### M6 external runtime notice links
+
+| #     | Topic                                      | Decision                                                                                                             | Documents             |
+| ----- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| R3262 | Open public audience review from the inbox | Show the active local policy on the Permissions page. Do not widen access or replay an external event on navigation. | L10 §5.5.1, L25 AC 38 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

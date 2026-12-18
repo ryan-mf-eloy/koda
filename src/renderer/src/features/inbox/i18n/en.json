@@ -28,6 +28,7 @@
     "title": "Snoozed until tomorrow at 9:00"
   },
   "open": {
+    "review": "Review",
     "conversation": "Open conversation",
     "task": "Open task",
     "pullRequest": "Open pull request",
