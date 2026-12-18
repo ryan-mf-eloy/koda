@@ -2126,6 +2126,7 @@ separately in the M3 exit gate.
 | R3900 | ConPTY exit drain | Ignore a resize refused because the process has exited. Drain the parser and use the native exit event. | L20 §5.13       |
 | R3901 | Missing exit code | Report an unknown status as null so the channel stays usable by sibling PTYs.                           | L20 §§4.3, 5.13 |
 | R3902 | Window visibility | Release all window listeners when the window closes or the PTY host exits.                              | L20 §5.13       |
+| R3903 | Stop confirmation | Dismiss the old confirmation on restart. Require a new decision for the replacement shell.              | L20 §9.7        |
 
 ### M6 terminal coalescing
 

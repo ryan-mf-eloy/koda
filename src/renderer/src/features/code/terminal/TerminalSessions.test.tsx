@@ -92,6 +92,36 @@ it('L20 AC 17: restores the PTY, fits it, writes only user data, clears locally 
   expect(display.dispose).toHaveBeenCalledOnce();
 });
 
+it.each([4, undefined])(
+  'L20 §9.7: a replacement shell needs its own stop confirmation after generation %s',
+  async (previous) => {
+    const killTerminal = vi.fn(async () => ok());
+    peer = codePeer({
+      attachTerminal: async () => streams(),
+      resizeTerminal: async () => ok(),
+      killTerminal,
+    });
+    const pane = (generation: number | undefined, state: TerminalView['state'] = 'running') => (
+      <TerminalPane session={{ ...session, state, generation }} active refresh={vi.fn()} />
+    );
+    const page = render(pane(previous), { wrapper: Wrapper });
+    const ask = () => fireEvent.click(screen.getByRole('button', { name: 'terminal.kill' }));
+    ask();
+    await screen.findByRole('dialog');
+    if (previous === undefined) {
+      page.rerender(pane(undefined, 'starting'));
+      expect(screen.queryByRole('dialog')).toBeNull();
+    }
+    page.rerender(pane(5));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(killTerminal).not.toHaveBeenCalled();
+    ask();
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'terminal.kill' }));
+    await waitFor(() => expect(killTerminal).toHaveBeenCalledOnce());
+  },
+);
+
 it('L20 AC 38: opens only the specified sign-in PTY and never submits the installer prefill', async () => {
   const writes = vi.fn();
   const login = {

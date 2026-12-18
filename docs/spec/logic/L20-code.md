@@ -1766,6 +1766,10 @@ edits, types through the keyboard and verifies a reply from the child process.
 After a reload, a second reply must come from the original session. Requesting
 closure leaves the process running until the user confirms (R3314).
 
+Bind a stop confirmation to the selected terminal and its process generation.
+If another window restarts it, dismiss the old dialog immediately and require
+a fresh confirmation, including while the new generation is starting (R3903).
+
 Closing a live session asks before stopping the process. Leaving a tab only detaches the
 viewer. Show remote grants in each pane. The Stop remote input control requires the
 desktop command in L24 §3.4. The runtime dialog attaches to the Core's sign-in session
