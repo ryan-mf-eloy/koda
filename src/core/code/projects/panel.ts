@@ -6,6 +6,7 @@ import type { ProjectService, WorkingCopy } from '../ports';
 import { commands, contained, checked, paths } from './shared';
 import { fetchRemote, resolveRef, transfer } from './start';
 import { identity } from './profiles';
+import { checkPush } from './push-result';
 import { history } from './status';
 import { parseStatus } from './parse-status';
 import { details } from './diff';
@@ -66,9 +67,10 @@ async function send(
   const trustedHash = await c.authority(w, caller.signal);
   const options = { trustedHash, transfer: transfer(d, r, 'push'), timeoutMs: 120000 };
   d.db.writeDurable(() => {});
-  await run(
+  const result = await run(
     [
       'push',
+      '--porcelain',
       '--no-recurse-submodules',
       ...lease,
       '--set-upstream',
@@ -76,8 +78,9 @@ async function send(
       r.remote_name,
       'HEAD:refs/heads/' + branch,
     ],
-    options,
+    { ...options, acceptExit: [0, 1] },
   );
+  checkPush(result);
   const changeSeq = d.db.write((tx) => {
     publishEvent(d, tx, 'branch.pushed', caller.principal, {
       repoId: r.id,

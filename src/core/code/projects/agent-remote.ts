@@ -2,6 +2,7 @@ import { KodaError } from '../../kernel';
 import type { GitEndpoint, GitInvocation, GitToolAction } from '../ports';
 import type { AgentCheckout, Operation } from './agent-scope';
 import { branchOf } from './agent-local';
+import { checkPush } from './push-result';
 import { resolveRef, transfer } from './start';
 
 type RemoteAction = Extract<GitToolAction, { kind: 'fetch' | 'pull' | 'push' }>;
@@ -156,10 +157,5 @@ export async function push(a: AgentCheckout, op: Operation, agent: Agent, retry:
       if (sent) throw new KodaError('run.outcome_unknown');
       throw error;
     });
-  if (!result.exitCode) return;
-  if (!result.data.split('\n').some((line) => line.startsWith('!\t')))
-    throw new KodaError('run.outcome_unknown');
-  if (/non-fast-forward|stale info|fetch first/i.test(result.data))
-    throw new KodaError('git.rejected_non_fast_forward');
-  throw new KodaError('git.not_pushed');
+  checkPush(result);
 }

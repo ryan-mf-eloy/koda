@@ -1485,6 +1485,9 @@ Bulk stage, unstage and discard use a NUL-delimited literal pathspec file
 on stdin. Unstage resets only the specified index entries. Panel commit
 and push reserve the pending command receipt durably before dispatch. A
 lost receipt response cannot cause an automatic second push (R2445).
+Read the per-ref status from `git push --porcelain`. A non-fast-forward
+rejection returns `git.rejected_non_fast_forward` without retrying, forcing
+the update or publishing `branch.pushed` (R3984).
 
 On recovery, interrupted setup becomes failed without running the script
 again. Refresh worktree membership against Git on open and prune stale

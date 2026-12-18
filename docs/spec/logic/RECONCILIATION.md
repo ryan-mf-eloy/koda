@@ -2215,6 +2215,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | R3983 | Renew cleanup notices after account switches | A return to a previously selected account needs a fresh 24-hour warning, even when the interim account had no merge. Recheck the linked checkout during archive. | L20 §5.4  |
 
+### M6 · Report rejected panel pushes
+
+| #     | Topic                        | Decision                                                                                                                                           | Documents     |
+| ----- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
+| R3984 | Report rejected panel pushes | Use the per-ref porcelain result for panel and agent pushes. Report a non-fast-forward rejection without a retry, a force push or a success event. | L20 §§5.19, 6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
