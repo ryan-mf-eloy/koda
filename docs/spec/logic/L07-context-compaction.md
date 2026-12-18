@@ -628,6 +628,9 @@ on turn start. CLI session ownership and vendor calls remain with the correspond
 R3239. Assemble against the runtime recorded for the run. The command menu instead
 follows the lead model selected for the next message, with the conversation override
 taking priority. Offer CLI compaction only for a live, capable process in that session.
+Before a new or cleared session has a recorded run, use the selected model's
+runtime for the context panel and manual compaction. An unsupported CLI still
+reports its runtime and rejects compaction with `context.unsupported_by_runtime` (R3923).
 For CLI skills, check the current checkout and audience before listing commands.
 Group messages remain ephemeral, separate from the persistent trigger context.
 

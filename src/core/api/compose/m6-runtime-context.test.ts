@@ -3,7 +3,33 @@ import { accessFixture } from '../../../../test/fixtures/m6-runtime-access';
 import type { Conversation } from '@koda/contracts/entities/conversation';
 import { buildContext } from './context';
 import { assemblerPortsOf } from './runner-context';
+import { acpDesktop, closeSession, connect, register, twoTurns } from './m6-acp-client-fixture';
 import type { Kernel } from './types';
+
+it.each(['empty', 'live', 'cleared'])(
+  'L07 AC 20, R3923: the command menu, panel and manual compaction agree for ACP (%s)',
+  async (state) => {
+    const app = await acpDesktop();
+    const { child, kind, connectionId } = await register(app, 'Amber');
+    const chat = await connect(app, child, kind, connectionId);
+    if (state !== 'empty') {
+      const pid = await twoTurns(chat);
+      if (state === 'cleared') await closeSession(chat, pid);
+    }
+    const key = { conversationId: chat.conversationId };
+    const menu = await app.client.chat.slashCommands(key);
+    expect(menu.map((command) => command.name)).not.toContain('/compact');
+    const { managedBy, canCompact } = await app.client.context.usage(key);
+    const result = await app.client.context.compact(key).catch((error: unknown) => error);
+    expect({ managedBy, canCompact, result }).toMatchObject({
+      managedBy: 'acp',
+      canCompact: false,
+      result: { code: 'context.unsupported_by_runtime' },
+    });
+    expect((await app.client.context.compactions(key)).items).toEqual([]);
+    expect(await app.calls()).toEqual([]);
+  },
+);
 
 it('L07 AC 20: only the selected active session offers runtime compaction and synced commands', async () => {
   const h = await accessFixture();
