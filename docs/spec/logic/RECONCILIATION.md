@@ -2106,6 +2106,13 @@ separately in the M3 exit gate.
 | R3671 | Silent link       | Reserve three seconds for scheduling, one for sampling and two for grace within 15 seconds. Count the first interval from channel opening. Keep the watchdog independent of blocked input.   | L05 §4.3, L24b §§5.6, 5.31       |
 | R3672 | Streaming pipe    | Bound data frames and isolate diagnostics. Give the frame reader sole ownership of the FIFO writer so input closes independently of heartbeats and group cancellation.                       | L05 §§5.9.3, 5.14.2, L24b §5.6   |
 
+### M6 agentless runtime forwarding
+
+| #     | Topic             | Decision                                                                                                                                                                                                                                                                            | Documents                         |
+| ----- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- |
+| R3700 | Forward ownership | Accept streams only for the current process, host, channel, reservation and endpoint. Use the helper challenge on both transports and close pending streams on loss of authority.                                                                                                   | L05 §5.14.2, L24b §5.31, ADR 0179 |
+| R3701 | Forward refusal   | Only an explicit stream-local refusal permits an allocated loopback forward. Two refusals or a missing helper disable the bridge with separate reasons. Keep approvals on the exec channel. A working forward preserves the verified mediation. Resolve mode through target policy. | L05 §§5.7, 5.14.2, L09 §5.1       |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import type { Socket } from 'node:net';
-import { chmod } from 'node:fs/promises';
+import type { Duplex } from 'node:stream';
+import { bindRuntimeEndpoint, type RuntimeForward } from './endpoint';
 import * as z from 'zod';
 import type { Clock, CancelTimer } from '../../kernel';
 import {
@@ -25,6 +25,7 @@ interface ListenerDeps {
   namespace?: string;
   socket?: string;
   helper?: boolean;
+  forward?: RuntimeForward;
   rejected(count: number): void;
   crossSession(): void;
   handle(path: '/mcp' | '/pre-tool-use', body: unknown, signal: AbortSignal): Promise<string>;
@@ -34,6 +35,7 @@ const response = z.strictObject({ proofC: z.string().max(64) });
 const live = new Map<Identity, string>();
 type Channel = {
   cancel: CancelTimer;
+  controller?: AbortController;
   challenge?: Challenge;
   proved: boolean;
   busy: boolean;
@@ -43,11 +45,13 @@ export async function listenRuntimeBridge(d: ListenerDeps) {
   const identity = { key: random32(d.random), processId: d.processId };
   const token = encode(identity);
   const namespace = d.namespace ?? 'local';
-  const channels = new Map<Socket, Channel>();
-  const pending = new Set<Socket>();
+  const channels = new Map<Duplex, Channel>();
+  const pending = new Set<Duplex>();
   let last = -Infinity,
     count = 0,
     closed = false;
+  const current = () =>
+    !closed && (!d.forward || (!d.forward.signal.aborted && d.forward.current()));
   function rejected() {
     count++;
     if (d.clock.now() - last < 60_000) return;
@@ -61,7 +65,7 @@ export async function listenRuntimeBridge(d: ListenerDeps) {
       count += n;
     }
   }
-  function deadline(socket: Socket, channel: Channel) {
+  function deadline(socket: Duplex, channel: Channel) {
     channel.cancel();
     channel.cancel = d.clock.setTimer(1000, () => {
       socket.destroy();
@@ -107,7 +111,7 @@ export async function listenRuntimeBridge(d: ListenerDeps) {
       !c ||
       c.busy ||
       c.used ||
-      closed ||
+      !current() ||
       req.method !== 'POST' ||
       req.headers.origin !== undefined
     )
@@ -120,7 +124,12 @@ export async function listenRuntimeBridge(d: ListenerDeps) {
     if (pair) {
       if (!c.proved || !same(mac(identity, pair, 'req', path, body), req.headers['x-koda-auth']))
         throw reject();
-    } else if (d.helper || d.socket || !same('Bearer ' + token, req.headers.authorization))
+    } else if (
+      d.forward ||
+      d.helper ||
+      d.socket ||
+      !same('Bearer ' + token, req.headers.authorization)
+    )
       throw reject();
     return pair;
   }
@@ -128,13 +137,18 @@ export async function listenRuntimeBridge(d: ListenerDeps) {
     const c = admit(req);
     const path = req.url;
     const isHandshake = path === '/challenge' || path === '/proof';
+    if (d.forward && !isHandshake && !c.proved) throw reject();
     const body = await readBounded(req, isHandshake ? 1024 : 1_048_576);
-    if (closed || req.socket.destroyed) throw reject();
+    if (!current() || req.socket.destroyed) throw reject();
     if (isHandshake) {
       challenge(req, res, c, body);
       c.busy = false;
       return;
     }
+    await dispatch(req, res, c, body);
+  }
+  async function dispatch(req: IncomingMessage, res: ServerResponse, c: Channel, body: Buffer) {
+    const path = req.url;
     if (path !== '/mcp' && path !== '/pre-tool-use') throw reject();
     c.used = true;
     const pair = authenticate(req, c, path, body);
@@ -142,11 +156,12 @@ export async function listenRuntimeBridge(d: ListenerDeps) {
     c.cancel();
     pending.delete(req.socket);
     const controller = new AbortController();
+    c.controller = controller;
     res.once('close', () => controller.abort());
     // The client waits through a human decision only after a proved peer accepts the body.
     if (pair) res.writeProcessing();
     const result = Buffer.from(await d.handle(path, value, controller.signal));
-    if (controller.signal.aborted || closed) throw reject();
+    if (controller.signal.aborted || !current()) throw reject();
     if (pair) res.setHeader('X-Koda-Auth', mac(identity, pair, 'res', path, result));
     if (!result.length) res.statusCode = 202;
     res.setHeader('Connection', 'close');
@@ -178,38 +193,34 @@ export async function listenRuntimeBridge(d: ListenerDeps) {
     });
     deadline(socket, c);
   });
+  const stop = () => {
+    void close();
+  };
+  server.on('error', stop);
+  d.forward?.signal.addEventListener('abort', stop, { once: true });
   async function close() {
     if (closed) return;
     closed = true;
+    d.forward?.signal.removeEventListener('abort', stop);
     live.delete(identity);
     for (const [socket, c] of channels) {
       c.cancel();
+      c.controller?.abort();
       socket.destroy();
     }
     identity.key.fill(0);
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
   }
   try {
-    await new Promise<void>((resolve, fail) => {
-      server.once('error', fail);
-      const ready = () => {
-        server.off('error', fail);
-        resolve();
-      };
-      if (d.socket) server.listen(d.socket, ready);
-      else server.listen(0, '127.0.0.1', ready);
-    });
-    server.on('error', () => {
-      void close();
-    });
-    const address = server.address();
-    if (!address) throw reject();
-    const port = typeof address === 'string' ? null : address.port;
-    if (d.socket) await chmod(d.socket, 0o600);
+    const endpoint = await bindRuntimeEndpoint(server, d, current);
+    if (!current()) throw reject();
     live.set(identity, namespace);
     return {
-      url: d.socket ? 'unix:' + d.socket : 'http://127.0.0.1:' + port + '/mcp',
-      port,
+      url:
+        'socketPath' in endpoint
+          ? 'unix:' + endpoint.socketPath
+          : 'http://127.0.0.1:' + endpoint.port + '/mcp',
+      port: 'port' in endpoint ? endpoint.port : null,
       token,
       close,
     };

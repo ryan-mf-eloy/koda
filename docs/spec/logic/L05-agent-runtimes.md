@@ -1145,6 +1145,14 @@ upload (core4#5–7, R73); this section keeps only what the adapter does.
    (a missing or bad response MAC is a deny), and the desktop checks that the call arrived on the
    forward it requested; no bearer token crosses that port. `bridgeTokenVia` only decides how the
    key reaches `koda-hook` (environment through the stdin script, or the token file).
+   The controlled host path (R3700, ADR 0179) injects each incoming stream directly into the
+   bridge. It accepts only the live reservation for this host, process and authenticated channel,
+   with the exact socket or allocated port. Recheck ownership after asynchronous setup, before
+   dispatch and before releasing a result. Link loss and revocation close pending streams too.
+   A stale reservation, invalid destination or transport error blocks startup. Only explicit
+   forwarding refusal permits the next transport or the downgrade in item 6. A working forward
+   never raises the installation's verified mediation. When Claude lacks prompt support, the
+   bridge serves MCP tools without offering `approve` or accepting hook-based approvals (§5.7).
 3. **Rejected calls never stop a session** (core4#6). A bad MAC, stale nonce or malformed body is
    answered `401` and the connection closed; unauthenticated connections are capped at 4
    concurrent with a 1 s read deadline; the audit event `runtime.bridge_rejected { hostId,

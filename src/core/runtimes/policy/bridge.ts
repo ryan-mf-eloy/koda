@@ -1,29 +1,17 @@
-import type { Buffer } from 'node:buffer';
 import { privateRuntimeFile } from './scratch';
 import { Server, createMcpHandler, PROTOCOL_VERSION_META_KEY } from '@modelcontextprotocol/server';
 import * as z from 'zod';
-import { KodaError, type Clock } from '../../kernel';
+import { KodaError } from '../../kernel';
 import { listenRuntimeBridge } from '../../provider-net';
-import type { ExternalStart, ExternalTurn } from '../ports';
-import { canonicalJson, toolDigest, type ModelToolDefinition } from '../../tools';
-import type { RuntimeMediation } from './mediation';
+import { canonicalJson, toolDigest } from '../../tools';
+import type { BridgeDeps } from './ports';
 
-type Active = { start: ExternalStart; turn: ExternalTurn; pid: number };
-export interface BridgeDeps {
-  clock: Clock;
-  random(n: number): Buffer;
-  sessionId: string;
-  processId: string;
-  namespace?: string;
-  mediation: RuntimeMediation;
-  active(): Active | null;
-  startup?(): { start: ExternalStart; tools: readonly ModelToolDefinition[] } | null;
-  rejected(count: number): void;
-  crossSession(): void;
-  tokenFile?: string;
-  verifyTokenDir?(): Promise<void>;
-  socket?: string;
-  helper?: boolean;
+type Active = NonNullable<ReturnType<BridgeDeps['active']>>;
+interface ForwardBinding {
+  source: NonNullable<Parameters<typeof listenRuntimeBridge>[0]['forward']>;
+  tokenFile: string;
+  prompt: boolean;
+  stageToken(value: string): Promise<void>;
 }
 const failed = () => new KodaError('runtime.hook_unreachable');
 const tool = z.string().min(1).max(128);
@@ -86,7 +74,9 @@ function current(d: BridgeDeps, a: Active | null): a is Active {
     !a.turn.signal.aborted
   );
 }
-function dispatch(d: BridgeDeps) {
+function dispatch(d: BridgeDeps, forward?: ForwardBinding) {
+  const canPrompt = (start: Active['start']) =>
+    start.installation === 'claude-cli' && (!forward || forward.prompt);
   let owner: Pick<Active, 'start' | 'pid'> | undefined;
   function bound(): Active | null {
     const live = d.active();
@@ -99,12 +89,7 @@ function dispatch(d: BridgeDeps) {
     const a = bound();
     const callId = () => 'bridge-' + ++sequence;
     async function check(phase: 'hook' | 'prompt', tool: string, input: unknown, id?: string) {
-      if (
-        !current(d, a) ||
-        signal.aborted ||
-        a.start.installation !== 'claude-cli' ||
-        tool === 'mcp__koda__approve'
-      )
+      if (!current(d, a) || signal.aborted || !canPrompt(a.start) || tool === 'mcp__koda__approve')
         return false;
       const ok = await d.mediation[phase](
         a.start,
@@ -146,7 +131,7 @@ function dispatch(d: BridgeDeps) {
               description,
               inputSchema: { ...inputSchema, type: 'object' as const },
             }));
-          if (source.start.installation === 'claude-cli')
+          if (canPrompt(source.start))
             tools.push({
               name: 'approve',
               description: 'Koda permission request',
@@ -209,8 +194,9 @@ function dispatch(d: BridgeDeps) {
     }
   };
 }
-export async function openRuntimeBridge(d: BridgeDeps) {
-  const listener = await listenRuntimeBridge({
+function listen(d: BridgeDeps, forward?: ForwardBinding) {
+  if (forward && (d.socket || d.tokenFile || !forward.tokenFile)) throw failed();
+  return listenRuntimeBridge({
     clock: d.clock,
     random: d.random,
     processId: d.processId,
@@ -218,20 +204,34 @@ export async function openRuntimeBridge(d: BridgeDeps) {
     ...(d.socket ? { socket: d.socket } : {}),
     rejected: (count) => d.rejected(count),
     crossSession: () => d.crossSession(),
-    helper: !!(d.helper || d.tokenFile),
-    handle: dispatch(d),
+    helper: !!(d.helper || d.tokenFile || forward),
+    ...(forward ? { forward: forward.source } : {}),
+    handle: dispatch(d, forward),
   });
+}
+function transportArgs(d: BridgeDeps, port: number | null, forward?: ForwardBinding) {
+  const endpoint = forward?.source.endpoint;
+  const socket = endpoint && 'socketPath' in endpoint ? endpoint.socketPath : d.socket;
+  return socket ? ['--socket', socket] : ['--port', String(port)];
+}
+export function openRuntimeBridge(d: BridgeDeps) {
+  return openRuntimeBridgeOn(d, undefined);
+}
+export async function openRuntimeBridgeOn(d: BridgeDeps, forward: ForwardBinding | undefined) {
+  const listener = await listen(d, forward);
   try {
-    const args = d.socket ? ['--socket', d.socket] : ['--port', String(listener.port)];
+    const args = transportArgs(d, listener.port, forward);
+    const tokenFile = forward?.tokenFile ?? d.tokenFile;
     const env: Record<string, string> = {};
     let remove: (() => Promise<void>) | undefined;
-    if (d.tokenFile) {
-      remove = await privateRuntimeFile(d.tokenFile, listener.token, d.verifyTokenDir);
-      args.push('--token-file', d.tokenFile);
+    if (tokenFile) {
+      if (forward) await forward.stageToken(listener.token);
+      else remove = await privateRuntimeFile(tokenFile, listener.token, d.verifyTokenDir);
+      args.push('--token-file', tokenFile);
     } else env.KODA_BRIDGE_TOKEN = listener.token;
     let cleanup: Promise<void> | undefined;
     return {
-      spec: { url: listener.url, tokenFile: d.tokenFile ?? null },
+      spec: { url: listener.url, tokenFile: tokenFile ?? null },
       env,
       args,
       close: () => (cleanup ??= listener.close().finally(remove)),
