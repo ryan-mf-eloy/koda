@@ -1434,6 +1434,14 @@ separately in the M3 exit gate.
 | R3561 | POSIX without tmux           | Follow L20 §4.3 when the link ends. Save the screen, mark the tab exited with a null code and require explicit restart.                                                       | L20 §4.3, L24b §§5.6–7                 |
 | R3562 | Close during link loss       | Delete from the user view immediately. Retain a private cleanup record until the same host confirms removal. Sealing a replacement clears the authority to act on the source. | L20 §§2.6, 5.13.3, L02 §4.4, ADR 0172  |
 
+### M6 host sign-in callbacks
+
+| #     | Topic                          | Decision                                                                                                                                                                     | Documents                          |
+| ----- | ------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| R3730 | Attribute callback listeners   | Sample only the direct host login's process group on its own Workspace every second. Require a matching host, process and numeric loopback bind. Keep these samples private. | L05 §5.14.6, L20 §5.13.4, ADR 0180 |
+| R3731 | End callbacks with their owner | Confirm the desktop bind for the original request and port. Cancel on lost ownership, stop or shutdown. Close late handles and probe only on a successful login exit.        | L05 §5.14.6, L20 §5.13.4           |
+| R3732 | Report port contention         | Report contention once per listener in its terminal. Clear that port on success or listener loss. Display a validated device-code command when available.                    | L05 §5.14.6, L20 §5.13.4           |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

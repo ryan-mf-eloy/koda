@@ -135,6 +135,8 @@ export interface WatchHandle extends Disposable {
 }
 
 export interface OwnedListener {
+  /** A host must attest to the bind and process group before a login can use this observation. */
+  binding?: { hostId: string; rootPid: number; pgid: number; address: string };
   pid: number;
   label: string;
   port: number;

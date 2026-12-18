@@ -107,6 +107,7 @@ it.skipIf(process.platform === 'win32')(
     await installs.service.signIn({ credentialId }, caller);
     const cmd = terminal.mock.calls[0]?.[0];
     expect(cmd?.env.NOT_ALLOWED).toBeUndefined();
+    expect(cmd?.callbacks).toBeUndefined();
     const home = join(realpathSync(t.dir), 'runtimes', kind, credentialId);
     expect(cmd?.env.CLAUDE_CONFIG_DIR).toBe(home);
     expect(statSync(home).mode & 0o777).toBe(0o700);
@@ -265,13 +266,13 @@ it.skipIf(process.platform === 'win32')(
   },
 );
 
-it('L05 AC 28 L05 AC 29 L05 AC 30 match account before age and forward only while the remote login is open', async () => {
+it('L05 AC 28 matches accounts before age and leaves callbacks to the host terminal', async () => {
   const hostId = t.ids.next('hst');
   const runtime = 'codex';
   const directory = vi.fn((id: string) => '/n/test/cli/' + id);
   const scratch = vi.fn(() => ({ dir: '/scratch', close: vi.fn() }));
-  const release = vi.fn(),
-    forward = vi.fn(async (_port: number) => release);
+  const forward = vi.fn();
+  deps.signInNotice = vi.fn();
   let account = 'first';
   const probe = vi.fn(async () => ({ signedIn: true, account, models: 0, listing: [] }));
   deps.remote = () => ({
@@ -315,11 +316,11 @@ it('L05 AC 28 L05 AC 29 L05 AC 30 match account before age and forward only whil
     argv: ['/bin/codex', 'login'],
     env: { CODEX_HOME: '/n/test/cli/' + oldest },
   });
-  expect(forward).toHaveBeenCalledWith(1455);
-  expect(release).not.toHaveBeenCalled();
+  expect(forward).not.toHaveBeenCalled();
+  expect(terminal.mock.calls[0]?.[0].callbacks).toBeDefined();
   resolveExit(0);
   await vi.waitFor(() => expect(probe).toHaveBeenCalledTimes(4));
-  expect(release).toHaveBeenCalledOnce();
+  expect(forward).not.toHaveBeenCalled();
 });
 it.skipIf(process.platform === 'win32')(
   'L04 AC 19 removal after restore never deletes an unauthenticated config path',

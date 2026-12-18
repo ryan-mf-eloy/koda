@@ -1110,6 +1110,24 @@ cwd, hostId })` (L20 §3.2; L24b's PTY channel), for remote-core hosts too, sinc
    resulting login (ADR 0003 rule 1); removing the credential deletes its dir on the host after
    confirmation, or at the next connect if the host is offline.
 
+**Callback lifetime (R3730–R3732).** Start observing one second after
+the login PTY starts. Use its own Workspace and process group. Require
+one owner, a numeric loopback bind and a matching port in the same sample.
+Recheck the signed credential binding and runtime disclosure on provider
+and settings changes, before sampling and after a bind. Loss of
+ownership, a missed sample or a failed sample closes the affected forwards.
+Discard a result from a previous connection or process. Release a late
+forward even if the terminal has already ended.
+
+Require the host adapter to confirm that the same request bound
+`127.0.0.1` on the requested desktop port. Retry contention on a later
+sample and report it once per continuous listener. Deliver the notice
+only to the affected terminal. Clear it for that port after a successful
+bind or when the listener disappears. The Codex registry entry includes the
+[device code command](https://developers.openai.com/codex/auth/) for
+display. Never type or execute it on the user's behalf. M6 exercises the
+private interfaces with controlled peers. M10 supplies SSH.
+
 ### 5.15 `full-access` acknowledgement (R63)
 
 1. **When it is needed.** A session can run in `full-access` on a CLI runtime without further steps

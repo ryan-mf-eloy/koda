@@ -16,8 +16,8 @@ export function createRuntimeInstalls(d: InstallDeps) {
   const local = localMachine(d);
   const s = discovery(d, local);
   const a = accounts(d, s);
-  let closed = false,
-    cancel: CancelTimer | undefined;
+  const closed = new AbortController();
+  let cancel: CancelTimer | undefined;
   function capabilities(
     id: string,
     host?: string | null,
@@ -48,7 +48,7 @@ export function createRuntimeInstalls(d: InstallDeps) {
   }
   const service: Omit<RuntimesService, 'acknowledgeFullAccess' | 'revokeFullAccess'> = {
     ...acp(d, local),
-    ...terminals(d, s, a.probe, () => closed),
+    ...terminals(d, s, a.probe, closed.signal),
     list({ hostId }, caller) {
       const host = canonicalHost(hostId);
       return s.kinds().map((kind) => {
@@ -164,7 +164,7 @@ export function createRuntimeInstalls(d: InstallDeps) {
       }),
   };
   function start() {
-    if (cancel || closed) return;
+    if (cancel || closed.signal.aborted) return;
     d.db.write((tx) => seed(d, tx, 'copilot'));
     for (const kind of s.kinds()) {
       if (!s.definition(kind).blocked || d.settings.get(setting(kind)) !== true) continue;
@@ -174,7 +174,7 @@ export function createRuntimeInstalls(d: InstallDeps) {
     cancel = d.clock.setTimer(5000, () => {
       void (async () => {
         for (const kind of s.kinds()) {
-          if (closed) return;
+          if (closed.signal.aborted) return;
           await s.detect(kind, null).catch(() => {});
         }
       })();
@@ -197,7 +197,7 @@ export function createRuntimeInstalls(d: InstallDeps) {
       return capabilities(id);
     },
     async launch(kind: ExternalKind, start: ExternalStart) {
-      if (!start.credentialId || closed || start.signal.aborted)
+      if (!start.credentialId || closed.signal.aborted || start.signal.aborted)
         throw new KodaError('runtime.killed');
       const row = credential(d, start.credentialId);
       if (
@@ -208,11 +208,11 @@ export function createRuntimeInstalls(d: InstallDeps) {
       )
         throw new KodaError('runtime.blocked_by_policy');
       const fresh = await a.ready(row);
-      if (closed || start.signal.aborted) throw new KodaError('runtime.killed');
+      if (closed.signal.aborted || start.signal.aborted) throw new KodaError('runtime.killed');
       return { ...facts(s, fresh), ...launch(d, s, fresh, start.sessionId) };
     },
     close() {
-      closed = true;
+      closed.abort();
       cancel?.();
       a.close();
       local.close();

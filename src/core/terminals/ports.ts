@@ -4,6 +4,33 @@ import type { CodeService, ConnectionCaller } from '@koda/contracts/rpc/connecti
 import type { terminalContract } from '@koda/contracts/rpc/terminals';
 
 export type TerminalService = Pick<CodeService, keyof typeof terminalContract>;
+export interface SignInForwardRequest {
+  readonly owner: 'sign-in';
+  readonly hostId: string;
+  readonly terminalId: string;
+  readonly rootPid: number;
+  readonly pgid: number;
+  readonly pid: number;
+  readonly address: '127.0.0.1' | '::1';
+  readonly port: number;
+  readonly connection: AbortSignal;
+  readonly signal: AbortSignal;
+}
+export interface SignInForward {
+  /** The adapter confirms this attempt only after binding the requested port. */
+  readonly request: SignInForwardRequest;
+  readonly bound: true;
+  readonly localAddress: '127.0.0.1';
+  readonly localPort: number;
+  close(): void;
+}
+export interface SignInCallbacks {
+  signal: AbortSignal;
+  check(): void;
+  forward(request: SignInForwardRequest): Promise<SignInForward>;
+  busy(terminalId: string, port: number): void;
+  clear(terminalId: string, port: number): void;
+}
 export interface SignInCommand {
   argv: readonly [string, ...string[]];
   cwd: string;
@@ -11,6 +38,7 @@ export interface SignInCommand {
   env: Readonly<Record<string, string>>;
   hostId?: string;
   prefill?: string;
+  callbacks?: SignInCallbacks;
 }
 export interface ScriptCommand {
   kind: 'setup' | 'archive';

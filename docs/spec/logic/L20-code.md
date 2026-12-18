@@ -1206,6 +1206,22 @@ cleanup record specified by ADR 0172. It cannot count toward the tab
 limits, appear in history or be restarted. Retry on the original host and
 forget it once the session is gone. Restore and import clear that authority.
 
+#### 5.13.4 Host login listeners (R3730–R3732)
+
+A runtime sign-in can supply a private callback binding to
+`spawnForSignIn`. Only a direct host login uses it. An installer prefill
+and a local login cannot request a forward. Keep host sign-in terminals
+out of the shared port list and ignore output hints from those terminals.
+
+Use the current connection without tmux. Poll `listListeningPorts` on
+the spawning Workspace every second with only the PTY root PID. The
+host adapter supplies the host id, root PID, process group and bind
+address for each listener PID. Only `127.0.0.1` and `::1` qualify.
+The forward belongs to that terminal and connection until the process
+stops, a new observation invalidates it or the runtime closes. Cancel
+before draining terminal output. Never forward the sign-in to a device.
+See [ADR 0180](../../adr/0180-host-sign-in-callbacks.md).
+
 ### 5.14 Port detection
 
 - Listening TCP ports owned by processes in each terminal's process tree (and by agent shell

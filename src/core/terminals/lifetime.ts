@@ -12,7 +12,7 @@ export function runPty(
   view: TerminalView,
   proc: ProcessHandle,
   pty: PtyControl,
-  onText: (s: string) => void,
+  onText: ((s: string) => void) | undefined,
   link?: HostLink,
   tmux?: ReturnType<typeof tmuxSession>,
 ) {
@@ -61,7 +61,7 @@ export function runPty(
       for await (const chunk of proc.output) {
         const data = Buffer.from(chunk).toString();
         output.push(data);
-        onText(data);
+        onText?.(data);
         if (view.kind !== 'signin' && !checkpoint) checkpoint = d.clock.setTimer(3000, save);
       }
       const status = await proc.exited;
