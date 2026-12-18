@@ -41,6 +41,20 @@ set to all. Set KODA_ISOLATED_POSTGRES=1 for the node Vitest project targeting
 src/core/integrations/postgres/isolated.test.ts. The test commits one fixture
 row. Always discard the namespace after the run.
 
+A private Linux namespace can supply the test cluster on a host without
+a container engine. Isolate the network, use a temporary filesystem and
+allow access only to the fixture files and local PostgreSQL binaries.
+
+For the agent scenario (R3301), create another empty cluster using the same
+recipe in a new namespace. Run the node Vitest project against
+`src/core/api/compose/m6-postgres.test.ts` with
+`KODA_ISOLATED_AGENT_POSTGRES=1` and
+`NODE_EXTRA_CA_CERTS=/tmp/data/server.crt` for that process only. Use one
+worker. The test reads the log at the server boundary while a local agent
+performs each query through the desktop Core. It also checks the recorded
+tool outcomes and the model's response data. Keep the two processes separate
+so the first one still exercises the untrusted-certificate case.
+
 ## Alternatives considered
 
 Using driver URI defaults could change the host or weaken verification. A shared

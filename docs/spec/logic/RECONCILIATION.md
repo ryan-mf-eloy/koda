@@ -1936,6 +1936,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
 | R3299 | Desktop forge contract coverage | Collect successful GitLab review, issue, pipeline and log replies through the desktop Core with both Git object formats. Keep the account-free headless refusals separate. Bind inline comments to a changed line and resume logs by UTF-8 byte offset. Require a single hidden explanation and a separate visible repair for the failed job. | L28 §5.4, L20 §§5.8–5.9 |
 
+### M6 PostgreSQL agent acceptance
+
+| #     | Topic                             | Decision                                                                                                                                                                                                                                                                         | Documents                     |
+| ----- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| R3301 | PostgreSQL through a linked agent | Exercise the same refusal cases with the connector and a linked agent. Use separate disposable TLS servers and process trust settings. Check the recorded tool result against the server log, rollback and recovery. Keep the normal suite independent of an installed database. | L16 AC 28, L28 §5.3, ADR 0147 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

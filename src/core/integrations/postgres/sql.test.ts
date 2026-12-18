@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { classifyPostgres } from './index';
 
-import { rejected } from './refusals';
+import { rejected } from '../../../../test/fixtures/m6-postgres-statements';
 it.each(rejected)('L16 AC 28 refuses %s', async (sql, reason) => {
   await expect(classifyPostgres('query', { sql })).rejects.toMatchObject({
     code: 'integrations.' + reason,

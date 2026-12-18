@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { it, expect } from 'vitest';
 import { realClock, KodaError } from '../../kernel';
 import { createPostgres } from '../index';
-import { rejected } from './refusals';
+import { rejected, statements } from '../../../../test/fixtures/m6-postgres-statements';
 import { connection } from './endpoint';
 import type { AccountContext } from '../accounts/ports';
 
@@ -11,10 +11,6 @@ it.skipIf(process.env.KODA_ISOLATED_POSTGRES !== '1')(
   'L16 AC 28 isolated TLS peer, verified identity, refusal before dispatch, rollback, deadlines and revocation',
   async () => {
     const ca = readFileSync('/tmp/data/server.crt', 'utf8');
-    const log = () =>
-      readFileSync('/tmp/koda-pg.log', 'utf8')
-        .split('\n')
-        .filter((line) => /\b(?:statement:|execute [^:]+:)/.test(line));
     const deps = { clock: realClock, kodaPorts: { list: () => [] } };
     const pg = createPostgres({ ...deps, ca });
     const untrusted = createPostgres(deps);
@@ -57,10 +53,10 @@ it.skipIf(process.env.KODA_ISOLATED_POSTGRES !== '1')(
       });
       expect(await pg.identity(ctx)).toMatchObject({ roleCanWrite: true });
       expect(await pg.identity(context('reader'))).toMatchObject({ roleCanWrite: false });
-      const before = log().length;
+      const before = statements().length;
       for (const [sql, reason] of rejected)
         await expect(query(sql)).rejects.toMatchObject({ code: 'integrations.' + reason });
-      expect(log()).toHaveLength(before);
+      expect(statements()).toHaveLength(before);
       await expect(query('SELECT f()')).rejects.toMatchObject({
         code: 'integrations.sql_not_read_only',
         detail: '25006',
@@ -90,8 +86,8 @@ it.skipIf(process.env.KODA_ISOLATED_POSTGRES !== '1')(
         expect(await pg.execute(ctx, name, args, () => {})).toMatchObject({
           data: { rows: expect.any(Array) },
         });
-      expect(log().some((line) => line.includes('execute '))).toBe(true);
-      expect(log().filter((line) => line.includes('statement:'))).toHaveLength(0);
+      expect(statements().some((line) => line.includes('execute '))).toBe(true);
+      expect(statements().filter((line) => line.includes('statement:'))).toHaveLength(0);
     } finally {
       pg.close();
       untrusted.close();

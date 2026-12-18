@@ -1,3 +1,10 @@
+import { readFileSync } from 'node:fs';
+
+export const statements = () =>
+  readFileSync('/tmp/koda-pg.log', 'utf8')
+    .split('\n')
+    .filter((line) => /\b(?:statement:|execute [^:]+:)/.test(line));
+
 export const rejected = [
   ['INSERT INTO t VALUES(1)', 'sql_not_read_only'],
   ['COMMIT; DELETE FROM t', 'sql_multiple_statements'],

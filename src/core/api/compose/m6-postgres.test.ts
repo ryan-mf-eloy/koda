@@ -1,4 +1,5 @@
 import { expect, it, onTestFinished, vi } from 'vitest';
+import { rejected, statements } from '../../../../test/fixtures/m6-postgres-statements';
 import { assertCanaryFreeSync, makeCanary } from '../../../../test/canaries';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { KodaError } from '../../kernel';
@@ -8,10 +9,7 @@ import { desktopFixture, turn } from './m4-fixture';
 const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
 const id = 'postgres';
 
-async function setup(canSendMessages = true, loseCommit = false) {
-  const sent: string[] = [];
-  const close = vi.fn();
-  const marker = makeCanary();
+function fakePool(sent: string[], marker: string, loseCommit: boolean) {
   const pool = vi.spyOn(net, 'postgresPool').mockReturnValue({
     async run(req) {
       req.guard();
@@ -25,9 +23,19 @@ async function setup(canSendMessages = true, loseCommit = false) {
       return req.sink.finish(req.fresh ? 1 : 2);
     },
     retire: vi.fn(),
-    close,
+    close: vi.fn(),
   });
   onTestFinished(() => pool.mockRestore());
+}
+
+async function setup(canSendMessages = true, peer: 'fake' | 'uncertain' | 'isolated' = 'fake') {
+  const sent: string[] = [];
+  const marker = makeCanary();
+  const isolated = peer === 'isolated';
+  if (!isolated) fakePool(sent, marker, peer === 'uncertain');
+  const user = isolated ? 'fixture' : 'sample';
+  const address = isolated ? 'localhost/postgres' : 'db.test/team';
+  const timeoutSeconds = isolated ? 1 : 30;
   const t = await desktop();
   const { integrations: api, secrets } = t.client;
   const row = (await api.list({})).find((e) => e.id === id);
@@ -49,13 +57,16 @@ async function setup(canSendMessages = true, loseCommit = false) {
   });
   await secrets.submitRequested({
     requestId,
-    value: 'postgresql://sample:' + encodeURIComponent(marker) + '@db.test/team',
+    value: `postgresql://${user}:${encodeURIComponent(marker)}@${address}`,
   });
   const { value } = await api.startConnect({
     id,
     method: 'connection-string',
     mode: { kind: 'new' },
-    input: { secretFormId: requestId },
+    input: {
+      secretFormId: requestId,
+      ...(isolated ? { postgres: { tls: 'verify-full', timeoutSeconds } } : {}),
+    },
   });
   let connected = false;
   for await (const frame of await api.connectFlow(value)) {
@@ -67,7 +78,7 @@ async function setup(canSendMessages = true, loseCommit = false) {
   }
   expect(connected).toBe(true);
   const account = (await api.list({})).find((e) => e.id === id)?.accounts[0];
-  expect(account?.postgres).toEqual({ tls: 'verify-full', timeoutSeconds: 30, roleCanWrite: true });
+  expect(account?.postgres).toEqual({ tls: 'verify-full', timeoutSeconds, roleCanWrite: true });
   const { agent, conversationId } = await t.chat();
   await t.client.guardrails.setAllowUnsandboxed({ value: true, acknowledge: true });
   await t.client.agents.update({
@@ -148,7 +159,7 @@ it('L16 AC 28 and L09 AC 7 keep the risky scope send flag ahead of SQL approval'
   expect((await t.client.approvals.list({ state: 'pending' })).items).toEqual([]);
 });
 it('L08 AC 21 and L16 AC 28: losing the commit response prompts once without repeating the statement', async () => {
-  const { t, api, sent, send, observed } = await setup(true, true);
+  const { t, api, sent, send, observed } = await setup(true, 'uncertain');
   await api.setScopeEnabled({ id, scopeId: 'write', enabled: true });
   const sql = 'DELETE FROM records WHERE id=3';
   const runId = await send('postgres__execute', sql);
@@ -207,3 +218,34 @@ it('L16 AC 28 rechecks the write scope for a destructive statement after approva
   expect(sent).toEqual([sql]);
   await observed();
 });
+
+it.skipIf(process.env.KODA_ISOLATED_AGENT_POSTGRES !== '1')(
+  'L16 AC 28: use a linked agent with the real TLS peer and read-only transactions',
+  async () => {
+    const { t, send, observed } = await setup(true, 'isolated');
+    const outcome = t.db.prepare('select status,error_code from tool_calls where run_id=?');
+    const query = async (sql: string, error: string | null) => {
+      const runId = await send('postgres__query', sql);
+      await t.waitForRun(runId);
+      expect(outcome.all(runId)).toEqual([
+        { status: error ? 'failed' : 'done', error_code: error },
+      ]);
+    };
+    await query("SELECT 'start' || 'proof' AS proof", null);
+    expect((await observed()).includes('startproof')).toBe(true);
+    const before = statements().length;
+    expect(before).toBeGreaterThan(0);
+    for (const [sql, reason] of rejected) await query(sql, 'integrations.' + reason);
+    expect(statements()).toHaveLength(before);
+    await query('SELECT f()', 'integrations.sql_not_read_only');
+    await query('SELECT pg_sleep(60)', 'tool.timeout');
+    await query("SELECT CASE WHEN count(*) = 0 THEN 'recov' || 'ered' END AS proof FROM t", null);
+    const after = statements().slice(before);
+    expect(after.some((line) => line.includes('execute ') && line.includes('pg_sleep'))).toBe(true);
+    expect(after.some((line) => line.includes('statement:'))).toBe(false);
+    const result = await observed();
+    expect(result.includes('recovered')).toBe(true);
+    expect(result.includes('postgres__execute')).toBe(false);
+    expect((await t.client.approvals.list({ state: 'pending' })).items).toHaveLength(0);
+  },
+);
