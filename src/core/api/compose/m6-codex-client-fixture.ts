@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
+import { startCliSession } from './m6-cli-fixture';
 import { codexPeer } from '../../../../test/fixtures/m6-codex-peer';
 import { copilotPeer } from '../../../../test/fixtures/m6-copilot-peer';
 import { shellQuote } from '../../sandbox';
@@ -61,10 +62,7 @@ export async function connectSubscription(kind: Kind, start: ProviderServer) {
   const modelId = model.id;
   if (!model.enabled) await client.providers.setModelEnabled({ modelId, enabled: true });
   const form = tableForm(connectionId, { modelId });
-  const agentId = (await client.agents.create({ form })).value.id;
-  const conversationId = (await client.conversations.create({ kind: 'dm', agentIds: [agentId] }))
-    .value.id;
-  const sessionId = (await client.sessions.clear({ conversationId })).value.sessionId;
+  const { agentId, conversationId, sessionId } = await startCliSession(client, form);
   const lines = (name: string) => readFileSync(join(app.home, name), 'utf8').trim().split('\n');
   const trace = () => lines('trace');
   const children = () => lines('children').map(Number);

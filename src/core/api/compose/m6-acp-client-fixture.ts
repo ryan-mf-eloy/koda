@@ -4,6 +4,7 @@ import { expect } from 'vitest';
 import { InstallKindSchema, type InstallKind } from '@koda/contracts/entities/runtime-access';
 import { startVisionProvider } from '../../../../test/fixtures/knowledge-provider';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
+import { startCliSession } from './m6-cli-fixture';
 import { desktopFixture, POLL, type Desktop } from './m4-fixture';
 
 const script = resolve('test/fixtures/m6-acp-peer.ts');
@@ -86,10 +87,7 @@ export async function connect(
   if (!selected.enabled)
     await client.providers.setModelEnabled({ modelId: selected.id, enabled: true });
   const form = tableForm(connectionId, { name: child.name, modelId: selected.id });
-  const agentId = (await client.agents.create({ form })).value.id;
-  const conversationId = (await client.conversations.create({ kind: 'dm', agentIds: [agentId] }))
-    .value.id;
-  const sessionId = (await client.sessions.clear({ conversationId })).value.sessionId;
+  const { agentId, conversationId, sessionId } = await startCliSession(client, form);
   const target = { agentId, sessionId };
   expect(await client.runtimes.capabilities(target)).toMatchObject({
     models: ['first', 'selected'],

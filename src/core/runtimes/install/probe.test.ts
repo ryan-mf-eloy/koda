@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { copilotPeer } from '../../../../test/fixtures/m6-copilot-peer';
 import { acpProbe, codexProbe } from './probe';
 import { isolatedEnv } from './local';
 
@@ -142,32 +143,11 @@ it('L05 AC 4 caps probe output and never returns the raw diagnostic', async () =
 });
 it('L05 AC 6 probes Copilot with the SDK over supervised, authenticated loopback without creating a session', async () => {
   const { cmd, p, script } = processFixture();
-  writeFileSync(
-    script,
-    String.raw`
- const peer=require('node:net').createServer(socket=>{
- let buffer='';
- socket.on('data',chunk=>{
- buffer+=chunk;
- while(buffer.includes('\r\n\r\n')){
- const start=buffer.indexOf('\r\n\r\n')+4;
- const end=start+Number(/Content-Length: (\d+)/i.exec(buffer)[1]);
- if(buffer.length<end)return;
- const {method,id,params}=JSON.parse(buffer.slice(start,end));buffer=buffer.slice(end);
- if(method==='connect'&&(!params.token||params.token!==process.env.COPILOT_CONNECTION_TOKEN||process.argv.includes(params.token)))process.exit(1);
- const replies={connect:{protocolVersion:4},ping:{message:'pong'},'auth.getStatus':{isAuthenticated:true,login:'test'},'models.list':{models:[{id:'model'}]}};
- if(method.startsWith('session.'))process.exit(2);
- const reply=JSON.stringify({jsonrpc:'2.0',id,result:replies[method]??{}});
- socket.write('Content-Length: '+Buffer.byteLength(reply)+'\r\n\r\n'+reply);
- }
- })
- });
- peer.listen(0,'127.0.0.1',()=>console.log('listening on port '+peer.address().port));
- `,
-  );
+  writeFileSync(script, copilotPeer('probe'));
   expect(await probe(p, 'copilot', cmd)).toMatchObject({
     signedIn: true,
     models: 1,
     account: 'test',
+    listing: [{ slug: 'model', efforts: ['medium', 'high'], defaultEffort: 'medium' }],
   });
 });

@@ -609,6 +609,9 @@ credential. Disabling the runtime blocks the next send before enqueue. Check tha
 shutdown retires the live process. These checks use scripted peers and isolated homes.
 Windows discovery requires an executable, so the POSIX launcher cases run on macOS
 and Linux. The supervised protocol tests start Node directly on all platforms.
+The Copilot probe and the desktop protocol checks share the same scripted
+model list. Verify the reported effort levels and default in a probe that
+refuses session creation (R3298).
 
 **The `koda` bridge** (all external runtimes). A loopback MCP server run by the Core, one per CLI
 process, exposing: `approve` (the permission-prompt tool), Koda tools the agent may use (`ask_user`,

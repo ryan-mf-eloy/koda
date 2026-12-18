@@ -2167,6 +2167,12 @@ separately in the M3 exit gate.
 | R3761 | Confirm the effective Codex policy on every launch   | Require the requested approval and sandbox pair on both thread creation and resume. A disagreement in either field prevents the next turn from reaching the child.                                                               | L05 §§5.6–5.7        |
 | R3762 | Close the journal when a CLI cannot resume           | Revoke resume and full access immediately. Retain the old binding for the final scope check, then mark it lost even if cleanup fails. Preserve a replacement owner and genuine scope errors. Require a handoff on the next turn. | L05 §§4.1, 6         |
 
+### M6 CLI login and session fixtures
+
+| #     | Topic                    | Decision                                                                                                                                                                                         | Documents      |
+| ----- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| R3298 | Shared protocol fixtures | Use one Copilot protocol peer for the login probe and live fixture. Assert the offered effort levels without opening a session. Share the agent and conversation setup across desktop CLI tests. | L05 §§5.3, 5.6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

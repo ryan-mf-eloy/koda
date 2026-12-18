@@ -7,6 +7,22 @@ import type { Desktop } from './m4-fixture';
 
 export const kind = 'claude-cli';
 
+type Form = ReturnType<typeof tableForm>;
+async function cliConversation(client: Desktop['client'], form: Form) {
+  const agentId = (await client.agents.create({ form })).value.id;
+  const conversationId = (await client.conversations.create({ kind: 'dm', agentIds: [agentId] }))
+    .value.id;
+  return { agentId, conversationId };
+}
+
+export async function startCliSession(client: Desktop['client'], form: Form) {
+  const { agentId, conversationId } = await cliConversation(client, form);
+  const {
+    value: { sessionId },
+  } = await client.sessions.clear({ conversationId });
+  return { agentId, conversationId, sessionId };
+}
+
 export async function connectClaude(app: Desktop) {
   const peer = join(app.home, 'peer.mjs');
   writeFileSync(
@@ -66,9 +82,6 @@ esac
   if (!model) throw new Error('Missing CLI model');
   if (!model.enabled) await client.providers.setModelEnabled({ modelId: model.id, enabled: true });
   const form = tableForm(connectionId, { name: 'Runtime', modelId: model.id });
-  const agentId = (await client.agents.create({ form })).value.id;
-  const dm = (await client.conversations.create({ kind: 'dm', agentIds: [agentId] })).value;
-  const target = { agentId };
-
-  return { app, client, target, activate, conversationId: dm.id };
+  const { agentId, conversationId } = await cliConversation(client, form);
+  return { app, client, target: { agentId }, activate, conversationId };
 }
