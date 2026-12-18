@@ -1,6 +1,6 @@
 import type { KodaClient } from '@koda/contracts/rpc';
 import { createHarness, fixtureId } from './test-harness';
-import type { RepoDetails } from '../code';
+import type { RepoDetails, PullRequestView } from '../code';
 
 const id = fixtureId('rep', 'acme-web');
 export const exampleRepo: RepoDetails = {
@@ -62,3 +62,28 @@ export function codePeer(handlers: Partial<KodaClient['code']>) {
     },
   });
 }
+
+const time = '2026-12-12T00:00:00Z';
+export const examplePull: PullRequestView = {
+  repoId: exampleRepo.id,
+  number: 42,
+  title: 'Fix navigation',
+  body: 'Change',
+  state: 'open',
+  author: { kind: 'human', name: 'Dev' },
+  sourceBranch: 'topic',
+  targetBranch: 'main',
+  headSha: 'a'.repeat(64),
+  added: null,
+  removed: 0,
+  filesChanged: null,
+  commits: 1,
+  labels: [],
+  reviewers: [],
+  reviewDecision: 'approved',
+  mergeable: 'clean',
+  checks: [],
+  comments: [],
+  createdAt: time,
+  updatedAt: time,
+};

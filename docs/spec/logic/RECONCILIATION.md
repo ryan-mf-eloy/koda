@@ -2191,6 +2191,14 @@ separately in the M3 exit gate.
 | ----- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
 | R3325 | Keep fixtures local and test lifetimes explicit | Group bridge, native access, attachment, transfer, tool, panel, CLI and RPC tests by behavior. Preserve all test titles, host checks, database teardown and both object formats. | L00 §3, L05, L08, L20 |
 
+### M6 · Keep review controls aligned with the current pull request
+
+| #     | Topic            | Decision                                                                                                    | Documents      |
+| ----- | ---------------- | ----------------------------------------------------------------------------------------------------------- | -------------- |
+| R4041 | Merge method     | Allow method selection before Bitbucket consent. A change of method or head requires a new acknowledgement. | L20 §5.8, §9.6 |
+| R4046 | Reopened threads | Expand an unresolved review thread even when its resolved version was collapsed.                            | L20 §9.6       |
+| R4047 | Auto-merge       | Keep the switch disabled with the localized reason after GitHub reports that auto-merge is disabled.        | L20 §5.8, §9.6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

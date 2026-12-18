@@ -1730,11 +1730,16 @@ Display the reported counts and preserve unknown values. Load each file diff sep
 and page through the review timeline. A draft note stays local to Koda until the user
 selects it for publication. Publishing an inline comment immediately uses a separate
 button. Resolve or reply only when a forge thread id is available. A request to an agent
-names the selected project reviewer or CI agent.
+names the selected project reviewer or CI agent. A reopened thread immediately shows its body,
+replies and available actions even if the resolved thread was collapsed (R4046).
 
 A merge binds the displayed head. Bitbucket requires a separate acknowledgement of the
-non-atomic check. A head change resets that consent and blocks resubmission of the stale
-request. The pre-merge delete option is explicit. A separate post-merge delete is disabled
+non-atomic check. The method selector remains available before acknowledgement. A change
+of method or head clears that consent, including a switch back to an earlier method. A stale
+head blocks resubmission (R4041).
+After `forge.auto_merge_disabled`, disable the switch for this pull revision and show the
+localized reason beside it. Other failures still allow another attempt (R4047).
+The pre-merge delete option is explicit. A separate post-merge delete is disabled
 until supported and must confirm the branch, head and risk of concurrent changes
 (R2890–R2892).
 

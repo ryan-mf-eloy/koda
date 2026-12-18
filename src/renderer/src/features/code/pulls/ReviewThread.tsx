@@ -25,7 +25,8 @@ export function ReviewThread({ thread, subject, context, cacheKey, userName }: R
   const resolve = useCommand('code.resolveThread');
   const reply = useCommand('code.replyThread');
   const resolved = thread.resolved ?? false;
-  const [expanded, setExpanded] = useState(!resolved);
+  const [showResolved, setShowResolved] = useState(false);
+  const expanded = !resolved || showResolved;
   const replies = thread.replies ?? [];
   const input = thread.threadId ? { ...subject, threadId: thread.threadId } : undefined;
   const diff = useQuery(
@@ -35,7 +36,7 @@ export function ReviewThread({ thread, subject, context, cacheKey, userName }: R
   );
   const file = context && diff.status === 'ready' ? diff.data : undefined;
   async function toggle() {
-    if (input && (await resolve.run({ ...input, resolved: !resolved }))) setExpanded(resolved);
+    if (input && (await resolve.run({ ...input, resolved: !resolved }))) setShowResolved(false);
   }
   return (
     <article
@@ -58,7 +59,7 @@ export function ReviewThread({ thread, subject, context, cacheKey, userName }: R
         ) : null}
         <span className="flex-1" />
         {resolved ? (
-          <Button size="sm" variant="ghost" onClick={() => setExpanded((v) => !v)}>
+          <Button size="sm" variant="ghost" onClick={() => setShowResolved((v) => !v)}>
             {expanded ? t('common:actions.collapse') : t('review.show')}
           </Button>
         ) : null}
