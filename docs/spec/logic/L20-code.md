@@ -1134,7 +1134,9 @@ cannot be converted to a fresh dispatch.
 - PR checks (GitHub): check runs + commit statuses for the head SHA, mapped to `Check.status`
   (`queued`, `in_progress` → `running`, conclusions `success`, `failure`/`timed_out`/
   `action_required` → `failure`, `cancelled`, `skipped`/`neutral` → `skipped`). GitLab: the head
-  pipeline's jobs.
+  pipeline's jobs. For GitLab Fix and Explain, match each job's pipeline ID
+  and commit against the selected pipeline or the pull's head pipeline
+  before requesting its trace. A mismatch stops delivery to the agent (R4023).
 - Pipelines: GitHub Actions workflow runs (`trigger` from `event`: `push`, `pull_request` →
   `pull-request`, `schedule`, `workflow_dispatch` → `manual`). GitLab: pipelines with native
   stages. Bitbucket: one stage per pipeline, steps as jobs (Bitbucket's own `stage` blocks map to

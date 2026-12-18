@@ -106,3 +106,34 @@ export async function* log(c: Client, jobId: string, after = 0) {
   yield { type: 'items' as const, items: [{ done: true as const }], cursor: offset };
   yield { type: 'end' as const, reason: 'completed' as const };
 }
+
+export async function tails(
+  c: Client,
+  jobs: { name: string; id: string; status: string }[],
+  ids: string[] | undefined,
+  max: number,
+  sha: string | undefined,
+  pipelineId: string | undefined,
+) {
+  const failed = jobs.filter((j) => j.status === 'failure' && (!ids || ids.includes(j.id)));
+  if (!failed.length || (ids && new Set(ids).size !== failed.length)) fail('forge.not_found');
+  const parts = [];
+  for (const j of failed) {
+    if (max <= 0) break;
+    const jobId = j.id;
+    const log = await logTail(c, jobId, Math.min(max, 16384), sha, pipelineId);
+    max -= Buffer.byteLength(log);
+    parts.push({
+      name: j.name,
+      url:
+        'https://' +
+        c.t.host +
+        '/' +
+        c.t.path +
+        (c.gl ? '/-/jobs/' : c.bb ? '/pipelines/results/' : '/actions/jobs/') +
+        encodeURIComponent(jobId),
+      log,
+    });
+  }
+  return parts;
+}

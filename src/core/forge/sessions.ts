@@ -8,10 +8,10 @@ import { role, target } from './target';
 import { context } from './diff';
 import { reviewSource, reviewedFiles } from './revisions';
 import { timeline } from './reviews';
-import { detail } from './pulls';
+import { checkedPull } from './pulls';
 import { submit } from './notes';
 import { pipeline } from './pipelines';
-import { logTail, tail } from './logs';
+import { tails, tail } from './logs';
 import { fail, parse, wait } from './protocol';
 type Code = KodaInputs['code'];
 export async function comments(
@@ -106,44 +106,23 @@ export async function review(c: Client, n: number, agentId: string, caller: Conn
     revision,
   );
 }
-async function tails(
-  c: Client,
-  jobs: { name: string; id: string; status: string }[],
-  ids: string[] | undefined,
-  max: number,
-  sha?: string,
-) {
-  const failed = jobs.filter((j) => j.status === 'failure' && (!ids || ids.includes(j.id)));
-  if (!failed.length || (ids && new Set(ids).size !== failed.length)) fail('forge.not_found');
-  const parts = [];
-  for (const j of failed) {
-    if (max <= 0) break;
-    const jobId = j.id;
-    const log = await logTail(c, jobId, Math.min(max, 16384), sha);
-    max -= Buffer.byteLength(log);
-    parts.push({
-      name: j.name,
-      url:
-        'https://' +
-        c.t.host +
-        '/' +
-        c.t.path +
-        (c.gl ? '/-/jobs/' : c.bb ? '/pipelines/results/' : '/actions/jobs/') +
-        encodeURIComponent(jobId),
-      log,
-    });
-  }
-  return parts;
-}
 export async function fix(c: Client, i: Code['fixChecks'], caller: ConnectionCaller) {
-  const pull = i.number ? await detail(c, i.number) : null;
+  const source = i.number ? await checkedPull(c, i.number) : null;
+  const pull = source?.pull;
   const run = i.pipelineId ? await pipeline(c, i.pipelineId) : null;
   if (pull && run && pull.headSha !== run.commitSha) fail('forge.head_changed');
   const jobs = run ? run.stages.flatMap((s) => s.jobs) : (pull?.checks ?? []);
   const input = pull
     ? target(c, pull.number, pull.sourceBranch, false, i.agentId)
     : { repoId: i.repoId, agentId: i.agentId ?? role(c) };
-  const logs = await tails(c, jobs, i.checkIds, 65536, pull?.headSha);
+  const logs = await tails(
+    c,
+    jobs,
+    i.checkIds,
+    65536,
+    run?.commitSha ?? pull?.headSha,
+    run?.id ?? source?.pipelineId,
+  );
   c.check();
   const { runId, sessionId } = await c.d.run(
     {
@@ -185,6 +164,8 @@ export async function explain(c: Client, i: Code['explainFailure'], caller: Conn
       p.stages.flatMap((s) => s.jobs),
       i.jobId ? [i.jobId] : undefined,
       32768,
+      p.commitSha,
+      p.id,
     );
     c.check();
     const result = await c.d.run(

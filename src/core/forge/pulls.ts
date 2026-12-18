@@ -173,6 +173,9 @@ export async function pulls(c: Client, stateFilter: PullRequestView['state'] | '
     .map(pullSummary);
 }
 export async function detail(c: Client, n: number) {
+  return (await checkedPull(c, n)).pull;
+}
+export async function checkedPull(c: Client, n: number) {
   const v = await rawPull(c, n),
     p = present(c, v);
   const result = await timeline(c, n);
@@ -204,5 +207,5 @@ export async function detail(c: Client, n: number) {
   const jobs = await checks(c, v, p.headSha);
   p.checks = jobs.items;
   savePull(c, p, jobs);
-  return p;
+  return { pull: p, pipelineId: jobs.pipelineId };
 }

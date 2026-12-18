@@ -2227,6 +2227,12 @@ separately in the M3 exit gate.
 | ----- | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R4020 | Forge identity | Check account health before requesting sign-in for the current step. Clear the transient denial after verification and preserve the original failed call through reconnect. | L16 §5.6, L20 §4.4 |
 
+### M6 · Bind GitLab traces to the selected pipeline
+
+| #     | Topic           | Decision                                                                                                                                                     | Documents |
+| ----- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
+| R4023 | Fix and Explain | Carry the pipeline ID and commit through log collection, including checks selected from a pull. Reject missing or mismatched parents before reading a trace. | L20 §5.9  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

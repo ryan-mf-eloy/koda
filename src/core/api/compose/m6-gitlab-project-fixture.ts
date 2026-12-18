@@ -139,7 +139,7 @@ export function deliveryPeer() {
       '/pipelines/25': pipeline,
       '/pipelines/25/jobs': [job],
       ['/repository/commits/' + hash]: { id: hash, message: 'Fixture commit' },
-      '/jobs/41': job,
+      '/jobs/41': { ...job, pipeline: { id: pipeline.id, sha: hash } },
     };
     if (route === '/jobs/41/trace') return new Response(firstLine + lastLine);
     return Object.hasOwn(pages, route)

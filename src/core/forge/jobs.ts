@@ -77,6 +77,7 @@ export function job(v: Row, prefix = '') {
 }
 export async function checks(c: Client, p: Row, sha: string) {
   let list: Row[] = [];
+  let pipelineId: string | undefined;
   if (c.gh) {
     const path = '/commits/' + sha;
     list = await all(c, path + '/check-runs', 'check_runs');
@@ -90,7 +91,8 @@ export async function checks(c: Client, p: Row, sha: string) {
   } else if (c.gl && p.head_pipeline) {
     const pipeline = row(p.head_pipeline);
     if (pipeline.sha !== sha) fail('forge.head_changed');
-    list = await all(c, '/pipelines/' + id(pipeline.id) + '/jobs');
+    pipelineId = id(pipeline.id);
+    list = await all(c, '/pipelines/' + pipelineId + '/jobs');
   } else if (c.bb) list = await all(c, '/commit/' + sha + '/statuses');
   const times = list
     .map((v) => v.completed_at ?? v.finished_at ?? v.updated_at ?? v.updated_on)
@@ -100,5 +102,6 @@ export async function checks(c: Client, p: Row, sha: string) {
   return {
     items: list.map((v) => job(v, c.gh ? (v.context ? 'status:' : 'check:') : '')),
     finished: times.at(-1),
+    pipelineId,
   };
 }
