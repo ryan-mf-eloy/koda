@@ -2029,6 +2029,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
 | R3312 | Track forge resource retries separately from repository connectivity | Keep HTTP status and retry evidence local to each resource. Hold the repository job open until all overlapping reads finish and retain any failure, including a cached fallback. A received error response does not indicate lost connectivity. | L20 §§4.4, 5.12 and AC 30, L22 §§2.1, 4.2 |
 
+### M6 terminal input readiness
+
+| #     | Topic                  | Decision                                                                                                                                                                                                          | Documents |
+| ----- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| R3313 | Initial terminal input | Wait for the attached screen to enable input. Test the interval before the snapshot callback and require exactly one manual write after readiness. Observing output alone cannot establish that input is enabled. | L20 §9.7  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -2,9 +2,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router';
 import { afterEach, it, expect, vi } from 'vitest';
 import { TooltipProvider } from '@/design-system/primitives';
-import { DataLayerProvider, type OutputOf } from '@/services';
+import { DataLayerProvider } from '@/services';
 import type { TerminalView } from '@/services/code';
-import { codePeer, exampleRepo } from '@/services/data/code-test-peer';
+import { codePeer } from '@/services/data/code-test-peer';
 import { fixtureId, type Harness } from '@/services/data/test-harness';
 import { TerminalSessions } from './TerminalPage';
 import { RuntimeTerminal } from './RuntimeTerminal';
@@ -12,84 +12,8 @@ import { TerminalPane } from './TerminalPane';
 import * as restartHook from '../hooks/use-restart-terminal';
 import * as grants from '../hooks/use-end-input-grant';
 
-const display = vi.hoisted(() => ({
-  cols: 124,
-  write: vi.fn(),
-  clear: vi.fn(),
-  dispose: vi.fn(),
-  type: (_data: string) => {},
-}));
-vi.mock('@xterm/xterm', () => ({
-  Terminal: class {
-    options: { disableStdin: boolean };
-    cols = 80;
-    rows = 24;
-    constructor(options: { disableStdin: boolean }) {
-      this.options = options;
-    }
-    open() {}
-    loadAddon() {}
-    focus() {}
-    reset() {}
-    clear = display.clear;
-    dispose = display.dispose;
-    write(text: string, done: () => void) {
-      display.write(text);
-      done();
-    }
-    resize(cols: number, rows: number) {
-      this.cols = cols;
-      this.rows = rows;
-    }
-    onData(callback: (data: string) => void) {
-      display.type = callback;
-      return { dispose: vi.fn() };
-    }
-  },
-}));
-vi.mock('@xterm/addon-fit', () => ({
-  FitAddon: class {
-    proposeDimensions() {
-      return { cols: display.cols, rows: 22 };
-    }
-  },
-}));
+import { display, ok, retire, session, streams, worktree } from './terminal-test-fixture';
 
-const worktree = exampleRepo.worktrees[0]!;
-const session: TerminalView = {
-  id: fixtureId('trm', 'one'),
-  title: 'shell',
-  kind: 'user',
-  worktreeId: worktree.id,
-  cwd: 'project',
-  shell: 'zsh',
-  state: 'running',
-  exitCode: null,
-  cols: 80,
-  rows: 24,
-  generation: 4,
-};
-const retire: Array<() => void> = [];
-type TerminalStream = OutputOf<'code.attachTerminal'>;
-type TerminalFrame =
-  TerminalStream extends AsyncGenerator<infer Frame, unknown, void> ? Frame : never;
-function streams() {
-  const iterator: AsyncGenerator<TerminalFrame, unknown, void> = (async function* () {
-    yield {
-      type: 'snapshot' as const,
-      cursor: 6,
-      value: { kind: 'snapshot' as const, seq: 6, data: 'screen' },
-    };
-    yield {
-      type: 'items' as const,
-      cursor: 7,
-      items: [{ kind: 'output' as const, seq: 7, data: 'next' }],
-    };
-    await new Promise<void>((resolve) => retire.push(resolve));
-  })();
-  // The loopback consumes the public generator interface. The transport owns the nominal client class.
-  return iterator as TerminalStream;
-}
 let peer: Harness;
 afterEach(() => {
   peer?.layer.dispose();
@@ -107,12 +31,13 @@ function Wrapper({ children }: { children: React.ReactNode }) {
     </DataLayerProvider>
   );
 }
-function ok() {
-  return { value: { ok: true as const }, changeSeq: 1 };
-}
-
 it('L20 AC 17: restores the PTY, fits it, writes only user data, clears locally and asks before close', async () => {
   const calls: unknown[] = [];
+  const writes: unknown[] = [];
+  let finish = () => {};
+  display.complete.mockImplementationOnce((done) => {
+    finish = done;
+  });
   let sessions = [session];
   peer = codePeer({
     listTerminals: async () => sessions,
@@ -121,7 +46,7 @@ it('L20 AC 17: restores the PTY, fits it, writes only user data, clears locally 
       return streams();
     },
     writeTerminal: async (input) => {
-      calls.push(input);
+      writes.push(input);
       return ok();
     },
     closeTerminal: async (input) => {
@@ -135,7 +60,17 @@ it('L20 AC 17: restores the PTY, fits it, writes only user data, clears locally 
     },
   });
   const page = render(<TerminalSessions worktree={worktree} />, { wrapper: Wrapper });
-  await waitFor(() => expect(display.write).toHaveBeenCalledWith('next'));
+  await waitFor(() => expect(display.write).toHaveBeenCalledWith('screen'));
+  expect(display.writable()).toBe(false);
+  display.type('premature');
+  expect(writes).toEqual([]);
+  await act(async () => {
+    finish();
+  });
+  await waitFor(() => {
+    expect(display.write).toHaveBeenCalledWith('next');
+    expect(display.writable()).toBe(true);
+  });
   expect(calls).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ id: session.id, generation: 4 }),
@@ -145,7 +80,7 @@ it('L20 AC 17: restores the PTY, fits it, writes only user data, clears locally 
   await act(async () => {
     display.type('manual');
   });
-  await waitFor(() => expect(calls).toContainEqual({ id: session.id, data: 'manual' }));
+  await waitFor(() => expect(writes).toEqual([{ id: session.id, data: 'manual' }]));
   fireEvent.click(screen.getByRole('button', { name: 'terminal.clear' }));
   expect(display.clear).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole('button', { name: 'terminal.close' }));
@@ -315,57 +250,4 @@ it('L20 §9.7: creation and rename refresh the worktree list and never fabricate
     { worktreeId: worktree.id, cols: 80, rows: 24 },
     { id: session.id, title: 'new name' },
   ]);
-});
-
-it('L20 §9.7: returning to the original size while resize is pending does not leave the shell wider than the pane', async () => {
-  const { openScreen } = await import('./xterm-screen');
-  let measure = () => {};
-  let release = () => {};
-  const hold = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const widths: number[] = [];
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      constructor(callback: () => void) {
-        measure = callback;
-      }
-      observe() {}
-      disconnect() {}
-    },
-  );
-  const handle = openScreen(
-    document.createElement('div'),
-    { cols: 80, rows: 24 },
-    { writable: false, active: false, resizable: true, scrollback: 2000 },
-    {
-      write: async () => true,
-      attach: () => () => {},
-      fail: vi.fn(),
-      status: vi.fn(),
-      resize: async ({ cols }) => {
-        widths.push(cols);
-        if (cols === 156) await hold;
-        return true;
-      },
-    },
-  );
-  try {
-    await Promise.resolve();
-    display.cols = 156;
-    measure();
-    display.cols = 134;
-    measure();
-    display.cols = 124;
-    measure();
-    expect(widths).toEqual([124, 156]);
-    release();
-    await vi.waitFor(() => expect(widths).toEqual([124, 156, 124]), { timeout: 250 });
-  } finally {
-    release();
-    handle.dispose();
-    display.cols = 124;
-    vi.unstubAllGlobals();
-  }
 });

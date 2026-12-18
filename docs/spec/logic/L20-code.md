@@ -1673,6 +1673,10 @@ Typing and resizing are disabled or suspended when the connection cannot accept 
 Serialize input writes at UTF-8 boundaries and stop on refusal without replaying pasted
 text. Keep terminal contents outside React and the query cache.
 
+Keep input disabled until the snapshot has been parsed and the attached pane has
+enabled input. Output and a successful resize can both precede that transition.
+Discard early keystrokes without replaying them when the pane becomes writable (R3313).
+
 Closing a live session asks before stopping the process. Leaving a tab only detaches the
 viewer. Show remote grants in each pane. The Stop remote input control requires the
 desktop command in L24 §3.4. The runtime dialog attaches to the Core's sign-in session
