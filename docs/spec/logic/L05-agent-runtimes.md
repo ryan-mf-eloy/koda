@@ -601,6 +601,8 @@ session still has access to the stored bytes. The text result keeps its untruste
   the vendor's UI; when the PTY exits 0, Koda probes. Koda never sees the token.
   The new probe supersedes any in-flight test of that credential. A late result from before
   sign-in cannot overwrite the new account state (R3943).
+  On Windows, keep canonical system names such as `ProgramFiles(x86)` intact on the PTY
+  transport. The sign-in command still uses the credential’s isolated home (R3948).
 - For generic ACP, advertise terminal authentication. Run only the reviewed executable and
   argument prefix with a terminal method's login arguments. Reject environment changes, unknown
   arguments, personal Google login and methods requiring the client to call `authenticate`.
