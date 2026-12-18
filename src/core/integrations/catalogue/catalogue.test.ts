@@ -60,11 +60,12 @@ it('L16 AC 1 keeps token and BYO alternatives without public registrations and p
       return true;
     },
   });
-  expect((await c.methods('github', fresh, local)).map((m) => m.available)).toEqual([
-    true,
-    false,
-    true,
-  ]);
+  const github = await c.methods('github', fresh, local);
+  expect(github.map((m) => m.available)).toEqual([true, true, true]);
+  expect(github[1]).toMatchObject({
+    type: 'device',
+    fields: [{ name: 'clientId', secret: false, required: true }],
+  });
   expect(
     (await c.methods('gitlab', fresh, { ...local, principal: 'device:x' }))[0]?.available,
   ).toBe(false);
@@ -171,11 +172,12 @@ it('L16 AC 1 keeps local credentials isolated, method fields distinct and region
       throw new Error('probe failed');
     },
   });
-  expect((await c.methods('github', fresh, local)).map((m) => m.available)).toEqual([
-    false,
-    false,
-    true,
-  ]);
+  const choices = await c.methods('github', fresh, local);
+  expect(choices.map((m) => m.available)).toEqual([false, true, true]);
+  expect(choices[1]).toMatchObject({
+    type: 'device',
+    fields: [{ name: 'clientId', secret: false, required: true }],
+  });
   expect((await c.methods('docker', { kind: 'add' }, local))[0]?.available).toBe(false);
   expect(
     (await c.methods('trello', fresh, local)).map((m) => m.fields?.map((f) => f.name)),

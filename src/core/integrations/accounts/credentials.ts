@@ -1,3 +1,4 @@
+import { acceptsDeviceClient } from '@koda/contracts/security/credential-check';
 import { draftPostgres, storedTarget, postgresContext } from './postgres';
 import * as z from 'zod';
 import { SecretRefSchema } from '@koda/contracts/entities/vault';
@@ -92,9 +93,9 @@ function selected(
   input: ConnectionOptions,
   refs: Fields,
 ) {
-  const supplied =
-    m.type === 'device' && input.clientId && m.reason?.key === 'integrations.registration_missing';
-  return m.type === method && (m.available || supplied) && fits(m, refs);
+  return (
+    m.type === method && m.available && acceptsDeviceClient(m, input.clientId) && fits(m, refs)
+  );
 }
 export async function prepare(d: Deps, start: Start, flow: Pick<Connection, 'caller' | 'signal'>) {
   const { id, mode } = start;

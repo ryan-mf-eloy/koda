@@ -1882,6 +1882,12 @@ separately in the M3 exit gate.
 | ----- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | R3242 | Share method fields and keep the selected site | Use the bundled metadata for regional choices and secure form fields in both transports. Reject reconnects that change the original region or shop. | L16 §§5.2–3, L30 §5.2, ADR 0164 |
 
+### M6 public application IDs
+
+| #     | Topic                                                       | Decision                                                                                                                                                                  | Documents             |
+| ----- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| R3247 | Support owner-supplied public applications for device login | Expose the existing public application field for GitHub and GitLab. Refuse a missing required ID before a challenge and retain the availability checks for other methods. | L16 §§5.1–2, AC 1, 10 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

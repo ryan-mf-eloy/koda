@@ -10,7 +10,13 @@ test('L16 AC 4: sign in again from the Git profile account and keep the drawer',
   await drawer.getByRole('button', { name: 'Reconnect', exact: true }).first().press('Enter');
   const flow = page.getByRole('dialog', { name: 'Reconnect GitHub' });
   await flow.getByRole('radio', { name: /Device code/ }).check();
-  await flow.getByRole('button', { name: 'Reconnect', exact: true }).click();
+  const appId = flow.getByRole('textbox', { name: 'App client ID' });
+  const reconnect = flow.getByRole('button', { name: 'Reconnect', exact: true });
+  await expect(appId).toHaveAttribute('required', '');
+  await reconnect.click();
+  await expect(appId).toBeFocused();
+  await appId.fill('public-app');
+  await reconnect.click();
   const success = page.getByRole('dialog', { name: 'GitHub is connected' });
   await expect(success).toContainText('@maya-costa');
   await success.getByRole('button', { name: 'Done' }).click();

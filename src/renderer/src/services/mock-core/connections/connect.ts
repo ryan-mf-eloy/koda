@@ -4,6 +4,7 @@ import type { MockContext } from '../handlers/types';
 import { KodaError } from '@koda/contracts/errors';
 import { fail, result } from '../kernel';
 import { account } from './catalogue';
+import { acceptsDeviceClient } from '@koda/contracts/security/credential-check';
 import { endpoint } from './endpoint';
 import { postgresTransport, type Transport } from './postgres';
 import { publish } from './accounts';
@@ -202,11 +203,8 @@ export const connectHandlers = {
       return result({ flowId }, ctx.kernel.head);
     }
     const chosen = methods.find((m) => {
-      const supplied =
-        m.type === 'device' &&
-        input.input?.clientId &&
-        m.reason?.key === 'integrations.registration_missing';
-      if (m.type !== method || (!m.available && !supplied)) return false;
+      if (m.type !== method || !m.available || !acceptsDeviceClient(m, input.input?.clientId))
+        return false;
       if (!form) return !manual && !m.fields?.some((f) => f.secret && f.required);
       const required = m.fields?.filter((f) => f.secret) ?? [];
       return (

@@ -4,6 +4,39 @@ import { LEGS, mockTransport } from './transport';
 const mode = { kind: 'new' } as const;
 for (const leg of LEGS)
   it.skipIf(!leg.enabled)(
+    'L16 AC 1 and L16 AC 10: ' +
+      leg.name +
+      ' offers a device login with a required public application ID',
+    async () => {
+      const backend = await leg.factory('empty');
+      try {
+        const api = backend.client.integrations;
+        for (const id of ['github', 'gitlab']) {
+          const method = (await api.connectMethods({ id, mode })).find((m) => m.type === 'device');
+          expect(method).toMatchObject({
+            available: true,
+            fields: [{ name: 'clientId', secret: false, required: true }],
+          });
+          for (const input of [{}, { clientId: '   ' }]) {
+            const { value } = await api.startConnect({ id, mode, method: 'device', input });
+            const events = [];
+            for await (const frame of await api.connectFlow(value))
+              if (frame.type === 'items') events.push(...frame.items);
+            expect(events.at(-1)).toMatchObject({
+              state: 'failed',
+              error: { code: 'integrations.method_unavailable' },
+            });
+            expect(events.map((e) => e.state)).not.toContain('awaiting-user');
+          }
+        }
+      } finally {
+        await backend.close();
+      }
+    },
+    30000,
+  );
+for (const leg of LEGS)
+  it.skipIf(!leg.enabled)(
     'L16 AC 1, L16 AC 27: ' + leg.name + ' preserves method fields and explicit region boundaries',
     async () => {
       const backend = await leg.factory('empty');

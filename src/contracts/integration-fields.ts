@@ -44,6 +44,7 @@ export function missingClient(id: string, auth: IntegrationAuthMethod) {
     case 'oauth-mcp':
       return id === 'supabase' || (id === 'pagerduty' && !KODA_CIMD_URL);
     case 'device':
+      return id !== 'github' && id !== 'gitlab';
     case 'oauth-pkce':
       return true;
     case 'authorize-token':

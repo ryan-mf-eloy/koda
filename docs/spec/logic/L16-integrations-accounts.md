@@ -458,7 +458,11 @@ tool prefix filter to both preview and later refreshes.
 
 `connectMethods` returns the entry's `auth` list in order, each marked `available`:
 `cli` is available only when the binary exists and `gh auth token --hostname <h>` /
-`glab config get token --host <h>` exits 0; `device` requires the catalogue client id; `byo-oauth`
+`glab config get token --host <h>` exits 0. The `device` method requires a registered
+client ID. When GitHub or GitLab has no project registration, offer the public
+application ID as a required field (R3247). A blank or missing ID cannot start
+the grant. A self-managed site always requires the user's own application.
+`byo-oauth`
 is always available and shows the guide. The dialog preselects the first available method with verified evidence where one
 exists. A missing project registration makes only the dependent option unavailable.
 Retain the rest of that entry's ordered methods and guides. If none verifies, keep the

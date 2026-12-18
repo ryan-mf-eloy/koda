@@ -1,4 +1,12 @@
 import type { AskField } from '../lib/form-answer';
+import type { ConnectMethod } from '../entities/integrations';
+
+export function acceptsDeviceClient(method: ConnectMethod, clientId: string | undefined) {
+  if (method.type !== 'device') return true;
+  if (clientId !== undefined)
+    return !!clientId.trim() && clientId === clientId.trim() && !/[\r\n\0]/.test(clientId);
+  return !method.fields?.some((f) => f.name === 'clientId' && f.required);
+}
 
 interface FormRequest {
   title: string;
