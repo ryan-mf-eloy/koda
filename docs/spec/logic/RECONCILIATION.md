@@ -1777,6 +1777,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
 | R3294 | Git selection under load | Run path, staged and tracked commits in separate repositories for each object format. Check the parent, author, index and remaining changes within the usual timeout. | L28 §5.3, L20 §5.6, L08 §5.12 |
 
+### M6 unknown context savings
+
+| #     | Topic                         | Decision                                                                                                                                                                              | Documents           |
+| ----- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| R3295 | CLI compaction in the browser | Without token counts, keep the request pending separately from numeric history. Confirm once with a system notice and leave usage unknown. Suppress confirmation for cancelled turns. | L07 §5.11, L05 §5.8 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

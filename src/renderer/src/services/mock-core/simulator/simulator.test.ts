@@ -199,6 +199,45 @@ describe('mock Core simulator: sessions.send (L30 §5.2)', () => {
     expect((await mock.client.runs.get({ id: second.runId })).state).toBe('completed');
   });
 
+  it.for([true, false])(
+    'L07 AC 20: a scheduled CLI compaction keeps usage unknown (stop %s)',
+    async (stop) => {
+      const mock = core();
+      const { context, runs } = mock.client;
+      const query = { conversationId: dm };
+      const model = mock.state.providers.models[0];
+      if (!model) throw new Error('Missing demo model');
+      mock.state.conversation(dm).modelId = model.id;
+      model.profile.runtime = 'codex';
+      const { runId } = await send(mock, 'fixture:longReply');
+      await vi.advanceTimersByTimeAsync(1_500);
+      const log = mock.sim.sessions.log(dm);
+      const notices = () =>
+        log.messages.filter(
+          ({ message }) =>
+            message.notice?.kind === 'run' && message.notice.key === 'run.notice.context_compacted',
+        );
+      const previous = notices().length;
+      expect((await context.compact(query)).value.status).toBe('scheduled');
+      expect((await context.usage(query)).pendingCompaction).toBe(true);
+      expect((await context.compactions(query)).items).toEqual([]);
+      await expect(context.compact(query)).rejects.toMatchObject({
+        code: 'context.compaction_running',
+      });
+      if (stop) await runs.stop({ runId });
+      else await vi.advanceTimersByTimeAsync(120_000);
+      expect((await runs.get({ id: runId })).state).toBe(stop ? 'cancelled' : 'completed');
+      expect(await context.usage(query)).toMatchObject({
+        pendingCompaction: false,
+        source: 'unknown',
+        usedTokens: null,
+      });
+      expect((await context.compactions(query)).items).toEqual([]);
+      expect(notices()).toHaveLength(previous + (stop ? 0 : 1));
+      expect(log.events.some((e) => e.type === 'context.compacted')).toBe(false);
+    },
+  );
+
   it('runs.stop cancels the open run with run.user_stopped', async () => {
     const mock = core();
     const sent = await send(mock, 'fixture:longReply');

@@ -653,6 +653,10 @@ produce an applied compaction. Use observed before and after totals for a numeri
 a previously observed baseline when available. If either total is missing, show the confirmed
 `runtime` notice without a savings figure. Keep an unknown total unavailable until the runtime
 reports it. The panel and slash command check the current session's capability (R3082).
+The browser simulator reserves the request until its simulated completion. Without a
+reported baseline, a successful completion adds only the system notice. Cancellation
+releases the request without a notice. Neither path adds a numeric history row or
+publishes a savings event (R3295).
 The browser fixtures exercise this distinction with Claude CLI and Codex advertising compact
 and Copilot omitting it. An unsupported or rejected command stays in the composer and never
 becomes an ordinary message (R3287).

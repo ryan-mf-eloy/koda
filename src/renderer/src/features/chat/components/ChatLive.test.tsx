@@ -627,12 +627,18 @@ describe('L07 §9: action routing from the chat', () => {
     expect(harness.callsTo('sessions.send')).toHaveLength(0);
   });
   it.each([
-    ['copilot', false],
-    ['claude-cli', true],
-    ['codex', true],
+    ['copilot', false, false],
+    ['claude-cli', true, false],
+    ['codex', true, false],
+    ['codex', true, true],
   ] as const)(
-    'L07 AC 20: %s offers only supported compaction, never posts the command to chat',
-    async (runtime, supported) => {
+    'L07 AC 20: %s compact routes without posting to chat (supported %s, refused %s)',
+    async (runtime, supported, refused) => {
+      const accepted = supported && !refused;
+      if (refused) {
+        harness = createHarness({ target: 'web', params: 'live=off&fail=context.compact' });
+        setDataLayerForTests(harness.layer);
+      }
       const conversationId = fixtureId('cnv', 'dm-nova');
       const { state } = harness.core;
       const model = state.providers.models[0]!;
@@ -647,7 +653,9 @@ describe('L07 §9: action routing from the chat', () => {
       fireEvent.change(box, { target: { value: '/compact' } });
       fireEvent.keyDown(box, { key: 'Enter' });
       await advance(300);
-      expect(box).toHaveValue('/compact');
+      expect(box).toHaveValue(accepted ? '' : '/compact');
+      expect(screen.queryAllByText('Conversation compacted')).toHaveLength(accepted ? 1 : 0);
+      expect(screen.queryByRole('button', { name: 'View summary' })).toBeNull();
       expect(harness.callsTo('sessions.send')).toHaveLength(0);
       const calls = harness.callsTo('context.compact');
       expect(calls).toHaveLength(supported ? 1 : 0);

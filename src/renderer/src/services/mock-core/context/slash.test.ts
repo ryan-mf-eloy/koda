@@ -50,10 +50,21 @@ it('L07 AC 20: offers compact for capable runtimes and remember for all', async 
     const {
       value: { compactionId },
     } = await context.compact(query);
-    expect((await context.compactions(query)).items[0]).toMatchObject({
-      id: compactionId,
-      strategy: 'runtime',
-      status: 'applied',
+    const snapshot = await context.usage(query);
+    expect(snapshot).toMatchObject({
+      source: 'unknown',
+      usedTokens: null,
+      pendingCompaction: false,
+    });
+    expect(snapshot.lastCompaction).toBeUndefined();
+    expect((await context.compactions(query)).items).toEqual([]);
+    expect(log.events.some((e) => e.type === 'context.compacted')).toBe(false);
+    const notice = log.messages.at(-1)?.message;
+    expect(notice?.author).toEqual({ kind: 'system' });
+    expect(notice?.notice).toEqual({
+      kind: 'run',
+      key: 'run.notice.context_compacted',
+      params: { strategy: 'runtime' },
     });
     await expect(context.summary({ compactionId })).rejects.toMatchObject({
       code: 'context.no_summary',

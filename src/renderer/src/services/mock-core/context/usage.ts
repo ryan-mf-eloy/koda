@@ -14,7 +14,7 @@ import { paginate } from '../handlers/lists';
 import type { ContextHandlers } from './types';
 
 export interface CompactRow {
-  data: Compaction;
+  data: Compaction | { id: Compaction['id']; strategy: 'runtime'; status: 'running' };
   focus?: string;
   conversationId: string;
   sessionId: string;
@@ -73,11 +73,12 @@ function project(state: MockState, log: ConversationLog) {
 function canCompact({ native, id, c }: ReturnType<typeof conversationModel>) {
   return !!id && native && c.origin !== 'import';
 }
-function lastRecord(data: Compaction, count: number) {
+function lastRecord(data: Compaction) {
+  if (data.tokensAfter === null) return;
   return {
     id: data.id,
     at: data.createdAt,
-    freedTokens: Math.max(0, data.tokensBefore - (data.tokensAfter ?? count)),
+    freedTokens: Math.max(0, data.tokensBefore - data.tokensAfter),
   };
 }
 function content(state: MockState, log: ConversationLog) {
@@ -108,7 +109,8 @@ function content(state: MockState, log: ConversationLog) {
     canCompact: managed || profile.runtimeCompact,
     pendingCompaction,
   };
-  if (applied) snapshot.lastCompaction = lastRecord(applied.data, count);
+  const recent = applied?.data.status === 'applied' ? lastRecord(applied.data) : undefined;
+  if (recent) snapshot.lastCompaction = recent;
   return { live, parts, applied, snapshot };
 }
 function compact(ctx: MockContext, conversationId: string, focus?: string) {
@@ -120,21 +122,24 @@ function compact(ctx: MockContext, conversationId: string, focus?: string) {
   const model = conversationModel(state, conversationId);
   if (model.c.origin === 'import') fail('conversation.read_only');
   if (!model.native && !model.runtimeCompact) fail('context.unsupported_by_runtime');
-  if (!live.length) fail('context.nothing_to_compact');
+  if (model.native && !live.length) fail('context.nothing_to_compact');
   if (!snapshot.canCompact) fail('context.unsupported_by_runtime');
   const scheduled = log.runs.some((r) => r.state === 'running');
   if (model.native && !scheduled && live.filter((r) => r.message.author.kind === 'user').length < 2)
     fail('context.nothing_to_compact');
   const id = kernel.newId('cmp');
-  const data: Compaction = {
-    id,
-    trigger: 'manual',
-    strategy: model.native ? 'summary' : 'runtime',
-    status: 'running',
-    tokensBefore: snapshot.usedTokens ?? 0,
-    tokensAfter: null,
-    createdAt: kernel.iso(),
-  };
+  const data: CompactRow['data'] =
+    snapshot.usedTokens === null
+      ? { id, strategy: 'runtime', status: 'running' }
+      : {
+          id,
+          trigger: 'manual',
+          strategy: 'summary',
+          status: 'running',
+          tokensBefore: snapshot.usedTokens,
+          tokensAfter: null,
+          createdAt: kernel.iso(),
+        };
   state.compactions.set(id, {
     data,
     conversationId,
@@ -158,11 +163,23 @@ export function settleCompact(
   const record = rows(state, log).find((r) => r.data.status === 'running');
   if (!record) return;
   const { data } = record;
-  const { live, applied } = content(state, log);
+  if (data.strategy === 'runtime') {
+    state.compactions.delete(data.id);
+    if (!cancel)
+      sessions.addMessage(log, { kind: 'system' }, [], {
+        notice: {
+          kind: 'run',
+          key: 'run.notice.context_compacted',
+          params: { strategy: 'runtime' },
+        },
+      });
+    return;
+  }
+  const { live, applied, snapshot } = content(state, log);
   const tail = live.findLastIndex((row) => row.message.author.kind === 'user');
   const selected = live.slice(0, Math.max(0, tail));
-  const last = data.strategy === 'runtime' ? live.at(-1) : selected.at(-1);
-  if (cancel || !last) {
+  const last = selected.at(-1);
+  if (cancel || !last || snapshot.usedTokens === null) {
     data.status = 'failed';
     sessions.append(
       log,
@@ -176,24 +193,22 @@ export function settleCompact(
     );
     return;
   }
-  if (data.strategy !== 'runtime') {
-    const markdown = [
-      record.focus,
-      applied?.summary?.markdown,
-      ...selected.map((r) => body(r).trim().slice(0, 180)),
-    ]
-      .filter(Boolean)
-      .join('\n\n')
-      .slice(0, 4096);
-    record.summary = {
-      markdown,
-      coversFrom: applied?.summary?.coversFrom ?? selected[0]!.createdSeq,
-      coversTo: last.createdSeq,
-    };
-  }
+  const markdown = [
+    record.focus,
+    applied?.summary?.markdown,
+    ...selected.map((r) => body(r).trim().slice(0, 180)),
+  ]
+    .filter(Boolean)
+    .join('\n\n')
+    .slice(0, 4096);
+  record.summary = {
+    markdown,
+    coversFrom: applied?.summary?.coversFrom ?? selected[0]!.createdSeq,
+    coversTo: last.createdSeq,
+  };
   const boundarySeq = last.createdSeq;
   data.status = 'applied';
-  data.tokensAfter = content(state, log).snapshot.usedTokens ?? 0;
+  data.tokensAfter = content(state, log).snapshot.usedTokens;
   sessions.append(
     log,
     'context.compacted',
@@ -214,7 +229,9 @@ export const contextUsageHandlers = {
     content(state, sim.sessions.log(conversationId)).snapshot,
   'context.compactions': (input, { state, sim }) =>
     paginate(
-      rows(state, sim.sessions.log(input.conversationId)).map((row) => row.data),
+      rows(state, sim.sessions.log(input.conversationId)).flatMap(({ data }) =>
+        'tokensBefore' in data ? [data] : [],
+      ),
       input,
       50,
       100,
