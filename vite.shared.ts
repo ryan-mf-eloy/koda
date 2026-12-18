@@ -1,11 +1,11 @@
 import { resolve } from 'node:path';
 import rawCatalogue from './resources/catalogue/integrations.json';
-import {IntegrationCatalogueSchema} from './src/contracts/integration-catalogue';
-import {connectionChoices} from './src/contracts/integration-fields';
+import { IntegrationCatalogueSchema } from './src/contracts/integration-catalogue';
+import { connectionChoices } from './src/contracts/integration-fields';
 
-export function mockConnectionDefine():Record<string,string>{
- const choices=connectionChoices(IntegrationCatalogueSchema.parse(rawCatalogue));
- return { __KODA_MOCK_CONNECTIONS__:JSON.stringify(choices) };
+export function mockConnectionDefine(): Record<string, string> {
+  const choices = connectionChoices(IntegrationCatalogueSchema.parse(rawCatalogue));
+  return { __KODA_MOCK_CONNECTIONS__: JSON.stringify(choices) };
 }
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
@@ -19,7 +19,10 @@ import type { UserConfig } from 'vite';
 export type KodaTarget = 'desktop' | 'web' | 'pwa';
 
 export function targetDefine(target: KodaTarget): Record<string, string> {
-  return { __KODA_TARGET__:JSON.stringify(target), ...(target==='web'?mockConnectionDefine():{__KODA_MOCK_CONNECTIONS__:'[]'}) };
+  return {
+    __KODA_TARGET__: JSON.stringify(target),
+    ...(target === 'web' ? mockConnectionDefine() : { __KODA_MOCK_CONNECTIONS__: '[]' }),
+  };
 }
 
 /**
