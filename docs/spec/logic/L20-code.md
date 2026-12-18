@@ -1191,6 +1191,17 @@ lose output after the last checkpoint. A sign-in tab has only live output,
 never a durable screen. No device can read a CLI sign-in. Reject a prefill
 containing control characters. Remote execution requires a matching Workspace.
 
+#### 5.13.2 Desktop transport check (R3620)
+
+Exercise the built Electron window with a disposable home and a fixed POSIX
+peer launched by the actual PTY host. Keep the window test hook limited to
+`code.attachTerminal`. Drive commands through the separate local desktop
+port. Reload the window with the reader active and verify incremental replay
+and a second response from the original process. After the 1 MiB history
+rolls over, the old cursor must yield the current screen. Match the peer's
+loopback listener by PID and port and check removal on close within the AC 18
+deadline. The sustained throughput and Core latency checks remain in L27 B24.
+
 ### 5.14 Port detection
 
 - Listening TCP ports owned by processes in each terminal's process tree (and by agent shell

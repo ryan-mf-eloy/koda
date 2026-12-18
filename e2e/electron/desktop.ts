@@ -38,6 +38,7 @@ export function expectProviderAuth(
 interface Options {
   provider?: FakeProviderServer;
   renderer?: string;
+  terminalFixture?: true;
   args?: string[];
   beforeNavigation?: boolean;
   observeInitial?: (page: Page) => void;
@@ -54,6 +55,7 @@ export class DesktopScenario {
   private readonly root = realpathSync(mkdtempSync(join(tmpdir(), 'koda-e-')));
   readonly dataDir = directory(this.root, 'data');
   readonly homeDir = directory(this.root, 'home');
+  readonly terminalFixture = join(this.homeDir, 'terminal-fixture');
   // HOME/Koda is the agent workspace. Putting the configuration root at HOME would place
   // that workspace on L09's denylist for the application profile (XDG_CONFIG_HOME/Koda).
   private readonly config = directory(this.homeDir, '.config');
@@ -116,8 +118,16 @@ export class DesktopScenario {
     return env;
   }
 
-  async launch({ provider, renderer, args, observeInitial, beforeNavigation }: Options = {}) {
+  async launch({
+    provider,
+    renderer,
+    terminalFixture,
+    args,
+    observeInitial,
+    beforeNavigation,
+  }: Options = {}) {
     const env = this.environment();
+    if (terminalFixture) env['SHELL'] = this.terminalFixture;
     if (provider) env['KODA_TEST_PROVIDER_BASE'] = provider.url;
     if (renderer) env['ELECTRON_RENDERER_URL'] = renderer;
     const app = await launch(this.electron, env, this.profile, this.payloads, args);

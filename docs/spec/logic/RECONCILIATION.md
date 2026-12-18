@@ -1488,6 +1488,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
 | R3267 | Separate the target of Git from desktop authority | Require a matching host id. Resolve LFS metadata on that workspace and pass only the Git-specific environment. Keep desktop authority out of host transfers. | L20 §5.1, ADR 0173 |
 
+### M6 desktop terminal delivery
+
+| #     | Topic                          | Decision                                                                                                                                                                                | Documents             |
+| ----- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| R3620 | Verify the window's PTY stream | Attach from the built renderer through a test-only reader. Use a fixed peer under a temporary home to prove that reload preserves the process, replay and listening socket until close. | L20 §5.13.2, AC 17–18 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
