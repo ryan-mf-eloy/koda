@@ -43,6 +43,70 @@ async function prepare(format: 'sha1' | 'sha256') {
 }
 
 it.each(['sha1', 'sha256'] as const)(
+  'L20 AC 39: a %s session fork uses the selected checkpoint and refuses a crossed host',
+  async (format) => {
+    const { t, root, conversationId, worktreeId, state } = await prepare(format);
+    const initial = await state();
+    await t.load([
+      turn([call('read_file', { path: 'a.md' })]),
+      turn([call('write_file', { path: 'a.md', content: 'at the end' })]),
+      done,
+    ]);
+    const {
+      value: { messageId, runId },
+    } = await t.client.sessions.send({
+      conversationId,
+      text: 'Update the file',
+      delivery: 'queue',
+      uploadIds: [],
+    });
+    await t.waitForRun(runId);
+    await expect
+      .poll(
+        () => t.db.prepare('select end_ref from checkpoints where run_id=?').pluck().get(runId),
+        POLL,
+      )
+      .toEqual(expect.stringContaining('refs/'));
+    const answer = (await t.client.messages.list({ conversationId, limit: 20 })).items.find(
+      (m) => m.author.kind === 'agent' && m.status === 'complete',
+    );
+    if (!answer) throw new Error('Missing completed response');
+    await writeFile(join(root, 'a.md'), 'later edit');
+    const fork = (fromMessageId: string) => t.client.conversations.fork({ fromMessageId });
+    async function contents(point: string) {
+      const { value } = await fork(point);
+      expect(value.worktreeId).toBeDefined();
+      expect(value.worktreeId).not.toBe(worktreeId);
+      const dir = t.db
+        .prepare(
+          `select path from worktrees where id=? and repo_id=(
+        select repo_id from worktrees where id=?) and origin_kind='checkpoint'`,
+        )
+        .pluck()
+        .get(value.worktreeId, worktreeId);
+      if (typeof dir !== 'string')
+        throw new Error('Expected an independent checkout in the source repository');
+      return readFile(join(dir, 'a.md'), 'utf8');
+    }
+    expect(await contents(messageId)).toBe('unstaged contents\n');
+    expect(await contents(answer.id)).toBe('at the end');
+    expect(await readFile(join(root, 'a.md'), 'utf8')).toBe('later edit');
+    expect(await state()).toEqual(initial);
+    const count = () => t.db.prepare('select count(*) from worktrees').pluck().get();
+    const before = count();
+    t.db
+      .prepare(
+        `update sessions set host_id=?,mirror_of=?,sync_state='live'
+      where id=(select session_id from runs where id=?)`,
+      )
+      .run('hst_' + '1'.repeat(26), 'ses_' + '2'.repeat(26), runId);
+    const error = await fork(messageId).then(() => undefined, toKodaError);
+    expect(error?.code).toBe('fork.invalid_point');
+    expect(count()).toBe(before);
+  },
+);
+
+it.each(['sha1', 'sha256'] as const)(
   'L06 AC 21, L06 AC 22: rewind %s file tools in the selected checkout after a restart',
   async (format) => {
     const { t, root, worktreeId, conversationId, state } = await prepare(format);

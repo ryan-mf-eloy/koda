@@ -15,6 +15,23 @@ export interface GitRun {
   mode: string;
 }
 
+interface ForkSource {
+  sessionId: string;
+  hostId: string | null;
+  mirrorOf: string | null;
+  syncState: string | null;
+  repoId: string;
+  runId: string | null;
+  runHost: string | null;
+  ref: string | null;
+}
+function validForkSource(point: ForkSource) {
+  if (point.runId && point.hostId !== point.runHost) return false;
+  if (point.mirrorOf === null && point.syncState === null) return true;
+  // A mirror cannot substitute the desktop's current files for a missing host checkpoint.
+  return !!(point.hostId && point.mirrorOf && point.ref);
+}
+
 interface Row {
   id: string;
   run_id: string;
@@ -143,22 +160,22 @@ export function gitStore(ctx: EngineCtx) {
   function forkSource(worktreeId: string, messageId: string) {
     const message = db.conn
       .prepare(
-        `SELECT m.session_id,c.ref,c.end_ref,m.author_kind FROM messages m
-    JOIN conversations p ON p.id=m.conversation_id
-    LEFT JOIN runs r ON r.conversation_id=p.id AND (r.id=m.run_id OR r.input_message_id=m.id)
-    LEFT JOIN checkpoints c ON c.run_id=r.id AND c.worktree_id=p.worktree_id AND c.status='ok'
-      AND c.pruned_at IS NULL AND c.created_at>=?
-    WHERE m.id=? AND p.worktree_id=? AND m.status='complete' AND m.branch='current'
+        `SELECT m.session_id AS sessionId, s.host_id AS hostId, s.mirror_of AS mirrorOf,
+       s.sync_state AS syncState, w.repo_id AS repoId, r.id AS runId, r.host_id AS runHost,
+       CASE WHEN m.author_kind='agent' THEN c.end_ref ELSE c.ref END AS ref
+    FROM messages m JOIN conversations p ON p.id=m.conversation_id
+    JOIN sessions s ON s.id=m.session_id AND s.conversation_id=p.id
+    JOIN worktrees w ON w.id=p.worktree_id JOIN repos b ON b.id=w.repo_id AND b.host_id IS s.host_id
+    LEFT JOIN runs r ON r.conversation_id=p.id AND r.session_id=s.id AND (r.id=m.run_id OR r.input_message_id=m.id)
+    LEFT JOIN checkpoints c ON c.run_id=r.id AND c.session_id=s.id AND c.kind='git'
+      AND c.worktree_id=w.id AND c.status='ok' AND c.pruned_at IS NULL AND c.created_at>=?
+    WHERE m.id=? AND w.id=? AND m.status='complete' AND m.branch='current'
     ORDER BY r.queue_ord,r.id LIMIT 1`,
       )
-      .get(clock.now() - KEEP_MS, messageId, worktreeId) as
-      | { session_id: string; ref: string | null; end_ref: string | null; author_kind: string }
-      | undefined;
-    if (!message) throw new KodaError('fork.invalid_point', { params: { messageId } });
-    return {
-      sessionId: message.session_id,
-      ref: message.author_kind === 'agent' ? message.end_ref : message.ref,
-    };
+      .get(clock.now() - KEEP_MS, messageId, worktreeId) as ForkSource | undefined;
+    if (!message || !validForkSource(message))
+      throw new KodaError('fork.invalid_point', { params: { messageId } });
+    return message;
   }
 
   return { resolve, current, resumed, start, finish, restoreRange, forkSource };

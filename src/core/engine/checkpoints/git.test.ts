@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { idSchema } from '@koda/contracts/schemas/ids';
 import { migratedTestDb, projectFixture } from '../../db/testing';
 import { requireRun } from '../runs/rows';
 import { createSessionsService } from '../runs/service';
@@ -32,7 +33,7 @@ function session(name: string, permissionMode: 'ask' | 'plan' = 'ask') {
 }
 
 function setup() {
-  const project = checkpointProject(h, id, () => projectFixture(h));
+  const project = checkpointProject(h, id);
   const { git } = project;
   h.core.ctx.git = git;
   const service = createSessionsService(h.core, (key) => h.conversations.get(key));
@@ -156,7 +157,7 @@ describe('Git checkpoints and writer ownership', () => {
     expect(s.git.network(runId)).toBeUndefined();
     await s.git.begin(runId, signal);
     expect(s.git.network(runId)).toMatchObject({
-      repoId: 'r',
+      repoId: s.repoId,
       worktreeId: id,
       remoteHosts: ['origin.example'],
     });
@@ -193,6 +194,68 @@ describe('Git checkpoints and writer ownership', () => {
     h.core.scheduler.pass();
     expect(h.status(nextId)).toBe('running');
   });
+  it('L20 AC 39: fork a mirror checkpoint on its host and seed a separate session', async () => {
+    const s = setup();
+    const first = await s.turn('before');
+    const hostId = s.mirror(first.runId);
+    const copy = await s.service.fork({ fromMessageId: first.messageId }, principal);
+    expect(s.forks).toEqual([expect.stringMatching(/\/1$/)]);
+    expect(
+      h.db.conn
+        .prepare('select host_id,mirror_of,sync_state from sessions where conversation_id=?')
+        .get(copy.value.id),
+    ).toEqual({ host_id: hostId, mirror_of: null, sync_state: 'behind' });
+  });
+  it.each(['desktop', 'other host', 'pruned', 'other run target'] as const)(
+    'L20 AC 39: refuse a mirror fork before dispatch on %s',
+    async (reason) => {
+      const s = setup();
+      const { messageId, runId } = await s.turn('before');
+      s.mirror(runId);
+      if (reason === 'pruned')
+        h.db.write((tx) =>
+          tx.conn.prepare('update checkpoints set pruned_at=1 where run_id=?').run(runId),
+        );
+      if (reason === 'other run target')
+        h.db.write((tx) => tx.conn.prepare('update runs set host_id=null where id=?').run(runId));
+      if (reason === 'desktop') s.target.hostId = null;
+      if (reason === 'other host') s.target.hostId = h.ids.next('hst');
+      await expect(s.service.fork({ fromMessageId: messageId }, principal)).rejects.toMatchObject({
+        code: 'fork.invalid_point',
+      });
+      expect(s.forks).toEqual([]);
+      expect(s.snapshots).toHaveLength(2);
+    },
+  );
+  it.each(['host', 'repo', 'tree', 'session'] as const)(
+    'L20 AC 39: do not publish a fork rebound during creation (%s)',
+    async (reason) => {
+      const s = setup();
+      const { messageId, runId } = await s.turn('before');
+      s.mirror(runId);
+      const fork = s.projects.forkCheckpoint;
+      s.projects.forkCheckpoint = async (...args) => {
+        const copy = await fork(...args);
+        if (reason === 'host') s.target.hostId = null;
+        if (reason === 'session')
+          h.db.write((tx) =>
+            tx.conn
+              .prepare('update sessions set mirror_of=? where conversation_id=?')
+              .run(h.ids.next('ses'), s.conversationId),
+          );
+        if (reason === 'repo') return { ...copy, repoId: h.ids.next('rep') };
+        if (reason === 'tree') return { ...copy, id: idSchema('wtr').parse(id) };
+        return copy;
+      };
+      await expect(s.service.fork({ fromMessageId: messageId }, principal)).rejects.toMatchObject({
+        code: 'fork.invalid_point',
+      });
+      expect(s.forks).toHaveLength(1);
+      expect(h.db.conn.prepare("select id from conversations where origin='fork'").all()).toEqual(
+        [],
+      );
+    },
+  );
   it('uses the saved user checkpoint for a fork and binds the independent checkout', async () => {
     const s = setup();
     const first = await s.turn('before');

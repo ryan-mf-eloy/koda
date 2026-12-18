@@ -1598,6 +1598,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | R3272 | Bind repository trust and checkout resolution to the same host | Reject mismatched local and remote targets before observing paths. Include host identity in the signed project digest and retain the existing encoding for local checkouts. | L20 §5.4, L24b §5.24, L03 §5.14 |
 
+### M6 mirror checkpoint forks
+
+| #     | Topic                                      | Decision                                                                                                                                                                                                 | Documents                             |
+| ----- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| R3273 | Keep checkpoint forks on their source host | Require the original host checkpoint for a mirror. Validate repository, checkout, session and host before dispatch and after creation. A new mirror keeps its target and waits for its own host session. | L06 §§5.6, 5.17, L20 §5.4, L24b §5.24 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

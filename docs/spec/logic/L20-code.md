@@ -698,6 +698,8 @@ polling before closing the account manager and storage (R3238).
   the run ran), so no data moves through the desktop.
   Match the repository's target to the workspace before checking either path. A grant for a local
   path cannot authorize the same path on a host. Each host has a distinct trust digest (R3272).
+  Confirm the session, checkpoint and repository after the workspace creates the checkout.
+  Publish only an independent worktree on the original repository and host (R3273).
 - Recreate a missing non-primary checkout with `from: { missing: worktreeId }`.
   Reuse its ID, name, local branch and links. Never create a branch, force
   an occupied target or replace the task or agent. Require the current

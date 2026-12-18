@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { ProjectAccess, SessionCheckout } from '../../code';
 import { isKodaError, KodaError } from '../../kernel';
 import type { EngineCtx } from '../runs/context';
@@ -166,10 +167,35 @@ export function createGitSessions(ctx: EngineCtx, projects: () => Checkout): Run
   async function fork<T>(tree: string, messageId: string, create: (newTree: string) => T) {
     await finishing.get(tree);
     const p = projects();
-    const { sessionId, ref } = store.forkSource(tree, messageId);
-    const source = ref ?? (await p.createCheckpoint(tree, { sessionId, label: 'run-end' })).ref;
-    const copy = await p.forkCheckpoint(tree, source, new AbortController().signal);
-    p.sessionTarget(copy.id);
+    const point = store.forkSource(tree, messageId);
+    const invalid = () => new KodaError('fork.invalid_point', { params: { messageId } });
+    function checkout(id: string) {
+      const target = p.sessionTarget(id);
+      if (
+        target.worktreeId !== id ||
+        target.repoId !== point.repoId ||
+        target.hostId !== point.hostId
+      )
+        throw invalid();
+      return target;
+    }
+    const original = checkout(tree);
+    function recheck() {
+      if (
+        !isDeepStrictEqual(point, store.forkSource(tree, messageId)) ||
+        !isDeepStrictEqual(original, checkout(tree))
+      )
+        throw invalid();
+    }
+    let ref = point.ref;
+    if (!ref) {
+      ref = (await p.createCheckpoint(tree, { sessionId: point.sessionId, label: 'run-end' })).ref;
+      recheck();
+    }
+    const copy = await p.forkCheckpoint(tree, ref, new AbortController().signal);
+    recheck();
+    if (copy.id === tree || copy.repoId !== point.repoId) throw invalid();
+    checkout(copy.id);
     return create(copy.id);
   }
 

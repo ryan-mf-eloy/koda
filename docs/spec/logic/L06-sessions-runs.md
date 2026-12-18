@@ -963,7 +963,9 @@ run can move, so an idle Core does no write every 5 s.
   tree of the run that produced the fork point (or the current tree when none exists).
   Use a retained start for a user's input and a retained end for the agent's
   reply. Bind the independent worktree to the fork after rechecking the
-  source and the new checkout (R2361). Title: source
+  source and the new checkout (R2361). For a mirror, require the producing run's retained
+  checkpoint on the same host. Do not substitute current files. A new mirror starts behind,
+  targeting the same host with no inherited host session identifier (R3273). Title: source
   title + " (fork)" (`title_source = 'derived'`). Deleting or purging the source afterwards changes
   nothing in the fork. M3 copies the whole range in the fork's creating transaction (`copy_state`
   goes straight to `done`); the batched copy arrives with the first fork large enough to need it.

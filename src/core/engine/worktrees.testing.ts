@@ -1,11 +1,16 @@
 import { expect } from 'vitest';
-import type { Id } from '@koda/contracts/ids';
+import { idSchema } from '@koda/contracts/schemas/ids';
 import type { GitCheckpoint } from '../code';
 import { KodaError } from '../kernel';
 import type { EngineHarness } from './runs/testing';
 import { createGitSessions } from './checkpoints/git';
 
-export function checkpointProject(h: EngineHarness, id: string, forkId: () => Id<'wtr'>) {
+export function checkpointProject(h: EngineHarness, id: string) {
+  const { conn } = h.db;
+  const repoId = idSchema('rep').parse(
+    conn.prepare('select repo_id from worktrees where id=?').pluck().get(id),
+  );
+  const target: { hostId: string | null } = { hostId: null };
   const reads: string[] = [];
   const snapshots: string[] = [];
   const restored: unknown[] = [];
@@ -24,10 +29,10 @@ export function checkpointProject(h: EngineHarness, id: string, forkId: () => Id
       if (flags.stale) throw new KodaError('code.untrusted');
       return {
         worktreeId: tree,
-        repoId: 'r',
+        repoId,
         root: '/local',
         mainRoot: '/local',
-        hostId: null,
+        hostId: target.hostId,
         format: 'sha256',
       };
     },
@@ -74,9 +79,19 @@ export function checkpointProject(h: EngineHarness, id: string, forkId: () => Id
     async forkCheckpoint(tree, ref) {
       expect(tree).toBe(id);
       forks.push(ref);
+      const copy = h.ids.next('wtr');
+      h.db.write((tx) =>
+        tx.conn
+          .prepare(
+            `insert into worktrees
+      (id,repo_id,name,path,branch,base_branch,origin_kind,is_primary,state,created_at,updated_at)
+      values(?,?,?,?,?,'main','checkpoint',0,'ready',0,0)`,
+          )
+          .run(copy, repoId, 'fork', '/test/' + copy, copy),
+      );
       return {
-        id: forkId(),
-        repoId: h.ids.next('rep'),
+        id: copy,
+        repoId,
         name: 'fork',
         branch: 'fork',
         baseBranch: 'main',
@@ -98,6 +113,21 @@ export function checkpointProject(h: EngineHarness, id: string, forkId: () => Id
     snapshots,
     restored,
     forks,
+    projects,
+    repoId,
+    target,
+    mirror(runId: string) {
+      const hostId = h.ids.next('hst');
+      target.hostId = hostId;
+      h.db.write(({ conn: db }) => {
+        db.prepare('update repos set host_id=? where id=?').run(hostId, repoId);
+        db.prepare('update runs set host_id=? where id=?').run(hostId, runId);
+        db.prepare(
+          "update sessions set host_id=?,mirror_of=?,sync_state='live' where id=(select session_id from runs where id=?)",
+        ).run(hostId, h.ids.next('ses'), runId);
+      });
+      return hostId;
+    },
     flags,
     delayEnd(fn: () => Promise<void>) {
       onEnd = fn;

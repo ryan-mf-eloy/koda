@@ -209,7 +209,13 @@ function copyFork(
       },
       principal,
     );
-    tx.conn.prepare("update sessions set copy_state = 'done' where id = ?").run(sessionId);
+    tx.conn
+      .prepare(
+        `update sessions set copy_state='done', (host_id,sync_state)=(
+      select host_id, case when mirror_of is not null or sync_state is not null then 'behind' end
+      from sessions where id=?) where id=?`,
+      )
+      .run(holder, sessionId);
     if (worktreeId)
       ctx.feed.append(tx, [{ topic: 'worktrees', entityId: worktreeId, op: 'upsert' }]);
     tx.afterCommit(() => ctx.poke());
