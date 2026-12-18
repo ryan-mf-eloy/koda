@@ -3,6 +3,7 @@ import type { ProcessHandle, PtyControl } from '../workspace';
 import type { CancelTimer } from '../kernel';
 import { terminalOutput } from './output';
 import type { terminalRows } from './rows';
+import type { HostLink, tmuxSession } from './tmux';
 import type { TerminalView } from '@koda/contracts/entities/terminals';
 
 export function runPty(
@@ -12,12 +13,20 @@ export function runPty(
   proc: ProcessHandle,
   pty: PtyControl,
   onText: (s: string) => void,
+  link?: HostLink,
+  tmux?: ReturnType<typeof tmuxSession>,
 ) {
   const { id } = view;
+  // An exited PTY must stop accepting input even while its last screen is still draining.
+  const input = new AbortController();
+  const endInput = () => input.abort();
+  void proc.exited.then(endInput, endInput);
   const output = terminalOutput(d.clock, pty, d.redactor);
   let checkpoint: CancelTimer | undefined,
     writing = Promise.resolve();
-  let stopped = false;
+  let stopped = false,
+    disconnected = false;
+  let removal: Promise<boolean> | undefined;
   function save() {
     checkpoint = undefined;
     if (view.kind === 'signin') return;
@@ -32,9 +41,18 @@ export function runPty(
         /* A full disk must not leave the terminal running after exit. */
       });
   }
-  function stop() {
+  function disconnect() {
+    if (disconnected) return;
+    disconnected = true;
+    stop();
+    if (tmux) rows.connectionState(id, 'lost');
+  }
+  link?.signal.addEventListener('abort', disconnect, { once: true });
+  function stop(killing?: Promise<boolean>) {
+    if (killing) removal = killing;
     if (stopped) return;
     stopped = true;
+    endInput();
     output.unblock();
     proc.kill('SIGKILL');
   }
@@ -53,15 +71,30 @@ export function runPty(
       return null;
     }
   }
+  async function sessionSurvived() {
+    if (!tmux) return false;
+    // A client may exit before the disconnect notification. Only a confirmed absence is final.
+    const exists = disconnected || !!removal || (await tmux.exists().catch(() => true));
+    if (removal) return !(await removal);
+    return disconnected || exists;
+  }
+  function publishEnd(code: number | null, survived: boolean) {
+    const lost = survived || (disconnected && !!tmux && !removal);
+    link?.signal.removeEventListener('abort', disconnect);
+    // The attach process does not report the exit status of the shell inside tmux.
+    const status = tmux || disconnected ? null : code;
+    output.finish(lost ? 'lost' : status);
+    if (lost) rows.connectionState(id, 'lost');
+    else rows.transition(id, 'exited', status);
+    return status;
+  }
   async function finish() {
     const code = await drain();
     checkpoint?.();
     save();
     await writing;
     pty.dispose?.();
-    output.finish(code);
-    rows.transition(id, 'exited', code);
-    return code;
+    return publishEnd(code, await sessionSurvived());
   }
-  return { proc, pty, stop, output, exited: finish() };
+  return { proc, pty, stop, link, disconnect, output, input: input.signal, exited: finish() };
 }

@@ -5,7 +5,7 @@ import type { StreamingProcess, StreamingSpawner } from '../workspace';
 import type { PtyBridge, PtyPort } from './ports';
 import { PtyCommand, PtyReply, portData } from './wire';
 
-function deferred<T>() {
+export function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;
   const promise = new Promise<T>((yes, no) => {

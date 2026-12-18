@@ -1,3 +1,4 @@
+import { nativeDefinition } from '../../../../test/fixtures/tools/catalogue';
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
@@ -229,9 +230,7 @@ describe('foreign replacements', { timeout: 30_000 }, () => {
         { id: 'rul_01J00000000000000000000010', mac: expect.stringMatching(/^vk_/) },
       ]);
       expect(value('select limit_micro_usd from budgets where agent_id is not null')).toBe(1000000);
-      expect(
-        (await client.tools.list({})).items.find((row) => row.name === 'shell')?.effectiveClasses,
-      ).toContain('execute');
+      expect((await nativeDefinition(client, 'shell'))?.effectiveClasses).toContain('execute');
       expect((await client.guardrails.state({})).integrity).toEqual({
         anchorUnconfirmed: null,
         reviewPending: false,

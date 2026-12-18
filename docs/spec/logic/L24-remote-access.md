@@ -209,6 +209,16 @@ is attended for approval expiry and its effective mode is capped at `auto-edit` 
 R47), so no device call runs at `full-access`; selecting `full-access` itself is local-only (L06,
 L09).
 
+The [terminal owner](../../adr/0169-terminal-input-grants.md) checks
+the live process and device lifetime on dispatch. The eight hours start at
+the first desktop authorization. Neither a later write nor another pending
+answer extends that interval. A pending answer belongs to one operation.
+Stopping input cancels matching requests even when no grant has begun.
+A device answer to a desktop-only request leaves the request pending.
+M10 supplies the authenticated identity, revocation signal, approval
+producer and public errors. Until then the binding is absent in production
+and the R104 refusal still applies.
+
 **Default scope per procedure** (a document may name a stricter one for its procedure): queries and
 streams `read`, except live computer-use frames (L23) and terminal output (L20), which need
 `observe`; session and run commands (send, steer, stop, pause, resume, fork, take over, create

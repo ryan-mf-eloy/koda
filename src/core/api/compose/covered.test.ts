@@ -1,3 +1,4 @@
+import { nativeDefinition } from '../../../../test/fixtures/tools/catalogue';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -186,8 +187,7 @@ describe('covered consumers verify at each read (adv-m3 tools #2)', () => {
     const client = await open();
     await client.tools.setOverride({ name: 'read_file', enabled: false });
     foreign("update tool_definitions set enabled = 1 where name = 'read_file'");
-    const enabled = async () =>
-      (await client.tools.list({})).items.find((i) => i.name === 'read_file')?.enabled;
+    const enabled = async () => (await nativeDefinition(client, 'read_file'))?.enabled;
     expect(await enabled()).toBe(false);
     await expect
       .poll(async () => (await client.guardrails.state({})).integrity.resets)
@@ -404,7 +404,7 @@ describe('covered deletions after unlock over a composed Core', () => {
     const client = await open();
     await client.tools.setOverride({ name: 'read_file', enabled: false });
     foreign("delete from tool_definitions where name = 'read_file'");
-    expect((await client.tools.list({})).items.find((i) => i.name === 'read_file')).toBeUndefined();
+    expect(await nativeDefinition(client, 'read_file')).toBeUndefined();
     // The tool listing itself notices the deletion, even without opening the integrity view.
     await expect
       .poll(() =>
@@ -415,14 +415,10 @@ describe('covered deletions after unlock over a composed Core', () => {
       )
       .toBe(0);
     await deletionReported(client, 'tool_definitions', 'read_file');
-    expect(
-      (await client.tools.list({})).items.find((i) => i.name === 'read_file')?.enabled,
-    ).not.toBe(true);
+    expect(await nativeDefinition(client, 'read_file')).toMatchObject({ enabled: false });
     t?.close();
     const reopened = await open();
-    expect((await reopened.tools.list({})).items.find((i) => i.name === 'read_file')?.enabled).toBe(
-      false,
-    );
+    expect((await nativeDefinition(reopened, 'read_file'))?.enabled).toBe(false);
   });
 
   it('model_defaults: losing defaults grants no crossing consent', async () => {

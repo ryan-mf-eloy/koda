@@ -209,6 +209,12 @@ Projections: `ToolCall` and `work` blocks (L06 message projection), `AgentActivi
 | `toolCalls.output` | `{ stepId, offset, limit≤262144 }`                  | `{ text, nextOffset, totalBytes }`                                                                                                                                                                         | remote-allowed | `tool.call_not_found` |
 | `shellJobs.list`   | `{ sessionId, cursor? }`                            | Page of `ShellJobView`                                                                                                                                                                                     | remote-allowed | —                     |
 
+For a single native definition, use `origin: 'native'` and the name as
+`query`. Match the exact name because a description can also match. A test
+of the first read after a database change must see a complete filtered page.
+A second request could observe the result of automatic repair. Full catalogue
+comparisons follow every cursor (R3265, R3309).
+
 ### 3.2 Commands
 
 | Name                | Input                                                 | Output               | Principal      | Errors                                                                                                                        |

@@ -1,24 +1,29 @@
+import { terminalAuthorization } from './authorization';
 import { monitorPorts } from './port-monitor';
 import { AsyncIteratorClass } from '@orpc/contract';
 import type { TerminalView } from '@koda/contracts/entities/terminals';
 import type { ConnectionCaller } from '@koda/contracts/rpc/connection-service';
 import { KodaError } from '../kernel';
 import { terminalRows } from './rows';
-import { launchPlan, type Intent } from './launch';
-import { runPty } from './lifetime';
+import { terminalEnd } from './output';
+import { terminalRuntime } from './runtime';
+import { checkLink } from './tmux';
 import type { TerminalDeps, TerminalSessions } from './ports';
 
-type Live = ReturnType<typeof runPty> & { generation?: number };
 export function createTerminals(d: TerminalDeps): TerminalSessions {
   const rows = terminalRows(d);
   const monitor = monitorPorts(d);
-  const running = new Map<string, Live>();
-  const pending = new Map<string, { controller: AbortController; started: Promise<void> }>();
-  const preparing = new Map<string, AbortController>();
-  let closed = false;
+  const access = terminalAuthorization(d);
+  const runtime = terminalRuntime(d, rows, monitor, access);
+  const { running, pending, launch } = runtime;
   function projected(row: TerminalView) {
     const generation = running.get(row.id)?.generation;
-    return generation === undefined ? row : { ...row, generation };
+    const remoteInput = access.list(row.id);
+    return {
+      ...row,
+      ...(generation === undefined ? {} : { generation }),
+      ...(remoteInput.length ? { remoteInput } : {}),
+    };
   }
   function allowed(row: TerminalView, caller: ConnectionCaller) {
     return (
@@ -34,103 +39,43 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
   function active(id: string, caller: ConnectionCaller) {
     const row = get(id, caller);
     const item = running.get(id);
-    if (!item) throw new KodaError(row.state === 'lost' ? 'terminal.lost' : 'terminal.exited');
+    if (row.state === 'lost' || row.state === 'reattaching') throw new KodaError('terminal.lost');
+    if (!item || (caller.principal === 'local-desktop' && item.input.aborted))
+      throw new KodaError('terminal.exited');
+    checkLink(d, item.link);
     return item;
   }
   function ok(changeSeq = d.feed.head()) {
     return { value: { ok: true as const }, changeSeq };
   }
-  async function launch(intent: Intent) {
-    const plan = await launchPlan(d, intent);
-    if (closed) throw new KodaError('core.shutting_down');
-    if (plan.restart && plan.signal?.aborted) throw new KodaError('terminal.exited');
-    plan.signal?.throwIfAborted();
-    const { view, env, ws, argv, scrollback, timeoutMs, prefill } = plan;
-    const { id, cols, rows: height, cwd } = view;
-    const controller = new AbortController();
-    const signal = plan.signal
-      ? AbortSignal.any([controller.signal, plan.signal])
-      : controller.signal;
-    if (plan.restart) rows.restart(view);
-    else rows.reserve(view);
-    let resolve: () => void = () => {};
-    const started = new Promise<void>((done) => {
-      resolve = done;
-    });
-    pending.set(id, { controller, started });
-    let proc;
-    try {
-      proc = await ws.spawn(argv, {
-        owner: 'terminal',
-        cwd,
-        env,
-        signal,
-        timeoutMs,
-        stdin: 'pipe',
-        pty: { cols, rows: height, term: 'xterm-256color', scrollback },
-      });
-      if (!proc.pty || signal.aborted || closed || !rows.current(id))
-        throw new KodaError('terminal.spawn_failed');
-      if (prefill) proc.write(Buffer.from(prefill));
-      const changeSeq = rows.transition(id, 'running');
-      const listener = monitor.add(id, proc.pid, view);
-      const item: Live = runPty(d, rows, view, proc, proc.pty, listener.hint);
-      if (plan.restart) item.generation = changeSeq;
-      running.set(id, item);
-      const remove = () => {
-        running.delete(id);
-        listener.remove();
-      };
-      void item.exited.then(remove, remove);
-      return {
-        id,
-        exited: item.exited,
-        result: { value: projected(rows.requireRow(id)), changeSeq },
-      };
-    } catch {
-      proc?.kill('SIGKILL');
-      proc?.pty?.dispose?.();
-      if (!closed) rows.transition(id, 'exited');
-      throw new KodaError('terminal.spawn_failed');
-    } finally {
-      pending.delete(id);
-      resolve();
-    }
+  function started({ id, changeSeq }: { id: string; changeSeq: number }) {
+    return { value: projected(rows.requireRow(id)), changeSeq };
   }
   async function restart(id: string, caller: ConnectionCaller) {
     const user = get(id, caller);
-    if (user.state !== 'exited' || preparing.has(id) || pending.has(id))
-      throw new KodaError('rpc.invalid_input');
-    const controller = new AbortController();
-    preparing.set(id, controller);
-    try {
-      return (await launch({ user, restart: user, signal: controller.signal })).result;
-    } finally {
-      preparing.delete(id);
-    }
+    if (user.state !== 'exited' || runtime.busy(id)) throw new KodaError('rpc.invalid_input');
+    return access.run(caller, { path: 'code.restartTerminal', id }, async (check) =>
+      started(await runtime.restart(user, check)),
+    );
   }
-  async function kill(id: string) {
-    preparing.get(id)?.abort();
-    const waiting = pending.get(id);
-    if (waiting) {
-      waiting.controller.abort();
-      await waiting.started;
-    }
-    const item = running.get(id);
-    if (item) {
-      item.stop();
-      await item.exited;
-    }
+  async function terminate(
+    path: 'code.killTerminal' | 'code.closeTerminal',
+    id: string,
+    caller: ConnectionCaller,
+  ) {
+    const row = get(id, caller);
+    return access.run(
+      caller,
+      { path, id },
+      async () => ok(await runtime.end(id, path === 'code.closeTerminal')),
+      row.state === 'running' ? running.get(id) : undefined,
+      runtime.busy(id) ? undefined : row,
+    );
   }
   async function* stored(row: TerminalView) {
     const data = row.kind === 'signin' ? '' : await rows.read(row.id);
     yield { type: 'snapshot', value: { kind: 'snapshot', seq: 0, data }, cursor: 0 } as const;
-    yield {
-      type: 'items' as const,
-      items: [{ kind: 'exit' as const, code: row.exitCode }],
-      cursor: 0,
-    };
-    yield { type: 'end', reason: 'completed' } as const;
+    yield* terminalEnd(row.state === 'exited' ? row.exitCode : 'lost');
   }
   return {
     current(id) {
@@ -149,20 +94,7 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
     listeners: monitor.listeners,
     onPortsChanged: monitor.onPortsChanged,
     activeCount: () => running.size,
-    async close() {
-      closed = true;
-      for (const controller of preparing.values()) controller.abort();
-      await monitor.close();
-      for (const [id, { controller }] of pending) {
-        controller.abort();
-        rows.transition(id, 'exited');
-      }
-      try {
-        await Promise.all([...running.keys()].map(kill));
-      } finally {
-        d.pty.close();
-      }
-    },
+    close: runtime.shutdown,
     service: {
       listTerminals: ({ worktreeId }, caller) =>
         rows
@@ -170,13 +102,32 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
           .filter((row) => allowed(row, caller))
           .map(projected),
       async createTerminal(user, caller) {
-        if (caller.principal.startsWith('agent:')) throw new KodaError('rpc.forbidden');
-        return (await launch({ user })).result;
+        const target = { ...user };
+        return access.run(
+          caller,
+          { path: 'code.createTerminal', target: d.redactor.redactValue(target) },
+          async (check) => started(await launch({ user: target }, check)),
+        );
       },
       restartTerminal: ({ id }, caller) => restart(id, caller),
       writeTerminal({ id, data }, caller) {
-        active(id, caller).proc.write(Buffer.from(data));
-        return ok();
+        const live = active(id, caller);
+        const send = () => {
+          checkLink(d, live.link);
+          live.proc.write(Buffer.from(data));
+        };
+        if (caller.principal === 'local-desktop') {
+          send();
+          return ok();
+        }
+        return access
+          .run(
+            caller,
+            { path: 'code.writeTerminal', id, bytes: Buffer.byteLength(data) },
+            send,
+            live,
+          )
+          .then(() => ok());
       },
       resizeTerminal({ id, cols, rows: height }, caller) {
         const size = { cols, rows: height };
@@ -187,16 +138,8 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
         get(id, caller);
         return ok(rows.update(id, { title: d.redactor.redact(title).text.slice(0, 256) }));
       },
-      async killTerminal({ id }, caller) {
-        get(id, caller);
-        await kill(id);
-        return ok();
-      },
-      async closeTerminal({ id }, caller) {
-        get(id, caller);
-        await kill(id);
-        return ok(rows.remove(id));
-      },
+      killTerminal: ({ id }, caller) => terminate('code.killTerminal', id, caller),
+      closeTerminal: ({ id }, caller) => terminate('code.closeTerminal', id, caller),
       async attachTerminal({ id, after, generation }, caller) {
         await pending.get(id)?.started;
         const row = get(id, caller);
@@ -204,7 +147,7 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
         const signal = caller.signal
           ? AbortSignal.any([caller.signal, cancel.signal])
           : cancel.signal;
-        const live = running.get(id);
+        const live = row.state === 'running' ? running.get(id) : undefined;
         const resume = generation === live?.generation ? after : undefined;
         const reader = live?.output.attach(resume, { ...caller, signal }) ?? stored(row);
         return new AsyncIteratorClass(

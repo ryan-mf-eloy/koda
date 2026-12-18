@@ -1,3 +1,4 @@
+import { nativeDefinition } from '../../../../test/fixtures/tools/catalogue';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -91,9 +92,7 @@ describe('L03 AC 5: rekey over the composed Core', () => {
       expect(
         (await reopened.guardrails.budgets({})).find((b) => b.scope === 'run')?.limitMicroUsd,
       ).toBe(1_000_000);
-      expect(
-        (await reopened.tools.list({})).items.find((i) => i.name === 'read_file')?.enabled,
-      ).toBe(false);
+      expect((await nativeDefinition(reopened, 'read_file'))?.enabled).toBe(false);
     },
   );
 
