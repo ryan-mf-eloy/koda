@@ -11,7 +11,7 @@ import {
   createRunDriver,
   type RunnerPorts,
 } from '../../engine';
-import { isKodaError } from '../../kernel';
+import { KodaError, isKodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
 import type { buildContent } from './content';
 import type { buildLibraries } from './libraries';
@@ -63,6 +63,7 @@ export interface RunnerArea {
   media: Media;
   previews: LinkPreviews;
   runtimes: RuntimeRegistry;
+  assembly: ReturnType<typeof assemblerPortsOf>;
   driver: ReturnType<typeof createRunDriver>;
   /** T's pipeline as built here, and the approval wait it uses (boot recovery, package V). */
   pipeline(): ReturnType<M3Area['tools']['pipeline']>;
@@ -173,6 +174,14 @@ export function buildRunner(
     prepare: (...args) => assembler.prepare(...args),
     redactor: assembly.redactor,
     accounting: deps.context.accounting,
+    runtime: {
+      supports: (runtime, session) => engineRuns.ctx.cli?.supports(runtime, session) ?? false,
+      compact: (...args) => {
+        const cli = engineRuns.ctx.cli;
+        if (!cli) throw new KodaError('context.unsupported_by_runtime');
+        return cli.compact(...args);
+      },
+    },
     killed: () => m3.safety.killSwitch.isEngaged(),
   });
   const assembler: ReturnType<typeof deps.context.assembler> = deps.context.assembler({
@@ -526,6 +535,7 @@ export function buildRunner(
     media,
     previews: web.previews,
     runtimes: createRuntimeRegistry(runtime),
+    assembly,
     driver,
     pipeline,
     waits: callApprovals.tool,

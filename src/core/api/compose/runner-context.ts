@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import * as z from 'zod';
+import { RuntimeKindSchema } from '@koda/contracts/entities/runtime';
 import { autoCompactFromColumn } from '../../engine';
 import { ConversationKindSchema } from '@koda/contracts/entities/conversation';
 import { PrincipalSchema } from '@koda/contracts/schemas/principal';
@@ -58,6 +59,7 @@ interface RunRow {
   agent_id: string;
   trigger: string;
   instruction_source: string;
+  runtime: string;
   unattended: number;
   permission_mode: string;
   input_message_id: string | null;
@@ -177,7 +179,7 @@ export function assemblerPortsOf(
 ): AssemblerPorts {
   const { db } = k;
   const runRow = db.conn.prepare(
-    `select r.id, r.session_id, r.conversation_id, r.agent_id, r.trigger, r.instruction_source,
+    `select r.id, r.session_id, r.conversation_id, r.agent_id, r.trigger, r.instruction_source, r.runtime,
        r.initiating_principal, r.unattended, r.permission_mode, r.input_message_id, r.model_id, r.provider_connection_id,
        c.kind, c.auto_compact
        from runs r join conversations c on c.id = r.conversation_id where r.id = ?`,
@@ -312,7 +314,7 @@ export function assemblerPortsOf(
           unattended: row.unattended === 1,
           permissionMode: PermissionModeSchema.parse(row.permission_mode),
           inputMessageId: row.input_message_id,
-          runtime: 'native',
+          runtime: RuntimeKindSchema.parse(row.runtime),
           modelId: row.model_id,
           modelSlug: model?.slug ?? row.model_id.slice(row.model_id.indexOf(':') + 1),
           providerBrand: brand,

@@ -1610,6 +1610,12 @@ separately in the M3 exit gate.
 | ----- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | R2399 | Bind the selected CLI account to the current participant | Verify the session and membership before dispatch. Resolve the signed pin, recheck rotation consent, installation and host, and cap the requested permission mode at the signed agent mode. | L05 §§5, 7, L09 §5.1, L19 §2.1 |
 
+### M6 CLI command visibility and context
+
+| #     | Topic                                             | Decision                                                                                                                                                                                                | Documents                       |
+| ----- | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| R3239 | Bind context and commands to their actual runtime | Read the runtime recorded for the run. Project commands against the selected lead model, the active session’s compact support and current skill checkout. Keep bridge group text out of frozen context. | L05 §5, L07 §§5.10–11, L12 §5.6 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

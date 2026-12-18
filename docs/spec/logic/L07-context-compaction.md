@@ -625,6 +625,12 @@ on turn start. CLI session ownership and vendor calls remain with the correspond
 
 ### 5.11 CLI runtimes
 
+R3239. Assemble against the runtime recorded for the run. The command menu instead
+follows the lead model selected for the next message, with the conversation override
+taking priority. Offer CLI compaction only for a live, capable process in that session.
+For CLI skills, check the current checkout and audience before listing commands.
+Group messages remain ephemeral, separate from the persistent trigger context.
+
 CLI runtimes (`claude-cli`, `codex`, `copilot`, `acp`, L05) assemble and compact their own context.
 Koda contributes instructions, pinned memory, skills (materialised into the CLI's working root, L12)
 and tools through the `koda` bridge (L05 §5.6), which also relays MCP tools (L15); it does not

@@ -26,7 +26,7 @@ import {
 import type { ModelPolicyModule } from '../model-policy';
 import type { ProviderNet } from '../provider-net';
 import type { Providers } from '../providers';
-import type { ConversationsModule, EngineRuns } from '../engine';
+import { triggerSession, type ConversationsModule, type EngineRuns } from '../engine';
 import type { SearchService } from '../search';
 import {
   createRedactor,
@@ -274,7 +274,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   // estimator; `chat.slashCommands` reads the engine late.
   const context = buildContext(k, {
     engine: engineLate,
-    skills: (id) => librariesLate.get().skills.commands(id),
+    skills: (...args) => librariesLate.get().skills.commands(...args),
+    profileOf: (id) => providersLate.get().directory.model(id)?.profile,
+    supportsCompact: (runtime, sessionId) =>
+      engineRunsLate.get().ctx.cli?.supports(runtime, sessionId) ?? false,
+    skillsSynced: (input) => librariesLate.get().runtimeFiles.skillsSynced(input),
   });
   // 3. usage: catalogue price rules by model id through providers' directory; `isLocal`.
   const usage = buildUsage(k, {
@@ -384,6 +388,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   connectionsLate.set(connections);
   const libraries = buildLibraries(k, {
+    triggerSession,
+    sessionTarget,
+    profileOf: (id) => providers.directory.model(id)?.profile,
     required: requiredIntegrations(connections.policy),
     integrations: connections.knowledge,
     storage,
