@@ -2215,6 +2215,12 @@ separately in the M3 exit gate.
 | ----- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
 | R4026 | Timeline actions | Read successive GraphQL pages before matching REST comments so later threads retain their identity, resolution state and available actions. Stop on cursor cycles. | L20 §§5.8, 9.6 |
 
+### M6 · Preserve the selected GitLab retries
+
+| #     | Topic       | Decision                                                                                                                                                                              | Documents      |
+| ----- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| R4021 | Failed jobs | Verify the original pipeline attempt before the first write. Allow its status and update time to advance after that write. Recheck each remaining failed job without adding new ones. | L20 §§5.7, 5.9 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

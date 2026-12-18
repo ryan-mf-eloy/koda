@@ -1009,7 +1009,10 @@ so equivalent arguments still match a pending receipt (R3039). GitLab
 jobs. Select failed jobs individually when needed and reject a full rerun
 that the provider cannot honor (R3033). Verify the job's parent pipeline
 and commit before reading a GitLab trace or retrying a job. Only failed
-jobs count toward a failed-only retry (R3037, R3040).
+jobs count toward a failed-only retry (R3037, R3040). The first retry can
+advance the pipeline status and update time. Keep the original job selection
+and verify the same pipeline, branch, commit and failed job before each
+remaining retry. Stop on drift and report any partial write (R4021).
 
 ### 5.8 Pull requests
 
