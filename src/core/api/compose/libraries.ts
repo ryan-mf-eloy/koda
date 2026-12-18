@@ -21,12 +21,14 @@ import type { Late } from './late';
 import type { KnowledgeIntegrations } from './m5-knowledge';
 import { requiredIntegrations } from './m5-grants';
 import { buildRuntimeFiles } from './m6-runtime-files';
+import type { RoleCalls } from './m6-role-call';
 import type { RuntimeFilesDeps } from './m6-runtime-files-scope';
 import type { mediaPolicy } from './media-policy';
 import { cryptoRandom } from './runner-tools';
 import type { Kernel } from './types';
 
 interface Deps extends RuntimeFilesDeps {
+  roleCalls?: () => RoleCalls;
   storage: Storage;
   policy: ModelPolicy;
   net: ProviderNet;
@@ -119,7 +121,11 @@ export function buildLibraries(k: Kernel, d: Deps) {
     redactor: d.secrets.redactor,
     policy: d.policy,
     net: d.net,
-    permit: models.permit,
+    ...(d.roleCalls ? { roleCalls: d.roleCalls } : {}),
+    permit: (id, agent, tokens, role) =>
+      role.runtime === 'native'
+        ? models.permit(id, agent, tokens)
+        : (d.roleCalls?.().permit(id, agent, tokens) ?? Promise.resolve(false)),
     appendBlock: memoryWriter(d.runs),
   });
   const files = {

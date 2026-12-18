@@ -3,6 +3,7 @@ import type { Principal } from '@koda/contracts/principal';
 import { summaryInstructions, validSummary } from '../../context';
 import type { WriteTx } from '../../db';
 import { KodaError, isKodaError } from '../../kernel';
+import { sameRole } from '../../model-policy';
 import { activeSession, openSession } from '../sessions/sessions';
 import type { RunFacts } from '../runner/model-step';
 import { requireRun } from '../runs/rows';
@@ -46,7 +47,12 @@ async function visibleHistory({ ctx, deps }: CliHost, { sessionId, modelId }: Tr
 
   return { current, entries };
 }
-async function summary(host: CliHost, from: Transfer, signal: AbortSignal) {
+async function summary(
+  host: CliHost,
+  from: Transfer,
+  signal: AbortSignal,
+  onTimeout: (tail: string) => void,
+) {
   const { deps } = host;
   const { sessionId, agentId, conversationId, modelId } = from;
   const { current, entries } = await visibleHistory(host, from);
@@ -63,22 +69,42 @@ async function summary(host: CliHost, from: Transfer, signal: AbortSignal) {
     .join('\n');
   ready(host, from);
   if (signal.aborted) throw new KodaError('handoff.failed');
-  const result = await deps.oneShot({
-    modelId: role.modelId,
-    purpose: 'handoff',
-    system: summaryInstructions() + '\nUse at most 8000 characters.',
-    prompt: deps.context.envelope.wrap('session:' + sessionId, clean(prompt.slice(-64_000))),
-    maxOutputTokens: 2400,
-    signal,
-    attribution: {
-      sessionId,
-      conversationId,
-      agentId: idSchema('agt').parse(agentId),
-      ...(from.runId ? { runId: from.runId } : {}),
-    },
-  });
-  if (deps.role.resolveRole('title', options)?.modelId !== role.modelId)
+  if (role.runtime !== 'native') onTimeout(tail);
+  const result = await deps
+    .oneShot(
+      {
+        modelId: role.modelId,
+        purpose: 'handoff',
+        system: summaryInstructions() + '\nUse at most 8000 characters.',
+        prompt: deps.context.envelope.wrap('session:' + sessionId, clean(prompt.slice(-64_000))),
+        maxOutputTokens: 2400,
+        signal,
+        attribution: {
+          sessionId,
+          conversationId,
+          agentId: idSchema('agt').parse(agentId),
+          ...(from.runId ? { runId: from.runId } : {}),
+        },
+      },
+      { forModelId: modelId, role },
+    )
+    .catch((error: unknown) => {
+      if (
+        role.runtime === 'native' ||
+        signal.aborted ||
+        !isKodaError(error) ||
+        ![
+          'runtime.start_timeout',
+          'runtime.protocol_error',
+          'runtime.one_shot_unsupported',
+        ].includes(error.code)
+      )
+        throw error;
+      return null;
+    });
+  if (!sameRole(role, deps.role.resolveRole('title', options)))
     throw new KodaError('handoff.failed');
+  if (!result) return tail;
   const text = clean(result.text).trim().slice(0, MAX_SUMMARY);
   if (!validSummary(text, false)) throw new KodaError('handoff.failed');
   return text;
@@ -90,15 +116,28 @@ export function handoffs(host: CliHost) {
     const prior = ready(host, from);
     const ctl = new AbortController();
     jobs.add(ctl);
-    const stop = ctx.clock.setTimer(TIMEOUT, () => ctl.abort());
+    const cut = new AbortController();
+    const stop = ctx.clock.setTimer(TIMEOUT, () => cut.abort());
     const signal = from.signal ? AbortSignal.any([from.signal, ctl.signal]) : ctl.signal;
-    const aborted = new Promise<never>((_, reject) =>
-      signal.addEventListener('abort', () => reject(new KodaError('handoff.failed')), {
-        once: true,
-      }),
+    const call = AbortSignal.any([signal, cut.signal]);
+    let tail: string | undefined;
+    const aborted = new Promise<string>((resolve, reject) =>
+      call.addEventListener(
+        'abort',
+        () => {
+          if (!signal.aborted && tail !== undefined) resolve(tail);
+          else reject(new KodaError('handoff.failed'));
+        },
+        { once: true },
+      ),
     );
     try {
-      const text = await Promise.race([summary(host, from, signal), aborted]);
+      const text = await Promise.race([
+        summary(host, from, call, (value) => {
+          tail = value;
+        }),
+        aborted,
+      ]);
       const id = ctx.ids.next('ses');
       const bind = (tx: WriteTx, blob?: string) => {
         const latest = ready(host, from);

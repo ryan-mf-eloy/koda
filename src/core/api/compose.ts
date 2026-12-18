@@ -315,6 +315,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   providersLate.set(providers);
   // 6. model-policy over providers' directory; agents and the engine consume its checks.
   const modelPolicy = buildModelPolicy(k, {
+    installs: () => cliLate.get().installs,
     directory: providers.directory,
     agentRefs,
     crossingConsent: () => consentHolds(signing, 'model_defaults', '1', 'fallback_allow_crossing'),
@@ -391,6 +392,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   connectionsLate.set(connections);
   const libraries = buildLibraries(k, {
+    roleCalls: () => cliLate.get().roles,
     triggerSession,
     sessionTarget,
     profileOf: (id) => providers.directory.model(id)?.profile,
@@ -478,6 +480,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
   // --- M3 step 9 (N): the native runtime and the run driver over S, X, T, U, G and A. ---
   const runner = buildRunner(k, {
+    roleCalls: () => cliLate.get().roles,
     connectedSearch: connections.connectedSearch,
     content,
     libraries: libraries.resources,

@@ -69,6 +69,7 @@ export function fixture(
   });
   const objects = new Map<string, string>();
   const native = vi.fn();
+  const oneShot = vi.fn(async () => ({ text: 'summary', usage: null }));
   const endTurn = vi.fn(),
     release = vi.fn(async () => {}),
     beforeTurn = vi.fn(async () => {}),
@@ -110,7 +111,7 @@ export function fixture(
       removeRef: vi.fn(),
     },
     role: { resolveRole: vi.fn(() => null) },
-    oneShot: vi.fn(async () => ({ text: 'summary', usage: null })),
+    oneShot,
     approvals: { endTurn, cancel: vi.fn(() => []), reraiseBeforeTurn: vi.fn(() => undefined) },
     toolApprovals: { raise: vi.fn(() => ({ approvalId: t.ids.next('apr') })) },
     cancelInputs: vi.fn(),
@@ -177,7 +178,7 @@ export function fixture(
       limit: () => null,
       rejectCredential: vi.fn(),
     },
-    runtime: createNativeRuntime({ steps: { stream: native }, oneShot: { oneShot: deps.oneShot } }),
+    runtime: createNativeRuntime({ steps: { stream: native }, oneShot: { oneShot } }),
     assembler: {
       assemble: vi.fn(async () => {
         throw new Error('native assembly');

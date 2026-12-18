@@ -6,7 +6,7 @@ import type { AssemblerPorts, createCompactions } from '../../context';
 import type { WriteTx } from '../../db';
 import type { ApprovalsService } from '../../guardrails';
 import type { DomainBus } from '../../kernel';
-import type { ModelPolicy } from '../../model-policy';
+import type { ModelPolicy, ResolvedRole } from '../../model-policy';
 import type {
   ExternalRuntime,
   ExternalKind,
@@ -84,7 +84,10 @@ export interface CliDeps {
   blobs: Pick<Blobs, 'put' | 'removeRef'>;
   role: Pick<ModelPolicy, 'resolveRole'>;
   /** The same role path as title generation, including ledger attribution. */
-  oneShot: NativeRuntime['oneShot'];
+  oneShot(
+    request: Parameters<NativeRuntime['oneShot']>[0],
+    scope: { forModelId: string; role: ResolvedRole },
+  ): ReturnType<NativeRuntime['oneShot']>;
   ledger: Pick<UsageLedger, 'record'>;
   cliUsage(
     credentialId: string,

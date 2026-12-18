@@ -1070,7 +1070,9 @@ clears that authorization. Use L14 policy on every context assembly.
   summary is wrapped as untrusted content and the last 6 messages keep the envelopes they had (L07
   §5.13 owns the rule; work3#5), because a summary written from tainted text carries it.
   When no role model is callable one-shot (only `cli` credentials, L05 §5.13) or none is reachable,
-  the handoff uses L04's degraded rule: the last message, truncated to 8,000 chars. While the kill
+  the handoff uses L04's degraded rule, the last message truncated to 8,000 chars.
+  The same rule applies when a supported CLI one-shot fails to respond within the
+  deadline (L05 §5.13, R3264). While the kill
   switch is engaged no handoff call is made: `conversations.switchModel` across runtimes returns
   `guardrail.killed` (L09 §5.16). The transcript continues without a
   divider; a `model-switched` notice offers "View handoff summary". L17 reuses the same handoff when

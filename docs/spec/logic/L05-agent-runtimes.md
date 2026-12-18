@@ -1061,6 +1061,10 @@ completions. A CLI runtime serves them through `oneShot` (§3.1) when `runtimes.
   last message truncated, only failed consolidation groups retried at the next window
   under L11 §5.7 and R3383), and the next call
   tries again.
+- On handoff, the role is resolved for the model before the switch and rechecked with
+  the same credential, runtime and installation revision. An interrupted or stale switch,
+  a policy denial or an invalid structured summary leaves the original session in place.
+  CLI transport failure and the one-shot deadline use the truncated last message (R3264).
 - Until the spike sets `oneShot` for a runtime, a user whose only credentials are `cli` on that
   runtime gets the degraded rule, and Settings → Labs shows "Titles and summaries use a simple rule
   until Koda verifies {CLI} for this".

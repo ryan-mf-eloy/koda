@@ -26,6 +26,7 @@ import type { M3Area } from './m3';
 import type { Late } from './late';
 import { effortMapperOf } from './provider-net';
 import { assemblerPortsOf } from './runner-context';
+import type { RoleCalls } from './m6-role-call';
 import { titlesOf } from './runner-title';
 import { createMedia, type Media } from '../../media';
 import type { LinkPreviews, ToolScope } from '../../tools';
@@ -90,6 +91,7 @@ export function buildRunner(
     catalogue: CatalogueModule;
     providers: Late<Providers>;
     net: ProviderNet;
+    roleCalls?: () => RoleCalls;
     usage: UsageLedger;
     context: ContextModule;
     content: ReturnType<typeof buildContent>;
@@ -382,6 +384,7 @@ export function buildRunner(
     killSwitch: m3.safety.killSwitch,
     commits: { onCommit: (listener) => k.bus.on('feed.appended', listener) },
     titles: titlesOf(k, {
+      ...(deps.roleCalls ? { roleCalls: deps.roleCalls } : {}),
       runtime,
       policy: deps.modelPolicy.policy,
       killSwitch: m3.safety.killSwitch,

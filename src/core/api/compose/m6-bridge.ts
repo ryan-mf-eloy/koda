@@ -16,6 +16,7 @@ import {
 import type { SecretRedactor } from '../../secrets';
 import { blocked, runtimeAccess, type RuntimeAccess } from './m6-bridge-access';
 import { enterBridgeTurn } from './m6-bridge-turn';
+import { roleAdapterPorts, type RoleCalls } from './m6-role-call';
 import type { M3Area } from './m3';
 import type { RunnerArea } from './runner';
 import type { Kernel } from './types';
@@ -23,6 +24,7 @@ import type { Kernel } from './types';
 export interface M6BridgeDeps {
   m3: M3Area;
   runner(): Pick<RunnerArea, 'pipeline' | 'waits'>;
+  roles?: RoleCalls;
   redactor: SecretRedactor;
   adapters: Omit<
     AdapterDeps,
@@ -169,11 +171,13 @@ export function createM6Bridge(k: Kernel, d: M6BridgeDeps): M6Bridge {
       throw error;
     }
   };
+  const regular = { launch: d.adapters.launch, scratch: privateScratch };
+  const ports = d.roles ? roleAdapterPorts(d.roles, regular) : regular;
   const registry = createExternalRuntimes({
     ...d.adapters,
-    scratch: privateScratch,
+    scratch: ports.scratch,
     async launch(kind, start) {
-      const base = await d.adapters.launch(kind, start);
+      const base: AdapterLaunch = await ports.launch(kind, start);
       // The same launch port serves one-shot work. It must never carry a prior bridge.
       if (
         base.helper ||

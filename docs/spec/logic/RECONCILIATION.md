@@ -1634,6 +1634,12 @@ separately in the M3 exit gate.
 | ----- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | R3259 | Limit CLI turns by committed spend | Account for subscription cost and unpriced tokens at each report. Interrupt, drain and release before a run approval or a period hold. Recheck on resume. | L05 §5.9.3, L06 §4.1, L09 §5.13 |
 
+### M6 role dispatch and summaries
+
+| #     | Topic                                           | Decision                                                                                                                                                                                                           | Documents                                       |
+| ----- | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
+| R3264 | Keep one-shot roles bound to the active account | Route title, handoff and consolidation calls through the selected role, signed account and isolated process. Use the final message on CLI protocol failure or deadline. Preserve the session on authority changes. | L04 §5.8, L05 §5.13, L06 §5.8, L11 §5, ADR 0165 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

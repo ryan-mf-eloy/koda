@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { buildRoleCalls } from './m6-role-call';
+import { o200kCount } from '../../context';
+import { createLocalWorkspace, rootsGuard } from '../../workspace';
+import { createRuntimeScratch } from '../../runtimes';
 import { SETTINGS_REGISTRY } from '@koda/contracts/settings';
 import { createCliEngine, type CliEngine, type EngineRuns } from '../../engine';
 import type { InboxService } from '../../inbox';
@@ -112,6 +116,27 @@ export function buildRuntimes(k: Kernel, d: Deps) {
   const files = d.libraries.runtimeFiles;
   const leases = runtimeLeases({ runner, m3, code: d.code, files, access });
   const providerFacade = { ...providers.facade, ...providers.attachCli(installs.providers) };
+  const roles = buildRoleCalls(k, {
+    modelPolicy,
+    directory: providers.directory,
+    net: runner.runtimes.native(),
+    usage,
+    installs: () => installs,
+    external: () => bridge,
+    scratch: createRuntimeScratch,
+    workspace: (cwd) =>
+      createLocalWorkspace({
+        guard: rootsGuard({ writeRoots: [cwd], readRoots: [], denylist: [] }),
+        clock: k.clock,
+        trashDir: join(cwd, 'trash'),
+        sandbox: m3.procs.sandbox.status(),
+        token: () => k.ids.ulid(),
+      }),
+    estimateTokens: o200kCount,
+    redactor: secrets.redactor,
+    kill: m3.safety.killSwitch,
+    budgets: m3.safety.budgets,
+  });
   const adapters: M6BridgeDeps['adapters'] = {
     clock: k.clock,
     uuid: randomUUID,
@@ -134,9 +159,7 @@ export function buildRuntimes(k: Kernel, d: Deps) {
         throw error;
       }
     },
-    oneShotStart: async () => {
-      throw new KodaError('runtime.one_shot_unsupported');
-    },
+    oneShotStart: roles.oneShotStart,
     lifecycle(start, event) {
       if (event.type === 'exited') installs.release(start.sessionId);
       engine.get().lifecycle(start, event);
@@ -145,6 +168,7 @@ export function buildRuntimes(k: Kernel, d: Deps) {
   };
   const helper = k.ports.runtimeHost?.helper;
   const bridge = createM6Bridge(k, {
+    roles,
     m3,
     runner: () => runner,
     redactor: secrets.redactor,
@@ -179,7 +203,7 @@ export function buildRuntimes(k: Kernel, d: Deps) {
     context: runner.assembly,
     blobs: storage.blobs,
     role: modelPolicy.policy,
-    oneShot: (input) => runner.runtimes.native().oneShot(input),
+    oneShot: roles.oneShot,
     ledger: usage,
     cliUsage: providers.cliUsage,
     runtimeReport: runner.compactions.runtimeReport,
@@ -198,6 +222,8 @@ export function buildRuntimes(k: Kernel, d: Deps) {
     }
   }
   return {
+    roles,
+    installs,
     service: { ...installs.service, ...policy.service },
     subscription: installs.subscriptions,
     providers: providerFacade,

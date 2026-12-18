@@ -61,6 +61,7 @@ it('L06 AC 25, 53: bounded handoff through the reachable title role, atomic tain
       modelId: MODEL_A,
       attribution: expect.objectContaining({ sessionId: parent }),
     }),
+    { forModelId: MODEL_A, role: { modelId: MODEL_A, runtime: 'native' } },
   );
   const { runId } = h.send(h.conversationId, 'fresh');
   await h.driver.start(runId);
