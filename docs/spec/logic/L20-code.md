@@ -696,6 +696,8 @@ polling before closing the account manager and storage (R3238).
   `createWorktree({ repoId, from: { checkpoint: <run's checkpoint ref> } })` on that host's
   `Workspace`; the checkpoint ref lives in the host repository (L06 checkpoints are created where
   the run ran), so no data moves through the desktop.
+  Match the repository's target to the workspace before checking either path. A grant for a local
+  path cannot authorize the same path on a host. Each host has a distinct trust digest (R3272).
 - Recreate a missing non-primary checkout with `from: { missing: worktreeId }`.
   Reuse its ID, name, local branch and links. Never create a branch, force
   an occupied target or replace the task or agent. Require the current

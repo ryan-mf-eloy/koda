@@ -1592,6 +1592,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | R3282 | Exercise Git and shell isolation on the same Core | Strip the SSH helpers added by the sandbox runtime inside the confinement boundary. Retain proxy routing and batch mode for authorized Git SSH transfers. Check a real approved shell and a substituted Git fetch child in the same Core. No external peer or user socket is required. | L03 §5.5, AC 25 |
 
+### M6 checkout ownership
+
+| #     | Topic                                                          | Decision                                                                                                                                                                    | Documents                       |
+| ----- | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| R3272 | Bind repository trust and checkout resolution to the same host | Reject mismatched local and remote targets before observing paths. Include host identity in the signed project digest and retain the existing encoding for local checkouts. | L20 §5.4, L24b §5.24, L03 §5.14 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

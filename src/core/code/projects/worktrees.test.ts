@@ -1,11 +1,41 @@
 import { mkdir, readFile, writeFile, symlink, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
 import { setup, fixture, caller } from './fixture';
 import { createProjects } from './index';
 
 describe.each(['sha1', 'sha256'] as const)('%s projects', (format) => {
+  it('L20 AC 39: resolve a checkout only on its own target, before observing paths', async ({
+    onTestFinished,
+  }) => {
+    const { deps, p, t, repoId } = await setup(migratedTestDb(), format, onTestFinished);
+    const { worktreeId } = p.access.primary(repoId);
+    const local = deps.workspace;
+    const hostId = t.ids.next('hst');
+    const allowed = vi.fn(deps.allowed);
+    deps.allowed = allowed;
+    const wrongTarget = () => {
+      expect(() => p.access.resolve(worktreeId)).toThrow(
+        expect.objectContaining({ code: 'code.path_denied' }),
+      );
+      expect(allowed).not.toHaveBeenCalled();
+    };
+    deps.workspace = { ...local, target: { kind: 'host', hostId } };
+    wrongTarget();
+    t.db.conn.prepare('update repos set host_id=? where id=?').run(hostId, repoId);
+    deps.workspace = local;
+    wrongTarget();
+    deps.workspace = { ...local, target: { kind: 'host', hostId: t.ids.next('hst') } };
+    wrongTarget();
+    deps.workspace = { ...local, target: { kind: 'host', hostId } };
+    expect(p.access.resolve(worktreeId)).toMatchObject({ hostId, repoId });
+    expect(allowed).toHaveBeenCalled();
+    expect(() => p.access.sessionTarget(worktreeId)).toThrow(
+      expect.objectContaining({ code: 'code.untrusted' }),
+    );
+  });
+
   it('L20 AC 4 / L20 AC 5 / L20 AC 32 / L20 AC 39: issue branch, bounded includes, confined links, approved scripts and dirty removal', async ({
     onTestFinished,
   }) => {

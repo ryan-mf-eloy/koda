@@ -23,7 +23,10 @@ export function workspacePaths(workspace: ProjectGitDeps['workspace']) {
   return workspace.platform === 'win32' ? win32 : posix;
 }
 
-export function assertBinding(d: ProjectGitDeps) {
+export function assertBinding(d: {
+  workspace: Pick<Workspace, 'target'>;
+  hostId?: string | undefined;
+}) {
   const target = d.workspace.target;
   if (target.kind === 'local' ? d.hostId !== undefined : !d.hostId || target.hostId !== d.hostId)
     throw new KodaError('code.path_denied', { params: { reason: 'host' } });

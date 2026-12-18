@@ -1,5 +1,6 @@
 import { basename } from 'node:path';
 import { verifyLocal } from './membership';
+import { assertBinding } from '../git';
 import { activity } from './activity';
 import { realpathSync } from 'node:fs';
 import {
@@ -56,6 +57,7 @@ export type Tree = {
 export function grant(r: Repo) {
   return hash([
     'project',
+    ...(r.host_id === null ? [] : ['host', r.host_id]),
     r.id,
     r.path,
     r.git_config_hash,
@@ -156,9 +158,8 @@ export function catalog(d: ProjectsDeps) {
         : script && ['setup', 'archiving'].includes(t.state))
     )
       throw new KodaError('code.worktree_not_found');
+    assertBinding({ workspace: d.workspace, hostId: r.host_id ?? undefined });
     if (script && !trusted(r)) throw new KodaError('code.untrusted');
-    if (r.host_id !== null && d.workspace.target.kind === 'local')
-      throw new KodaError('code.path_denied', { params: { reason: 'host' } });
     for (const path of new Set([t.path, r.path])) {
       if (!d.allowed(path)) throw new KodaError('code.path_denied');
       if (d.workspace.target.kind === 'local')
