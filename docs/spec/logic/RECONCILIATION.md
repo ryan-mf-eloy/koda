@@ -1700,6 +1700,12 @@ separately in the M3 exit gate.
 | ----- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------- |
 | R3287 | Runtime-dependent compact command | Exercise chat with the command list and usage supplied by each runtime. Keep rejected commands editable. Only capable runtimes receive a compaction request. | L07 §§5.11, 9, AC 20 |
 
+### M6 CLI file custody on Windows
+
+| #     | Topic                 | Decision                                                                                                                                         | Documents |
+| ----- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | --------- |
+| R3830 | Instruction inventory | Compare whole path components below each authorized root using the native separator. Preserve the file key, identity and fingerprint for review. | L09 §5.10 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

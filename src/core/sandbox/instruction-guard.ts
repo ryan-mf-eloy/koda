@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { BigIntStats, Stats } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, sep } from 'node:path';
 import { lstat, realpath } from 'node:fs/promises';
 import { fingerprintOf } from '../workspace';
 import { gitInventory } from './git-inventory';
@@ -14,7 +14,7 @@ const rules = [...INSTRUCTION_PATHS, 'SKILL.md', 'skills'].map(
 export function isInstruction(path: string, roots: readonly string[]) {
   return roots.some((root) => {
     if (!under(path, [root])) return false;
-    const normalized = path.slice(root.length).toLowerCase() + '/';
+    const normalized = path.slice(root.length).replaceAll(sep, '/').toLowerCase() + '/';
     return rules.some((rule) => normalized.includes(rule));
   });
 }
