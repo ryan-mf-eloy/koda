@@ -2173,6 +2173,12 @@ separately in the M3 exit gate.
 | ----- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
 | R3298 | Shared protocol fixtures | Use one Copilot protocol peer for the login probe and live fixture. Assert the offered effort levels without opening a session. Share the agent and conversation setup across desktop CLI tests. | L05 §§5.3, 5.6 |
 
+### M6 · Keep CLI and Git execution separate from projection
+
+| #     | Topic                                               | Decision                                                                                                                                                          | Documents             |
+| ----- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| R3324 | Keep CLI and Git execution separate from projection | Move Git snapshots, CLI output, model fallback and listing preparation into internal files. Keep the same ports, callers, execution checks and persistence order. | L00 §3, L05, L06, L20 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

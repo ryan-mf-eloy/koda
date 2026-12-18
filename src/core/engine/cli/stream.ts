@@ -1,16 +1,15 @@
-import * as z from 'zod';
 import { isKnownErrorCode } from '@koda/contracts/errors';
 import { RuntimeEventSchema, type RuntimeEvent } from '@koda/contracts/entities/runtime';
 import type { ContextRun } from '../../context';
 import { KodaError, isKodaError } from '../../kernel';
 import type { ExternalTurn, RuntimeHandle } from '../../runtimes';
-import { stripAnsi, UpdatePlanInputSchema } from '../../tools';
 import type { RunFacts, StepOutcome } from '../runner/model-step';
 import { openModelStep, finishModelStep } from '../runner/step-rows';
 import type { RunnerPorts } from '../runner/ports';
 import { interrupt, type Attempt, type CliHost, type Instance } from './host';
 import { cliFailure, reporting } from './usage';
 import { notifications } from './tools';
+import { output } from './output';
 
 type End = Extract<RuntimeEvent, { type: 'turn.completed' }>;
 type StreamSpec = {
@@ -26,59 +25,7 @@ type StreamSpec = {
   fileChanged?: true;
   started(): void;
 };
-const plan = z.array(
-  z.object({
-    label: z.string().optional(),
-    step: z.string().optional(),
-    content: z.string().optional(),
-    status: z.string(),
-  }),
-);
-function planStatus(status: string) {
-  if (status === 'in_progress' || status === 'inProgress') return 'active';
-  return status === 'completed' ? 'done' : status;
-}
-function output({ host, a }: StreamSpec) {
-  const { deps, writer } = host;
-  const streams = { text: deps.streamRedactor(), reasoning: deps.streamRedactor() };
-  let index: number | null = null;
-  const append = (c: keyof typeof streams, text: string) => {
-    if (text && !a.stop.signal.aborted)
-      writer.delta(a.messageId, c, deps.context.redactor.redact(stripAnsi(text)).text);
-  };
-  const flush = () => {
-    append('reasoning', streams.reasoning.end());
-    append('text', streams.text.end());
-  };
-  a.flush = () => {
-    flush();
-    index = null;
-  };
-  return {
-    flush,
-    delta(c: keyof typeof streams, text: string) {
-      append(c, streams[c].push(stripAnsi(text)));
-    },
-    plan(items: unknown[]) {
-      const parsed = plan.safeParse(items);
-      if (!parsed.success) return;
-      const value = UpdatePlanInputSchema.safeParse({
-        title: 'Plan',
-        steps: parsed.data.map((item) => ({
-          label: deps.context.redactor
-            .redact(stripAnsi(item.label ?? item.step ?? item.content ?? ''))
-            .text.slice(0, 500),
-          status: planStatus(item.status),
-        })),
-      });
-      if (!value.success) return;
-      flush();
-      const block = { type: 'plan' as const, ...value.data };
-      if (index === null) index = writer.appendBlock(a.messageId, block);
-      else writer.updateBlock(a.messageId, index, block, 'runtime');
-    },
-  };
-}
+
 function ended(
   end: End | undefined,
   failure: ReturnType<typeof cliFailure> | undefined,

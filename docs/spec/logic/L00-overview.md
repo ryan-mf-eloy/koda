@@ -76,6 +76,11 @@ When tests load the source entry directly in Node, its local imports include the
 extension. Keep those modules compatible with type stripping and the same dependency boundaries
 as the production entry. The TypeScript projects check types without emitting files.
 
+Git state snapshots stay inside `code/projects`. Within `engine`, the CLI stream delegates output
+formatting to `cli/output.ts`, and the model router delegates fallback to
+`runner/model-fallback.ts`. `providers/listed-model.ts` prepares discovered models before the sync
+transaction. These helpers stay internal to their owning modules (R3324).
+
 ## 4. Conventions
 
 ### 4.1 Identifiers and time
