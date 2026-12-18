@@ -1628,6 +1628,13 @@ separately in the M3 exit gate.
 | ----- | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | R3284 | Seed subscriptions through Providers at normal boot | Include Copilot in the idempotent built-in catalogue. Avoid a boot-time feed event, preserve user connections at the name and capacity boundaries and reject API copies of CLI-only brands in both transports. | L04 §2.1, L05 §5.3 |
 
+### M6 desktop ACP sessions
+
+| #     | Topic                                 | Decision                                                                                                                                                                                                                                                  | Documents                             |
+| ----- | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| R3790 | Verify the selected ACP process       | Follow each prompt through the desktop client, real process supervisor and ACP SDK. Correlate two replies with the selected model, session, credential and usage rows. Check that clearing the session retires the process.                               | L05 §§5.3–6, L04 §5.2                 |
+| R3791 | Preserve ACP authority across prompts | Restrict terminal sign-in to a supported method. Bind each permission to its session and current reviewed launch. Cancel a foreign request and deny a pending approval after the launch changes. Recover its interrupted file scan on the original roots. | L05 §§5.4, 5.6, 5.11, L09 §§5.1, 5.10 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
