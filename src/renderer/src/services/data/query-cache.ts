@@ -105,6 +105,7 @@ export class QueryCache {
       pending: [],
       requestSeq: 0,
       inflight: false,
+      overtaken: false,
       serverVersion: 0,
       lastUsed: this.host.timers.now(),
       attempt: 0,
@@ -195,6 +196,7 @@ export class QueryCache {
     if (!entry || !last?.nextCursor || entry.inflight) return;
     const seq = ++entry.requestSeq;
     entry.inflight = true;
+    entry.overtaken = entry.stale;
     this.notify(entry);
     try {
       const page = await this.host.call(entry.path, withCursor(entry.input, last.nextCursor));
@@ -205,14 +207,25 @@ export class QueryCache {
     } catch (error) {
       if (seq === entry.requestSeq) entry.error = toKodaError(error);
     } finally {
-      if (seq === entry.requestSeq) entry.inflight = false;
+      if (seq === entry.requestSeq) {
+        entry.inflight = false;
+        this.readAgain(entry);
+      }
       this.notify(entry);
     }
+  }
+
+  /** The answer shows for now; what changed while it was on its way needs another read (R4745). */
+  private readAgain(entry: CacheEntry): void {
+    if (!entry.overtaken) return;
+    entry.overtaken = false;
+    this.invalidate(entry);
   }
 
   fetch(entry: CacheEntry): Promise<void> {
     const seq = ++entry.requestSeq;
     entry.inflight = true;
+    entry.overtaken = false;
     if (entry.retryTimer !== undefined) this.host.timers.clearTimeout(entry.retryTimer);
     entry.retryTimer = undefined;
     if (entry.path === 'artifacts.frameUrl') this.resetGrant(entry);
@@ -228,6 +241,7 @@ export class QueryCache {
         } else {
           this.write(entry, value);
         }
+        this.readAgain(entry);
       },
       (error: unknown) => {
         if (seq !== entry.requestSeq) return;
@@ -252,6 +266,7 @@ export class QueryCache {
         entry.status = 'error';
         entry.error = failure;
         this.notify(entry);
+        this.readAgain(entry);
       },
     );
   }
@@ -336,6 +351,7 @@ export class QueryCache {
   /** Marks one entry stale and schedules its refetch when it has subscribers. */
   invalidate(entry: CacheEntry): void {
     entry.stale = true;
+    entry.overtaken = entry.inflight;
     if (
       entry.inflight &&
       (entry.path === 'profile.get' ||

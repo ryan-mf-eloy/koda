@@ -640,6 +640,9 @@ and disappears on `ready`. Budget: Core crash → window ready with fresh data �
   The upload receipt identifies the file. The local user owns the change. A command result
   or a matching feed item supersedes an older in-flight `profile.get`. Keep the latest
   confirmed profile visible while the usual 50 ms debounce coalesces new reads (R446).
+- A change that arrives while any query or a next page is on its way makes the entry stale again when
+  the answer is there: the answer shows, and the entry is read once more after the debounce (R4745).
+  A next page that was asked for with an old cursor is repaired the same way, from page 1.
 - Paged queries keep loaded pages; on invalidation, if ≤ 10 pages are loaded, all are refetched in
   order; otherwise the entry resets to page 1 and keeps the scroll anchor's id (L27).
 - High-frequency data (token deltas, terminal bytes, live mood, status samples) never goes through

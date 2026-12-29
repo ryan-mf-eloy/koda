@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureId } from '../mock-core';
+import { queryKey } from './keys';
 import { CACHE_LIMITS } from './query-cache';
 import { createHarness, withoutCapabilities, wrapClient } from './test-harness';
 
@@ -15,6 +16,101 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('a change that arrives while a list is read (R4745)', () => {
+  /** A list of the test whose next answer waits, and counts each read. */
+  async function held(items: { id: string }[][]) {
+    const inputs: unknown[] = [];
+    const answers: (() => void)[] = [];
+    const h = createHarness({
+      params: 'live=off',
+      client: (core) =>
+        wrapClient(core.client, (path, call) =>
+          path === 'inbox.list'
+            ? (input) => {
+                inputs.push(input);
+                const cursor = (input as { cursor?: string }).cursor;
+                const index = cursor ? Number(cursor) : 0;
+                const page = () => ({
+                  items: items[index] ?? [],
+                  nextCursor: index + 1 < items.length ? String(index + 1) : null,
+                });
+                return new Promise((resolve) => answers.push(() => resolve(page())));
+              }
+            : call,
+        ),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    const key = queryKey('inbox.list', { filter: 'all' });
+    const off = h.layer.cache.subscribe('inbox.list', { filter: 'all' }, noop);
+    const answer = async () => {
+      answers.shift()?.();
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    const change = () =>
+      h.layer.applyFeedItem({
+        seq: h.layer.feedPosition + 1,
+        topic: 'inbox',
+        entityId: null,
+        op: 'invalidate',
+      });
+    const ids = () =>
+      h.layer.cache
+        .peek(key)
+        ?.snapshot.pages.flatMap((page) => (page.items as { id: string }[]).map(({ id }) => id));
+    return { cache: h.layer.cache, key, inputs, answer, change, ids, off };
+  }
+
+  it.each([10, 500])(
+    'the list is read again, also when the answer takes %i ms more',
+    async (ms) => {
+      const items = [[{ id: 'a' }]];
+      const list = await held(items);
+      list.change();
+      await vi.advanceTimersByTimeAsync(ms);
+      await list.answer();
+      items[0] = [{ id: 'b' }];
+      await vi.advanceTimersByTimeAsync(CACHE_LIMITS.refetchDebounceMs);
+      await list.answer();
+      expect(list.ids()).toEqual(['b']);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(list.inputs).toHaveLength(2);
+    },
+  );
+
+  it.each([
+    ['before', true],
+    ['after', false],
+  ])('a change just %s the next page is asked for: every page is read again', async (_, first) => {
+    const items = [[{ id: 'a' }], [{ id: 'b' }]];
+    const list = await held(items);
+    await list.answer();
+    if (first) list.change();
+    void list.cache.fetchNext(list.key);
+    if (!first) list.change();
+    await vi.advanceTimersByTimeAsync(200);
+    // `a` was read meanwhile and went behind `b`.
+    items.splice(0, 2, [{ id: 'b' }], [{ id: 'a' }]);
+    await list.answer();
+    expect(list.ids()).toEqual(['a', 'a']);
+    await vi.advanceTimersByTimeAsync(CACHE_LIMITS.refetchDebounceMs);
+    await list.answer();
+    await list.answer();
+    expect(list.ids()).toEqual(['b', 'a']);
+  });
+
+  it('a list that nobody shows any more is read again when it is shown', async () => {
+    const list = await held([[{ id: 'a' }]]);
+    list.change();
+    list.off();
+    await list.answer();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(list.inputs).toHaveLength(1);
+    list.cache.subscribe('inbox.list', { filter: 'all' }, noop);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(list.inputs).toHaveLength(2);
+  });
 });
 
 describe('query cache (L30 §5.6)', () => {
