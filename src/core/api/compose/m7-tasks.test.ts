@@ -87,11 +87,51 @@ it('an agent works on the board through its tools and starts no run', async () =
   );
 });
 
-it('starting, stopping and vendor procedures still answer that they are not there', async () => {
+it('L17 §3.2: a task that cannot start or stop says why', async () => {
   const t = await desktop();
   const { id } = (await t.client.tasks.create({ title: 'a' })).value;
-  const missing = expect.objectContaining({ code: 'rpc.not_found' });
-  await expect(t.client.tasks.start({ id })).rejects.toEqual(missing);
-  await expect(t.client.tasks.stop({ id })).rejects.toEqual(missing);
+  await expect(t.client.tasks.start({ id })).rejects.toMatchObject({ code: 'tasks.no_assignee' });
+  await expect(t.client.tasks.stop({ id })).rejects.toMatchObject({ code: 'tasks.not_running' });
+  await expect(t.client.tasks.createBranch({ id })).rejects.toMatchObject({
+    code: 'tasks.repo_required',
+  });
+  expect(t.db.prepare('select count(*) from runs').pluck().get()).toBe(0);
   expect(await t.client.workflow.get({})).toMatchObject({ rules: { length: 13 } });
+});
+
+it('L10 AC 13: a finished task counts once, for the agent that had it at the end', async () => {
+  const t = await desktop();
+  const [ada, bob] = [(await t.chat('Ada')).agent, (await t.chat('Bob')).agent];
+  const create = async (title: string, assigneeAgentId = ada.id) =>
+    (await t.client.tasks.create({ title, assigneeAgentId })).value.id;
+  type Id = Awaited<ReturnType<typeof create>>;
+  const move = (id: Id, stateId: string) => t.client.tasks.move({ id, stateId, beforeId: null });
+  const give = (id: Id, assigneeAgentId: typeof ada.id | null) =>
+    t.client.tasks.update({ id, patch: { assigneeAgentId } });
+  const stats = async (agent: typeof ada) => (await t.client.agents.get({ id: agent.id })).stats;
+  expect((await stats(ada))?.tasksDone).toBe(0);
+  const old = await create('Before the window');
+  await move(old, 'done');
+  t.db.prepare('update task_events set at = at - ?').run(7 * 86_400_000);
+  const twice = await create('Done, opened, done');
+  await move(twice, 'done');
+  await move(twice, 'planned');
+  await move(twice, 'done');
+  // Who has it afterwards does not matter, who had it at an earlier move does not either.
+  await give(twice, bob.id);
+  const handed = await create('Finished by Bob in the end');
+  await move(handed, 'done');
+  await move(handed, 'planned');
+  await give(handed, bob.id);
+  await move(handed, 'done');
+  await move(await create('Dropped'), 'cancelled');
+  // The ledger is reported in M8: unknown, not zero (R4124).
+  expect(await stats(ada)).toEqual({
+    messages: null,
+    tasksDone: 1,
+    tokensThisWeek: null,
+    costThisWeekUsd: null,
+    tokensByDay: null,
+  });
+  expect((await stats(bob))?.tasksDone).toBe(1);
 });

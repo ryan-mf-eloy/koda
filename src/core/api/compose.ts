@@ -57,6 +57,7 @@ import { buildLive } from './compose/live';
 import { buildM3, messageFitsOf } from './compose/m3';
 import { createRunActivity } from '../status';
 import { createSpend } from '../usage';
+import { withTaskStats } from './compose/m7-task-stats';
 import { buildTasks } from './compose/m7-tasks';
 import { buildNeedsYou } from './compose/needs-you';
 import { buildRecovery } from './compose/recovery';
@@ -561,7 +562,19 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   // M3 step 10 (A, wave 2): the inbox producers and the needs-you projection (R106).
   const needsYou = buildNeedsYou(k, { inbox });
   // M7 (L17): the board and its rules. They only move rows, so safe mode keeps them too.
-  const tasks = buildTasks(k, { policy: m3.guardrails.policy, tools: m3.tools });
+  const tasks = buildTasks(k, {
+    policy: m3.guardrails.policy,
+    tools: m3.tools,
+    conversations: engine.service,
+    runs: engineRuns.runs,
+    untrusted: content.untrusted,
+    vault: secrets.vault,
+    code: () => ({
+      projects: code.projects,
+      issues: code.forge.issues,
+      resolve: code.nativeGit.resolve,
+    }),
+  });
   tasks.start();
   // --- M3 step 11 (V): L06 §6.1 boot recovery, before the RPC server accepts commands; the
   // scheduler now starts runs through the wrapper that finishes calls a dead Core left waiting. ---
@@ -622,7 +635,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       integrations: f.integrations ?? connections.integrations,
       secrets: f.secrets ?? secrets.api,
       storage: f.storage ?? transfer.storage,
-      agents: f.agents ?? agents.service,
+      agents: f.agents ?? withTaskStats(k, agents.service, tasks.board),
       settings: f.settings ?? { ...settings, clearAvatar: content.uploads.clearAvatar },
       contextServices: {
         ...content.services,
@@ -648,7 +661,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       live: f.live ?? live.facade,
       needsYou: f.needsYou ?? needsYou,
       team: f.team ?? channels.services,
-      work: f.work ?? tasks.board.services,
+      work: f.work ?? tasks.services,
       // M3 (N): `test.fakeModel.*` over the host's fake model (test builds only).
       recovery: f.recovery ?? recovery.facade,
       // R125: the host's fake model, else the Core's own scripted player (test builds only).
