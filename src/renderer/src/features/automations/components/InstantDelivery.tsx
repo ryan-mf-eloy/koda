@@ -18,8 +18,17 @@ export function InstantDelivery({ source, name, accountId, watched }: InstantDel
   const { t } = useTranslation('automations');
   const [open, setOpen] = useState<string>();
   const account = accountId as InputOf<'eventSubscriptions.register'>['accountId'];
-  const { data, status } = useQuery('eventSubscriptions.list', { accountId: account });
-  if (status !== 'ready' || !data || watched.length === 0) return null;
+  const { data, status, refetch } = useQuery('eventSubscriptions.list', { accountId: account });
+  if (status === 'loading' || watched.length === 0) return null;
+  if (!data)
+    return (
+      <div role="alert" className="flex items-center gap-2 text-sm text-fg-secondary">
+        {t('subscription.loadFailed')}
+        <Button size="sm" variant="secondary" onClick={() => void refetch()}>
+          {t('common:actions.retry')}
+        </Button>
+      </div>
+    );
   return (
     <ul className="flex flex-col gap-2" aria-label={t('subscription.listLabel')}>
       {watched.map(({ resource, label }) => {

@@ -561,7 +561,8 @@ Every write from every feature goes through `runCommand` (state machine §4.2). 
 9. A form that stays open keeps what was typed while its command was on the way. A form that closes
    when the command succeeds takes no input until then (`useHold`, `busy` of `Dialog`) and gives the
    focus back after a refusal. Enter twice, or Enter and the blur that follows, sends one command. A form that
-   was closed before the answer opens nothing (R4733).
+   was closed before the answer opens nothing (R4733). A button that sends for a whole list holds the
+   buttons of its rows as well (R4744).
    A form that edits a row sends the fields that the person changed (R4729).
 
 ### 5.5 Reconnect and resync

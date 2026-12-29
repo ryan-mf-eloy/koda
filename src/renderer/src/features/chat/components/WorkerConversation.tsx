@@ -10,7 +10,7 @@ const ref = (id: string) => ({ id: coreEntityId('cnv', id) }) as Ref;
 
 /**
  * The conversation of a worker is its record: it opens read-only, with the way back to where it
- * was started (L19 §9). `composer` shows in every other conversation.
+ * was started (L19 §9). `composer` shows in every other conversation, once it is known to be one.
  */
 export function WorkerConversation({
   composer,
@@ -21,7 +21,8 @@ export function WorkerConversation({
 }) {
   const { t } = useTranslation('chat');
   const chat = useChat();
-  const row = useQuery('conversations.get', ref(chat.conversation.id)).data?.conversation;
+  const { data, status } = useQuery('conversations.get', ref(chat.conversation.id));
+  const row = data?.conversation;
   const worker = row?.origin === 'worker';
   const value = useMemo(() => (worker ? { ...chat, readOnly: true } : chat), [chat, worker]);
   return (
@@ -33,7 +34,7 @@ export function WorkerConversation({
         </div>
       ) : null}
       {children}
-      {worker ? null : composer}
+      {worker || status === 'loading' ? null : composer}
     </ChatContext>
   );
 }
