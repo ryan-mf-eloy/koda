@@ -194,6 +194,15 @@ export function fakeOsUser(info: Partial<OsUserInfo> = {}): OsUser {
 }
 
 /**
+ * For a test of one exact window. The tools of a page load up front in a large window and wait
+ * behind `tool_search` in a small one (L08 §5.8), which moves the prefix between two sizes.
+ */
+export async function withoutComputerUse(client: KodaClient): Promise<void> {
+  await client.settings.set({ key: 'computer.browser.enabled', value: false });
+  await client.settings.set({ key: 'computer.desktop.enabled', value: false });
+}
+
+/**
  * Connects a local Ollama connection served by the fake provider server at `baseUrl`, through
  * public procedures only: add the connection and its `local` credential, test it, sync. The first
  * sync of a local connection enables its models (L04 §5.4 step 4), so the result's models are
