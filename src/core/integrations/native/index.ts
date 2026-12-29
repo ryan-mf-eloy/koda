@@ -3,7 +3,8 @@ import { graphTools } from './graph';
 import { calendarTools } from './calendar';
 import { youtubeTools } from './youtube';
 import { gmailTools } from './gmail';
-import { discordTools, zoomTools } from './producer';
+import { discordTools, telegramTools, whatsappTools } from './chat';
+import { zoomTools } from './producer';
 import { revoke } from './revoke';
 import { dropboxTools, driveTools, trelloTools } from './vendor-tools';
 import { browse, snapshot, readFile } from './snapshot';
@@ -31,6 +32,8 @@ function implementationsFor(deps: NativeDeps) {
     ['google-calendar', calendarTools],
     ['youtube', youtubeTools],
     ['discord', discordTools],
+    ['telegram', telegramTools],
+    ['whatsapp', whatsappTools],
     ['gmail', gmailTools],
     ['zoom', zoomTools],
     ['microsoft', graphTools],
