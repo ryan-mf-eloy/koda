@@ -82,6 +82,7 @@ export function buildM3(
     providers: Late<Providers>;
     onResolved: SafetyDeps['onResolved'];
     clickedByPerson: SafetyDeps['clickedByPerson'];
+    remoteCalls: NonNullable<SafetyDeps['remoteCalls']>;
     engineRuns: Late<EngineRuns>;
     /** L's `Spend` (L21 §5.4) for A's budgets and the run table's counts for the tray. */
     spend: Spend;
@@ -229,6 +230,7 @@ export function buildM3(
   const safety = buildSafety(k, {
     onResolved: deps.onResolved,
     clickedByPerson: deps.clickedByPerson,
+    remoteCalls: deps.remoteCalls,
     signing,
     policy: guardrails.policy,
     engineRuns: deps.engineRuns,

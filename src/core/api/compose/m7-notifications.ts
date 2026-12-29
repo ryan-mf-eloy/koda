@@ -6,6 +6,7 @@ import {
   type NotificationHost,
   type NotificationSettings,
   type Notifications,
+  type NotificationsDeps,
 } from '../../notifications';
 import { resolveZone } from '../../usage';
 import type { HostBridge } from '../ports';
@@ -31,6 +32,7 @@ const SettingsSchema = z.object({
   badge: Flag.catch(true),
   doNotDisturb: DoNotDisturbSchema.catch({ enabled: false, from: '22:00', to: '08:00' }),
   idleSeconds: z.number().catch(60),
+  escalateAfterMinutes: z.number().nullable().catch(3),
 });
 
 function settingsOf(k: Kernel): NotificationSettings {
@@ -51,7 +53,11 @@ function settingsOf(k: Kernel): NotificationSettings {
  */
 export function buildNotifications(
   k: Kernel,
-  deps: { inbox: InboxService; needsYou(): number },
+  deps: {
+    inbox: InboxService;
+    needsYou(): number;
+    escalation: NonNullable<NotificationsDeps['escalation']>;
+  },
 ): Notifications {
   const notifications = createNotifications({
     db: k.db,
@@ -61,11 +67,17 @@ export function buildNotifications(
     host: k.ports.hostBridge ? desktop(k.ports.hostBridge) : undefined,
     inbox: deps.inbox,
     needsYou: deps.needsYou,
+    escalation: deps.escalation,
     settings: () => settingsOf(k),
   });
-  k.domainBus.on('needs_you.changed', () => notifications.refreshBadge());
+  k.domainBus.on('needs_you.changed', () => {
+    notifications.refreshBadge();
+    notifications.escalate();
+  });
   k.bus.on('settings.changed', (change) => {
-    if ((change as { key?: unknown }).key === 'notifications.badge') notifications.refreshBadge();
+    const { key } = change as { key?: unknown };
+    if (key === 'notifications.badge') notifications.refreshBadge();
+    if (key === 'notifications.escalateAfterMinutes') notifications.escalate();
   });
   k.bus.on('core.stopping', () => notifications.stop());
   return notifications;

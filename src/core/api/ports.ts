@@ -183,7 +183,29 @@ export interface RateLimiter {
   take(principal: Principal, clientId: string): number | null;
 }
 
+/**
+ * The calls of paired devices (L24 §3.4, §5.9): the lock of a device that waited too long, and the
+ * question to the person before a `remote-with-approval` call runs. Other principals pass.
+ */
+export interface DeviceCallGuard {
+  checkOpen(principal: Principal, path: string): void;
+  accepted(principal: Principal, path: string): void;
+  /** The service behind this path raises the question by itself (L20 §5.13.2). */
+  askedByOwner(path: string): boolean;
+  /** Comes back after a yes, and only then. */
+  ask(call: {
+    principal: Principal;
+    path: string;
+    input: unknown;
+    inputText: string;
+    sensitive: boolean;
+    signal: AbortSignal | undefined;
+  }): Promise<void>;
+}
+
 export interface RpcGuards {
+  /** Absent: no device can ask, and every `remote-with-approval` call is refused. */
+  devices?: DeviceCallGuard;
   scopes: PrincipalScopes;
   accessLoader: AccessLoader;
   idempotency: IdempotencyStore;

@@ -28,6 +28,7 @@ import { eventRuns } from './m7-event-ports';
 import { terminalStatus } from './m6-terminal-status';
 import { codeWorkspace } from './m6-workspace';
 import type { RunnerArea } from './runner';
+import type { TerminalRemote } from '../../terminals';
 import { composeTerminals } from './terminals';
 import type { Kernel } from './types';
 
@@ -42,6 +43,8 @@ interface Deps {
   runs: EngineRuns;
   engine: ConversationsModule;
   runner: RunnerArea;
+  /** The paired devices, for what they type and open (L24 §3.4). */
+  devices: TerminalRemote;
   /** Tasks behind issues and pull requests (L17, M7). */
   issues: Pick<ForgeDeps, 'issues' | 'linked' | 'assignee'>;
 }
@@ -83,6 +86,7 @@ export function buildCode(k: Kernel, d: Deps) {
     secrets.redactor,
     project,
     d.hostTerminals,
+    d.devices,
   );
   const feedback = codeSessions({
     db: k.db,
