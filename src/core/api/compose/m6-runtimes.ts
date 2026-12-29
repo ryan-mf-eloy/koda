@@ -19,13 +19,13 @@ import type { CoveredSigning } from './covered';
 import { late } from './late';
 import type { buildLibraries } from './libraries';
 import type { M3Area } from './m3';
+import { loginShell } from './login-shell';
 import { createM6Bridge, type M6BridgeDeps } from './m6-bridge';
 import type { buildCode } from './m6-code';
 import { runtimeAccess } from './m6-runtime-access';
 import { externalRuntimeNotice, runtimeNotices } from './m6-runtime-notices';
 import { runtimeLeases } from './m6-runtime-lease';
 import type { RunnerArea } from './runner';
-import { localShell } from './tools';
 import type { Kernel } from './types';
 
 interface Deps {
@@ -94,7 +94,7 @@ function accounts(k: Kernel, d: Deps, engine: () => Pick<CliEngine, 'revoked' | 
     discovery: host?.discovery ?? 'disabled',
     env,
     platform: process.platform,
-    shell: localShell(process.platform, env, existsSync).shellPath,
+    shell: loginShell(process.platform, env, existsSync),
     enforcement: access.capabilities,
     agentCredential: access.agentCredential,
     sessionCredential: access.sessionCredential,

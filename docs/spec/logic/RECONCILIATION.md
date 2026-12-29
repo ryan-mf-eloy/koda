@@ -2439,6 +2439,7 @@ separately in the M3 exit gate.
 | R4064 | npm shims on Windows              | Accept the `.cmd` file that npm writes, since Koda's own install command produces it. Read its target and start that without a shell. Refuse every other batch file. The formats come from cmd-shim 7.0.0.                                                                                                          | L05 §5.3, §5.6       |
 | R4065 | Sign-out outside Claude           | Map the structured authentication failure of Codex, Copilot and ACP to `provider.cli_signed_out`. Copilot and ACP codes come from their SDK types. The Codex code still needs a check against the real CLI. Unknown codes stay generic.                                                                             | L05 §5.4             |
 | R4066 | One reading of ACP options        | Share the option parser between the probe and the session, so a listed model is also set. Ignore malformed options of other categories. Refuse a session whose reported model differs from the requested one.                                                                                                       | L05 §5.6             |
+| R4067 | The user's login shell            | Read the search path from the user's `SHELL`, and open the installer terminal in it. Use bash for a missing or unsupported shell, such as nushell or csh, which reject `-ilc` or print another format.                                                                                                              | L05 §5.3             |
 
 ## How to apply
 

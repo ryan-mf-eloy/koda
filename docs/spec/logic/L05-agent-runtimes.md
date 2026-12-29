@@ -529,7 +529,9 @@ session still has access to the stored bytes. The text result keeps its untruste
   path (Windows user registry `Path`) once per boot with a three-second limit, trying absolute
   entries before inherited paths (R2565). The background pass and the first session of a boot do
   the same when this machine has a detected CLI or a CLI login, so they cannot report an
-  installation missing that an explicit detection finds (R4062). Known directories include `~/.local/bin`, `~/.claude/local`,
+  installation missing that an explicit detection finds (R4062). The login shell is
+  the user's `SHELL` when it is an absolute path to an existing bash, zsh, fish, ksh, dash or sh.
+  Any other value falls back to `/bin/bash`, or `/bin/sh` without it (R4067). Known directories include `~/.local/bin`, `~/.claude/local`,
   `/opt/homebrew/bin`, `/usr/local/bin`, `~/.npm-global/bin`, `~/.bun/bin`, `%APPDATA%\npm`,
   `%LOCALAPPDATA%\Programs`.
 - Each candidate: realpath, must be a regular executable file not inside the data dir and not
