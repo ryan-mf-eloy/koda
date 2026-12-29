@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { quoted } from '../../kernel';
 
 /**
  * Pieces of the scripts that a POSIX host runs (L24b §5.5). The script itself is the input of
@@ -8,7 +9,7 @@ import * as z from 'zod';
  */
 
 /** One word for `sh`, whatever it holds. */
-export const q = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
+export const q = quoted;
 
 export const VersionSchema = z
   .string()
