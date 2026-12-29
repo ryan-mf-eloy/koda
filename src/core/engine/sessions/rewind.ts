@@ -132,8 +132,8 @@ export async function rewind(ctx: EngineCtx, input: RewindInput, principal: Prin
       if (!ctx.git)
         throw new KodaError('rewind.no_checkpoint', { params: { messageId: target.id } });
       const runs = laterRuns(ctx.db, chain, target);
-      return await ctx.git.restore(conv.worktree_id, runs, input, (paths) =>
-        committed(ctx, input, principal, paths),
+      return await ctx.git.restore(conv.worktree_id, runs, input, (paths, skipped) =>
+        committed(ctx, input, principal, paths, skipped),
       );
     }
     return await restoreAndCommit(ctx, input, principal, target, chain);
@@ -175,7 +175,7 @@ async function restoreAndCommit(
     }
     restoredPaths = plan.map((item) => item.path);
   }
-  return committed(ctx, input, principal, restoredPaths);
+  return committed(ctx, input, principal, restoredPaths, []);
 }
 
 function committed(
@@ -183,10 +183,16 @@ function committed(
   input: RewindInput,
   principal: Principal,
   restoredPaths: string[],
+  skippedPaths: string[],
 ) {
   const done = ctx.db.write((tx) => commitRewind(ctx, tx, input, principal));
   return {
-    value: { sessionId: done.sessionId, restoredPaths, composerText: done.composerText },
+    value: {
+      sessionId: done.sessionId,
+      restoredPaths,
+      skippedPaths,
+      composerText: done.composerText,
+    },
     changeSeq: done.changeSeq,
   };
 }

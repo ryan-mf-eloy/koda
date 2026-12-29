@@ -58,6 +58,10 @@
     "restoreReview": "Estes arquivos mudaram após a última gravação do agente. A restauração vai descartar suas alterações.",
     "restoreChanged": "Os arquivos mudaram de novo. Confira as alterações antes de tentar restaurar.",
     "restorePartial": "Exibindo {{shown}} de {{count}} arquivos alterados. A substituição afeta todos eles.",
+    "restoreSkipped_one": "1 arquivo não foi restaurado. O Koda não tinha uma cópia salva dele.",
+    "restoreSkipped_other": "{{count}} arquivos não foram restaurados. O Koda não tinha uma cópia salva deles.",
+    "restoreSkippedMore_one": "e mais 1",
+    "restoreSkippedMore_other": "e mais {{count}}",
     "overwrite_one": "Substituir este arquivo alterado",
     "overwrite_other": "Substituir todos os {{count}} arquivos alterados",
     "overwriteConfirm": "Substituir e voltar"

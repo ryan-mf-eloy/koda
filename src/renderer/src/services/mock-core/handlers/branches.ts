@@ -159,7 +159,7 @@ export function rewind(input: Record<string, unknown>, ctx: MockContext) {
     lastMessageAt: last?.createdAt ?? null,
   });
   return result(
-    { sessionId: next, restoredPaths: [], composerText: text.trim() },
+    { sessionId: next, restoredPaths: [], skippedPaths: [], composerText: text.trim() },
     sessions.touch(log),
   );
 }

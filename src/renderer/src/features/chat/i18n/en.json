@@ -58,6 +58,10 @@
     "restoreReview": "These files changed since the agent last wrote them. Restoring will discard your changes.",
     "restoreChanged": "The files changed again. Check them before retrying the restore.",
     "restorePartial": "Showing {{shown}} of {{count}} changed files. Overwriting affects all of them.",
+    "restoreSkipped_one": "1 file was not restored. Koda had no saved copy of it.",
+    "restoreSkipped_other": "{{count}} files were not restored. Koda had no saved copy of them.",
+    "restoreSkippedMore_one": "and 1 more",
+    "restoreSkippedMore_other": "and {{count}} more",
     "overwrite_one": "Overwrite this changed file",
     "overwrite_other": "Overwrite all {{count}} changed files",
     "overwriteConfirm": "Overwrite and rewind"

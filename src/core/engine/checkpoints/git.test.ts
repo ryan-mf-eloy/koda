@@ -88,8 +88,10 @@ describe('Git checkpoints and writer ownership', () => {
         paths: ['edited', 'created'],
       },
     ]);
+    // The files no checkpoint of the range holds, once each, so the dialog can name them (R4068).
     expect(result.value).toMatchObject({
       restoredPaths: ['edited', 'created'],
+      skippedPaths: ['large', 'vendor/'],
       composerText: 'first',
     });
   });
