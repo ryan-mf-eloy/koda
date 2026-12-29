@@ -19,6 +19,7 @@ import { commandFeedback } from './feedback';
 import { QueryCache } from './query-cache';
 import { StreamRegistry, type FrameHandler, type StreamFrame } from './streams';
 import { topicEntity, type FeedItem } from './topic-match';
+import { windowStateOf } from './window-state';
 
 export interface DataLayerOptions {
   transport: Transport;
@@ -47,18 +48,6 @@ export function bootSeeds(boot: Boot): [QueryPath, unknown, unknown][] {
     ['agents.list', {}, boot.sidebar.agents],
     ['conversations.list', {}, boot.sidebar.conversations],
   ];
-}
-
-/**
- * `status.watch` carries the state of the window (L22 §3.2): it is read when the stream opens or
- * re-opens, so a reconnect while the window is hidden does not tell the Core it is visible.
- */
-export function windowStateOf(
-  path: string,
-  input: Record<string, unknown>,
-): Record<string, unknown> {
-  if (path !== 'status.watch' || typeof document === 'undefined') return input;
-  return { ...input, visible: !document.hidden, focused: document.hasFocus() };
 }
 
 /**

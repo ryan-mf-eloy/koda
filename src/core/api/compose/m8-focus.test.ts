@@ -74,6 +74,22 @@ it('L22 §5.2: each window sees its own focus, and a chat stands for its worktre
   expect(await t.client.status.snapshot({})).not.toHaveProperty('branch');
 });
 
+it('R4730: a stream that replaces another one keeps the focus that it carries', async () => {
+  const t = await desktop();
+  const { worktreeId } = await localCheckout(t, 'sha1');
+  const focus = { worktreeId };
+  const first = await statusWindow(t, { focus });
+  await first.shows({ branch: 'main', worktreeId });
+  // What the data layer does after `lagged`, `resync` and 45 seconds without a frame.
+  await first.close();
+  const next = await statusWindow(t, { focus });
+  await next.shows({ branch: 'main', worktreeId });
+  // The Core kept nothing of the first one: without the focus there is no branch.
+  await next.close();
+  const bare = await statusWindow(t);
+  expect(bare.first()).not.toHaveProperty('branch');
+});
+
 it('L22 AC 17: the checks of the head, and unknown when the forge does not answer', async () => {
   let sha = '';
   let status = 'running';

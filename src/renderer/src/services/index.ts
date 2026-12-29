@@ -70,6 +70,7 @@ export {
 } from '@koda/contracts/lib/fuzzy';
 export { migrateSidebarV1, type SidebarV1, type SidebarV2 } from './legacy/sidebar-v1';
 export { readQuery } from './data/read';
+export { setWindowFocus } from './data/window-state';
 export { defaultSidebarLayout } from './sidebar-layout';
 export { errorCode, errorParams, isValidationError } from './errors';
 export { allowRemoteImageOnce, blockedImageHost, hostAllows } from './media';
