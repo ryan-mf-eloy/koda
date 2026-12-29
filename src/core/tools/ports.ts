@@ -199,15 +199,27 @@ export interface ToolTaint {
     tx: WriteTx,
     input: { sessionId: string; runId: string; source: string; origin: string | null },
   ): void;
-  /** A `tainted_files` mark matches this file (L09 §5.15). */
-  fileTainted(realPath: string, sha256: string): boolean;
+  /** A `tainted_files` mark matches this file of this computer or of a host (L09 §5.15). */
+  fileTainted(realPath: string, sha256: string, hostId: string | null): boolean;
   /**
    * A file tool wrote this file (L09 §5.15 effect 5): G marks it when the session is tainted
    * and drops a stale mark otherwise (adv-m3 guardrails #13). Optional for test ports.
    */
-  fileWritten?(input: { sessionId: string; runId: string; realPath: string; sha256: string }): void;
-  /** Completed local rename. The destination may be a directory of marked files. */
-  pathMoved?(input: { runId: string; from: string; to: string }): Promise<void>;
+  fileWritten?(input: {
+    sessionId: string;
+    runId: string;
+    hostId: string | null;
+    realPath: string;
+    sha256: string;
+  }): void;
+  /** Completed rename. The destination may be a directory of marked files. */
+  pathMoved?(input: {
+    runId: string;
+    from: string;
+    to: string;
+    /** Where both paths are. */
+    workspace: Workspace;
+  }): Promise<void>;
 }
 
 /** A: raising approvals (frozen `Approvals`) and waiting for the answer (requested of A). */

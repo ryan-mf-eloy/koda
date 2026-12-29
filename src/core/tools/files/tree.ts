@@ -45,7 +45,12 @@ export function movePathTool(deps: FileToolDeps) {
         },
         mutate: () => ws.move(from.real, to.real, { overwrite: input.overwrite }),
         async after() {
-          await deps.taint.pathMoved?.({ runId: ctx.runId, from: from.real, to: to.real });
+          await deps.taint.pathMoved?.({
+            runId: ctx.runId,
+            from: from.real,
+            to: to.real,
+            workspace: ws,
+          });
           await cp?.after(ctx.runId, from.real);
           await cp?.after(ctx.runId, to.real);
         },

@@ -144,7 +144,7 @@ export function readFileTool(deps: FileToolDeps) {
         mime,
         sha256,
       };
-      const outside = !inRoots || deps.taint.fileTainted(real, sha256);
+      const outside = !inRoots || deps.taint.fileTainted(real, sha256, ctx.scope.hostId);
       return {
         output,
         text: JSON.stringify(output),

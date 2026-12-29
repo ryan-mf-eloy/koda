@@ -59,7 +59,8 @@ export interface FileToolDeps {
 /** Tells G a file tool wrote `realPath` with `bytes` (L09 §5.15 effect 5). */
 export function recordWrite(deps: FileToolDeps, ctx: ToolCtx, realPath: string, bytes: Uint8Array) {
   const sha256 = createHash('sha256').update(bytes).digest('hex');
-  deps.taint.fileWritten?.({ sessionId: ctx.sessionId, runId: ctx.runId, realPath, sha256 });
+  const { sessionId, runId, scope } = ctx;
+  deps.taint.fileWritten?.({ sessionId, runId, hostId: scope.hostId, realPath, sha256 });
 }
 
 export const FILE_BASE = {

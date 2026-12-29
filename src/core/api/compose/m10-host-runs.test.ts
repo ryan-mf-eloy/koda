@@ -212,6 +212,56 @@ describe.skipIf(process.platform === 'win32')('a run on an SSH host', () => {
     await t.waitForRun(second.runId);
   });
 
+  it('L09 §5.15: a file that a tainted run wrote on a host is marked there, also after a move', async () => {
+    const { t, folder, id, session, send, calls } = await open();
+    const marks = () =>
+      t.db.prepare('select host_id, path from tainted_files order by path').all() as object[];
+    const taintOf = (runId: string) =>
+      t.db
+        .prepare(`select state from session_taint join runs using (session_id) where runs.id = ?`)
+        .pluck()
+        .get(runId);
+    await t.load([
+      // A command without a sandbox may have read anything.
+      shell('mkdir notes'),
+      turn([call('write_file', { path: 'notes/a.md', content: 'as it was told' })]),
+      turn([call('move_path', { from: 'notes', to: 'kept' })]),
+      done,
+    ]);
+    const first = await send(await session(), 'Write what you find');
+    await t.waitForRun(first.runId);
+    expect(calls(first.runId)).toMatchObject([
+      { status: 'done' },
+      { status: 'done' },
+      { status: 'done' },
+    ]);
+    expect(marks()).toEqual([{ host_id: id, path: join(folder, 'kept', 'a.md') }]);
+
+    await t.load([turn([call('read_file', { path: 'kept/a.md' })]), done]);
+    const second = await send(await session(), 'Read it');
+    await t.waitForRun(second.runId);
+    expect(taintOf(second.runId)).toBe('tainted');
+  });
+
+  it('L07 §5.1: the agent is told about the host and not about this computer', async () => {
+    const { t, folder, session, send } = await open();
+    await t.load([done]);
+    const { runId } = await send(await session(), 'Where are you?');
+    await t.waitForRun(runId);
+    const prompt = (await t.calls()).at(-1)?.['prompt'] as { role: string; content: unknown }[];
+    const told = prompt
+      .filter(({ role }) => role === 'system')
+      .map(({ content }) => String(content))
+      .join('\n');
+    expect(told).toContain(`Save the files you produce in \`${folder}\``);
+    expect(told).toMatch(
+      new RegExp(
+        `- Operating system: .+\\n- Shell: .+\\n- Host: studio\\n- Working directory: ${folder}`,
+      ),
+    );
+    expect(told).not.toContain(join(t.home, 'Koda'));
+  });
+
   it('L06 §5.13: a rewind puts the files of the host back as they were', async () => {
     const { t, folder, session, send } = await open();
     const file = (name: string) => join(folder, name);

@@ -133,7 +133,7 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
       media: () => output,
       results,
       taint: {
-        fileTainted: (p, s) => taintLate.taint.fileTainted(p, s),
+        fileTainted: (...file) => taintLate.taint.fileTainted(...file),
         fileWritten: (input) => taintLate.taint.fileWritten?.(input),
         pathMoved: (input) => taintLate.taint.pathMoved?.(input) ?? Promise.resolve(),
       },
