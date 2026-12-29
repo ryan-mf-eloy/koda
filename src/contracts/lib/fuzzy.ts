@@ -64,47 +64,47 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
   const n = haystack.length;
   if (m > n) return null;
 
-  const score: Float64Array[] = [];
-  const from: Int32Array[] = [];
+  // Row i of both tables starts at i * n. One table for all rows: a search scores hundreds of titles.
+  const score = new Float64Array(m * n).fill(-Infinity);
+  const from = new Int32Array(m * n).fill(-1);
+  const own = new Float64Array(n);
+  for (let j = 0; j < n; j++)
+    if (q.includes(haystack[j]!))
+      own[j] = 1 + (isWordStart(text, j) ? WORD_START_BONUS : 0) + (j === 0 ? FIRST_CHAR_BONUS : 0);
   for (let i = 0; i < m; i++) {
-    const row = new Float64Array(n).fill(-Infinity);
-    const back = new Int32Array(n).fill(-1);
-    const prev = score[i - 1];
+    const row = i * n;
+    const prev = row - n;
     let bestPrev = -Infinity;
     let bestPrevIndex = -1;
     for (let j = i; j < n; j++) {
-      if (prev && j >= 2 && prev[j - 2]! > bestPrev) {
-        bestPrev = prev[j - 2]!;
+      if (i > 0 && j >= 2 && score[prev + j - 2]! > bestPrev) {
+        bestPrev = score[prev + j - 2]!;
         bestPrevIndex = j - 2;
       }
       if (haystack[j] !== q[i]) continue;
-      const own =
-        1 + (isWordStart(text, j) ? WORD_START_BONUS : 0) + (j === 0 ? FIRST_CHAR_BONUS : 0);
-      if (!prev) {
-        row[j] = own - Math.min(j, 20) * LEADING_PENALTY;
+      if (i === 0) {
+        score[j] = own[j]! - Math.min(j, 20) * LEADING_PENALTY;
         continue;
       }
-      const consecutive = j >= 1 ? prev[j - 1]! + CONSECUTIVE_BONUS : -Infinity;
+      const consecutive = j >= 1 ? score[prev + j - 1]! + CONSECUTIVE_BONUS : -Infinity;
       const gapped = bestPrev - GAP_PENALTY;
       if (consecutive === -Infinity && gapped === -Infinity) continue;
       if (consecutive >= gapped) {
-        row[j] = own + consecutive;
-        back[j] = j - 1;
+        score[row + j] = own[j]! + consecutive;
+        from[row + j] = j - 1;
       } else {
-        row[j] = own + gapped;
-        back[j] = bestPrevIndex;
+        score[row + j] = own[j]! + gapped;
+        from[row + j] = bestPrevIndex;
       }
     }
-    score.push(row);
-    from.push(back);
   }
 
-  const last = score[m - 1]!;
+  const last = (m - 1) * n;
   let end = -1;
   let best = -Infinity;
   for (let j = 0; j < n; j++) {
-    if (last[j]! > best) {
-      best = last[j]!;
+    if (score[last + j]! > best) {
+      best = score[last + j]!;
       end = j;
     }
   }
@@ -113,7 +113,7 @@ export function fuzzyMatch(query: string, text: string): FuzzyMatch | null {
   const indices: number[] = [];
   for (let i = m - 1, j = end; i >= 0 && j >= 0; i--) {
     indices.push(j);
-    j = from[i]![j]!;
+    j = from[i * n + j]!;
   }
   indices.reverse();
 
