@@ -65,6 +65,18 @@ export function sealTriggers(
     else conn.exec("update event_subscriptions set state = 'pending'");
   }
   if (has('sync_jobs')) conn.exec('delete from sync_jobs');
+  // A message, a reply or a position from before the replacement belongs to chats that went on without it.
+  for (const table of ['bridge_replies', 'bridge_inbox', 'bridge_cursors'])
+    if (has(table)) conn.exec(`delete from ${table}`);
+  if (source === 'import' && has('bridge_pairings'))
+    add(
+      'integration_accounts',
+      'storage.import.bridge_pair_again',
+      ids(
+        `select id from integration_accounts
+          where integration_id in ('telegram', 'discord', 'whatsapp') order by id`,
+      ),
+    );
   // Events that no automation has seen yet are over as well.
   conn.prepare('delete from kernel_meta where key = ?').run(WAITING_EVENTS);
   if (has('event_cursors'))

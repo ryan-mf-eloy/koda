@@ -73,7 +73,7 @@ function seeded() {
   const seal = (source: 'restore' | 'import') =>
     sealTriggers(conn, (name) => hasTable(conn, name), { source, now: NOW });
   const all = (sql: string) => conn.prepare(sql).raw().all();
-  return { seal, all };
+  return { seal, all, insert };
 }
 
 it('L18 AC 37: a restore moves every watermark to now and ends what was open', () => {
@@ -121,4 +121,62 @@ it('L02 §4.4: a backup from before the automations has nothing to seal', () => 
   onTestFinished(() => t.close());
   expect(sealTriggers(t.db.conn, () => false, { source: 'import', now: NOW })).toEqual([]);
   expect(seal('restore')).not.toEqual([]);
+});
+
+it('L18 AC 79: no reply of an old chat and no read position survives a replacement', () => {
+  for (const source of ['restore', 'import'] as const) {
+    const { insert, seal, all } = seeded();
+    for (const [i, id] of ['telegram', 'github'].entries())
+      insert('integration_accounts', {
+        id: `acc_${id}`,
+        integration_id: id,
+        external_id: String(i),
+        name: id,
+        handle: id,
+        auth_method: 'token',
+        connected_at: 0,
+      });
+    insert('bridge_pairings', {
+      account_id: 'acc_telegram',
+      external_user_id: '7',
+      label: 'Ana',
+      is_owner: 1,
+      paired_at: 0,
+    });
+    for (const state of ['queued', 'sending', 'held', 'uncertain'])
+      insert('bridge_replies', {
+        run_id: `run_${state}`,
+        account_id: 'acc_telegram',
+        chat_id: '1',
+        external_user_id: '7',
+        reply_to: '5',
+        message_id: `msg_${state}`,
+        state,
+        created_at: 0,
+      });
+    insert('bridge_inbox', {
+      account_id: 'acc_telegram',
+      message_id: '1:8',
+      message: '{}',
+      received_at: 0,
+    });
+    insert('bridge_cursors', { account_id: 'acc_telegram', channel: 'updates', position: '9' });
+    const items = seal(source);
+    expect(all('select * from bridge_replies')).toEqual([]);
+    expect(all('select * from bridge_inbox')).toEqual([]);
+    expect(all('select * from bridge_cursors')).toEqual([]);
+    // Your own backup keeps who is paired. The archive of someone else loses it in `clearImported`.
+    expect(all('select external_user_id from bridge_pairings')).toEqual([['7']]);
+    expect(items.filter(({ kind }) => kind === 'integration_accounts')).toEqual(
+      source === 'import'
+        ? [
+            {
+              kind: 'integration_accounts',
+              id: 'acc_telegram',
+              labelKey: 'storage.import.bridge_pair_again',
+            },
+          ]
+        : [],
+    );
+  }
 });
