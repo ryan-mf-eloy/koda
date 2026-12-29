@@ -158,6 +158,7 @@ export function sentrySource(deps: AccountEventDeps): SourceDefinition {
   const fields = ['status', 'level', 'project'];
   return {
     source: 'sentry',
+    changesFromSecondObservation: true,
     events: [
       { name: 'issue.created', fields, scope: 'organization', created: true },
       { name: 'issue.regressed', fields, scope: 'organization' },

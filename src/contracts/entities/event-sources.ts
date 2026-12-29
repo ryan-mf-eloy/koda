@@ -20,6 +20,8 @@ export const EventCatalogSourceSchema = z.strictObject({
   accountIds: z.array(AccountIdSchema).max(200),
   paths: z.strictObject({ poll: z.boolean(), webhook: z.boolean() }),
   needs: EventNeedSchema.optional(),
+  /** Its records do not say what changed, so a change is told from the second look at an item on (§5.7.3). */
+  changesFromSecondObservation: z.boolean().optional(),
   /** Suggestions: Stripe and Postgres accept other names too. */
   events: z
     .array(

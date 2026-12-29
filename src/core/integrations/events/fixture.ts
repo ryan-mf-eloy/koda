@@ -40,7 +40,8 @@ export function eventFixture(source: string, vendor: (request: Request, url: URL
     },
     rejected: (id) => void rejected.push(id),
   };
-  const definition = accountSources(deps).find((known) => known.source === source);
+  const sources = accountSources(deps);
+  const definition = sources.find((known) => known.source === source);
   const adapter = definition?.adapter;
   if (!definition || !adapter) throw new Error(`no source ${source}`);
   const { signal } = new AbortController();
@@ -52,6 +53,7 @@ export function eventFixture(source: string, vendor: (request: Request, url: URL
     rejected,
     state,
     definition,
+    sources,
     adapter,
     signal,
     poll: (

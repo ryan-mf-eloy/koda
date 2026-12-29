@@ -165,6 +165,8 @@ export interface SourceDefinition {
   adapter?: EventSource;
   stream?: EventStream;
   minPollSeconds?: number;
+  /** No record of the vendor says what changed, so the first look at an item tells nothing. */
+  changesFromSecondObservation?: boolean;
   /** What this account lacks before events arrive. */
   needs?(accountId: string): EventNeed | undefined;
   /** The resources to watch for a trigger. No scope ids: every one of that kind. */

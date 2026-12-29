@@ -55,6 +55,7 @@ export function createCatalog({
         accountIds: own.map(({ id }) => id as EventCatalogSource['accountIds'][number]),
         paths: definition.paths,
         ...(needs === undefined ? {} : { needs }),
+        ...(definition.changesFromSecondObservation ? { changesFromSecondObservation: true } : {}),
         events: definition.events.map(({ name, fields, scope }) => ({
           name,
           fields: [...fields],

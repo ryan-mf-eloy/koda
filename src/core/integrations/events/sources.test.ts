@@ -294,3 +294,11 @@ it('every request goes to the one host of its vendor and carries the token only 
     }
   }
 });
+
+it('L18 AC 64: only Sentry tells changes from the second look at an item on', () => {
+  const { sources } = eventFixture('sentry', () => ({}));
+  const marked = sources.filter(
+    ({ changesFromSecondObservation }) => changesFromSecondObservation === true,
+  );
+  expect(marked.map(({ source }) => source)).toEqual(['sentry']);
+});

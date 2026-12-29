@@ -1218,7 +1218,8 @@ requested only by L17 two-way sync and Koda-registered webhooks, each listed in 
    source's change record named by its m5-verify entry (§5.7.1 fetches them). A change event is
    emitted only for a field that record shows changing in this observation, keyed with that
    record's change version; then the row is stored. A source with no change record stores the
-   row and emits nothing, and its trigger card states "Changes are detected from the second
+   row and emits nothing. `automations.eventCatalog` marks it with `changesFromSecondObservation`
+   (Sentry is the only one), and its trigger card then states "Changes start from the second
    observation of an item" (key `automations.changes_from_second_observation`).
    1. **Older than stored.** When both the observation and the stored row carry a vendor version
       (§5.7.1) and the observation's is lower, it is dropped before the diff: no event, no change
