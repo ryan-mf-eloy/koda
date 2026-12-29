@@ -1,10 +1,9 @@
 import { useTranslation } from 'react-i18next';
 import { Select } from '@/design-system/primitives';
-import { useQuery } from '@/services';
 import { NumberSetting } from '../components/NumberSetting';
 import { QueryNotice } from '../components/QueryNotice';
 import { SettingRow } from '../components/SettingRow';
-import { flattenSettings, writeSettings } from '../lib/core-settings';
+import { useSettingValues } from '../lib/use-setting-values';
 
 const KEY = 'notifications.escalateAfterMinutes';
 const NEVER = 'never';
@@ -13,9 +12,8 @@ const MINUTES = [0, 1, 3, 5, 10, 15, 30, 60];
 /** When a paired device hears of what needs you (L25 §5.11). `null` is "never" (R41). */
 export function EscalationRows() {
   const { t } = useTranslation('settings');
-  const query = useQuery('settings.all', {});
-  if (query.status !== 'ready' || !query.data) return <QueryNotice query={query} />;
-  const values = flattenSettings(query.data);
+  const { query, values, number, write } = useSettingValues();
+  if (query.status !== 'ready' || !values) return <QueryNotice query={query} />;
   const value = values[KEY];
   const known = value === null || typeof value === 'number';
   const minutes =
@@ -31,9 +29,7 @@ export function EscalationRows() {
             className="w-44"
             value={value === null ? NEVER : String(value)}
             onValueChange={(next) =>
-              void writeSettings({ [KEY]: next === NEVER ? null : Number(next) }).catch(
-                () => undefined,
-              )
+              void write('escalateAfterMinutes', KEY, next === NEVER ? null : Number(next))
             }
             options={[
               { value: NEVER, label: t('options.escalateNever') },
@@ -51,11 +47,11 @@ export function EscalationRows() {
       </SettingRow>
       <NumberSetting
         id="idleSeconds"
-        settingKey="notifications.idleSeconds"
-        value={values['notifications.idleSeconds']}
+        value={number('notifications.idleSeconds')}
         min={15}
         max={600}
-        unit="units.seconds"
+        unit={t('units.seconds', { count: number('notifications.idleSeconds') ?? 0 })}
+        onSave={(next) => write('idleSeconds', 'notifications.idleSeconds', next)}
       />
     </>
   );

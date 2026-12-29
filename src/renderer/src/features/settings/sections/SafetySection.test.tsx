@@ -1,0 +1,295 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { describe, expect, it } from 'vitest';
+import { KodaError } from '@koda/contracts/errors';
+import { TooltipProvider } from '@/design-system/primitives';
+import { wrapClient } from '@/services/data/test-harness';
+import { setupSection } from './settings-test';
+import { SafetySection } from './SafetySection';
+
+type Setup = Parameters<typeof setupSection>[0];
+type Harness = Awaited<ReturnType<typeof setupSection>>;
+
+async function open(options: Setup = {}, prepare?: (h: Harness) => void, locale?: 'pt-BR') {
+  const h = await setupSection(options, locale);
+  prepare?.(h);
+  h.show(
+    <MemoryRouter>
+      <TooltipProvider>
+        <SafetySection />
+      </TooltipProvider>
+    </MemoryRouter>,
+  );
+  return { ...h, user: userEvent.setup() };
+}
+const inputs = (h: Harness, path: string) => h.callsTo(path).map((call) => call.input);
+
+describe('Settings → Permissions & safety: rules (L09 §5.7)', () => {
+  it('confirms a rule from another device, and only then it works', async () => {
+    const h = await open();
+    const confirm = await screen.findByRole('button', { name: 'Confirm rule: Run npm run build' });
+    const row = confirm.closest('[data-rule]');
+    expect(row).toHaveTextContent('It allows nothing until you confirm it here.');
+    expect(within(row as HTMLElement).queryByRole('switch')).toBeNull();
+    await h.user.click(confirm);
+    expect(
+      await screen.findByRole('switch', { name: 'Use rule: Run npm run build' }),
+    ).toBeChecked();
+    expect(inputs(h, 'guardrails.confirmRule')).toMatchObject([{ accept: true }]);
+  });
+
+  it('discards a rule from another device', async () => {
+    const h = await open();
+    await h.user.click(
+      await screen.findByRole('button', { name: 'Discard rule: Run npm run build' }),
+    );
+    await waitFor(() => expect(screen.queryByText('Run npm run build')).toBeNull());
+    expect(inputs(h, 'guardrails.confirmRule')).toMatchObject([{ accept: false }]);
+  });
+
+  it('says what a rule covers, turns it off and deletes it after asking', async () => {
+    const h = await open();
+    const toggle = await screen.findByRole('switch', { name: 'Use rule: Run npm test' });
+    expect(toggle.closest('[data-rule]')).toHaveTextContent(
+      'Allow without asking · All agents · any further arguments · also when unattended · used 12 times',
+    );
+    await h.user.click(toggle);
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    await h.user.click(screen.getByRole('button', { name: 'Actions of rule: Run npm test' }));
+    await h.user.click(await screen.findByRole('menuitem', { name: 'Delete' }));
+    const ask = await screen.findByRole('dialog', { name: 'Delete this rule?' });
+    await h.user.click(within(ask).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.queryByText('Run npm test')).toBeNull());
+  }, 20_000);
+
+  it('adds a rule, and a refusal keeps the draft', async () => {
+    const h = await open({ params: 'live=off&seed=empty' });
+    expect(await screen.findByText(/^No rules yet/)).toBeInTheDocument();
+    await h.user.click(screen.getByRole('button', { name: 'Add rule' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New rule' });
+    await h.user.click(within(dialog).getByRole('radio', { name: 'Allow without asking' }));
+    const command = within(dialog).getByRole('textbox', { name: 'Command' });
+    await h.user.type(command, 'bash -c "echo hi"');
+    await h.user.click(within(dialog).getByRole('checkbox', { name: 'Any further arguments' }));
+    await h.user.click(within(dialog).getByRole('button', { name: 'Add rule' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('allow too much');
+    expect(command).toHaveValue('bash -c "echo hi"');
+    await h.user.clear(command);
+    await h.user.type(command, 'git status');
+    await h.user.click(within(dialog).getByRole('button', { name: 'Add rule' }));
+    expect(await screen.findByText('Run git status')).toBeInTheDocument();
+  }, 20_000);
+
+  it('names the access of a file rule in Portuguese', async () => {
+    await open(
+      { params: 'live=off&seed=empty' },
+      ({ core }) => {
+        const { rules } = core.state.policy;
+        rules.set('rul_x', {
+          id: 'rul_00000000000000000000000009',
+          agentId: null,
+          automationId: null,
+          effect: 'ask',
+          matcher: { kind: 'literal_path', path: '/a/b', scope: 'file', access: 'write' },
+          toolName: null,
+          appliesUnattended: false,
+          status: 'active',
+          source: 'settings',
+          enabled: true,
+          matchCount: 0,
+          lastMatchedAt: null,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          preview: {
+            key: 'guardrails.rule.preview.file',
+            params: { path: '/a/b', access: 'write' },
+          },
+        });
+      },
+      'pt-BR',
+    );
+    expect(await screen.findByText('Gravar o arquivo /a/b')).toBeInTheDocument();
+  });
+
+  it('a list that fails says so and offers another try', async () => {
+    await open({
+      client: (core) =>
+        wrapClient(core.client, (path, call) =>
+          path === 'guardrails.rules' ? () => Promise.reject(new KodaError('core.internal')) : call,
+        ),
+    });
+    expect(await screen.findByRole('alert', {}, { timeout: 5_000 })).toHaveTextContent(
+      'Couldn’t load this setting.',
+    );
+  });
+});
+
+describe('Settings → Permissions & safety: hosts and budgets', () => {
+  it('L09 §5.11: shows each host with its class, adds one and removes it', async () => {
+    const h = await open();
+    const list = await screen.findByRole('list', { name: 'Hosts that commands may reach' });
+    expect(within(list).getByText('pypi.org').closest('li')).toHaveTextContent('Download only');
+    expect(within(list).getByText('github.com').closest('li')).toHaveTextContent(
+      'Can receive data',
+    );
+    await h.user.click(screen.getByRole('button', { name: 'Add host' }));
+    const dialog = await screen.findByRole('dialog', { name: 'New host' });
+    const host = within(dialog).getByRole('textbox', { name: 'Host' });
+    await h.user.type(host, '*.example.com');
+    await h.user.click(within(dialog).getByRole('button', { name: 'Add host' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('not a valid host name');
+    await h.user.clear(host);
+    await h.user.type(host, 'npm.example.com');
+    await h.user.click(within(dialog).getByRole('button', { name: 'Add host' }));
+    await within(list).findByText('npm.example.com');
+    await h.user.click(await screen.findByRole('button', { name: 'Remove npm.example.com' }));
+    await waitFor(() => expect(within(list).queryByText('npm.example.com')).toBeNull());
+  }, 20_000);
+
+  it('L09 §5.13: changes the budget of a run and gives an agent its own', async () => {
+    const h = await open();
+    await h.user.click(await screen.findByRole('button', { name: 'Change Budget of a run' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Budget of a run' });
+    const amount = within(dialog).getByRole('textbox', { name: 'Limit' });
+    expect(amount).toHaveValue('5');
+    await h.user.clear(amount);
+    await h.user.type(amount, '1001');
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('from $0.01 to $1,000.00');
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled();
+    await h.user.clear(amount);
+    await h.user.type(amount, '7.5');
+    await h.user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText(/up to \$7\.50/)).toBeInTheDocument();
+    expect(inputs(h, 'guardrails.setBudget')).toMatchObject([
+      { scope: 'run', limitMicroUsd: 7_500_000, limitTokens: 2_000_000, basis: 'equivalent' },
+    ]);
+    expect(h.core.state.policy.budgets).toHaveLength(2);
+
+    await h.user.click(await screen.findByRole('button', { name: 'Add a budget for one agent' }));
+    const own = await screen.findByRole('dialog', { name: 'Budget for one agent' });
+    await h.user.click(within(own).getByRole('button', { name: 'Save' }));
+    const list = await screen.findByRole('list', { name: 'Budgets for one agent' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    await h.user.click(within(list).getByRole('button', { name: /^Actions of/ }));
+    await h.user.click(await screen.findByRole('menuitem', { name: 'Remove' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('list', { name: 'Budgets for one agent' })).toBeNull(),
+    );
+  }, 20_000);
+});
+
+describe('Settings → Permissions & safety: limits, sandbox and the rest', () => {
+  it('L09 §2.5: a limit saves on Enter, refuses what is out of range, and Escape undoes', async () => {
+    const h = await open();
+    const field = await screen.findByRole('textbox', { name: 'While you are here' });
+    await h.user.clear(field);
+    await h.user.type(field, '10{Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent('from 60 to 10,080');
+    expect(h.callsTo('guardrails.setLimits')).toHaveLength(0);
+    await h.user.keyboard('{Escape}');
+    expect(field).toHaveValue('1440');
+    await h.user.clear(field);
+    await h.user.type(field, '120{Enter}');
+    await waitFor(() => expect(h.core.state.policy.limits.attendedMinutes).toBe(120));
+    expect(inputs(h, 'guardrails.setLimits')).toMatchObject([{ attendedMinutes: 120 }]);
+  });
+
+  it('a refused limit stays in the field', async () => {
+    const h = await open({}, ({ core }) => void (core.state.vault.state = 'unavailable'));
+    const field = await screen.findByRole('textbox', { name: 'Same action in a row' });
+    await h.user.clear(field);
+    await h.user.type(field, '9{Enter}');
+    await waitFor(() => expect(field).toHaveAttribute('aria-invalid', 'true'));
+    expect(field).toHaveValue('9');
+    expect(h.core.state.policy.limits.identicalCalls).toBe(3);
+  });
+
+  it('L09 §5.10: states the risk before commands may run without a sandbox', async () => {
+    const h = await open();
+    const toggle = await screen.findByRole('switch', { name: 'Run commands without a sandbox' });
+    await h.user.click(toggle);
+    const risk = await screen.findByRole('dialog', { name: /without a sandbox\?$/ });
+    expect(risk).toHaveTextContent('runs with your full rights');
+    await h.user.click(within(risk).getByRole('button', { name: 'Cancel' }));
+    expect(h.callsTo('guardrails.setAllowUnsandboxed')).toHaveLength(0);
+    await h.user.click(toggle);
+    await h.user.click(await screen.findByRole('button', { name: 'I understand, allow it' }));
+    await waitFor(() => expect(toggle).toBeChecked());
+    await h.user.click(toggle);
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    expect(inputs(h, 'guardrails.setAllowUnsandboxed')).toMatchObject([
+      { value: true, acknowledge: true },
+      { value: false },
+    ]);
+  }, 20_000);
+
+  it('adds and removes a protected path, and wants a full path for the sandbox', async () => {
+    const h = await open();
+    const paths = await screen.findByRole('textbox', { name: 'Add to More protected paths' });
+    await h.user.type(paths, '~/private/**{Enter}');
+    expect(await screen.findByText('~/private/**')).toBeInTheDocument();
+    await h.user.click(screen.getByRole('button', { name: 'Remove ~/private/**' }));
+    await waitFor(() => expect(screen.queryByText('~/private/**')).toBeNull());
+    const read = screen.getByRole('textbox', { name: 'Add to More folders commands may read' });
+    await h.user.type(read, 'share{Enter}');
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a full path');
+    expect(read).toHaveValue('share');
+  });
+
+  it('L09 §5.19: lists what was changed outside Koda until it is reviewed', async () => {
+    const reset = { table: 'guardrail_rules', id: 'rul_1', cause: 'inserted' };
+    let reviewed = false;
+    const h = await open({
+      client: (core) =>
+        wrapClient(core.client, (path, call) => async (input, options) => {
+          const answer = await call(input, options);
+          if (path !== 'guardrails.state') return answer;
+          const resets = reviewed ? [] : [reset];
+          const anchorUnconfirmed = [{ table: 'budgets', id: 'bud_1' }];
+          return {
+            ...(answer as object),
+            integrity: { reviewPending: !reviewed, resets, anchorUnconfirmed },
+          };
+        }),
+    });
+    const row = (await screen.findByText('rul_1')).closest('li');
+    expect(row).toHaveTextContent('Rule rul_1 · added');
+    expect(screen.getByText(/Until you review them/)).toBeInTheDocument();
+    expect(screen.getByText('bud_1').closest('li')).toHaveTextContent('Budget bud_1');
+    reviewed = true;
+    await h.user.click(screen.getByRole('button', { name: 'I have reviewed these' }));
+    expect(await screen.findByText('Nothing changed outside Koda.')).toBeInTheDocument();
+    expect(inputs(h, 'guardrails.reviewIntegrity')).toMatchObject([{ reviewed: true }]);
+    await h.user.click(screen.getByRole('button', { name: 'Confirm these settings' }));
+    expect(inputs(h, 'guardrails.reviewIntegrity')).toMatchObject([
+      { reviewed: true },
+      { confirmAnchor: true },
+    ]);
+  });
+
+  it('L09 §5.16: stops all agents, and releases only after asking', async () => {
+    const h = await open();
+    await h.user.click(await screen.findByRole('button', { name: 'Stop all' }));
+    await h.user.click(await screen.findByRole('button', { name: 'Release' }));
+    const ask = await screen.findByRole('dialog', { name: 'Release the kill switch?' });
+    expect(ask).toHaveTextContent('Nothing resumes by itself.');
+    await h.user.click(within(ask).getByRole('button', { name: 'Release' }));
+    expect(await screen.findByRole('button', { name: 'Stop all' })).toBeInTheDocument();
+  });
+
+  it('L09 §5.17: shows the decision log and keeps it as long as asked', async () => {
+    const h = await open();
+    await h.user.click(await screen.findByRole('button', { name: 'Open' }));
+    const log = await screen.findByRole('dialog', { name: 'Decision log' });
+    expect(await within(log).findByText('No decisions yet.')).toBeInTheDocument();
+    await h.user.keyboard('{Escape}');
+    const days = screen.getByRole('textbox', { name: 'Keep decisions for' });
+    await h.user.clear(days);
+    await h.user.type(days, '30{Enter}');
+    await waitFor(() =>
+      expect(inputs(h, 'settings.set')).toMatchObject([
+        { key: 'guardrails.auditRetentionDays', value: 30 },
+      ]),
+    );
+  });
+});

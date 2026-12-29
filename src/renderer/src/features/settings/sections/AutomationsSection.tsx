@@ -1,12 +1,12 @@
 import { useTranslation } from 'react-i18next';
 import { SubscriptionList } from '@/features/automations';
-import { ON_THIS_COMPUTER, useQuery } from '@/services';
+import { ON_THIS_COMPUTER } from '@/services';
 import { NumberSetting } from '../components/NumberSetting';
 import { QueryNotice } from '../components/QueryNotice';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
 import { SettingSwitch } from '../components/SettingSwitch';
-import { flattenSettings, writeSettings } from '../lib/core-settings';
+import { useSettingValues } from '../lib/use-setting-values';
 import { WebhookAddress } from './WebhookAddress';
 
 /**
@@ -16,9 +16,8 @@ import { WebhookAddress } from './WebhookAddress';
  */
 export function AutomationsSection() {
   const { t } = useTranslation('settings');
-  const query = useQuery('settings.all', {});
-  if (query.status !== 'ready' || !query.data) return <QueryNotice query={query} />;
-  const values = flattenSettings(query.data);
+  const { query, values, number, write } = useSettingValues();
+  if (query.status !== 'ready' || !values) return <QueryNotice query={query} />;
   const base = values['automations.webhookBaseUrl'];
   const wake = values['automations.wakeToRun'];
   const away = !ON_THIS_COMPUTER;
@@ -27,19 +26,19 @@ export function AutomationsSection() {
       <SettingGroup id="automationLimits">
         <NumberSetting
           id="maxRunsPerHour"
-          settingKey="automations.maxRunsPerHour"
-          value={values['automations.maxRunsPerHour']}
+          value={number('automations.maxRunsPerHour')}
           min={10}
           max={300}
-          unit="units.runs"
+          unit={t('units.runs', { count: number('automations.maxRunsPerHour') ?? 0 })}
+          onSave={(next) => write('maxRunsPerHour', 'automations.maxRunsPerHour', next)}
         />
         <NumberSetting
           id="autoPauseAfter"
-          settingKey="automations.autoPauseAfter"
-          value={values['automations.autoPauseAfter']}
+          value={number('automations.autoPauseAfter')}
           min={2}
           max={20}
-          unit="units.failures"
+          unit={t('units.failures', { count: number('automations.autoPauseAfter') ?? 0 })}
+          onSave={(next) => write('autoPauseAfter', 'automations.autoPauseAfter', next)}
         />
         <SettingRow
           id="wakeToRun"
@@ -50,9 +49,7 @@ export function AutomationsSection() {
               rowId="wakeToRun"
               checked={wake}
               disabled={away}
-              onCheckedChange={(next) =>
-                void writeSettings({ 'automations.wakeToRun': next }).catch(() => undefined)
-              }
+              onCheckedChange={(next) => void write('wakeToRun', 'automations.wakeToRun', next)}
             />
           ) : (
             <span className="text-xs text-fg-muted">{t('query.unavailable')}</span>
@@ -63,19 +60,19 @@ export function AutomationsSection() {
       <SettingGroup id="automationEvents">
         <NumberSetting
           id="eventPollSeconds"
-          settingKey="automations.eventPollSeconds"
-          value={values['automations.eventPollSeconds']}
+          value={number('automations.eventPollSeconds')}
           min={30}
           max={900}
-          unit="units.seconds"
+          unit={t('units.seconds', { count: number('automations.eventPollSeconds') ?? 0 })}
+          onSave={(next) => write('eventPollSeconds', 'automations.eventPollSeconds', next)}
         />
         <NumberSetting
           id="reconcileMinutes"
-          settingKey="automations.reconcileMinutes"
-          value={values['automations.reconcileMinutes']}
+          value={number('automations.reconcileMinutes')}
           min={5}
           max={60}
-          unit="units.minutes"
+          unit={t('units.minutes', { count: number('automations.reconcileMinutes') ?? 0 })}
+          onSave={(next) => write('reconcileMinutes', 'automations.reconcileMinutes', next)}
         />
       </SettingGroup>
 
@@ -86,12 +83,12 @@ export function AutomationsSection() {
         <WebhookAddress value={typeof base === 'string' ? base : null} disabled={away} />
         <NumberSetting
           id="webhookPort"
-          settingKey="automations.webhookPort"
-          value={values['automations.webhookPort']}
+          value={number('automations.webhookPort')}
           min={1024}
           max={65_535}
-          unit="units.port"
+          unit={t('units.port', { count: number('automations.webhookPort') ?? 0 })}
           disabled={away}
+          onSave={(next) => write('webhookPort', 'automations.webhookPort', next)}
         />
         {/* The relay ships in M10 (R4101): until then the switch is off and says why. */}
         <SettingRow

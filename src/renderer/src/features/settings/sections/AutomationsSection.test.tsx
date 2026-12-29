@@ -14,8 +14,8 @@ const saved = (h: Awaited<ReturnType<typeof setupSection>>) =>
 it('shows the limits of the registry and refuses a number out of range before it is sent', async () => {
   const h = await setupSection();
   h.show(<AutomationsSection />);
-  const field = await screen.findByRole('spinbutton', { name: 'Runs per hour' });
-  expect(field).toHaveValue(100);
+  const field = await screen.findByRole('textbox', { name: 'Runs per hour' });
+  expect(field).toHaveValue('100');
   fireEvent.change(field, { target: { value: '5' } });
   fireEvent.blur(field);
   expect(screen.getByRole('alert')).toHaveTextContent('from 10 to 300');

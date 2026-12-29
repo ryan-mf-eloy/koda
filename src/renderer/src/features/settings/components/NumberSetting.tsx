@@ -1,83 +1,84 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@/design-system/primitives';
-import { writeSettings } from '../lib/core-settings';
 import { SettingRow } from './SettingRow';
 
 export interface NumberSettingProps {
-  /** Row id of the settings index. */
+  /** Row id; also the id of the field. */
   id: string;
-  /** Registry key (L26 §5.1). */
-  settingKey: string;
-  value: unknown;
+  value: number | undefined;
   min: number;
   max: number;
-  /** i18n key of the unit after the field; it gets `count`. */
-  unit: string;
+  /** Text after the number, such as "minutes". */
+  unit?: string;
   disabled?: boolean;
+  /** Stores the number and answers whether the Core took it. */
+  onSave: (value: number) => Promise<boolean>;
 }
 
-/** A whole number of the registry. It saves on Enter or when the field loses focus. */
-export function NumberSetting({
-  id,
-  settingKey,
-  value,
-  min,
-  max,
-  unit,
-  disabled,
-}: NumberSettingProps) {
-  const { t } = useTranslation('settings');
-  const [invalid, setInvalid] = useState(false);
-  if (typeof value !== 'number')
-    return (
-      <SettingRow id={id}>
-        <span className="text-xs text-fg-muted">{t('query.unavailable')}</span>
-      </SettingRow>
-    );
-  const save = (input: HTMLInputElement) => {
-    const next = input.valueAsNumber;
-    const wrong = !Number.isInteger(next) || next < min || next > max;
-    setInvalid(wrong);
-    if (wrong || next === value) return;
-    void writeSettings({ [settingKey]: next }).catch(() => {
-      input.value = String(value);
-    });
+/**
+ * A whole number that saves when the field is left or on Enter; Escape puts the stored one back.
+ * What the Core refuses stays in the field, so the person can correct it.
+ */
+export function NumberSetting({ id, value, min, max, unit, disabled, onSave }: NumberSettingProps) {
+  const { t, i18n } = useTranslation('settings');
+  /** What was typed over `over`; a new stored value replaces it. */
+  const [draft, setDraft] = useState<{ text: string; over: number | undefined; sent?: boolean }>();
+  const [saving, setSaving] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const stored = value === undefined ? '' : String(value);
+  const text = draft && draft.over === value ? draft.text : stored;
+  const number = /^\d+$/.test(text.trim()) ? Number(text) : Number.NaN;
+  const invalid = text !== stored && !(number >= min && number <= max);
+  const format = new Intl.NumberFormat(i18n.language).format;
+
+  const commit = async () => {
+    if (saving || invalid || draft?.sent || text.trim() === stored) return;
+    setSaving(true);
+    const saved = await onSave(number);
+    setRefused(!saved);
+    // Leaving the field before the new number is read back must not send it twice.
+    if (saved) setDraft({ text, over: value, sent: true });
+    setSaving(false);
   };
+
   return (
     <SettingRow
       id={id}
       htmlFor={`setting-${id}`}
       below={
         invalid ? (
-          <p id={`setting-${id}-error`} role="alert" className="text-xs text-danger">
-            {t('number.range', { min, max })}
+          <p id={`setting-${id}-range`} role="alert" className="text-xs text-danger">
+            {t('number.range', { min: format(min), max: format(max) })}
           </p>
         ) : null
       }
     >
-      <Input
-        id={`setting-${id}`}
-        key={value}
-        type="number"
-        inputMode="numeric"
-        min={min}
-        max={max}
-        step={1}
-        defaultValue={value}
-        disabled={disabled}
-        invalid={invalid}
-        aria-describedby={invalid ? `setting-${id}-error` : undefined}
-        containerClassName="w-24"
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') save(event.currentTarget);
-          if (event.key !== 'Escape') return;
-          event.currentTarget.value = String(value);
-          setInvalid(false);
-        }}
-        onBlur={(event) => save(event.currentTarget)}
-      />
-      <span className="text-xs text-fg-muted">{t(unit, { count: value })}</span>
+      {value === undefined ? (
+        <span className="text-xs text-fg-muted">{t('query.unavailable')}</span>
+      ) : (
+        <Input
+          id={`setting-${id}`}
+          inputMode="numeric"
+          autoComplete="off"
+          value={text}
+          readOnly={saving}
+          disabled={disabled}
+          invalid={invalid || (refused && text !== stored)}
+          aria-describedby={invalid ? `setting-${id}-range` : undefined}
+          containerClassName={unit ? 'w-36' : 'w-24'}
+          trailing={unit ? <span className="text-xs text-fg-muted">{unit}</span> : undefined}
+          onChange={(event) => {
+            setRefused(false);
+            setDraft({ text: event.target.value, over: value });
+          }}
+          onBlur={() => void commit()}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') void commit();
+            if (event.key === 'Escape') setDraft(undefined);
+          }}
+        />
+      )}
     </SettingRow>
   );
 }
