@@ -15,6 +15,7 @@ export {
   type SecretRedactor,
   type VaultCliIo,
 } from '../secrets';
+export { listenForDesktop, type LinkListener } from '../host-side/link';
 export { createInProcessClient } from './client';
 export { createPortServer, type SupportedMessagePort } from './message-port';
 export { createWsServer } from './ws';

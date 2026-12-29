@@ -166,7 +166,7 @@ function coreConfig() {
       },
     },
     {
-      files: [`${core}/{provider-net,remote}/**/*.test.ts`],
+      files: [`${core}/{host,provider-net,remote}/**/*.test.ts`],
       rules: {
         'no-restricted-imports': ['error', coreImportRules({ network: true, testHelpers: true })],
       },
@@ -245,6 +245,8 @@ const NETWORK_FILES = [
   'src/core/host/dev-attach.ts',
   'src/core/egress-proxy/**/*.ts',
   'src/core/host-side/link/listener.ts',
+  // The clock of a test build (R4472).
+  'src/core/host/test-clock.ts',
   // The stream through SSH of its tests is one of this computer.
   'src/core/hosts/link/testing.ts',
   'src/core/remote/**/*.ts',

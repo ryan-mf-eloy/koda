@@ -17,6 +17,7 @@ import {
   type Logger,
 } from '../kernel';
 import { faultsFromEnv } from '../kernel/faults';
+import { clockFromSocket } from './test-clock';
 import {
   buildChildEnv,
   inheritedEnvironment,
@@ -141,9 +142,14 @@ export function productionPorts(
     redact: secretLogRedactor(redactor),
   });
   const electron = process.versions['electron'];
+  const steered = env['KODA_TEST_CLOCK'];
+  const clock =
+    __KODA_TEST_HOOKS__ && env['KODA_TEST_HOOKS'] === '1' && steered
+      ? clockFromSocket(steered).clock
+      : realClock;
   const ports: CorePorts = {
-    clock: realClock,
-    ids: createIdGenerator(realClock),
+    clock,
+    ids: createIdGenerator(clock),
     logger,
     runtime: {
       platform: process.platform,

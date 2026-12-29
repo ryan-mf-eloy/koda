@@ -231,6 +231,15 @@ onPosix('L24b AC 100: the files of a version', () => {
     ]);
   });
 
+  it('start with a port when the socket cannot be reached', async () => {
+    const builds = fakeBuilds(smallBundle());
+    await install(builds);
+    await installer(builds).startCore(host(), VERSION, { signal, loopback: true });
+    expect(readFileSync(join(home, 'started'), 'utf8').split('\n').slice(-3)).toEqual([
+      ...['--loopback', '--detach', ''],
+    ]);
+  });
+
   it('never follow a link to a folder of somebody else', async () => {
     const outside = join(home, 'work');
     mkdirSync(outside);
