@@ -73,6 +73,36 @@ it('L21 AC 10: persists cumulative deltas, ignores a replay, counts a reset as p
   expect(stored).toMatchObject([{ model_slug: 'model-a', totals_json: '{"inputTokens":12}' }]);
   expect(JSON.stringify(stored)).not.toContain('thread-100');
 });
+it('L21 AC 10: 100, 250, 400, a restart and 450 are deltas; 50 after that is a partial row', async () => {
+  await send(count(100), count(250, 1), count(400, 2));
+  await h.restart();
+  await send(count(450));
+  await send(count(50));
+  expect(rows()).toMatchObject(
+    [100, 150, 150, 50, 50].map((input_tokens, i) => ({
+      input_tokens,
+      estimated: i === 4 ? 1 : 0,
+      estimate_reason: i === 4 ? 'partial' : null,
+    })),
+  );
+});
+it('L21 §5.2: a turn with two models writes one row for each, and its replay adds nothing', async () => {
+  const usage = (modelSlug: string, reportSeq: number): RuntimeEvent => ({
+    type: 'usage.reported',
+    usage: { inputTokens: 9, outputTokens: 12 },
+    reportKind: 'per-turn',
+    estimated: false,
+    modelSlug,
+    reportSeq,
+  });
+  await send(usage('model-a', 0), usage('model-b', 1), usage('model-a', 0), usage('model-b', 1));
+  const stored = rows() as { model_slug: string; calls: number | null; idempotency_key: string }[];
+  expect(stored).toMatchObject([
+    { model_slug: 'model-a', calls: null },
+    { model_slug: 'model-b', calls: null },
+  ]);
+  expect(new Set(stored.map((row) => row.idempotency_key)).size).toBe(2);
+});
 it('L07 AC 21: unknown and explicit zero stay distinct across turns and expose session context and rate limits', async () => {
   await send();
   expect(h.deps.runtimeReport).toHaveBeenLastCalledWith(expect.objectContaining({ usage: null }));
