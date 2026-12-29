@@ -1168,3 +1168,43 @@ it('L08 §5.10 / R3036: a native forge result appends only validated cards from 
     .all(sent.runId);
   expect(rows).toEqual([{ step_id: expect.stringMatching(/^stp_/), repo: repoId, n: 7 }]);
 });
+
+it('L17 §5.12: a task created by a run appears once in its reply, and no other tool may post one', async () => {
+  const s = setup([{ calls: [{ name: 'task_create', args: {} }] }, { text: ['done'] }]);
+  const sent = s.h.send(s.conversationId, 'make a task');
+  const log = s.driver.toolLog;
+  const taskId = s.h.ctx.ids.next('tsk');
+  s.ports.tools.runStep = async ([call]) => {
+    if (!call) throw new Error('missing call');
+    s.h.db.write((tx) => {
+      tx.conn
+        .prepare(
+          `insert into tool_definitions(name,origin,group_key,description,input_schema,classes,timeout_ms,timeout_max_ms,definition_hash,token_estimate,updated_at)
+   values('task_create','native','tasks','Create a task','{}','["write"]',60000,300000,?,25,0)`,
+        )
+        .run('a'.repeat(64));
+      log.openToolStep(tx, { runId: call.runId, stepId: call.stepId, sessionId: call.sessionId });
+      tx.conn
+        .prepare(
+          `insert into tool_calls(step_id,run_id,session_id,agent_id,tool_name,args_json,args_digest,classes,status,view_kind,requested_at,decision)
+    values(?,?,?,?,'task_create','{}',?,'["write"]','done','block',0,'allow')`,
+        )
+        .run(call.stepId, call.runId, call.sessionId, call.agentId, 'b'.repeat(64));
+      log.setStepStatus(tx, call.stepId, 'done', 1);
+      const card = { type: 'task' as const, taskId };
+      log.recordBlocks?.(tx, call, [card, { type: 'text', markdown: 'not a card' }]);
+      log.recordBlocks?.(tx, { ...call, agentId: s.h.ctx.ids.next('agt') }, [card]);
+      tx.conn.prepare("update tool_definitions set origin='mcp' where name='task_create'").run();
+      log.recordBlocks?.(tx, call, [card]);
+    });
+    return [{ status: 'done', modelResult: 'safe', errorCode: null }];
+  };
+  await s.driver.start(sent.runId);
+  const rows = s.h.db.conn
+    .prepare(
+      `select json_extract(payload,'$.block.type') as type,json_extract(payload,'$.block.taskId') as task
+ from session_events where run_id=? and type='message.block_closed' and step_id is not null`,
+    )
+    .all(sent.runId);
+  expect(rows).toEqual([{ type: 'task', task: taskId }]);
+});

@@ -142,8 +142,9 @@ export async function conclude(
         : taints
           ? { source: prepared.spec.name, origin: prepared.target }
           : null;
-    const blocks =
-      prepared.spec.group === 'forge' && prepared.operation?.accountId ? result.blocks : undefined;
+    const { group } = prepared.spec;
+    const cards = group === 'tasks' || (group === 'forge' && prepared.operation?.accountId);
+    const blocks = cards ? result.blocks : undefined;
     const final = await finishCall(deps, {
       ...base,
       status: 'done',
