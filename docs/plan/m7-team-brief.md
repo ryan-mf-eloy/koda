@@ -1,9 +1,10 @@
 # M7 team brief
 
 Read the [work breakdown](m7-work-breakdown.md), the [handoff](handoff.md) and the
-[spec findings](m7-spec-findings.md) that name your area. Keep the 207 uncovered criteria and the
+decisions R4100–R4134 of the [reconciliation log](../spec/logic/RECONCILIATION.md) that name your
+area, with their [evidence](m7-spec-findings.md). Keep the 207 uncovered criteria and the
 retests of §5.3 in separate ledgers. The planning base is `ce3e3428`. Wave 1 starts at the freeze
-commit that the coordinator publishes here, with contract 0.8.0, 11 migrations, 36 events, 73
+commit that the coordinator publishes here, with contract 0.8.0, ten migrations, 36 events, 73
 errors, the ports of §2.4 and the fixtures. Later waves start from the recorded green integration
 revision for that wave. All work in one wave uses the same commit.
 
@@ -53,7 +54,8 @@ All three can start at the freeze. Merge T1, C1, then A1.
 - A1: the cron parser and zone math are pure files with property tests over DST. The occurrence row is
   the lock. Count only running time against the limit. The precheck runs through Workspace with an
   allow-listed environment and no shell. Keep refusals cheap and count the bytes read. The fake main
-  bridge proves wake calls. N2 owns the real ones.
+  bridge proves wake calls. N2 owns the real ones. Adopt the imported routines in an idempotent start
+  step and prove that a second start and a crash inside it add nothing (R4120).
 - C1: `channels.create` writes conversation and members together. A mention adds a member only for a
   user or paired device. Lend a slot along the ancestor chain and return it once. A worker never holds
   more authority than its caller and its agent. Keep session, queue and hold semantics of L06 for
@@ -66,7 +68,7 @@ first. Merge E2, T2, then N2.
 
 | Owner            | Files and boundary                                                                                                                                                                                                                     | Primary cases                                                       |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| T2 task runs     | `core/work/task-runs/` for start, stop, routing, handoff and outcomes. `core/work/development/` for branches, pulls, checks and suggestions. One composition adapter for `IssueImport` (F30).                                          | L09 38, 66, 73, L10 13, L17 10–16, 20–22, 24–29, 31–34, 52, 54, 63. |
+| T2 task runs     | `core/work/task-runs/` for start, stop, routing, handoff and outcomes. `core/work/development/` for branches, pulls, checks and suggestions. One composition adapter for `IssueImport` (R4129).                                        | L09 38, 66, 73, L10 13, L17 10–16, 20–22, 24–29, 31–34, 52, 54, 63. |
 | E2 event intake  | `core/work/intake/` for polls, subscriptions, diffing, dedup, streams and `vendor_writes`. `core/integrations/events/` for account sources. For this wave E2 alone edits `core/forge/events.ts`. Registers `/events/` on the listener. | L16 40, L18 15, 45–51, 57, 64, 68, 74, 77, 80.                      |
 | N2 notifications | `core/notifications/` for presence, decision and log. `core/inbox/`, `core/search/` and new `src/main/` files for notification, badge, idle time and wake.                                                                             | L01 28, L25 1, 11, 12, 15, 16, 28–30, 33–35.                        |
 
@@ -78,7 +80,7 @@ first. Merge E2, T2, then N2.
   stores a cursor and fires nothing. `integration.event_received` carries a blob reference only.
 - N2: `push:` rows come from `HeldPushSource`, not from counting events. Build against a fixture and
   leave the real source to S3. An expected denial from the system is a state, not an error. Send
-  keys to main and translate there. Leave escalation behind an absent port (F34).
+  keys to main and translate there. Leave escalation behind an absent port (R4133).
 
 ## Wave 3. Trackers, chats and routines
 
@@ -94,11 +96,11 @@ Merge R3, S3, then B3.
   field, except while the first is sending. Check the target against the link before every write. Never
   overwrite a newer upstream value. Exercise a dropped answer for state, title and comment.
 - B3: key by account, chat and sender. A group shows the newest 20 messages as untrusted context. The
-  five drop reasons are results, not exceptions (F26). Reply only in the chat and to the sender of the
+  five drop reasons are results, not exceptions (R4125). Reply only in the chat and to the sender of the
   delivery. Fake peers cover reconnect, resume, rate limits and split messages.
 - R3: an agent writes only its own routines. An event or webhook trigger it writes stays paused until
   the user confirms it at the desktop. Restore produces no catch-up run. Unarchive re-enables exactly
-  what the archive paused. Adopted imports stay paused (F21).
+  what the archive paused. Adopted imports stay paused (R4120).
 
 ## Wave 4. Hosts and the client
 
