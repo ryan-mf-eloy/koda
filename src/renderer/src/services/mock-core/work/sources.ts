@@ -123,6 +123,10 @@ const teamOf = (source: string, scopeId: string) =>
 
 export const sourceHandlers: WorkHandlers = {
   'taskSources.list': (_input, ctx) => ctx.state.work.links.map((link) => view(ctx, link)),
+  'taskSources.scopes': ({ source, accountId }, ctx) => {
+    trackerAccount(ctx, source, accountId);
+    return source === 'linear' ? [{ ...linearTeam }] : [];
+  },
   'taskSources.preview': ({ source, accountId, scopeId }, ctx) => {
     trackerAccount(ctx, source, accountId);
     teamOf(source, scopeId);

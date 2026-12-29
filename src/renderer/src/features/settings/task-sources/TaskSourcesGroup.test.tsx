@@ -2,7 +2,9 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { KodaError } from '@koda/contracts/errors';
 import { TooltipProvider } from '@/design-system/primitives';
+import { wrapClient } from '@/services/data/test-harness';
 import { setupSection } from '../sections/settings-test';
 import { TaskSourcesGroup } from './TaskSourcesGroup';
 
@@ -96,6 +98,10 @@ describe('Settings → Tasks → Sources (L17 §9)', () => {
     await h.client.taskSources.remove({ id: link.id });
     await h.user.click(await screen.findByRole('button', { name: 'Add a source' }));
     const dialog = await screen.findByRole('dialog', { name: 'Add a source' });
+    await h.user.click(await within(dialog).findByRole('combobox', { name: 'Team' }));
+    expect(await screen.findByRole('option', { name: /Acme web/ })).toHaveTextContent('ACM');
+    await h.user.keyboard('{Escape}');
+    await h.user.click(within(dialog).getByRole('button', { name: 'Type an id or key instead' }));
     const team = within(dialog).getByRole('textbox', { name: 'Team' });
     await h.user.type(team, 'NOPE{Enter}');
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/\S/);
@@ -109,6 +115,31 @@ describe('Settings → Tasks → Sources (L17 §9)', () => {
     expect(await h.client.taskSources.list({})).toMatchObject([
       { importMode: 'auto', twoWay: false, scopeName: 'Acme web' },
     ]);
+  }, 20_000);
+
+  it('R4661: a team picked from the list is looked up at once', async () => {
+    const h = await open();
+    await h.user.click(await screen.findByRole('button', { name: 'Add a source' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a source' });
+    await h.user.click(await within(dialog).findByRole('combobox', { name: 'Team' }));
+    await h.user.click(await screen.findByRole('option', { name: /Acme web/ }));
+    expect(await within(dialog).findByText('Found Acme web')).toBeVisible();
+  }, 20_000);
+
+  it('R4662: an account that cannot be read without a key asks for one', async () => {
+    const h = await open({
+      client: (core) =>
+        wrapClient(core.client, (path, call) =>
+          path === 'taskSources.scopes'
+            ? () => Promise.reject(new KodaError('integrations.api_credential_required'))
+            : call,
+        ),
+    });
+    await h.user.click(await screen.findByRole('button', { name: 'Add a source' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a source' });
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Koda needs an API key');
+    expect(within(dialog).getByRole('link', { name: 'Add a key in Integrations' })).toBeVisible();
+    expect(within(dialog).getByRole('textbox', { name: 'Team' })).toBeVisible();
   }, 20_000);
 
   it('sends a workspace without a tracker to Integrations', async () => {

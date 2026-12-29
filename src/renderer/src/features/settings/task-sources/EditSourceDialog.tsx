@@ -65,6 +65,7 @@ export function EditSourceDialog({ link, account, open, onOpenChange }: EditSour
             ) : (
               <SourceNotice
                 error={preview.error}
+                account={link}
                 text={t('taskSources.previewFailed', { name })}
                 onRetry={() => void preview.refetch()}
               />

@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { BrandIcon } from '@/design-system/brands';
-import { Button, Dialog, Field, Input, Select, toast } from '@/design-system/primitives';
-import { useCommand, useQuery, type InputOf } from '@/services';
+import { Button, Dialog, Field, Select, toast } from '@/design-system/primitives';
+import { errorCode, useCommand, useQuery, type InputOf } from '@/services';
 import { newDraft, type SourceDraft } from './source-draft';
+import { KeyHint } from './KeyHint';
+import { ScopeField } from './ScopeField';
 import { SourceFields } from './SourceFields';
 import { SourceNotice } from './SourceNotice';
 import type { TrackerAccount } from './use-trackers';
@@ -26,26 +28,22 @@ export function AddSourceDialog({ accounts, open, onOpenChange }: AddSourceDialo
   const [asked, setAsked] = useState<Scope>();
   const [edited, setEdited] = useState<SourceDraft>();
   const account = accounts.find((item) => item.id === picked) ?? accounts[0];
-  const jira = account?.source === 'jira';
 
-  const typed = account && {
-    source: account.source,
-    accountId: account.id,
-    scopeId: scopeId.trim(),
-  };
   const preview = useQuery(
     'taskSources.preview',
-    asked ?? typed ?? { source: 'linear', accountId: 'acc_' as Scope['accountId'], scopeId: '' },
+    asked ?? { source: 'linear', accountId: 'acc_' as Scope['accountId'], scopeId: '' },
     { enabled: asked !== undefined },
   );
   const found = asked ? preview.data : undefined;
   const draft = edited ?? (found && newDraft(found));
   const looking = asked !== undefined && preview.status === 'loading';
 
-  const look = () => {
-    if (!typed?.scopeId || looking) return;
-    if (JSON.stringify(typed) === JSON.stringify(asked)) void preview.refetch();
-    else setAsked(typed);
+  const look = (id: string) => {
+    const typed = id.trim();
+    if (!account || !typed || looking) return;
+    const scope = { source: account.source, accountId: account.id, scopeId: typed };
+    if (JSON.stringify(scope) === JSON.stringify(asked)) void preview.refetch();
+    else setAsked(scope);
   };
   const again = () => {
     setAsked(undefined);
@@ -80,7 +78,12 @@ export function AddSourceDialog({ accounts, open, onOpenChange }: AddSourceDialo
               {t('taskSources.dialog.create')}
             </Button>
           ) : (
-            <Button variant="primary" loading={looking} disabled={!scopeId.trim()} onClick={look}>
+            <Button
+              variant="primary"
+              loading={looking}
+              disabled={!scopeId.trim()}
+              onClick={() => look(scopeId)}
+            >
               {t('taskSources.dialog.check')}
             </Button>
           )}
@@ -98,6 +101,9 @@ export function AddSourceDialog({ accounts, open, onOpenChange }: AddSourceDialo
               {t('taskSources.dialog.again')}
             </Button>
           </div>
+          {errorCode(create.error) === 'integrations.api_credential_required' ? (
+            <KeyHint {...asked} required />
+          ) : null}
           <SourceFields
             source={asked.source}
             accountId={asked.accountId}
@@ -111,7 +117,11 @@ export function AddSourceDialog({ accounts, open, onOpenChange }: AddSourceDialo
           <Field label={t('taskSources.dialog.account')}>
             <Select
               value={account?.id as string}
-              onValueChange={setPicked}
+              onValueChange={(id) => {
+                setPicked(id);
+                setScopeId('');
+                setAsked(undefined);
+              }}
               options={accounts.map((item) => ({
                 value: item.id as string,
                 label: `${item.service} · ${item.name}`,
@@ -119,21 +129,18 @@ export function AddSourceDialog({ accounts, open, onOpenChange }: AddSourceDialo
               }))}
             />
           </Field>
-          <Field
-            label={t(`taskSources.dialog.${jira ? 'project' : 'team'}`)}
-            hint={t(`taskSources.dialog.${jira ? 'project' : 'team'}Hint`)}
-          >
-            <Input
+          {account ? (
+            <ScopeField
+              key={account.id}
+              account={account}
               value={scopeId}
-              maxLength={256}
-              spellCheck={false}
-              onChange={(event) => setScopeId(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') look();
-              }}
+              onChange={setScopeId}
+              onLook={look}
             />
-          </Field>
-          {asked && preview.status === 'error' ? <SourceNotice error={preview.error} /> : null}
+          ) : null}
+          {asked && preview.status === 'error' ? (
+            <SourceNotice error={preview.error} account={asked} />
+          ) : null}
         </div>
       )}
     </Dialog>

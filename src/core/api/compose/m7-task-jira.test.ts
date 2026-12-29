@@ -28,6 +28,8 @@ function site(login: string, now: () => number) {
     const headers = { date: new Date(now()).toUTCString() };
     const json = (value: unknown) => Response.json(value, { headers });
     if (path === '/myself') return json({ accountId: 'me', displayName: 'Koda' });
+    if (path === '/project/search')
+      return json({ values: [{ id: '900', key: 'WEB', name: 'Web' }], isLast: true });
     if (path === '/project/900') return json({ id: '900', key: 'WEB', name: 'Web' });
     if (path === '/project/900/statuses') return json([{ statuses: Object.values(STATUS) }]);
     if (path === '/user/assignable/search') return json([{ accountId: 'me', displayName: 'Koda' }]);
@@ -113,6 +115,9 @@ it('L17 AC 36, R4281: a project of Jira is imported and followed, and its login 
   const x = await jira();
   await x.credential(x.at('acme'));
   const { client } = x.t;
+  expect(await client.taskSources.scopes({ source: 'jira', accountId })).toEqual([
+    { id: '900', key: 'WEB', name: 'Web' },
+  ]);
   const { value: link } = await client.taskSources.create({
     source: 'jira',
     accountId,

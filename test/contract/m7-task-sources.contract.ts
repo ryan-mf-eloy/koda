@@ -35,6 +35,8 @@ for (const leg of LEGS) {
     it('needs a connected account to look at a team or link it', async () => {
       const scope = { source: 'linear' as const, accountId: ACCOUNT, scopeId: 'ENG' } as const;
       const refused = code('integrations.not_connected');
+      const { source, accountId } = scope;
+      await expect(client().taskSources.scopes({ source, accountId })).rejects.toEqual(refused);
       await expect(client().taskSources.preview(scope)).rejects.toEqual(refused);
       const link = { ...scope, importMode: 'manual' as const };
       await expect(client().taskSources.create(link)).rejects.toEqual(refused);

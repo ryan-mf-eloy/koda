@@ -175,6 +175,7 @@ on tasks only through the tools in §3.4, never through these commands. "User" b
 | `tasks.byKey`          | `{ keys: string[] (≤ 50) }`                                                                        | `Record<key, { id, title, status, stateId }>`                                                                                                | R    |
 | `workflow.get`         | `{}`                                                                                               | `TaskWorkflow`                                                                                                                               | R    |
 | `taskSources.list`     | `{}`                                                                                               | `TaskSourceLink[]` with `pendingPushes`, `conflicts`, `lastSyncedAt`, `state`                                                                | R    |
+| `taskSources.scopes`   | `{ source, accountId }`                                                                            | `{ id, key: string \| null, name }[]` (≤ 500, by name): the teams or projects that the account can see (R4661)                               | R    |
 | `taskSources.preview`  | `{ source, accountId, scopeId }`                                                                   | `{ scopeName, upstreamStates: { id, name, type }[], users: { id, name }[], defaultStateMap, transport, needs? }` (`needs`: `api-credential`) | R    |
 | `tasks.searchExternal` | `{ source, accountId, query (key, URL or words, ≤ 200), scopeId? }`                                | `{ ref, key, title, url, state, imported: taskId \| null }[]` (≤ 25)                                                                         | R    |
 
@@ -659,7 +660,9 @@ for another site pauses the links with `scope_missing` and nothing is written th
   `<repoId>#<number>` and `external_key` is `#<number>`, R4228). When the issue's team or project has a link,
   the task joins it (`external_link_id`); otherwise it is a one-off import that still refreshes one
   way through its account.
-- **Linked team or project.** `taskSources.create` links one Linear team or Jira project. With
+- **Linked team or project.** `taskSources.create` links one Linear team or Jira project, which the user
+  picks from `taskSources.scopes` or types as an id or key (the list is empty over an MCP server that
+  lists none). With
   `import_mode = 'auto'` every issue created upstream after the link that matches `filter` becomes a
   task (≤ 200 per sync, the rest on the next one); issues that existed before the link are imported
   only by the user ("Import existing", up to 500 through `tasks.searchExternal`). With `manual` only
@@ -858,6 +861,9 @@ this transport calls the recorded search tool each pass with the link's filter a
 the last pass" condition (the recorded tool's date filter; when the server's tool has none, the
 pass lists the newest 50 issues and imports those not yet known). The link editor shows the longer
 latency and offers adding an API credential for webhook speed and two-way sync.
+Atlassian's server needs the `cloudId` of the site in every call. The sync asks for it with
+`getAccessibleAtlassianResources` and keeps it while the calls work; an account with several sites
+answers `integrations.api_credential_required` (R4662).
 Each refresh pass is reported on the link's `task-sync:<tsl_id>` row (§5.10.5). The answers name no
 organization, so `external_ref` holds the key until the first read over the API replaces it (R4286).
 

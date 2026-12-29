@@ -11,14 +11,24 @@ import {
 import { clauseOf, quoted } from './jira-jql';
 import { jiraWrites } from './jira-writes';
 import { keyIn, parsed } from './parse';
-import type { FoundIssue, JiraRequest, SourceDirectory, TrackerHttp, UpstreamState } from './ports';
+import type {
+  FoundIssue,
+  JiraRequest,
+  SourceDirectory,
+  TrackerHttp,
+  UpstreamScopeName,
+  UpstreamState,
+} from './ports';
 
 /** Jira Cloud over its REST API v3 (L17 §5.10.1). */
 
 const COMMENTS = '50';
 const USERS = '1000';
+/** The most projects that one page can have. */
+const PROJECTS = 100;
 
 const Project = z.object({ id: z.string(), key: z.string(), name: z.string() });
+const Projects = z.object({ values: z.array(Project), isLast: z.boolean() });
 const Statuses = z.array(z.object({ statuses: z.array(JiraStatusSchema) }));
 const Found = z.object({
   issues: z.array(
@@ -70,6 +80,21 @@ export function jiraDirectory(http: Pick<TrackerHttp, 'jira' | 'jiraSite'>): Sou
       const user = await ask(JiraUserSchema, accountId, { path: '/rest/api/3/myself' }, signal);
       if (!user) throw new KodaError('tasks.external_unparseable');
       return { id: user.accountId, name: user.displayName, siteId: http.jiraSite(accountId) };
+    },
+    async scopes(accountId, limit, signal) {
+      const projects: UpstreamScopeName[] = [];
+      for (let last = false; !last && projects.length < limit;) {
+        const query = {
+          orderBy: 'name',
+          startAt: projects.length.toString(),
+          maxResults: PROJECTS.toString(),
+        };
+        const request = { path: '/rest/api/3/project/search', query };
+        const page = await ask(Projects, accountId, request, signal);
+        projects.push(...(page?.values ?? []));
+        last = page === null || page.isLast || page.values.length === 0;
+      }
+      return projects;
     },
     async scope(accountId, scopeId, signal) {
       const path = `/rest/api/3/project/${encodeURIComponent(scopeId)}`;

@@ -867,7 +867,10 @@
       "create": "Adicionar",
       "save": "Salvar",
       "found": "Encontrado: {{name}}",
-      "again": "Usar outro"
+      "again": "Usar outro",
+      "teamPick": "Escolha um time",
+      "projectPick": "Escolha um projeto",
+      "type": "Digitar um id ou chave"
     },
     "needsKey": "Esta conta não tem chave de API, então o Koda lê a cada 15 minutos e não pode escrever nela. Adicione uma chave para importar issues novas sozinho e sincronizar nos dois sentidos.",
     "addKey": "Adicionar chave em Integrações",
@@ -893,7 +896,8 @@
       "searchPeople": "Buscar pessoas…",
       "searchAgents": "Buscar agentes…",
       "none": "Nenhum resultado",
-      "archived": "Um agente que não está mais aqui"
+      "archived": "Um agente que não está mais aqui",
+      "searchScopes": "Buscar por nome ou chave…"
     },
     "write": {
       "title": "O que o Koda pode alterar",
@@ -918,6 +922,7 @@
       "off_one": "{{count}} alteração não enviada é descartada. O Koda continua lendo {{name}}.",
       "off_other": "{{count}} alterações não enviadas são descartadas. O Koda continua lendo {{name}}.",
       "offConfirm": "Parar"
-    }
+    },
+    "keyRequired": "O Koda precisa de uma chave de API para ler esta conta. Ela pode ter vários sites, ou a sua escolha exige uma chave."
   }
 }

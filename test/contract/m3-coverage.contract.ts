@@ -16,7 +16,7 @@ const MISSING: Record<string, (path: string, since: string) => boolean> = {
     path.startsWith('bridge.') ||
     ['automations.installOnHost', 'automations.uninstallFromHost'].includes(path),
 };
-const SERVED: Record<string, number> = { mock: 506, real: 549 };
+const SERVED: Record<string, number> = { mock: 507, real: 550 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)
@@ -32,7 +32,7 @@ for (const leg of LEGS) {
           contractVersion: CONTRACT_VERSION,
           client: { kind: 'dev', version: '1' },
         });
-        expect(Object.keys(meta)).toHaveLength(555);
+        expect(Object.keys(meta)).toHaveLength(556);
         expect(expected).toHaveLength(SERVED[leg.name] ?? 0);
         expect(m6.size).toBe(88);
         expect(

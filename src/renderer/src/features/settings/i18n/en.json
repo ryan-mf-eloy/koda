@@ -867,7 +867,10 @@
       "create": "Add",
       "save": "Save",
       "found": "Found {{name}}",
-      "again": "Use another one"
+      "again": "Use another one",
+      "teamPick": "Choose a team",
+      "projectPick": "Choose a project",
+      "type": "Type an id or key instead"
     },
     "needsKey": "This account has no API key, so Koda reads it every 15 minutes and cannot write to it. Add a key to import new issues by itself and to sync both ways.",
     "addKey": "Add a key in Integrations",
@@ -893,7 +896,8 @@
       "searchPeople": "Search people…",
       "searchAgents": "Search agents…",
       "none": "No results",
-      "archived": "An agent that is not here any more"
+      "archived": "An agent that is not here any more",
+      "searchScopes": "Search by name or key…"
     },
     "write": {
       "title": "What Koda may change",
@@ -918,6 +922,7 @@
       "off_one": "{{count}} change that was not sent is dropped. Koda keeps reading {{name}}.",
       "off_other": "{{count}} changes that were not sent are dropped. Koda keeps reading {{name}}.",
       "offConfirm": "Stop"
-    }
+    },
+    "keyRequired": "Koda needs an API key to read this account. It may have several sites, or the choice you made needs one."
   }
 }

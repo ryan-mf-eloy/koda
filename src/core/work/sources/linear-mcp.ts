@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import { filterOf, passes } from './linear-filter';
 import { linearPriority } from './mapping';
-import { mcpReader, type McpRead } from './mcp-answer';
+import { mcpReader, orNone, type McpRead } from './mcp-answer';
 import { HttpsUrl, keyIn, Time } from './parse';
 import type { FoundIssue, SourceDirectory, UpstreamIssue } from './ports';
 
@@ -48,6 +48,14 @@ const CommentSchema = z.object({
 const TalkSchema = z.union([
   z.object({ comments: z.array(CommentSchema) }).transform(({ comments }) => comments),
   z.array(CommentSchema),
+]);
+
+const Team = z
+  .object({ id: Id, name: z.string(), key: z.string().optional() })
+  .transform(({ id, name, key }) => ({ id, name, key: key ?? null }));
+const TeamsSchema = z.union([
+  z.object({ teams: z.array(Team) }).transform(({ teams }) => teams),
+  z.array(Team),
 ]);
 
 const keyOf = ({ id, identifier }: Issue) => keyIn(identifier ?? id) ?? id;
@@ -100,6 +108,8 @@ export function linearMcp(read: McpRead): SourceDirectory {
   return {
     // No tool of the server names the user or the workspace, and a link without pushes needs neither.
     self: () => Promise.resolve({ id: '', name: '', siteId: '' }),
+    scopes: (accountId, limit, signal) =>
+      orNone(ask(TeamsSchema, accountId, 'list_teams', { limit: Math.min(limit, 250) }, signal)),
     async scope(accountId, id, signal) {
       const issues = await list(accountId, { team: id, limit: 50 }, signal);
       const own = issues.filter((issue) => issue.teamId === id || issue.team === id);

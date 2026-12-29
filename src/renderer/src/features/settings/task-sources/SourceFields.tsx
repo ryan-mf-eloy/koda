@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link as RouterLink } from 'react-router';
-import { Combobox, Field, Input, Link, RadioGroup } from '@/design-system/primitives';
-import { integrationHref } from '@/features/integrations';
+import { Combobox, Field, Input, RadioGroup } from '@/design-system/primitives';
 import { useAgentViews } from '@/services/agents';
+import { KeyHint } from './KeyHint';
 import { PeopleFields } from './PeopleFields';
 import type { SourceDraft, SourceLink, SourcePreview } from './source-draft';
 import { StateMapFields } from './StateMapFields';
@@ -36,16 +35,7 @@ export function SourceFields({
 
   return (
     <div className="flex flex-col gap-5">
-      {needsKey ? (
-        <p className="bg-sunken rounded-md p-3 text-xs text-fg-secondary">
-          {t('taskSources.needsKey')}{' '}
-          <Link asChild>
-            <RouterLink to={integrationHref(source, accountId)}>
-              {t('taskSources.addKey')}
-            </RouterLink>
-          </Link>
-        </p>
-      ) : null}
+      {needsKey ? <KeyHint source={source} accountId={accountId} /> : null}
       <div className="flex flex-col gap-2">
         <span className="text-sm font-medium text-fg-secondary">
           {t('taskSources.fields.importMode')}
