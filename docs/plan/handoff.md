@@ -2,38 +2,32 @@
 
 ## State of the working branch
 
-M0 through M5 have passed their gates (6/12). The [M5 exit record](m5-reports/exit.md)
-uses [`87103ff7`](https://github.com/ryan-mf-eloy/koda/actions/runs/50098037619). Resume from the latest published commit of
-`claude/wizardly-archimedes-6qmdw3`. Confirm the branch and its latest
-workflow before integrating the next change.
+M0 through M6 have passed their gates (7/12). The [M6 exit record](m6-reports/exit.md) uses
+[`d522c49c`](https://github.com/ryan-mf-eloy/koda/actions/runs/52446100942). Resume from the latest published commit of
+`claude/wizardly-archimedes-6qmdw3`. Confirm the branch and its latest workflow before integrating
+the next change.
 
-M6 is at its exit gate. The [44 integration checks](m6-reports/integration-history.md)
-cover 35 [initial deliveries](m6-reports/implementation.md) and nine merges
-after [round one](adversarial-m6-round1.md). [Round two](adversarial-m6-round2.md) read all six
-areas again and found no blocker. Its corrections are merged with a regression for each finding.
-Round three may only verify blockers. The [exit gate](m6-work-breakdown.md#52-exit-gate)
-needs the serial local checks and the four CI jobs of one published revision. Keep the
-[retests by producer](m6-work-breakdown.md#53-later-producers-and-retests) in scope until
-the required producers are available.
+M7 is in progress. Its plan, contract 0.8.0 and twelve migrations are prepared on top of this
+revision, with decisions from R4100 on. They enter the branch after a complete check.
 
-- The [acceptance index](m6-acceptance-evidence.md) maps 104 of the 107
-  M6 assignments and 11 earlier criteria. L20 AC 34, 35 and 41 depend on
-  the remote host and device paths in M10. Track their local seams separately.
-- The [contract evidence](m6-contract-evidence.md) distinguishes successful
-  responses from typed refusals across 446 application procedures and
-  three test hooks. The [renderer survey](m6-reports/renderer.md) accounts
-  for 27 of the 32 store rows, including rows 14, 15 and 29.
-- Recheck the [macOS status timing](m6-reports/measurements.md) against the
-  release hardware in M11. Keep the measured miss visible. The [platform
-  checks](m6-reports/platforms.md), [local integration cases](m6-reports/local-integration.md)
-  and [runtime checks](m6-reports/runtimes.md) distinguish actual local
-  processes from simulated peers and owner-only accounts.
+- [104 of the 107 M6 assignments](m6-acceptance-evidence.md) and 11 earlier criteria have named
+  tests. L20 AC 34, 35 and 41 depend on the remote host and device paths of M10. The phase has 813
+  of 1,360 criteria named, two on the manual checklist and 545 left: M7 207, M8 32, M9 45, M10 210
+  and M11 51.
+- The [contract evidence](m6-contract-evidence.md) separates successful responses from typed refusals
+  across 446 production procedures and three test hooks. The [renderer survey](m6-reports/renderer.md)
+  accounts for 27 of the 32 store rows.
+- [Round one](adversarial-m6-round1.md) found 45 defects and [round two](adversarial-m6-round2.md) 34,
+  with ten more found while correcting. Each has a regression. No blocker was left for round three.
+- Recheck the [macOS status timing](m6-reports/measurements.md) on the release hardware in M11. Keep
+  the measured miss visible. The [platform](m6-reports/platforms.md), [local](m6-reports/local-integration.md)
+  and [runtime](m6-reports/runtimes.md) records separate real local processes from simulated peers
+  and accounts that only the owner has.
+- Keep the [retests by producer](m6-work-breakdown.md#53-later-producers-and-retests) in scope until
+  their producers exist.
 
-The M6 contract is 0.7.0. The last of the fourteen
-[M6 migrations](../spec/logic/L02-storage.md#54-migrations) is `20261224001300_native_tool_files`.
-The M7 plan, contract and migrations are prepared on top of this revision, with decisions from
-R4100 on, and are published after the gate. Before reserving numbers, check the decision log,
-current migrations and outstanding branches.
+Before reserving numbers, check the decision log, the current migrations and the outstanding
+branches.
 
 ## Change of computer
 

@@ -907,3 +907,43 @@ documento OAuth, os cadastros de clientes, a publicação, a execução
 agendada e os testes com contas autorizadas continuam externos. Os
 [próximos marcos](m5-work-breakdown.md#53-later-producers-and-retests)
 recebem os conectores nativos restantes, os canais e os acessos remotos.
+
+## 17. M6 fechado (2026-12-29)
+
+Os [oito itens do M6](m6-work-breakdown.md#52-exit-gate) têm evidência em
+[`d522c49c`](https://github.com/ryan-mf-eloy/koda/actions/runs/52446100942). Com código e CLIs, 7 dos 12
+marcos passaram pelos respectivos portões. No meio do marco o trabalho mudou de um Mac para um
+contêiner Linux. O [handoff](handoff.md#change-of-computer) lista o que se perdeu.
+
+**Código e terminais.** O usuário adiciona projetos, trabalha em worktrees, revisa e confirma
+mudanças, volta a um ponto salvo e usa terminais que sobrevivem a uma recarga da janela. Pull
+requests, issues, comentários e pipelines do GitHub e do GitLab abrem e respondem dentro do app.
+
+**CLIs.** Claude, Codex, Copilot, Grok e agentes ACP rodam atrás de uma opção de Labs, com aviso
+sobre as garantias de cada um. O Core decide cada permissão, guarda a conta escolhida e transfere a
+conversa entre runtimes.
+
+**Contrato e interface.** O [contrato 0.7.0](m6-contract-evidence.md) tem 446 procedimentos de
+produção, 88 deles deste marco, e três de teste. O Core real e o mock responderam aos 449 caminhos.
+Em 356 os dois lados devolveram dados, em 67 só o mock e em 23 os dois recusaram com um erro
+tipado. O marco trouxe 14 migrações, 47 ADRs e 471 [decisões](../spec/logic/RECONCILIATION.md). O
+[L30](m6-reports/renderer.md) soma 27/32 stores.
+
+**Critérios.** O [índice](m6-acceptance-evidence.md) associa testes a 104 dos 107 critérios do marco.
+Os três restantes, L20 AC 34, 35 e 41, dependem do transporte remoto do M10. O total da fase é
+813/1.360, mais dois manuais. Faltam 545, distribuídos entre M7 (207), M8 (32), M9 (45), M10 (210) e
+M11 (51).
+
+**Revisões.** A [primeira rodada](adversarial-m6-round1.md) achou 45 defeitos: 2 bloqueantes, 35
+importantes e 8 menores. A [segunda](adversarial-m6-round2.md) achou 34, sendo 20 importantes e 14
+menores, e outros dez apareceram durante as correções. Todos têm teste de regressão. A terceira
+rodada só verificaria bloqueantes, e a segunda não deixou nenhum.
+
+**Execução.** A verificação completa passou com 9.055 testes e 40 ignorados. Passaram também 413 casos
+de contrato com o Core real, 162 de navegador e 59 de Electron. A CI passou nos quatro jobs, com
+9.057 testes no Ubuntu, 9.047 no macOS, 8.871 no Windows e 409 na execução de contrato. O
+[registro de saída](m6-reports/exit.md) traz os comandos e os limites.
+
+**O que segue em aberto.** O estado de 1.000 arquivos no macOS levou 587 ms no p95, contra a meta de
+150 ms. O Linux cumpriu a meta. O M11 repete a medição no hardware de release. Nenhuma conta real de
+GitHub, GitLab ou CLI foi usada, e o app ainda não foi assinado nem empacotado.
