@@ -357,8 +357,7 @@ Main-only duties that need no Core (edge6, round 8):
 
 `rpc.forbidden` reasons: `local_only` (a `local-only` procedure called by a device or host),
 `scope` (the principal lacks the scope), `principal` (the principal kind may not call it at all),
-`approval` (a `remote-with-approval` call while no approval flow exists — every such call until
-L09 lands in M3) and `contract` (`accessFor` returned a tag weaker than `access`; fails closed).
+`approval` (a `remote-with-approval` call of a principal for which nobody is asked: a `host:`) and `contract` (`accessFor` returned a tag weaker than `access`; fails closed).
 
 The `params` of any retryable error may carry `retryAfterMs`. On the `KodaError` class the
 `{ key, params }` reference is `messageRef` and `message` is a code-like string for logs; on the
@@ -719,7 +718,7 @@ tables and L00 §4.6.
 | ---------------------- | --------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------ | --------------- |
 | `local-only`           | allow           | `rpc.forbidden` (`reason: local_only`)                                                                          | `rpc.forbidden`                      | `rpc.forbidden` |
 | `remote-allowed`       | allow           | allow if the device's scopes include the procedure's `scope` (L24 §5.6), else `rpc.forbidden` (`reason: scope`) | allow if host scope covers it (L24b) | `rpc.forbidden` |
-| `remote-with-approval` | allow           | parks the call and creates a `remote_call` approval (L09) with `answerableBy: 'local-desktop'`; runs on "yes"   | same as device                       | `rpc.forbidden` |
+| `remote-with-approval` | allow           | parks the call and creates a `remote_call` approval (L09) with `answerableBy: 'local-desktop'`; runs on "yes"   | `rpc.forbidden` (`approval`)         | `rpc.forbidden` |
 
 Two principals of the "others" column are allowed narrowly, whatever the procedure's tag (core6#13):
 
@@ -729,9 +728,15 @@ Two principals of the "others" column are allowed narrowly, whatever the procedu
 - The bridge-internal client of §3.6 (principal `system`): allowed only `feed.changes` and
   `settings.all`; every other procedure is `rpc.forbidden`.
 
-- Until L24 and L24b (M10) no device or host principal exists: the middleware keeps refusing a
-  `remote-with-approval` call with `rpc.forbidden` (`reason: approval`), and the `remote_call`
-  approval kind is declared in the contract without a producer (R104, M3 Q7).
+- A `remote-with-approval` call of a device waits in the middleware after its input was parsed
+  (R4750). After a yes the middleware asks everything again: that the Core still takes calls, the
+  disk, the stored row, the tag, the device and its scopes. The input that runs is the one the person
+  saw; when a read of it now gives something else, the call fails with `remote.call_denied`. It then
+  runs once, as the device. The wait is in memory, so it ends with the caller, its connection, the
+  device, the kill switch and the Core. At most 8 calls of a device wait, the next one gets
+  `rpc.rate_limited`. The terminals ask by themselves, because an answer there can hold for more than
+  one call (L20 §5.13.2).
+- A `host:` principal gets `rpc.forbidden` (`reason: approval`) for such a call. No host calls one.
 - `remote_call` approvals are answerable only by `local-desktop` (R30). The single exception is a
   device on which the user enabled "confirm on this device with biometrics" at the desktop: that
   device may answer its own parked call after a WebAuthn assertion with user verification (L24

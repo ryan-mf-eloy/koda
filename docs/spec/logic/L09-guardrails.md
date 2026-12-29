@@ -1134,9 +1134,22 @@ may apply its action. Replaying an answer cannot repeat the memory write, pin or
   can. The `remote_call` approval view sent to that device carries `deviceChallenge { challengeId,
 challenge, expiresAt }` (L24 §5.9; refreshed on expiry or use through the `approval` topic), and
   an accepted biometric answer sets the device's `verifiedUntil` (L24 §5.9). For a **desktop-confirm
-  only** call (`code.createTerminal`, `code.writeTerminal`; L24 §3.4) no device may answer: a device's
+  only** call (`code.createTerminal`, `code.restartTerminal`, `code.writeTerminal`; L24 §3.4) no device may answer: a device's
   `approvals.answer` returns `remote.desktop_confirm_only`, the view carries no `deviceChallenge`,
   and the approval stays pending.
+- The order of the refusals of a device is: desktop-confirm only (`remote.desktop_confirm_only`);
+  not its own call, no opt-in or no assertion (`approval.forbidden_principal`); an assertion that
+  does not hold (`remote.verification_failed`); an approval that is over
+  (`approval.already_resolved`). A device never learns from its answer how a question that it may not
+  answer ended (R4752).
+- The card of a `remote_call` names the device, the procedure and each field of the input as the
+  Core parsed it, with the names of agents, tasks and projects beside their ids. Secrets are
+  redacted, addresses lose their user, query and fragment, and what is left out is named: the fields
+  of a `sensitive` procedure that are not on the list of `core/remote/call-card.ts`, more than 14
+  fields and texts over 600 characters (R4753).
+- A `remote_call` that was still pending when the Core ended is `cancelled` (`core_restart`) at the
+  next start, because its call went with the Core. One whose caller left is `cancelled`
+  (`superseded`).
 - During a live desktop computer session, a `local-desktop` answer is refused with
   `approval.injected_input` (nothing answered, the card stays pending) when L23 §5.7's
   injected-input check finds a driver-injected button event within 100 ms of the click (L01

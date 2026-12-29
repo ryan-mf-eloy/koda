@@ -279,15 +279,15 @@ event is read.
 
 ### 4.2 Notification
 
-| State            | Event                                                 | Next                                                               |
-| ---------------- | ----------------------------------------------------- | ------------------------------------------------------------------ |
-| —                | item created or coalesced, preference on for its kind | pending                                                            |
-| pending          | user active in Koda (§5.10)                           | suppressed (`active`); in-app toast by the renderer                |
-| pending          | do-not-disturb window                                 | suppressed (`dnd`)                                                 |
-| pending          | target route visible in a focused window              | suppressed (`visible`)                                             |
-| pending          | otherwise                                             | shown (main `Notification`)                                        |
-| shown·suppressed | escalation conditions of §5.11 met                    | escalated (from M10, R4133; L24 pushes; logged with `device:<id>`) |
-| any              | item read or resolved                                 | closed: OS notification withdrawn where the OS allows              |
+| State            | Event                                                 | Next                                                  |
+| ---------------- | ----------------------------------------------------- | ----------------------------------------------------- |
+| —                | item created or coalesced, preference on for its kind | pending                                               |
+| pending          | user active in Koda (§5.10)                           | suppressed (`active`); in-app toast by the renderer   |
+| pending          | do-not-disturb window                                 | suppressed (`dnd`)                                    |
+| pending          | target route visible in a focused window              | suppressed (`visible`)                                |
+| pending          | otherwise                                             | shown (main `Notification`)                           |
+| shown·suppressed | escalation conditions of §5.11 met                    | escalated (L24 pushes; logged with `device:<id>`)     |
+| any              | item read or resolved                                 | closed: OS notification withdrawn where the OS allows |
 
 The Core decides in the transaction that writes the item and calls main after the commit. `shown` is
 logged only after main answered. An item that happens again within 10 minutes of a notification that
@@ -447,13 +447,11 @@ arrives as `approval.requested`. `finished` for a run is created only when the r
 the user or a task (not automations, which use their destination) and no focused window showed its
 conversation when it ended. Body: first line of the final message (`body_text`) or the error key;
 `detail` holds the decision `details` rows, the summary, or the error log (redacted, L03). A
-`decision` item whose approval has `answerableBy = 'local-desktop'` (L09 §5.8.3) is listed on paired
-devices read-only: no option buttons, body key `inbox.answer_on_desktop`.
+`decision` item whose approval has `answerableBy = 'local-desktop'` (L09 §5.8.3) is listed on paired devices read-only: `options` is empty, so there are no buttons, and the app shows `inbox.answer_on_desktop` (L24 §5.9, R4755).
 
 Every needs-you row has an inbox item (tasks-usage #2): a `run.held` item carries
 `needs_you_key = run:<run_id>`, so each held run has its own item, OS notification and escalation.
-The per-scope `budget.exceeded` item is a summary of the scope and carries no `needs_you_key`; it is
-not counted in the needs-you filter. A worker failure is reported once, in the parent's
+The per-scope `budget.exceeded` item is a summary of the scope and carries no `needs_you_key`; it is not counted in the needs-you filter. The same holds for the item of a connection whose sign-in failed (`provider.credential_failed`): it is about every agent that uses the connection, has a notification of its own, and never escalates (R4759). A worker failure is reported once, in the parent's
 conversation, where the user acts on it.
 
 Details of the notices (R4664):
@@ -635,12 +633,13 @@ agent name, L24 §5.10), when all hold:
 - the row's inbox item is unread and not answered (every row has one, §5.2: a held run's item is
   the `run.held` row).
 
-`RemotePush` ships with L24 in M10. Until then its port is absent: the check does not run and no
-`escalated` row is written, because a row for a push nobody sent would be false (R4133).
+An `escalated` row says that a push service took the message for that device; one that did not is
+logged `failed`. Without a device that can be told no row is written, because a row for a push
+nobody sent would be false (R4133). An item whose push was replaced by a newer one within the two
+minutes of L24 §5.10 counts as told (R4758).
 
 The check runs on every needs-you change and once a minute while rows are pending. Each escalation
-is logged in `notification_log` with target `device:<id>` and state `escalated`; a row that leaves
-the projection and returns starts a new episode (`pending_since`, §5.13) and may escalate again.
+is logged in `notification_log` with target `device:<id>` and state `escalated`; a row that leaves the projection and returns starts a new episode (`pending_since`, §5.13) and may escalate again. The log also tells the next Core what was told, so a restart repeats nothing.
 
 ### 5.12 Badge
 
