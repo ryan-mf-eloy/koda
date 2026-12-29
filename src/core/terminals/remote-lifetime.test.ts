@@ -11,6 +11,8 @@ import {
   no,
   biometric,
   denied,
+  forbidden,
+  late,
   paired,
 } from '../../../test/fixtures/m6-terminal-remote';
 
@@ -60,7 +62,7 @@ it('L20 AC 29: device expiry, revocation and replacement cancel live and delayed
   await expect(pending).rejects.toMatchObject(denied);
   expect(f.latest().answer(yes)).toBe('closed');
   expect(f.sessions.current(id)?.remoteInput).toBeUndefined();
-  await expect(f.send(id)).rejects.toMatchObject(denied);
+  await expect(f.send(id)).rejects.toMatchObject(forbidden);
   f.add(deviceId, 'New phone', 1000);
   const again = f.send(id);
   expect(f.requests).toHaveLength(3);
@@ -68,7 +70,7 @@ it('L20 AC 29: device expiry, revocation and replacement cancel live and delayed
   await again;
   const delayed = f.send(other);
   f.clock.advance(1000);
-  await expect(delayed).rejects.toMatchObject(denied);
+  await expect(delayed).rejects.toMatchObject(late);
   expect(f.input().listForTerminal(id)).toEqual([]);
   f.add(deviceId, 'New phone');
   const replaced = f.send(id);
@@ -83,7 +85,7 @@ it('L20 AC 29: an unanswered, aborted or denied write never types or grants acce
   const head = f.feed.head();
   const expired = f.send(id);
   f.clock.advance(600_000);
-  await expect(expired).rejects.toMatchObject(denied);
+  await expect(expired).rejects.toMatchObject(late);
   expect(f.latest().answer(yes)).toBe('closed');
   const controller = new AbortController();
   const cancelled = f.service.writeTerminal(
@@ -191,7 +193,7 @@ it('L20 AC 29: rechecks revocation after resolving the directory before reservin
   expect(f.realpath).toHaveBeenCalled();
   f.initial.abort();
   cwd.resolve('/fixture');
-  await expect(launch).rejects.toMatchObject(denied);
+  await expect(launch).rejects.toMatchObject(forbidden);
   expect(f.spawn).not.toHaveBeenCalled();
   expect(await f.service.listTerminals({}, owner)).toEqual([]);
 });
