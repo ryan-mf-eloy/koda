@@ -5,7 +5,7 @@
 export { createStorage, type Storage, type StorageDeps } from './create';
 export { applyPendingReplacement } from './replace';
 export { stageRestoreRequest, sealLocalRestore } from './boot-restore';
-export { sealReplacement } from './seal';
+export { sealReplacement, type SealDevices } from './seal';
 export { storageLayout, blobPath, type StorageLayout } from './layout';
 export { diskStateOf, DISK_THRESHOLDS } from './disk';
 export type * from './ports';
