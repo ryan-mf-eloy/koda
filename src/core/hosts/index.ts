@@ -17,6 +17,12 @@ export type {
   HostStat,
   LinkStatus,
 } from './ports';
+export {
+  createHostDrivers,
+  type HostDrivers,
+  type HostProcess,
+  type HostWorkSource,
+} from './drivers';
 export { openPosixDriver, type PosixDriverDeps } from './posix/driver';
 export { openHostBuilds, type HostBuilds } from './install';
 export { probeHost } from './probe';

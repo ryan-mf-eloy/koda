@@ -67,6 +67,8 @@ export function hostRig(t: HostRigDeps) {
     child: undefined as (() => SpawnedProcess) | undefined,
     random: () => 0.5,
     registry: undefined as HostRegistry | undefined,
+    /** What comes after the registry on a new link. */
+    prepare: undefined as ((link: HostLink, signal: AbortSignal) => Promise<void>) | undefined,
     vault: undefined as ((ref: string) => string) | undefined,
   };
   const attempts = createAttempts({
@@ -100,7 +102,10 @@ export function hostRig(t: HostRigDeps) {
       random: () => state.random(),
       attempts,
       records,
-      prepare: async (link, signal) => state.registry?.prepare(link, signal),
+      async prepare(link, signal) {
+        await state.registry?.prepare(link, signal);
+        await state.prepare?.(link, signal);
+      },
     });
   let links = make();
 
