@@ -915,7 +915,19 @@
         "description": "Pessoas de fora do espaço de trabalho podem conversar com este agente. Revise os limites e as informações que elas podem acessar."
       }
     },
-    "cliLimits": "A CLI pode executar ferramentas fora do Koda. Revise as proteções antes de conceder acesso."
+    "cliLimits": "A CLI pode executar ferramentas fora do Koda. Revise as proteções antes de conceder acesso.",
+    "browser": {
+      "title": "Perfil do navegador",
+      "description": "De quem são os logins no navegador do agente.",
+      "own": "Próprio",
+      "shared": "Compartilhado",
+      "gone": "Perfil excluído",
+      "unknown": "Desconhecido",
+      "ownNote": "Nenhum outro agente pode usar os sites em que este agente fez login.",
+      "sharedNote": "Todos os agentes com o perfil compartilhado usam os mesmos logins. Quando você faz login para um, todos ficam conectados.",
+      "namedNote": "Todos os agentes com este perfil usam os mesmos logins.",
+      "goneNote": "O Koda não encontra este perfil, então o agente usa o próprio."
+    }
   },
   "danger": {
     "reset": "Apagar memória",

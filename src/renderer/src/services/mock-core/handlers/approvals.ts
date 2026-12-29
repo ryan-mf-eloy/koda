@@ -6,6 +6,13 @@ import type { MockContext, MockHandlers } from './types';
 /** `approvals.answer` (L09 §5.8): resumes the scripted run that asked. */
 function answer(input: Record<string, unknown>, ctx: MockContext) {
   const id = str(input, 'approvalId');
+  // A click of the person, while an agent has the screen (L23 §5.7).
+  if (
+    ctx.sim.approvals.get(id).state === 'pending' &&
+    ctx.state.computer.controlled() &&
+    typeof input.clickAt !== 'number'
+  )
+    fail('approval.injected_input', id);
   const { approval, changed } = ctx.sim.approvals.answer(
     id,
     str(input, 'answer') as ApprovalAnswer,

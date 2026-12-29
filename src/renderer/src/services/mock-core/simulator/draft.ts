@@ -76,11 +76,11 @@ export class MessageDraft {
   }
 
   /** The last tool row ends `done` or `failed`. */
-  setRow(status: 'done' | 'failed'): void {
+  setRow(status: 'done' | 'failed', extra: Pick<WorkRow, 'actionClass' | 'frame'> = {}): void {
     if (this.workIndex === undefined) return;
     const work = this.work();
     const calls = work.calls.map((row, i) =>
-      i === work.calls.length - 1 ? { ...row, status } : row,
+      i === work.calls.length - 1 ? { ...row, ...extra, status } : row,
     );
     const seconds = Math.max(1, Math.round(calls.length * 0.7));
     this.setBlock(
@@ -137,6 +137,13 @@ export class MessageDraft {
 
   addBlock(block: MessageBlockEntity): void {
     this.setBlock(this.blocks.length, block, 'message.block_closed');
+  }
+
+  /** Writes a block that changes while the message goes on. The answer is its place. */
+  putBlock(index: number | undefined, block: MessageBlockEntity): number {
+    const at = index ?? this.blocks.length;
+    this.setBlock(at, block, 'message.block_snapshot');
+    return at;
   }
 
   get waitingForInput(): boolean {

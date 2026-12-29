@@ -49,6 +49,26 @@ const missing: MessageBlock[] = [
   { type: 'pull-request', repoId: 'acme-web', number: 9999 },
 ];
 
+/** Sessions that ended or that this window does not know: nothing here is live. */
+const computers: MessageBlock[] = [
+  {
+    type: 'computer',
+    computerSessionId: 'cus_01JM0CK0000000000000000001',
+    kind: 'browser',
+    state: 'paused',
+    pausedBy: 'user_input',
+    agentId: 'rune',
+  },
+  {
+    type: 'computer',
+    computerSessionId: 'cus_01JM0CK0000000000000000002',
+    kind: 'desktop',
+    state: 'ended',
+    endReason: 'hotkey',
+    agentId: 'rune',
+  },
+];
+
 function Transcript({ messages }: { messages: Message[] }) {
   return (
     <div className="mx-auto flex w-full max-w-190 flex-col gap-6">
@@ -112,6 +132,13 @@ function ChatBlocks() {
         <div className="mx-auto flex w-full max-w-190 flex-col gap-3" data-block="compact">
           {decision?.type === 'decision' ? <DecisionBlock block={decision} compact /> : null}
           {form?.type === 'form' ? <FormBlock block={form} compact /> : null}
+        </div>
+      </Specimen>
+      <Specimen title="Computer use" description="Cards of a page and of the screen." column>
+        <div className="mx-auto flex w-full max-w-190 flex-col gap-3" data-block="computer">
+          {computers.map((block, index) => (
+            <BlockRenderer key={index} block={block} context={context} />
+          ))}
         </div>
       </Specimen>
       <Specimen title="Unavailable references" column>

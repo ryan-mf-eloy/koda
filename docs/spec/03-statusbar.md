@@ -24,7 +24,8 @@ One chip per connected subscription or CLI login:
 ## Center-left — activity
 
 - **Agents**: `● 4 running` with a pulsing dot when > 0. Popover lists running agents (avatar,
-  activity line, elapsed time, Stop button). `?` when the count is not known.
+  activity line, elapsed time, Stop button). An agent that has a browser or this computer open says
+  "using the browser" or "controlling the screen" in place of its activity (L23 §9). `?` when the count is not known.
 - **Needs you**: `? 2` in `text-fg-secondary` (no tint) — only shown when > 0. Popover lists pending decisions with a jump link.
 
 ## Right — environment

@@ -313,3 +313,23 @@ describe('Code stream delivery', () => {
     expect(reader).toHaveBeenCalledWith({ type: 'end', reason: 'unavailable' });
   });
 });
+
+describe('streams of pictures (L23 §3.1)', () => {
+  it.each(['computer.live', 'computer.takeover.view'] as const)(
+    'L23 §9: %s closes with its last viewer and never sends a cursor back',
+    async (path) => {
+      const { registry, opened, last } = setup();
+      const input = { computerSessionId: 'cus_1' };
+      const off = registry.subscribe(path, input, () => {});
+      last().stream.push(items(3));
+      await vi.advanceTimersByTimeAsync(0);
+      registry.reopenAll();
+      expect(opened).toHaveLength(2);
+      expect(last().input).not.toHaveProperty('after');
+      off();
+      expect(registry.cursorOf(path, input)).toBeUndefined();
+      registry.reopenAll();
+      expect(opened).toHaveLength(2);
+    },
+  );
+});

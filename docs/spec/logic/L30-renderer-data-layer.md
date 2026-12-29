@@ -669,6 +669,9 @@ replay them in the renderer (R747).
 - `useStream(path, input, onFrame)` shares one server stream per `(path, stableJson(input))`,
   ref-counted; the stream closes 10 s after the last subscriber leaves (reason: route switches
   re-mount quickly).
+- `computer.live` and `computer.takeover.view` carry pictures, and only the newest counts. They close
+  at once with their last subscriber, open without `after`, and end with `failed` on a refusal. No
+  frame of them enters the query cache or a store (L23 §5.8, AC 37).
 - The client keeps the last `cursor` per stream and resumes with it after reconnect (§5.5); 45 s
   without a frame (heartbeats are every 15 s, L01 §5.7) counts as a dead stream and re-opens it.
 - **Acknowledgement** (core6#3). For every non-status stream the client sends

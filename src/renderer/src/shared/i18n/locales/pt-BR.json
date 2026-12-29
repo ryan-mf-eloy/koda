@@ -389,6 +389,7 @@
       "outcome_unknown": "{{agent}} precisa que você confira o que aconteceu: {{title}}"
     },
     "approval_expired": "O pedido de {{agent}} expirou antes de alguém responder",
+    "computer_permission": "O Koda não consegue usar a tela: este computador ainda não permitiu",
     "form": "{{agent}} está esperando a sua resposta",
     "account_expired": "Reconecte a conta {{account}} em {{integration}}",
     "revoke_failed": "O Koda não conseguiu confirmar a revogação em {{integration}}",
@@ -747,6 +748,12 @@
         "not_confirmed": "Ligue a automação antes de movê-la para um host.",
         "installed_elsewhere": "Ela já executa em outro host. Traga-a de volta primeiro.",
         "removal_owed": "O host ainda não confirmou a última remoção. Tente de novo quando ele estiver online."
+      }
+    },
+    "computer": {
+      "unsupported": {
+        "uinput_missing": "Este sistema não tem /dev/uinput. Carregue antes o módulo uinput do kernel.",
+        "uinput_no_access": "Sua conta não tem acesso a /dev/uinput. Configurações → Geral mostra a regra que dá esse acesso."
       }
     }
   },

@@ -1,0 +1,230 @@
+import type { ComputerSessionView, ComputerStatus } from '@koda/contracts/entities/computer';
+import type { RunView } from '@koda/contracts/entities/session';
+import type { ComputerEndReason, ComputerPause } from '@koda/contracts/views/computer';
+import { decodeBase64 } from '../../binary';
+import type { OutputOf } from '../../procedures';
+import { fail } from '../kernel';
+import type { MockState } from '../state';
+import { SAMPLE_PAGE, SAMPLE_SCREEN } from './pictures';
+import { MockPlatform } from './platform';
+import { MockProfiles } from './profiles';
+
+export type ComputerAction = OutputOf<'computer.sessions.frames'>['items'][number];
+
+/** The last action of a session can be the click, and its answer arrives after the end. */
+const AFTER_END_MS = 1_000;
+
+export interface MockSession {
+  view: ComputerSessionView;
+  /** From the answer to the question that starts it, not before. */
+  controlled: boolean;
+  actions: ComputerAction[];
+  viewers: { clientId: string; wake: () => void }[];
+  inputs: Set<string>;
+}
+
+/**
+ * Computer use of the mock Core (L23 §4.1): the states and the refusals of the Core, without a
+ * browser and without a screen. Scripted runs drive it (`simulator/computer-tools.ts`).
+ */
+export class MockComputer {
+  readonly profiles: MockProfiles;
+  private readonly sessions = new Map<string, MockSession>();
+  private readonly watchers = new Set<(session: MockSession) => void>();
+  readonly platform: MockPlatform;
+  /** Calls that the system refused, for one item in the inbox (L25 §5.2). */
+  missing: { count: number; at: string } | undefined;
+
+  constructor(
+    private readonly state: MockState,
+    installed: boolean,
+  ) {
+    this.platform = new MockPlatform(state, installed);
+    this.profiles = new MockProfiles(state, () => this.live());
+  }
+
+  onChange(watch: (session: MockSession) => void): () => void {
+    this.watchers.add(watch);
+    return () => this.watchers.delete(watch);
+  }
+
+  live(): ComputerSessionView[] {
+    return this.list().filter(({ state }) => state !== 'ended');
+  }
+
+  /** Newest first. */
+  list(): ComputerSessionView[] {
+    return [...this.sessions.values()].map(({ view }) => view).reverse();
+  }
+
+  known(id: string): MockSession {
+    return this.sessions.get(id) ?? fail('computer.not_found', id);
+  }
+
+  need(id: string): MockSession {
+    const session = this.known(id);
+    if (session.view.state === 'ended') fail('computer.ended', id);
+    return session;
+  }
+
+  of(runId: string, kind?: ComputerSessionView['kind']): MockSession | undefined {
+    return [...this.sessions.values()].find(
+      ({ view }) =>
+        view.runId === runId &&
+        (kind === undefined || view.kind === kind) &&
+        view.state !== 'ended',
+    );
+  }
+
+  start(
+    run: Pick<RunView, 'id' | 'agentId' | 'conversationId' | 'sessionTaint'>,
+    kind: ComputerSessionView['kind'],
+  ): MockSession {
+    const desktop = kind === 'desktop';
+    if (desktop && this.live().some((view) => view.kind === kind)) fail('computer.busy');
+    const session: MockSession = {
+      view: {
+        id: this.state.kernel.newId('cus'),
+        kind,
+        state: desktop ? 'awaiting_approval' : 'active',
+        agentId: run.agentId,
+        runId: run.id,
+        conversationId: run.conversationId,
+        ...(desktop ? {} : { profileId: this.profiles.of(run.agentId) }),
+        askEveryAction: run.sessionTaint === 'tainted',
+        actionCount: 0,
+        startedAt: this.state.kernel.iso(),
+      },
+      controlled: false,
+      actions: [],
+      viewers: [],
+      inputs: new Set(),
+    };
+    this.sessions.set(session.view.id, session);
+    this.changed(session);
+    return session;
+  }
+
+  /** `approvals.answer` needs a click of the person (L23 §5.7). */
+  controlled(): boolean {
+    const since = this.state.kernel.now() - AFTER_END_MS;
+    return [...this.sessions.values()].some(({ controlled, view }) => {
+      if (!controlled) return false;
+      if (view.endedAt === undefined) return true;
+      return view.actionCount > 0 && Date.parse(view.endedAt) > since;
+    });
+  }
+
+  set(
+    session: MockSession,
+    state: ComputerSessionView['state'],
+    patch: Partial<ComputerSessionView> = {},
+  ): void {
+    const { pausedBy: _by, takeover: _takeover, ...rest } = session.view;
+    session.view = { ...rest, state, ...patch };
+    this.changed(session);
+  }
+
+  /** One action of the agent. The answer is the picture after it. */
+  act(
+    session: MockSession,
+    action: Pick<ComputerAction, 'class' | 'action' | 'result'>,
+    url?: string,
+  ): ComputerAction['frame'] {
+    const { files, kernel } = this.state;
+    const { kind, id, actionCount } = session.view;
+    const picture = kind === 'browser' ? SAMPLE_PAGE : SAMPLE_SCREEN;
+    const { blobId } = picture;
+    if (!files.blobs.has(blobId))
+      files.store(
+        { name: 'sample.jpg', bytes: decodeBase64(picture.jpeg), blobId, mime: 'image/jpeg' },
+        id,
+      );
+    session.view = { ...session.view, actionCount: actionCount + 1, ...(url ? { url } : {}) };
+    session.actions.push({ n: actionCount + 1, at: kernel.iso(), ...action, frame: blobId });
+    this.changed(session);
+    return blobId;
+  }
+
+  pause(session: MockSession, pausedBy: ComputerPause): void {
+    this.set(session, 'paused', { pausedBy });
+  }
+
+  resume(id: string): MockSession {
+    const session = this.need(id);
+    if (session.view.state !== 'paused') fail('computer.not_paused', id);
+    this.set(session, 'active');
+    return session;
+  }
+
+  takeOver(session: MockSession, ask: { reasonKey: string; reason: string }): void {
+    const { kernel } = this.state;
+    const minutes = this.state.setting('computer.browser.takeOverMinutes') as number;
+    const { url } = session.view;
+    this.act(session, { class: 'takeover', action: 'take_over', result: 'ok' });
+    this.set(session, 'taken_over', {
+      takeover: {
+        ...ask,
+        ...(url ? { url } : {}),
+        requestedAt: kernel.iso(),
+        expiresAt: new Date(kernel.now() + minutes * 60_000).toISOString(),
+      },
+    });
+  }
+
+  taken(id: string): MockSession {
+    const session = this.need(id);
+    if (session.view.state !== 'taken_over' || session.view.kind !== 'browser')
+      fail('computer.not_taken_over', id);
+    return session;
+  }
+
+  /** What the person typed or clicked goes nowhere, not even into this memory. */
+  input(id: string, clientId: string, inputId: string): void {
+    const session = this.taken(id);
+    if (session.viewers[0]?.clientId !== clientId) fail('computer.not_taken_over', id);
+    session.inputs.add(inputId);
+    for (const { wake } of session.viewers) wake();
+  }
+
+  end(session: MockSession, endReason: ComputerEndReason): void {
+    if (session.view.state === 'ended') return;
+    const { profileId } = session.view;
+    session.inputs.clear();
+    if (profileId) this.profiles.used(profileId);
+    this.set(session, 'ended', { endReason, endedAt: this.state.kernel.iso() });
+  }
+
+  /** A paused run keeps its browser and gives the screen back (R4534). */
+  runEnded(runId: string, kind?: ComputerSessionView['kind']): void {
+    for (const session of this.sessions.values())
+      if (session.view.runId === runId && (kind === undefined || session.view.kind === kind))
+        this.end(session, 'run_ended');
+  }
+
+  stop(id?: string): number {
+    const targets = id === undefined ? [...this.sessions.values()] : [this.known(id)];
+    const live = targets.filter(({ view }) => view.state !== 'ended');
+    for (const session of live) this.end(session, 'stopped_by_user');
+    return live.length;
+  }
+
+  status(): ComputerStatus {
+    return this.platform.status(this.live());
+  }
+
+  permissionMissing(): void {
+    const { kernel } = this.state;
+    this.missing = { count: (this.missing?.count ?? 0) + 1, at: kernel.iso() };
+    kernel.change('inbox', null);
+  }
+
+  dispose(): void {
+    this.platform.dispose();
+  }
+
+  private changed(session: MockSession): void {
+    this.state.kernel.change('computer', session.view.id);
+    for (const watch of [...this.watchers]) watch(session);
+  }
+}

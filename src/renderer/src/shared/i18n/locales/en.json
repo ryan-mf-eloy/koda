@@ -389,6 +389,7 @@
       "outcome_unknown": "{{agent}} needs you to check what happened: {{title}}"
     },
     "approval_expired": "{{agent}}'s request expired before anyone answered",
+    "computer_permission": "Koda cannot use the screen: this computer has not allowed it",
     "form": "{{agent}} is waiting for your answer",
     "external_runtime_unacknowledged": "Review {{runtime}} on {{target}} before {{agent}} can act on external messages",
     "cli_signed_out": "Sign in to {{runtime}} again in Providers",
@@ -747,6 +748,12 @@
         "not_confirmed": "Turn the automation on before you move it to a host.",
         "installed_elsewhere": "It already runs on another host. Take it back from there first.",
         "removal_owed": "The host has not confirmed the last removal yet. Try again when it is online."
+      }
+    },
+    "computer": {
+      "unsupported": {
+        "uinput_missing": "This system has no /dev/uinput. Load the uinput module of the kernel first.",
+        "uinput_no_access": "Your account has no access to /dev/uinput. Settings → General shows the rule that gives it."
       }
     }
   },
