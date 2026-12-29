@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { FakeClock } from '../../kernel';
 import { createIntake, createListener, parseBody, signHook, verifyHook } from '.';
@@ -242,6 +243,22 @@ it.each(['koda', 'standard', 'github'] as const)(
     expect(verify('{}', SECRET, NOW + 300_000).ok).toBe(true);
     for (const late of [301_000, -301_000])
       expect(verify('{}', SECRET, NOW + late)).toEqual({ ok: false, step: 6, status: 401 });
+  },
+);
+
+it.each(['whsec_', 'whsec_not base64!', 'whsec_c2hvcnQ='])(
+  'L18 §5.5: a standard secret that gives no real key verifies nothing: %s',
+  (secret) => {
+    // An empty key would let everybody sign.
+    const mac = createHmac('sha256', '')
+      .update(`d1.${NOW / 1000}.{}`)
+      .digest('base64');
+    const headers = {
+      'webhook-id': 'd1',
+      'webhook-timestamp': String(NOW / 1000),
+      'webhook-signature': `v1,${mac}`,
+    };
+    expect(verifyHook('standard', { headers, body: bytes('{}') }, secret, NOW).ok).toBe(false);
   },
 );
 

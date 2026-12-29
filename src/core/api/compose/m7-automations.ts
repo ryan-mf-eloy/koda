@@ -1,0 +1,158 @@
+import { randomBytes } from 'node:crypto';
+import { createEventCursors, createWorkEvents } from '../../db';
+import type { ConversationsModule, EngineRuns } from '../../engine';
+import type { InboxService } from '../../inbox';
+import { listenLoopback } from '../../provider-net';
+import type { Providers } from '../../providers';
+import type { Secrets } from '../../secrets';
+import type { Storage } from '../../storage';
+import { createUsageReader } from '../../usage';
+import { createAutomations, type AutomationsDeps } from '../../work/automations';
+import { createListener } from '../../work/listener';
+import type { CoveredSigning } from './covered';
+import type { M3Area } from './m3';
+import { automationEngine } from './m7-automation-engine';
+import { automationInbox } from './m7-automation-inbox';
+import {
+  automationCost,
+  automationSecrets,
+  automationSettings,
+  importedRoutineLists,
+  payloadStore,
+  settingOf,
+} from './m7-automation-parts';
+import { precheckRunner } from './m7-automation-precheck';
+import type { Kernel } from './types';
+
+/** Automations, routines and the webhook listener over the rest of the Core (L18, M7). */
+
+export interface AutomationParts {
+  secrets: Secrets;
+  signing: CoveredSigning;
+  storage: Storage;
+  m3: M3Area;
+  providers: Providers;
+  conversations: ConversationsModule['service'];
+  runs: EngineRuns;
+  inbox: InboxService;
+  untrusted: AutomationsDeps['untrusted'];
+  /** Events that E2's sources publish. None before it exists. */
+  events?: AutomationsDeps['events'];
+}
+
+type AgentRow = {
+  name: string;
+  state: 'active' | 'paused' | 'archived';
+  max_run_minutes: number;
+};
+
+export function buildAutomations(k: Kernel, parts: AutomationParts) {
+  const { db, clock, settings, bus } = k;
+  const logger = k.logger.child({ module: 'automations' });
+  const agent = db.conn.prepare<[string], AgentRow>(
+    'select name, state, max_run_minutes from agents where id = ?',
+  );
+  const account = db.conn.prepare(
+    "select 1 from integration_accounts where id = ? and status = 'connected'",
+  );
+  const workEvents = createWorkEvents({
+    db,
+    clock,
+    cursors: createEventCursors(k),
+    onFeedAppended: (handler) => bus.on('feed.appended', () => handler()),
+    warn: (message, fields) => logger.warn(message, fields),
+  });
+  const reader = createUsageReader({
+    db,
+    clock,
+    timezone: () => {
+      const zone = settings.get('timezone');
+      return typeof zone === 'string' ? zone : 'auto';
+    },
+  });
+
+  const listener = createListener({
+    listen: listenLoopback,
+    settings: {
+      port: () => settingOf(k, 'automations.webhookPort'),
+      baseUrl: () => settingOf(k, 'automations.webhookBaseUrl'),
+    },
+    failed: (payload) =>
+      db.write((tx) => {
+        automations.listenerFailed(tx, payload);
+      }),
+  });
+
+  /** An app without a wake timer answers with an error. The schedule then catches up (§5.4). */
+  function wake(at: number | null): void {
+    const bridge = k.ports.hostBridge;
+    if (!bridge) return;
+    const call =
+      at === null
+        ? bridge.call('power.cancelWake', {})
+        : bridge.call('power.scheduleWake', { at: new Date(at).toISOString() });
+    call.catch(() => logger.info('wake timer not available'));
+  }
+
+  const automations = createAutomations({
+    db,
+    clock,
+    ids: k.ids,
+    feed: k.feed,
+    publisher: { events: k.events, domainBus: k.domainBus },
+    logger,
+    settings: automationSettings(k),
+    agents: {
+      get(id) {
+        const row = agent.get(id);
+        return row && { name: row.name, state: row.state, maxRunSeconds: row.max_run_minutes * 60 };
+      },
+    },
+    accounts: { connected: (id) => account.get(id) !== undefined },
+    events: parts.events ?? { knows: () => false },
+    killSwitch: parts.m3.safety.killSwitch,
+    engine: automationEngine(k, {
+      ...parts,
+      directory: parts.providers.directory,
+      locked: () => parts.secrets.vault.state() !== 'unlocked',
+    }),
+    secrets: automationSecrets(parts.secrets),
+    payloads: payloadStore(parts.storage.blobs),
+    precheck: precheckRunner(k, parts),
+    cost: (id) => automationCost(reader, id),
+    wake,
+    listener,
+    untrusted: parts.untrusted,
+    token: () => randomBytes(32).toString('base64url'),
+    workEvents,
+    imports: importedRoutineLists,
+    turnedOn: (id) => notices.resolved(id),
+  });
+  const notices = automationInbox(k, parts.inbox, workEvents);
+
+  const off = [
+    bus.on('power.suspended', automations.suspended),
+    bus.on('power.resumed', automations.resumed),
+    parts.secrets.vault.onUnlocked(automations.modelsChanged),
+    k.domainBus.on('provider.connected', automations.modelsChanged),
+    k.domainBus.on('settings.changed', automations.settingsChanged),
+  ];
+
+  return {
+    service: automations.service,
+    accessRow: automations.accessRow,
+    adopt: automations.adopt,
+    /** For L16's `onAccountRemoving`, once event triggers exist. */
+    accountRemoving: automations.accountRemoving,
+    idle: automations.idle,
+    start() {
+      automations.start();
+      workEvents.start();
+    },
+    async close() {
+      for (const stop of off.splice(0)) stop();
+      workEvents.stop();
+      await automations.stop();
+    },
+  };
+}
