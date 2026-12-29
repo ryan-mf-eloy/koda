@@ -1,3 +1,4 @@
+/* global process, console -- a Node script; the lint config gives Node globals to TypeScript files only */
 /**
  * Type checks every project with the native TypeScript compiler (ADR 0195), one after the other so
  * the memory in use is that of the largest. Name projects to check only those: `web core`.
