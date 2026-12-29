@@ -1,4 +1,7 @@
+import { once } from 'node:events';
+import { connect } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { realClock } from '../kernel';
 import { testKernel } from '../kernel/testing';
 import { isDeniedAddress } from './dialer';
 import { randomToken } from './index';
@@ -25,7 +28,10 @@ let approvals: ReturnType<typeof recordingApprovals>;
 let events: ReturnType<typeof recordingEvents>;
 let dialer: ReturnType<typeof loopbackDialer>;
 
-function build(policy = fakePolicy({ allowed: ['pypi.org'], writeCapable: ['github.com'] })) {
+function build(
+  policy = fakePolicy({ allowed: ['pypi.org'], writeCapable: ['github.com'] }),
+  handshakeIdleMs = 10_000,
+) {
   approvals = recordingApprovals();
   events = recordingEvents();
   dialer = loopbackDialer(upstream.port);
@@ -36,6 +42,7 @@ function build(policy = fakePolicy({ allowed: ['pypi.org'], writeCapable: ['gith
     dialer,
     token: randomToken,
     logger: testKernel().logger,
+    handshakeIdleMs,
   });
   return proxy;
 }
@@ -73,6 +80,40 @@ describe('egress proxy listeners (L09 §5.11)', () => {
     expect(listener.connected()).toBe(true);
     expect(dialer.dialled).toEqual(['pypi.org:443']);
     expect(listener.blockedHosts()).toEqual([]);
+  });
+
+  it('L08 AC 24: a client that has said everything still hears the answer', async () => {
+    const listener = await build().open({ runId: RUN, agentId: AGENT });
+    const token = tokenOf(listener.proxyUrl);
+    const greeting = Buffer.from([5, 1, 2, 1, 4, ...Buffer.from('koda'), token.length]);
+    const target = Buffer.from([5, 1, 0, 3, 8, ...Buffer.from('pypi.org'), 1, 187]);
+    for (const request of [
+      `${connectRequest('pypi.org', token)}PING\r\n`,
+      Buffer.concat([greeting, Buffer.from(token), target, Buffer.from('PING\r\n')]),
+    ]) {
+      const client = connect({ host: '127.0.0.1', port: listener.port, allowHalfOpen: true });
+      client.end(request);
+      const received: Buffer[] = [];
+      client.on('data', (chunk: Buffer) => received.push(chunk));
+      await once(client, 'end');
+      expect(Buffer.concat(received).toString('latin1')).toContain('upstream:PING');
+    }
+  });
+
+  it('L09 §5.11: an open tunnel may be silent, a client that asks for nothing may not', async () => {
+    const listener = await build(fakePolicy({ allowed: ['pypi.org'] }), 100).open({
+      runId: RUN,
+      agentId: AGENT,
+    });
+    const at = { host: '127.0.0.1', port: listener.port };
+    const [silent, tunnel] = [connect(at), connect(at)];
+    tunnel.write(connectRequest('pypi.org', tokenOf(listener.proxyUrl)));
+    await once(tunnel, 'data');
+    await once(silent, 'close');
+    await new Promise<void>((resolve) => void realClock.setTimer(200, resolve));
+    tunnel.write('PING\r\n');
+    expect(String((await once(tunnel, 'data'))[0])).toContain('upstream:PING');
+    tunnel.destroy();
   });
 
   it('L08 AC 24: a group that made no connection is not marked', async () => {

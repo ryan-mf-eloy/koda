@@ -36,12 +36,18 @@ function standing(
   return null;
 }
 
-/** The columns of an automation that starts to fire now and owes nothing from before. */
+/**
+ * The columns of an automation that starts to fire now and owes nothing from before. A clock before
+ * the moment it was made is behind, and that moment is the later one (R4738).
+ */
 export function fromNow(
-  automation: Pick<AutomationRow, 'trigger_kind' | 'cron' | 'tz'>,
+  automation: Pick<AutomationRow, 'trigger_kind' | 'cron' | 'tz' | 'created_at'>,
   now: number,
 ) {
-  return { last_scheduled_at: now, next_run_at: nextRun(automation, now) };
+  return {
+    last_scheduled_at: Math.max(now, automation.created_at),
+    next_run_at: nextRun(automation, now),
+  };
 }
 
 /**

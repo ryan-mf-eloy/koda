@@ -246,6 +246,8 @@ it('L25 §5.2: pull requests that want the user, until the user answered or they
     `review inbox.review_requested 1 /code/${REPO}/pulls/1`,
     `review inbox.changes_requested 2 kim /code/${REPO}/pulls/2`,
   ]);
+  // R4748: an answer below the review is a comment of the author, and changes nothing.
+  review(2, 'Me', 'commented');
   review(1, 'Me', 'approved');
   event('pr.merged', 1, { state: 'merged' });
   expect(items()).toEqual([`review inbox.changes_requested 2 kim /code/${REPO}/pulls/2`]);

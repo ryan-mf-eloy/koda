@@ -69,6 +69,78 @@ it('L18 §5.3: a start with a clock years behind repeats and reports nothing onc
   expect(h.runs(id)).toHaveLength(4);
 });
 
+for (const missed of ['skip', 'run-once', 'catch-up'] as const)
+  it(`R4738 (${missed}): a session with a clock years behind leaves nothing to the next start`, async () => {
+    const h = harness('2026-03-02T00:30:00Z');
+    const id = await h.schedule(h.addAgent(), '0 * * * *', { on: { missed } });
+    await h.pass(HOUR);
+    await h.end();
+    const before = h.runs(id);
+    expect(before).toHaveLength(1);
+    await h.down();
+    h.jump(-6 * 365 * DAY);
+    await h.up();
+    await h.pass(3 * MINUTE);
+    // It starts twice before the clock is right.
+    await h.restart();
+    await h.pass(3 * MINUTE);
+    await h.down();
+    h.jump(6 * 365 * DAY);
+    await h.up();
+    await h.pass(MINUTE);
+    expect(h.runs(id)).toEqual(before);
+    // An hour that was slept through afterwards is missed as always.
+    await h.down();
+    h.jump(HOUR);
+    await h.up();
+    expect(h.runs(id)).toHaveLength(2);
+  });
+
+it('R4738: what is made while the clock is behind owes nothing from before it either', async () => {
+  const h = harness('2026-03-02T00:30:00Z');
+  const agent = h.addAgent();
+  await h.schedule(agent, '0 * * * *', { on: { missed: 'skip' } });
+  await h.down();
+  h.jump(-6 * 365 * DAY);
+  await h.up();
+  const id = await h.schedule(agent, '0 * * * *', { on: { missed: 'catch-up' } });
+  await h.down();
+  h.jump(6 * 365 * DAY);
+  await h.up();
+  await h.pass(MINUTE);
+  expect(h.runs(id)).toEqual([]);
+});
+
+it('R4738: a schedule made and turned on again with a clock behind goes back to its making only', async () => {
+  const h = harness('2026-03-02T00:30:00Z');
+  const id = await h.schedule(h.addAgent(), '0 * * * *', { on: { missed: 'catch-up' } });
+  h.service.setEnabled({ id, enabled: false } as never, OWNER);
+  await h.down();
+  h.jump(-6 * 365 * DAY);
+  await h.up();
+  h.service.setEnabled({ id, enabled: true } as never, OWNER);
+  await h.down();
+  h.jump(6 * 365 * DAY);
+  await h.up();
+  await h.pass(MINUTE);
+  expect(h.runs(id)).toEqual([]);
+});
+
+it('R4738: the mark of a clock that was ahead hides nothing that is missed weeks later', async () => {
+  const h = harness('2026-03-02T00:30:00Z');
+  const id = await h.schedule(h.addAgent(), '0 0 * * *', { on: { missed: 'skip' } });
+  h.jump(10 * DAY);
+  await h.pass(5 * MINUTE);
+  h.jump(-10 * DAY);
+  for (let day = 0; day < 3; day += 1) await h.pass(DAY);
+  await h.end();
+  await h.down();
+  h.jump(9 * DAY);
+  const before = h.runs(id).length;
+  await h.up();
+  expect(h.runs(id).slice(before)).toMatchObject([{ skip_reason: 'missed', missed_count: 7 }]);
+});
+
 it('L18 §6: a schedule that cannot be read is turned off and hides no other', async () => {
   const h = harness('2026-03-02T00:00:00Z');
   const agent = h.addAgent();

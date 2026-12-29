@@ -461,7 +461,7 @@ describe('import of a crafted archive (L02 §5.10, L03 §5.13; review M1 #3, #4)
              values ('mcp_01KDY021J00000000000000000','list','list','{}','a','a','approved','[]',0);
            insert into integration_accounts(id,integration_id,external_id,name,handle,auth_method,secret_ref,allow_on_hosts,connected_at)
              values ('acc_01KDY021J00000000000000000','github','one','User','test','token','secret://sec_evil',1,0);
-           insert into kernel_meta (key, value, updated_at) values ('vault.unlockAttempts', '{}', 1);
+           insert into kernel_meta (key, value, updated_at) values ('vault.unlockAttempts', '{}', 1), ('automations.clockMark', '{}', 1);
            insert into kernel_meta (key, value, updated_at)
              values ('guardrail.anchor', '{"clear":{"reset":"foreign"}}', 1),
                     ('import.lastReport', '{"source":"foreign"}', 1);
@@ -509,7 +509,11 @@ describe('import of a crafted archive (L02 §5.10, L03 §5.13; review M1 #3, #4)
     expect(count('select count(*) from secrets')).toBe(0);
     expect(count("select count(*) from vault_keys where id = 'vk_garbage'")).toBe(0);
     expect(count("select count(*) from jobs where id = 'job_evil'")).toBe(0);
-    expect(count("select count(*) from kernel_meta where key = 'vault.unlockAttempts'")).toBe(0);
+    expect(
+      count(
+        "select count(*) from kernel_meta where key in ('vault.unlockAttempts', 'automations.clockMark')",
+      ),
+    ).toBe(0);
     const reset = count(
       "select json_extract(value, '$.clear.reset') from kernel_meta where key = 'guardrail.anchor'",
     );

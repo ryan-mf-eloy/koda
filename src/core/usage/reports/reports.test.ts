@@ -114,6 +114,25 @@ describe('usage', () => {
     expect((await h.usage({ range: '7d' })).budget.projected.billedUsd).toBe(62);
   });
 
+  it('L21 AC 13: each money component goes on at its own pace of the last seven days', async () => {
+    const api = (ago: number, providerCostMicro: number) => call(ago, { providerCostMicro });
+    const plan = (ago: number, inputTokens: number) =>
+      call(ago, { source: 'subscription', usage: { inputTokens, outputTokens: 0 } });
+    record(
+      api(12 * DAY, 1_234_567), // 3 June, before the last seven days
+      api(6 * DAY + 11 * HOUR, 777_777), // 9 June, 01:00, the first of them
+      api(HOUR, 1_000_001),
+      api(20 * DAY, 9_000_000), // 26 May, another month
+      plan(13 * DAY, 5_000_000), // 2 June
+      plan(5 * DAY, 3_333_333), // 10 June
+    );
+    const { spent, projected } = (await h.usage({ range: '7d' })).budget;
+    expect(spent).toEqual({ billedUsd: 3.012345, equivalentUsd: 8.333333 });
+    // It is noon on 15 June: 6.5 days have passed of the last seven, and 15.5 of the month are left.
+    // Billed: 3,012,345 + 1,777,778 / 6.5 × 15.5. Equivalent: 8,333,333 + 3,333,333 / 6.5 × 15.5.
+    expect(projected).toEqual({ billedUsd: 7.251662, equivalentUsd: 16.28205 });
+  });
+
   it('L21 AC 9 and AC 10: a CLI turn is one request and one turn, from its reported delta', async () => {
     const turn = { runtime: 'codex', source: 'subscription', calls: null } as const;
     record(call(HOUR, turn), call(HOUR, turn));

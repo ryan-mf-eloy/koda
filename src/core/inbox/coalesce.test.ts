@@ -114,6 +114,45 @@ describe('retention (L25 §2.2)', () => {
     expect(ids()).not.toContain(settled);
   });
 
+  it('R4742: an item without a key goes by age and by number while a question waits', () => {
+    const read = add({});
+    add({});
+    const waiting = add({ kind: 'decision', needsYouKey: 'run:run_1' });
+    inbox.markRead([read], true);
+    t.db.write((tx) =>
+      tx.conn
+        .prepare(
+          `insert into needs_you (key, reason, title_key, title_params, href, pending_since)
+           values ('run:run_1', 'approval', 'inbox.form', '{}', '/inbox', 0)`,
+        )
+        .run(),
+    );
+    t.clock.advance(100 * DAY);
+    expect(prune()).toBe(2);
+    expect(ids()).toEqual([waiting]);
+
+    const insert = t.db.conn.prepare(
+      `insert into inbox_items (id, kind, title_key, href, event_seq, at, read_at, created_at)
+       values (?, 'finished', 'inbox.run_finished', '/inbox', 0, ?, null, 0)`,
+    );
+    const now = t.clock.now();
+    t.db.write(() => {
+      for (let n = 0; n < INBOX_RETENTION.maxRows; n += 1)
+        insert.run(`inb_${String(n).padStart(26, '0')}`, now);
+    });
+    expect(prune()).toBe(1);
+  });
+
+  it('R4742: a review that no needs-you row stands for stays while it is unread', () => {
+    const review = add({ kind: 'review', needsYouKey: 'mcp-review:github' });
+    t.clock.advance(100 * DAY);
+    expect(prune()).toBe(0);
+    t.db.write((tx) => inbox.resolve({ needsYouKey: 'mcp-review:github' }, 'closed', tx));
+    t.clock.advance(31 * DAY);
+    expect(prune()).toBe(1);
+    expect(ids()).not.toContain(review);
+  });
+
   it('keeps at most 5,000: the oldest read ones go first', () => {
     const insert = t.db.conn.prepare(
       `insert into inbox_items (id, kind, title_key, href, event_seq, at, read_at, created_at)
