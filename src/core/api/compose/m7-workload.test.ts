@@ -169,7 +169,7 @@ describe.runIf(local)('the budgets of the work milestone', () => {
         .pluck()
         .get(q.includes('-') ? '"KODA-4711"' : q.replaceAll(/(\S+)/g, '"$1"*'));
       say(`search.query, ${name}: ${q} in ${String(found)} texts`, one);
-      all.push(one.p95);
+      all.push(one.p95 ?? Number.POSITIVE_INFINITY);
     }
     expect(Math.max(...all)).toBeLessThanOrEqual(50);
   });

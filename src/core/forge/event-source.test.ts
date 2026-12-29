@@ -86,6 +86,7 @@ function repository(provider: 'github' | 'gitlab' | 'bitbucket' = 'github') {
       (value) => (value as { number: number }).number === Number(single?.[2]),
     );
     if (found) return Response.json(found);
+    if (single) return new Response(null, { status: 404 });
     return Response.json([]);
   }, provider);
   f.clock.set(NOW);
@@ -145,6 +146,15 @@ it('L18 §5.7.1: an issue that closes changes its status, with the same key on b
   };
   expect(told).toMatchObject([{ ...change, previous: { status: 'open' } }]);
   expect(polled.events).toMatchObject([change]);
+});
+
+it.each([
+  ['issues', { action: 'deleted', issue: { number: 9 } }],
+  ['pull_request', { action: 'opened', pull_request: { number: 9 } }],
+])('L18 §5.7.1: a delivery about something that is gone (%s) tells nothing', async (kind, body) => {
+  const { source, watched } = repository();
+  const delivery = { id: 'd1', headers: { 'x-github-event': kind }, body, cursor: null };
+  await expect(source.ingest(watched, delivery, signal)).resolves.toEqual([]);
 });
 
 it('L18 §5.7.1: a failed workflow and a merged pull request are told, an old merge is not', async () => {
