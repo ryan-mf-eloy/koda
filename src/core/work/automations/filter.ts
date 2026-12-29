@@ -98,18 +98,26 @@ function readValue(text: string, start: number): { value: string; end: number } 
   return { value: text.slice(start + 1, close), end: close + 1 };
 }
 
-function readPath(text: string, start: number): { path: string; end: number } {
+function readPath(
+  text: string,
+  start: number,
+  names: readonly string[],
+): { path: string; end: number } {
   const end = text.indexOf(':', start);
   const space = text.indexOf(' ', start);
   if (end < 0 || (space >= 0 && space < end)) throw invalid(start + 1);
   const path = text.slice(start, end);
-  const known = Object.hasOwn(ALIASES, path) || /^(?:\/(?:[^~/]|~[01])*)+$/.test(path);
+  const known =
+    Object.hasOwn(ALIASES, path) || names.includes(path) || /^(?:\/(?:[^~/]|~[01])*)+$/.test(path);
   if (!known) throw invalid(start + 1);
   return { path, end: end + 1 };
 }
 
-/** Throws `automation.invalid_filter` with the column, counted from 1. */
-export function parseFilter(text: string): Filter {
+/**
+ * Throws `automation.invalid_filter` with the column, counted from 1. `names` are the fields of the
+ * event the filter is for.
+ */
+export function parseFilter(text: string, names: readonly string[] = []): Filter {
   if (text.length > FILTER_LIMITS.chars) throw invalid(FILTER_LIMITS.chars + 1);
   const clauses: Clause[] = [];
   let at = 0;
@@ -120,7 +128,7 @@ export function parseFilter(text: string): Filter {
     }
     if (clauses.length === FILTER_LIMITS.clauses) throw invalid(at + 1);
     const negated = text[at] === '!';
-    const { path, end } = readPath(text, negated ? at + 1 : at);
+    const { path, end } = readPath(text, negated ? at + 1 : at, names);
     const { value, end: next } = readValue(text, end);
     clauses.push({ negated, path, value: wildcard(value) });
     at = next;

@@ -30,9 +30,10 @@ const NO_EVENT = {
 function outside(
   trigger: Extract<Trigger, { kind: 'event' | 'webhook' }>,
   before: AutomationRow | undefined,
+  names: readonly string[] = [],
 ): Definition {
   const filter = trigger.filter ?? before?.filter ?? '';
-  parseFilter(filter);
+  parseFilter(filter, names);
   return {
     filter,
     payload_is_request:
@@ -76,7 +77,7 @@ function triggerColumns(
       return {
         ...common,
         ...NO_SCHEDULE,
-        ...outside(trigger, before),
+        ...outside(trigger, before, ctx.events.fields?.(source, event)),
         event_source: source,
         event_account_id: accountId ?? null,
         event_name: event,

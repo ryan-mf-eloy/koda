@@ -7,6 +7,7 @@ import { adoptImported, type ImportedRoutines } from './adopt';
 import { createContext } from './context';
 import { createDefinitions } from './definitions';
 import { createDispatcher } from './dispatch';
+import { createExternal } from './external';
 import { createHooks } from './hooks';
 import { createHookSecrets } from './hook-secrets';
 import { createLifecycle } from './lifecycle';
@@ -128,6 +129,8 @@ export function createAutomations(
 
   return {
     service,
+    /** How an event of a connected app starts a run (§5.7.3). */
+    external: createExternal(ctx),
     /** What `automations.setEnabled` is allowed by (`accessFor`, §3.2). */
     accessRow(id: string) {
       const stored = readAutomation(ctx.db.conn, id);

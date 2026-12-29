@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import * as z from 'zod';
 import type { InstructionSource } from '@koda/contracts/entities/session';
 import type { Principal } from '@koda/contracts/principal';
 import { PrincipalSchema } from '@koda/contracts/schemas/principal';
@@ -22,6 +23,34 @@ export interface Payload {
   title?: string;
   url?: string;
   author?: string;
+}
+
+const optional = z.string().optional().catch(undefined);
+/** What the intake stores of an event (§5.7.4). Every other stored payload has a `value`. */
+const EnvelopeSchema = z.looseObject({
+  source: z.string(),
+  event: z.string(),
+  accountId: optional,
+  thread: optional,
+  title: optional,
+  url: optional,
+  actor: z.looseObject({ name: optional }).nullish().catch(null),
+});
+
+export function readPayload(json: string): Payload {
+  const stored: unknown = JSON.parse(json);
+  const envelope = EnvelopeSchema.safeParse(stored);
+  if (!envelope.success || 'value' in envelope.data) return stored as Payload;
+  const { accountId, thread, title, url, actor } = envelope.data;
+  const author = actor?.name;
+  return {
+    value: stored,
+    ...(accountId === undefined ? {} : { accountId }),
+    ...(thread === undefined ? {} : { thread }),
+    ...(title === undefined ? {} : { title }),
+    ...(url === undefined ? {} : { url }),
+    ...(author === undefined ? {} : { author }),
+  };
 }
 
 export type Identity = Pick<

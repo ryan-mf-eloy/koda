@@ -1263,7 +1263,7 @@ requested only by L17 two-way sync and Koda-registered webhooks, each listed in 
 #### 5.7.4 Payload shape and taint
 
 The envelope stored in the blob and read by `{{event}}`:
-`{ source, event, occurredAt, actor: { id, name? } | null, resource: { kind, id, key?, url? },
+`{ source, event, accountId, occurredAt, actor: { id, name? } | null, resource: { kind, id, key?, url? },
 thread: string | null, title?, url?, fields, createdByKoda, raw }` (`thread` per source as listed in
 §5.8), where `raw` is the vendor object (≤ 1 MiB; larger is cut with a marker). `occurredAt` is the
 vendor's time of the change where its record gives one (history entry, changelog, event or message

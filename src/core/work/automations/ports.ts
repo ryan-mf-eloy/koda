@@ -127,6 +127,8 @@ export interface PayloadStore {
     bind: (tx: WriteTx, blobId: string) => void,
   ): Promise<void>;
   read(blobId: string): Promise<string | null>;
+  /** Makes the run a second owner of a payload that is stored already. */
+  share(tx: WriteTx, blobId: string, automationRunId: string): void;
   drop(tx: WriteTx, blobId: string, automationRunId: string): void;
 }
 
@@ -167,7 +169,11 @@ export interface AutomationsDeps {
   agents: { get(id: string): AgentFacts | undefined };
   accounts: { connected(id: string): boolean };
   /** The events a trigger may name (L18 §5.7.1). Its sources are E2's. */
-  events: { knows(source: string, event: string): boolean };
+  events: {
+    knows(source: string, event: string): boolean;
+    /** The names its filter can use, as `automations.eventCatalog` lists them. */
+    fields?(source: string, event: string): readonly string[];
+  };
   killSwitch: { isEngaged(): boolean };
   engine: AutomationEngine;
   secrets: AutomationSecrets;
