@@ -52,6 +52,30 @@ const SCENARIOS: Record<
     expect((await client.settings.all({})).device['density']).toBe('compact');
     expect(await feedSince(client, before)).toEqual([['settings', 'density']]);
   },
+  'automations.update': async (client) => {
+    const agent = await drivenAgent(client);
+    const { value: row } = await client.automations.create({
+      name: 'Digest',
+      agentId: agent.id,
+      prompt: 'Write the digest',
+      trigger: { kind: 'schedule', cron: '0 7 * * *', tz: 'UTC' },
+    });
+    const before = await head(client);
+    const { value } = await client.automations.update({ id: row.id, patch: { name: 'News' } });
+    expect([value.name, value.prompt]).toEqual(['News', 'Write the digest']);
+    expect(await feedSince(client, before)).toContainEqual(['automations', row.id]);
+    await expect(
+      client.automations.update({ id: 'aut_01JM0CK0000000000000000099', patch: { name: 'x' } }),
+    ).rejects.toMatchObject({ code: 'rpc.not_found' });
+  },
+  'bridge.setSettings': async (client) => {
+    // No account of a chat service is connected in this seed, so the entry of the state machine is
+    // the refusal. `m7-bridge.contract.ts` has the settings of a connected one.
+    const accountId = 'acc_01JM0CK0000000000000000099';
+    await expect(
+      client.bridge.setSettings({ accountId, senderHourlyLimit: 10 }),
+    ).rejects.toMatchObject({ code: 'bridge.not_a_bridge' });
+  },
   'agents.update': async (client) => {
     const agent = await drivenAgent(client);
     const before = await head(client);

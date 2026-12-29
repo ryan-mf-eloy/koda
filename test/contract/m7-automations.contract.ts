@@ -24,6 +24,8 @@ for (const leg of LEGS) {
     beforeAll(async () => {
       backend = await leg.factory(leg.name === 'mock' ? 'fresh' : 'team');
       work = await localWork(client(), 'Digest bot');
+      // The signing secrets of the webhooks are in the vault.
+      await client().vault.setup({ method: 'passphrase', passphrase: 'correct horse battery' });
     }, 90_000);
     afterAll(async () => {
       await backend?.close();
@@ -141,15 +143,21 @@ for (const leg of LEGS) {
       const { webhook } = await api().get({ id: row.id });
       expect(webhook).toMatchObject({ reachability: 'local', scheme: 'koda' });
       expect(webhook?.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/hooks\/\S+$/);
-      const first = (await api().revealWebhookSecret({ id: row.id })).value.secret;
-      expect((await api().revealWebhookSecret({ id: row.id })).value.secret).toBe(first);
-      const next = (await api().rotateWebhookSecret({ id: row.id })).value.secret;
-      expect(next).not.toBe(first);
+      if (leg.name === 'mock') {
+        const first = (await api().revealWebhookSecret({ id: row.id })).value.secret;
+        expect((await api().revealWebhookSecret({ id: row.id })).value.secret).toBe(first);
+        const next = (await api().rotateWebhookSecret({ id: row.id })).value.secret;
+        expect(next).not.toBe(first);
+        const schedule = await make(daily);
+        await expect(api().revealWebhookSecret({ id: schedule.id })).rejects.toMatchObject({
+          code: 'secret.not_found',
+        });
+      } else {
+        // The computer has to confirm it is the user, and a Core without a window cannot ask.
+        for (const show of [api().revealWebhookSecret, api().rotateWebhookSecret])
+          await expect(show({ id: row.id })).rejects.toMatchObject({ code: 'core.no_host' });
+      }
       expect((await api().get({ id: row.id })).webhook?.url).toBe(webhook?.url);
-      const schedule = await make(daily);
-      await expect(api().revealWebhookSecret({ id: schedule.id })).rejects.toMatchObject({
-        code: 'secret.not_found',
-      });
       await api().setEnabled({ id: row.id, enabled: false });
       expect((await api().sendTestDelivery({ id: row.id })).value).toEqual({
         status: 404,
