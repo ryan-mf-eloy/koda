@@ -473,6 +473,11 @@ Wrap returned text, including error results, as untrusted source `mcp` after
 redaction and truncation. Return only validated app blocks for the producing
 server and step, separately from model content.
 
+A native tool shows a card in the reply of its run only when the stored call
+is one that may: a forge card for the session's own project (R3036), or the
+task that `task_create` made (L17 §5.12). Anything else it returns as a block
+is dropped.
+
 Retry after expiry creates a new step. Compare its prepared destination and
 risk to the original sealed binding before dispatch. A missing dynamic binding
 or a mismatch prevents execution (R2161). An Allow once for that retry covers
