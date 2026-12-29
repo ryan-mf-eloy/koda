@@ -1,3 +1,4 @@
+import type { Approval } from '@koda/contracts/entities/approval';
 import {
   createNeedsYou,
   type ApprovalSnapshot,
@@ -133,7 +134,10 @@ export function inboxSourcesOf(db: Db, more: InboxPorts = {}): InboxSources {
 /** Builds the consumers over the kernel's database and starts them (safe mode too: the rows follow the stored events). */
 export function buildNeedsYou(
   k: Kernel,
-  deps: { inbox: InboxService } & InboxPorts,
+  deps: {
+    inbox: InboxService;
+    approvals: { accessRow(id: string): unknown; get(id: string): Approval };
+  } & InboxPorts,
 ): NeedsYouService {
   const service = createNeedsYou({
     db: k.db,
@@ -146,7 +150,8 @@ export function buildNeedsYou(
     warn: (message, fields) => k.logger.warn(message, fields),
     onFeedAppended: (handler) => k.bus.on('feed.appended', () => handler()),
   });
-  deps.inbox.attachNeedsYou();
+  const { approvals } = deps;
+  deps.inbox.attachNeedsYou((id) => (approvals.accessRow(id) ? approvals.get(id) : undefined));
   service.start();
   k.bus.on('core.stopping', () => service.stop());
   return service;
