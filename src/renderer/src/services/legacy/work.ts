@@ -2,10 +2,10 @@ import type { Automation, ID, InboxItem, Skill, Task, TaskWorkflow } from '@/dom
 import { automations } from '@/mocks/automations';
 import { inboxItems } from '@/mocks/inbox';
 import { skills } from '@/mocks/skills';
-import { tasks } from '@/mocks/tasks';
 import { taskWorkflow } from '@/mocks/workflow';
-import { currentDataLayer } from '../data/runtime';
+import { readQuery } from '../data/read';
 import type { KodaTarget } from '../target';
+import { toTaskView } from '../views/tasks';
 import { unavailable } from './unavailable';
 
 /**
@@ -28,11 +28,8 @@ export interface LegacyWork {
 const ok = <T>(value: T): Promise<T> => Promise.resolve(value);
 const none = () => Promise.reject(unavailable());
 
-function listTasks() {
-  const transport = currentDataLayer()?.transport;
-  if (transport && transport.kind !== 'mock') return ok([]);
-  return transport?.readMockTasks?.() ?? ok(structuredClone(tasks));
-}
+/** Quick search ranks tasks here until it asks `search.query` for them (L25 §5.1). */
+const listTasks = async () => (await readQuery('tasks.list', { limit: 200 })).items.map(toTaskView);
 
 const fixtures: LegacyWork = {
   skills: { list: () => ok(skills) },

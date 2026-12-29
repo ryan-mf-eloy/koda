@@ -927,7 +927,8 @@ it sends back:
 - **Voice notes.** Transcribed only when the account's opt-in is on: "Transcribe voice notes (audio
   is sent to <provider>)", a per-account switch (`bridge_settings.transcribe_voice`, L18 §2.3)
   set only at `local-desktop`, which names the transcription provider chosen as for dictation
-  (§5.5) and records `transcribe_ack_at`. With it on, each note is a transcription call with
+  (§5.5) and records `transcribe_ack_at` and `transcribe_model`. When another model is configured
+  later, the yes does not cover it: notes stay untranscribed until the person agrees again (R4306). With it on, each note is a transcription call with
   `purpose = 'transcription'` charged to the bound agent (L21) after the agent-day budget check
   (L09 §5.13; over budget the note is attached untranscribed with the notice); the transcript is
   attached as untrusted text inside delimiters with the audio kept. With it off, or with no

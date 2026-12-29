@@ -12,14 +12,17 @@ import { activeSession } from '../sessions/sessions';
 import { advance, type Poster } from './advance';
 import { createUpkeep } from './boot';
 import { createChannelTools } from './channel-tools';
+import { createChannelWork, type ChannelWorkDeps } from './channel-work';
 import { createControls } from './controls';
 import { createDelegateTool } from './delegate-tool';
 import { joinConversation } from './join';
 import { createMembers } from './members';
+import { parseMentions } from './mentions';
 import { payloadOf } from './payload';
 import { listWorkers } from './list';
 import type { ChannelHooks, ChannelsDeps, WorkerRow } from './ports';
 import { createRequests } from './requests';
+import { createAskedCalls } from './recorded';
 import { route } from './route';
 import { directWorker } from './start';
 import { busyOf, rosterOf } from './roster';
@@ -193,6 +196,20 @@ export function createChannels(ctx: EngineCtx, deps: ChannelsModuleDeps) {
     controls.cancelWork(tx, conversationId, agentId),
   );
 
+  const toolDeps: ChannelWorkDeps = {
+    ctx,
+    work,
+    deps,
+    states,
+    requests,
+    controls,
+    say(tx, { sessionId, ...input }, blocks) {
+      const result = post(tx, { ...input, sessionId }, { blocks });
+      if (result.status === 'refused') throw new KodaError(result.code);
+    },
+  };
+  const channelWork = createChannelWork(toolDeps);
+
   return {
     hooks,
     members,
@@ -204,20 +221,14 @@ export function createChannels(ctx: EngineCtx, deps: ChannelsModuleDeps) {
       cancel: controls.cancel,
     },
     tools: {
-      ...createChannelTools({
-        ctx,
-        work,
-        deps,
-        states,
-        requests,
-        controls,
-        say(tx, { sessionId, ...input }, blocks) {
-          const result = post(tx, { ...input, sessionId }, { blocks });
-          if (result.status === 'refused') throw new KodaError(result.code);
-        },
-      }),
+      ...createChannelTools(toolDeps, channelWork),
       delegate: createDelegateTool({ ctx, work, deps, states, controls }),
     },
+    /** Calls of runs that work somewhere else (§5.4). */
+    asked: createAskedCalls(toolDeps, channelWork),
+    /** The agents that `@Name` in a text means (§5.1). */
+    mentioned: (text: string) =>
+      parseMentions(text, (handle) => ctx.agents.find(handle)).agents.map(({ id }) => id),
     recompute: upkeep.recompute,
     tick: upkeep.tick,
     /** What the follow-up or the target of a transfer starts from (§5.2); null for other runs. */
@@ -227,4 +238,5 @@ export function createChannels(ctx: EngineCtx, deps: ChannelsModuleDeps) {
   };
 }
 
+export type { AskedCall, AskedCalls, HowItRuns } from './recorded';
 export type Channels = ReturnType<typeof createChannels>;

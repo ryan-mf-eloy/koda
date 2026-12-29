@@ -172,18 +172,23 @@ describe('M3 shapes on the mock Core (L28 §5.4, L30 §5.2)', () => {
       decision: 'ask',
       approvalId: approval.id,
     });
-    const item = (await client.inbox.list({ filter: 'needs-you' })).items[0];
+    const item = (await client.inbox.list({ filter: 'needs-you' })).items.find(
+      (row) => row.approvalId === approval.id,
+    );
     if (!item) throw new Error('the pending approval has an inbox item');
+    const { count } = await client.needsYou.count({});
+    const newest = async () => (await client.inbox.latest({}))[0];
     await client.inbox.markRead({ ids: [item.id], read: true });
     await client.inbox.markAllRead({ filter: 'all' });
-    expect((await client.inbox.counts({})).needsYou).toBe(1);
-    expect((await client.inbox.list({ filter: 'finished' })).items).toEqual([]);
+    expect((await client.inbox.counts({})).needsYou).toBe(count);
+    const finished = (await client.inbox.list({ filter: 'finished' })).items;
+    expect(finished.every((row) => row.read)).toBe(true);
     await client.inbox.snooze({ id: item.id });
-    expect(await client.inbox.latest({})).toEqual([]);
+    expect(await newest()).not.toMatchObject({ id: item.id });
     await client.inbox.unsnooze({ id: item.id });
-    expect(await client.inbox.latest({})).toEqual([item]);
-    expect((await client.needsYou.count({})).count).toBe(1);
-    expect((await client.needsYou.list({ limit: 50 })).items).toHaveLength(1);
+    expect(await newest()).toEqual(item);
+    expect((await client.needsYou.count({})).count).toBe(count);
+    expect((await client.needsYou.list({ limit: 50 })).items).toHaveLength(count);
     expect(
       await code(client.approvals.retry({ approvalId: approval.id, idempotencyKey: key() })),
     ).toBe('approval.not_expired');

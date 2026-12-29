@@ -5,7 +5,7 @@ import { KodaError } from '../../kernel';
 import type { EnqueueInput } from '../queue/check-run';
 import type { EngineCtx } from '../runs/context';
 import type { RunAgent } from '../runs/ports';
-import type { ExternalDelivery } from './delivery-input';
+import { bridgeThread, type ExternalDelivery } from './delivery-input';
 
 export function refuseThread(): never {
   throw new KodaError('run.external_session_required');
@@ -68,10 +68,51 @@ export function findThread(
         'select instruction_source,thread_key from engine_external_deliveries where conversation_id=? limit 1',
       )
       .get(row.id) as { instruction_source: string; thread_key: string } | undefined;
-    if (prior?.instruction_source !== source || prior.thread_key !== key) refuseThread();
+    if (prior && (prior.instruction_source !== source || prior.thread_key !== key)) refuseThread();
     return row.id;
   }
   return null;
+}
+
+/**
+ * Ends the threads of a bridge sender: the conversation stays, archived, and a later pairing starts
+ * a new one. The key keeps a tail, so that no desktop message can continue it (L18 §5.14 rule 9).
+ */
+export function closeThreads(
+  ctx: EngineCtx,
+  tx: WriteTx,
+  match: { accountId: string; senderId?: string; chatId?: string },
+): Id<'cnv'>[] {
+  const rows = tx.conn
+    .prepare(
+      `select id, kind, external_thread_key as key from conversations
+        where origin = 'bridge' and external_thread_key >= ? and external_thread_key < ?`,
+    )
+    .all(`${match.accountId}:`, `${match.accountId};`) as {
+    id: Id<'cnv'>;
+    kind: string;
+    key: string;
+  }[];
+  const closed: Id<'cnv'>[] = [];
+  const now = ctx.clock.now();
+  for (const { id, kind, key } of rows) {
+    const thread = bridgeThread(key);
+    if (!thread) continue;
+    if (match.senderId !== undefined && match.senderId !== thread.senderId) continue;
+    if (match.chatId !== undefined && match.chatId !== thread.chatId) continue;
+    tx.conn
+      .prepare(
+        `update conversations set external_thread_key = external_thread_key || ':closed:' || id,
+           status = 'archived', archived_at = ?, rev = rev + 1, updated_at = ? where id = ?`,
+      )
+      .run(now, now, id);
+    ctx.record(tx, 'conversation.archived', { conversationId: id, kind }, 'system', {
+      kind: 'conversation',
+      id,
+    });
+    closed.push(id);
+  }
+  return closed;
 }
 
 type ChosenModel = NonNullable<NonNullable<EnqueueInput['delivery']>['model']>;

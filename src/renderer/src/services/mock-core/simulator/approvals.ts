@@ -38,8 +38,16 @@ export class MockApprovals {
     this.kernel.change('inbox', null);
   }
 
+  /** Newest request first, as `approvals.list` answers. */
   list(): Approval[] {
-    return [...this.rows.values()];
+    return [...this.rows.values()].sort(
+      (a, b) => Date.parse(b.requestedAt) - Date.parse(a.requestedAt) || (a.id < b.id ? 1 : -1),
+    );
+  }
+
+  /** The requests the demo starts with. They belong to no run, and nothing expires them. */
+  seed(rows: readonly Approval[]): void {
+    for (const row of rows) this.rows.set(row.id, row);
   }
 
   get(id: string): Approval {

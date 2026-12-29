@@ -46,11 +46,11 @@ export function createPoller(deps: PollerDeps) {
       .get(source, accountId, resource) as PollRow | undefined;
 
   /** The one place that decides how often a resource is read. */
-  function pace(interest: Interest): Pick<PollRow, 'mode' | 'interval_s'> {
+  function pace(interest: Pick<Interest, keyof EventResource | 'pollOnly'>) {
     if (!interest.pollOnly && deps.delivered(interest))
-      return { mode: 'reconcile', interval_s: settings.reconcileMinutes() * 60 };
+      return { mode: 'reconcile', interval_s: settings.reconcileMinutes() * 60 } as const;
     const least = interests.sourceOf(interest.source)?.minPollSeconds ?? 0;
-    return { mode: 'primary', interval_s: Math.max(least, settings.pollSeconds()) };
+    return { mode: 'primary', interval_s: Math.max(least, settings.pollSeconds()) } as const;
   }
 
   /** Makes the rows match what is wanted now. A row that is gone takes its position with it. */
@@ -248,6 +248,7 @@ export function createPoller(deps: PollerDeps) {
     refresh,
     /** "Sync now" (L22 §5.6). */
     pollNow,
+    pace,
     cursorOf: (resource: EventResource) => row(resource)?.cursor ?? null,
     async idle() {
       while (inFlight.size > 0) await Promise.all(inFlight.values());

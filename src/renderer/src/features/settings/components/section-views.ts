@@ -12,6 +12,7 @@ import { NotificationsSection } from '../sections/NotificationsSection';
 import { ProfileSection } from '../sections/ProfileSection';
 import { PrivacySection } from '../sections/PrivacySection';
 import { ProvidersSection } from '../sections/ProvidersSection';
+import { TaskSourcesGroup } from '../task-sources/TaskSourcesGroup';
 import { ShortcutsSection } from '../sections/ShortcutsSection';
 
 export const sectionViews: Record<SettingsSectionId, ComponentType> = {
@@ -23,6 +24,7 @@ export const sectionViews: Record<SettingsSectionId, ComponentType> = {
   shortcuts: ShortcutsSection,
   providers: ProvidersSection,
   integrations: IntegrationsSection,
+  tasks: TaskSourcesGroup,
   labs: LabsSection,
   memory: MemorySection,
   git: GitSection,

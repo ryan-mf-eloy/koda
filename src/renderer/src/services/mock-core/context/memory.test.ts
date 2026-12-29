@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { createMockCore, fixtureId } from '..';
 
+import { passLead } from './test-lead';
 const agentId = fixtureId('agt', 'nova');
 const draft = {
   scope: 'agent' as const,
@@ -20,6 +21,7 @@ it('L11 §5.8 clears only the deleted agent and invalidates its memory scope eve
   const workspace = (
     await memory.create({ scope: 'workspace', kind: 'fact', title: 'Desk', content: 'Tuesday' })
   ).value;
+  await passLead(core);
   await agents.delete({ id: agentId, confirmName: agent.name });
   await expect(memory.get({ id: note.id })).rejects.toMatchObject({ code: 'memory.not_found' });
   expect((await memory.get({ id: workspace.id })).title).toBe('Desk');

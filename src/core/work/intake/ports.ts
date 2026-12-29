@@ -180,11 +180,22 @@ export interface SourceDefinition {
      * not offered: its triggers poll (§5.7.1).
      */
     recorded: boolean;
-    /** Who chooses the secret of a hook the user pastes. */
-    secret: 'koda' | 'vendor';
+    /** Who chooses the secret of a hook the user pastes. `account`: it came with the account. */
+    secret: 'koda' | 'vendor' | 'account';
     /** The vendor's hook is made through its API. */
     koda: boolean;
   };
+}
+
+/**
+ * What takes a whole delivery instead of the events in it: the chat bridge of WhatsApp (R4305). An
+ * account of its source needs the webhook, whether or not a trigger watches it.
+ */
+export interface DeliveryReceiver {
+  /** The key that signs the deliveries of the account. */
+  secret(accountId: string, signal: AbortSignal): Promise<string>;
+  /** Runs in the transaction that reserves the delivery: it stores, and calls nobody. */
+  receive(tx: WriteTx, accountId: string, body: unknown): void;
 }
 
 export interface AccountFacts {
@@ -261,6 +272,8 @@ export interface EventIntakeDeps {
   meta: KernelMeta;
   settings: IntakeSettings;
   sources: readonly SourceDefinition[];
+  /** By source: who takes deliveries that are messages of a chat and no events. */
+  chats?: Readonly<Record<string, DeliveryReceiver>>;
   accounts: {
     get(id: string): AccountFacts | undefined;
     list(): readonly AccountFacts[];
@@ -281,4 +294,17 @@ export interface EventIntakeDeps {
   listener: ListenerRoutes;
   /** 32 random bytes in base64url. */
   token(): string;
+  /** Other computers that events are delivered to. Absent: only this one. */
+  receivers?: EventReceivers | undefined;
+}
+
+export type ReceiverResource = EventResource & {
+  /** `event_subscriptions.receiver`; `desktop` is this computer. */
+  receiver: string;
+  events: string[];
+};
+export interface EventReceivers {
+  /** The public address of its listener; null while there is none. */
+  base(receiver: string): string | null;
+  wanted(): ReceiverResource[];
 }

@@ -1,4 +1,3 @@
-import type { CliRequest } from '../cli/ports';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
@@ -41,7 +40,7 @@ export interface EnqueueInput {
   inputOrigin?: 'send' | 'rewind';
   delivery?: {
     key: string;
-    deny?(request: CliRequest): never;
+    deny?(): never;
     /** The model that the automation asks for: its thread has no row before the first delivery. */
     model?: { modelId: string; connectionId: string };
   };
@@ -132,7 +131,7 @@ function runSelection(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput) {
 function intake(
   ctx: EngineCtx,
   input: EnqueueInput,
-  { modelId, connectionId, command, mode }: ReturnType<typeof runSelection>,
+  { conv, modelId, connectionId, command, mode }: ReturnType<typeof runSelection>,
 ) {
   return (
     ctx.cli?.intake(
@@ -148,6 +147,7 @@ function intake(
         device: input.provenance.principal.startsWith('device:'),
         tainted: input.tainted === true,
         ...(input.opensSession ? { opensSession: true } : {}),
+        ...(input.opensSession && input.delivery && !conv ? { opensThread: true } : {}),
       },
       input.delivery?.deny,
       command.requiresSkill,

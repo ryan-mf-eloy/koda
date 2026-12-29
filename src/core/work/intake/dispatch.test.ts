@@ -1,7 +1,7 @@
 import { expect, it, onTestFinished } from 'vitest';
 import { publishEvent } from '../../db';
 import { migratedTestDb } from '../../db/testing';
-import { handledValue } from './match';
+import { handledValue, valueDigest } from './match';
 import type { SourceDefinition } from './ports';
 import { fakeVendor, intakeHarness, issue, occurrence, sourceOf, TEAM } from './testing';
 
@@ -226,7 +226,7 @@ it('L18 §5.13.3: a key that a host handled is not run again, and a value one ti
     )
     .run(
       changed,
-      handledValue({ source: 'linear', accountId }, 'i1', 'status', 'done'),
+      handledValue({ source: 'linear', accountId }, 'i1', 'status', valueDigest('done')),
       x.h.now() + 1,
     );
   await poll('done');

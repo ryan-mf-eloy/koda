@@ -105,6 +105,3 @@ export function mentionedIds(text: string, people: Mentionable[]): string[] {
     ),
   ];
 }
-
-/** Where a mention leads: the direct conversation with that agent. */
-export const mentionHref = (agentId: string) => `/chat/dm-${agentId}`;

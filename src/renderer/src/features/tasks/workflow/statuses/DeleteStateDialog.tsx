@@ -2,31 +2,44 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { WorkflowState } from '@/domain';
 import { Button, Dialog, Field, Select, toast } from '@/design-system/primitives';
+import type { TaskView } from '@/services';
 import { StateGlyph } from '../../components/StateGlyph';
 import { useStateName } from '../../lib/use-state-name';
 import { statesIn } from '../../lib/workflow';
-import { useWorkflowStore } from '../../store/workflow-store';
+import { useStates } from '../../store/use-team-workflow';
+import { changeWorkflow } from '../../store/workflow-commands';
 
 export interface DeleteStateDialogProps {
   /** The state to delete; `null` keeps the dialog closed. */
   state: WorkflowState | null;
-  count: number;
+  /** Tasks in it; undefined while that is not known. */
+  count: number | undefined;
   onClose: () => void;
 }
 
-/** Confirms deleting a state and lets the user pick where its tasks go (same kind only). */
+/**
+ * Confirms deleting a state. It always asks where its tasks go (same kind only): one can arrive
+ * between the count and the click.
+ */
 export function DeleteStateDialog({ state, count, onClose }: DeleteStateDialogProps) {
   const { t } = useTranslation('tasks');
   const stateName = useStateName();
-  const states = useWorkflowStore((store) => store.states);
-  const removeState = useWorkflowStore((store) => store.removeState);
+  const states = useStates();
   const others = state ? statesIn(states, state.category).filter((s) => s.id !== state.id) : [];
+  const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<string>();
   const target = others.find((s) => s.id === picked) ?? others[0];
 
-  const confirm = () => {
+  const confirm = async () => {
     if (!state || !target) return;
-    removeState(state.id, target.id);
+    setBusy(true);
+    const done = await changeWorkflow('workflow.removeState', {
+      id: state.id as TaskView['stateId'],
+      moveToId: target.id as TaskView['stateId'],
+    });
+    setBusy(false);
+    // Refused: the dialog stays, the reason is in a toast.
+    if (!done) return;
     toast({
       title: t('workflow.statuses.delete.done', { name: stateName(state) }),
       description: count
@@ -52,9 +65,11 @@ export function DeleteStateDialog({ state, count, onClose }: DeleteStateDialogPr
       hideClose
       title={t('workflow.statuses.delete.title', { name })}
       description={
-        count
-          ? t('workflow.statuses.delete.description', { count })
-          : t('workflow.statuses.delete.empty')
+        count === undefined
+          ? t('workflow.statuses.delete.unknown')
+          : count
+            ? t('workflow.statuses.delete.description', { count })
+            : t('workflow.statuses.delete.empty')
       }
       initialFocus="first"
       footer={
@@ -62,13 +77,13 @@ export function DeleteStateDialog({ state, count, onClose }: DeleteStateDialogPr
           <Button variant="ghost" onClick={onClose}>
             {t('workflow.actions.cancel')}
           </Button>
-          <Button variant="danger" onClick={confirm}>
+          <Button variant="danger" disabled={busy || !target} onClick={() => void confirm()}>
             {t('workflow.statuses.delete.confirm')}
           </Button>
         </>
       }
     >
-      {count && target ? (
+      {target ? (
         <Field label={t('workflow.statuses.delete.moveTo')}>
           <Select
             value={target.id}

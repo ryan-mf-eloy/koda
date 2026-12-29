@@ -4,6 +4,7 @@ import type { MockContext } from '../handlers/types';
 import { fail, result } from '../kernel';
 import type { Agent } from '@koda/contracts/entities/agent';
 import { setGrant, writeAgentGrants } from './grants';
+import { removeLinks } from '../work/sources';
 import { account, type Entry } from './catalogue';
 import { ok, page, privateForm, ttl, type Handlers } from './shared';
 
@@ -52,6 +53,7 @@ function disconnect(ctx: MockContext, id: string, accountId?: string) {
   const entry = connections.entry(id);
   if (accountId) account(entry, accountId);
   connections.cancelConnect(id);
+  removeLinks(ctx, (link) => link.source === id && (!accountId || link.accountId === accountId));
   entry.view.accounts = entry.view.accounts.filter((row) => {
     if (accountId && row.id !== accountId) return true;
     connections.confirmations.delete(row.id);

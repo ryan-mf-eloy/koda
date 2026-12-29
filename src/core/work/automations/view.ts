@@ -4,7 +4,9 @@ import type { RoutineTrigger } from '@koda/contracts/entities/automation-trigger
 import { toIso } from '../../kernel';
 import type { AutomationsCtx } from './context';
 import { occurrencesUntil } from './cron';
+import { eventTriggerOf } from './external';
 import type { AutomationRow, RunRow } from './rows';
+import { nextRun } from './schedule';
 
 /** Rows as clients read them (L18 §3.1, §9). */
 
@@ -14,7 +16,7 @@ const parsed = <T>(json: string | null): T | undefined =>
 /** Ids and enumerations were checked when the row was written. */
 const known = <T>(value: unknown) => value as T;
 
-function triggerOf(row: AutomationRow): RoutineTrigger {
+export function triggerOf(row: AutomationRow): RoutineTrigger {
   const common = { label: row.trigger_label, overlap: row.overlap };
   switch (row.trigger_kind) {
     case 'schedule':
@@ -49,7 +51,30 @@ function triggerOf(row: AutomationRow): RoutineTrigger {
   }
 }
 
-function definition(row: AutomationRow) {
+/** The path in use now (L18 §3.1). A host that fires it polls at a pace of its own. */
+function deliveryOf(ctx: AutomationsCtx, row: AutomationRow): Pick<Automation, 'eventDelivery'> {
+  const trigger = row.trigger_kind === 'event' ? eventTriggerOf(row) : undefined;
+  const host = ctx.elsewhere?.fires(row.id) ? row.host_id : null;
+  const path = trigger && ctx.events.path?.(trigger, host === null ? 'desktop' : `host:${host}`);
+  if (!path) return {};
+  const { active, pollSeconds } = path;
+  const known = pollSeconds !== undefined && host === null;
+  return {
+    eventDelivery: {
+      mode: row.event_delivery,
+      active,
+      latencyKey: `automations.latency.${active === 'poll' ? 'poll' : 'instant'}`,
+      ...(known ? { pollSeconds } : {}),
+    },
+  };
+}
+
+function definition(ctx: AutomationsCtx, row: AutomationRow) {
+  // The column is empty while another place fires it.
+  const next =
+    row.enabled === 1 && ctx.elsewhere?.fires(row.id)
+      ? nextRun(row, Math.max(ctx.clock.now(), row.last_scheduled_at ?? 0))
+      : row.next_run_at;
   const precheck = parsed<string[]>(row.precheck_argv);
   return known<Omit<Automation, 'id' | 'agentId' | 'prompt' | 'runs'>>({
     name: row.name,
@@ -73,7 +98,9 @@ function definition(row: AutomationRow) {
       : {}),
     ...(row.host_id === null ? {} : { hostId: row.host_id }),
     runsOnHost: row.runs_on_host === 1,
-    ...(row.next_run_at === null ? {} : { nextRunAt: toIso(row.next_run_at) }),
+    ...ctx.elsewhere?.view(row.id),
+    ...deliveryOf(ctx, row),
+    ...(next === null ? {} : { nextRunAt: toIso(next) }),
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
     author: row.author_kind,
@@ -126,7 +153,7 @@ export function automationView(ctx: AutomationsCtx, row: AutomationRow, runs = 1
     agentId: known<Automation['agentId']>(row.agent_id),
     prompt: row.prompt,
     runs: recentRuns(ctx, row.id, runs),
-    ...definition(row),
+    ...definition(ctx, row),
   };
 }
 
@@ -141,6 +168,7 @@ export function detailView(ctx: AutomationsCtx, row: AutomationRow): AutomationD
             url: `${base}/hooks/${row.webhook_token}`,
             reachability,
             scheme: row.webhook_scheme,
+            ...ctx.elsewhere?.webhook(row.id),
           },
         }),
     ...(row.cron === null || row.tz === null
@@ -161,7 +189,7 @@ export function routineView(ctx: AutomationsCtx, row: AutomationRow): Routine {
     agentId: known<Routine['agentId']>(row.agent_id),
     instruction: row.prompt,
     ...(last === null ? {} : { lastRunAt: toIso(last) }),
-    ...definition(row),
+    ...definition(ctx, row),
   };
 }
 

@@ -1,14 +1,24 @@
 import { CheckCheck, Inbox } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import { Button, ComingSoon, Page, PageHeader, Tabs, toast } from '@/design-system/primitives';
-import type { InboxItem } from '@/domain';
-import { isUnavailable, services, useAgentViews, useResource } from '@/services';
+import {
+  Button,
+  ComingSoon,
+  EmptyState,
+  Page,
+  PageHeader,
+  Tabs,
+  toast,
+} from '@/design-system/primitives';
+import { useAgentViews, useLeadAgent } from '@/services';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { RightPanelContent, useLayout, usePageTab } from '@/shared/layout';
 import { useElementWidth } from '../hooks/use-element-width';
+import { useInbox } from '../hooks/use-inbox';
 import { useInboxKeys } from '../hooks/use-inbox-keys';
-import { FILTERS, stepSelection, unreadCounts, visibleItems } from '../lib/inbox-logic';
+import { answer, markAllRead, setRead, snooze, unsnooze } from '../lib/commands';
+import { FILTERS, stepSelection, type InboxEntry } from '../lib/inbox-view';
 import { useInboxStore } from '../store';
 import { CaughtUp } from './CaughtUp';
 import { InboxList } from './InboxList';
@@ -19,12 +29,13 @@ const WIDE = 820;
 
 /** /inbox — everything that happened while you were away, most urgent first. */
 export function InboxPage() {
-  const { t } = useTranslation('inbox');
+  const { t, i18n } = useTranslation('inbox');
   const navigate = useNavigate();
-  const source = useResource(() => services.inbox.list(), []);
   const agentList = useAgentViews();
+  const lead = useLeadAgent();
+  const { list, rows, counts } = useInbox();
   const store = useInboxStore();
-  const { items, seeded, filter, snoozed, showRead } = store;
+  const { filter, showRead } = store;
   const bodyRef = useRef<HTMLDivElement>(null);
   const width = useElementWidth(bodyRef);
   // Wide: list + preview side by side. Narrow: the preview moves to the right panel (if open).
@@ -33,40 +44,43 @@ export function InboxPage() {
   const panelOpen = useLayout((state) => state.rightPanelOpen);
   const previewInPanel = !wide && panelOpen;
 
-  useEffect(() => {
-    if (source.status === 'ready') useInboxStore.getState().seed(source.data);
-  }, [source.status, source.data]);
-
   const agents = useMemo(
     () => new Map((agentList.data ?? []).map((agent) => [agent.id, agent])),
     [agentList.data],
   );
-  const counts = unreadCounts(items, snoozed);
   usePageTab({
     title: t('title'),
     icon: <Inbox strokeWidth={1.75} />,
   });
 
-  const rows = visibleItems(items, { filter, snoozed, showRead });
-  const caughtUp = seeded && (rows.length === 0 || (counts[filter] === 0 && !showRead));
+  const loaded = list.status === 'ready' || rows.length > 0;
+  const caughtUp = loaded && rows.length === 0 && !list.hasMore;
   const selected =
     rows.find((item) => item.id === store.selectedId) ?? (wide ? rows[0] : undefined);
-  const readHidden = visibleItems(items, { filter, snoozed }).filter((item) => item.read).length;
 
-  const open = (item: InboxItem) => {
-    store.markRead(item.id);
+  const open = (item: InboxEntry) => {
+    if (!item.read && !item.waiting) void setRead(item.id, true);
     void navigate(item.href);
   };
-  const toggleRead = (item: InboxItem) => store.markRead(item.id, !item.read);
-  const snooze = (item: InboxItem) => {
-    store.snooze(item.id);
+  const toggleRead = (item: InboxEntry) => {
+    if (!item.waiting) void setRead(item.id, !item.read);
+  };
+  const snoozeItem = async (item: InboxEntry) => {
+    const until = await snooze(item.id);
+    if (!until) return;
+    const time = new Intl.DateTimeFormat(i18n.language, {
+      weekday: 'long',
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(new Date(until));
     toast({
-      title: t('snoozed.title'),
+      title: t('snoozed.title', { time }),
       description: item.title,
-      action: { label: t('common:actions.undo'), onClick: () => store.unsnooze(item.id) },
+      action: { label: t('common:actions.undo'), onClick: () => void unsnooze(item.id) },
     });
   };
-  const select = (item: InboxItem) => (wide || previewInPanel ? store.select(item.id) : open(item));
+  const select = (item: InboxEntry) =>
+    wide || previewInPanel ? store.select(item.id) : open(item);
 
   useInboxKeys({
     onMove: (step) => {
@@ -82,27 +96,24 @@ export function InboxPage() {
     onToggleRead: () => selected && toggleRead(selected),
     onOpen: () => selected && open(selected),
     onChoose: (index) => {
-      if (selected?.kind !== 'decision' || store.decisions[selected.id]) return;
-      const choice = (['approve', 'deny'] as const)[index];
-      if (choice) store.decide(selected.id, choice);
+      const option = selected?.decision?.options[index];
+      if (selected && option) answer(selected, option);
     },
   });
-
-  const ready = seeded && agentList.status === 'ready';
 
   return (
     <Page>
       <PageHeader
         title={t('title')}
         icon={<Inbox strokeWidth={1.75} />}
-        count={ready ? counts.all : undefined}
+        count={counts?.all}
         actions={
           <Button
             variant="ghost"
             size="sm"
             icon={<CheckCheck strokeWidth={1.75} />}
-            disabled={!counts[filter]}
-            onClick={store.markAllRead}
+            disabled={!counts?.[filter]}
+            onClick={() => void markAllRead()}
           >
             {t('markAllRead')}
           </Button>
@@ -115,20 +126,31 @@ export function InboxPage() {
             items={FILTERS.map((value) => ({
               value,
               label: t(`filters.${value}`),
-              count: counts[value] || undefined,
+              count: counts?.[value] || undefined,
             }))}
           />
         }
       />
       <div ref={bodyRef} className="flex min-h-0 flex-1">
-        {isUnavailable(source) ? (
+        {list.status === 'unavailable' ? (
           <ComingSoon fill />
-        ) : !ready ? (
+        ) : list.status === 'error' && !loaded ? (
+          <EmptyState
+            className="flex-1"
+            icon={<Inbox strokeWidth={1.75} />}
+            title={list.error ? translateMessage(list.error.messageRef) : t('loadFailed')}
+            action={
+              <Button variant="secondary" size="sm" onClick={() => void list.refetch()}>
+                {t('common:actions.retry')}
+              </Button>
+            }
+          />
+        ) : !loaded ? (
           <InboxSkeleton />
         ) : caughtUp ? (
           <CaughtUp
-            spec={agents.get('nova')?.mascot}
-            readCount={readHidden}
+            spec={lead?.mascot}
+            readHidden={!showRead}
             onShowRead={() => store.setShowRead(true)}
           />
         ) : (
@@ -142,34 +164,36 @@ export function InboxPage() {
             >
               <InboxList
                 items={rows}
+                list={list}
                 agents={agents}
                 selectedId={selected?.id}
                 onSelect={select}
                 onToggleRead={toggleRead}
-                onSnooze={snooze}
+                onSnooze={(item) => void snoozeItem(item)}
                 onOpen={open}
               />
             </div>
             {wide && selected ? (
               <InboxPreview
+                key={selected.id}
                 item={selected}
                 agent={selected.agentId ? agents.get(selected.agentId) : undefined}
                 onToggleRead={() => toggleRead(selected)}
-                onSnooze={() => snooze(selected)}
+                onSnooze={() => void snoozeItem(selected)}
                 onOpen={() => open(selected)}
               />
             ) : null}
           </>
         )}
       </div>
-      {ready && !caughtUp && previewInPanel && selected ? (
+      {!caughtUp && previewInPanel && selected ? (
         <RightPanelContent>
           <InboxPreview
             compact
             item={selected}
             agent={selected.agentId ? agents.get(selected.agentId) : undefined}
             onToggleRead={() => toggleRead(selected)}
-            onSnooze={() => snooze(selected)}
+            onSnooze={() => void snoozeItem(selected)}
             onOpen={() => open(selected)}
           />
         </RightPanelContent>

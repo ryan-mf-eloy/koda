@@ -69,10 +69,3 @@ export const zoomTools = {
   list_meetings: zoomList('meetings'),
   list_recordings: zoomList('recordings'),
 };
-export const discordTools = {
-  read_messages: operation(
-    z.strictObject({ channel: z.string().regex(/^\d{1,20}$/) }),
-    z.array(z.object({ id: identifier, content: z.string().max(8192) })),
-    async (c, a) => (await c.json('/api/v10/channels/' + a.channel + '/messages')).data,
-  ),
-};

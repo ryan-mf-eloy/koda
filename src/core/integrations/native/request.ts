@@ -4,6 +4,14 @@ import { answered, KodaError, type Clock } from '../../kernel';
 import { authorize, denied, invalid, HealthError } from './auth';
 import type { NativeContext, NativeDeps } from './ports';
 const reset = z.object({ error: z.object({ '.tag': z.literal('reset') }) });
+const outside = z.object({ error: z.object({ code: z.literal(131_047) }) });
+function jsonOf(bytes: Buffer): unknown {
+  try {
+    return JSON.parse(bytes.toString('utf8'));
+  } catch {
+    return undefined;
+  }
+}
 export const nativeRequestTimeoutMs = 30_000;
 const attempts = 4;
 const jsonLimit = 4 * 1024 * 1024;
@@ -75,6 +83,13 @@ async function rejectResponse(response: Response, id: string, url: URL) {
     } catch (error) {
       if (error instanceof CursorReset) throw error;
     }
+    return invalid();
+  }
+  if (id === 'whatsapp' && response.status === 400) {
+    // The window closed at the vendor: only a template arrives now.
+    const bytes = await read(response, 65_536);
+    if (outside.safeParse(jsonOf(bytes)).success)
+      throw new KodaError('integrations.whatsapp_template_required');
     return invalid();
   }
   await response.body?.cancel();
@@ -194,6 +209,9 @@ export async function client(deps: NativeDeps, ctx: NativeContext, signal: Abort
     accountId: ctx.accountId,
     pushBranch: deps.scopedPush ? ctx.pushBranch : deps.pushBranch,
     storeBlob: ctx.storeBlob,
+    readAttachment: ctx.readAttachment,
+    chats: ctx.chats,
+    phoneNumberId: ctx.fields?.phoneNumberId,
     environmentValue: ctx.environmentValue,
     key: row.id === 'youtube' && ctx.methodIndex === 2,
     origin,

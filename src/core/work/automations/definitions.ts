@@ -131,6 +131,7 @@ export function createDefinitions(ctx: AutomationsCtx, dispatcher: Pick<Dispatch
       for (const run of payloads)
         if (run.payload_blob !== null) ctx.payloads.drop(tx, run.payload_blob, run.id);
       ctx.secrets.remove(tx, id, principal);
+      ctx.elsewhere?.changed(tx, id, 'delete');
       tx.conn.prepare('delete from automations where id = ?').run(id);
       ctx.emit(tx, 'automation.deleted', principal, baseOf(automation));
       ctx.touch(tx, id, 'delete');

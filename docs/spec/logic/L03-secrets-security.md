@@ -1055,6 +1055,14 @@ socket could carry the request: a blocked address, DNS, a refused connection or 
 handshake. A caller may treat only a marked failure as proof that nothing was sent. A reset has the
 same error code and is not marked.
 
+**Guarded WebSocket (R4300)**: `SocketTransport.open` serves the vendor streams that are not HTTP
+(the Discord Gateway, L18 §5.14). It takes `wss:` on port 443 only and compares the host with the
+caller's origin list before it resolves the name. Every answer must be global unicast, the socket
+opens to the checked address (through the `CONNECT` tunnel with `HTTPS_PROXY`), and a redirect is
+refused. It offers no compression, so `maxBytes` bounds what is held in memory for a message, and
+it stops reading while 4 MiB or 1,000 messages wait. The handshake has 10 s. Abort closes a pending
+handshake and an open socket. No error carries the address, a header or what the peer sent.
+
 **Loopback for `web_fetch`**: a coding agent may fetch its own dev server. `web-fetch` may reach
 `127.0.0.1`, `::1` or `localhost` only on a port that `Workspace.listListeningPorts` (L08) reports
 as held by a process owned by the same session (its shell jobs or terminals), only on the local

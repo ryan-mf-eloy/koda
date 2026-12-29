@@ -29,20 +29,17 @@ export const handledValue = (
   { source, accountId }: { source: string; accountId: string },
   itemId: string,
   field: string,
-  value: unknown,
-) =>
-  [
-    source,
-    accountId,
-    itemId,
-    field,
-    createHash('sha256')
-      .update(JSON.stringify(value) ?? 'null')
-      .digest('hex'),
-  ].join(':');
+  digest: string,
+) => [source, accountId, itemId, field, digest].join(':');
+
+export const valueDigest = (value: unknown) =>
+  createHash('sha256')
+    .update(JSON.stringify(value) ?? 'null')
+    .digest('hex');
 
 /** `<kind>:<id>:<field>:desktop:<n>`: the field of a key that only this receiver uses. */
-const scopedField = (key: string): string | null => /:([^:]+):desktop:\d+$/.exec(key)?.[1] ?? null;
+export const scopedField = (key: string): string | null =>
+  /:([^:]+):desktop:\d+$/.exec(key)?.[1] ?? null;
 
 export function createMatcher(
   deps: Pick<EventIntakeDeps, 'automations' | 'payloads' | 'logger'> & {
@@ -74,7 +71,12 @@ export function createMatcher(
           .get(id, dedupKey) !== undefined
       );
     const seen = previousObservedAt === undefined ? 0 : Date.parse(previousObservedAt);
-    const key = handledValue(event.payload, envelope.resource.id, field, envelope.fields[field]);
+    const key = handledValue(
+      event.payload,
+      envelope.resource.id,
+      field,
+      valueDigest(envelope.fields[field]),
+    );
     // The next change to the same value is a new one, so the row is used up.
     return (
       tx.conn
@@ -123,6 +125,7 @@ export function createMatcher(
         from: at,
         to: at,
         count: 1,
+        ...(trigger.seq === undefined ? {} : { seq: trigger.seq }),
       });
     else deps.automations.fire(tx, automationId, { ...trigger, chainDepth });
   }
@@ -132,11 +135,13 @@ export function createMatcher(
     accepts,
     /** True when the answer of a call in flight may still say who caused it. */
     waits: (event: Received) => canEcho(event) && deps.writes.pending(event.payload),
-    match(tx: WriteTx, event: Received): void {
+    /** `only`: for one automation, when an event is looked at again. */
+    match(tx: WriteTx, event: Received, only?: string): void {
       const { source, accountId, dedupKey, payloadBlobId, name, causedByRunId } = event.payload;
       const candidates = interests
-        .triggers()
-        .filter((t) => t.source === source && t.accountId === accountId && t.event === name);
+        .triggers(event.seq)
+        .filter((t) => t.source === source && t.accountId === accountId && t.event === name)
+        .filter((t) => only === undefined || t.automationId === only);
       if (candidates.length === 0) return;
       const parsed = EnvelopeSchema.safeParse(deps.payloads.read(payloadBlobId));
       if (!parsed.success) {
@@ -162,6 +167,7 @@ export function createMatcher(
           ...(shared ? { key: `e:${source}:${dedupKey}` } : {}),
           payloadBlob: payloadBlobId,
           at: event.at,
+          seq: event.seq,
         });
       }
     },

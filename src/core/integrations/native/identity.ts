@@ -1,3 +1,4 @@
+import { chatIdentity } from './chat';
 import { signIn } from './sign-in';
 import * as z from 'zod';
 import { invalid, HealthError } from './auth';
@@ -170,6 +171,9 @@ export async function identity(c: Client): Promise<NativeIdentity> {
       );
       return { externalId: result.id, name: result.first_name, handle: result.username };
     }
+    case 'discord':
+    case 'whatsapp':
+      return chatIdentity(c);
     case 'bitbucket': {
       const user = parse(
         z.object({ uuid: label, display_name: label, nickname: label.optional() }),

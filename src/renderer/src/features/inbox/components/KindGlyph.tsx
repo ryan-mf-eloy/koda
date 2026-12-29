@@ -1,5 +1,5 @@
-import { AtSign, CircleCheck, CircleX, GitPullRequest, Hand, Workflow } from 'lucide-react';
-import type { InboxKind } from '../lib/inbox-logic';
+import { AtSign, CircleCheck, CircleX, GitPullRequest, Hand, Info, Workflow } from 'lucide-react';
+import type { InboxKind } from '../lib/inbox-view';
 import { cn } from '@/shared/lib/cn';
 
 const glyphs: Record<InboxKind, { icon: typeof Hand; tone: string }> = {
@@ -9,6 +9,7 @@ const glyphs: Record<InboxKind, { icon: typeof Hand; tone: string }> = {
   mention: { icon: AtSign, tone: 'text-fg-muted' },
   automation: { icon: Workflow, tone: 'text-fg-muted' },
   review: { icon: GitPullRequest, tone: 'text-fg-muted' },
+  notice: { icon: Info, tone: 'text-fg-muted' },
 };
 
 export interface KindGlyphProps {
@@ -21,7 +22,7 @@ export interface KindGlyphProps {
 
 /**
  * The item kind as a bare icon. Only states that matter are coloured (amber decision, green
- * finished, red failed); mentions, reviews and automations stay neutral.
+ * finished, red failed); mentions, reviews, automations and notices stay neutral.
  */
 export function KindGlyph({ kind, size = 'md', label, className }: KindGlyphProps) {
   const { icon: Icon, tone } = glyphs[kind];

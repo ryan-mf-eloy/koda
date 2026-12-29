@@ -32,7 +32,10 @@ export function DevRunRow({ run, agent }: DevRunRowProps) {
         />
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col">
-        <span className="truncate text-sm text-fg">{run.summary}</span>
+        {/* The Core writes a line only when the run finished (R4225). */}
+        <span className="truncate text-sm text-fg">
+          {run.summary || t(`dev.runLine.${run.state}`)}
+        </span>
         <span className="truncate text-xs text-fg-muted">
           {agent?.name ?? t('unknownAgent')} · {t(`dev.run.${run.state}`)} ·{' '}
           <time dateTime={run.at}>{formatRelative(run.at, new Date(), i18n.language)}</time>

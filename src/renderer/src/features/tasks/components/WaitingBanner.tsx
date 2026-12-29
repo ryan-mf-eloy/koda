@@ -5,7 +5,9 @@ import { useNavigate } from 'react-router';
 import type { Agent, Task } from '@/domain';
 import { Button } from '@/design-system/primitives';
 import { fadeUp, useVariants } from '@/design-system/motion';
-import { useTasksStore } from '../store/tasks-store';
+import { defaultState } from '../lib/workflow';
+import { editTask } from '../store/task-commands';
+import { useStates } from '../store/use-team-workflow';
 
 export interface WaitingBannerProps {
   task: Task;
@@ -16,7 +18,7 @@ export interface WaitingBannerProps {
 export function WaitingBanner({ task, agent }: WaitingBannerProps) {
   const { t } = useTranslation('tasks');
   const navigate = useNavigate();
-  const update = useTasksStore((state) => state.update);
+  const states = useStates();
   const variants = useVariants(fadeUp);
   const chat = task.links.find((link) => link.kind === 'conversation');
 
@@ -32,7 +34,9 @@ export function WaitingBanner({ task, agent }: WaitingBannerProps) {
         <CircleHelp strokeWidth={1.75} className="size-4" aria-hidden />
         {agent ? t('waiting.titleAgent', { name: agent.name }) : t('waiting.title')}
       </div>
-      <p className="text-sm text-fg">{task.waitingReason ?? t('waiting.fallback')}</p>
+      <p className="text-sm break-words whitespace-pre-wrap text-fg">
+        {task.waitingReason ?? t('waiting.fallback')}
+      </p>
       <div className="flex flex-wrap gap-2">
         {chat ? (
           <Button
@@ -48,7 +52,12 @@ export function WaitingBanner({ task, agent }: WaitingBannerProps) {
           size="sm"
           variant={chat ? 'secondary' : 'primary'}
           icon={<Play strokeWidth={1.75} />}
-          onClick={() => update(task.id, { status: 'in-progress', waitingReason: undefined })}
+          onClick={() =>
+            void editTask(task.id, {
+              stateId: defaultState(states, 'in-progress').id,
+              waitingReason: null,
+            })
+          }
         >
           {t('waiting.unblock')}
         </Button>

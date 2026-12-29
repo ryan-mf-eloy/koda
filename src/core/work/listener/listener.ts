@@ -23,7 +23,7 @@ export interface ListenerDeps {
 }
 
 export function createListener({ listen, settings, failed }: ListenerDeps): ListenerRoutes {
-  const routes = new Map<string, { route: HookRoute; needed: () => boolean }>();
+  const routes = new Map<string, { route: HookRoute; needed: () => boolean; ask?: HookRoute }>();
   let server: LoopbackServer | null = null;
   /** The configured port the server was opened for. */
   let wanted: number | null = null;
@@ -35,11 +35,12 @@ export function createListener({ listen, settings, failed }: ListenerDeps): List
     // No webhook sender is a web page. Refused before anything is counted (R4134).
     if (request.headers['origin'] !== undefined || request.headers['upgrade'] !== undefined)
       return NOT_FOUND;
-    if (request.method !== 'POST') return NOT_FOUND;
+    if (request.method !== 'POST' && request.method !== 'GET') return NOT_FOUND;
     const path = request.path.split('?', 1)[0] ?? '';
-    for (const [prefix, { route }] of routes) {
+    for (const [prefix, { route, ask }] of routes) {
+      const answer = request.method === 'POST' ? route : ask;
       const token = path.startsWith(prefix) ? path.slice(prefix.length) : '';
-      if (/^[A-Za-z0-9_-]{16,128}$/.test(token)) return route(token, request);
+      if (answer && /^[A-Za-z0-9_-]{16,128}$/.test(token)) return answer(token, request);
     }
     return NOT_FOUND;
   }
@@ -87,8 +88,8 @@ export function createListener({ listen, settings, failed }: ListenerDeps): List
   }
 
   return {
-    add(prefix, route, needed) {
-      routes.set(prefix, { route, needed });
+    add(prefix, route, needed, ask) {
+      routes.set(prefix, { route, needed, ...(ask ? { ask } : {}) });
     },
     sync() {
       queue = queue.then(run);

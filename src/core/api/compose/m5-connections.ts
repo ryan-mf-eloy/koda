@@ -9,6 +9,7 @@ import {
   createIntegrationPolicy,
   createNativeConnectors,
   createPostgres,
+  READY_CONNECTORS,
 } from '../../integrations';
 import {
   createMcpFrames,
@@ -42,6 +43,7 @@ import { toolScope } from './m5-scope';
 import { searchPeers } from './m5-search-peers';
 import { accountServers } from './m5-servers';
 import { createMcpSignIn, type McpSignInDeps } from './m5-sign-in';
+import { bridgeToolAccess } from './m7-bridge-tools';
 import { borrowedGrant } from './m7-borrowed-grant';
 import { cryptoRandom } from './runner-tools';
 import { vendorCalls, type VendorCallDeps } from './m7-vendor-writes';
@@ -78,7 +80,11 @@ export function buildConnections(
   const wait = late<ReturnType<typeof createAccountWait>>('account-wait');
   const active = late<Bound>('mcp-runner');
   const cli = buildForgeCli(k, m3.procs);
-  const catalogue = createIntegrationCatalogue({ delivery: 'm6', cliAvailable: cli.cliAvailable });
+  const catalogue = createIntegrationCatalogue({
+    delivery: 'm6',
+    ready: READY_CONNECTORS,
+    cliAvailable: cli.cliAvailable,
+  });
   const authorization = buildMcpAuth(k, {
     secrets,
     catalogue,
@@ -201,6 +207,7 @@ export function buildConnections(
   };
   const { dynamic, dispatch } = dynamicTools({
     access: buildNativeAccess(k, { m3, storage, secrets, active: active.get, git }),
+    bridges: bridgeToolAccess(k, { m3, content, secrets }),
     m3,
     accounts: manager,
     native,

@@ -19,7 +19,8 @@ async function unavailable(
   mode: ConnectMode,
   caller: ConnectionCaller,
 ) {
-  if (pathDelivery(row, auth) > (deps.delivery ?? 'm5')) return 'integrations.delivery_pending';
+  if (!deps.ready?.has(row.id) && pathDelivery(row, auth) > (deps.delivery ?? 'm5'))
+    return 'integrations.delivery_pending';
   if (mode.kind === 'add' && !row.multiAccount) return 'integrations.method_unavailable';
   if (auth.type === 'cli') return cliReason(auth.binary, deps, mode, caller);
   if (missingClient(row.id, auth)) return 'integrations.registration_missing';

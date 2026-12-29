@@ -31,12 +31,13 @@ export interface EventParts {
   code: ReturnType<typeof buildCode>;
   /** The task links that follow a resource. */
   links: EventIntakeDeps['links'];
+  receivers?: EventIntakeDeps['receivers'];
 }
 
 /** The sources first: automations ask for their names before the intake can start runs with them. */
 export function buildEventSources(
   k: Kernel,
-  { secrets, connections, code }: Omit<EventParts, 'links'>,
+  { secrets, connections, code }: Omit<EventParts, 'links' | 'receivers'>,
 ) {
   const accounts = eventAccounts(k);
   const access = eventAccess(k, accounts, secrets, connections.knowledge);
@@ -50,8 +51,9 @@ export function buildEventSources(
 export function buildEvents(
   k: Kernel,
   parts: EventParts,
-  { accounts, sources }: ReturnType<typeof buildEventSources>,
+  { accounts, sources, names }: ReturnType<typeof buildEventSources>,
   automations: ReturnType<typeof buildAutomations>,
+  chats: NonNullable<EventIntakeDeps['chats']>,
 ) {
   const runs = eventRuns(k);
   const intake = createEventIntake({
@@ -64,9 +66,11 @@ export function buildEvents(
     meta: k.meta,
     settings: intakeSettings(k),
     sources,
+    chats,
     accounts,
     automations: automations.external,
     links: parts.links,
+    receivers: parts.receivers,
     runs,
     koda: kodaFacts(k, runs),
     payloads: eventPayloads(k, parts.storage.blobs),
@@ -82,6 +86,7 @@ export function buildEvents(
         }),
       ),
   });
+  names.path = intake.pathOf;
   // What is wanted follows from triggers, accounts and settings. All of them say so in the feed.
   const changed = k.db.conn.prepare(
     `select 1 from change_feed where change_seq > ?

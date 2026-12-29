@@ -21,10 +21,13 @@ import {
 import type { M3Area } from './m3';
 import { definitionSource } from './m5-definitions';
 import type { DefinitionDeps } from './m5-operations';
+import type { BridgeToolAccess } from './m7-bridge-tools';
 import type { VendorCalls, VendorToolCall } from './m7-vendor-writes';
 
 export interface DispatchDeps {
   access?: ReturnType<typeof buildNativeAccess>;
+  /** Files and facts for the tools of the chat bridges. */
+  bridges?: BridgeToolAccess;
   m3: M3Area;
   challenged: WeakSet<McpOperation>;
   wait(): ReturnType<typeof createAccountWait>;
@@ -134,7 +137,10 @@ export function dynamicTools(d: DispatchDeps) {
           guard,
           signal: d.accounts.activeSignal(accountId, signal),
         });
-        const context = await d.accounts.nativeContext(accountId, signal);
+        const context = {
+          ...(await d.accounts.nativeContext(accountId, signal)),
+          ...d.bridges?.(call, input.integrationId, accountId),
+        };
         guard();
         if (context.integrationId !== op.integrationId) changed();
         if (op.integrationId === 'postgres')

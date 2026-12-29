@@ -1,6 +1,6 @@
 import { Layers } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { Agent, Task } from '@/domain';
+import type { Agent } from '@/domain';
 import {
   Button,
   IconButton,
@@ -18,7 +18,8 @@ import { FilterMenu } from './FilterMenu';
 import { useFilterOptions } from './use-filter-options';
 
 export interface TasksToolbarProps {
-  tasks: Task[];
+  /** Names of the labels in use. */
+  labels: string[];
   agents: Agent[];
 }
 
@@ -26,10 +27,10 @@ const filterKeys: FilterKey[] = ['states', 'assignees', 'priorities', 'labels', 
 const groupings: GroupBy[] = ['status', 'assignee', 'priority'];
 
 /** Search, filter chips, group-by (list only) and the "show closed" toggle. */
-export function TasksToolbar({ tasks, agents }: TasksToolbarProps) {
+export function TasksToolbar({ labels, agents }: TasksToolbarProps) {
   const { t } = useTranslation('tasks');
   const view = useTasksView();
-  const options = useFilterOptions(tasks, agents);
+  const options = useFilterOptions(labels, agents);
   const active = activeFilterCount(view.filters);
 
   return (
