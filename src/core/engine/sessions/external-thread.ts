@@ -2,6 +2,7 @@ import type { Id } from '@koda/contracts/ids';
 import { CONVERSATION_LIMITS } from '@koda/contracts/entities/conversation';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
+import type { EnqueueInput } from '../queue/check-run';
 import type { EngineCtx } from '../runs/context';
 import type { RunAgent } from '../runs/ports';
 import type { ExternalDelivery } from './delivery-input';
@@ -73,6 +74,32 @@ export function findThread(
   return null;
 }
 
+type ChosenModel = NonNullable<NonNullable<EnqueueInput['delivery']>['model']>;
+
+/** An automation may choose another model than its agent's (L18 §2.1), also between two deliveries. */
+export function chosenModel(tx: WriteTx, input: ExternalDelivery): ChosenModel | undefined {
+  if (input.kind === 'bridge') return undefined;
+  return tx.conn
+    .prepare(
+      `select m.id as modelId, m.connection_id as connectionId
+         from automations a join models m on m.id = a.model_id where a.id = ?`,
+    )
+    .get(input.automationId) as ChosenModel | undefined;
+}
+
+/** The thread keeps it for what follows in it without a delivery, such as a retry. */
+export function keepModel(
+  tx: WriteTx,
+  id: string,
+  input: ExternalDelivery,
+  model: ChosenModel | undefined,
+): void {
+  if (input.kind === 'bridge') return;
+  tx.conn
+    .prepare('update conversations set model_id = ?, provider_connection_id = ? where id = ?')
+    .run(model?.modelId ?? null, model?.connectionId ?? null, id);
+}
+
 export function createThread(
   ctx: EngineCtx,
   tx: WriteTx,
@@ -88,6 +115,7 @@ export function createThread(
  values (?,?,?,'derived',?,?,1,?,?,?,?)`,
     )
     .run(id, kind, title, agent.id, origin, key, automationId, now, now);
+  keepModel(tx, id, input, chosenModel(tx, input));
   ctx.record(tx, 'conversation.created', { conversationId: id, kind }, 'system', {
     kind: 'conversation',
     id,
