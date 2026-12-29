@@ -88,6 +88,8 @@ describe('searchMeta (L01 §3.2, L25 §3)', () => {
       'pulls',
       'integrations',
       'git-profiles',
+      'tasks',
+      'automations',
     ]);
     expect(resolveMeta(searchMeta['inbox.list']).topics({ filter: 'all' })).toEqual(['inbox']);
   });

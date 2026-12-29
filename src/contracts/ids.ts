@@ -33,6 +33,10 @@ export const ID_PREFIXES = [
   'arn',
   'inb',
   'evt',
+  /** Source link, sync outbox row and event subscription (L17 §2.2, L18 §2.3). */
+  'tsl',
+  'tso',
+  'evs',
   // Knowledge
   'skl',
   'mem',

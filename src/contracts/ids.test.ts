@@ -13,6 +13,8 @@ describe('ids', () => {
     expect(isId('hst', 'hst_local')).toBe(true);
     expect(isId('agt', 'hst_local')).toBe(false);
     expect(idPrefix('evt_01JF0000000000000000000000')).toBe('evt');
+    for (const prefix of ['tsl', 'tso', 'evs'] as const)
+      expect(isId(prefix, `${prefix}_01JF0000000000000000000000`), prefix).toBe(true);
     expect(idPrefix('zzz_1')).toBeUndefined();
   });
 });
