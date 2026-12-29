@@ -2446,6 +2446,17 @@ separately in the M3 exit gate.
 | R4095 | Loaders during changes    | A loader waits for the current value or the real error of its entry through the cache’s own debounce and retries. After five superseded or retried reads it calls the Core directly once. Only an unserved procedure reads as unavailable. Replaces the single fresh attempt of R4044. | L30 §5.6           |
 | R4096 | Truncated session changes | Show the file count of a truncated list as a lower bound with the partial-list notice. Never call such a checkout clean.                                                                                                                                                               | L20 §9.3           |
 
+### M6 terminals after round 2
+
+| #     | Topic                          | Decision                                                                                                                                                     | Docs            |
+| ----- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------- |
+| R4080 | Last output of a terminal      | Lift a pause when the process ends and hold the terminal open until its output is read. The last lines were lost silently, with exit code 0.                 | L20 §5.13       |
+| R4081 | Background jobs of a terminal  | Kill, Close and quit end every process of the terminal's session. Before, a job started with `&` kept its port and its folder in the worktree.               | L20 §4.3, §5.13 |
+| R4082 | Close confirmation             | Bind Close to the state as well as the generation, as End process already does. The Core sends no generation for a first or starting shell. Completes R3903. | L20 §9.7        |
+| R4083 | Links in terminal output       | Review an OSC 8 link in Koda's own dialog, which shows the real destination. The emulator's English prompt opened nothing after the user accepted.           | L20 §9.7        |
+| R4084 | Windows port owners            | Compare creation times before counting a process as a child, because Windows reuses PIDs. A listener without a listed process no longer voids the sample.    | L20 §5.14       |
+| R4085 | ConPTY end without `RunAsNode` | Resolve before M11 turns the fuse off. `node-pty` forks its console-list agent with the app binary. Read the list inside the PTY host.                       | L29 §5.2        |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

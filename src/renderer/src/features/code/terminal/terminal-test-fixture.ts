@@ -12,14 +12,20 @@ export const display = {
   clear: vi.fn(),
   dispose: vi.fn(),
   type: (_data: string) => {},
+  link: undefined as ((event: MouseEvent, url: string) => void) | undefined,
 };
+interface Options {
+  disableStdin: boolean;
+  linkHandler?: { activate: (event: MouseEvent, url: string) => void };
+}
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
-    options: { disableStdin: boolean };
+    options: Options;
     cols = 80;
     rows = 24;
-    constructor(options: { disableStdin: boolean }) {
+    constructor(options: Options) {
       this.options = options;
+      display.link = options.linkHandler?.activate;
     }
     open() {}
     loadAddon() {}

@@ -225,8 +225,13 @@ export function useCloseTerminal(sessions: readonly TerminalView[]) {
     else select({ session, done });
   }
   const current = sessions.find(
-    (row) => row.id === selection?.session.id && row.generation === selection?.session.generation,
+    (row) =>
+      row.id === selection?.session.id &&
+      row.state === selection.session.state &&
+      row.generation === selection.session.generation,
   );
+  // The Core sends no generation for a first shell or a starting one, so its state counts too.
+  if (selection && !current) select(undefined);
   const dialog = (
     <ConfirmDialog
       open={!!current}

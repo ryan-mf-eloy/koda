@@ -517,7 +517,7 @@ branch exists on the forge (R3281).
 | ------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `starting`    | PTY spawned                                                                                  | `running`                                                                      |
 | `starting`    | spawn fails                                                                                  | `exited` (`terminal.spawn_failed`)                                             |
-| `running`     | process exit / `killTerminal`                                                                | `exited`                                                                       |
+| `running`     | process exit / `killTerminal` (ends the whole session, §5.13)                                | `exited`                                                                       |
 | `running`     | host link lost (`host.disconnected`), terminal has `tmux_session`                            | `lost` (input refused with `terminal.lost`)                                    |
 | `running`     | host link lost, no tmux                                                                      | `exited` (`exit_code = null`, scrollback saved)                                |
 | `lost`        | `host.connected`                                                                             | `reattaching`                                                                  |
@@ -1321,6 +1321,20 @@ waits for its parser to drain before reporting exit and keeps the screen
 until the final read. Terminal PTYs never provide a path around a tool's
 sandbox.
 
+A pause must not outlive the process: node-pty closes the terminal 200 ms
+after the exit and drops what it has not read. While paused, check the
+process every 40 ms and lift the pause once it is gone. On macOS and Linux
+the host also keeps the child's side of the terminal open until then. Without
+it, the end of the stream overtook the last output in about one of nine short
+commands (R4080).
+
+Ending a terminal ends its whole session. An interactive shell puts each
+background job in a process group of its own, so a signal to the shell's
+group leaves `npm run dev &` running with its port. List the session on
+Linux and the holders of the terminal on macOS, and end the shell last. A
+program that moved to a session of its own, such as a tmux server, is no
+longer part of the terminal (R4081).
+
 ConPTY may reject a resize after the process exits while its output pipe
 is still draining. Ignore that late resize and wait for the final output
 and exit event (R3900). Report a missing native exit code as `null` and
@@ -1466,6 +1480,9 @@ observations never grant network access. Return null on probe failure, and
 an empty list after the last owner exits. Count live PTYs for the status
 bar and quit decision. Exclude Koda listeners and notify status subscribers
 when availability changes even without an output event (R2382).
+Windows keeps the PID of a dead parent and reuses PIDs. Count a process as a
+child only when it was created after its parent, and skip a listener whose
+process is no longer in the list (R4084).
 Retire each PID on process exit, even while the last screen or a tmux
 check is pending. Ignore late hints and removal from a previous owner of
 the same terminal ID (R3907).
@@ -1932,6 +1949,13 @@ closure leaves the process running until the user confirms (R3314).
 Bind a stop confirmation to the selected terminal and its process generation.
 If another window restarts it, dismiss the old dialog immediately and require
 a fresh confirmation, including while the new generation is starting (R3903).
+This holds for Close as well as for End process. A first shell and a starting
+one carry no generation, so compare the state too (R4082).
+
+A program chooses both the text and the destination of an OSC 8 link. A click
+opens a review that shows the full destination, with Cancel and Open link.
+Ignore a link outside the external-URL allow-list for `link` (L03 §5.12), and
+never show the emulator's own confirmation (R4083).
 
 Closing a live session asks before stopping the process. Leaving a tab only detaches the
 viewer. Show remote grants in each pane. The Stop remote input control requires the

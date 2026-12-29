@@ -15,18 +15,25 @@ while ($null -ne ($line = [Console]::ReadLine())) {
   try {
     $own=@{}
     foreach ($root in (ConvertFrom-Json -InputObject $line)) { $own[[int]$root]=$true }
-    $tree=Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name
+    $tree=Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CreationDate
+    $names=@{}
+    $born=@{}
+    foreach ($proc in $tree) {
+      $names[[int]$proc.ProcessId]=$proc.Name
+      $born[[int]$proc.ProcessId]=$proc.CreationDate
+    }
     do {
       $before=$own.Count
       foreach ($proc in $tree) {
-        if ($own[[int]$proc.ParentProcessId]) { $own[[int]$proc.ProcessId]=$true }
+        $parent=[int]$proc.ParentProcessId
+        if (-not $own[$parent]) { continue }
+        if (-not $proc.CreationDate -or -not $born[$parent]) { continue }
+        if ($proc.CreationDate -ge $born[$parent]) { $own[[int]$proc.ProcessId]=$true }
       }
     } while ($own.Count -gt $before)
-    $names=@{}
-    foreach ($proc in $tree) { $names[[int]$proc.ProcessId]=$proc.Name }
     $results=@(Get-NetTCPConnection -State Listen | ForEach-Object {
       $owner=[int]$_.OwningProcess
-      if ($own[$owner]) { @{pid=$owner;port=[int]$_.LocalPort;label=$names[$owner]} }
+      if ($own[$owner] -and $names[$owner]) { @{pid=$owner;port=[int]$_.LocalPort;label=$names[$owner]} }
     })
     [Console]::WriteLine((ConvertTo-Json -InputObject $results -Compress))
   } catch { [Console]::WriteLine("null") }
