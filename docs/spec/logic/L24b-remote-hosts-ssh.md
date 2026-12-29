@@ -244,8 +244,9 @@ L05, L15, L20 and L23 link here.
 ~/.koda/                       0700 (Windows: %USERPROFILE%\.koda\, ACL = the SSH user + SYSTEM, §5.30)
   core/<version>/              phase 2: immutable unpacked bundle, shared by namespaces; .complete
   bin/<sha256>/                helpers pinned by SHA-256 in the desktop's build manifest (L29 §5.2):
-                               koda-hook (CLI mediation and stream supervisor, §5.6, §5.31), the git
-                               credential helper (L20 §5.6), koda-winsup.exe (Windows tier 1, §5.30),
+                               koda-hook (CLI mediation and stream supervisor, §5.6, §5.31), on
+                               Windows tier 1 koda-git-credential.exe (L20 §5.6) and koda-winsup.exe
+                               (§5.30),
                                koda-netbridge (Linux sandbox egress, §5.7); shared, read-only
   desk/Koda Desk.app/          macOS hosts only, L23 §5.11: the koda-desk computer-use helper; fixed
                                path that does not change with the core version
@@ -1240,8 +1241,8 @@ terminal becomes `exited` with a null exit code (L20 §4.3).
   (`streamlocal-forward@openssh.com`) at `~/.koda/n/<ns>/run/egress-<prc_id>.sock` (0600) to its
   egress proxy, closed when the process ends. Linux: the sandbox has its own network namespace
   (`--unshare-net`), the socket is bound into it, and `koda-netbridge` (a static helper from
-  `~/.koda/bin/<sha256>/`, L29 §5.2) listens on `127.0.0.1:3128` inside the namespace and relays to
-  the socket; macOS: the Seatbelt profile allows outbound connections only to the loopback port of
+  `~/.koda/bin/<sha256>/`, L29 §5.2) listens on `127.0.0.1:3128` inside the namespace, relays to
+  the socket, starts the command and ends with its code (R4648); macOS: the Seatbelt profile allows outbound connections only to the loopback port of
   a TCP remote forward to the same proxy, and because any host user can reach that port, the proxy
   variables carry a per-forward credential (`http://koda:<token>@127.0.0.1:<port>`, the token in
   the command's environment only) and the desktop proxy refuses a connection arriving on that
@@ -2265,7 +2266,7 @@ or CLM with the helper refused, fails detection with `host.windows_policy` and t
 host row says the administrator can allow Koda's signed helper or `powershell.exe` for that user.
 This is the host administrator's policy, which they can lift.
 
-**Tier 1: supervisor `koda-winsup.exe`.** A small native helper built in CI from `helpers/win/` (C, no
+**Tier 1: supervisor `koda-winsup.exe`.** A small native helper built in CI from `helpers/winsup/` (C, no
 runtime dependency, like the git credential helper, L29 §5.2), uploaded over SFTP to
 `~/.koda/bin/<sha256>/` and verified against the SHA-256 in the desktop's build manifest before
 every first use per connect. It takes its request as JSON on stdin (never in argv) and provides:

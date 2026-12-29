@@ -25,7 +25,7 @@ const TARGETS = {
     flags: ['-D_GNU_SOURCE', '-static-pie', '-fPIE', '-Wl,-z,relro,-z,now,-z,noexecstack'],
     libraries: [],
     suffix: '',
-    programs: { 'koda-hook': ['hook'] },
+    programs: { 'koda-hook': ['hook'], 'koda-netbridge': ['netbridge'] },
   },
   'win32-x64': {
     compiler: () => (process.platform === 'win32' ? 'gcc' : 'x86_64-w64-mingw32-gcc'),
@@ -37,7 +37,7 @@ const TARGETS = {
     ],
     libraries: ['-lws2_32', '-lbcrypt'],
     suffix: '.exe',
-    programs: { 'koda-hook': ['hook'] },
+    programs: { 'koda-hook': ['hook'], 'koda-git-credential': ['git'] },
   },
 };
 
