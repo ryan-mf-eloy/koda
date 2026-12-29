@@ -148,6 +148,7 @@
     "skip": "Pular se nada mudou",
     "skipHint": "Não executa quando a verificação imprime o mesmo da última vez.",
     "unsaved": "Alterações não salvas",
+    "triggerReplaced": "Outra janela mudou o que inicia isto. Suas alterações foram mantidas: salve de novo para substituir ou descarte para ver.",
     "save": "Salvar alterações",
     "modelInheritHint": "Usa o modelo definido no agente",
     "modelInheritNamed": "{{agent}} usa {{model}}",

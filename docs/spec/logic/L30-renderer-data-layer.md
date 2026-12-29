@@ -530,7 +530,9 @@ snapshot can show zero changed files (R4045).
 
 A command may return only the list view. Invalidate matching `integrations.get`
 and `mcp.getServer` details instead of replacing their methods, grants or
-configuration with the list view (R747).
+configuration with the list view (R747). The same goes for `automations.get`, whose
+address and next times are in no answer of a command, and which a routine names in other words
+(R4728).
 
 Every write from every feature goes through `runCommand` (state machine §4.2). Rules:
 

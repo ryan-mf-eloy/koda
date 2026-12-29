@@ -2121,6 +2121,15 @@ chat-bridge webhook L02 §5.11 step 2 names.
 | Host install panel (§5.13.6)             | `hostInstall` (`desired`, `observed`, `controlOwed`, `leaseEndsAt`)           | shows desired and observed state side by side; "Pause will reach <host> at the next link" (`automations.pause_owed`) and "Start fresh will reach <host> at the next link" (`automations.start_fresh_owed`) while owed; the lease end (`leaseEndsAt`; the lease is set on the host's autonomy panel, L24b); "Take over now"                                                                                                                                                                                                                                                      |
 | Save toast for the first schedule        | L26 §5.7                                                                      | one-time "Launch Koda at login so schedules run"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
+Saving a draft (R4728): the form edits a copy. A save sends the fields that this person changed and
+no others. The contract takes a trigger as a whole, so the save reads the newest row first and lays
+the changed fields of the trigger over it. The time of a schedule is one field (preset, hour, days,
+cron), and an event with its service, account and what it watches is one when either side changed
+the service. If another window gave it a trigger of another kind, nothing is sent: the form says so
+and keeps the draft, a second save replaces the trigger, Discard shows the new one. After the answer
+the draft is laid over the stored row in the same way, so what was typed while the save was on its
+way stays, and the dialog of a routine stays open for it.
+
 Domain changes: `RoutineTrigger.schedule` gains `tz`, `missed`, `catchUpMax`, `overlap`;
 `RoutineTrigger.event` gains `accountId?`, `filter`, `payloadIsRequest`; `RoutineTrigger.webhook`
 gains `filter`, `scheme`, `payloadIsRequest`; `AutomationRun.status` adds `queued`, `cancelled`,
