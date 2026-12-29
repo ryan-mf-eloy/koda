@@ -243,6 +243,17 @@ describe.skipIf(!posix)('ProcessSpawner (L06 §2.6, L08 §5.10)', () => {
   });
 });
 
+it('L22 §5.3: owners lists the children of this boot on this machine, until they end', async () => {
+  const child = await mod.spawner.spawn({
+    ...base(process.execPath, ['-e', 'process.stdin.resume()']),
+  });
+  expect(mod.owners.running()).toEqual([{ pid: child.pid, owner: 'tool' }]);
+  expect(build('boot-b').owners.running()).toEqual([]);
+  child.stdin?.end();
+  await child.exited;
+  expect(mod.owners.running()).toEqual([]);
+});
+
 // Runs on every platform: Windows CI reported this as an uncaught `write EPIPE` (R4048).
 it.each(['still running', 'gone'])(
   'L05 AC 16, L06 §2.6: input written to a child that is %s but reads nothing never crashes the Core',

@@ -5,6 +5,7 @@ import { createGroupKiller } from './kill-tree';
 import type { ChildEnvPolicy, Confiner, ProcInfo } from './ports';
 import { createProbeRunner } from './probe';
 import { createProcInfo } from './proc-info';
+import type { ProcessOwners } from './tree-ports';
 import { createProcessRegistry } from './registry';
 import { createProcessRows } from './rows';
 import { createProcessSpawner } from './spawner';
@@ -14,6 +15,7 @@ export type * from './tree-ports';
 export { batchInvocation, isBatchInvocation } from './windows-batch';
 export { commandHash } from './rows';
 export { createProbeRunner } from './probe';
+export { createProcessProbe } from './tree';
 
 export interface ProcessesDeps {
   db: Db;
@@ -62,6 +64,7 @@ export function createProcesses(deps: ProcessesDeps) {
     spawner,
     registry,
     probe: createProbeRunner(process.env),
+    owners: { running: () => rows.running(deps.bootId) } satisfies ProcessOwners,
     setConfiner(next: Confiner) {
       confiner = next;
     },

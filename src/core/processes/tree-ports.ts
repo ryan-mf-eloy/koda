@@ -7,21 +7,22 @@ export interface ProcessSample {
   parentPid: number;
   /** Resident memory. The working set on Windows. */
   bytes: number;
-  /**
-   * Processor time used since the process started, or the share of one core on Windows, where the
-   * library only answers that. Null: the system did not say.
-   */
-  cpu: { ms: number } | { coreShare: number } | null;
+  /** Processor time used since the process started, in ms. Null: the system did not say. */
+  cpuMs: number | null;
   /** Of the executable, without a path and never with an argument. */
   name: string;
 }
 
 export interface ProcessProbe {
+  /** Starts what the passes need. The time this takes is not the time of a pass. */
+  open(signal: AbortSignal): Promise<void>;
   /**
-   * One pass over the process table: `root` with its descendants, at most 2,000. A `KodaError` when
-   * the table could not be read in time.
+   * One pass over the process table: `roots` with their descendants, at most 2,000. A `KodaError`
+   * when the table could not be read in time.
    */
-  descendants(root: number, signal: AbortSignal): Promise<readonly ProcessSample[]>;
+  tree(roots: readonly number[], signal: AbortSignal): Promise<readonly ProcessSample[]>;
+  /** Ends what `open` started. The next `open` starts it again. */
+  close(): void;
 }
 
 /** The children that Koda started and that still run (L06 §2.6). */
