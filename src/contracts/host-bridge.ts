@@ -73,6 +73,8 @@ export const ActivitySchema = z.object({
   activeTerminals: z.number().int().min(0),
   activeComputerUse: z.boolean(),
   keepAwake: z.boolean(),
+  /** The remote server is `listening` (L01 §5.5, L24 §4.1). Absent: it is not. */
+  remoteListening: z.boolean().optional(),
 });
 export type Activity = z.infer<typeof ActivitySchema>;
 
