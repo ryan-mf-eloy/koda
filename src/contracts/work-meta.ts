@@ -89,7 +89,7 @@ export const workMeta = {
   'taskSources.create': network,
   'taskSources.update': network,
   'taskSources.setTwoWay': local,
-  'taskSources.remove': approval,
+  'taskSources.remove': { ...approval, allowedAtCriticalDisk: true },
   'taskSources.syncNow': { ...manage, idempotent: true },
   'workflow.addState': manage,
   'workflow.updateState': manage,
