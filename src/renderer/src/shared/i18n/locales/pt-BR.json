@@ -491,7 +491,8 @@
     "bridge_reply_held": "Uma resposta de {{agent}} no WhatsApp está esperando. Escolha um modelo para responder depois de 24 horas.",
     "host_offline": "{{host}} está offline",
     "host_key_mismatch": "A chave de {{host}} mudou. Confira antes de conectar",
-    "host_cleanup_owed": "O Koda ainda tem arquivos em {{host}}. Ele os remove quando o host responder"
+    "host_cleanup_owed": "O Koda ainda tem arquivos em {{host}}. Ele os remove quando o host responder",
+    "push_test": "As notificações do Koda funcionam neste dispositivo"
   },
   "notify": {
     "many": "Mais atualizações na sua caixa de entrada: {{count}}",
@@ -517,6 +518,14 @@
       "pin": "Fixar esta memória",
       "result": "Resultado",
       "pinLimit": "Memória salva sem fixar. As 20 vagas de fixação estão ocupadas."
+    },
+    "remote": {
+      "device": "Dispositivo",
+      "action": "Ação",
+      "input": "Enviado",
+      "hidden": "Não exibido",
+      "bytes": "Bytes a digitar",
+      "truncated": "Encurtado"
     }
   },
   "approvals": {
@@ -577,6 +586,8 @@
       "grant_borrowed": "Usa uma conexão que o agente que chamou não tem.",
       "external_read": "Lê a conta que escreveu para o agente.",
       "rule_allow": "Uma das suas regras permite.",
+      "session_grant": "Você permitiu isto para a sessão.",
+      "computer_action": "Esta ação pergunta sempre.",
       "first_use": "A primeira vez que este agente usa esta ferramenta assim.",
       "too_many_approvals": "Há pedidos demais esperando nesta execução.",
       "decision_timeout": "A verificação demorou demais.",
@@ -761,8 +772,17 @@
       "controlling": "{{agent}} controla este computador",
       "stop": "Parar",
       "stop_hint": "ou pressione {{keys}}",
+      "uinput_title": "Permitir que o Koda controle este computador sem a janela de permissão do ambiente gráfico?",
+      "uinput_warning": "O Koda cria um mouse e um teclado virtuais. O que eles enviam chega a todas as janelas, inclusive pedidos de senha e a tela de bloqueio. O Koda precisa de acesso a /dev/uinput e não altera suas permissões.",
       "approval_title": "{{agent}} pergunta antes de continuar",
       "approval_failed": "Sua resposta não chegou. Clique de novo."
+    },
+    "takeover": {
+      "captcha": "{{agent}} precisa que você resolva uma verificação que só uma pessoa pode fazer",
+      "sign_in": "{{agent}} precisa que você entre na conta",
+      "passkey": "{{agent}} precisa da sua chave de acesso",
+      "payment": "{{agent}} precisa que você conclua um pagamento",
+      "other": "{{agent}} precisa que você faça uma etapa na página"
     }
   },
   "onHost": {

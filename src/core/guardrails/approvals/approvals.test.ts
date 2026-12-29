@@ -316,6 +316,57 @@ describe('answer', () => {
     );
   });
 
+  it('L23 AC 10: a grant for the session is one answer that saves nothing about the tool', async () => {
+    addRun(RUN1, [STP1, STP2]);
+    const id = raise('tool', RUN1, STP1, { classes: ['computer'], sessionOffered: true });
+    expect(approvals.get(id).options).toEqual(['allow-once', 'allow-session', 'deny']);
+    const said = await approvals.answer(
+      { approvalId: id, answer: 'allow-session' },
+      'local-desktop',
+    );
+    expect(said).toMatchObject({ ruleCreated: false, approval: { answer: 'allow-session' } });
+    expect(calls.log).toEqual([{ stepId: STP1, kind: 'allow' }]);
+    expect(events('approval.resolved').at(-1)).toContain('"allow-session"');
+    // What waits for the row reads a plain yes.
+    const row = t.db.conn.prepare('select answer, session_grant from approvals where id = ?');
+    expect(row.get(id)).toEqual({ answer: 'allow-once', session_grant: 1 });
+    for (const table of ['guardrail_first_use', 'guardrail_rules'])
+      expect(t.db.conn.prepare(`select count(*) from ${table}`).pluck().get()).toBe(0);
+    expect(rules.committed).toEqual([]);
+    // The same answer again is a replay. A plain yes is another answer.
+    await approvals.answer({ approvalId: id, answer: 'allow-session' }, 'local-desktop');
+    const other = { approvalId: id, answer: 'allow-once' } as const;
+    expect(await code(approvals.answer(other, 'local-desktop'))).toBe('approval.already_resolved');
+    // The closest yes: it counts as first use of the tool.
+    const plain = raise('tool', RUN1, STP2, { classes: ['computer'], sessionOffered: true });
+    await approvals.answer({ approvalId: plain, answer: 'allow-once' }, 'local-desktop');
+    expect(t.db.conn.prepare('select count(*) from guardrail_first_use').pluck().get()).toBe(1);
+  });
+
+  it('L23 §5.5: a grant for the session is refused where the question did not offer it', async () => {
+    addRun(RUN1, [STP1]);
+    addRun(RUN2, [STP2], { unattended: true });
+    const answer = (id: string, by: Parameters<typeof approvals.answer>[1] = 'local-desktop') =>
+      code(approvals.answer({ approvalId: id, answer: 'allow-session' }, by));
+    const asked = [
+      raise('tool', RUN1, STP1),
+      // Naming the answer is no offer, and no other kind has it.
+      raise('tool', RUN1, STP1, { options: ['allow-once', 'allow-session', 'deny'] }),
+      raise('egress', RUN1, STP1, { sessionOffered: true }),
+      raise('instructions.write', RUN1, STP1, { sessionOffered: true }),
+      raise('tool', RUN2, STP2, { sessionOffered: true }),
+    ];
+    for (const id of asked) {
+      expect(approvals.get(id).options).not.toContain('allow-session');
+      expect(await answer(id)).toBe('approval.invalid_answer');
+      expect(approvals.get(id).state).toBe('pending');
+    }
+    // A phone and a chat give one yes at a time (R4587).
+    const offered = raise('tool', RUN1, STP1, { sessionOffered: true });
+    expect(await answer(offered, DEVICE)).toBe('approval.forbidden_principal');
+    expect(await answer(offered)).toBeUndefined();
+  });
+
   it('L23 AC 3: a request can keep an approval for this computer, and nothing can widen it', async () => {
     addRun(RUN1, []);
     const id = raise('tool', RUN1, null, { answerableBy: 'local-desktop' });

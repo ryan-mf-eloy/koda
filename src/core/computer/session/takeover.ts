@@ -31,7 +31,7 @@ export function createTakeOvers(
   }
 
   return {
-    async takeOver(id, { reasonKey, url, signal }) {
+    async takeOver(id, { reasonKey, reason, url, signal }) {
       const live = machine.need(id);
       // The action that runs ends first. None can follow, because the state changes at once.
       await turnOf(live);
@@ -43,6 +43,7 @@ export function createTakeOvers(
       const { runId } = live.actor;
       const request = {
         reasonKey,
+        ...(reason ? { reason } : {}),
         ...(url ? { url } : {}),
         requestedAt: toIso(since),
         expiresAt: toIso(since + minutes * 60_000),

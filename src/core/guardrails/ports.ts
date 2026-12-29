@@ -13,7 +13,7 @@ import type {
 import type { Principal } from '@koda/contracts/principal';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { WriteTx } from '../db';
-import type { GrantFacts, CallFacts } from './decide/types';
+import type { GrantFacts, CallFacts, ComputerFacts } from './decide/types';
 
 /**
  * Ports of the guardrails module (L09). Frozen at the M3 contract freeze as names and the
@@ -53,7 +53,11 @@ export interface DecisionInput {
  * them in the prepare step from the `ToolSpec` (adv-m3 guardrails #4); `shell` carries the shell
  * tool's working directory (realpath) and the names of its `env` (#3).
  */
-export type DecisionFacts = Partial<Omit<CallFacts, 'toolName' | 'classes' | 'command'>> & {
+export type DecisionFacts = Partial<
+  Omit<CallFacts, 'toolName' | 'classes' | 'command' | 'computer'>
+> & {
+  /** Asked at each decision: a grant or a taint can come or go while the call waits. */
+  computer?: () => ComputerFacts & { ownObservationOnly: boolean };
   command?: CallFacts['command'];
   /**
    * The shell call's command line **as validated**, never redacted (adv-m3 round 2 N1): `decide`
@@ -80,6 +84,8 @@ export interface Decision {
   /** G (additive): whether "Always allow" may be offered, and the rule it would create. */
   alwaysOffered?: boolean;
   proposedRule?: RuleFields | null;
+  /** "Allow for this session" is a possible answer (L23 §5.5). */
+  sessionOffered?: boolean;
 }
 
 /** G: the synchronous policy (L09 §8: p99 < 1 ms). */
@@ -221,6 +227,8 @@ export interface ToolFacts {
   persistence?: 'memory' | 'skill' | 'routine' | 'instructions' | null;
   /** A native file tool (`group: 'files'`): steps 4 and 17 apply. */
   fileTool?: boolean;
+  /** An action of a page or a screen. Decided without its facts, it asks each time (L23 §5.5). */
+  computer?: boolean;
   /** Nested local and remote reads when the pipeline has no prepared facts. */
   readTargets?(input: unknown): { paths: readonly string[]; urls: readonly string[] };
 }

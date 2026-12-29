@@ -534,18 +534,18 @@ pushed, scopes, deletion); this section owns the cryptography and the threat sta
   server, SSH auth, browser fill) and are not kept in long-lived objects.
 - Kinds and their owners:
 
-| Kind                           | Typical owner (`owner_kind`)   | Revealable | Notes                                                                                                                |
-| ------------------------------ | ------------------------------ | ---------- | -------------------------------------------------------------------------------------------------------------------- |
-| `api-key`                      | `provider`, `account`, `agent` | yes        | hint shown                                                                                                           |
-| `oauth-token`, `oauth-refresh` | `account`, `mcp`               | no         |                                                                                                                      |
-| `password`                     | `host`, `account`, `agent`     | yes        |                                                                                                                      |
-| `login`                        | `agent`, `workspace`           | no         | JSON `{ username, password, totpSeed? }`; `allowed_origins` required (L23 §5.9); "Allow on hosts" switch below       |
-| `token`                        | `computer`                     | no         | opaque device or portal tokens Koda keeps for an OS service, e.g. the Wayland RemoteDesktop restore token (L23 §5.4) |
-| `ssh-key`, `ssh-passphrase`    | `host`                         | no / yes   | L24b                                                                                                                 |
-| `env`                          | `mcp`                          | yes        | MCP env values; hint shown                                                                                           |
-| `webhook-secret`               | `automation`                   | yes        | L18                                                                                                                  |
-| `link-token`                   | `host`                         | no         | desktop ⇄ host link token (L24b)                                                                                     |
-| `generic`                      | `remote`, `workspace`          | no         | e.g. L24 §2.5 keys (`remote.core_static_key`, `remote.tls_key`, `remote.vapid_private_key`, `remote.relay_room_key`) |
+| Kind                           | Typical owner (`owner_kind`)   | Revealable | Notes                                                                                                                                                                         |
+| ------------------------------ | ------------------------------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api-key`                      | `provider`, `account`, `agent` | yes        | hint shown                                                                                                                                                                    |
+| `oauth-token`, `oauth-refresh` | `account`, `mcp`               | no         |                                                                                                                                                                               |
+| `password`                     | `host`, `account`, `agent`     | yes        |                                                                                                                                                                               |
+| `login`                        | `agent`, `workspace`           | no         | JSON `{ username, password, totpSeed? }`; `allowed_origins` required (L23 §5.9); "Allow on hosts" switch below                                                                |
+| `token`                        | `computer`                     | no         | opaque device or portal tokens Koda keeps for an OS service, e.g. the Wayland RemoteDesktop restore token (L23 §5.4), owner id `wayland-portal`; one entry, replaced in place |
+| `ssh-key`, `ssh-passphrase`    | `host`                         | no / yes   | L24b                                                                                                                                                                          |
+| `env`                          | `mcp`                          | yes        | MCP env values; hint shown                                                                                                                                                    |
+| `webhook-secret`               | `automation`                   | yes        | L18                                                                                                                                                                           |
+| `link-token`                   | `host`                         | no         | desktop ⇄ host link token (L24b)                                                                                                                                              |
+| `generic`                      | `remote`, `workspace`          | no         | e.g. L24 §2.5 keys (`remote.core_static_key`, `remote.tls_key`, `remote.vapid_private_key`, `remote.relay_room_key`)                                                          |
 
 - `McpServer.env` becomes `{ key: string } & ({ kind: 'plain', value: string } | { kind: 'secret',
 ref: SecretRef, hint: string | null })[]`. New entries default to `secret` when the key matches

@@ -6,7 +6,7 @@ import { createEdits } from './edit';
 import { createLeaving } from './leave';
 import { createProbes } from './probes';
 import { createPrompts } from './prompts';
-import { DEFAULTS, hostChanged } from './records';
+import { DEFAULTS } from './records';
 import { LOCAL_HOST, recordOf, type HostRow } from './rows';
 import { createHostTest } from './test-run';
 import { createTrust } from './trust';

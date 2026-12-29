@@ -1,11 +1,12 @@
 import { expect } from 'vitest';
 import { compactionServer } from '../../../../test/fixtures/compaction-server';
-import { connectFakeOllama } from '../testing';
+import { connectFakeOllama, withoutComputerUse } from '../testing';
 import { desktopFixture, POLL } from './m4-fixture';
 
 export async function setup(valid = true, limit = 32000, reply?: (valid: string) => string) {
   const server = await compactionServer(valid, reply);
   const t = await desktopFixture(async () => server)();
+  await withoutComputerUse(t.client);
   const { agent, conversationId } = await t.chat();
   const key = { conversationId };
   const { db, client } = t;

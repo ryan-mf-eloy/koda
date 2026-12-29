@@ -226,7 +226,7 @@ export interface ToolTaint {
 export interface ToolApprovals extends Approvals {
   /**
    * The card fields G's decision gives (§5.8.2): the tool, its classes and target, and whether
-   * "Always allow" is offered with the rule it would create (A's `ApprovalRequest`).
+   * "Always allow" is offered with the rule it would create, or "Allow for this session" (A's `ApprovalRequest`).
    */
   raise(
     input: RaiseApprovalInput & {
@@ -235,6 +235,7 @@ export interface ToolApprovals extends Approvals {
       target?: string | null;
       alwaysOffered?: boolean;
       proposedRule?: RuleFields | null;
+      sessionOffered?: boolean;
     },
     tx: WriteTx,
   ): { approvalId: string };

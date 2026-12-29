@@ -318,6 +318,33 @@ describe('mock Core simulator: approvals and the kill switch (L09)', () => {
     expect((await mock.client.needsYou.count({})).count).toBe(count - 1);
   });
 
+  it('L23 §5.5: the mock takes a grant for the session only where the question offers it', async () => {
+    const mock = core();
+    const sent = await send(mock, 'fixture:writeNeedsApproval');
+    await vi.advanceTimersByTimeAsync(10_000);
+    const [plain] = (await mock.client.approvals.list({ state: 'pending' })).items;
+    if (!plain?.stepId) throw new Error('missing approval');
+    const answer = (approvalId: typeof plain.id) =>
+      mock.client.approvals.answer({ approvalId, answer: 'allow-session' });
+    await expect(answer(plain.id)).rejects.toMatchObject({ code: 'approval.invalid_answer' });
+    const offered = mock.sim.approvals.create(
+      {
+        run: await mock.client.runs.get({ id: sent.runId }),
+        decision: { decision: 'ask', reasons: ['first_use'], alwaysOffered: false },
+        classes: ['computer'],
+        messageId: plain.messageId,
+        stepId: plain.stepId,
+        toolName: 'browser_click',
+        target: null,
+        sessionOffered: true,
+      },
+      () => undefined,
+    );
+    expect(offered.options).toEqual(['allow-once', 'allow-session', 'deny']);
+    const said = (await answer(offered.id)).value;
+    expect(said).toMatchObject({ answer: 'allow-session', ruleCreated: false, ruleId: null });
+  });
+
   it('L09 AC 15: always-allow stores one rule and the next matching write uses it', async () => {
     const mock = core();
     const seeded = (await mock.client.guardrails.rules({})).items.map((rule) => rule.id);

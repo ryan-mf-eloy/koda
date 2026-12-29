@@ -150,21 +150,30 @@ Browser tools (driver `playwright`):
 | `browser_click { ref }`, `browser_hover`, `browser_select { ref, values }`, `browser_scroll`                        | `pointer`    |
 | `browser_type { ref, text, submit? }`, `browser_press { keys }`                                                     | `keyboard`   |
 | `browser_fill_secret { ref, secret_ref, field? }` (`field`: `username` \| `password` \| `totp` for a `login` entry) | `credential` |
-| `browser_upload { ref, uploadId \| artifactId }`                                                                    | `upload`     |
+| `browser_upload { ref, artifactId \| attachment: { message_id, ord } }`                                             | `upload`     |
 | `browser_download { ref }` → `art_`                                                                                 | `download`   |
 | `browser_tabs { op: list \| open \| switch \| close }`                                                              | `navigate`   |
-| `browser_take_over { reason }`                                                                                      | `takeover`   |
+| `browser_take_over { reason, kind? }`                                                                               | `takeover`   |
 
 Risk classes of every tool are L08 §5.10's (the tool catalogue owns them); the action class above
 drives §5.5's approvals. No browser tool takes a profile: the profile of a browser session is the
 agent's `browserProfile` setting (§5.2), resolved by the Core at the session's first browser tool,
 so a model can never choose another profile's sign-ins.
 
+A ref is `s<snapshot>e<number>`, such as `s3e12`, with the number of the frame between the two for an
+element of a frame. The snapshot number counts up for the whole Core, so a ref of an older snapshot,
+of another tab or of nobody is known as such (R4450). A page can hold text that looks like a ref: only
+the attributes that the browser writes behind the name of a node count.
+
 Desktop tools: when the active model profile has `computerUse` set (L04), the provider-native
 tool is declared (`computer_toolset_20260801` for Claude 5.x; `{ type: 'computer' }` on the OpenAI
 Responses API) and its actions are translated 1:1 to the driver. Otherwise Koda declares its own
 `computer` tool with actions `screenshot, zoom, cursor_position, move, click, double_click,
-right_click, drag, scroll, type, key, wait` — same coordinates contract (§5.3). Gemini's
+right_click, drag, scroll, type, key, wait` — same coordinates contract (§5.3).
+Its other arguments are `coordinate`, `to` (the end of a drag), `region` (zoom), `text`, `keys`,
+`scroll { direction, amount }` and `seconds` (wait). The first call of a run without a desktop session
+starts one and returns the picture of the screen. It does nothing else, because the model has not seen
+the screen (R4591). Gemini's
 provider-native `computer_use` tool is declared once the M8 spike records its model IDs and
 request shape in the L04 capability catalogue (`computerUse`); until then Gemini models get Koda's
 own `computer` tool above, so desktop use works with them either way. Desktop action classes: `observe` (screenshot, zoom, cursor_position, wait),
@@ -243,6 +252,15 @@ acceptDownloads: true, downloadsPath: userData/browser-downloads/<context id>/ }
   tainted the run, §5.5). A download no tool
   call asked for (started by a page script or a navigation) is cancelled and leaves no file. Runs
   sharing a context therefore each receive their own downloads.
+- A link to another http(s) document is followed by an element that Koda makes outside the document,
+  so no script of the page sees a click. Such a download is `write` alone (R4589). A button, a link
+  that runs a script, and a link whose words or form say more (§5.5) are clicks too: they get `computer`
+  and the classes of those words beside `write`, and the person is asked as for a click.
+- The name that the server gives is cleaned (R4590): its last part only, without control characters,
+  leading dots, the characters and device names of Windows, and at most 200 bytes. A name that is taken
+  gets a number, also between two runs at the same moment, so a download never replaces a file. A file
+  of a kind that L14 does not keep fails with `browser.download_failed` and is not saved. The transfer
+  stops as soon as it is over the limit.
 - Engine: Playwright's Chromium is **not** in the installer (L29 §5.1); it is downloaded on first
   use into `userData/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`) with progress shown in chat and
   Settings. Reason: it adds ~170 MB per platform to every download for a feature many users never
@@ -391,27 +409,48 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
 | Linux X11             | experimental | no content protection: the indicator and Koda windows appear in captures (§7)                                                                                                                                  |
 | Linux Wayland         | experimental | through the XDG desktop portals with the user's consent (below); `platformSupport: 'wayland-portal'`; a compositor without the RemoteDesktop portal reports `wayland-no-portal` and offers the `uinput` opt-in |
 
-- **Wayland.** Capture uses the ScreenCast portal (Electron's `desktopCapturer` already goes
-  through it and PipeWire on Wayland); input uses the RemoteDesktop portal
-  (`org.freedesktop.portal.RemoteDesktop`: `SelectDevices` keyboard + pointer, `Start`, then
-  `NotifyPointerMotionAbsolute` on the screencast stream, `NotifyPointerButton`, `NotifyPointerAxis`,
-  `NotifyKeyboardKeysym`), called over D-Bus by `WaylandPortalDriver` in the driver process. The
-  compositor shows its own consent dialog the first time; Koda asks for `persist_mode = 2` and keeps
-  the restore token in the vault, so later sessions start without a prompt until the user revokes
-  it in the system settings. Coordinates are absolute in the stream's space, which equals §5.3's
-  physical-pixel space of the chosen monitor. Supported where the portal backend implements
-  RemoteDesktop (GNOME, KDE Plasma; m8-verify per desktop, recorded in
-  `docs/research/spikes/wayland-portal.md`). Where it does not, the user may turn on the `uinput`
-  opt-in: Koda's driver writes to `/dev/uinput`, which needs the user in a group with access to it
-  (the card shows the udev rule to install); the card states, with message key
-  `computer.desktop.uinput_warning`, that `uinput` input reaches every window, including the lock
-  screen prompt, and the opt-in is stored only after the user confirms that statement. Self-target
-  rule on Wayland: a Wayland client is not told the global position of its own surfaces, so Koda's
-  window bounds are unknown in the stream's space and the geometric check of §5.7 cannot run; the
-  injected-input check of §5.7 is the control there (m8-verify: the portal's event timing, recorded
-  in the Wayland spike). The indicator stays on top where the compositor honours `alwaysOnTop` and otherwise is replaced by
-  the compositor's own "screen is being shared" indicator plus Koda's tray icon (stated on the
-  card).
+- **Wayland.** A session with `WAYLAND_DISPLAY` or `XDG_SESSION_TYPE=wayland`. Capture uses the
+  ScreenCast portal (Electron's `desktopCapturer` already goes through it and PipeWire on Wayland);
+  input uses the RemoteDesktop portal (`org.freedesktop.portal.RemoteDesktop`: `SelectDevices`
+  keyboard + pointer, `SelectSources` one monitor, `Start`, then `NotifyPointerMotionAbsolute` on
+  the screencast stream, `NotifyPointerButton`, `NotifyPointerAxisDiscrete`,
+  `NotifyKeyboardKeysym`), called over D-Bus in the driver process. The compositor shows its own
+  consent dialog the first time; Koda asks for `persist_mode = 2` and keeps the restore token in the
+  vault, so later sessions start without a prompt until the user revokes it in the system settings.
+  A token works once: the new one takes the place of the old one in one write, right after the
+  start. With a locked vault the portal asks each time (R4597).
+  - _Trust._ Other processes of the user share the bus. The driver calls the owner of the portal's
+    name by its unique name, and a `Response` counts only from that sender, on the path of a random
+    `handle_token` and with the types of the portal. Every wait has a limit (R4595).
+  - _Coordinates._ The portal counts in the logical unit of the compositor, which is not §5.3's
+    pixel: 1920 pixels at 1.25 are 1536. The Core maps a pixel of the session's screen with the size
+    of the stream. The size, and between screens of one size the place, must fit that screen, else
+    the start is refused as below (R4596).
+  - _States._ `platformSupport` comes from asking the portal, without a dialog, when Koda starts and
+    when desktop use is turned on (R4594). No portal, or one without pointer, keyboard or monitor:
+    `wayland-no-portal` and `computer.unsupported`. The user refuses, keeps the input or gives
+    another screen: `computer.permission_missing`. The user ends the sharing, the portal or
+    compositor ends, or the screen changes: the driver ends, the session is `failed` and the next
+    start is a new one (R4598). Nothing takes the portal's place by itself, and the driver never
+    opens the X server that runs beside a compositor.
+  - _`uinput`._ The portal works where its backend implements RemoteDesktop (GNOME, KDE Plasma; real
+    desktops `manual`, recorded in `docs/research/spikes/wayland-portal.md`). Where it does not, the
+    user may turn on the `uinput` opt-in: Koda's driver writes to `/dev/uinput`, which needs the
+    user in a group with access to it (the card shows the udev rule to install; Koda changes no
+    permission); the native confirmation states, with message key `computer.desktop.uinput_warning`,
+    that `uinput` input reaches every window, including the lock screen prompt, and the opt-in is
+    stored only after the user confirms that statement (R4601). A start says in `params.reason` what
+    is missing: `uinput_missing` or `uinput_no_access`. It works with one screen, and types only
+    characters that the layout has (R4600). The driver opens the device and the kernel removes it
+    with the driver (R4599).
+
+  Self-target rule on Wayland: a Wayland client is not told the global position of its own surfaces,
+  so Koda's window bounds are unknown in the stream's space and the geometric check of §5.7 cannot
+  run; the injected-input check of §5.7 is the control there (m8-verify: the portal's event timing,
+  recorded in the Wayland spike). The indicator stays on top where the compositor honours
+  `alwaysOnTop` and otherwise is replaced by the compositor's own "screen is being shared" indicator
+  plus Koda's tray icon (stated on the card).
+
 - **Stale macOS grants (edge3#22).** On the unsigned track (ad-hoc signature, L29 §5.4) every update
   changes the code identity that Screen Recording and Accessibility grants are bound to: System
   Settings still shows Koda as allowed while capture returns a blank frame and input is dropped.
@@ -461,11 +500,20 @@ tainted by another source before a desktop session starts opens it only with
 `send`/`spend`/`publish`/`delete`), `credential`, `upload` and `system` are unaffected by the
 exception: they ask every time.
 
+Allow for this session is an answer of its own (`allow-session`, L09 §5.8). Only the person at this
+computer gives it: a phone, a chat and an unattended run have Allow once and Deny. It ends with the
+session, whatever ends that (done, stop, kill switch, crash, another run that takes over), and no
+rule or first use is saved. A plan mode, the kill switch, a user `ask` rule and the audience of the
+agent win over it. For `navigate` it answers one question only, the new address of a tainted run
+(L09 step 23).
+
 Escalation: before a `pointer` or `keyboard` action the target's accessible name and role (browser)
 are matched against a word list per locale (en, pt-BR: _buy, pay, order, purchase, checkout,
 send, submit, post, publish, delete, remove, comprar, pagar, enviar, publicar, excluir, apagar…_).
 A match adds `spend`, `send`, `publish` or `delete` to the action and L09 evaluates it with the
-agent's flags (`canSpendMoney`, `canSendMessages`, `canPublish`, `canDeleteFiles`). This is a
+agent's flags (`canSpendMoney`, `canSendMessages`, `canPublish`, `canDeleteFiles`). With the flag on
+or off the action asks each time. An off flag shows on the card and does not deny, as it does for
+other tools: a word is no proof of what the button does (R4584). This is a
 best-effort filter, shown in the UI as such; it is not a security boundary. On desktop there is no
 reliable accessible name, so `pointer` and `keyboard` keep their first-use approval and the agent's
 flags are shown in the start approval.
@@ -583,8 +631,12 @@ kCGAnyInputEventType)`, Windows `GetLastInputInfo`, X11 XScreenSaver `idle`, Way
 
 ### 5.8 Take over → I'm done
 
-1. The agent calls `browser_take_over` (or the Core triggers it when the page shows a
-   CAPTCHA, passkey or SSO prompt detected by ARIA role/text heuristics).
+1. The agent calls `browser_take_over { reason, kind }`. `kind` is `captcha`, `sign_in`, `passkey`,
+   `payment` or `other` and gives the card its title in the language of the person. `reason` is in the
+   words of the agent, and only the card shows it. The Core does not start a take-over by itself
+   (R4592): when a page shows a CAPTCHA, a passkey or the sign-in of another site, the snapshot has a
+   line that tells the model to call the tool. Those words come from the page, and a page could
+   otherwise stop a run for thirty minutes as often as it likes.
 2. Session → `taken_over`; run → `waiting_input`; chat shows the card (reason, URL, "Show browser",
    **I'm done**, "Stop"); an inbox needs-you item is created. A headed browser window is raised; a
    headless browser, local or on a host (§5.11), is never relaunched (that would drop session
@@ -609,7 +661,11 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
   entry's `secret://` reference as `secret_ref` and the `field` to fill.
 - `browser_fill_secret` checks the origin of the **frame that contains the field** (not the
   top-level page) against `origins` (exact scheme + host + port; `*.` subdomain wildcard allowed
-  when the user wrote it). Mismatch → `browser.credential_origin_mismatch`, nothing is filled.
+  when the user wrote it). Mismatch → `browser.credential_origin_mismatch`, nothing is filled. An
+  entry without an origin and a frame without one (`about:blank`, `srcdoc`, `data:`) match nothing.
+  The check runs before the question and again at the write.
+- A secret that is no `login` entry has one value. It is filled only for the agent whose
+  `request_secret` made it (R4593), so the key of a provider or of an account never goes into a page.
 - The Core resolves the value and calls `locator.fill()` directly; the value never enters the model
   context, a tool result, an event, a log or a frame. Frames captured after a fill pass `mask:
 [locator]` for every filled element until the next navigation. TOTP codes are generated in the
@@ -623,7 +679,8 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
 - **No read-back through the clipboard.** While a page holds a filled value, `browser_press` chords
   for copy and cut (`Control/Meta+C`, `Control/Meta+X`, `Control/Meta+Insert`, `Shift+Delete`) and
   `browser_select`/drag gestures that start on a filled element are refused on that page with
-  `browser.filled_page_copy`, until it closes or navigates to another origin.
+  `browser.filled_page_copy`, until it closes or navigates to another origin. Koda has no tool that
+  drags in a page. A download of such a page is kept only when the file does not hold the value.
 
 ### 5.10 Recording and retention
 
@@ -706,26 +763,29 @@ permissions }`).
 
 ## 6. Failure and recovery
 
-| Failure                                                        | User sees                                                                                                                                                                   | Recovery                                                                                                                                                                    |
-| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Browser engine missing / download fails                        | card "Installing browser… 42 %" / error with Retry                                                                                                                          | `computer.browser.install`; 3 automatic retries with backoff 2/8/30 s, for a failure of the network only                                                                    |
-| Engine revision mismatch or launch failure                     | Settings row "Browser needs reinstalling"                                                                                                                                   | folder deleted; install again                                                                                                                                               |
-| Browser crashes                                                | tool error `browser.crashed` to the model; chat notice                                                                                                                      | next browser tool relaunches the context once per run; second crash fails the session                                                                                       |
-| Profile locked by a stray Chromium                             | `browser.profile_locked`, only while a browser runs here with the number of the lock (R4526)                                                                                | boot reaper kills pid-table orphans; a lock without such a browser is removed before the start, whatever host name it holds; otherwise ask the user to close it             |
-| Page redirects to a private or loopback address                | tool error `browser.url_blocked` with the blocked host                                                                                                                      | the user adds an egress rule (L09) if intended                                                                                                                              |
-| macOS permission missing                                       | permissions card with "Open System Settings"; needs-you item                                                                                                                | `computer.permissions.request`; after Screen Recording is granted the card says "Relaunch Koda" (macOS applies it only after relaunch)                                      |
-| macOS grant stale after an update (unsigned track)             | permissions card "Koda's permission needs to be renewed" with the reset steps; needs-you item; desktop start refused `computer.permission_stale`                            | user removes and re-adds Koda; the next self-test clears it (§5.4)                                                                                                          |
-| Answering an approval during a desktop session                 | the card appears in the non-activating panel; answering it does not activate Koda                                                                                           | the session continues on the controlled app (§5.7, R54)                                                                                                                     |
-| Driver process dies                                            | session `failed`, run gets tool error                                                                                                                                       | driver restarted on next session start; 3 deaths in 10 min disable desktop use until relaunch                                                                               |
-| Stop pressed while the Core is busy                            | indicator disappears; input stops                                                                                                                                           | main's stop path (§5.7); the Core ends sessions when it processes `computer.stopped`                                                                                        |
-| Agent clicks inside a Koda window or types while one has focus | tool error `computer.self_target` to the model                                                                                                                              | the agent waits or asks the user; nothing is clicked or typed                                                                                                               |
-| Hotkey taken                                                   | Settings row warning; desktop start refused                                                                                                                                 | user rebinds                                                                                                                                                                |
-| Display change                                                 | session `paused`                                                                                                                                                            | Resume or Stop                                                                                                                                                              |
-| Core crash mid-session                                         | on boot (L06 recovery) open sessions are set `ended/failed`; pending `pointer`/`keyboard`/`credential` calls are "outcome unknown" and require confirmation, never replayed | when the Core exits with a live desktop session, main runs steps 1–2 of the §5.7 stop path at once (kill the driver, `releaseAll()` from a fresh one), so no key stays held |
-| Model returns out-of-bounds coordinates 3 times in a row       | session ends `failed`                                                                                                                                                       | run continues without computer use                                                                                                                                          |
-| Approval answer click coincides with an injected click         | `approval.injected_input`; the card stays pending                                                                                                                           | the user clicks again (§5.7)                                                                                                                                                |
-| Page starts a download no tool asked for                       | nothing; the download is cancelled                                                                                                                                          | the agent calls `browser_download` (§5.1)                                                                                                                                   |
-| Download larger than the L14 per-file cap                      | tool error `browser.download_too_large`                                                                                                                                     | none                                                                                                                                                                        |
+| Failure                                                                               | User sees                                                                                                                                                                   | Recovery                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser engine missing / download fails                                               | card "Installing browser… 42 %" / error with Retry                                                                                                                          | `computer.browser.install`; 3 automatic retries with backoff 2/8/30 s, for a failure of the network only                                                                    |
+| Engine revision mismatch or launch failure                                            | Settings row "Browser needs reinstalling"                                                                                                                                   | folder deleted; install again                                                                                                                                               |
+| Browser crashes                                                                       | tool error `browser.crashed` to the model; chat notice                                                                                                                      | next browser tool relaunches the context once per run; second crash fails the session                                                                                       |
+| Profile locked by a stray Chromium                                                    | `browser.profile_locked`, only while a browser runs here with the number of the lock (R4526)                                                                                | boot reaper kills pid-table orphans; a lock without such a browser is removed before the start, whatever host name it holds; otherwise ask the user to close it             |
+| Page redirects to a private or loopback address                                       | tool error `browser.url_blocked` with the blocked host                                                                                                                      | the user adds an egress rule (L09) if intended                                                                                                                              |
+| macOS permission missing                                                              | permissions card with "Open System Settings"; needs-you item                                                                                                                | `computer.permissions.request`; after Screen Recording is granted the card says "Relaunch Koda" (macOS applies it only after relaunch)                                      |
+| macOS grant stale after an update (unsigned track)                                    | permissions card "Koda's permission needs to be renewed" with the reset steps; needs-you item; desktop start refused `computer.permission_stale`                            | user removes and re-adds Koda; the next self-test clears it (§5.4)                                                                                                          |
+| Answering an approval during a desktop session                                        | the card appears in the non-activating panel; answering it does not activate Koda                                                                                           | the session continues on the controlled app (§5.7, R54)                                                                                                                     |
+| Driver process dies                                                                   | session `failed`, run gets tool error                                                                                                                                       | driver restarted on next session start; 3 deaths in 10 min disable desktop use until relaunch                                                                               |
+| Wayland: the user refuses the portal, or gives another screen                         | tool error `computer.permission_missing`; the session ends `failed`                                                                                                         | the next start asks again                                                                                                                                                   |
+| Wayland: sharing ended in the desktop, portal or compositor restarted, screen changed | session `failed`, as when the driver dies                                                                                                                                   | the next start opens a new portal session                                                                                                                                   |
+| `uinput` chosen and `/dev/uinput` missing or closed to the user                       | tool error `computer.unsupported` with `params.reason`                                                                                                                      | the user gives access; Koda changes no permission                                                                                                                           |
+| Stop pressed while the Core is busy                                                   | indicator disappears; input stops                                                                                                                                           | main's stop path (§5.7); the Core ends sessions when it processes `computer.stopped`                                                                                        |
+| Agent clicks inside a Koda window or types while one has focus                        | tool error `computer.self_target` to the model                                                                                                                              | the agent waits or asks the user; nothing is clicked or typed                                                                                                               |
+| Hotkey taken                                                                          | Settings row warning; desktop start refused                                                                                                                                 | user rebinds                                                                                                                                                                |
+| Display change                                                                        | session `paused`                                                                                                                                                            | Resume or Stop                                                                                                                                                              |
+| Core crash mid-session                                                                | on boot (L06 recovery) open sessions are set `ended/failed`; pending `pointer`/`keyboard`/`credential` calls are "outcome unknown" and require confirmation, never replayed | when the Core exits with a live desktop session, main runs steps 1–2 of the §5.7 stop path at once (kill the driver, `releaseAll()` from a fresh one), so no key stays held |
+| Model returns out-of-bounds coordinates 3 times in a row                              | session ends `failed`                                                                                                                                                       | run continues without computer use                                                                                                                                          |
+| Approval answer click coincides with an injected click                                | `approval.injected_input`; the card stays pending                                                                                                                           | the user clicks again (§5.7)                                                                                                                                                |
+| Page starts a download no tool asked for                                              | nothing; the download is cancelled                                                                                                                                          | the agent calls `browser_download` (§5.1)                                                                                                                                   |
+| Download larger than the L14 per-file cap                                             | tool error `browser.download_too_large`                                                                                                                                     | none                                                                                                                                                                        |
 
 ## 7. Security
 
@@ -778,10 +838,11 @@ permissions }`).
 
 View type changes (R18): `MessageBlock` gains the `computer` variant above, the 28th block type,
 added at M9 (R39; `mcp-app` of L15 is the 27th); new
-`ComputerSessionView { id, kind, state, agentId, runId, conversationId, profileId?, askEveryAction,
+`ComputerSessionView { id, kind, state, agentId, runId, conversationId, profileId?, url?, askEveryAction,
 actionCount, startedAt, endedAt?, endReason?, pausedBy?, takeover?, hostId? }`; new
 `BrowserProfileView { id, kind, name?, agentId?, hostId?, engine, sizeBytes, lastUsedAt?, missing,
-inUse }`; `Agent.permissions.browserProfile` (L10).
+inUse }`; `Agent.permissions.browserProfile` (L10). `url` is the page of a live browser, redacted as in
+`browser_tabs`. `ToolCall` gains `actionClass?` and `frame?`, both from the action of its step (R4825).
 
 ## 10. Acceptance criteria
 
@@ -793,8 +854,7 @@ Criteria without a tag run on `linux-ci` (L28 §1).
    receives no call.
 3. Desktop session start produces a `decision` in `full-access` mode whose text key is
    `computer.desktop.start_warning`, and answering it from a `device:` principal is rejected with
-   `approval.forbidden_principal` (L09 §5.8, `answerable_by = 'local-desktop'`). Over RPC the gate of
-   L01 is first and answers `rpc.forbidden`.
+   `approval.forbidden_principal` (L09 §5.8, `answerable_by = 'local-desktop'`).
 4. With the hotkey registration mocked to fail, starting a desktop session returns
    `computer.hotkey_unavailable`.
 5. With the fake main and a fake driver blocked inside a `type` call and the Core's event loop

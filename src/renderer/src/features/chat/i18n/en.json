@@ -169,6 +169,7 @@
     "expired": "Expired",
     "option": {
       "allow-once": "Allow once",
+      "allow-session": "Allow for this session",
       "always-allow": "Always allow",
       "deny": "Deny",
       "continue": "Continue",

@@ -18,7 +18,7 @@ function coreSources(dir = CORE): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory()) return coreSources(path);
-    return name.endsWith('.ts') && !name.endsWith('.test.ts') ? [path] : [];
+    return name.endsWith('.ts') && !/\.(?:test|ssh|ssh-win)\.ts$/.test(name) ? [path] : [];
   });
 }
 

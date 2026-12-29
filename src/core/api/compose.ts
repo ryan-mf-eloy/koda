@@ -91,12 +91,14 @@ import { buildProviders } from './compose/providers';
 import { bootRestore } from './compose/restore';
 import { buildRowMac } from './compose/row-mac';
 import { buildSecrets } from './compose/secrets';
+import { buildComputerMemory, buildComputerTools } from './compose/m9-tools';
 import { buildSettings } from './compose/settings';
 import { bootStorage, buildStorage } from './compose/storage';
 import { buildReports } from './compose/m8-reports';
 import { createFocusedCode } from './compose/m8-focus';
 import { buildStatusParts } from './compose/m8-status';
 import { buildDesktop } from './compose/m9-desktop';
+import { confirmsUinput } from './compose/m9-wayland';
 import { buildBrowser } from './compose/m9-browser';
 import { checkRooms } from './compose/m10-host-check';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
@@ -110,6 +112,7 @@ import { buildAgentTransfer } from './compose/agent-transfer';
 import { buildLibraries } from './compose/libraries';
 import { buildContent } from './compose/content';
 import { mediaPolicy } from './compose/media-policy';
+import { canUseScreen } from '../computer';
 import { o200kCount } from '../context';
 import type { Core, CoreOverrides, CorePorts, Opened } from './compose/types';
 
@@ -626,7 +629,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   browserLate.set(browser);
   // M9 (L23 §4.1): the sessions, which are the only way to a page or to the screen.
-  const desktop = buildDesktop(k, settings);
+  const desktop = buildDesktop(k, settings, secrets.store);
+  const pageMemory = buildComputerMemory(k, { redactor, store: secrets.store });
   const computer = buildSessions(k, {
     m3,
     engine: engineRuns.runs,
@@ -635,8 +639,23 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     directory: providers.directory,
     browser,
     desktop: overrides.desktop ?? desktop.platform,
+    maskOf: pageMemory.maskOf,
   });
   computerLate.set(computer);
+  // M9 (L23 §3.2, §5.8, §5.9): the tools of a page and of the screen, and the take-over.
+  const computerTools = buildComputerTools(k, {
+    memory: pageMemory,
+    m3,
+    redactor,
+    storage,
+    content,
+    browser,
+    computer,
+    screen: () => {
+      const platform = overrides.desktop ?? desktop.platform;
+      return platform !== undefined && canUseScreen(platform);
+    },
+  });
   // --- end step 9 ---
   const { search, inbox } = buildSearch(k, {
     projects: code.search,
@@ -853,7 +872,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       automations:
         f.automations ??
         bridgeServices(hostServices(k, eventServices(automations.service, intake), hosts), bridges),
-      computer: f.computer ?? { ...browser.services, ...computer.services },
+      computer: f.computer ?? {
+        ...browser.services,
+        computer: { ...computer.services.computer, ...computerTools.services },
+      },
       hosts: f.hosts ?? hostLinks.services,
       remote: f.remote ?? remote.service,
       reports: f.reports ?? { ...reports.services, status: statusParts.services },
@@ -867,7 +889,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       agents:
         f.agents ??
         withAgentStats(k, agents.service, { board: tasks.board, runs: engineRuns.runs }),
-      settings: f.settings ?? { ...settings, clearAvatar: content.uploads.clearAvatar },
+      settings: f.settings ?? {
+        ...settings,
+        clearAvatar: content.uploads.clearAvatar,
+        set: confirmsUinput(k, settings),
+      },
       contextServices: {
         ...content.services,
         ...libraries.services,
@@ -969,6 +995,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       tabsOfHosts.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
+      computerTools.close();
       await computer.close();
       desktop.close();
       await m3.tools.jobs.drain(JOBS_DRAIN_MS);
@@ -1000,6 +1027,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       channels.stop();
       live.stop();
       recovery.close();
+      computerTools.close();
       void computer.close(mode);
       desktop.close();
       void browser.close();
@@ -1037,6 +1065,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       hostLinks.stop();
       await remote.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
+      computerTools.close();
       await computer.close();
       desktop.close();
       await browser.close();

@@ -7,7 +7,9 @@ import { openDisplay, type XConnection } from './connection';
 import { createTypist, type Typist } from './typist';
 
 /** The display this process was started for. */
-export async function openLocalDisplay(env: NodeJS.ProcessEnv): Promise<XConnection> {
+export async function openLocalDisplay(
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<XConnection> {
   const address = displayAddress(env['DISPLAY'] ?? '');
   if (!address) throw new Error('display');
   const file = env['XAUTHORITY'] ?? join(homedir(), '.Xauthority');

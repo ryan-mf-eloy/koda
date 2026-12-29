@@ -9,6 +9,9 @@ import type { Migration } from './types';
  *
  * A session is one use of a browser or of the screen by one run. Its actions are in the session
  * log. `grants` holds what the person allowed for this session, as `[{ class, domain? }]` (R4448).
+ *
+ * `approvals.session_grant` is 1 when the answer was "Allow for this session" (R4585). `answer` then
+ * says `allow-once`: its CHECK is published, and a rebuild of the table would touch every child of it.
  */
 export const computerInit: Migration = {
   id: '20261230000000_computer_init',
@@ -84,5 +87,8 @@ CREATE INDEX computer_sessions_live ON computer_sessions (state) WHERE state <> 
 -- One run at a time has the screen of a machine (L23 §5.7).
 CREATE UNIQUE INDEX computer_sessions_desktop ON computer_sessions (ifnull(host_id, ''))
   WHERE kind = 'desktop' AND state <> 'ended';
+
+ALTER TABLE approvals ADD COLUMN session_grant INTEGER NOT NULL DEFAULT 0
+  CHECK (session_grant = 0 OR (session_grant = 1 AND answer IS 'allow-once'));
 `,
 };

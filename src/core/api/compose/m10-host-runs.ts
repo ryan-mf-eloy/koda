@@ -194,7 +194,8 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
     /** Whether the host of a run is away. It is asked for once, for each run. */
     away(runId: string): boolean {
       const hostId = hostOf.get(runId) as string | null | undefined;
-      if (!hostId || ready(hostId)) return false;
+      // A host with a Core of its own does the work there, without this link.
+      if (!hostId || rows.find(hostId)?.mode === 'remote-core' || ready(hostId)) return false;
       ask(runId, hostId);
       return true;
     },
