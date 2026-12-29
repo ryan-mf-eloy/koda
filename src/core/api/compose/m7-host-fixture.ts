@@ -50,17 +50,16 @@ export async function hostDesktop<D extends Pick<ChannelDesktop, 't' | 'runs' | 
   const desk = eventDesk(t);
 
   /** A run and a poll take real time, and no hour of the fake clock may go by in them. */
-  const settled = () =>
-    expect
-      .poll(() => {
-        t.clock.advance(0);
-        const now = t.clock.now();
-        return [
-          ...desk.runs().filter(({ status }) => ['queued', 'running'].includes(status)),
-          ...t.db.prepare('select resource from event_polls where next_poll_at <= ?').all(now),
-        ];
-      }, POLL)
-      .toEqual([]);
+  const busy = () => {
+    t.clock.advance(0);
+    return [
+      ...t.db.prepare("select id from automation_runs where status in ('queued', 'running')").all(),
+      ...t.db
+        .prepare('select resource from event_polls where next_poll_at <= ?')
+        .all(t.clock.now()),
+    ];
+  };
+  const settled = () => expect.poll(busy, POLL).toEqual([]);
 
   return {
     d,
@@ -72,8 +71,11 @@ export async function hostDesktop<D extends Pick<ChannelDesktop, 't' | 'runs' | 
     /** Both sides live through the same time, each on its own clock. */
     async together(ms: number, step = 10 * 60_000) {
       for (let left = ms; left > 0; left -= step) {
-        await desk.pass(Math.min(left, step), 60_000);
-        await settled();
+        // Minute by minute: a run has ten minutes, and a busy machine must not use them up.
+        for (let rest = Math.min(left, step); rest > 0; rest -= 60_000) {
+          await desk.pass(Math.min(rest, 60_000), 60_000);
+          if (busy().length > 0) await settled();
+        }
         await core.pass(Math.min(left, step));
       }
     },
