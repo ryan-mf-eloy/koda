@@ -1,29 +1,28 @@
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Agent, Model, SessionUsageRow } from '@/domain';
 import { ModelIcon } from '@/design-system/brands';
 import { AgentAvatar } from '@/design-system/mascots';
 import { Button, Drawer, KeyValue, Timestamp } from '@/design-system/primitives';
+import type { SessionUsageRow } from '@/services';
 import { formatDuration } from '@/shared/lib/format';
-import { buildSessionSteps } from '../lib/session-steps';
-import { useFormatters } from '../lib/use-formatters';
-import { SessionStatusBadge } from './SessionStatusBadge';
-import { SessionStepList } from './SessionStepList';
 import { roleLabel } from '@/shared/lib/role-label';
+import { useFormatters } from '../lib/use-formatters';
+import type { Names } from '../lib/use-names';
+import { SessionStatusBadge } from './SessionStatusBadge';
+import { SessionSteps } from './SessionSteps';
 
 export interface SessionDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   session?: SessionUsageRow;
-  agent?: Agent;
-  model?: Model;
+  names: Names;
 }
 
-/** Side sheet with a session's totals and its per-step token breakdown. */
-export function SessionDrawer({ open, onOpenChange, session, agent, model }: SessionDrawerProps) {
+/** Side sheet with a session's totals and what each step used. */
+export function SessionDrawer({ open, onOpenChange, session, names }: SessionDrawerProps) {
   const { t } = useTranslation('reports');
   const f = useFormatters();
-  const steps = session ? buildSessionSteps(session) : [];
+  const agent = session && names.agent(session.agentId);
 
   return (
     <Drawer
@@ -33,7 +32,7 @@ export function SessionDrawer({ open, onOpenChange, session, agent, model }: Ses
       title={session?.title}
       description={
         session
-          ? t('sessions.drawer.description', { agent: agent?.name ?? session.agentId })
+          ? t('sessions.drawer.description', { agent: names.agentName(session.agentId) })
           : undefined
       }
       closeLabel={t('common:actions.close')}
@@ -54,14 +53,13 @@ export function SessionDrawer({ open, onOpenChange, session, agent, model }: Ses
             {agent ? <AgentAvatar agent={agent} size="lg" showStatus={false} label={null} /> : null}
             <div className="flex min-w-0 flex-1 flex-col gap-1">
               <span className="text-2xl font-semibold tracking-tight text-fg tabular">
-                {f.cost(session.costUsd)}
+                {t('sessions.drawer.billed', { cost: f.cost(session.billedUsd) })}
               </span>
-              <span className="text-xs text-fg-muted tabular">
-                {t('sessions.drawer.summary', {
-                  tokens: f.tokens(session.tokens),
-                  steps: steps.length,
-                })}
-              </span>
+              {session.equivalentUsd === 0 ? null : (
+                <span className="text-xs text-fg-secondary tabular">
+                  {t('stats.equivalent', { cost: f.cost(session.equivalentUsd) })}
+                </span>
+              )}
             </div>
             <SessionStatusBadge status={session.status} />
           </div>
@@ -70,14 +68,23 @@ export function SessionDrawer({ open, onOpenChange, session, agent, model }: Ses
             items={[
               {
                 label: t('sessions.columns.agent'),
-                value: agent ? `${agent.name} · ${roleLabel(agent.role)}` : session.agentId,
+                value: agent
+                  ? `${agent.name} · ${roleLabel(agent.role)}`
+                  : names.agentName(session.agentId),
               },
               {
                 label: t('sessions.columns.model'),
                 value: (
                   <span className="inline-flex items-center gap-1.5">
-                    <ModelIcon model={session.modelId} size={14} label={null} color />
-                    {model?.name ?? session.modelId}
+                    {session.modelId ? (
+                      <ModelIcon
+                        model={session.modelId.slice(session.modelId.indexOf(':') + 1)}
+                        size={14}
+                        label={null}
+                        color
+                      />
+                    ) : null}
+                    {names.modelName(session.modelId)}
                   </span>
                 ),
               },
@@ -93,10 +100,7 @@ export function SessionDrawer({ open, onOpenChange, session, agent, model }: Ses
               { label: t('sessions.columns.tokens'), value: f.tokens(session.tokens), mono: true },
             ]}
           />
-          <section className="flex flex-col gap-2">
-            <h3 className="text-xs font-medium text-fg-muted">{t('sessions.drawer.steps')}</h3>
-            <SessionStepList steps={steps} />
-          </section>
+          <SessionSteps sessionId={session.id} />
         </>
       ) : null}
     </Drawer>

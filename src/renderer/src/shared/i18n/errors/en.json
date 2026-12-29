@@ -317,7 +317,8 @@
     "invalid": "A protected setting failed its integrity check and was reset."
   },
   "status": {
-    "too_many_subscribers": "Too many windows are watching the status. Close one and try again."
+    "too_many_subscribers": "Too many windows are watching the status. Close one and try again.",
+    "port_not_listed": "This port is no longer open."
   },
   "data": {
     "replaced": "This run was cancelled because Koda's data was restored or imported."
@@ -638,5 +639,10 @@
     "state_limit": "You reached the limit of statuses.",
     "state_reserved": "This status is required and cannot be changed this way.",
     "unknown_trigger": "This rule is not available in this version of Koda."
+  },
+  "usage": {
+    "invalid_filter": "This filter names something that no longer exists.",
+    "not_found": "This usage record no longer exists.",
+    "report_timeout": "The report took too long. Try again or choose a shorter period."
   }
 }

@@ -351,6 +351,10 @@
     "noKnowledge": "No knowledge added.",
     "openSettings": "Open full settings"
   },
+  "cost": {
+    "equivalent": "≈ {{cost}} at API prices (estimate)",
+    "equivalentUnknown": "Subscription work has no known API price."
+  },
   "overview": {
     "messages": "Messages",
     "tasksDone": "Tasks done",

@@ -4,7 +4,8 @@ import type { Message, MessageBlock, MessageBlockType } from '@/domain';
 // eslint-disable-next-line no-restricted-imports -- gallery preview of feature internals
 import { BlockRenderer, DecisionBlock, FormBlock } from '@/features/chat/components/blocks';
 import { ComingSoon, Skeleton } from '@/design-system/primitives';
-import { isUnavailable, services, useResource } from '@/services';
+import { coreEntityId, toMessageView, usePagedQuery, type Id } from '@/services';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { Specimen } from '../components/Specimen';
 import type { GallerySection } from '../section';
 
@@ -70,11 +71,15 @@ function Transcript({ messages }: { messages: Message[] }) {
 }
 
 function ChatBlocks() {
-  const messages = useResource(() => services.chat.messages('dm-rune'), []);
-  if (isUnavailable(messages)) return <ComingSoon />;
-  if (messages.status !== 'ready') return <Skeleton lines={6} />;
+  const page = usePagedQuery('messages.list', {
+    conversationId: coreEntityId('cnv', 'dm-rune') as Id<'cnv'>,
+    limit: 100,
+  });
+  if (page.status === 'loading') return <Skeleton lines={6} />;
+  if (page.items.length === 0) return <ComingSoon />;
+  const messages = page.items.map((item) => toMessageView(item, translateMessage));
 
-  const blocks = messages.data.flatMap((message) => message.blocks);
+  const blocks = messages.flatMap((message) => message.blocks);
   const covered = new Set(blocks.map((block) => block.type));
   const decision = blocks.find((block) => block.type === 'decision' && !block.resolvedOptionId);
   const form = blocks.find((block) => block.type === 'form');
@@ -96,7 +101,7 @@ function ChatBlocks() {
         ))}
       </Specimen>
       <Specimen title="dm-rune" description="Every block from the showcase conversation." column>
-        <Transcript messages={messages.data} />
+        <Transcript messages={messages} />
       </Specimen>
       <Specimen
         title="Compact requests"

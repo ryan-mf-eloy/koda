@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { KodaError } from '@koda/contracts/errors';
 import { fixtureId } from '../mock-core';
-import { toSlashCommandView } from '../views/chat';
 import { createHarness } from '../data/test-harness';
-import { isLegacyUnavailable, legacyServices } from './adapters';
+import { isLegacyUnavailable } from './unavailable';
+import { legacyServices } from './work';
 import { LEGACY_KEYS, importLegacySettings } from './local-storage';
 import { migrateSidebarV1, sidebarV1Commands, type SidebarCommand } from './sidebar-v1';
 
@@ -121,7 +120,7 @@ describe('koda.sidebar v1 → v2 (L30 §5.10)', () => {
   });
 });
 
-describe('legacy adapters (L30 §5.3)', () => {
+describe('reads that wait for M7 (L30 §5.3)', () => {
   it('serve fixtures on the web target', async () => {
     const tasks = await legacyServices('web').tasks.list();
     expect(tasks.length).toBeGreaterThan(0);
@@ -134,49 +133,5 @@ describe('legacy adapters (L30 §5.3)', () => {
         .catch((caught: unknown) => caught);
       expect(isLegacyUnavailable(error)).toBe(true);
     }
-  });
-});
-
-describe('legacy routing to the M3 procedures (L30 §5.3)', () => {
-  it('the gallery routes messages and chat reads commands directly', async () => {
-    const h = createHarness({ target: 'web' });
-    await vi.advanceTimersByTimeAsync(0);
-    const routed = legacyServices('web', h.core.client, (ref) => ref.key);
-    const messages = await routed.chat.messages('dm-nova');
-    expect(messages.length).toBeGreaterThan(0);
-    expect(messages[0]?.conversationId).toBe('dm-nova');
-    expect(Object.keys(routed.chat)).toEqual(['messages']);
-    const commands = (
-      await h.core.client.chat.slashCommands({
-        conversationId: fixtureId('cnv', 'dm-nova') as `cnv_${string}`,
-      })
-    ).map(toSlashCommandView);
-    expect(commands.some((command) => command.name === 'clear')).toBe(true);
-    expect(commands.some((command) => command.name.startsWith('/'))).toBe(false);
-    expect(h.callsTo('messages.list')).toHaveLength(1);
-  });
-
-  it('session.status has no view when the snapshot holds unknowns (seed=empty)', async () => {
-    const h = createHarness({ target: 'web', params: 'live=off&seed=empty' });
-    const routed = legacyServices('desktop', h.core.client);
-    const error = await routed.session.status().catch((caught: unknown) => caught);
-    expect(isLegacyUnavailable(error)).toBe(true);
-  });
-
-  it('a procedure the Core does not serve reads as unavailable', async () => {
-    const h = createHarness({
-      target: 'desktop',
-      client: (core) =>
-        ({
-          ...core.client,
-          status: {
-            ...core.client.status,
-            snapshot: () => Promise.reject(new KodaError('rpc.not_found')),
-          },
-        }) as typeof core.client,
-    });
-    const routed = legacyServices('desktop', h.client);
-    const error = await routed.session.status().catch((caught: unknown) => caught);
-    expect(isLegacyUnavailable(error)).toBe(true);
   });
 });

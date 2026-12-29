@@ -1,5 +1,5 @@
 import { KodaError } from '@koda/contracts/errors';
-import { LEGACY_UNAVAILABLE } from '../legacy/adapters';
+import { LEGACY_UNAVAILABLE } from '../legacy/unavailable';
 import type { InputOf, OutputOf, QueryPath } from '../procedures';
 import type { CacheEntry } from './entry';
 import type { QueryCache } from './query-cache';

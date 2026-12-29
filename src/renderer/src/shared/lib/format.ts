@@ -18,6 +18,19 @@ export function formatCost(usd: number, locale = 'en'): string {
   }).format(usd);
 }
 
+/**
+ * An amount that may be unknown or a part of the cost (L21 §5.3): "—" when nothing has a price,
+ * `≥` when some calls have none, `~` when some usage is an estimate. Never zero for unknown.
+ */
+export function formatMoney(
+  usd: number | null | undefined,
+  { partial = false, estimated = false }: { partial?: boolean; estimated?: boolean } = {},
+  locale = 'en',
+): string {
+  if (usd === null || usd === undefined) return '—';
+  return `${partial ? '≥ ' : estimated ? '~' : ''}${formatCost(usd, locale)}`;
+}
+
 /** Axis labels for money: whole amounts drop the cents ("$50"), the rest keep two ("$0.50"). */
 export function formatCostTick(usd: number, locale = 'en'): string {
   const digits = Number.isInteger(usd) ? 0 : 2;

@@ -1,26 +1,61 @@
 import { Download, FileSpreadsheet, Image } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { UsageReport } from '@/domain';
 import { Button, Menu, MenuItem, toast } from '@/design-system/primitives';
-import { toCsv } from '../lib/report-utils';
+import { readBlob, runCommand, useDataLayer, type UsageReport } from '@/services';
+import { pictureBlob } from '../lib/chart-png';
+import { usageSeries } from '../lib/chart-series';
+import { download } from '../lib/download';
+import { pointLabel } from '../lib/report-utils';
+import { useReportsStore } from '../lib/reports-store';
+import { useFormatters } from '../lib/use-formatters';
 
 export interface ExportMenuProps {
   report?: UsageReport;
 }
 
-function download(name: string, content: string, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
-/** CSV is a real download of the visible series; PNG is simulated in this phase. */
+/** One line for each call as CSV, from the Core, or a picture of the chart on screen. */
 export function ExportMenu({ report }: ExportMenuProps) {
   const { t } = useTranslation('reports');
-  const file = `koda-usage-${report?.range ?? ''}`;
+  const f = useFormatters();
+  const layer = useDataLayer();
+  const range = useReportsStore((s) => s.range);
+  const filters = useReportsStore((s) => s.filters);
+  const metric = useReportsStore((s) => s.metric);
+  const file = `koda-usage-${range}`;
+  const failed = () => toast({ title: t('export.failed'), tone: 'danger' });
+
+  const csv = async () => {
+    // A refused command says why in its own toast.
+    const made = await runCommand('reports.export', { range, ...filters, format: 'csv' }).catch(
+      () => undefined,
+    );
+    if (!made) return;
+    try {
+      download(`${file}.csv`, await readBlob(layer, { blobId: made.blobId }));
+    } catch {
+      return failed();
+    }
+    toast({
+      title: t('export.done', { file: `${file}.csv` }),
+      description: made.truncated ? t('export.truncated') : t('export.rows', { count: made.rows }),
+      tone: made.truncated ? 'warning' : 'success',
+    });
+  };
+
+  const png = async (data: UsageReport) => {
+    try {
+      const picture = await pictureBlob({
+        title: `${t('usage.title')} · ${t(`usage.metric.${metric}`)} · ${t(`range.${range}`)}`,
+        labels: data.series.map((point) => pointLabel(point.date, range, f.locale)),
+        series: usageSeries(data.series, metric, t),
+        format: f.metric(metric),
+      });
+      download(`${file}.png`, picture);
+      toast({ title: t('export.done', { file: `${file}.png` }), tone: 'success' });
+    } catch {
+      failed();
+    }
+  };
 
   return (
     <Menu
@@ -38,19 +73,13 @@ export function ExportMenu({ report }: ExportMenuProps) {
     >
       <MenuItem
         icon={<FileSpreadsheet strokeWidth={1.75} className="size-4" />}
-        onSelect={() => {
-          if (!report) return;
-          download(`${file}.csv`, toCsv(report), 'text/csv');
-          toast({ title: t('export.done', { file: `${file}.csv` }), tone: 'success' });
-        }}
+        onSelect={() => void csv()}
       >
         {t('export.csv')}
       </MenuItem>
       <MenuItem
         icon={<Image strokeWidth={1.75} className="size-4" />}
-        onSelect={() =>
-          toast({ title: t('export.done', { file: `${file}.png` }), tone: 'success' })
-        }
+        onSelect={() => report && void png(report)}
       >
         {t('export.png')}
       </MenuItem>
