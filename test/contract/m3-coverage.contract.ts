@@ -7,7 +7,7 @@ import { LEGS } from './transport';
 
 // L28 §5.4. Both test builds include the three test hooks.
 /** The families of M7 that the mock serves. Each client owner adds its own. */
-const M7_ON_MOCK = new Set(['tasks', 'workflow']);
+const M7_ON_MOCK = new Set(['tasks', 'workflow', 'taskSources']);
 
 /** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
@@ -16,7 +16,7 @@ const MISSING: Record<string, (path: string, since: string) => boolean> = {
     path.startsWith('bridge.') ||
     ['automations.installOnHost', 'automations.uninstallFromHost'].includes(path),
 };
-const SERVED: Record<string, number> = { mock: 499, real: 549 };
+const SERVED: Record<string, number> = { mock: 506, real: 549 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)

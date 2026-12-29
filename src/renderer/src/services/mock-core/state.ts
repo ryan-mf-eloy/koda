@@ -32,6 +32,7 @@ import { MOCK_SETTING_DEFAULTS } from './settings-defaults';
 import { MockInbox } from './inbox/store';
 import { MockWork } from './work/rows';
 import { seedWork } from './work/seed';
+import { seedSources } from './work/sources';
 
 /** A template row; `deletedAt` (ms) is set by a soft delete. */
 export type MockTemplate = AgentTemplate & { deletedAt: number | null };
@@ -119,6 +120,7 @@ export class MockState {
     seedWork(this.work, seed.agents.length > 0);
     this.inbox = new MockInbox(seed.agents.length > 0);
     this.connections = new Connections(seed.agents.length > 0);
+    seedSources(this);
     this.tools = new MockTools(kernel);
     this.files = new MockFiles(kernel);
     this.skills = new MockSkills(kernel);

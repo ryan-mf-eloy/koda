@@ -1,5 +1,5 @@
 import type { Task, TaskEvent, TaskLinkSuggestion } from '@koda/contracts/entities/tasks';
-import type { TaskPush } from '@koda/contracts/entities/task-sync';
+import type { TaskPush, TaskSourceLink } from '@koda/contracts/entities/task-sync';
 import type { TaskWorkflow, WorkflowState } from '@koda/contracts/entities/workflow';
 import { KINDS } from './kinds';
 import { fail, type MockKernel } from '../kernel';
@@ -38,6 +38,7 @@ const UNDO_MS = 10 * 60_000;
 export class MockWork {
   rows: TaskRow[] = [];
   workflow: TaskWorkflow = { states: [], labels: [], rules: [] };
+  links: TaskSourceLink[] = [];
   private last = 0;
 
   constructor(readonly kernel: MockKernel) {}

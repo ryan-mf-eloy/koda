@@ -1,5 +1,12 @@
 /** The task and workflow procedures the mock serves, with the version each appeared in. */
 export const workVersions = {
+  'taskSources.list': '0.8',
+  'taskSources.preview': '0.8',
+  'taskSources.create': '0.8',
+  'taskSources.update': '0.8',
+  'taskSources.setTwoWay': '0.8',
+  'taskSources.remove': '0.8',
+  'taskSources.syncNow': '0.8',
   'tasks.list': '0.8',
   'tasks.get': '0.8',
   'tasks.events': '0.8',

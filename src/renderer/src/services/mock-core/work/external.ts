@@ -45,7 +45,7 @@ const alreadyImported = (row: TaskRow): never => {
   throw new KodaError('tasks.already_imported', { params: { taskId: row.task.id } });
 };
 
-function trackerAccount(ctx: MockContext, source: string, accountId: string): void {
+export function trackerAccount(ctx: MockContext, source: string, accountId: string): void {
   const accounts = ctx.state.connections.catalogue.get(source)?.view.accounts ?? [];
   if (accounts.find((row) => row.id === accountId)?.status !== 'connected')
     fail('integrations.not_connected');
@@ -112,11 +112,17 @@ export const externalHandlers: WorkHandlers = {
     if (!item) fail('tasks.external_not_found');
     const known = heldBy(work, input.source, item.key);
     if (known) alreadyImported(known);
+    const link = work.links.find((one) => one.accountId === input.accountId);
     const row = newRow(work, {
       title: item.title,
       description: item.description,
       source: input.source,
-      external: { key: item.key, url: item.url, sync: 'synced' },
+      external: {
+        key: item.key,
+        url: item.url,
+        sync: 'synced',
+        ...(link ? { linkId: link.id } : {}),
+      },
       ...(assignee ? { assigneeAgentId: assignee as `agt_${string}` } : {}),
     });
     work.place(row, undefined);

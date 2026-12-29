@@ -4,6 +4,7 @@ import type { MockContext, MockHandlers } from '../handlers/types';
 import { fail } from '../kernel';
 import { applyChange, USER, type TaskChange } from './change';
 import { externalHandlers } from './external';
+import { sourceHandlers } from './sources';
 import { isClosed } from './filter';
 import { requireLabel } from './labels';
 import { checkAgent, newRow } from './new-row';
@@ -217,4 +218,5 @@ export const taskHandlers = {
   ...taskQueries,
   ...commands,
   ...externalHandlers,
+  ...sourceHandlers,
 } as unknown as MockHandlers;

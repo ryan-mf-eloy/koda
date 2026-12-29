@@ -40,5 +40,5 @@ it('R4103: every link of an inbox item opens a screen that exists', () => {
     const section = /^\/settings\/([^?#]+)/.exec(href)?.[1];
     return section !== undefined && ![...sections, ...MISSING].includes(section);
   });
-  expect(lost).toEqual(['/settings/tasks']);
+  expect(lost).toEqual([]);
 });
