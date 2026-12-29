@@ -32,6 +32,7 @@ import type { ModelPolicyModule } from '../model-policy';
 import type { ProviderNet } from '../provider-net';
 import type { Providers } from '../providers';
 import { triggerSession, type ConversationsModule, type EngineRuns } from '../engine';
+import type { InboxService } from '../inbox';
 import type { SearchService } from '../search';
 import {
   createRedactor,
@@ -245,6 +246,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const agentsLate = late<Agents>('agents');
   const engineLate = late<ConversationsModule>('conversations');
   const searchLate = late<SearchService>('search');
+  const inboxLate = late<InboxService>('inbox');
   // M2 (breakdown §2.5): providers is read late by the catalogue, the ledger, provider-net and
   // storage's import sanitizer; provider-net by the catalogue; model-policy by providers' hooks.
   const providersLate = late<Providers>('providers');
@@ -279,6 +281,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     content: contentLate,
     secrets,
     search: searchLate,
+    inbox: inboxLate,
     providers: providersLate,
     signing,
     runs: engineRunsLate,
@@ -568,6 +571,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     messages: engineRuns.runs.messageSearch,
   });
   searchLate.set(search);
+  inboxLate.set(inbox);
   const cli = buildRuntimes(k, {
     inbox,
     code,

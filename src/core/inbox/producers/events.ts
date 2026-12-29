@@ -57,10 +57,19 @@ export const NOTICE_EVENTS = [
   'skill.external_edit_detected',
 ] as const satisfies readonly EventName[];
 
+/** What takes a page away, and with it the items that open it (L25 §5.6, R4719). */
+export const ENDED_EVENTS = [
+  'conversation.deleted',
+  'agent.deleted',
+  'automation.deleted',
+  'repo.removed',
+] as const satisfies readonly EventName[];
+
 export type ConsumedName =
   | (typeof CONSUMED_EVENTS)[number]
   | (typeof PUSH_EVENTS)[number]
   | (typeof WORK_EVENTS)[number]
-  | (typeof NOTICE_EVENTS)[number];
+  | (typeof NOTICE_EVENTS)[number]
+  | (typeof ENDED_EVENTS)[number];
 
 export type ConsumedEvent = StoredEvent<ConsumedName>;

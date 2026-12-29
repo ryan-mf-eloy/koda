@@ -29,8 +29,10 @@ export interface InboxRow {
   at: number;
   read_at: number | null;
   snoozed_until: number | null;
-  /** Its needs-you row is still there, so what it offers can still be done. */
-  waiting: number;
+  /** The reason of its needs-you row, while that is there. */
+  reason: string | null;
+  /** 1 while its run gave the last answer of the conversation, so a retry takes nothing away. */
+  last_answer: number;
   /** `runs.runtime` of the item's run. */
   runtime: string | null;
   message_id: string | null;
@@ -43,10 +45,19 @@ export interface InboxRow {
 /** The approval of an item, when it is still kept. */
 export type ApprovalLookup = (id: string) => Pick<Approval, 'state' | 'options'> | undefined;
 
+/** As `runs.retry` reads it (L06 §5.7): on any other answer it takes the later turns away. */
+const LAST_ANSWER = `exists (
+  select 1 from messages m where m.run_id = inbox_items.run_id and m.author_kind = 'agent'
+    and m.branch = 'current' and m.status <> 'superseded' and not exists (
+      select 1 from messages later where later.conversation_id = m.conversation_id
+        and later.ord > m.ord and later.author_kind = 'agent' and later.branch = 'current'
+        and later.status <> 'superseded'))`;
+
 export const INBOX_COLUMNS = `id, kind, variant, title_key, title_params, body_key, body_params,
   body_text, detail, agent_id, href, source, count, at, read_at, snoozed_until, message_id,
   run_id, approval_id, task_id, resolved_option_id,
-  exists (select 1 from needs_you n where n.key = inbox_items.needs_you_key) as waiting,
+  (select reason from needs_you n where n.key = inbox_items.needs_you_key) as reason,
+  case when variant = 'run-failed' then ${LAST_ANSWER} else 0 end as last_answer,
   (select runtime from runs where runs.id = inbox_items.run_id) as runtime`;
 
 /** Visible in lists and counts: not snoozed now (a woken item keeps its past `snoozed_until`). */

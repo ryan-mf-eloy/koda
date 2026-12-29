@@ -13,7 +13,7 @@
 
 - P1/compose: guards.accessLoader for conversations.update -> engine.updateAccessRow(input.id)
 - compose: real AgentDirectory into createConversations; register agents SearchSource before search.start(); real Jobs (kind conversations.purge)
-- follow-ups: DM title doesn't follow agent rename; snooze cap at approval expiry (M3/M7); inbox retention prune (M7)
+- follow-ups: DM title doesn't follow agent rename; snooze cap at approval expiry (M3/M7); inbox retention prune (M7: done, L25 §2.2)
 
 ## P4
 

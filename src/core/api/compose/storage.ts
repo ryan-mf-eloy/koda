@@ -10,6 +10,7 @@ import type { CoveredSigning } from './covered';
 import { randomBytes, randomInt } from 'node:crypto';
 import { MIGRATIONS, defaultFreeDiskBytes } from '../../db';
 import type { Secrets } from '../../secrets';
+import type { InboxService } from '../../inbox';
 import type { SearchService } from '../../search';
 import type { Providers } from '../../providers';
 import {
@@ -70,6 +71,7 @@ export function buildStorage(
       stopMcp(): Promise<void>;
     };
     search: Late<SearchService>;
+    inbox: Late<Pick<InboxService, 'prune'>>;
     providers: Late<Providers>;
     signing: CoveredSigning;
     runs: Late<EngineRuns>;
@@ -92,6 +94,7 @@ export function buildStorage(
         const { uploads, artifacts } = deps.content.get();
         await uploads.expire();
         await artifacts.retain();
+        deps.inbox.get().prune();
       },
       reconcile: () => deps.content.get().uploads.reconcile(),
     },

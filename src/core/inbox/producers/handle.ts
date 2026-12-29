@@ -1,6 +1,7 @@
 import { connectionFailure } from './connections';
 import type { WriteTx } from '../../db';
 import type { NewInboxItem } from '../item-input';
+import { closePage } from './ended';
 import type { ConsumedEvent } from './events';
 import { approvalKey, chatHref } from './keys';
 import { noticeOf } from './notices';
@@ -130,7 +131,8 @@ export function createProducers(deps: Deps) {
         case 'run.held': {
           const run = sources.run(event.payload.runId);
           const reason = event.payload.reason;
-          if (!run || !reason) return;
+          // The hold can be over by the time it is read.
+          if (!reason || run?.status !== 'held' || run.holdReason !== reason) return;
           const known = HELD_ITEM_REASONS.has(reason);
           if (!known && !(reason === 'usage-limit' && run.holdUntil === null)) return;
           inbox.add(
@@ -148,7 +150,7 @@ export function createProducers(deps: Deps) {
         case 'run.interrupted': {
           if (event.payload.autoResume !== false) return;
           const run = sources.run(event.payload.runId);
-          if (!run) return;
+          if (run?.status !== 'interrupted') return;
           inbox.add(
             runItem(run, event, {
               kind: 'failed',
@@ -189,6 +191,11 @@ export function createProducers(deps: Deps) {
           if (notice) inbox.add({ ...notice, eventSeq: event.seq, at: event.at }, tx);
           return;
         }
+        case 'conversation.deleted':
+        case 'agent.deleted':
+        case 'automation.deleted':
+        case 'repo.removed':
+          return closePage(inbox, event, tx);
         default:
           return work.apply(event, tx);
       }

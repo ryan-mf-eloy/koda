@@ -1,7 +1,7 @@
 import { createWorkEvents, type WriteTx } from '../../db';
 import { createProjection } from '../needs-you/project';
 import { countRows } from '../needs-you/store';
-import { CONSUMED_EVENTS, NOTICE_EVENTS, PUSH_EVENTS, WORK_EVENTS } from './events';
+import { CONSUMED_EVENTS, ENDED_EVENTS, NOTICE_EVENTS, PUSH_EVENTS, WORK_EVENTS } from './events';
 import { createProducers } from './handle';
 import type { InboxConsumerDeps, InboxConsumers } from './ports';
 
@@ -32,7 +32,7 @@ export function createInboxConsumers(deps: InboxConsumerDeps): InboxConsumers {
 
   events.consume({
     name: 'inbox',
-    events: [...CONSUMED_EVENTS, ...PUSH_EVENTS, ...WORK_EVENTS, ...NOTICE_EVENTS],
+    events: [...CONSUMED_EVENTS, ...PUSH_EVENTS, ...WORK_EVENTS, ...NOTICE_EVENTS, ...ENDED_EVENTS],
     handle(event, tx) {
       if (event.name.startsWith('mcp.') && event.principal !== 'system') return;
       producers.closeForms(event, tx);

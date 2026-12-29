@@ -125,8 +125,9 @@ match ranges, like every other snippet (§3).
 
 Indexes: `(read_at, at DESC)`, `(kind, read_at)`, partial UNIQUE `(coalesce_key)` where
 `read_at IS NULL AND snoozed_until IS NULL`, `(approval_id)`, `(needs_you_key)`. Retention: read
-items 30 days, unread 90 days, at most 5,000 rows (oldest read first); an item whose
-`needs_you_key` is still pending is never pruned.
+items 30 days after they were read, unread 90 days, at most 5,000 rows (oldest read first); an item
+whose `needs_you_key` is still pending, or that is still snoozed, is never pruned. The daily
+`storage.retention` job (L02 §5.7) applies it.
 
 ### 2.3 `notification_log`
 
@@ -270,7 +271,11 @@ in the needs-you projection and count while snoozed.
 
 The needs-you consumer marks the item of a removed row read in the transaction that removes the row
 (it holds `inbox_item_id`), so a `decision` never outlives the thing it asks about (tasks-usage
-#16).
+#16). A run can go from one block to the next at once: the unread `failed` items of its key that say
+something else than its present state are marked read as well (R4717). `needs-you.rebuild` ends with
+the unread items whose row is gone, because a restore and an import end work without an event (R4718).
+`run.held` and `run.interrupted` create an item only while the run is still in that state when the
+event is read.
 
 ### 4.2 Notification
 
@@ -318,7 +323,9 @@ polls the forge.
 3. Title tier: FTS5 prefix match on all tokens (`tok*` AND); for queries of 3+ characters, union
    the trigram infix matches. Each candidate is re-scored with the shared fuzzy scorer (moved from
    `features/search/lib/fuzzy.ts` to `contracts/lib/fuzzy.ts`), which also returns highlight
-   `ranges`. Candidates whose fuzzy score is below the query length are dropped, as today.
+   `ranges`. Candidates whose fuzzy score is below the query length are dropped, as today. A query of
+   several words also finds a title that has every word in another order: each word has to be one
+   unbroken match, and the sum of their scores counts for three quarters (R4720).
    Each kind and tier reads at most 500 candidates, the last indexed first (R4508).
 4. Body tier: FTS5 `bm25(search_fts, 10.0, 1.0, 4.0)` on body and keywords; message hits fold
    into their conversation (best message per conversation, `snippet` of 120 chars around the match).
@@ -472,6 +479,13 @@ Details at M7 (R4266–R4269):
 
 #### 5.2.1 Item actions
 
+An action is offered only while it can still do what it says (R4715, R4716). The variants that wait
+for the user (`approval-expired`, `interrupted`, `held`, `task-push` and the deferred ones) offer
+their own actions while the needs-you row has the reason of that variant (§5.13), and only Open after
+that. `run-failed` offers Retry while the failed run gave the last answer of its conversation: a retry
+of an earlier run takes the later turns away (L06 §5.7). The per-scope `budget` summary is about no
+run, so it offers only Open budgets.
+
 | Variant            | Actions (command, owner)                                                                                                                                                                                       |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `approval-expired` | Retry (`approvals.retry`, L09; shown only when L06 §4.1 offers it — not for a run on an external runtime, core3#3), Continue without it (`approvals.continueWithout`, L09), Stop (`runs.stop`, L06)            |
@@ -512,8 +526,10 @@ counts still filter by time, so a woken item appears at the next read; search in
 ### 5.5 Coalescing
 
 A new item whose `coalesce_key` matches an unread, unsnoozed item updates that item (`count`, `at`,
-body, detail, `event_seq`) instead of inserting; a read or snoozed match does not block a new item
-(the partial UNIQUE index excludes both). An item whose `needs_you_key` is still pending coalesces
+`event_seq`) instead of inserting. The item is then about the newest occurrence: kind, variant,
+title, body, detail, link and references are all replaced (R4714), so an automation that failed five
+times and was then paused reads "paused", and a result item opens the newest run. A read or snoozed
+match does not block a new item (the partial UNIQUE index excludes both). An item whose `needs_you_key` is still pending coalesces
 while snoozed as well (it stays snoozed; `count`, `at`, body and `event_seq` update), so one needs-you
 row never has two items; the partial UNIQUE index is therefore checked in code for these items, and
 the snoozed match is found through the `(needs_you_key)` index. Coalescing produces at most one new
@@ -530,6 +546,11 @@ notification per item per 10 minutes.
 every href the inbox can write against the route table (R4103). OS notification clicks reach main,
 which focuses or opens a window and navigates to the route (L01 deep links); devices open the same
 route in the PWA. Opening an item marks it read (except pending decisions).
+
+An item is about the page it opens. When the page is deleted (`conversation.deleted`,
+`agent.deleted`, `automation.deleted`, `repo.removed`), the unread items that open it, or something on
+it, are marked read; for an automation also its failures, results and written-routine items, which can
+open the agent. An item whose needs-you row is still there stays (R4719).
 
 ### 5.7 Counts
 

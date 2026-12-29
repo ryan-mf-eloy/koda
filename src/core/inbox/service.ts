@@ -1,10 +1,12 @@
 import type { CancelTimer } from '../kernel';
-import { addItem, markAllRead, markRead, snooze, unsnooze } from './commands';
-import { resolveItems } from './resolve';
+import { addItem } from './add';
+import { markAllRead, markRead, snooze, unsnooze } from './commands';
 import { createInboxContext, type InboxDeps } from './context';
 import { createNoticeReader } from './notices';
 import type { InboxNotices, InboxService } from './ports';
 import { countItems, latestItems, listItems } from './queries';
+import { resolveItems } from './resolve';
+import { pruneInbox } from './retention';
 import type { ApprovalLookup } from './rows';
 
 /**
@@ -64,6 +66,12 @@ export function createInbox(deps: InboxDeps): InboxService {
       projection = true;
       if (lookup) approvals = lookup;
     },
+    prune: () =>
+      deps.db.write((tx) => {
+        const gone = pruneInbox(tx, deps.clock.now());
+        if (gone > 0) ctx.changed(tx, []);
+        return gone;
+      }),
     start() {
       started = true;
       rearm();

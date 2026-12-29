@@ -99,10 +99,5 @@ function failureItem(tx: WriteTx, event: Failure) {
 export function connectionFailure(inbox: InboxWriter, tx: WriteTx, event: Failure) {
   const item = failureItem(tx, event);
   if (!item) return;
-  const result = inbox.add({ ...item, kind: 'failed', at: event.at, eventSeq: event.seq }, tx);
-  // An account can move from an error to expired while its previous failure remains unread.
-  if (result.coalesced && event.name.startsWith('integration.'))
-    tx.conn
-      .prepare('update inbox_items set title_key=?, title_params=? where id=?')
-      .run(item.titleKey, JSON.stringify(item.titleParams), result.id);
+  inbox.add({ ...item, kind: 'failed', at: event.at, eventSeq: event.seq }, tx);
 }
