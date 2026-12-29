@@ -9,6 +9,7 @@ import type { EngineCtx } from '../runs/context';
 import type { RunAgent } from '../runs/ports';
 import {
   parseDelivery,
+  type OpenResult,
   threadKey,
   type DeliveryDrop,
   type DeliveryResult,
@@ -17,6 +18,7 @@ import {
 } from './delivery-input';
 import {
   chosenModel,
+  closeThreads,
   createThread,
   findThread,
   keepModel,
@@ -60,9 +62,14 @@ export function createExternalDelivery(ctx: EngineCtx) {
   const group = createGroupContext(ctx);
 
   /** An expected refusal is a result (R4125). An envelope that does not fit its thread throws. */
-  function deliver(raw: ExternalDelivery, authority: ExternalAuthority, outer?: WriteTx) {
+  function decide<T>(
+    raw: ExternalDelivery,
+    authority: ExternalAuthority,
+    outer: WriteTx | undefined,
+    accepted: (tx: WriteTx, input: ExternalDelivery, agent: RunAgent, owner: boolean) => T,
+  ) {
     const input = parseDelivery(raw);
-    return ctx.inTx(outer, (tx): DeliveryResult => {
+    return ctx.inTx(outer, (tx): T | ReturnType<typeof dropped> => {
       const binding = authority.resolve(input);
       if (input.kind === 'bridge') requireAccount(tx, input.accountId, binding?.agentId);
       const killed = ctx.killSwitch.isEngaged();
@@ -75,21 +82,17 @@ export function createExternalDelivery(ctx: EngineCtx) {
       if (!agent) refuseThread();
       if (agent.state === 'archived') return dropped('agent-archived');
       if (binding.allowed !== true) return dropped('audience');
-      return accept(tx, input, agent, binding.owner === true);
+      return accepted(tx, input, agent, binding.owner === true);
     });
   }
 
-  function accept(
-    tx: WriteTx,
-    input: ExternalDelivery,
-    agent: RunAgent,
-    owner: boolean,
-  ): DeliveryResult {
+  /** Every refusal of a delivery. Nothing is written before `write` runs in the same transaction. */
+  function check(tx: WriteTx, input: ExternalDelivery, agent: RunAgent, owner: boolean) {
     const source = input.kind === 'bridge' && owner ? 'owner' : 'external';
     const key = threadKey(input);
     const found = findThread(tx, input, key, agent, source);
     const prior = replay(tx, key, input.deliveryId);
-    if (prior) return { status: 'duplicate', ...prior };
+    if (prior) return { status: 'duplicate', ...prior } as const;
     const conversationId = found ?? ctx.ids.next('cnv');
     const model = chosenModel(tx, input);
     if (found) keepModel(tx, found, input, model);
@@ -98,9 +101,11 @@ export function createExternalDelivery(ctx: EngineCtx) {
       rejected = request;
       throw new KodaError('runtime.blocked_by_policy');
     };
-    let write: ReturnType<typeof prepareWorkRun>;
+    const create = () => {
+      if (!found) createThread(ctx, tx, input, { id: conversationId, key, agent });
+    };
     try {
-      write = prepareWorkRun(
+      const write = prepareWorkRun(
         ctx,
         tx,
         {
@@ -110,22 +115,35 @@ export function createExternalDelivery(ctx: EngineCtx) {
           session: 'active',
           taint:
             source === 'external' || (input.kind === 'bridge' && input.group) ? ['delivery'] : [],
-          message: { author: { kind: 'user' }, blocks: [{ type: 'text', markdown: input.text }] },
+          message: {
+            author: { kind: 'user' },
+            blocks: input.text.trim() ? [{ type: 'text', markdown: input.text }] : [],
+          },
           idempotencyKey: null,
         },
         {
-          ...(found
-            ? {}
-            : { create: () => createThread(ctx, tx, input, { id: conversationId, key, agent }) }),
+          ...(found ? {} : { create }),
           delivery: { key, deny, ...(model ? { model } : {}) },
         },
       );
+      return { status: 'accepted', source, key, conversationId, create, write } as const;
     } catch (error) {
       if (!rejected) throw error;
       ctx.cli?.dropped(rejected, tx);
       return dropped('audience');
     }
-    const { runId, messageId } = write();
+  }
+
+  function accept(
+    tx: WriteTx,
+    input: ExternalDelivery,
+    agent: RunAgent,
+    owner: boolean,
+  ): DeliveryResult {
+    const checked = check(tx, input, agent, owner);
+    if (checked.status !== 'accepted') return checked;
+    const { source, key, conversationId } = checked;
+    const { runId, messageId } = checked.write();
     tx.conn
       .prepare(
         `insert into engine_external_deliveries(thread_key,delivery_id,conversation_id,run_id,message_id,instruction_source)
@@ -135,8 +153,24 @@ export function createExternalDelivery(ctx: EngineCtx) {
     if (input.kind === 'bridge') group.receive(tx, input, runId);
     return { status: 'queued', conversationId, runId, messageId };
   }
+
+  /**
+   * The answer `deliver` would give now, with the thread written, so that a bridge downloads or
+   * transcribes nothing for a message that starts no run. `deliver` decides again with the files.
+   */
+  const open = (raw: ExternalDelivery, authority: ExternalAuthority) =>
+    decide(raw, authority, undefined, (tx, input, agent, owner): OpenResult => {
+      const checked = check(tx, input, agent, owner);
+      if (checked.status !== 'accepted') return checked;
+      checked.create();
+      return { status: 'open', agentId: agent.id, conversationId: checked.conversationId };
+    });
+
   return {
-    deliver,
+    deliver: (raw: ExternalDelivery, authority: ExternalAuthority, outer?: WriteTx) =>
+      decide(raw, authority, outer, accept),
+    open,
+    close: (tx: WriteTx, match: Parameters<typeof closeThreads>[2]) => closeThreads(ctx, tx, match),
     triggerPayload: group.triggerPayload,
     finish: group.finish,
     start: group.start,

@@ -313,3 +313,97 @@ it('R4126: takes the run identity the automation module built and joins its tran
       expect.objectContaining({ code: 'rpc.invalid_input' }),
     );
 });
+
+it('L18 AC 76: opening a delivery decides everything first and writes only the empty thread', () => {
+  const { external, input, authority, agentId } = setup();
+  const agent = h.agents.get(agentId);
+  if (!agent) throw new Error('agent');
+  const count = (table: string) => h.db.conn.prepare(`select count(*) from ${table}`).pluck().get();
+  h.agents.set(agentId, { ...agent, state: 'archived' });
+  expect(external.open(input, authority)).toEqual({ status: 'dropped', reason: 'agent-archived' });
+  expect(h.db.conn.prepare("select 1 from conversations where origin='bridge'").get()).toBe(
+    undefined,
+  );
+  h.agents.set(agentId, agent);
+  const file = { ...input, text: '', files: 1 };
+  const opened = external.open(file, authority);
+  if (opened.status !== 'open') throw new Error('not open');
+  expect(opened.agentId).toBe(agentId);
+  expect([count('messages'), count('runs')]).toEqual([0, 0]);
+  const sent = external.deliver(file, authority);
+  expect(sent).toMatchObject({ status: 'queued', conversationId: opened.conversationId });
+  expect(external.open(file, authority)).toEqual({ ...sent, status: 'duplicate' });
+  expect(h.db.conn.prepare('select blocks from messages').pluck().get()).toBe('[]');
+  for (const empty of [
+    { ...file, files: 0 },
+    { ...input, text: ' ' },
+  ])
+    expect(() => external.deliver(empty, authority)).toThrowError(
+      expect.objectContaining({ code: 'rpc.invalid_input' }),
+    );
+});
+
+it('L18 AC 59: the history of the vendor replaces the buffer, and the context outlives a restart', () => {
+  const { external, input, authority } = setup();
+  const line = (messageId: string, senderId: string, text: string) => ({
+    messageId,
+    senderId,
+    senderName: senderId,
+    text,
+  });
+  external.deliver(
+    { ...input, deliveryId: 'stale', senderId: 'x', text: 'stale' },
+    { resolve: () => null },
+  );
+  const run = external.deliver(
+    {
+      ...input,
+      context: [
+        line('h1', 'x', 'before the last question'),
+        line('h2', 'one', 'my last question'),
+        line('h3', 'x', 'after it'),
+        line('d1', 'one', 'the question itself'),
+      ],
+    },
+    authority,
+  );
+  if (run.status !== 'queued') throw new Error('no run');
+  expect(external.triggerPayload(run.runId)).toBe('x: after it');
+  external.stop();
+  expect(external.triggerPayload(run.runId)).toBe('x: after it');
+  const next = external.deliver(
+    { ...input, deliveryId: 'd2', context: [line('h4', 'one', 'q'), line('h5', 'y', 'late')] },
+    authority,
+  );
+  if (next.status !== 'queued') throw new Error('no run');
+  external.stop();
+  // Its own message is no longer kept, so nothing is guessed about what came before it.
+  expect(external.triggerPayload(run.runId)).toBeNull();
+  expect(external.triggerPayload(next.runId)).toBe('y: late');
+});
+
+it('L18 AC 60: closing a sender keeps the conversation archived, and nobody continues it', () => {
+  const { external, input, authority } = setup();
+  const send = (patch: Partial<typeof input>) => {
+    const result = external.deliver({ ...input, ...patch }, authority);
+    if (result.status !== 'queued') throw new Error('no run');
+    return result.conversationId;
+  };
+  const one = send({});
+  const two = send({ senderId: 'two', deliveryId: 'd2' });
+  const other = send({ accountId: connect(authority.resolve().agentId), deliveryId: 'd3' });
+  const close = (match: { accountId: string; senderId?: string }) =>
+    h.db.write((tx) => external.close(tx, match));
+  expect(close({ accountId: input.accountId, senderId: 'one' })).toEqual([one]);
+  expect(h.db.conn.prepare('select status from conversations where id=?').pluck().get(one)).toBe(
+    'archived',
+  );
+  expect(() => h.send(one, 'desktop')).toThrowError(mismatch);
+  expect(send({ deliveryId: 'd4' })).not.toBe(one);
+  expect(send({ senderId: 'two', deliveryId: 'd5' })).toBe(two);
+  expect(close({ accountId: input.accountId })).toHaveLength(2);
+  expect(close({ accountId: input.accountId })).toEqual([]);
+  expect(h.db.conn.prepare('select status from conversations where id=?').pluck().get(other)).toBe(
+    'active',
+  );
+});

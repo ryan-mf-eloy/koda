@@ -24,15 +24,33 @@ const starter = z.custom<Principal>(
     typeof value === 'string' &&
     /^(?:system|local-desktop|device:dev_\w+|agent:agt_\w+|webhook:(?:aut|rtn)_\w+)$/u.test(value),
 );
-const bridge = z.strictObject({
-  ...common,
-  kind: z.literal('bridge'),
-  accountId: idSchema('acc'),
-  chatId: component,
-  senderId: component,
-  senderName: z.string().trim().min(1).max(256),
-  group: z.boolean(),
-});
+const senderName = z.string().trim().min(1).max(256);
+const bridge = z
+  .strictObject({
+    ...common,
+    text: z.string().max(SEND_LIMITS.textMax),
+    kind: z.literal('bridge'),
+    accountId: idSchema('acc'),
+    chatId: component,
+    senderId: component,
+    senderName,
+    group: z.boolean(),
+    /** How many files the bridge attaches to the message in the same transaction. */
+    files: z.int().min(0).max(10).optional(),
+    /** What the vendor's history call returned for the chat, oldest first (L18 §5.14 rule 3). */
+    context: z
+      .array(
+        z.strictObject({
+          messageId: common.deliveryId,
+          senderId: component,
+          senderName,
+          text: z.string().max(SEND_LIMITS.textMax),
+        }),
+      )
+      .max(20)
+      .optional(),
+  })
+  .refine(({ text, files }) => text.trim().length > 0 || (files ?? 0) > 0);
 const automation = z.strictObject({
   ...common,
   kind: z.literal('automation'),
@@ -70,6 +88,11 @@ export type DeliveryResult =
       messageId: Id<'msg'>;
     }
   | { status: 'dropped'; reason: DeliveryDrop };
+
+/** A delivery that would start a run now, before its files are downloaded. */
+export type OpenResult =
+  | { status: 'open'; agentId: string; conversationId: Id<'cnv'> }
+  | Exclude<DeliveryResult, { status: 'queued' }>;
 
 export function parseDelivery(input: ExternalDelivery) {
   const parsed = delivery.safeParse(input);
