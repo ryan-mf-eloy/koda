@@ -134,9 +134,11 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
   /** One at a time: two of them would sign the same rows. */
   let sweeping = Promise.resolve();
   const sweepRules = () => {
-    sweeping = sweeping.then(() =>
-      sweepAutomationRules({ db, logger }, parts.m3.guardrails.policy.rules),
-    );
+    sweeping = sweeping.then(async () => {
+      // A Core that is given up closes its database without waiting. The next boot sweeps again.
+      if (db.conn.open)
+        await sweepAutomationRules({ db, logger }, parts.m3.guardrails.policy.rules);
+    });
   };
   workEvents.consume({
     name: 'automation-rules',
