@@ -59,6 +59,7 @@ function groupOf(pgid: number): string[] {
 }
 
 const PAGES: Record<string, string> = {
+  '/endless': `<script>addEventListener('DOMContentLoaded', () => setTimeout(() => { for (;;); }))</script>`,
   '/': '<a id=redirect href="/redirect">r</a><a id=lan href="http://192.168.1.1/">l</a>',
   '/worker': `<script>new Worker('/worker.js').onmessage = (e) => { document.title = e.data }</script>`,
   '/popup':
@@ -334,6 +335,16 @@ describe.skipIf(executable === null)(
         for (const url of urls) expect(url).toMatch(/^(?:http:\/\/a\.test\/|about:blank|)$/);
       });
       expect(pages.list(RUN).some((p) => p.id === id)).toBe(true);
+    });
+
+    it('a page with an endless script gives its answer, and its browser becomes idle again', async () => {
+      const settings = () => ({ enabled: true, headless: true, idleMinutes: 0.02 });
+      const { go, engine } = await page({ settings });
+      expect(await go('http://a.test/endless')).toMatchObject({
+        url: 'http://a.test/endless',
+        httpStatus: 200,
+      });
+      await vi.waitFor(() => expect(engine.contextsOf(profile(1))).toBe(0), { timeout: 8_000 });
     });
 
     it('a browser that dies ends the running action with browser.crashed, and the next starts clean', async () => {

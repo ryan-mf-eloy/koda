@@ -163,6 +163,7 @@ export function createBrowserEngine(deps: EngineDeps): Browser {
     return {
       context,
       state,
+      clock: deps.clock,
       onLost: (listener) => context.onLost(listener),
       ended: () => !context.alive() || leases.get(runId) !== held || state.page.isClosed(),
     };
@@ -219,6 +220,8 @@ export function createBrowserEngine(deps: EngineDeps): Browser {
           signal.addEventListener('abort', fail, { once: true });
           ends.push(() => signal.removeEventListener('abort', fail));
         });
+        // The page can have ended before anyone waits for it.
+        wait.catch(() => undefined);
         return watch(page, async (target) => {
           const [download] = await Promise.all([wait, begin(target)]);
           return download;
