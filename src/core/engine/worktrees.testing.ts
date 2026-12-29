@@ -54,7 +54,10 @@ export function checkpointProject(h: EngineHarness, id: string) {
       return {
         ref: 'refs/koda/checkpoints/' + sessionId + '/' + index,
         treeSha: String(index).repeat(64),
-        skipped: [{ path: 'large', size: 20 * 1024 * 1024 }],
+        skipped: [
+          { path: 'large', size: 20 * 1024 * 1024 },
+          { path: 'vendor/', size: null },
+        ],
       };
     },
     async withWriter(tree, fn) {

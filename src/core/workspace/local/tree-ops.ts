@@ -12,6 +12,7 @@ import {
   recheckDir,
   scopeRace,
   withDir,
+  type FsEnv,
 } from './verified';
 
 /** Moves, copies, links and trash of `LocalWorkspace` (L08 §5.7; L09 §5.9 steps 4–6). */
@@ -128,6 +129,21 @@ export async function copyVerified(
   }
   const { bytes, stat } = await readFileVerified(env, from);
   await writeAtomic(env, to, bytes, { mode: stat.mode & 0o777 });
+}
+
+export function readNamesVerified(env: FsEnv, path: string) {
+  return withDir(env, path, 'read', (dir) => fsp.readdir(dir.ref));
+}
+
+export function readLinkVerified(env: FsEnv, path: string) {
+  return withDir(env, dirname(path), 'read', async (dir) => {
+    assertInScope(env.guard, join(dir.real, basename(path)), 'read');
+    try {
+      return await fsp.readlink(join(dir.ref, basename(path)));
+    } catch (error) {
+      throw fsFailure(error, path);
+    }
+  });
 }
 
 /** A link whose resolved target stays inside the write scope. */

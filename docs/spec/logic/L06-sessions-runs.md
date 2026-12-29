@@ -1296,7 +1296,8 @@ worktrees, including in directories that happen to contain a Git repository.
 2. **Budget.** If L20 cannot produce the checkpoint within its deadline (2 s by default, L20 §5.6,
    L27) it throws `code.checkpoint_timeout`: the run proceeds, the row is stored with
    `status = 'skipped'`, and a later `restore` to that run returns `rewind.no_checkpoint`. Untracked
-   files L20 leaves out (its `skipped` list) are stored in `skipped_paths` and the rewind dialog
+   entries L20 leaves out (its `skipped` list: files over 10 MiB, nested repositories and names the
+   platform cannot address, R4054) are stored in `skipped_paths` and the rewind dialog
    names them. A retry may reuse a user input. If the first checkpoint for
    that input has expired or was pruned, return `rewind.no_checkpoint`
    before touching files. Never substitute a later retry's start (R2361).
@@ -1318,7 +1319,10 @@ paths, endTreeSha, force, expectedConflictDigest })`, which sets each affected p
    become run-created just because ignore rules changed. Recheck the
    current exclusions against the user index and report only paths actually
    restored. A change to eligibility during review invalidates that review
-   (R3962, R3963). It rechecks the digest under the
+   (R3962, R3963). A range may hold links, directories in place of files and
+   submodule moves. They never fail the rewind. `force` does not remove
+   files outside the range: such a path is listed as a conflict and then
+   left as it is (L20 §5.6, R4055). It rechecks the digest under the
    writer reservation and uses a private index loaded from E (R2440).
    The selected worktree also owns file-tool writes across restart. Another writer
    can start only after the final snapshot settles. Plan runs use no writer slot

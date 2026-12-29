@@ -1,51 +1,12 @@
-import { mkdir, readFile, truncate, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { describe, expect, it, onTestFinished } from 'vitest';
-import { migratedTestDb, seedToolRun } from '../../db/testing';
+import { mkdir, readFile, truncate, unlink } from 'node:fs/promises';
+import { describe, expect, it } from 'vitest';
 import { checkpointStart } from './checkpoint-exclusions';
-import { fixture } from './fixture';
-import { checkpoints } from './checkpoints';
+import { migratedTestDb, seedToolRun } from '../../db/testing';
+import { checkpointCheckout } from './checkpoints.testing';
 
-async function checkout(format: 'sha1' | 'sha256') {
+function checkout(format: 'sha1' | 'sha256') {
   const t = migratedTestDb();
-  onTestFinished(() => t.close());
-  const { deps, copy, root, git } = await fixture(t, format);
-  const cp = checkpoints(deps, () => copy);
-  const id = copy.worktreeId;
-  const { sessionId, runId } = seedToolRun(t);
-  const path = (name: string) => join(root, name);
-  const write = (name: string, text: string) => writeFile(path(name), text);
-  const read = (name: string) => readFile(path(name), 'utf8');
-  async function capture(change: () => Promise<void>) {
-    const start = await cp.createCheckpoint(id, { sessionId, label: 'run-start' });
-    await change();
-    const end = await cp.createCheckpoint(id, { sessionId, label: 'run-end' });
-    t.db.write(({ conn }) =>
-      conn
-        .prepare(
-          "insert into checkpoints(id,session_id,run_id,kind,worktree_id,ref,tree_sha,end_ref,end_tree_sha,status,created_at) values(?,?,?,'git',?,?,?,?,?,'ok',0)",
-        )
-        .run(
-          t.ids.next('chk'),
-          sessionId,
-          runId,
-          id,
-          start.ref,
-          start.treeSha,
-          end.ref,
-          end.treeSha,
-        ),
-    );
-    const paths = await cp.changedPaths(id, start.treeSha, end.treeSha);
-    return {
-      paths,
-      start,
-      end,
-      restore: () =>
-        cp.restoreCheckpoint(id, start.ref, { paths, force: false, endTreeSha: end.treeSha }),
-    };
-  }
-  return { write, read, path, capture, git, deps, copy };
+  return checkpointCheckout(t, seedToolRun(t), format);
 }
 
 describe.each(['sha1', 'sha256'] as const)('%s Git checkout rules', (format) => {

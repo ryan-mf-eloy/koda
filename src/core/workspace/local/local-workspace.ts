@@ -13,6 +13,8 @@ import {
   moveToTrashVerified,
   measureTreeVerified,
   moveVerified,
+  readLinkVerified,
+  readNamesVerified,
   symlinkVerified,
   type TrashEnv,
 } from './tree-ops';
@@ -137,6 +139,8 @@ export function createLocalWorkspace(deps: LocalWorkspaceDeps): Workspace {
     },
     readFile: async (path, range) => (await readFileVerified(env, path, range)).bytes,
     listDir: (path, opts) => listDirVerified(env, path, opts),
+    readNames: (path) => readNamesVerified(env, path),
+    readLink: (path) => readLinkVerified(env, path),
     search,
     writeFileAtomic: (path, data, opts) => writeAtomic(env, path, data, opts),
     mkdir: (path) => mkdirVerified(env, path),

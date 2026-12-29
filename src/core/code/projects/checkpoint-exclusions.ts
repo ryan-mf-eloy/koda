@@ -2,7 +2,7 @@ import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import type { WorkingCopy } from '../ports';
 import type { ProjectsDeps } from './ports';
-import { checked, commands, hash, paths } from './shared';
+import { commands, hash, obstacles, paths } from './shared';
 
 const marker = 'Koda-Exclusions-v1';
 const fingerprint = z.string().regex(/^[0-9a-f]{64}$/);
@@ -42,12 +42,20 @@ export async function checkpointStart(d: ProjectsDeps, w: WorkingCopy, ref: stri
   };
 }
 
-export async function eligiblePaths(d: ProjectsDeps, w: WorkingCopy, candidates: string[]) {
-  if (!candidates.length) return [];
-  for (const path of candidates) checked(d, w.root, path);
+/** Candidates that the current ignore rules do not cover. */
+export async function eligiblePaths(
+  d: ProjectsDeps,
+  w: WorkingCopy,
+  candidates: string[],
+  obstacle = obstacles(d, w.root),
+) {
+  const queries: string[] = [];
+  // Git refuses to look behind a link. No file is there to be ignored.
+  for (const path of candidates) if ((await obstacle(path))?.kind !== 'symlink') queries.push(path);
+  if (!queries.length) return candidates;
   // A private index loaded from the final tree would treat every new path as tracked.
   const current = await commands(d, w.root)(['check-ignore', '--stdin', '-z'], {
-    ...paths(candidates),
+    ...paths(queries),
     acceptExit: [0, 1],
   });
   const ignored = new Set(current.data.split('\0'));

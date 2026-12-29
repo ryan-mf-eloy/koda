@@ -73,6 +73,43 @@ function localFixture(): WorkspaceFixture {
 
 workspaceContract('LocalWorkspace', localFixture);
 
+it('L08 §5.7: names and link targets are read whole, from inside the scope only', async () => {
+  const dir = tempDir();
+  try {
+    const root = realpathSync(dir.path);
+    const inside = join(root, 'inside');
+    const outside = join(root, 'outside');
+    mkdirSync(inside);
+    mkdirSync(outside);
+    writeFileSync(join(inside, '.gitignore'), 'hidden.txt\n');
+    writeFileSync(join(inside, 'hidden.txt'), '');
+    const kind = process.platform === 'win32' ? 'junction' : 'dir';
+    symlinkSync(outside, join(inside, 'link'), kind);
+    symlinkSync(outside, join(outside, 'link'), kind);
+    const workspace = createLocalWorkspace({
+      guard: rootsGuard({ readRoots: [], writeRoots: [inside], denylist: [] }),
+      clock: new FakeClock(),
+      token: () => 'token',
+      trashDir: join(root, 'trash'),
+      sandbox: 'active',
+    });
+    expect((await workspace.readNames(inside)).sort()).toEqual([
+      '.gitignore',
+      'hidden.txt',
+      'link',
+    ]);
+    expect(await workspace.readLink(join(inside, 'link'))).toContain('outside');
+    const denied = { code: 'guardrail.scope_race' };
+    await expect(workspace.readNames(join(inside, 'link'))).rejects.toMatchObject(denied);
+    await expect(workspace.readNames(outside)).rejects.toMatchObject({ name: 'KodaError' });
+    await expect(workspace.readLink(join(outside, 'link'))).rejects.toMatchObject({
+      name: 'KodaError',
+    });
+  } finally {
+    dir.cleanup();
+  }
+});
+
 describe('L09 AC 23: verified file marks', () => {
   it('walks hidden and ignored descendants, skipping links and denied paths', async () => {
     const dir = tempDir();

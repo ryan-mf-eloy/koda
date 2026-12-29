@@ -187,6 +187,10 @@ export interface Workspace {
     path: string,
     opts: { depth: number; hidden: boolean; limit: number; cursor?: string },
   ): Promise<DirPage>;
+  /** Every name directly in a directory, with none left out by ignore rules or a pending review. */
+  readNames(path: string): Promise<string[]>;
+  /** The target text of a link, without following it. */
+  readLink(path: string): Promise<string>;
   search(opts: SearchOpts): AsyncIterable<SearchMatch>;
   writeFileAtomic(
     path: string,

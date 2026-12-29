@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
+import type { WorkspaceStat } from '../../workspace';
 import type { GitInvocation } from '../ports';
 import type { ProjectsDeps } from './ports';
 
@@ -43,16 +44,44 @@ export async function readPair<A, B>(first: Promise<A>, second: Promise<B>) {
     throw error;
   }
 }
-export function checked(d: ProjectsDeps, root: string, path: string) {
-  d.git.validate(path, 'path');
+/**
+ * The file that a path from Git's own output names in this checkout. Null when it names none: a
+ * nested repository (`dir/`), a denied file, or characters Windows gives another meaning.
+ */
+export function located(d: ProjectsDeps, root: string, path: string) {
   if (
-    path.includes('\\') ||
-    path.includes(':') ||
+    (d.workspace.platform === 'win32' && /[\\:]/.test(path)) ||
     path.split('/').some((c) => !c || c === '.' || c === '..' || /^\.git[. ]*$/i.test(c))
   )
-    throw new KodaError('code.path_denied');
+    return null;
   const file = join(root, path);
-  if (!d.allowed(file)) throw new KodaError('code.path_denied');
+  return d.allowed(file) ? file : null;
+}
+/** `a/b/c` → `a`, `a/b`. */
+export function parents(path: string) {
+  const names = path.split('/').slice(0, -1);
+  return names.map((_, i) => names.slice(0, i + 1).join('/'));
+}
+/** The first parent of a path that is not a real directory; its kind is null when it is missing. */
+export function obstacles(d: ProjectsDeps, root: string) {
+  const kinds = new Map<string, WorkspaceStat['kind'] | null>();
+  return async (path: string) => {
+    for (const parent of parents(path)) {
+      let kind = kinds.get(parent);
+      if (kind === undefined) {
+        kind = (await d.workspace.lstat(join(root, parent)))?.kind ?? null;
+        kinds.set(parent, kind);
+      }
+      if (kind !== 'dir') return { path: parent, kind };
+    }
+    return undefined;
+  };
+}
+
+export function checked(d: ProjectsDeps, root: string, path: string) {
+  d.git.validate(path, 'path');
+  const file = located(d, root, path);
+  if (!file) throw new KodaError('code.path_denied');
   return file;
 }
 export async function contained(d: ProjectsDeps, root: string, path: string) {

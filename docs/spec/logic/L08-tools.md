@@ -710,6 +710,8 @@ interface Workspace {
     p: string,
     opts: { depth: number; hidden: boolean; limit: number; cursor?: string },
   ): Promise<Page<Entry>>;
+  readNames(p: string): Promise<string[]>; // every direct child, none hidden by ignore rules or review
+  readLink(p: string): Promise<string>; // target text, never followed
   search(opts: SearchOpts): AsyncIterable<Match>; // ripgrep
   writeFileAtomic(
     p: string,

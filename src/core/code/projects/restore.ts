@@ -1,70 +1,12 @@
-import { createHash } from 'node:crypto';
 import { KodaError } from '../../kernel';
 import type { WorkingCopy } from '../ports';
 import type { ProjectsDeps } from './ports';
 import type { RestoreInput } from './checkpoints';
-import { commands, contained, paths, hash } from './shared';
+import { commands, located, parents, paths, hash } from './shared';
 import { checkpointStart, eligiblePaths } from './checkpoint-exclusions';
+import { absent, changes, insideSubmodule } from './checkpoint-delta';
+import { observe } from './restore-state';
 
-export async function changes(d: ProjectsDeps, w: WorkingCopy, from: string, to: string) {
-  const run = commands(d, w.root);
-  const out = await run(
-    [
-      'diff-tree',
-      '--no-renames',
-      '--raw',
-      '--no-abbrev',
-      '-r',
-      '-z',
-      d.git.oid(from, w.format),
-      d.git.oid(to, w.format),
-      '--',
-    ],
-    { maxBytes: 32 * 1024 * 1024 },
-  );
-  const records = out.data.split('\0');
-  const result = new Map<string, { mode: string; oid: string | null; created: boolean }>();
-  for (let i = 0; i < records.length - 1; i += 2) {
-    const m = /^:[0-7]{6} ([0-7]{6}) [a-f0-9]+ ([a-f0-9]+) ([ADMT])$/.exec(records[i] ?? '');
-    const path = records[i + 1];
-    if (!m?.[1] || !m[2] || !path) throw new KodaError('rewind.no_checkpoint');
-    result.set(path, {
-      created: m[3] === 'A',
-      mode: m[1],
-      oid: m[1] === '000000' ? null : d.git.oid(m[2], w.format),
-    });
-  }
-  return result;
-}
-async function read(
-  d: ProjectsDeps,
-  w: WorkingCopy,
-  path: string,
-  expected: string | null,
-  run: ReturnType<typeof commands>,
-) {
-  const file = await contained(d, w.root, path);
-  const stat = await d.workspace.lstat(file);
-  if (!stat) return null;
-  if (stat.kind !== 'file') throw new KodaError('code.path_denied');
-  const bytes = await d.workspace.readFile(file);
-  const raw = createHash(w.format)
-    .update('blob ' + bytes.byteLength + '\0')
-    .update(bytes)
-    .digest('hex');
-  const oid =
-    !expected || raw === expected
-      ? raw
-      : d.git.oid(
-          (await run(['hash-object', '--stdin', '--path=' + path], { stdin: bytes })).text,
-          w.format,
-        );
-  return {
-    oid,
-    mode: stat.mode & 0o111 ? '100755' : '100644',
-    sha256: createHash('sha256').update(bytes).digest('hex'),
-  };
-}
 function requiresConfirmation(input: RestoreInput, count: number, digest: string) {
   if (input.expectedConflictDigest !== undefined && input.expectedConflictDigest !== digest)
     return true;
@@ -92,26 +34,14 @@ export async function restore(
   const candidates = [...new Set(input.paths)]
     .filter((path) => {
       const change = delta.get(path);
-      return change && (!change.created || !excluded(path));
+      if (!change || (change.created && excluded(path))) return false;
+      return located(d, w.root, path) !== null && !insideSubmodule(delta, path);
     })
     .sort();
   if (!candidates.length) return [];
   await run(['read-tree', input.endTreeSha]);
   async function review() {
-    const selected = await eligiblePaths(d, w, candidates);
-    const conflicts: string[] = [];
-    const observations = [];
-    for (const path of selected) {
-      const expected = delta.get(path);
-      if (!expected) throw new KodaError('rewind.no_checkpoint');
-      const current = await read(d, w, path, expected.oid, run);
-      observations.push([path, current]);
-      if (
-        (current?.oid ?? null) !== expected.oid ||
-        (current && d.workspace.platform !== 'win32' && current.mode !== expected.mode)
-      )
-        conflicts.push(path);
-    }
+    const { observations, conflicts, selected } = await observe(d, w, run, delta, candidates);
     const digest = hash([w.worktreeId, ref, from, input.endTreeSha, observations]);
     const preview = conflicts
       .slice(0, 20)
@@ -132,9 +62,12 @@ export async function restore(
   )
     throw new KodaError('rewind.conflict', { params: fresh });
   if (!selected.length) return [];
+  // Putting a file back removes the directory in its place. Git then no longer knows what was in it.
+  const files = new Set(selected.filter((path) => delta.get(path)?.from !== absent));
+  const targets = selected.filter((path) => !parents(path).some((parent) => files.has(parent)));
   await run(
     ['restore', '--worktree', '--source=' + from, '--pathspec-from-file=-', '--pathspec-file-nul'],
-    paths(selected),
+    paths(targets),
   );
   return selected;
 }

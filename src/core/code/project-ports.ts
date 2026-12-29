@@ -161,7 +161,8 @@ export interface ProjectGit {
 export interface GitCheckpoint {
   ref: string;
   treeSha: GitOid;
-  skipped: { path: string; size: number }[];
+  /** Untracked paths left out. The size is null for what is not one file, such as a repository. */
+  skipped: { path: string; size: number | null }[];
 }
 export interface GitCheckpoints {
   createCheckpoint(

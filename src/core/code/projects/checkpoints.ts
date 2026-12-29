@@ -4,8 +4,9 @@ import { idSchema } from '@koda/contracts/schemas/ids';
 import { KodaError } from '../../kernel';
 import type { WorkingCopy, GitCheckpoints, GitCheckpoint } from '../ports';
 import type { ProjectsDeps } from './ports';
-import { commands, checked, exclusive, paths } from './shared';
-import { restore, changes } from './restore';
+import { commands, exclusive, located, paths } from './shared';
+import { restore } from './restore';
+import { changes } from './checkpoint-delta';
 import { checkpointMessage } from './checkpoint-exclusions';
 import { parseStatus } from './parse-status';
 
@@ -62,8 +63,13 @@ async function snapshot(d: ProjectsDeps, w: WorkingCopy, signal: AbortSignal, in
   for (const { path, status } of changes) {
     if (status !== 'untracked') continue;
     signal.throwIfAborted();
-    const stat = await d.workspace.lstat(checked(d, w.root, path));
-    if (!stat || stat.kind === 'dir') continue;
+    const file = located(d, w.root, path);
+    const stat = file && (await d.workspace.lstat(file));
+    if (file && !stat) continue;
+    if (!stat || stat.kind === 'dir') {
+      skipped.push({ path, size: null });
+      continue;
+    }
     if (stat.size > maxFile) skipped.push({ path, size: stat.size });
     else include.push(path);
   }

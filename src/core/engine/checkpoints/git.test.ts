@@ -72,6 +72,7 @@ describe('Git checkpoints and writer ownership', () => {
     expect(checkpoint.end_ref).toMatch(/\/2$/);
     expect(JSON.parse(checkpoint.skipped_paths)).toEqual([
       { path: 'large', size: 20 * 1024 * 1024 },
+      { path: 'vendor/', size: null },
     ]);
     const result = await s.service.rewind(
       { conversationId: s.conversationId, toMessageId: first.messageId, files: 'restore' },

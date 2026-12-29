@@ -6,7 +6,9 @@ import type { EngineCtx } from '../runs/context';
 
 const KEEP_MS = 14 * 86400000;
 const KEEP_COUNT = 200;
-const skippedSchema = z.array(z.strictObject({ path: z.string(), size: z.int().nonnegative() }));
+const skippedSchema = z.array(
+  z.strictObject({ path: z.string(), size: z.int().nonnegative().nullable() }),
+);
 
 export interface GitRun {
   id: string;
