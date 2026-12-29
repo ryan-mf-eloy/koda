@@ -1679,7 +1679,7 @@ its own. The switch is local, off by default, needs `autonomy = 'on'` and shows
   and their open approvals. `approve` answers a kind with `answerableBy: 'any'`, computed by the
   host from the kind (L09 §5.8). An "Always allow" counts for that run (§5.18). The device may engage
   the kill switch of the host and cannot release it. Every other procedure answers
-  `rpc.local_only`, and nothing of this computer is reachable there.
+  `rpc.forbidden`, and nothing of this computer is reachable there.
 - **An end.** A device of a host lives at most as long as the lease of its installs (§5.33.8), and
   30 days when the lease has no end. It is renewed at the desktop while linked. The host refuses an
   expired one by its own clock.
