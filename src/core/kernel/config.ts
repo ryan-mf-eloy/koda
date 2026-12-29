@@ -1,3 +1,4 @@
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import * as z from 'zod';
 import { KodaError } from '@koda/contracts/errors';
@@ -19,6 +20,8 @@ export interface CoreConfig {
    * that was not stamped reports `dev`. Absent = `dev`.
    */
   buildId?: string;
+  /** Set on the Core of a host (L24b §2.6): the name of its desktop there. */
+  hostNamespace?: string;
   /** `crash-loop` when main restarts a looping Core in safe mode, else `user`. Absent = `user`. */
   safeModeReason?: SafeModeReason;
 }
@@ -32,6 +35,17 @@ export interface ServeOptions {
   iKnow: boolean;
   /** The only `Origin` a dev-attach upgrade may come from. */
   devOrigin: string;
+  /** The Core of a host (L24b §5.13): where its desktop finds it. */
+  link?: LinkOptions;
+}
+
+export interface LinkOptions {
+  /** `run/core.sock` of the namespace. The pid file and `core.port` stand next to it. */
+  socket: string;
+  /** A TCP port on the loopback instead, for a host whose sshd does not forward to a socket. */
+  loopback: boolean;
+  /** Returns when the Core listens, and leaves it running. */
+  detach: boolean;
 }
 
 /**
@@ -66,10 +80,36 @@ const ConfigSchema = z.object({
 });
 
 const ListenSchema = z.string().regex(/^(\[[0-9a-fA-F:.]+\]|[A-Za-z0-9.-]+):(\d{1,5})$/);
+/** `hosts.namespace` (L24b §2.1). */
+const NamespaceSchema = z.string().regex(/^[0-9A-HJKMNP-TV-Z]{26}$/);
 const OriginSchema = z.url().refine((url) => new URL(url).origin === url, 'not an origin');
 
 function invalid(detail: string): KodaError {
   return new KodaError('core.invalid_config', { detail });
+}
+
+/**
+ * The namespace is a folder of the host (`~/.koda/n/<namespace>/data`), so the data folder names it
+ * and no second argument can say something else.
+ */
+function parseLink(
+  dataDir: string,
+  values: { socket?: string | undefined; loopback: boolean; detach: boolean },
+): { namespace: string; link: LinkOptions } | undefined {
+  const { socket, loopback, detach } = values;
+  if (socket === undefined) {
+    if (loopback || detach) throw invalid('invalid: socket');
+    return undefined;
+  }
+  const namespace = basename(dirname(dataDir));
+  if (
+    !isAbsolute(dataDir) ||
+    basename(dataDir) !== 'data' ||
+    !NamespaceSchema.safeParse(namespace).success
+  )
+    throw invalid('invalid: data-dir');
+  if (socket !== join(dirname(dataDir), 'run', 'core.sock')) throw invalid('invalid: socket');
+  return { namespace, link: { socket, loopback, detach } };
 }
 
 function parseListen(value: string | undefined, devServer: boolean): ServeOptions['listen'] {
@@ -120,12 +160,15 @@ export function loadHostArgs(argv: string[], dirs: PlatformDirs): HostArgs {
         'dev-attach': { type: 'boolean', default: false },
         'i-know': { type: 'boolean', default: false },
         'dev-origin': { type: 'string', default: DEFAULT_DEV_ORIGIN },
+        socket: { type: 'string' },
+        loopback: { type: 'boolean', default: false },
+        detach: { type: 'boolean', default: false },
       },
     }));
   } catch (error) {
     throw invalid((error as Error).message);
   }
-  const host = parseCommand(positionals);
+  const command = parseCommand(positionals);
   const dataDir = values['data-dir'] ?? dirs.env['KODA_DATA_DIR'] ?? defaultHeadlessDataDir(dirs);
   const parsed = ConfigSchema.safeParse({
     flavour: values.flavour,
@@ -146,21 +189,24 @@ export function loadHostArgs(argv: string[], dirs: PlatformDirs): HostArgs {
   }
   if (!OriginSchema.safeParse(values['dev-origin']).success) throw invalid('invalid: dev-origin');
   const { buildId, appVersion, ...rest } = parsed.data;
+  const host = parseLink(rest.dataDir, values);
   const config: CoreConfig = {
     ...rest,
     appVersion,
+    ...(host ? { hostNamespace: host.namespace } : {}),
     ...(buildId === undefined ? {} : { buildId }),
   };
   const serve: ServeOptions = {
     listen: parseListen(
       values.listen,
-      host.command === 'serve' && config.flavour === 'headless' && values['dev-attach'],
+      command.command === 'serve' && config.flavour === 'headless' && values['dev-attach'],
     ),
     devAttach: values['dev-attach'],
     iKnow: values['i-know'],
     devOrigin: values['dev-origin'],
+    ...(host ? { link: host.link } : {}),
   };
-  return { ...host, config, serve };
+  return { ...command, config, serve };
 }
 
 /** The Core configuration alone (see `loadHostArgs`). */

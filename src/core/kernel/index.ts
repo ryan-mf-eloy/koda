@@ -69,6 +69,7 @@ export {
   type HostArgs,
   type HostCommand,
   type SafeModeReason,
+  type LinkOptions,
   type ServeOptions,
 } from './config';
 export { CORE_VERSION } from './version';
