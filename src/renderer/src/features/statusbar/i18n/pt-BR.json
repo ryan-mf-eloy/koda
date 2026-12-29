@@ -15,7 +15,7 @@
     "showUsed": "Mostrar usado",
     "showRemaining": "Mostrar restante",
     "moreSuffix": "provedores a mais",
-    "asOf": "Atualizado às {{time}}",
+    "asOf": "Última leitura: {{time}}",
     "unknown": "Esta CLI não informa os limites de uso.",
     "unknownShort": "Não informado"
   },

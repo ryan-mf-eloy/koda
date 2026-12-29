@@ -390,6 +390,7 @@ L20's trees and therefore never listed.
   only. These are display tones, not alerts; alert rules are L21 §5.11.
 - Unknown chip renders the provider icon and "?" (no bar); the popover says the CLI does not report
   usage limits, with "Manage providers". Stale renders values with "as of {time}" in the popover.
+  A time that is not of today gives its day as well, here and for an old sample of Memory (R4676).
 - "Refresh" in the popover calls `providers.refreshUsage` (only effective for request-based
   sources; L04).
 

@@ -106,6 +106,19 @@ export function formatTime(iso: string, locale = 'en'): string {
   );
 }
 
+/** The time, with its day when that is not today: "9:12 AM", then "Dec 26, 9:12 AM". */
+export function formatMoment(iso: string, now: Date, locale = 'en'): string {
+  const at = new Date(iso);
+  if (at.toDateString() === now.toDateString()) return formatTime(iso, locale);
+  return new Intl.DateTimeFormat(locale, {
+    month: 'short',
+    day: 'numeric',
+    ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(at);
+}
+
 export function formatBytes(bytes: number, locale: string = i18n.language ?? 'en'): string {
   if (bytes >= 1024 ** 3) return `${compact(bytes / 1024 ** 3, locale)} GB`;
   if (bytes >= 1024 ** 2) return `${compact(bytes / 1024 ** 2, locale)} MB`;
