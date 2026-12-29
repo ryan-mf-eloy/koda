@@ -11,6 +11,8 @@ import { resourceKey, resourceOf, type PollRow } from './rows';
 
 const MINUTE = 60_000;
 const MAX_BACKOFF = 15 * MINUTE;
+/** The longest wait a vendor may ask for: a wrong header must not end the events of an account. */
+const MAX_ASKED = 60 * MINUTE;
 const NETWORK = new Set(['net.unreachable', 'net.timeout']);
 
 export interface PollerDeps extends Pick<
@@ -147,7 +149,7 @@ export function createPoller(deps: PollerDeps) {
     const failures = poll.failures + 1;
     const backoff = Math.min(MAX_BACKOFF, poll.interval_s * 1_000 * 2 ** Math.min(failures, 8));
     const asked = Number(messageRef.params?.['retryAfterMs'] ?? 0);
-    const wait = Math.max(backoff, Number.isFinite(asked) ? asked : 0);
+    const wait = Math.max(backoff, Number.isFinite(asked) ? Math.min(asked, MAX_ASKED) : 0);
     deps.logger.warn('event poll failed', { source: poll.source, code });
     db.write((tx) => {
       const { changes } = tx.conn

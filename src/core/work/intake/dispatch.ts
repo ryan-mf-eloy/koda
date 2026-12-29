@@ -1,7 +1,8 @@
 import { parseEventPayload, type EventName } from '@koda/contracts/events';
 import { PrincipalSchema } from '@koda/contracts/schemas/principal';
-import type { JsonValue, StoredEvent, WorkEvents, WriteTx } from '../../db';
-import { asKodaError, toIso } from '../../kernel';
+import { MAX_EVENT_ATTEMPTS, type JsonValue, type StoredEvent } from '../../db';
+import type { WorkEvents, WriteTx } from '../../db';
+import { asKodaError, toIso, type CancelTimer } from '../../kernel';
 import type { Envelope } from './envelope';
 import type { Interests } from './interest';
 import type { Matcher, Received } from './match';
@@ -21,11 +22,13 @@ export const KODA_EVENTS = [
 
 /** Events that wait for their match, by id. In the database, so a restart loses none. */
 const WAITING = 'intake.waiting';
+/** The wait before one that failed is tried again, a longer one each time. */
+const RETRY_MS = 60_000;
 
 export function createDispatch(
   deps: Pick<
     EventIntakeDeps,
-    'db' | 'ids' | 'logger' | 'meta' | 'payloads' | 'koda' | 'automations'
+    'db' | 'clock' | 'ids' | 'logger' | 'meta' | 'payloads' | 'koda' | 'automations'
   > & {
     matcher: Matcher;
     interests: Interests;
@@ -36,6 +39,9 @@ export function createDispatch(
   let work: Promise<void> | undefined;
   let again = false;
   let open = false;
+  /** Events that failed, with the time of their next attempt. A restart begins the count again. */
+  const failed = new Map<string, { attempts: number; due: number }>();
+  let cancelRetry: CancelTimer | undefined;
 
   const waiting = (): string[] => (meta.get(WAITING) as string[] | undefined) ?? [];
   const put = (tx: WriteTx, id: string) =>
@@ -109,20 +115,43 @@ export function createDispatch(
     });
   }
 
+  /** Tried three times in all, as every consumer (L18 §2.5), and then passed over with a log. */
+  function onError(id: string, error: unknown): void {
+    const attempts = (failed.get(id)?.attempts ?? 0) + 1;
+    const { code } = asKodaError(error);
+    if (attempts < MAX_EVENT_ATTEMPTS) {
+      failed.set(id, { attempts, due: deps.clock.now() + RETRY_MS * 2 ** (attempts - 1) });
+      deps.logger.warn('an event will start its automations later', { event: id, attempts, code });
+      return;
+    }
+    failed.delete(id);
+    deps.logger.error('an event was passed over', { event: id, attempts, code });
+    db.write((tx) => remove(tx, id));
+  }
+
+  function retryLater(): void {
+    cancelRetry?.();
+    cancelRetry = undefined;
+    const due = Math.min(...[...failed.values()].map((entry) => entry.due));
+    if (!open || !Number.isFinite(due)) return;
+    cancelRetry = deps.clock.setTimer(Math.max(0, due - deps.clock.now()), run);
+  }
+
   async function drain(): Promise<void> {
     do {
       again = false;
       for (const id of waiting()) {
         if (!open) return;
+        if ((failed.get(id)?.due ?? 0) > deps.clock.now()) continue;
         try {
           await one(id);
+          failed.delete(id);
         } catch (error) {
-          deps.logger.warn('an event could not start its automations', {
-            code: asKodaError(error).code,
-          });
+          onError(id, error);
         }
       }
     } while (again && open);
+    retryLater();
   }
 
   function run(): void {
@@ -158,6 +187,8 @@ export function createDispatch(
     },
     async stop(): Promise<void> {
       open = false;
+      cancelRetry?.();
+      cancelRetry = undefined;
       await work;
     },
   };

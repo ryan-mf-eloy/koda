@@ -241,6 +241,10 @@ An event whose handler throws leaves nothing behind. Its consumer waits 1 s, wha
 arrive meanwhile, and tries it again, three times in all. Then the consumer passes the event over
 and, when it has a projection, rebuilds it. The other consumers are not held back (R4104, R4579).
 
+An event that `triggers` keeps for later (the match waits for the answer of a call, or the facts of a
+Koda event are read) stands in a list in `kernel_meta`. When it fails it is tried again after one
+minute and then two, three times in all, and does not hold the others back (R4232).
+
 ### 2.6 Domain-event catalogue
 
 This is the single list of domain-event names (R44). A producer emits only names in this table; a
@@ -1159,7 +1163,7 @@ requested only by L17 two-way sync and Koda-registered webhooks, each listed in 
 
 - **Poll.** One `event_polls` row per resource (`mode = 'primary'`), interval setting
   `automations.eventPollSeconds` (default 60, 30–900; Jira never below 120), honouring the vendor's
-  rate-limit headers and `Retry-After`, ×2 backoff on errors up to 15 min. The first poll after a
+  rate-limit headers and `Retry-After` up to one hour, ×2 backoff on errors up to 15 min. The first poll after a
   trigger or link is enabled stores the cursor and fires nothing (no backfill).
 - **Webhook.** Needs a reachable address: `automations.webhookBaseUrl` (a tunnel), relay ingress
   (§5.5), or, for automations installed on a host, that host's address (§5.13.5). Without one,
@@ -1926,7 +1930,7 @@ chat-bridge webhook L02 §5.11 step 2 names.
 | Wake timer cannot be armed (permission revoked)                      | `automations.wakeToRun` stays on, the failure is logged and shown on the setting; schedules follow §5.4's other ways                                                                                                                                                                                                                                                                                                                                        | the setting's error line                                                |
 | Relay ingress unreachable                                            | deliveries fail at the vendor and are retried by it; polling catches the rest (§5.7.2 reconcile)                                                                                                                                                                                                                                                                                                                                                            | subscription `failing` after its rules                                  |
 | Crash mid-run                                                        | L06 recovery; run stays linked                                                                                                                                                                                                                                                                                                                                                                                                                              | run resumes or ends `failed` `run.interrupted`                          |
-| Consumer throws                                                      | the event stays unacknowledged; retried 5 times with backoff, then skipped with an error log and a `consumer_errors` counter                                                                                                                                                                                                                                                                                                                                | status bar diagnostics (L22)                                            |
+| Consumer throws                                                      | the event stays unacknowledged; tried 3 times in all (§2.5), then passed over with a log; other events do not wait                                                                                                                                                                                                                                                                                                                                          | status bar diagnostics (L22)                                            |
 
 ## 7. Security
 

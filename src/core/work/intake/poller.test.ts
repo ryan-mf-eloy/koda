@@ -98,6 +98,15 @@ it('L18 §5.7.2: a failing poll waits longer each time and honours the time the 
   expect(x.polls()).toMatchObject([{ failures: 0, last_error: null }]);
 });
 
+it('L18 §5.7.2: a vendor cannot ask for more than an hour, so one wrong header ends no events', async () => {
+  const { x, vendor } = setup();
+  await x.watch('linear', 'comment.created', scope());
+  const year = 365 * 24 * 60 * MINUTE;
+  vendor.polls = [new KodaError('rpc.rate_limited', { params: { retryAfterMs: year } })];
+  await x.pass(MINUTE);
+  expect(Number(x.polls()[0]?.['next_poll_at']) - x.h.now()).toBe(60 * MINUTE);
+});
+
 it('L18 §5.7.5: a poll that fails for half an hour is reported once, and its recovery too', async () => {
   const { x, vendor } = setup();
   await x.watch('linear', 'comment.created', scope());

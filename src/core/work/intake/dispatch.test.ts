@@ -179,9 +179,7 @@ it('L18 §5.7.3: an event that waits is matched after a restart too, and once', 
   await x.up();
   await x.pass(MINUTE);
   expect(statuses(s, b)).toEqual(['started']);
-  expect(
-    x.h.db.conn.prepare("select value from kernel_meta where key = 'intake.waiting'").pluck().get(),
-  ).toBe('[]');
+  expect(waitingEvents(s)).toBe('[]');
 });
 
 it('L18 §5.6: filters and scopes choose what starts', async () => {
@@ -239,9 +237,8 @@ it('L18 §5.13.3: a key that a host handled is not run again, and a value one ti
   expect(statuses(s, changed)).toEqual(['started', 'started']);
 });
 
-it('L18 §5.7: an event of Koda starts its automation within a second, also after a stop', async () => {
-  const s = setup();
-  const { x } = s;
+/** An automation that waits for an account to expire, and what makes one expire. */
+async function onExpiry({ x, accountId }: Setup) {
   const id = await x.watch('koda', 'integration.account_expired');
   x.state.koda = {
     item: { kind: 'account', id: 'acc_1' },
@@ -252,13 +249,22 @@ it('L18 §5.7: an event of Koda starts its automation within a second, also afte
   const emit = () =>
     x.h.db.write((tx) => {
       publishEvent(x.h.publisher, tx, 'integration.account_expired', 'system', {
-        accountId: s.accountId as never,
+        accountId: accountId as never,
         integrationId: 'linear',
         actor: 'system',
         reason: 'mcp.auth_required',
       });
       x.h.feed.append(tx, [{ topic: 'integrations', entityId: null, op: 'invalidate' }]);
     });
+  return { id, emit };
+}
+const waitingEvents = ({ x }: Setup) =>
+  x.h.db.conn.prepare("select value from kernel_meta where key = 'intake.waiting'").pluck().get();
+
+it('L18 §5.7: an event of Koda starts its automation within a second, also after a stop', async () => {
+  const s = setup();
+  const { x } = s;
+  const { id, emit } = await onExpiry(s);
   emit();
   await x.flush();
   const [event] = x.h.db.conn
@@ -273,4 +279,31 @@ it('L18 §5.7: an event of Koda starts its automation within a second, also afte
   await x.up();
   expect(x.h.runs(id)).toHaveLength(2);
   expect(TEAM).toBe('linear-team:T1');
+});
+
+it('L18 §2.5: a waiting event that fails is tried three times in all and does not hold the next', async () => {
+  const s = setup();
+  const { x } = s;
+  const { id, emit } = await onExpiry(s);
+  x.state.kodaFailures = 1;
+  emit();
+  await x.flush();
+  expect(x.h.runs(id)).toHaveLength(0);
+  // Another event does not use up the attempts.
+  await x.flush();
+  await x.pass(MINUTE);
+  expect(x.h.runs(id)).toHaveLength(1);
+  await x.h.end();
+  x.state.kodaFailures = 3;
+  emit();
+  await x.flush();
+  await x.pass(MINUTE);
+  expect(x.state.kodaFailures).toBe(1);
+  await x.pass(2 * MINUTE);
+  expect(x.state.kodaFailures).toBe(0);
+  expect(waitingEvents(s)).toBe('[]');
+  expect(x.h.runs(id)).toHaveLength(1);
+  emit();
+  await x.flush();
+  expect(x.h.runs(id)).toHaveLength(2);
 });

@@ -165,6 +165,8 @@ export function intakeHarness(t: TestBase, sources: readonly SourceDefinition[])
     googleKeys: { keys: [] } as KeySet,
     locked: false,
     koda: null as KodaFacts | null,
+    /** How many reads of a Koda event fail first. */
+    kodaFailures: 0,
   };
   let serial = 0;
 
@@ -219,7 +221,13 @@ export function intakeHarness(t: TestBase, sources: readonly SourceDefinition[])
           );
         },
       },
-      koda: { describe: () => state.koda },
+      koda: {
+        describe() {
+          if (state.kodaFailures === 0) return state.koda;
+          state.kodaFailures -= 1;
+          throw new Error('The item could not be read');
+        },
+      },
       payloads: {
         put(owner, json) {
           const id = `blb_${(serial += 1).toString(16).padStart(64, '0')}`;
