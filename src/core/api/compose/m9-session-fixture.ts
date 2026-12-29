@@ -84,6 +84,7 @@ async function sessionCoreAt(
 
   return {
     ...t,
+    modelUrl: url,
     home,
     client,
     desk,
@@ -91,7 +92,8 @@ async function sessionCoreAt(
     row,
     status,
     /** Another client of the same Core. */
-    as: (principal: Principal) => createInProcessClient(t.core, principal),
+    as: (principal: Principal, clientId?: string) =>
+      createInProcessClient(t.core, principal, clientId),
     crash: () => end(t.crash),
     /** One real run for each call, each with an agent of its own. */
     async runs(count: number, mode: PermissionMode = 'ask') {

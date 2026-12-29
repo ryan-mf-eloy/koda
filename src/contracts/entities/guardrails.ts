@@ -58,6 +58,8 @@ export const REASON_CODES = [
   'grant_borrowed',
   'external_read',
   'rule_allow',
+  'session_grant',
+  'computer_action',
   'first_use',
   'too_many_approvals',
   'decision_timeout',

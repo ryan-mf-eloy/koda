@@ -1,0 +1,81 @@
+import * as z from 'zod';
+import { SecretRefSchema } from '@koda/contracts/entities/vault';
+import { KodaError } from '../../kernel';
+import type { AnyToolSpec } from '../../tools';
+import { originOf } from '../facts/domain';
+import { RefSchema } from './view';
+import { STEP_MS } from './limits';
+import { computerTool, type Env } from './operation';
+import { refPlan } from './pages';
+import { addressOf, type Target } from './target';
+
+const FIELDS = /^(?:text|password|email|tel|number|search|url|)$/;
+
+/** The origin of the frame that owns the field, never of the page around it (L23 §5.9). */
+function originFor({ facts, reading, frame }: Target): string {
+  if (!/^(?:input|textarea)$/.test(reading.tag) || !FIELDS.test(facts.type))
+    throw new KodaError('tool.invalid_input', { detail: 'This is no text field.' });
+  // A frame without an address can hold the code of anybody. Its parent does not speak for it.
+  const own = originOf(frame.url());
+  if (own === null || addressOf(frame) !== frame.url())
+    throw new KodaError('browser.credential_origin_mismatch');
+  return own;
+}
+
+/** `browser_fill_secret` (L23 §5.9): a value of the vault goes into a field, and nowhere else. */
+export const secretTool = (env: Env): AnyToolSpec =>
+  computerTool(env, {
+    name: 'browser_fill_secret',
+    kind: 'browser',
+    description:
+      'Fills a secret of the vault into the field with this ref. secret_ref is a secret:// reference. field is the part of a sign-in entry: username, password or totp (the one-time code). The person is asked each time. You never see the value. Nothing can be copied from the page afterwards.',
+    input: z.strictObject({
+      ref: RefSchema,
+      secret_ref: SecretRefSchema,
+      field: z.enum(['username', 'password', 'totp']).default('password'),
+    }),
+    listed: ['computer', 'send'],
+    acceptsSecretRefs: {
+      args: ['secret_ref'],
+      destination: (_input, { runId }) =>
+        Promise.resolve(env.pages.active(runId)?.page.url() ?? ''),
+    },
+    async plan({ ref, secret_ref: secretRef, field }, ctx) {
+      const at = (target: Target) => ({
+        agentId: ctx.agentId,
+        ref: secretRef,
+        field,
+        frameOrigin: originFor(target),
+      });
+      let label = '';
+      const plan = await refPlan(env, ctx, ref, {
+        source: 'browser_fill_secret',
+        class: 'credential',
+        name: 'fill_secret',
+        params: { ref, secretRef, field },
+        intent: 'none',
+        classified: false,
+        refuse(target) {
+          label = env.vault.check(at(target)).label;
+        },
+        async act(_target, again, run) {
+          const target = await again();
+          const page = target.frame.page();
+          const scopeId = `page:${ctx.stepId}`;
+          const value = await env.vault.resolve({ ...at(target), scopeId });
+          // First the memory, so that nothing can read the page between the two.
+          env.memories.of(page).fill({ field, value, frame: target.frame, scopeId });
+          if (run.ctx.signal.aborted) throw new KodaError('rpc.cancelled');
+          await target.handle.fill(value, { timeout: STEP_MS }).catch((error: unknown) => {
+            // The text of the library repeats what it was about to type.
+            const timedOut = error instanceof Error && error.name === 'TimeoutError';
+            throw new KodaError('browser.page_failed', {
+              params: { reason: timedOut ? 'timeout' : 'unknown' },
+            });
+          });
+          return `Filled the ${field}.`;
+        },
+      });
+      return { ...plan, target: `${label}: ${field} · ${plan.target}`.slice(0, 512) };
+    },
+  });

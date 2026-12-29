@@ -150,21 +150,30 @@ Browser tools (driver `playwright`):
 | `browser_click { ref }`, `browser_hover`, `browser_select { ref, values }`, `browser_scroll`                        | `pointer`    |
 | `browser_type { ref, text, submit? }`, `browser_press { keys }`                                                     | `keyboard`   |
 | `browser_fill_secret { ref, secret_ref, field? }` (`field`: `username` \| `password` \| `totp` for a `login` entry) | `credential` |
-| `browser_upload { ref, uploadId \| artifactId }`                                                                    | `upload`     |
+| `browser_upload { ref, artifactId \| attachment: { message_id, ord } }`                                             | `upload`     |
 | `browser_download { ref }` → `art_`                                                                                 | `download`   |
 | `browser_tabs { op: list \| open \| switch \| close }`                                                              | `navigate`   |
-| `browser_take_over { reason }`                                                                                      | `takeover`   |
+| `browser_take_over { reason, kind? }`                                                                               | `takeover`   |
 
 Risk classes of every tool are L08 §5.10's (the tool catalogue owns them); the action class above
 drives §5.5's approvals. No browser tool takes a profile: the profile of a browser session is the
 agent's `browserProfile` setting (§5.2), resolved by the Core at the session's first browser tool,
 so a model can never choose another profile's sign-ins.
 
+A ref is `s<snapshot>e<number>`, such as `s3e12`, with the number of the frame between the two for an
+element of a frame. The snapshot number counts up for the whole Core, so a ref of an older snapshot,
+of another tab or of nobody is known as such (R4450). A page can hold text that looks like a ref: only
+the attributes that the browser writes behind the name of a node count.
+
 Desktop tools: when the active model profile has `computerUse` set (L04), the provider-native
 tool is declared (`computer_toolset_20260801` for Claude 5.x; `{ type: 'computer' }` on the OpenAI
 Responses API) and its actions are translated 1:1 to the driver. Otherwise Koda declares its own
 `computer` tool with actions `screenshot, zoom, cursor_position, move, click, double_click,
-right_click, drag, scroll, type, key, wait` — same coordinates contract (§5.3). Gemini's
+right_click, drag, scroll, type, key, wait` — same coordinates contract (§5.3).
+Its other arguments are `coordinate`, `to` (the end of a drag), `region` (zoom), `text`, `keys`,
+`scroll { direction, amount }` and `seconds` (wait). The first call of a run without a desktop session
+starts one and returns the picture of the screen. It does nothing else, because the model has not seen
+the screen (R4591). Gemini's
 provider-native `computer_use` tool is declared once the M8 spike records its model IDs and
 request shape in the L04 capability catalogue (`computerUse`); until then Gemini models get Koda's
 own `computer` tool above, so desktop use works with them either way. Desktop action classes: `observe` (screenshot, zoom, cursor_position, wait),
@@ -243,6 +252,15 @@ acceptDownloads: true, downloadsPath: userData/browser-downloads/<context id>/ }
   tainted the run, §5.5). A download no tool
   call asked for (started by a page script or a navigation) is cancelled and leaves no file. Runs
   sharing a context therefore each receive their own downloads.
+- A link to another http(s) document is followed by an element that Koda makes outside the document,
+  so no script of the page sees a click. Such a download is `write` alone (R4589). A button, a link
+  that runs a script, and a link whose words or form say more (§5.5) are clicks too: they get `computer`
+  and the classes of those words beside `write`, and the person is asked as for a click.
+- The name that the server gives is cleaned (R4590): its last part only, without control characters,
+  leading dots, the characters and device names of Windows, and at most 200 bytes. A name that is taken
+  gets a number, also between two runs at the same moment, so a download never replaces a file. A file
+  of a kind that L14 does not keep fails with `browser.download_failed` and is not saved. The transfer
+  stops as soon as it is over the limit.
 - Engine: Playwright's Chromium is **not** in the installer (L29 §5.1); it is downloaded on first
   use into `userData/ms-playwright` (`PLAYWRIGHT_BROWSERS_PATH`) with progress shown in chat and
   Settings. Reason: it adds ~170 MB per platform to every download for a feature many users never
@@ -461,11 +479,20 @@ tainted by another source before a desktop session starts opens it only with
 `send`/`spend`/`publish`/`delete`), `credential`, `upload` and `system` are unaffected by the
 exception: they ask every time.
 
+Allow for this session is an answer of its own (`allow-session`, L09 §5.8). Only the person at this
+computer gives it: a phone, a chat and an unattended run have Allow once and Deny. It ends with the
+session, whatever ends that (done, stop, kill switch, crash, another run that takes over), and no
+rule or first use is saved. A plan mode, the kill switch, a user `ask` rule and the audience of the
+agent win over it. For `navigate` it answers one question only, the new address of a tainted run
+(L09 step 23).
+
 Escalation: before a `pointer` or `keyboard` action the target's accessible name and role (browser)
 are matched against a word list per locale (en, pt-BR: _buy, pay, order, purchase, checkout,
 send, submit, post, publish, delete, remove, comprar, pagar, enviar, publicar, excluir, apagar…_).
 A match adds `spend`, `send`, `publish` or `delete` to the action and L09 evaluates it with the
-agent's flags (`canSpendMoney`, `canSendMessages`, `canPublish`, `canDeleteFiles`). This is a
+agent's flags (`canSpendMoney`, `canSendMessages`, `canPublish`, `canDeleteFiles`). With the flag on
+or off the action asks each time. An off flag shows on the card and does not deny, as it does for
+other tools: a word is no proof of what the button does (R4584). This is a
 best-effort filter, shown in the UI as such; it is not a security boundary. On desktop there is no
 reliable accessible name, so `pointer` and `keyboard` keep their first-use approval and the agent's
 flags are shown in the start approval.
@@ -583,8 +610,12 @@ kCGAnyInputEventType)`, Windows `GetLastInputInfo`, X11 XScreenSaver `idle`, Way
 
 ### 5.8 Take over → I'm done
 
-1. The agent calls `browser_take_over` (or the Core triggers it when the page shows a
-   CAPTCHA, passkey or SSO prompt detected by ARIA role/text heuristics).
+1. The agent calls `browser_take_over { reason, kind }`. `kind` is `captcha`, `sign_in`, `passkey`,
+   `payment` or `other` and gives the card its title in the language of the person. `reason` is in the
+   words of the agent, and only the card shows it. The Core does not start a take-over by itself
+   (R4592): when a page shows a CAPTCHA, a passkey or the sign-in of another site, the snapshot has a
+   line that tells the model to call the tool. Those words come from the page, and a page could
+   otherwise stop a run for thirty minutes as often as it likes.
 2. Session → `taken_over`; run → `waiting_input`; chat shows the card (reason, URL, "Show browser",
    **I'm done**, "Stop"); an inbox needs-you item is created. A headed browser window is raised; a
    headless browser, local or on a host (§5.11), is never relaunched (that would drop session
@@ -609,7 +640,11 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
   entry's `secret://` reference as `secret_ref` and the `field` to fill.
 - `browser_fill_secret` checks the origin of the **frame that contains the field** (not the
   top-level page) against `origins` (exact scheme + host + port; `*.` subdomain wildcard allowed
-  when the user wrote it). Mismatch → `browser.credential_origin_mismatch`, nothing is filled.
+  when the user wrote it). Mismatch → `browser.credential_origin_mismatch`, nothing is filled. An
+  entry without an origin and a frame without one (`about:blank`, `srcdoc`, `data:`) match nothing.
+  The check runs before the question and again at the write.
+- A secret that is no `login` entry has one value. It is filled only for the agent whose
+  `request_secret` made it (R4593), so the key of a provider or of an account never goes into a page.
 - The Core resolves the value and calls `locator.fill()` directly; the value never enters the model
   context, a tool result, an event, a log or a frame. Frames captured after a fill pass `mask:
 [locator]` for every filled element until the next navigation. TOTP codes are generated in the
@@ -623,7 +658,8 @@ totpSeed?, origins[] }`. The agent sees only `{ credentialId, label, origins }` 
 - **No read-back through the clipboard.** While a page holds a filled value, `browser_press` chords
   for copy and cut (`Control/Meta+C`, `Control/Meta+X`, `Control/Meta+Insert`, `Shift+Delete`) and
   `browser_select`/drag gestures that start on a filled element are refused on that page with
-  `browser.filled_page_copy`, until it closes or navigates to another origin.
+  `browser.filled_page_copy`, until it closes or navigates to another origin. Koda has no tool that
+  drags in a page. A download of such a page is kept only when the file does not hold the value.
 
 ### 5.10 Recording and retention
 

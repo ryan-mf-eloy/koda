@@ -2956,6 +2956,21 @@ separately in the M3 exit gate.
 | R4548 | Driver that is gone                  | The Core reports it one second later, so that `computer.stopped` can say `hotkey` first. Main kills a driver that is still there 500 ms after its sign went, because the Core has no hold on a call that hangs.                                                                                                                                            |
 | R4549 | `--prepare-removal` before M11       | The flag is read and its run is tested against a procedure that the test gives. `app.prepareRemoval` comes with L29, so the real flag starts no Core, changes nothing, says so and exits 1. An uninstaller must not hear a success that did not happen. L01 AC 35 stays open for this part.                                                                |
 
+### M9 computer tools
+
+| #     | Topic                                  | Decision                                                                                                                                                                                                                 |
+| ----- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R4584 | Flag of a class that comes from a word | For a call with the facts of a page or a screen, L09 step 6 asks with `flag_<class>` and does not deny. Every other tool stays denied. AC 9 says "asks", and a word on a button is no proof.                             |
+| R4585 | How a grant for the session is stored  | `approvals.session_grant = 1` beside `answer = 'allow-once'`. The published CHECK of `answer` cannot change without a new table. All that waits for the row reads a plain yes, and views and events say `allow-session`. |
+| R4586 | A grant saves nothing                  | `allow-session` writes no rule and no first-use row. A first use counts for every site, so the next site would not ask.                                                                                                  |
+| R4587 | Who can grant a session                | Only `local-desktop`, attended. L24 names no such answer for a phone, so `DEVICE_ANSWERS` stays.                                                                                                                         |
+| R4588 | Facts that are read each time          | `DecisionFacts.computer` is a function. `granted` and `askAlways` are read at the decision, after the answer and right before the action. They are no part of the binding of a call.                                     |
+| R4589 | Class of `browser_download`            | A link to another http(s) document is `write` alone and is followed without a click in the page. Everything else that starts a download is a click with its classes too, because a page decides what a button does.      |
+| R4590 | Name of a downloaded file              | The server's name is cleaned, never trusted, and a taken name gets a number. A kind of file that L14 does not keep is refused, because no list of artifacts could show it.                                               |
+| R4591 | First call of `computer`               | A call without a session starts it and returns the screen, whatever action it named. The model had not seen the screen, and the answer to the start is no answer to a click.                                             |
+| R4592 | Who starts a take-over                 | Only the model asks. Signs of a CAPTCHA, a passkey or a foreign sign-in give it a hint. They are words of the page, which could otherwise hold a run at will.                                                            |
+| R4593 | Which secrets a page can get           | A `login` entry, or a secret that this agent asked for. The reference of any other secret is refused with `secret.wrong_agent`, so no text of a page can send a provider key to a site.                                  |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

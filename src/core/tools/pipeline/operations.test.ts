@@ -74,3 +74,77 @@ it('L08 AC 3, 21: a second native owner binds its own availability, account, tar
     integration_account_id: accountId,
   });
 });
+
+it('L23 §5.5: a grant is read at each decision, and one that went stops the action', async ({
+  onTestFinished,
+}) => {
+  const t = migratedTestDb();
+  onTestFinished(() => t.close());
+  const grant = { live: true };
+  let beforeCheck = () => {};
+  const effects: string[] = [];
+  const spec = defineTool({
+    name: 'fixture_click',
+    input: z.strictObject({}),
+    group: 'browser',
+    origin: 'native',
+    description: 'Click a temporary button.',
+    classes: ['computer'],
+    taints: false,
+    timeout: { defaultMs: 60000, maxMs: 300000 },
+    maxResultTokens: 8000,
+    concurrency: 'serial',
+    deferred: false,
+    view: { kind: 'run', labelKey: 'tool.label.ran', activityKey: 'tool.label.running' },
+    available: () => true,
+    operation: () =>
+      Promise.resolve({
+        binding: 'e'.repeat(64),
+        target: 'Save',
+        declared: ['computer'] as const,
+        facts: {
+          computer: () => ({
+            askAlways: false,
+            granted: grant.live,
+            grantOffered: true,
+            ownObservationOnly: true,
+          }),
+        },
+        perform(ctx, check) {
+          beforeCheck();
+          check();
+          effects.push(ctx.stepId);
+          return Promise.resolve({ output: 'clicked' });
+        },
+      }),
+    execute: executeOperation,
+  });
+  const h = toolHarness(t, {
+    specs: [spec],
+    decide: ({ facts }) =>
+      facts?.computer?.().granted
+        ? { decision: 'allow', reasonCodes: ['session_grant'] }
+        : { decision: 'ask', reasonCodes: ['first_use'], sessionOffered: true },
+  });
+  const signal = new AbortController().signal;
+  const run = () => {
+    const call = h.call(spec.name, {});
+    return { call, done: h.pipeline.run(call, signal) };
+  };
+  const first = run();
+  expect((await first.done).status).toBe('done');
+  expect(h.approvals.raised).toHaveLength(0);
+  // It goes between the decision and the action.
+  beforeCheck = () => (grant.live = false);
+  expect(await run().done).toMatchObject({ errorCode: 'guardrail.denied' });
+  expect(effects).toEqual([first.call.stepId]);
+  // The next call asks, and an answer counts although there is no grant.
+  const asked = run();
+  await vi.waitFor(() => expect(h.approvals.raised).toHaveLength(1));
+  expect(h.approvals.raised[0]).toMatchObject({ sessionOffered: true, alwaysOffered: false });
+  // A grant that comes while the question waits does not make it another call.
+  grant.live = true;
+  h.approvals.answer(h.approvals.raised[0]!.approvalId, 'allow-once');
+  expect((await asked.done).status).toBe('done');
+  expect(effects).toEqual([first.call.stepId, asked.call.stepId]);
+});

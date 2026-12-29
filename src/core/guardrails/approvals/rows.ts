@@ -24,7 +24,7 @@ import { canReplay, isNonTerminal } from './kinds';
 export const APPROVAL_COLUMNS = `id, kind, answerable_by, blocking, run_id, session_id,
   conversation_id, message_id, step_id, agent_id, tool_name, classes, reason_codes, target, subject_ref,
   details, options, always_offered, proposed_rule, unattended, state, requested_at, expires_at,
-  answered_at, answered_by, answer, resolution_reason, rule_id`;
+  answered_at, answered_by, answer, resolution_reason, rule_id, session_grant`;
 
 export interface ApprovalRow {
   id: string;
@@ -55,6 +55,7 @@ export interface ApprovalRow {
   answer: string | null;
   resolution_reason: string | null;
   rule_id: string | null;
+  session_grant: number;
 }
 
 export const FLAG_PIN_LIMIT = 'approval.flag.pinLimit';
@@ -117,6 +118,14 @@ export function currentOptions(ctx: ReplayContext, row: ApprovalRow) {
     : options.filter((answer) => answer !== 'run_again');
 }
 
+/**
+ * What the person answered. A grant for the session is an `allow-once` with a mark (R4585), so all
+ * that waits for the row goes on as with a plain yes.
+ */
+export function answerOf(row: Pick<ApprovalRow, 'answer' | 'session_grant'>): string | null {
+  return row.session_grant === 1 ? 'allow-session' : row.answer;
+}
+
 /** The row as the contract's `ApprovalView`; a row the contract rejects is a Core bug. */
 export function toApproval(ctx: ReplayContext, row: ApprovalRow): Approval {
   const skill = row.kind === 'skill.write' ? SkillIdSchema.safeParse(row.subject_ref) : undefined;
@@ -146,7 +155,7 @@ export function toApproval(ctx: ReplayContext, row: ApprovalRow): Approval {
     expiresAt: row.expires_at === null ? null : toIso(row.expires_at),
     answeredAt: row.answered_at === null ? null : toIso(row.answered_at),
     answeredBy: row.answered_by,
-    answer: row.answer,
+    answer: answerOf(row),
     resolutionReason: row.resolution_reason,
     ruleId: row.rule_id,
   });

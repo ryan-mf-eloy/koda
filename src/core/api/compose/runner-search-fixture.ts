@@ -13,6 +13,7 @@ import {
   fakeHostBridge,
   fakeOsUser,
   openTestCore,
+  withoutComputerUse,
   testKeyWrapper,
 } from '../testing';
 import { BOOT_STABLE_AFTER_MS } from './types';
@@ -53,6 +54,7 @@ export async function searchFixture(
   });
   let client = createInProcessClient(t.core);
   await client.vault.setup({ method: 'passphrase', passphrase });
+  await withoutComputerUse(client);
   const conn = (await client.providers.list({})).find((p) => p.brand === 'anthropic');
   if (!conn) throw new Error('missing catalogue connection');
   const request = (

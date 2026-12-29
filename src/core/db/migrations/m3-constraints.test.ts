@@ -136,7 +136,8 @@ describe('CHECK lists equal the contract enums', () => {
     ['guardrail_rules', 'source', RuleSourceSchema.options],
     ['approvals', 'kind', APPROVAL_KINDS],
     ['approvals', 'state', ApprovalStateSchema.options],
-    ['approvals', 'answer', ApprovalAnswerSchema.options],
+    // `allow-session` is `allow-once` with `session_grant = 1` (R4585).
+    ['approvals', 'answer', ApprovalAnswerSchema.exclude(['allow-session']).options],
     ['approvals', 'resolution_reason', ResolutionReasonSchema.options],
     ['budgets', 'scope', BudgetScopeSchema.options],
     ['budgets', 'basis', BudgetBasisSchema.options],

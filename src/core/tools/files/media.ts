@@ -5,6 +5,7 @@ import { KodaError } from '../../kernel';
 import { readZipBytes, type Blobs } from '../../storage';
 import {
   visibleToolImages,
+  PICTURE_TOOLS,
   FILE_BYTES,
   MODEL_IMAGE_BYTES,
   OFFICE_ARCHIVE_LIMITS,
@@ -110,7 +111,12 @@ async function document(owner: FileMedia, bytes: Uint8Array, mime: string, signa
 }
 
 type Raster = Awaited<ReturnType<MediaWorker['image']>>;
-async function bindImage(owner: FileMedia, ctx: ToolCtx, raster: Raster) {
+/** The picture of a running call, which the model gets with its result. */
+export async function bindImage(
+  owner: Pick<FileMedia, 'blobs'>,
+  ctx: Pick<ToolCtx, 'stepId' | 'sessionId' | 'runId' | 'agentId' | 'signal'>,
+  raster: Pick<Raster, 'data' | 'mime'>,
+) {
   await owner.blobs.put(
     raster.data,
     { kind: 'tool_result', id: ctx.stepId },
@@ -121,7 +127,7 @@ async function bindImage(owner: FileMedia, ctx: ToolCtx, raster: Raster) {
         check(ctx.signal);
         const valid = tx.conn
           .prepare(
-            `select 1 from tool_calls where step_id=? and session_id=? and run_id=? and agent_id=? and tool_name='read_file' and status='running'`,
+            `select 1 from tool_calls where step_id=? and session_id=? and run_id=? and agent_id=? and tool_name in ${PICTURE_TOOLS} and status='running'`,
           )
           .get(ctx.stepId, ctx.sessionId, ctx.runId, ctx.agentId);
         if (!valid) throw new KodaError('blob.forbidden');

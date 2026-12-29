@@ -4,7 +4,8 @@
  */
 export type * from './ports';
 export { forgeBlock } from './forge/blocks';
-export type { ToolImageRequest } from './files/media';
+export { bindImage as bindToolImage, type ToolImageRequest } from './files/media';
+export { htmlToMarkdown } from './web/html';
 export type { ContextToolDeps } from './context/ports';
 export { workBlock } from './work/blocks';
 export type { WorkTool, WorkTools } from './work/catalogue';

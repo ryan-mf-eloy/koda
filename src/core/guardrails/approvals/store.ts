@@ -61,6 +61,9 @@ export interface ApprovalStore {
   pendingWhere(filter: { runId?: string; agentId?: string; all?: boolean }): ApprovalRow[];
 }
 
+const stored = (answer: ApprovalAnswer): [ApprovalAnswer, number] =>
+  answer === 'allow-session' ? ['allow-once', 1] : [answer, 0];
+
 export function createApprovalStore(db: Db): ApprovalStore {
   const c = db.conn;
   const getStmt = c.prepare(`select ${APPROVAL_COLUMNS} from approvals where id = ?`);
@@ -87,7 +90,7 @@ export function createApprovalStore(db: Db): ApprovalStore {
      order by requested_at desc, id desc limit 1`,
   );
   const answerStmt = c.prepare(
-    `update approvals set state = 'answered', answer = ?, answered_by = ?, answered_at = ?,
+    `update approvals set state = 'answered', answer = ?, session_grant = ?, answered_by = ?, answered_at = ?,
        resolution_reason = 'answered', rule_id = ?
      where id = ? and state = 'pending' and (expires_at is null or expires_at > ?)`,
   );
@@ -133,7 +136,7 @@ export function createApprovalStore(db: Db): ApprovalStore {
     answer: (_tx, id, answer, by, at, ruleId) =>
       // An answer at or past `expires_at` never wins, even when the expiry timer is late (a
       // machine that slept; adv-m3 guardrails #24).
-      answerStmt.run(answer, by, at, ruleId, id, at).changes === 1,
+      answerStmt.run(...stored(answer), by, at, ruleId, id, at).changes === 1,
     expire: (_tx, id) => expireStmt.run(id).changes === 1,
     cancel: (_tx, id, reason) => cancelStmt.run(reason, id).changes === 1,
     due: (now) => dueStmt.all(now) as ApprovalRow[],

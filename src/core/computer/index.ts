@@ -15,3 +15,6 @@ export { createProfiles, type Profiles } from './profiles';
 export * from './frames';
 export * from './session';
 export * from './desktop';
+export * from './takeover';
+export * from './tools';
+export * from './vault';

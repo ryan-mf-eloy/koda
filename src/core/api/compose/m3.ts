@@ -185,6 +185,7 @@ export function buildM3(
         // For calls decided without T's prepared facts (an approval retry; adv-m3 #4).
         persistence: spec.persistence ?? null,
         fileTool: spec.group === 'files',
+        computer: spec.group === 'browser' || spec.group === 'computer',
         ...(spec.name === 'render_block'
           ? {
               readTargets: (input: unknown) =>

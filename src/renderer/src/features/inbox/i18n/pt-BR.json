@@ -53,6 +53,7 @@
     "elsewhere": "Este dispositivo não pode responder a este pedido. Responda no Koda do seu computador.",
     "option": {
       "allow-once": "Permitir uma vez",
+      "allow-session": "Permitir nesta sessão",
       "always-allow": "Sempre permitir",
       "deny": "Negar",
       "continue": "Continuar",

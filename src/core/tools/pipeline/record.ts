@@ -155,6 +155,7 @@ export function recordDecision(
         // G decides whether "Always allow" is offered and which rule it creates (§5.2, §5.8.2).
         alwaysOffered: always && (decision.alwaysOffered ?? false),
         proposedRule: card.proposedRule,
+        ...(decision.sessionOffered ? { sessionOffered: true } : {}),
       },
       tx,
     ).approvalId;

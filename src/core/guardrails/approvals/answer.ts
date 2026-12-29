@@ -9,11 +9,22 @@ import type { ApprovalsContext } from './context';
 import { resolveProposal } from './resolve';
 import { DEVICE_ANSWERS } from './kinds';
 import type { AnswerEffect, PreparedRule } from './ports';
-import { blockingRun, currentOptions, kindOf, toApproval, type ApprovalRow } from './rows';
+import {
+  answerOf,
+  blockingRun,
+  currentOptions,
+  kindOf,
+  toApproval,
+  type ApprovalRow,
+} from './rows';
 
 /** Classes whose allowed call records first use (§5.2 step 26, §5.8.2 item 5). */
 const FIRST_USE_CLASSES = new Set(['send', 'delete', 'publish', 'computer']);
-const ALLOWS: ReadonlySet<ApprovalAnswer> = new Set(['allow-once', 'always-allow']);
+const ALLOWS: ReadonlySet<ApprovalAnswer> = new Set([
+  'allow-once',
+  'allow-session',
+  'always-allow',
+]);
 
 export interface AnswerInput {
   approvalId: string;
@@ -43,7 +54,7 @@ function settled(
   answer: ApprovalAnswer,
   now: number = ctx.clock.now(),
 ): AnswerOutcome {
-  if (row.state === 'answered' && row.answer === answer) {
+  if (row.state === 'answered' && answerOf(row) === answer) {
     const approval = toApproval(ctx, row);
     return {
       approval,
@@ -182,7 +193,9 @@ export async function answerApproval(
       ruleId = prepared.commit(tx);
       tx.conn.prepare('update approvals set rule_id = ? where id = ?').run(ruleId, row.id);
     }
-    if (ALLOWS.has(input.answer)) recordFirstUse(ctx, row, now, tx);
+    // A grant for one site says nothing about the tool on the next one (R4586).
+    if (ALLOWS.has(input.answer) && input.answer !== 'allow-session')
+      recordFirstUse(ctx, row, now, tx);
     resolveProposal(ctx, row, tx);
     apply(ctx, row, input.answer, tx);
     if (row.session_id) {

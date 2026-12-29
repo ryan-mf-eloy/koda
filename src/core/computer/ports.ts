@@ -102,7 +102,13 @@ export interface ComputerSessions {
   /** The session waits for the person. Resolves when they are done, rejects when it ends. */
   takeOver(
     computerSessionId: string,
-    request: { reasonKey: string; url?: string; signal: AbortSignal },
+    request: {
+      reasonKey: string;
+      /** In the words of the agent. Only the card shows it. */
+      reason?: string;
+      url?: string;
+      signal: AbortSignal;
+    },
   ): Promise<{ takenOverMs: number }>;
   takeOverDone(computerSessionId: string, by: Principal): Promise<ComputerSessionView>;
   pause(computerSessionId: string, cause: ComputerPause): void;
@@ -183,6 +189,16 @@ export interface BrowserProfiles {
 /** L03 and L23 §5.9: one value for one approved fill. Nothing else in the module sees a value. */
 export interface VaultFill {
   /**
+   * The same rules as `resolve` for the frame that holds the field now, before the person is asked.
+   * It decrypts nothing. `label` is the name that the person gave the entry.
+   */
+  check(input: {
+    agentId: string;
+    ref: string;
+    field: 'username' | 'password' | 'totp';
+    frameOrigin: string;
+  }): { label: string };
+  /**
    * `frameOrigin` is the origin of the frame that holds the field. Rejects with
    * `browser.credential_origin_mismatch` when the entry does not name it. Primes the redactor of
    * `scopeId`, which the caller releases when the page closes or goes to another origin.
@@ -194,6 +210,8 @@ export interface VaultFill {
     frameOrigin: string;
     scopeId: string;
   }): Promise<string>;
+  /** With the release of the scope in the redactor. */
+  forget(scopeId: string): void;
 }
 
 // ---------------------------------------------------------------------------------------------
