@@ -2,7 +2,9 @@ import { connectionFailure } from './connections';
 import type { WriteTx } from '../../db';
 import type { NewInboxItem } from '../item-input';
 import { closePage } from './ended';
+import { applyComputer, takeoverKey } from './computer';
 import {
+  COMPUTER_EVENTS,
   ENDED_EVENTS,
   NOTICE_EVENTS,
   PULL_EVENTS,
@@ -61,6 +63,7 @@ export function createProducers(deps: Deps) {
   return {
     apply(event: ConsumedEvent, tx: WriteTx): void {
       if (among(UPKEEP_EVENTS, event)) return applyUpkeep(deps, event, tx);
+      if (among(COMPUTER_EVENTS, event)) return applyComputer(inbox, event, tx);
       if (among(PULL_EVENTS, event)) return applyPull(deps, event, tx);
       if (among(ENDED_EVENTS, event)) return closePage(inbox, event, tx);
       if (among(NOTICE_EVENTS, event)) {
@@ -144,8 +147,11 @@ export function createProducers(deps: Deps) {
           inbox.add(
             runItem(run, event, {
               kind: 'decision',
-              titleKey: 'inbox.form',
-              coalesceKey: `input:${run.id}:${event.payload.waitSeq ?? 0}`,
+              // The page waits, not a form: it says what for, and ends with the take-over (R4828).
+              titleKey: run.takeover?.reasonKey ?? 'inbox.form',
+              coalesceKey: run.takeover
+                ? takeoverKey(run.id)
+                : `input:${run.id}:${event.payload.waitSeq ?? 0}`,
               needsYouKey: `run:${run.id}`,
             }),
             tx,
@@ -157,6 +163,20 @@ export function createProducers(deps: Deps) {
           const reason = event.payload.reason;
           // The hold can be over by the time it is read.
           if (!reason || run?.status !== 'held' || run.holdReason !== reason) return;
+          // An approval that ran out has its item from `approval.expired`; nobody at the page has not.
+          if (reason === 'approval-expired' && sources.takeoverExpired?.(run.id)) {
+            inbox.add(
+              runItem(run, event, {
+                kind: 'failed',
+                variant: 'approval-expired',
+                titleKey: 'inbox.approval_expired',
+                coalesceKey: `failed:${run.id}`,
+                needsYouKey: `run:${run.id}`,
+              }),
+              tx,
+            );
+            return;
+          }
           const known = HELD_ITEM_REASONS.has(reason);
           if (!known && !(reason === 'usage-limit' && run.holdUntil === null)) return;
           inbox.add(

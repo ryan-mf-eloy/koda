@@ -1,3 +1,4 @@
+import * as z from 'zod';
 import type { Approval } from '@koda/contracts/entities/approval';
 import {
   createNeedsYou,
@@ -34,6 +35,7 @@ interface RunRow {
   automation_run_id: string | null;
   updated_at: number;
   unknown_step: number;
+  takeover: string | null;
 }
 
 interface ApprovalRow {
@@ -53,13 +55,26 @@ interface ApprovalRow {
 
 const RUN_SELECT = `select id, agent_id, conversation_id, status, resume_to, hold_reason, hold_until,
   parent_run_id, input_message_id, task_id, automation_run_id, updated_at,
-  exists (select 1 from tool_calls t where t.run_id = runs.id and t.status = 'unknown') as unknown_step
+  exists (select 1 from tool_calls t where t.run_id = runs.id and t.status = 'unknown') as unknown_step,
+  (select s.takeover from computer_sessions s where s.run_id = runs.id and s.state = 'taken_over'
+    limit 1) as takeover
   from runs`;
 
 const APPROVAL_SELECT = `select a.id, a.kind, a.state, a.run_id, a.agent_id,
   coalesce(a.conversation_id, r.conversation_id) as conversation_id, a.message_id, a.tool_name,
   a.target, a.blocking, a.requested_at, a.expires_at
   from approvals a left join runs r on r.id = a.run_id`;
+
+/** The texts of the kinds of a take-over (L23 §5.8). No other key gets into a title. */
+const Takeover = z.object({
+  reasonKey: z.string().regex(/^computer\.takeover\.[a-z_]{1,40}$/),
+  expiresAt: z.iso.datetime(),
+});
+
+function takeoverOf(stored: string): RunSnapshot['takeover'] {
+  const { data } = Takeover.safeParse(JSON.parse(stored));
+  return data && { reasonKey: data.reasonKey, expiresAt: Date.parse(data.expiresAt) };
+}
 
 function runOf(row: RunRow): RunSnapshot {
   return {
@@ -76,6 +91,7 @@ function runOf(row: RunRow): RunSnapshot {
     automationRunId: row.automation_run_id,
     changedAt: row.updated_at,
     hasUnknownStep: row.unknown_step === 1,
+    takeover: row.takeover === null ? undefined : takeoverOf(row.takeover),
   };
 }
 
@@ -112,12 +128,23 @@ export function inboxSourcesOf(db: Db, more: InboxPorts = {}): InboxSources {
        or (status not in ('completed', 'failed', 'cancelled')
          and exists (select 1 from tool_calls t where t.run_id = runs.id and t.status = 'unknown'))`,
   );
+  const takeovers = db.conn
+    .prepare<[string], string | null>(
+      `select (select e.type from session_events e
+          where e.session_id = s.session_id and e.run_id = s.run_id
+            and e.type in ('computer.takeover_requested', 'computer.takeover_ended')
+            and e.payload ->> 'computerSessionId' = s.id order by e.seq desc limit 1)
+        from computer_sessions s where s.run_id = ? and s.end_reason = 'timeout'
+        order by s.ended_at desc limit 1`,
+    )
+    .pluck();
   const agent = db.conn.prepare('select name from agents where id = ?').pluck();
   return {
     run: (id) => {
       const row = run.get(id) as RunRow | undefined;
       return row ? runOf(row) : undefined;
     },
+    takeoverExpired: (runId) => takeovers.get(runId) === 'computer.takeover_requested',
     approval: (id) => {
       const row = approval.get(id) as ApprovalRow | undefined;
       return row ? approvalOf(row) : undefined;
