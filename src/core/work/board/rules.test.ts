@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   WORKFLOW_TRIGGERS,
   type TaskStatus,
@@ -327,4 +327,75 @@ it('L17 AC 9: 10 minutes and one millisecond later the undo is refused', async (
     code('tasks.undo_expired'),
   );
   expect(b.row(at.taskId)).toMatchObject({ state_id: 'in-review' });
+});
+
+describe('the way back from needs-you (L17 §5.4)', () => {
+  async function waiting() {
+    const at = await linked('in-progress');
+    await rule('agent-question', 'needs-you');
+    const run = (patch: object = {}): EventPayload<'run.waiting'> => ({
+      runId: at.runId,
+      sessionId: at.sessionId,
+      trigger: 'task',
+      ...patch,
+    });
+    const emit = (
+      name: 'run.waiting' | 'run.resumed' | 'run.cancelled' | 'run.failed',
+      seq = 1,
+    ) => {
+      b.emit(name, run({ waitSeq: seq }));
+      b.events.drain();
+      return b.row(at.taskId)['state_id'];
+    };
+    return { ...at, emit };
+  }
+
+  it('L17 AC 14: an answered question returns the task, each time the run asks', async () => {
+    const { taskId, runId, emit } = await waiting();
+    expect(emit('run.waiting')).toBe('needs-you');
+    expect(b.row(taskId)).toMatchObject({ pre_wait_state_id: 'in-progress' });
+    expect(emit('run.resumed')).toBe('in-progress');
+    expect(b.row(taskId)).toMatchObject({ pre_wait_state_id: null, waiting_reason: null });
+    expect(b.history(taskId).at(-1)).toMatchObject({
+      code: '::resumed',
+      via: 'agent-question',
+      dedup_key: `resume:${runId}:1`,
+      from_state_id: 'needs-you',
+    });
+    expect(emit('run.waiting', 2)).toBe('needs-you');
+    // The same fact read again moves nothing.
+    expect(emit('run.resumed', 1)).toBe('needs-you');
+    expect(emit('run.resumed', 2)).toBe('in-progress');
+    const detail = await b.tasks.get({ id: taskId }, USER);
+    expect(detail.events.some((event) => event.undoable)).toBe(false);
+  });
+
+  it('L17 AC 63: a run cancelled while it waits returns the task once', async () => {
+    const { taskId, runId, emit } = await waiting();
+    emit('run.waiting');
+    expect(emit('run.cancelled')).toBe('in-progress');
+    expect(b.history(taskId).at(-1)).toMatchObject({
+      code: '::resumed',
+      dedup_key: `end:${runId}`,
+    });
+    expect(emit('run.cancelled')).toBe('in-progress');
+    expect(b.history(taskId).filter((event) => event['code'] === '::resumed')).toHaveLength(1);
+  });
+
+  it('a run that fails while it waits returns the task before its own rule speaks', async () => {
+    const { taskId, emit } = await waiting();
+    await rule('agent-failed', 'backlog');
+    emit('run.waiting');
+    expect(emit('run.failed')).toBe('backlog');
+    expect(b.history(taskId).at(-1)).toMatchObject({ from_state_id: 'in-progress' });
+  });
+
+  it('a task that a person put there stays, also when the run asked before', async () => {
+    const { taskId, emit } = await waiting();
+    emit('run.waiting');
+    await b.tasks.update({ id: taskId, ...status('planned') }, USER);
+    await b.tasks.update({ id: taskId, ...status('needs-you') }, USER);
+    expect(emit('run.resumed')).toBe('needs-you');
+    expect(emit('run.cancelled')).toBe('needs-you');
+  });
 });

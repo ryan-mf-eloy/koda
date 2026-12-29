@@ -347,7 +347,8 @@ All accept `idempotencyKey` (L00 §4.3); a repeated key within 24 h returns the 
   for coding sessions started by `assignIssue`, `fixChecks` and `sendNotes`, and for the ephemeral
   read-only session of `explainFailure` (`hidden = 1`; L20 §4.5, §5.9).
 - `Conversations.openDm(agentId, tx?, principal?)` opens an agent's DM, creating it when the agent
-  has none (idempotent; L10 `onboarding.createTeam`, L26 first run), and
+  has none (idempotent; L10 `onboarding.createTeam`, L26 first run; the `dm` of a task, L17 §5.3, is
+  never answered here, R4220), and
   `Conversations.deleteDms(agentId)` deletes every live DM led by the agent (L10 §5.4 step 6; in
   M1 a DM's only member is its lead). Each deleted DM is a tombstone purged after the retention
   (§5.9), like `conversations.delete`. The agent a conversation reads (name, permission mode) comes
@@ -508,7 +509,8 @@ version before execution, including after approval. A name collision cannot redi
 
 Persisted domain events (L00 §4.6; rows of L18 §2.6, which holds the payloads): `run.queued`,
 `run.started`, `run.held`, `run.paused`, `run.waiting` (wait kind and `waitSeq`), `run.resumed` (wait ended:
-answered, retried or continued; L17), `run.completed`, `run.failed`, `run.cancelled`,
+answered, retried or continued; L17; `waitSeq` counts the waits of the run from 1 in its own log, so
+a restart neither repeats nor skips a number, R4221), `run.completed`, `run.failed`, `run.cancelled`,
 `run.interrupted` (with `autoResume`: whether §6.1 step 7 re-queues it; L25), `step.outcome_unknown`,
 `message.created` (agent replies only, at the final snapshot; the search consumer's final-message
 hook, L25), `message.mentioned_user` (an agent message whose text mentions the user by name or

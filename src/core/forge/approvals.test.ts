@@ -117,7 +117,12 @@ it('L20 §5.10 passes one canonical issue to the work import port without changi
   expect(assigned).toEqual([]);
   await f.service.assignIssue(input, caller);
   expect(assigned).toEqual([
-    { ...input, title: pull.title, url: 'https://github.com/org/project/issues/3' },
+    {
+      ...input,
+      title: pull.title,
+      url: 'https://github.com/org/project/issues/3',
+      principal: caller.principal,
+    },
   ]);
   expect(f.send.mock.calls.every(([r]) => r.method === 'GET')).toBe(true);
 });

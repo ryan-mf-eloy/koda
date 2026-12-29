@@ -1,12 +1,11 @@
 import * as z from 'zod';
 import type { TaskActor, TaskEvent } from '@koda/contracts/entities/tasks';
 import { TASK_LIMITS } from '@koda/contracts/entities/tasks';
-import type { WorkflowTrigger } from '@koda/contracts/entities/workflow';
 import type { Db, WriteTx } from '../../db';
 import { toIso } from '../../kernel';
 import type { BoardCtx } from './context';
 import { decodeCursor, encodeCursor, fitting } from './cursor';
-import type { Writer } from './ports';
+import type { MoveVia, Writer } from './ports';
 
 /** How long a move that a rule made can be taken back (L17 §5.7). */
 export const UNDO_MS = 10 * 60_000;
@@ -34,7 +33,9 @@ export interface NewEvent {
   mentions?: readonly string[];
   fromStateId?: string;
   /** The rule that made the move, with the key that keeps it from moving twice. */
-  via?: { trigger: WorkflowTrigger; dedupKey: string; seq: number };
+  via?: { trigger: MoveVia; dedupKey: string; seq: number };
+  /** Somebody outside Koda wrote it. The writer is then only who stored it (§5.10.3). */
+  external?: { author: string; id: string; at: number };
 }
 
 export function writeEvent(
@@ -45,19 +46,22 @@ export function writeEvent(
   event: NewEvent,
 ): EventRow {
   const { actor } = writer;
+  const { external } = event;
   const id = ctx.ids.next('tev');
   tx.conn
     .prepare(
-      `insert into task_events (id, task_id, at, actor_kind, actor_agent_id, code, text, mentions,
-         via, dedup_key, cause_event_seq, from_state_id)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `insert into task_events (id, task_id, at, actor_kind, actor_agent_id, external_author,
+         external_id, code, text, mentions, via, dedup_key, cause_event_seq, from_state_id)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
       taskId,
-      ctx.clock.now(),
-      actor.kind,
-      actor.kind === 'agent' ? actor.agentId : null,
+      external?.at ?? ctx.clock.now(),
+      external ? 'external' : actor.kind,
+      !external && actor.kind === 'agent' ? actor.agentId : null,
+      external?.author ?? null,
+      external?.id ?? null,
       event.code,
       event.text ?? null,
       JSON.stringify(event.mentions ?? []),
@@ -121,6 +125,40 @@ export function toEvent(row: EventRow, undoableId?: string): TaskEvent {
     ...(row.via === null ? {} : { via: row.via }),
     ...(row.id === undoableId ? { undoable: true } : {}),
   };
+}
+
+/** The newest comments, oldest of them first. They are what a run reads (§5.3). */
+export function newestComments({ conn }: Pick<Db, 'conn'>, taskId: string, limit: number) {
+  const rows = conn
+    .prepare(
+      `select ${COLUMNS} from task_events where task_id = ? and code = '::comment'
+        order by at desc, id desc limit ?`,
+    )
+    .all(taskId, limit) as EventRow[];
+  return rows.reverse().map((row) => toEvent(row));
+}
+
+/** Ids of the comments that were copied from the tracker. */
+export const externalComments = ({ conn }: Pick<Db, 'conn'>, taskId: string) =>
+  conn
+    .prepare(
+      `select external_id from task_events
+        where task_id = ? and code = '::comment' and external_id is not null`,
+    )
+    .pluck()
+    .all(taskId) as string[];
+
+/** Whether the tracker last said that the issue is closed. An import starts as open. */
+export function upstreamState({ conn }: Pick<Db, 'conn'>, taskId: string): 'open' | 'closed' {
+  const code = conn
+    .prepare(
+      `select code from task_events where task_id = ?
+          and code in ('::external:closed', '::external:reopened')
+        order by at desc, rowid desc limit 1`,
+    )
+    .pluck()
+    .get(taskId);
+  return code === '::external:closed' ? 'closed' : 'open';
 }
 
 const Cursor = z.tuple([z.number().int(), z.string()]);

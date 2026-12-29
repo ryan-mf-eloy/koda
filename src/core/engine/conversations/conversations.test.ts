@@ -53,6 +53,27 @@ describe('create and openDm (L06 §3.2, §5.10)', () => {
     expect(storedEvents()).toEqual(['conversation.created']);
   });
 
+  it('L17 §5.3: the conversation of a task is never the DM of its agent', () => {
+    const ada = directory.add('Ada');
+    t.db.write((tx) => {
+      tx.conn
+        .prepare(
+          `insert into tasks (id, key_n, title, state_id, status, rank, origin_principal, created_at,
+             updated_at) values ('tsk_1', 1, 'a', 'planned', 'planned', 'a', 'system', 0, 0)`,
+        )
+        .run();
+    });
+    const create = () =>
+      engine.create({ kind: 'dm', agentIds: [ada], title: 'KODA-1 · a', taskId: 'tsk_1' });
+    const task = create();
+    const dm = engine.openDm(ada);
+    expect(dm.created).toBe(true);
+    expect(dm.conversation).toMatchObject({ title: 'Ada' });
+    expect(dm.conversation.id).not.toBe(task.id);
+    expect(create().id).not.toBe(dm.conversation.id);
+    expect(engine.openDm(ada).conversation.id).toBe(dm.conversation.id);
+  });
+
   it('deleteDms tombstones the agent DMs only, each with its purge job (L10 §5.4 step 6)', () => {
     const ada = directory.add('Ada');
     const bob = directory.add('Bob');

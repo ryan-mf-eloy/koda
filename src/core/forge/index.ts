@@ -213,7 +213,14 @@ export function createForge(d: ForgeDeps) {
         { item, url } = await issue(c, i.number);
       c.check();
       const assigned = await d.issues.assign(
-        { repoId: i.repoId, agentId: i.agentId, number: i.number, title: item.title, url },
+        {
+          repoId: i.repoId,
+          agentId: i.agentId,
+          number: i.number,
+          title: item.title,
+          url,
+          principal: a.principal,
+        },
         c.signal,
       );
       c.check();

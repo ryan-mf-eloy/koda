@@ -57,7 +57,9 @@ import { buildLive } from './compose/live';
 import { buildM3, messageFitsOf } from './compose/m3';
 import { createRunActivity } from '../status';
 import { createSpend } from '../usage';
-import { buildTasks } from './compose/m7-tasks';
+import { issueAssignments } from './compose/m7-task-issues';
+import { withTaskStats } from './compose/m7-task-stats';
+import { buildTasks, type Tasks } from './compose/m7-tasks';
 import { searchServices } from './compose/m7-search';
 import { buildNotifications } from './compose/m7-notifications';
 import { buildNeedsYou } from './compose/needs-you';
@@ -504,7 +506,13 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     m3,
     engineRuns: engineRuns.runs,
   });
+  const tasksLate = late<Tasks>('tasks');
   const code = buildCode(k, {
+    issues: issueAssignments(k, {
+      tasks: tasksLate.get,
+      code: codeLate.get,
+      conversations: engine.service,
+    }),
     engine,
     runs: engineRuns.runs,
     runner,
@@ -565,7 +573,20 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const notifications = buildNotifications(k, { inbox, needsYou: () => needsYou.count().count });
   const needsYou = buildNeedsYou(k, { inbox, viewing: notifications.viewing });
   // M7 (L17): the board and its rules. They only move rows, so safe mode keeps them too.
-  const tasks = buildTasks(k, { policy: m3.guardrails.policy, tools: m3.tools });
+  const tasks = buildTasks(k, {
+    policy: m3.guardrails.policy,
+    tools: m3.tools,
+    conversations: engine.service,
+    runs: engineRuns.runs,
+    untrusted: content.untrusted,
+    vault: secrets.vault,
+    code: () => ({
+      projects: code.projects,
+      issues: code.forge.issues,
+      resolve: code.nativeGit.resolve,
+    }),
+  });
+  tasksLate.set(tasks);
   tasks.start();
   // --- M3 step 11 (V): L06 §6.1 boot recovery, before the RPC server accepts commands; the
   // scheduler now starts runs through the wrapper that finishes calls a dead Core left waiting. ---
@@ -627,7 +648,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       integrations: f.integrations ?? connections.integrations,
       secrets: f.secrets ?? secrets.api,
       storage: f.storage ?? transfer.storage,
-      agents: f.agents ?? agents.service,
+      agents: f.agents ?? withTaskStats(k, agents.service, tasks.board),
       settings: f.settings ?? { ...settings, clearAvatar: content.uploads.clearAvatar },
       contextServices: {
         ...content.services,
@@ -652,7 +673,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       integrity: f.integrity ?? integrity,
       live: f.live ?? live.facade,
       needsYou: f.needsYou ?? needsYou,
-      work: f.work ?? tasks.board.services,
+      work: f.work ?? tasks.services,
       team: f.team ?? {
         ...channels.services,
         notifications: notifications.service,

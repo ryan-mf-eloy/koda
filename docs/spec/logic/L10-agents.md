@@ -658,6 +658,9 @@ non-ledger fields L21 takes from here. `usage.agentStats` arrives in M8. In M7 `
 | `messages`  | count of messages authored by the agent (L06 `messages`)                                                                                                                                |
 | `tasksDone` | count of **distinct tasks** whose latest transition into a done-category state inside the window had this agent as assignee (L17 `task_events`); a task moved to done twice counts once |
 
+A task's assignee at a moment comes from its history, so a later reassignment moves no figure
+(R4230).
+
 Served by a read-only worker connection (L02); cached per agent for 60 s and invalidated by
 `usage.recorded` and `task.status_changed`.
 

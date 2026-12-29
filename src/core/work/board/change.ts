@@ -1,14 +1,14 @@
 import type { TaskPriority } from '@koda/contracts/entities/tasks';
 import type { WriteTx } from '../../db';
-import { publishEvent } from '../../db';
 import { KodaError, toIso } from '../../kernel';
-import type { BoardCtx } from './context';
+import { announce, feedTask, publish } from './announce';
+import { isUser, type BoardCtx } from './context';
 import { statusCode, writeEvent, type NewEvent } from './history';
-import { writeLabels } from './labels';
+import { trackerLabels, writeLabels } from './labels';
 import { rankAt, standsAt, type Place } from './place';
-import type { MoveCause, TaskChanged, Writer } from './ports';
+import type { MoveCause, Writer } from './ports';
 import { provenanceAfter, type ProvenanceWrite } from './provenance';
-import { factsOf, requireTask, type TaskRow } from './rows';
+import { requireTask, type TaskRow } from './rows';
 import { isClosed, type StateRow } from './states';
 
 export interface TaskChange {
@@ -24,6 +24,10 @@ export interface TaskChange {
   /** The user asked the lead to decide: nobody is assigned until it answers. */
   lead?: boolean;
   move?: Move | undefined;
+  /** The tracker's values: it replaces them one way, and they never loosen anything (§5.10.3). */
+  upstream?: { updatedAt: number; labels: readonly string[] };
+  /** The question to the lead is over. */
+  routingPrincipal?: null;
   /** Rows of the task were written beside it (subtasks, links); `text` when an agent wrote words. */
   touched?: 'text' | 'parts';
 }
@@ -33,6 +37,8 @@ export interface Move {
   place?: Place;
   cause: MoveCause;
   via?: NonNullable<NewEvent['via']>;
+  /** The history entry when it is not a plain `::status:` (§5.7). */
+  code?: string;
 }
 
 type Sets = Partial<Record<keyof TaskRow, string | number | null>>;
@@ -78,6 +84,7 @@ export function applyChange(
   let edited = change.touched !== undefined;
   let text = change.touched === 'text';
   let instruction = false;
+  const { upstream } = change;
 
   if (change.title !== undefined && change.title !== row.title) {
     sets.title = change.title;
@@ -102,17 +109,26 @@ export function applyChange(
     sets.repo_id = change.repoId;
     edited = true;
   }
-  if (change.labels) {
-    const codes = writeLabels(tx, row.id, change.labels);
+  const codes = upstream
+    ? writeLabels(tx, row.id, trackerLabels(upstream.labels), 'upstream')
+    : change.labels
+      ? writeLabels(tx, row.id, change.labels)
+      : [];
+  if (codes.length > 0) {
     history.push(...codes.map((code) => ({ code })));
-    if (codes.length > 0) text = edited = true;
+    text = edited = true;
+  }
+  if (upstream) {
+    if (edited) history.splice(0, history.length, { code: '::external:updated' });
+    if (upstream.updatedAt !== row.external_updated_at)
+      sets.external_updated_at = upstream.updatedAt;
   }
   const move = change.move && moves(tx, row, change.move) ? change.move : undefined;
   const moved = move !== undefined && move.state.id !== row.state_id;
   if (move) Object.assign(sets, moveColumns(ctx, tx, row, move));
   if (moved && move.cause !== 'undo')
     history.push({
-      code: statusCode(move.state.id),
+      code: move.code ?? statusCode(move.state.id),
       fromStateId: row.state_id,
       ...(move.via ? { via: move.via } : {}),
     });
@@ -129,15 +145,29 @@ export function applyChange(
     history.push({ code: `::assigned:${to ?? ''}` });
   }
 
+  // A person who names an agent or nobody ends the question to the lead, also when nobody was
+  // assigned before and nobody is now (§4.3).
+  const answered = to !== undefined && row.routing_principal !== null && isUser(writer);
+  if (change.lead) sets.routing_principal = writer.principal;
+  else if (answered || (change.routingPrincipal === null && row.routing_principal !== null))
+    sets.routing_principal = null;
+  const assignment =
+    assigned || change.lead || answered
+      ? { assignment: { from, to: to ?? null, lead: change.lead ?? false } }
+      : {};
+
   if (!edited && !moved && !assigned && !change.lead) {
-    if (sets.rank === undefined) return row;
-    // Only the order changed: nothing a client compares with `expectedVersion`.
+    if (Object.keys(sets).length === 0) return row;
+    // Nothing a client compares with `expectedVersion` changed: only the order, for one.
     writeRow(tx, row.id, sets);
     feedTask(ctx, tx, row.id);
-    return requireTask(tx, row.id);
+    const next = requireTask(tx, row.id);
+    announce(ctx, tx, next, writer, { ...assignment, start: false });
+    return next;
   }
-  const write: ProvenanceWrite =
-    instruction || assigned
+  const write: ProvenanceWrite = upstream
+    ? { kind: 'sync' }
+    : instruction || assigned
       ? { kind: 'instruction', taskId: row.id, onlyAssignee: !instruction && !text }
       : { kind: 'text' };
   if (instruction || assigned || text) Object.assign(sets, provenanceAfter(row, writer, write));
@@ -149,9 +179,7 @@ export function applyChange(
   feedTask(ctx, tx, row.id);
   if (edited) publish(ctx, tx, 'task.updated', writer, { taskId: next.id });
   announce(ctx, tx, next, writer, {
-    ...(assigned || change.lead
-      ? { assignment: { from, to: to ?? null, lead: change.lead ?? false } }
-      : {}),
+    ...assignment,
     ...(moved
       ? {
           move: {
@@ -165,54 +193,6 @@ export function applyChange(
     start: false,
   });
   return next;
-}
-
-/** Tells the rest of the Core about a move and an assignment, and lets a run start. */
-export function announce(
-  ctx: BoardCtx,
-  tx: WriteTx,
-  row: TaskRow,
-  writer: Writer,
-  what: Pick<TaskChanged, 'assignment' | 'move' | 'start'>,
-): void {
-  const { move, assignment } = what;
-  if (move)
-    publish(ctx, tx, 'task.status_changed', writer, {
-      taskId: row.id,
-      fromStateId: move.from,
-      toStateId: move.to,
-      ...(move.via ? { via: move.via } : {}),
-    });
-  if (!move && !assignment) return;
-  const startsRun = ctx.runHooks?.changed({ task: factsOf(row), by: writer, ...what }, tx) ?? false;
-  if (assignment && assignment.from !== assignment.to)
-    publish(ctx, tx, 'task.assigned', writer, {
-      taskId: row.id,
-      ...(assignment.to === null ? {} : { agentId: assignment.to }),
-      startsRun,
-    });
-}
-
-export type TaskEventName =
-  'task.created' | 'task.updated' | 'task.status_changed' | 'task.assigned' | 'task.commented';
-
-/** Payloads name rows; the words stay in them (L17 §3.5). `publishEvent` checks the shape. */
-export function publish(
-  ctx: BoardCtx,
-  tx: WriteTx,
-  name: TaskEventName,
-  writer: Writer,
-  payload: { taskId: string } & Record<string, unknown>,
-): void {
-  publishEvent(ctx, tx, name, writer.principal, { ...payload, actor: writer.actor } as never, {
-    entityKind: 'task',
-    entityId: payload.taskId,
-  });
-}
-
-/** One row reaches both the `tasks` and the `task:<id>` subscribers (L01 §5.8). */
-export function feedTask(ctx: BoardCtx, tx: WriteTx, taskId: string): void {
-  ctx.feed.append(tx, [{ topic: 'tasks', entityId: taskId, op: 'upsert' }]);
 }
 
 export function writeRow(tx: WriteTx, taskId: string, sets: Sets): void {
