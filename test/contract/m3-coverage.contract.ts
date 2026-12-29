@@ -7,19 +7,16 @@ import { LEGS } from './transport';
 
 // L28 §5.4. Both test builds include the three test hooks.
 /** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
-const TASK_SOURCES =
-  /^(taskSources\..+|tasks\.(importExternal|resolveConflict|resolvePush|searchExternal|unlinkExternal))$/;
 /** K1 serves the browser half of M9. */
 const DESKTOP = /^computer\.(live|resume|status|stop|(permissions|sessions|takeover)\..+)$/;
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
   mock: (_, since) => ['0.8', '0.10'].includes(since),
   real: (path) =>
-    TASK_SOURCES.test(path) ||
     DESKTOP.test(path) ||
     path.startsWith('bridge.') ||
     ['automations.installOnHost', 'automations.uninstallFromHost'].includes(path),
 };
-const SERVED: Record<string, number> = { mock: 461, real: 543 };
+const SERVED: Record<string, number> = { mock: 461, real: 555 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)
@@ -35,7 +32,7 @@ for (const leg of LEGS) {
           contractVersion: CONTRACT_VERSION,
           client: { kind: 'dev', version: '1' },
         });
-        expect(Object.keys(meta)).toHaveLength(572);
+        expect(Object.keys(meta)).toHaveLength(573);
         expect(expected).toHaveLength(SERVED[leg.name] ?? 0);
         expect(m6.size).toBe(88);
         expect(

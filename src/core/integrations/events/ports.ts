@@ -10,6 +10,10 @@ export interface AccountEventDeps {
     hasApi(accountId: string): boolean;
     /** That credential, for this origin only. Throws when it is missing. */
     api(integrationId: string, accountId: string, origin: string): string;
+    /** Where that credential may go, for a vendor with one address per customer. */
+    apiOrigins(accountId: string): readonly string[];
+    /** Values inside of a credential that no text may show. */
+    hide(accountId: string, values: readonly string[]): void;
     /** The token of the account itself, for a vendor whose Web API takes it. */
     account(accountId: string, signal: AbortSignal): Promise<string>;
   };

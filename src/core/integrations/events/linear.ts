@@ -6,6 +6,8 @@ import type { AccountEventDeps } from './ports';
 /** Linear issues and comments of a team (L18 §5.7.1). */
 
 const PREFIX = 'linear-team:';
+/** Internal: the picker does not list it (L18 §5.7.3). */
+export const ISSUE_CHANGED = 'issue.changed';
 
 const CursorSchema = z.object({
   /** The newest `updatedAt` that was read, in Linear's time. */
@@ -109,6 +111,31 @@ const issueCreated = (issue: LinearIssue, resource: string): VendorEvent => ({
   actor: personOf(issue.creator),
 });
 
+/** Tells the task sync to read the issue again (L17 §5.10.4). No trigger can ask for it. */
+const issueChanged = (
+  issue: { id: string; title: string; url?: string; createdAt?: string },
+  resource: string,
+  what: string,
+  occurredAt: number,
+): VendorEvent => ({
+  kind: 'occurrence',
+  event: ISSUE_CHANGED,
+  key: `issue:${issue.id}:${what}`,
+  occurredAt,
+  actor: null,
+  resource,
+  item: { kind: 'issue', id: issue.id },
+  thread: issue.id,
+  title: issue.title,
+  fields: { issue: issue.id, created: issue.createdAt ?? null },
+  raw: { id: issue.id },
+});
+const changedAt = (issue: LinearIssue, resource: string) =>
+  issueChanged(issue, resource, `changed:${ms(issue.updatedAt)}`, ms(issue.updatedAt));
+/** Linear does not say whether a comment changes `updatedAt` of its issue. */
+const talkedAt = (comment: LinearComment, resource: string) =>
+  issueChanged(comment.issue, resource, `comment:${comment.id}`, ms(comment.createdAt));
+
 function commentCreated(comment: LinearComment, resource: string): VendorEvent {
   const { id, issue, user, url } = comment;
   return {
@@ -134,11 +161,12 @@ export function linearSource(deps: AccountEventDeps): SourceDefinition {
     team === undefined ? resource : PREFIX + team;
 
   const adapter: EventSource = {
-    async poll({ accountId, resource }, cursor, signal) {
+    async poll({ accountId, resource }, cursor, signal, interest) {
       const api = linearApi(deps, accountId, signal);
       const team = teamOf(resource);
       const own = team === '*' ? {} : { team: { id: { eq: team } } };
       const before = cursor === null ? null : CursorSchema.parse(JSON.parse(cursor));
+      const synced = before !== null && interest.events.has(ISSUE_CHANGED);
       if (!before) deps.actors.set(accountId, await api.viewer());
       const since = before ? { updatedAt: { gte: before.at } } : {};
       const { issues, comments, complete, now } = await api.changes(
@@ -167,16 +195,19 @@ export function linearSource(deps: AccountEventDeps): SourceDefinition {
       for (const issue of issues) {
         const place = at(issue.team.id, resource);
         const from = before?.at ?? issue.updatedAt;
+        if (synced) events.push({ at: issue.updatedAt, event: changedAt(issue, place) });
+        // What was archived or deleted is news for its task and for no trigger.
+        if (issue.archivedAt) continue;
         if (before && isNew(before, issue))
           events.push({ at: issue.createdAt, event: issueCreated(issue, place) });
         events.push({ at: issue.updatedAt, event: issueItem(issue, place, from) });
       }
       for (const comment of comments)
-        if (before && isNew(before, comment))
-          events.push({
-            at: comment.createdAt,
-            event: commentCreated(comment, at(comment.issue.team?.id, resource)),
-          });
+        if (before && isNew(before, comment)) {
+          const place = at(comment.issue.team?.id, resource);
+          events.push({ at: comment.createdAt, event: commentCreated(comment, place) });
+          if (synced) events.push({ at: comment.createdAt, event: talkedAt(comment, place) });
+        }
       return {
         events: events.sort((a, b) => ms(a.at) - ms(b.at)).map(({ event }) => event),
         cursor: JSON.stringify(next),
@@ -186,24 +217,27 @@ export function linearSource(deps: AccountEventDeps): SourceDefinition {
     },
     async ingest({ accountId, resource }, { body }, signal) {
       const { action, type, data, updatedFrom } = WebhookSchema.parse(body);
-      if (action === 'remove') return [];
       if (type === 'Comment') {
         const comment = WebhookComment.safeParse(data);
         return action === 'create' && comment.success
-          ? [commentCreated(comment.data, resource)]
+          ? [commentCreated(comment.data, resource), talkedAt(comment.data, resource)]
           : [];
       }
+      if (type === 'Issue' && action === 'remove')
+        return [issueChanged({ id: data.id, title: '' }, resource, 'removed', deps.clock.now())];
       if (type !== 'Issue') return [];
       // A delivery names no history entry, and the entry makes the key of both paths the same.
       const issue = await linearApi(deps, accountId, signal).issue(data.id);
       if (!issue) return [];
       const place = at(issue.team.id, resource);
-      if (action === 'create') return [issueCreated(issue, place), issueItem(issue, place, '~')];
+      const changed = changedAt(issue, place);
+      if (action === 'create')
+        return [changed, issueCreated(issue, place), issueItem(issue, place, '~')];
       const named = {
         status: updatedFrom !== undefined && 'stateId' in updatedFrom,
         assignee: updatedFrom !== undefined && 'assigneeId' in updatedFrom,
       };
-      return [issueItem(issue, place, updatedFrom?.updatedAt ?? '~', named)];
+      return [changed, issueItem(issue, place, updatedFrom?.updatedAt ?? '~', named)];
     },
   };
 

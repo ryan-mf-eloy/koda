@@ -164,11 +164,11 @@ describe('search and inbox additions (L25 §3.1, §5.2.1)', () => {
     expect(SearchHitSchema.safeParse(hit('automation', ids.routine)).success).toBe(false);
   });
 
-  it('a decision offers one to five answers', () => {
+  it('a decision offers at most five answers, and none to who may not answer it', () => {
     const parse = (options: unknown[]) =>
       InboxDecisionSchema.safeParse({ approvalId: ids.approval, options }).success;
     expect(parse(['allow-once', 'deny'])).toBe(true);
-    expect(parse([])).toBe(false);
+    expect(parse([])).toBe(true);
     expect(parse(Array(6).fill('deny'))).toBe(false);
   });
 });

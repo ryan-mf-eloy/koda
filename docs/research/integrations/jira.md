@@ -12,4 +12,6 @@ Public documentation reviewed 2026-12-16 for L16.
 
 **Published example, 2026-12-29.** The documented example for admin webhooks reproduces. OAuth 2.0 webhooks carry a bearer token instead and are not covered by it. See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
 
+**Sites and tools, 2026-12-29.** [Every tool call needs a `cloudId`](https://support.atlassian.com/atlassian-rovo-mcp-server/docs/supported-tools/), and `getAccessibleAtlassianResources` is the documented first call. The [list of the second version](https://developer.atlassian.com/cloud/rovo-mcp/guides/supported-tools/) has `listJiraProjects`, `listJiraIssueTransitions` and `addOrEditJiraIssueComment` where the first one had other names. It documents no answers.
+
 **Unverified.** No authenticated session or webhook delivery was used. Comment recovery after connection loss, admin hook quotas, API rates, retention, simultaneous grants and Data Center parity remain open.

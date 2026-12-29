@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import type { SecretRef } from '@koda/contracts/entities/vault';
+import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
@@ -22,6 +23,8 @@ export type EventAccounts = EventIntakeDeps['accounts'] & {
   /** Where the account's separate API credential is. */
   apiRef(id: string): string | null;
   externalId(id: string): string;
+  /** The only origins that the API credential of the account may go to. */
+  apiOrigins(id: string): readonly string[];
   setActor(id: string, actorId: string): void;
   forgetActor(id: string): void;
 };
@@ -49,6 +52,12 @@ export function eventAccounts(k: Pick<Kernel, 'db' | 'meta'>): EventAccounts {
     status: row.status,
     isDefault: row.is_default === 1,
   });
+  const origins = k.db.conn
+    .prepare<[string], string | null>(
+      `select s.allowed_origins from integration_accounts a
+         join secrets s on 'secret://' || s.id = a.api_secret_ref where a.id = ?`,
+    )
+    .pluck();
   const actors = () => (k.meta.get(ACTORS) ?? {}) as Record<string, string>;
   const get = (id: string) => one.get(id);
   return {
@@ -65,6 +74,7 @@ export function eventAccounts(k: Pick<Kernel, 'db' | 'meta'>): EventAccounts {
     },
     hasApi: (id) => (get(id)?.api_secret_ref ?? null) !== null,
     apiRef: (id) => get(id)?.api_secret_ref ?? null,
+    apiOrigins: (id) => z.array(z.string()).parse(JSON.parse(origins.get(id) ?? '[]')),
     externalId: (id) => get(id)?.external_id ?? '',
     setActor(id, actorId) {
       if (actors()[id] !== actorId)

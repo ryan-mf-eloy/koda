@@ -7,6 +7,7 @@ import type { PermissionMode } from '@koda/contracts/entities/common';
 import { inputDirective } from '../queue/directive';
 import { capForPrincipal } from '../queue/check-run';
 import { headRun } from '../queue/enqueue';
+import { moveAhead } from '../queue/order';
 import { activeSession } from '../sessions/sessions';
 import type { EngineCtx } from './context';
 import type { RunTransitions } from './ports';
@@ -191,23 +192,7 @@ export function createRunCommands({ ctx, transitions, completeRun }: RunCommands
         }
         const steered = steerInto(tx, row, principal);
         if (steered) return { value: view(tx, steered), changeSeq: ctx.feed.head() };
-        const queue = tx.conn
-          .prepare(
-            `select id, queue_ord from runs where session_id = ? and status in ${NON_TERMINAL_SQL}
-              order by queue_ord`,
-          )
-          .all(row.session_id) as Pick<RunRow, 'id' | 'queue_ord'>[];
-        const head = queue[0];
-        if (head && head.id !== runId && queue[1]?.id !== runId) {
-          const others = queue.slice(1).filter((r) => r.id !== runId);
-          const order = [runId, ...others.map((r) => r.id)];
-          const base = head.queue_ord + 1;
-          // Shift the tail past every stored ord first so the renumbering never collides.
-          const top = (queue.at(-1)?.queue_ord ?? 0) + order.length + 1;
-          const set = tx.conn.prepare('update runs set queue_ord = ?, updated_at = ? where id = ?');
-          order.forEach((id, i) => set.run(top + i, ctx.clock.now(), id));
-          order.forEach((id, i) => set.run(base + i, ctx.clock.now(), id));
-        }
+        moveAhead(ctx, tx, { id: runId, sessionId: row.session_id }, 'second');
         ctx.touch(tx, row.conversation_id, row.agent_id);
         return { value: view(tx, runId), changeSeq: ctx.feed.head() };
       });

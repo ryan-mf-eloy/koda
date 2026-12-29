@@ -22,6 +22,7 @@ export const TASK_SOURCE_LIMITS = {
   upstreamStates: 500,
   upstreamUsers: 1_000,
   scopeNameMax: 300,
+  scopes: 500,
 } as const;
 
 export const TaskSourceIdSchema = idSchema('tsl');
@@ -45,7 +46,14 @@ export const TaskAssigneeMapSchema = z
   .refine((map) => Object.keys(map).length <= TASK_SOURCE_LIMITS.upstreamUsers);
 
 export const TaskSourceStateSchema = z.enum(['active', 'paused', 'disconnected']);
-export const TaskSourceReasonSchema = z.enum(['user', 'account', 'scope_missing', 'schema']);
+export const TaskSourceReasonSchema = z.enum([
+  'user',
+  'account',
+  'scope_missing',
+  'schema',
+  /** A workspace import paused it (R4130). */
+  'import',
+]);
 export const TaskImportModeSchema = z.enum(['manual', 'auto']);
 export const TaskTransportSchema = z.enum(['api', 'mcp']);
 
@@ -90,6 +98,13 @@ export const TaskSourcePreviewSchema = z.strictObject({
   defaultStateMap: TaskStateMapSchema,
   transport: TaskTransportSchema,
   needs: z.literal('api-credential').optional(),
+});
+
+/** `taskSources.scopes`: a team or project that can be linked. The key is the prefix of its issues. */
+export const TaskScopeSchema = z.strictObject({
+  id: UpstreamIdSchema,
+  key: z.string().min(1).max(64).nullable(),
+  name: z.string().max(TASK_SOURCE_LIMITS.scopeNameMax),
 });
 
 /** One result of `tasks.searchExternal`. `imported` names the task that already holds the issue. */
@@ -150,6 +165,7 @@ export type TaskSource = z.infer<typeof TaskSourceSchema>;
 export type TaskStateMap = z.infer<typeof TaskStateMapSchema>;
 export type TaskSourceLink = z.infer<typeof TaskSourceLinkSchema>;
 export type TaskSourcePreview = z.infer<typeof TaskSourcePreviewSchema>;
+export type TaskScope = z.infer<typeof TaskScopeSchema>;
 export type ExternalTask = z.infer<typeof ExternalTaskSchema>;
 export type TaskSyncField = z.infer<typeof TaskSyncFieldSchema>;
 export type TaskHoldReason = z.infer<typeof TaskHoldReasonSchema>;

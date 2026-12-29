@@ -12,7 +12,7 @@ export interface VendorRequest {
   origin: string;
   path: string;
   query?: readonly (readonly [string, string])[];
-  method?: 'GET' | 'POST' | 'DELETE';
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   headers: Readonly<Record<string, string>>;
   json?: unknown;
   form?: readonly (readonly [string, string])[];

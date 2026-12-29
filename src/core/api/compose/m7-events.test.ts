@@ -59,6 +59,7 @@ it('L16 AC 40, L18 AC 68: an automation that answers in the thread runs once, an
   const b = await x.watch(agent.id, trigger(x.accountId));
   await x.t.load([done, done]);
   await x.pass(5 * MINUTE);
+  await x.ended(b);
   expect(x.received()).toMatchObject([
     { name: 'comment.created', dedupKey: 'msg:i1:c1' },
     { dedupKey: 'msg:i1:c2', causedByAutomationId: a },
