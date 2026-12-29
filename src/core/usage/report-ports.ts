@@ -3,9 +3,9 @@ import type { BudgetBasisSchema } from '@koda/contracts/entities/guardrails';
 import type { ProviderBrand, UsageWindowView } from '@koda/contracts/entities/provider';
 import type { SESSION_USAGE_STATUSES } from '@koda/contracts/entities/reports';
 import type { ToolClass } from '@koda/contracts/entities/tool';
-import type { Db, ReaderPool } from '../db';
-import type { Clock, Logger } from '../kernel';
-import type { Spend } from './spend';
+import type { ReaderPool } from '../db';
+import type { Clock } from '../kernel';
+import type { UsageBounds } from './lifecycle';
 
 /**
  * What the reports and alerts of L21 read from other modules (M8 breakdown §3.3). Each port answers
@@ -59,7 +59,7 @@ export interface NameSource {
   /** A deleted agent answers with its tombstone name and no role. */
   agents(ids: readonly string[]): ReadonlyMap<string, { name: string; role?: string }>;
   projects(ids: readonly string[]): ReadonlyMap<string, { name: string; slug?: string }>;
-  /** Whether a filter names something that exists or existed. */
+  /** Whether the model exists now. The ledger knows the ones that existed. */
   knownModel(id: string): boolean;
 }
 
@@ -102,17 +102,16 @@ export interface StepFacts {
 type BudgetBasis = z.infer<typeof BudgetBasisSchema>;
 
 export interface ReportsDeps {
-  db: Db;
   readers: ReaderPool;
   clock: Clock;
-  logger: Logger;
-  plans: PlanSource;
+  plans: Pick<PlanSource, 'periods' | 'windows'>;
   names: NameSource;
   sessions: SessionFacts;
   steps: StepFacts;
-  spend: Spend;
   /** The monthly budget of the workspace (L09 §5.13). */
   budget(): { limitMicro: number | null; basis: BudgetBasis };
-  /** The zone of the buckets that reports read now. */
-  zone(): string;
+  /** The zone of the buckets, and the first one that still has its calls. */
+  bounds(): UsageBounds;
+  /** Stores the text as a file that a local window can save. */
+  saveExport(text: AsyncIterable<string>): Promise<{ blobId: string; changeSeq: number }>;
 }

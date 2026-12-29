@@ -32,3 +32,4 @@ export {
   type UsageAlerts,
   type UsageAlertsDeps,
 } from './alerts';
+export { createReports, type Reports } from './reports';
