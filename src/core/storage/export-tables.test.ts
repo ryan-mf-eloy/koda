@@ -71,6 +71,9 @@ const SINCE_M7: Record<string, 'kept' | 'emptied'> = {
   host_oauth_grants: 'emptied',
   link_installs: 'emptied',
   install_tombstones: 'emptied',
+  link_runs: 'emptied',
+  link_sessions: 'emptied',
+  mirror_blobs: 'kept',
 };
 
 it('L02 §5.10: every table since M7 says whether an export keeps or empties it', () => {

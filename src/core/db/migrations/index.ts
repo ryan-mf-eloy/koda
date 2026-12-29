@@ -79,6 +79,7 @@ import { hostsInit } from './20261231000100_hosts_init';
 import { hostLink } from './20261231000200_host_link';
 import { hostAutonomy } from './20261231000300_host_autonomy';
 import { hostSide } from './20261231000400_host_side';
+import { linkRuns } from './20261231000500_link_runs';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
@@ -166,6 +167,7 @@ export const MIGRATIONS: readonly Migration[] = [
   hostLink,
   hostAutonomy,
   hostSide,
+  linkRuns,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */
