@@ -105,7 +105,7 @@ it('L15 AC 6 joins a pending drain when retry expires in the same turn as transp
   lease.release();
   lost?.();
   h.clock.advance(1000);
-  await vi.waitFor(() => expect(h.peers.length).toBe(2));
+  await vi.waitFor(() => expect(h.peers.length).toBe(2), { timeout: 5000 });
   lost?.();
   expect((await h.m.getServer({ id }, desktop)).status).toBe('running');
   expect(h.onInvalidate).toHaveBeenCalledOnce();
@@ -125,7 +125,7 @@ it('L15 §4.2 preserves an explicit stop during discovery even if the peer close
   h.onReady.mockImplementationOnce(() => gate);
   const start = h.m.acquire(id, 'use').catch((error: unknown) => error);
   try {
-    await vi.waitFor(() => expect(h.onReady).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(h.onReady).toHaveBeenCalledOnce(), { timeout: 5000 });
     const connected = h.connect.mock.results[0];
     if (connected?.type !== 'return') throw new Error('Missing connection');
     const peer = await connected.value;

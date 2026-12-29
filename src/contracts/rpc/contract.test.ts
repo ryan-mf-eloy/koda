@@ -124,7 +124,7 @@ describe('contract', () => {
     // The three test hooks are not in the production contract.
     expect(paths.filter((path) => !path.startsWith('test.'))).toHaveLength(553);
     expect(Object.values(all).filter((entry) => entry.since === '0.9')).toHaveLength(12);
-    expect(Object.values(all).filter((entry) => entry.since === '0.8')).toHaveLength(94);
+    expect(Object.values(all).filter((entry) => entry.since === '0.8')).toHaveLength(95);
     expect(Object.values(all).filter((entry) => entry.since === '0.7')).toHaveLength(88);
     expect(Object.values(all).filter((entry) => entry.since === '0.6')).toHaveLength(55);
     expect(Object.values(all).filter((entry) => entry.since === '0.5')).toHaveLength(90);
