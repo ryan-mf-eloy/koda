@@ -47,6 +47,9 @@ for entry in "$ns"/trash/*/*; do
   [ "$age" -lt ${now - trashDays * DAY} ] && rm -rf "$entry"
 done
 rmdir "$ns"/trash/* 2> /dev/null
+# The folders for the temporary files of runs. The slash follows the link that /tmp is on macOS.
+find /tmp/ -maxdepth 1 -type d -name 'koda-run_*' -user "$(id -u)" -mtime +${RUN_DAYS - 1} \\
+  -exec rm -rf {} + 2> /dev/null
 say "at $at"
 say "home $(cd "$HOME" && pwd -P)"
 say "os $(uname -s)"

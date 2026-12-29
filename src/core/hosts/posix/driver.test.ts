@@ -1,8 +1,16 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { buffer, text } from 'node:stream/consumers';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { realClock } from '../../kernel';
 import type { HostDriver, HostFollow } from '../ports';
 import { fakeDriver } from './testing';
@@ -149,8 +157,17 @@ onPosix('the folder of this desktop on a host', () => {
     const trash = driver.trash;
     mkdirSync(join(trash, 'run_x', '1000-a'), { recursive: true });
     mkdirSync(join(trash, 'run_y', `${realClock.now()}-b`), { recursive: true });
+    // What runs left in the common folder for temporary files.
+    const temporary = ['OLD', 'NEW'].map((one) => `/tmp/koda-${t.ids.next('run')}${one}`);
+    onTestFinished(() => {
+      for (const path of temporary) rmSync(path, { recursive: true, force: true });
+    });
+    for (const path of temporary) mkdirSync(join(path, 'kept'), { recursive: true });
+    const old = realClock.now() / 1000 - 9 * 86_400;
+    utimesSync(temporary[0] ?? '', old, old);
     const next = await t.open();
     expect(readdirSync(next.trash)).toEqual(['run_y']);
     expect(existsSync(join(trash, 'run_y'))).toBe(true);
+    expect(temporary.map((path) => existsSync(path))).toEqual([false, true]);
   });
 });
