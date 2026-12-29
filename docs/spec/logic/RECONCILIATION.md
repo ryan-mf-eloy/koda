@@ -2711,6 +2711,14 @@ separately in the M3 exit gate.
 | R4510 | Plain HTTP through the egress proxy | Each plain request is parsed and sent again. The raw pipe before it gave a second request on the same connection, with the proxy credentials and perhaps meant for another host, to the first site.                                                                                                                                                  | L09 §5.11                 |
 | R4511 | Open tasks of an agent              | `tasks.counts` answers `openByAgent`: the tasks of each assigned agent that are neither done nor cancelled. The task panel and the team row of Home show the number, and a page of `tasks.list` could only give a minimum. L17 §3.1.                                                                                                                 |
 
+### M7 client of tasks, inbox, home and sidebar (owner PT)
+
+| #     | Topic                                  | Decision                                                                                                                                                                                                                                                                 |
+| ----- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| R4360 | Own changes on the board               | A move or an edit shows at once from a small store of changes that lies over the pages of `tasks.list`, and leaves it once the affected lists were read again. Patching the cached pages (L30 §5.4 rule 2) cannot move a card from one state's list to another one's.    |
+| R4361 | Which edits carry a version            | Title, description and labels send the version the user was looking at, so a newer text is not lost. State, agent, priority and due date send none: the last choice wins, as when two people press the same menu.                                                        |
+| R4362 | Entries a task command does not answer | After a `tasks.*` command the data layer reads again each entry of that task that the answer did not replace. The change item of the own command is skipped as applied, and `tasks.stop` or `tasks.comment` answers no task, so the drawer kept the old run and history. |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

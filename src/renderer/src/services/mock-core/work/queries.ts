@@ -19,6 +19,11 @@ function counts({ rows }: MockWork): TaskCounts {
     byLabel: tally(rows.flatMap((row) => row.task.labels)),
     needsYou: rows.filter((row) => row.task.status === 'needs-you').length,
     open: rows.filter((row) => !isClosed(row.task.status)).length,
+    openByAgent: tally(
+      rows.flatMap((row) =>
+        !isClosed(row.task.status) && row.task.assigneeAgentId ? [row.task.assigneeAgentId] : [],
+      ),
+    ),
   };
 }
 

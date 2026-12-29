@@ -83,12 +83,13 @@
       "title": "Excluir “{{name}}”?",
       "description_one": "{{count}} tarefa está neste estado. Escolha para onde ela vai.",
       "description_other": "{{count}} tarefas estão neste estado. Escolha para onde elas vão.",
-      "empty": "Nenhuma tarefa está neste estado. As automações que apontam para ele serão desligadas.",
+      "empty": "Nenhuma tarefa está neste estado agora. Se uma chegar antes da exclusão, ela vai para cá. As automações que apontam para ele serão desligadas.",
       "moveTo": "Mover tarefas para",
       "confirm": "Excluir estado",
       "done": "“{{name}}” excluído",
       "doneMoved_one": "{{count}} tarefa movida para {{target}}.",
-      "doneMoved_other": "{{count}} tarefas movidas para {{target}}."
+      "doneMoved_other": "{{count}} tarefas movidas para {{target}}.",
+      "unknown": "Escolha para onde vão as tarefas dele. As automações que apontam para ele serão desligadas."
     }
   },
   "labels": {
@@ -127,7 +128,8 @@
       "description_other": "Ela será removida das {{count}} tarefas que a usam.",
       "unused": "Nenhuma tarefa usa esta etiqueta ainda.",
       "confirm": "Excluir etiqueta",
-      "done": "Etiqueta “{{name}}” excluída"
+      "done": "Etiqueta “{{name}}” excluída",
+      "unknown": "Ela é removida de todas as tarefas que a usam."
     }
   },
   "automations": {

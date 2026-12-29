@@ -1,8 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { TaskStatus, WorkflowState } from '@/domain';
-import { usage } from '../../lib/workflow';
-import { useTasksStore } from '../../store/tasks-store';
-import { useWorkflowStore } from '../../store/workflow-store';
+import { useTaskCounts } from '@/services';
 import { DeleteStateDialog } from './DeleteStateDialog';
 import { KindSection, type EditingId } from './KindSection';
 
@@ -19,9 +17,7 @@ const kinds: TaskStatus[] = [
 
 /** The Statuses tab: one section per kind of state. */
 export function StatusesTab() {
-  const states = useWorkflowStore((store) => store.states);
-  const tasks = useTasksStore((store) => store.tasks);
-  const counts = useMemo(() => usage(tasks, { states }).byState, [tasks, states]);
+  const counts: Partial<Record<string, number>> | undefined = useTaskCounts().data?.byState;
   const [editing, setEditing] = useState<{ kind: TaskStatus; id: EditingId } | null>(null);
   const [deleting, setDeleting] = useState<WorkflowState | null>(null);
 
@@ -39,7 +35,7 @@ export function StatusesTab() {
       ))}
       <DeleteStateDialog
         state={deleting}
-        count={deleting ? (counts[deleting.id] ?? 0) : 0}
+        count={deleting && counts ? (counts[deleting.id] ?? 0) : undefined}
         onClose={() => setDeleting(null)}
       />
     </div>

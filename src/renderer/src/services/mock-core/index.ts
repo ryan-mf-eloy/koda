@@ -55,7 +55,7 @@ import { catalogueHandlers } from './handlers/catalogue';
 import { toolHandlers } from './handlers/tools';
 import { usageHandlers } from './handlers/usage';
 import type { MockHandlers } from './handlers/types';
-import { MockKernel } from './kernel';
+import { fixtureId, MockKernel } from './kernel';
 import { parseMockParams, type MockParams } from './params';
 import { buildSeed } from './seed';
 import { MockSimulator } from './simulator';
@@ -118,6 +118,10 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
   const timers = options.timers ?? realTimers;
   const kernel = new MockKernel(timers, params.live);
   const state = new MockState(kernel, buildSeed(params.seed));
+  // The demo team has a lead, so "let the lead decide" and its routing can be tried.
+  const lead = fixtureId('agt', 'nova');
+  if (state.agents.some((agent) => agent.id === lead))
+    state.settings.set('workspace.leadAgentId', lead);
   if (params.theme) state.settings.set('theme', params.theme);
   if (params.locale) state.settings.set('locale', params.locale);
   if (params.vault) state.vault = { state: params.vault, method: null };

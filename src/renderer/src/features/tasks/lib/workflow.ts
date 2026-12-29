@@ -122,18 +122,6 @@ export function groupLabels(labels: TaskLabel[]): { group: string | null; labels
   ];
 }
 
-/** How many tasks sit in each state / carry each label, for the settings lists. */
-export function usage(tasks: Task[], workflow: Pick<TaskWorkflow, 'states'>) {
-  const byState: Record<string, number> = {};
-  const byLabel: Record<string, number> = {};
-  for (const task of tasks) {
-    const id = stateOf(task, workflow.states).id;
-    byState[id] = (byState[id] ?? 0) + 1;
-    for (const label of task.labels) byLabel[label] = (byLabel[label] ?? 0) + 1;
-  }
-  return { byState, byLabel };
-}
-
 /** The state a trigger moves a task to, or `null` when its rule is off or would change nothing. */
 export function ruleTarget(
   workflow: Pick<TaskWorkflow, 'states' | 'rules'>,

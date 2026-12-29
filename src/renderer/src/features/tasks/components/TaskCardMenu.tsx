@@ -14,11 +14,11 @@ import {
   toast,
 } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
-import { priorities, statesOrBuiltin } from '../lib/meta';
+import { priorities } from '../lib/meta';
 import { useStateName } from '../lib/use-state-name';
 import { categories, defaultState, orderedStates, stateOf, statesIn } from '../lib/workflow';
-import { useTasksStore } from '../store/tasks-store';
-import { useWorkflowStore } from '../store/workflow-store';
+import { editTask, moveTask } from '../store/task-commands';
+import { useStates } from '../store/use-team-workflow';
 import { PriorityIcon } from './PriorityIcon';
 import { StateGlyph } from './StateGlyph';
 
@@ -34,10 +34,8 @@ const icon = { strokeWidth: 1.75 } as const;
 /** Card `⋯` menu — also the keyboard alternative to drag and drop ("Move to ▸"). */
 export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
   const { t } = useTranslation('tasks');
-  const move = useTasksStore((state) => state.move);
-  const update = useTasksStore((state) => state.update);
   const nameOf = useStateName();
-  const states = orderedStates(statesOrBuiltin(useWorkflowStore((store) => store.states)));
+  const states = orderedStates(useStates());
   const current = stateOf(task, states);
 
   const copyLink = () => {
@@ -67,7 +65,7 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
       <MenuSub label={t('card.moveTo')} icon={<ArrowRightLeft {...icon} />}>
         <MenuRadioGroup
           value={current.id}
-          onValueChange={(stateId) => move(task.id, stateId, null)}
+          onValueChange={(stateId) => void moveTask(task.id, stateId, null)}
         >
           {categories.map((category) => {
             const group = statesIn(states, category);
@@ -102,7 +100,9 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
       <MenuSub label={t('fields.priority')} icon={<Signal {...icon} />}>
         <MenuRadioGroup
           value={task.priority}
-          onValueChange={(priority) => update(task.id, { priority: priority as Task['priority'] })}
+          onValueChange={(priority) =>
+            void editTask(task.id, { priority: priority as Task['priority'] })
+          }
         >
           {priorities.map((priority) => (
             <MenuRadioItem
@@ -124,7 +124,7 @@ export function TaskCardMenu({ task, onOpen, className }: TaskCardMenuProps) {
           <MenuItem
             tone="danger"
             icon={<CircleX {...icon} />}
-            onSelect={() => move(task.id, defaultState(states, 'cancelled').id, null)}
+            onSelect={() => void moveTask(task.id, defaultState(states, 'cancelled').id, null)}
           >
             {t('actions.cancelTask')}
           </MenuItem>

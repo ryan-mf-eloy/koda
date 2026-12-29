@@ -414,7 +414,7 @@
     "task_sync_conflict": "{{key}} mudou no Koda e em {{source}}",
     "task_handoff": "{{agent}} recebeu {{key}} e espera que você inicie",
     "task_assigned_on_import": "{{key}} de {{source}} foi atribuída a {{agent}}",
-    "routing_failed": "O Koda não conseguiu escolher um agente para {{key}}",
+    "routing_failed": "O Koda não conseguiu escolher um agente para {{key}}. Abra a tarefa e atribua um.",
     "task_source_stopped": "A sincronização de tarefas com {{source}} parou para {{scope}}",
     "mention": "{{agent}} mencionou você em {{place}}",
     "rule_pending": "Confirme a regra para {{agent}} que um dispositivo pediu",

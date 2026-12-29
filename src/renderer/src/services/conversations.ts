@@ -3,7 +3,7 @@ import { getI18n, useTranslation } from 'react-i18next';
 import { KodaError } from '@koda/contracts/errors';
 import type { Conversation as CoreConversation } from '@koda/contracts/entities/conversation';
 import type { Conversation } from '@/domain';
-import { usePagedQuery } from './data/hooks';
+import { runCommand, usePagedQuery } from './data/hooks';
 import { readQuery } from './data/read';
 import { coreEntityId, legacyEntityId } from './legacy/fixture-ids';
 import type { Resource } from './use-resource';
@@ -76,5 +76,21 @@ export async function loadConversationView(id: string): Promise<Conversation | u
     )
       return undefined;
     throw error;
+  }
+}
+
+/**
+ * The route of the direct chat with an agent. `conversations.create` of a DM answers the one that
+ * exists (L06 §4.1); nothing when the Core refused, which the data layer tells the user.
+ */
+export async function directChatRoute(agentId: string): Promise<string | undefined> {
+  try {
+    const dm = await runCommand('conversations.create', {
+      kind: 'dm',
+      agentIds: [coreEntityId('agt', agentId) as CoreConversation['agentIds'][number]],
+    });
+    return `/chat/${legacyEntityId(dm.id)}`;
+  } catch {
+    return undefined;
   }
 }

@@ -13,17 +13,22 @@ import { useReducedMotion } from '@/shared/preferences';
 import { boardColumns } from '../lib/board';
 import { columnTasks } from '../lib/filters';
 import { isMoveKey, keyboardMove } from '../lib/keyboard-move';
-import { stateIdOf, statesOrBuiltin } from '../lib/meta';
+import { closedStatuses, stateIdOf } from '../lib/meta';
 import { useStateName } from '../lib/use-state-name';
-import { useTasksStore } from '../store/tasks-store';
+import { moveTask } from '../store/task-commands';
+import type { StateList } from '../store/use-board-tasks';
+import { useStates } from '../store/use-team-workflow';
 import { useTasksView } from '../store/view-store';
-import { useWorkflowStore } from '../store/workflow-store';
 import { BoardColumn } from './BoardColumn';
 import { DragOverlay } from './DragOverlay';
 import { useBoardDrag } from './use-board-drag';
 
 export interface TaskBoardProps {
   tasks: Task[];
+  /** The list of each state that is shown. */
+  lists: Map<string, StateList>;
+  /** Every task per state; absent while a filter is on, when only what is loaded can be counted. */
+  totals?: Partial<Record<string, number>>;
   agents: Map<string, Agent>;
   showClosed: boolean;
   onOpen: (task: Task) => void;
@@ -31,11 +36,22 @@ export interface TaskBoardProps {
 }
 
 /** One column per workflow state, side by side; the board scrolls horizontally, each column vertically. */
-export function TaskBoard({ tasks, agents, showClosed, onOpen, onAdd }: TaskBoardProps) {
+export function TaskBoard({
+  tasks,
+  lists,
+  totals,
+  agents,
+  showClosed,
+  onOpen,
+  onAdd,
+}: TaskBoardProps) {
   const { t } = useTranslation('tasks');
-  const move = useTasksStore((state) => state.move);
-  const workflowStates = useWorkflowStore((state) => state.states);
-  const states = useMemo(() => statesOrBuiltin(workflowStates), [workflowStates]);
+  const states = useStates();
+  const setShowClosed = useTasksView((state) => state.setShowClosed);
+  const move = useCallback(
+    (id: string, stateId: string, beforeId: string | null) => void moveTask(id, stateId, beforeId),
+    [],
+  );
   const nameOf = useStateName();
   const hintId = useId();
   const [announcement, setAnnouncement] = useState('');
@@ -51,8 +67,8 @@ export function TaskBoard({ tasks, agents, showClosed, onOpen, onAdd }: TaskBoar
   const collapsed = useTasksView((state) => state.collapsedColumns);
   const setCollapsed = useTasksView((state) => state.setColumnCollapsed);
   const columns = useMemo(
-    () => boardColumns(states, tasks, showClosed, collapsed),
-    [states, tasks, showClosed, collapsed],
+    () => boardColumns(states, tasks, showClosed, collapsed, totals),
+    [states, tasks, showClosed, collapsed, totals],
   );
   const columnIds = useMemo(() => columns.map((column) => column.state.id), [columns]);
 
@@ -65,7 +81,7 @@ export function TaskBoard({ tasks, agents, showClosed, onOpen, onAdd }: TaskBoar
 
   // Alt/⌥ + arrows move the focused card; focus follows it into its new column.
   const onCardKeyDown = useCallback(
-    (task: Task) => (event: ReactKeyboardEvent<HTMLElement>) => {
+    (task: Task, event: ReactKeyboardEvent<HTMLElement>) => {
       if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (!isMoveKey(event.key) || drag) return;
       event.preventDefault();
@@ -109,13 +125,20 @@ export function TaskBoard({ tasks, agents, showClosed, onOpen, onAdd }: TaskBoar
           slim={slim}
           onCollapsedChange={(next) => setCollapsed(state.id, next)}
           tasks={columnTasks(tasks, state.id, states)}
+          list={lists.get(state.id)}
+          total={totals?.[state.id]}
+          onShowClosed={
+            closedStatuses.has(state.category) && !lists.has(state.id)
+              ? () => setShowClosed(true)
+              : undefined
+          }
           agents={agents}
           drag={drag}
           reduced={reduced}
           bodyRef={registerColumn(state.id)}
           onOpen={open}
           onAdd={onAdd}
-          onCardPointerDown={(task) => startPointer(task.id, stateIdOf(task, states))}
+          onCardPointerDown={startPointer}
           onCardKeyDown={onCardKeyDown}
           keyboardHintId={hintId}
         />
