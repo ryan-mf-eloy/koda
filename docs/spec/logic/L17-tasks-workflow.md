@@ -513,7 +513,8 @@ a named place (R4141). While no module that starts runs is composed, `start: tru
 `reopenAndStart` answer `rpc.not_found` and write nothing (R4140). `version` counts edits and moves
 between states; a comment and a change of order leave it alone (R4142). Limits: 100,000 tasks per workspace
 (`tasks.limit_reached`). `due_at` is displayed and filtered only: M7 has no due-date reminder,
-notification or rule.
+notification or rule. A due date is a day: every screen reads it, and stores a picked one, in the zone
+of the setting `timezone`, and a task is overdue once that day is over (R4746).
 
 ### 5.3 Run start
 
