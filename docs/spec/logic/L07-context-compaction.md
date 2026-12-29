@@ -256,7 +256,8 @@ roots are not mentioned.
 
 History conversion per provider (done by the native runtime adapter, L05): reasoning blocks from
 another provider are dropped; tool calls are re-keyed to the provider's id format; messages of
-other agents in a channel are presented as user-role text prefixed `[Name]:` (L19);
+other agents in a channel are presented as user-role text prefixed `[Name]:` (L19), inside an
+`untrusted_content` envelope and without their tool calls, cards or turn context (R4197);
 `deleted` and `rewound` messages (L06) are excluded; `superseded` versions are excluded. A tool
 call whose `tool_calls.status` is `unknown` is sent with the fixed result "outcome unknown: the
 user has not confirmed whether this happened; do not repeat it" (an English template in
