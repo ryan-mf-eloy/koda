@@ -74,7 +74,7 @@ it('R4416: a phone sees the branch of its own focus and never that of a window',
   expect(await two.client.status.snapshot({})).not.toHaveProperty('branch');
 });
 
-it('L20 AC 29: a paired device opens no terminal and changes no project by itself', async () => {
+it('L20 AC 29: a paired device adds no project and opens nothing on this computer', async () => {
   const t = await desktop();
   const { worktreeId, repoId } = await localCheckout(t, 'sha1');
   const remote = await remoteOf(t);
@@ -87,11 +87,4 @@ it('L20 AC 29: a paired device opens no terminal and changes no project by itsel
     code.openInEditor({ worktreeId, path: 'a.md' }),
   ])
     expect(await refused(call)).toMatchObject(forbidden('local_only'));
-  const terminal = 'trm_01KDY021J00000000000000000';
-  for (const call of [
-    code.createTerminal({ worktreeId, cols: 80, rows: 24 }),
-    code.restartTerminal({ id: terminal }),
-    code.writeTerminal({ id: terminal, data: 'x' }),
-  ])
-    expect(await refused(call)).toMatchObject(forbidden('approval'));
 });

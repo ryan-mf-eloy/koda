@@ -2,6 +2,8 @@ import { expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { turn } from './m4-fixture';
 import { call, done } from './m4-proposal-fixture';
+import { remoteOf } from './m10-remote-fixture';
+import { EVERY, answer, asked, refusal } from './m10-trust-fixture';
 import { MINUTE } from './m7-events-fixture';
 import { sourcesDesktop } from './m7-task-sources-fixture';
 
@@ -78,9 +80,15 @@ it('L17 AC 55, L25 AC 33: a held text that changed there needs a yes at this com
 
   const mine = { id: x.id as never, field: 'description', keep: 'koda' } as const;
   const before = x.api.state.changes.length;
-  await expect(x.device().tasks.resolveConflict(mine)).rejects.toMatchObject({
-    code: 'rpc.forbidden',
-  });
+  // A phone may ask for it, and the person here sees what it wants.
+  const phone = await (await remoteOf(x.t)).device(EVERY);
+  const asks = refusal(phone.client.tasks.resolveConflict(mine));
+  const one = await asked(x.t, 'tasks.resolveConflict');
+  await expect(
+    phone.client.approvals.answer({ approvalId: one.id, answer: 'allow-once' }),
+  ).rejects.toMatchObject({ code: 'approval.forbidden_principal' });
+  await answer(x.t, one, 'deny');
+  expect(await asks).toMatchObject({ code: 'remote.call_denied' });
   await x.pass(MINUTE);
   expect(x.api.state.changes).toHaveLength(before);
   expect(states(x.outbox())).toContain('description conflict');

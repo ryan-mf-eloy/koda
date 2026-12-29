@@ -55,9 +55,11 @@ export function desktopFixture(
   paired?: Device,
   scopes: DeviceScope[] = ['read', 'chat'],
   runtimeHost?: (home: string) => NonNullable<CorePorts['runtimeHost']>,
+  /** More of the outside world, made again for each Core. */
+  more?: () => Partial<CorePorts>,
 ) {
   return async (seed?: number, platform?: NodeJS.Platform) =>
-    desktop(await start(), seed, paired, scopes, platform, runtimeHost);
+    desktop(await start(), seed, paired, scopes, platform, runtimeHost, more);
 }
 
 /** Only OS dialogs, credential storage, time and the loopback model cross the test boundary. */
@@ -68,6 +70,7 @@ async function desktop(
   scopes: DeviceScope[],
   platform?: NodeJS.Platform,
   runtimeHost?: (home: string) => NonNullable<CorePorts['runtimeHost']>,
+  more?: () => Partial<CorePorts>,
 ) {
   onTestFinished(() => server.close());
   const home = tempDir('koda-m4-home-');
@@ -90,6 +93,7 @@ async function desktop(
     'os.pickSave': () => ({ path: dialogs.save }),
   });
   async function boot(clockStart?: number, restore = false) {
+    const outside = more?.();
     const open = restore ? openTestCoreWithRestore : openTestCore;
     const test = await open({ flavour: 'desktop' }, data.path, {
       ...(clockStart === undefined ? {} : { clockStart }),
@@ -107,7 +111,8 @@ async function desktop(
         gitConfig: fakeGitConfig(),
         keyWrapper: testKeyWrapper(),
         osUser: fakeOsUser({ homeDir: home.path }),
-        network: { testProviderBase: server.url },
+        ...outside,
+        network: { testProviderBase: server.url, ...outside?.network },
       },
     });
     test.core.markReady();
