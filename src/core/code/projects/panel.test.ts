@@ -73,8 +73,9 @@ describe.each(['sha1', 'sha256'] as const)('%s panel', (format) => {
   }) => {
     const { api, t, worktreeId, deps } = await panel(format, onTestFinished);
     let change = () => {};
-    deps.workspace.watch = (_root, _opts, event) => {
-      change = () => event({ kind: 'change', path: 'a.md' });
+    deps.workspace.watch = (_root, { recursive }, event) => {
+      // The other watch is the one of the Git directory.
+      if (recursive) change = () => event({ kind: 'change', path: 'a.md' });
       return { mode: 'native', pollIntervalMs: null, [Symbol.dispose]() {} };
     };
     expect((await api.sourceControl({ worktreeId }, caller)).polling).toBe(false);
