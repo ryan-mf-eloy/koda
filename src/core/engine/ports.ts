@@ -43,6 +43,9 @@ export interface CreateConversationInput {
   /** Internal callers only (L17–L20); the RPC always creates `user`. */
   origin?: ConversationOrigin;
   parentConversationId?: string;
+  /** The task or automation the conversation belongs to (L17 §5.4, L18 §5.8). */
+  taskId?: string;
+  automationId?: string;
   hidden?: boolean;
   permissionMode?: PermissionMode;
 }

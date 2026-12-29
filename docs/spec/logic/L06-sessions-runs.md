@@ -115,9 +115,11 @@ uses the member's signed permissions and output directory (R3922).
 
 ### 2.3 `runs` and `steps` (source)
 
-R2389. The nullable `runs.code_purpose` stores `review` or `explain-failure`
-only for plan-mode runs created internally for L20. Preserve this L21 purpose
-across model attempts and recovery. Existing runs and ordinary chat leave it null.
+R2389, R4136. `runs.purpose` says why the model calls of the run are made (L21 §5.1): `chat`,
+`sub-agent`, `automation`, `routing`, `review` or `explain-failure`. The last two exist only for
+plan-mode runs created internally for L20. Every model attempt and recovery keeps it. A Retry is
+`chat`. The ledger rows of a run also name its task, its automation and the project of its
+worktree.
 
 `runs`:
 
@@ -881,7 +883,7 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
 9. **One way to start work** (R4127). Tasks, automations, bridges, channels and workers create runs
    only through the engine port `startWorkRun`, inside a transaction that the caller opened.
    `sessions.send` and the delivery port of rule 8 use it too. Agent, conversation or thread key,
-   trigger, principal, attended flag, instruction source, start taint and its sources, mode cap,
+   trigger, ledger purpose, principal, attended flag, instruction source, start taint and its sources, mode cap,
    chain depth, depth, parent and root run, task, automation run, slot lender, message and
    idempotency key are all required, and a caller without a value passes null. The start taint is
    written with the run, never after it. The port returns `queued`, `duplicate` or a typed refusal.

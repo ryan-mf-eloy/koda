@@ -67,6 +67,7 @@ function queue(d: Dispatch, input: ProjectRequest, tx: WriteTx) {
   ].join('\n');
   const { runId, sessionId } = prepareWorkRun(d.ctx, tx, {
     ...attendedRun('user', principal),
+    purpose: purpose === 'review' || purpose === 'explain-failure' ? purpose : 'chat',
     agentId,
     conversationId: conversation(d, tx, input, plan),
     session: 'active',
@@ -74,7 +75,6 @@ function queue(d: Dispatch, input: ProjectRequest, tx: WriteTx) {
     message: { author: { kind: 'user' }, blocks: [{ type: 'text', markdown: text }] },
     idempotencyKey: null,
   })();
-  if (plan) tx.conn.prepare('update runs set code_purpose=? where id=?').run(purpose, runId);
   return { runId, sessionId, plan };
 }
 

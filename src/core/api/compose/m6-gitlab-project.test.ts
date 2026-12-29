@@ -198,7 +198,7 @@ it.each(['sha1', 'sha256'] as const)(
     const runs = () =>
       app.db
         .prepare(
-          'select r.id,r.session_id,r.code_purpose,r.agent_id,r.permission_mode,c.hidden,t.state from runs r join conversations c on c.id=r.conversation_id join session_taint t on t.session_id=r.session_id where r.agent_id=? order by r.id',
+          'select r.id,r.session_id,r.purpose,r.agent_id,r.permission_mode,c.hidden,t.state from runs r join conversations c on c.id=r.conversation_id join session_taint t on t.session_id=r.session_id where r.agent_id=? order by r.id',
         )
         .all(agent.id);
     expect(runs()).toEqual([]);
@@ -226,7 +226,7 @@ it.each(['sha1', 'sha256'] as const)(
     expect((await code.getPipeline(pipeline)).failureSummary).toBe('Fixture diagnosis');
     expect((await code.explainFailure(input)).value).toEqual(value);
     expect(runs()).toMatchObject([
-      { code_purpose: 'explain-failure', permission_mode: 'plan', hidden: 1, state: 'tainted' },
+      { purpose: 'explain-failure', permission_mode: 'plan', hidden: 1, state: 'tainted' },
     ]);
     await app.load([turn([{ text: 'Fixture repair' }])]);
     const { value: fix } = await code.fixChecks({ ...pipeline, checkIds: [input.jobId] });
@@ -237,7 +237,7 @@ it.each(['sha1', 'sha256'] as const)(
       expect.objectContaining({
         id: fix.runId,
         session_id: fix.sessionId,
-        code_purpose: null,
+        purpose: 'chat',
         hidden: 0,
         state: 'tainted',
       }),

@@ -37,7 +37,11 @@ interface RunRow {
   root_run_id: string | null;
   parent_run_id: string | null;
   steps_count: number;
-  code_purpose: RunFacts['codePurpose'] | null;
+  purpose: RunFacts['purpose'];
+  task_id: string | null;
+  automation_id: string | null;
+  automation_run_id: string | null;
+  project_id: string | null;
 }
 
 export interface DriverDeps {
@@ -72,7 +76,11 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
   });
   const readRun = ctx.db.conn.prepare(
     `select id, status, session_id, conversation_id, agent_id, model_id, effort, unattended,
-       root_run_id, parent_run_id, steps_count, code_purpose from runs where id = ?`,
+       root_run_id, parent_run_id, steps_count, purpose, task_id, automation_run_id,
+       (select automation_id from automation_runs a where a.id = runs.automation_run_id) automation_id,
+       (select w.repo_id from conversations c join worktrees w on w.id = c.worktree_id
+         where c.id = runs.conversation_id) project_id
+     from runs where id = ?`,
   );
   const statusOf = (runId: string) =>
     (ctx.db.conn.prepare('select status from runs where id = ?').pluck().get(runId) as
@@ -86,7 +94,13 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     return {
       runId: row.id,
       rootRunId: row.root_run_id ?? row.id,
-      ...(row.code_purpose ? { codePurpose: row.code_purpose } : {}),
+      purpose: row.purpose,
+      work: {
+        ...(row.task_id ? { taskId: row.task_id } : {}),
+        ...(row.automation_id ? { automationId: row.automation_id } : {}),
+        ...(row.automation_run_id ? { automationRunId: row.automation_run_id } : {}),
+        ...(row.project_id ? { projectId: row.project_id } : {}),
+      },
       parentRunId: row.parent_run_id,
       sessionId: row.session_id,
       conversationId: row.conversation_id,

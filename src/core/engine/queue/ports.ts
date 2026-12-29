@@ -3,6 +3,7 @@ import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { MessageAuthor } from '@koda/contracts/entities/message';
 import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
 import type { InstructionSource, RunTrigger } from '@koda/contracts/entities/session';
+import type { UsagePurpose } from '@koda/contracts/entities/usage';
 import type { Id } from '@koda/contracts/ids';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
@@ -14,9 +15,16 @@ export interface ModeCapInput {
   from: 'delegation' | 'origin';
 }
 
+/** Why the model calls of a run are made (L21 §5.1). */
+export type RunPurpose = Extract<
+  UsagePurpose,
+  'chat' | 'sub-agent' | 'automation' | 'routing' | 'review' | 'explain-failure'
+>;
+
 /** Who and what the run answers for. Every field is stated: a caller without a value passes null. */
 export interface RunProvenance {
   trigger: RunTrigger;
+  purpose: RunPurpose;
   principal: Principal;
   unattended: boolean;
   instructionSource: InstructionSource;

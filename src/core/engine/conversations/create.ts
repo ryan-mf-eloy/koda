@@ -40,8 +40,9 @@ function insertRow(
   tx.conn
     .prepare(
       `insert into conversations (id, kind, title, title_source, lead_agent_id, origin,
-         parent_conversation_id, hidden, permission_mode, created_at, updated_at,worktree_id)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         parent_conversation_id, hidden, permission_mode, created_at, updated_at,worktree_id,
+         task_id, automation_id)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       id,
@@ -56,6 +57,8 @@ function insertRow(
       now,
       now,
       input.worktreeId ?? null,
+      input.taskId ?? null,
+      input.automationId ?? null,
     );
   const row = tx.conn
     .prepare(`select ${CONVERSATION_COLUMNS} from conversations where id = ?`)

@@ -798,7 +798,7 @@ including channel membership, attachment copies and native results (R3321).
 
 The twelve M7 migrations start at `20261225000000_workflow_init` and end at
 `20261225001100_run_start`. They add 35 STRICT tables, `conversations.task_id` and
-`conversations.automation_id`, and `runs` gains the mode cap, slot lender and start key
+`conversations.automation_id`, and `runs` gains the mode cap, slot lender, start key and ledger purpose
 (L06 §2.3). Task source links come before tasks, which reference them. The
 workflow migration seeds the seven built-in states and the thirteen rules. The intake migration
 moves the positions of the `inbox`, `needs-you` and `activity` consumers from `kernel_meta` to

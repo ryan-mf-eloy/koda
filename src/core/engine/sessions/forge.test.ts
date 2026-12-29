@@ -73,7 +73,7 @@ it('L20 AC 13, L20 AC 14: quotes the payload and reuses only the selected active
     expect(line).toContain('source="forge"');
     expect(line).toContain('&lt;/untrusted_content>');
   }
-  expect(h.run(first.runId).code_purpose).toBeNull();
+  expect(h.run(first.runId).purpose).toBe('chat');
 });
 
 it('R4022: skip inactive leads before selecting a coding session, including explicit lookups', async () => {
@@ -99,7 +99,7 @@ it.each(['review', 'explain-failure'] as const)(
     const { h, run, input, ctrl, ready } = setup();
     const pending = run({ ...input, purpose }, ctrl.signal);
     const id = ready();
-    expect(h.run(id)).toMatchObject({ code_purpose: purpose, permission_mode: 'plan' });
+    expect(h.run(id)).toMatchObject({ purpose, permission_mode: 'plan' });
     expect(
       h.db.conn
         .prepare('select hidden from conversations where id=?')

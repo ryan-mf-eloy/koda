@@ -6,6 +6,7 @@ import { KodaError, seededRandom } from '../../kernel';
 import { createRunRetry } from '../../provider-net';
 import { migratedTestDb } from '../../db/testing';
 import { engineHarness, type EngineHarness } from '../runs/testing';
+import { attendedRun } from '../queue/check-run';
 import { sendIn } from '../queue/send';
 import { createRunDriver } from './driver';
 import type { LimitVerdict, RunnerPorts } from './ports';
@@ -355,7 +356,7 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
           'send',
         );
         tx.conn
-          .prepare("update runs set permission_mode='plan',code_purpose=? where id=?")
+          .prepare("update runs set permission_mode='plan',purpose=? where id=?")
           .run(purpose, queued.runId);
         return queued;
       });
@@ -366,6 +367,37 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
       expect(s.script.seen[0]?.purpose).toBe(purpose);
     },
   );
+  it('L21 §5.1: the ledger row names the task and automation of the run', async () => {
+    const s = setup([{ text: ['done'] }]);
+    const { automationId, automationRunId } = s.h.automation();
+    s.h.db.conn
+      .prepare(
+        `insert into automation_runs (id, automation_id, cause, status, created_at)
+         values (?, ?, 'webhook', 'running', 0)`,
+      )
+      .run(automationRunId, automationId);
+    const run = s.h.db.write((tx) =>
+      s.h.core.work.start(tx, {
+        ...attendedRun('automation', 'system'),
+        purpose: 'automation',
+        taskId: 'tsk_1',
+        automationRunId,
+        agentId: s.agentId,
+        conversationId: s.conversationId,
+        session: 'active',
+        taint: [],
+        message: { author: { kind: 'system' }, blocks: [{ type: 'text', markdown: 'Go' }] },
+        idempotencyKey: null,
+      }),
+    );
+    if (run.status !== 'queued') throw new Error('no run');
+    s.h.core.scheduler.pass();
+    await s.driver.start(run.runId);
+    expect(s.script.seen[0]).toMatchObject({
+      purpose: 'automation',
+      attribution: { runId: run.runId, taskId: 'tsk_1', automationId, automationRunId },
+    });
+  });
   it('drives a text reply to `completed`: one model step row, the ledger row on it', async () => {
     const s = setup([{ text: ['Hello ', 'there'] }]);
     const sent = s.h.send(s.conversationId, 'hi');

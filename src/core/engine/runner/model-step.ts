@@ -1,4 +1,6 @@
 import type { EffortLevel } from '@koda/contracts/entities/common';
+import type { UsageEventInput } from '@koda/contracts/entities/usage';
+import type { RunPurpose } from '../queue/ports';
 import { stream, type Progress } from './model-call';
 import { adjustedEffort, modelNotice } from './model-notice';
 import { KodaError, isKodaError } from '../../kernel';
@@ -18,7 +20,12 @@ import { finishModelStep, linkUsage, openModelStep } from './step-rows';
  */
 
 export interface RunFacts {
-  codePurpose?: 'review' | 'explain-failure';
+  purpose: RunPurpose;
+  /** Task, automation and project the ledger rows of the run name (L21 §5.1). */
+  work: Pick<
+    NonNullable<UsageEventInput['attribution']>,
+    'taskId' | 'automationId' | 'automationRunId' | 'projectId'
+  >;
   runId: string;
   rootRunId: string;
   parentRunId: string | null;

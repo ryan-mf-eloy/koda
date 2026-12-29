@@ -1,6 +1,6 @@
 import { onTestFinished, describe, expect, it } from 'vitest';
 import { runMigrations } from '../migrate';
-import { migratedTestDb, seedSession } from '../testing';
+import { migratedTestDb, seedSession, seedToolRun } from '../testing';
 import { MIGRATIONS } from '.';
 
 const old = MIGRATIONS.filter((migration) => migration.id < '20261225');
@@ -60,6 +60,24 @@ describe('M6 to M7 schema', () => {
       task_id: null,
       automation_id: null,
     });
+    expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
+  });
+
+  it('R4136: a run keeps its ledger purpose, and both parts of a mode cap go together', () => {
+    const { t, upgrade, exec, scalar } = schemaFixture();
+    seedToolRun(t);
+    exec("update runs set permission_mode='plan', code_purpose='review'");
+    upgrade();
+    expect(scalar('select purpose from runs')).toBe('review');
+    for (const sql of [
+      "update runs set permission_mode='ask'",
+      "update runs set purpose='title'",
+      "update runs set mode_cap='ask'",
+      "update runs set mode_cap_from='origin'",
+      "update runs set mode_cap='ask', mode_cap_from='user'",
+    ])
+      expect(() => exec(sql), sql).toThrow(/check/i);
+    exec("update runs set mode_cap='ask', mode_cap_from='origin', purpose='chat'");
     expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
   });
 

@@ -77,7 +77,7 @@ export function reporting(
   systemTokens: number,
 ) {
   const { ctx, deps } = host;
-  const { runId, conversationId, sessionId, parentRunId, rootRunId } = run;
+  const { runId, conversationId, sessionId, parentRunId, rootRunId, purpose } = run;
   const { runtime, hostId } = s.target;
   const providerId = idSchema('prv').parse(s.input.connectionId);
   const credentialId = idSchema('crd').parse(s.target.credentialId);
@@ -88,10 +88,6 @@ export function reporting(
     .prepare("select count(*) from session_events where run_id=? and type='model.fallback'")
     .pluck()
     .get(runId) as number;
-  const purpose =
-    'codePurpose' in run && (run.codePurpose === 'review' || run.codePurpose === 'explain-failure')
-      ? run.codePurpose
-      : 'chat';
   const clean = (text: string) => deps.context.redactor.redact(text).text;
   let last: string | null = null;
   let slug = s.start.model.slug;
@@ -153,6 +149,7 @@ export function reporting(
         rootRunId,
         stepId,
         ...(parentRunId ? { parentRunId } : {}),
+        ...run.work,
         ...(hostId ? { hostId } : {}),
       },
       fallbackHop,

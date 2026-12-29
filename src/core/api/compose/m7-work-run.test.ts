@@ -18,6 +18,7 @@ it('L07 §5.1: the model reads the instruction of a run that Koda started', asyn
     runs.ctx.db.write((tx) =>
       runs.work.start(tx, {
         trigger: 'task',
+        purpose: 'routing',
         principal: 'system',
         unattended: true,
         instructionSource: 'agent',
@@ -48,4 +49,11 @@ it('L07 §5.1: the model reads the instruction of a run that Koda started', asyn
   expect(prompts[0]).toContain('Prepare the harbour schedule');
   expect(prompts[1]).toContain('Prepare the harbour schedule');
   expect(prompts[1]).toContain('Now check the tides');
+  // L21 §5.1: the ledger says why the calls were made.
+  expect(
+    runs.ctx.db.conn
+      .prepare('select distinct purpose from usage_events where run_id in (?, ?)')
+      .pluck()
+      .all(first.runId, second.runId),
+  ).toEqual(['routing']);
 });

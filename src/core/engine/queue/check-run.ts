@@ -47,6 +47,7 @@ export function attendedRun(
 ): RunProvenance {
   return {
     trigger,
+    purpose: 'chat',
     principal,
     unattended: false,
     instructionSource: 'owner',
