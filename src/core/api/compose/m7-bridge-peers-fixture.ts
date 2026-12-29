@@ -36,7 +36,10 @@ function trouble() {
 
 export function telegramPeer(token: string) {
   const updates: { update_id: number; message: object }[] = [];
-  const files = new Map<string, { path: string; bytes: string; size?: number }>();
+  const files = new Map<
+    string,
+    { path: string; bytes: Uint8Array<ArrayBuffer> | string; size?: number }
+  >();
   const waiting = new Set<() => void>();
   const sent: Sent[] = [];
   const polls: string[] = [];
@@ -308,7 +311,7 @@ export function discordPeer(token: string) {
 export function whatsappPeer(token: string, appSecret: string) {
   const sent: Sent[] = [];
   const uploads: Sent[] = [];
-  const media = new Map<string, { bytes: string; host?: string }>();
+  const media = new Map<string, { bytes: Uint8Array<ArrayBuffer> | string; host?: string }>();
   const { fail, next } = trouble();
   const peer = {
     vendor: 'whatsapp' as const,
