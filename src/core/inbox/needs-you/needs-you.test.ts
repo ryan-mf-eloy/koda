@@ -6,7 +6,7 @@ import type { InboxService } from '../ports';
 import { createNeedsYou, type NeedsYouService } from './index';
 import { fakeSources, nid, relaxForeignKeys, type FakeSources } from './testing';
 import type { ApprovalSnapshot, RunSnapshot } from '../producers/ports';
-import { MAX_EVENT_ATTEMPTS, RETRY_MS } from '../producers/consumers';
+import { MAX_EVENT_ATTEMPTS, RETRY_MS } from '../../db';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;

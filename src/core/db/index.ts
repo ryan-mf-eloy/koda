@@ -25,6 +25,14 @@ export { createChangeFeed, type ChangeFeedOptions } from './change-feed';
 export { createSettingsRepository } from './settings';
 export { createKernelMeta } from './kernel-meta';
 export { createEventCursors, slowestCursor } from './event-cursors';
+export {
+  createWorkEvents,
+  MAX_EVENT_ATTEMPTS,
+  RETRY_MS,
+  type EventConsumer,
+  type StoredEvent,
+  type WorkEvents,
+} from './event-consumers';
 export { publishEvent, type EventPublisher } from './publish-event';
 export { createEventStore } from './events';
 export type * from './ports';

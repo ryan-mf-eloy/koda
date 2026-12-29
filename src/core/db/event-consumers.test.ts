@@ -1,0 +1,194 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+  createWorkEvents,
+  MAX_EVENT_ATTEMPTS,
+  RETRY_MS,
+  type EventConsumer,
+} from './event-consumers';
+import { createEventCursors } from './event-cursors';
+import { createEventStore } from './events';
+import { migratedTestDb, type MigratedTestDb } from './testing';
+
+const AGENT = 'agt_01J00000000000000000000001';
+const names = ['agent.created', 'agent.archived'] as const;
+type Name = (typeof names)[number];
+
+let t: MigratedTestDb;
+let listeners: Set<() => void>;
+const warn = vi.fn();
+beforeEach(() => {
+  t = migratedTestDb();
+  listeners = new Set();
+  warn.mockReset();
+});
+afterEach(() => t.close());
+
+const cursors = () => createEventCursors(t);
+const hub = () =>
+  createWorkEvents({
+    ...t,
+    cursors: cursors(),
+    warn,
+    onFeedAppended(handler) {
+      listeners.add(handler);
+      return () => listeners.delete(handler);
+    },
+  });
+
+function store(name: string, payload: Record<string, string> = { agentId: AGENT }, wake = true) {
+  const { seq } = t.db.write((tx) =>
+    createEventStore(t).append(tx, { name, principal: 'local-desktop', payload }),
+  );
+  if (wake) for (const listener of listeners) listener();
+  return seq;
+}
+
+/** Handled events land in a table, so a rollback takes them back. */
+function recorder(name: string, extra: Partial<EventConsumer<Name>> = {}): EventConsumer<Name> {
+  return {
+    name,
+    events: names,
+    handle(event, tx) {
+      tx.conn
+        .prepare('insert into kernel_meta (key, value, updated_at) values (?, ?, 0)')
+        .run(`${name}:${event.seq.toString()}`, JSON.stringify(event.name));
+    },
+    ...extra,
+  };
+}
+
+const handled = (name: string) =>
+  t.db.conn
+    .prepare('select key from kernel_meta where key like ? order by rowid')
+    .pluck()
+    .all(`${name}:%`)
+    .map((key) => Number(String(key).slice(name.length + 1)));
+
+it('L18 §2.5: a consumer without a cursor starts at the head and then handles each event once', () => {
+  store('agent.created');
+  const events = hub();
+  events.consume(recorder('triggers'));
+  events.start();
+  expect(handled('triggers')).toEqual([]);
+  const first = store('agent.created');
+  store('agent.updated');
+  const second = store('agent.archived');
+  events.drain();
+  expect(handled('triggers')).toEqual([first, second]);
+  events.stop();
+
+  const missed = store('agent.created');
+  const again = hub();
+  again.consume(recorder('triggers'));
+  again.start();
+  expect(handled('triggers')).toEqual([first, second, missed]);
+  const head = store('agent.updated');
+  hub().start();
+  expect(cursors().get('triggers')).toBe(missed);
+  const restarted = hub();
+  restarted.consume(recorder('triggers'));
+  restarted.start();
+  expect(cursors().get('triggers')).toBe(head);
+});
+
+it('R4104: a projection is rebuilt when its cursor is missing', () => {
+  store('agent.created');
+  const rebuild = vi.fn();
+  const events = hub();
+  events.start();
+  events.consume(recorder('task-dev', { rebuild }));
+  expect(rebuild).toHaveBeenCalledTimes(1);
+  store('agent.created');
+  expect(handled('task-dev')).toHaveLength(1);
+  expect(rebuild).toHaveBeenCalledTimes(1);
+});
+
+it('R4104: a failed event leaves nothing behind, is tried three times and then passed over', () => {
+  const events = hub();
+  let failing = true;
+  const attempts: number[] = [];
+  const published = vi.fn();
+  const base = recorder('triggers');
+  events.consume({
+    ...base,
+    handle(event, tx) {
+      base.handle(event, tx);
+      tx.afterCommit(published);
+      attempts.push(event.seq);
+      if (failing) throw new Error('locked');
+    },
+  });
+  events.consume(recorder('task-rules'));
+  events.start();
+  const first = store('agent.created');
+  // The other consumer is not held back, and the failed one shows no effect.
+  expect(handled('task-rules')).toEqual([first]);
+  expect(handled('triggers')).toEqual([]);
+  expect(published).not.toHaveBeenCalled();
+  failing = false;
+  t.clock.advance(RETRY_MS);
+  expect(handled('triggers')).toEqual([first]);
+  expect(published).toHaveBeenCalledTimes(1);
+
+  failing = true;
+  attempts.length = 0;
+  const poison = store('agent.created');
+  for (let i = 0; i < MAX_EVENT_ATTEMPTS + 2; i += 1) t.clock.advance(RETRY_MS);
+  expect(attempts).toEqual([poison, poison, poison]);
+  expect(t.clock.pendingTimers()).toBe(0);
+  failing = false;
+  const next = store('agent.created');
+  expect(handled('triggers')).toEqual([first, next]);
+});
+
+it('R4104: a passed over event rebuilds a projection, and a failed rebuild does not stop the consumer', () => {
+  const events = hub();
+  const rebuild = vi.fn();
+  events.consume({
+    ...recorder('needs-you'),
+    rebuild,
+    handle() {
+      throw new Error('bad');
+    },
+  });
+  events.start();
+  rebuild.mockClear();
+  store('agent.created');
+  for (let i = 0; i < MAX_EVENT_ATTEMPTS; i += 1) t.clock.advance(RETRY_MS);
+  expect(rebuild).toHaveBeenCalledTimes(1);
+  rebuild.mockImplementation(() => {
+    throw new Error('worse');
+  });
+  const last = store('agent.created');
+  for (let i = 0; i < MAX_EVENT_ATTEMPTS; i += 1) t.clock.advance(RETRY_MS);
+  expect(cursors().get('needs-you')).toBe(last);
+});
+
+it('L18 §2.5: events that a handler stores are handled in the same drain', () => {
+  const events = hub();
+  const base = recorder('triggers');
+  events.consume({
+    ...base,
+    handle(event, tx) {
+      base.handle(event, tx);
+      if (event.name === 'agent.created')
+        createEventStore(t).append(tx, {
+          name: 'agent.archived',
+          principal: 'system',
+          payload: { agentId: AGENT },
+        });
+    },
+  });
+  events.start();
+  const first = store('agent.created');
+  expect(handled('triggers')).toEqual([first, first + 1]);
+});
+
+it('L18 §2.4: a row that does not decode or names another actor is skipped', () => {
+  const events = hub();
+  events.consume(recorder('triggers'));
+  events.start();
+  store('agent.created', { agentId: 'nope' });
+  const good = store('agent.created');
+  expect(handled('triggers')).toEqual([good]);
+});

@@ -1,0 +1,219 @@
+import { parseEventPayload, type EventName, type EventPayload } from '@koda/contracts/events';
+import type { Principal } from '@koda/contracts/principal';
+import { PrincipalSchema } from '@koda/contracts/schemas/principal';
+import type { Clock } from '../kernel';
+import type { Db, EventCursors, WriteTx } from './ports';
+
+const PAGE = 200;
+/** A handler that throws is tried this many times in all before its event is passed over. */
+export const MAX_EVENT_ATTEMPTS = 3;
+/** The wait before a failed event is tried again when nothing else wakes the consumers. */
+export const RETRY_MS = 1_000;
+
+/** A stored event whose payload matched the catalogue. */
+export type StoredEvent<N extends EventName = EventName> = {
+  [K in N]: {
+    id: string;
+    seq: number;
+    at: number;
+    name: K;
+    principal: Principal;
+    payload: EventPayload<K>;
+  };
+}[N];
+
+export interface EventConsumer<N extends EventName = EventName> {
+  /** The row of `event_cursors` (L18 §2.5). */
+  name: string;
+  events: readonly N[];
+  /**
+   * Handles one event in the transaction that also moves the cursor, so it happens exactly once.
+   * A throw rolls everything of the event back.
+   */
+  handle(event: StoredEvent<N>, tx: WriteTx): void;
+  /**
+   * Builds the projection from current state. It runs when the cursor is missing and after an
+   * event was passed over. A consumer without it starts at the newest event.
+   */
+  rebuild?(tx: WriteTx): void;
+}
+
+/** The durable consumers of the stored events (L18 §2.5, R4104). */
+export interface WorkEvents {
+  /** Consumers handle the events in the order in which they were registered. */
+  consume<N extends EventName>(consumer: EventConsumer<N>): void;
+  /** Catches up, then follows the feed. A consumer added later catches up at once. */
+  start(): void;
+  stop(): void;
+  /** Handles every pending event now. */
+  drain(): void;
+}
+
+export interface WorkEventsDeps {
+  db: Db;
+  clock: Clock;
+  cursors: EventCursors;
+  /** A stored event and a feed row commit together, so the feed's append is the wake-up. */
+  onFeedAppended(handler: () => void): () => void;
+  warn(message: string, fields: Record<string, unknown>): void;
+}
+
+interface EventRow {
+  id: string;
+  seq: number;
+  at: number;
+  name: EventName;
+  principal: string;
+  payload: string;
+}
+
+/** A row that does not decode, or whose actor is not its principal, is no event for anyone. */
+function decode(row: EventRow): StoredEvent | undefined {
+  const principal = PrincipalSchema.safeParse(row.principal);
+  if (!principal.success) return undefined;
+  let json: unknown;
+  try {
+    json = JSON.parse(row.payload);
+  } catch {
+    return undefined;
+  }
+  const payload = parseEventPayload(row.name, json);
+  if (!payload.success) return undefined;
+  if ('actor' in payload.data && payload.data.actor !== row.principal) return undefined;
+  const { id, seq, at, name } = row;
+  return { id, seq, at, name, principal: principal.data, payload: payload.data } as StoredEvent;
+}
+
+export function createWorkEvents(deps: WorkEventsDeps): WorkEvents {
+  const { db, cursors } = deps;
+  const headOf = db.conn.prepare<[], number>('select coalesce(max(seq), 0) from events').pluck();
+  const head = () => headOf.get() ?? 0;
+
+  function build(consumer: EventConsumer) {
+    const { name } = consumer;
+    const page = db.conn.prepare(
+      `select id, seq, at, name, principal, payload from events
+        where seq > ? and name in (${consumer.events.map(() => '?').join(', ')})
+        order by seq limit ${PAGE.toString()}`,
+    );
+    /** Failed attempts of the event the consumer stands at. */
+    let attempts = 0;
+
+    /** The newest event known to hold nothing for this consumer, so a drain reads no row twice. */
+    let scanned = 0;
+
+    function init(): boolean {
+      try {
+        db.write((tx) => {
+          consumer.rebuild?.(tx);
+          cursors.set(tx, name, head());
+        });
+        return true;
+      } catch (error) {
+        deps.warn('event consumer could not rebuild', {
+          consumer: name,
+          error: error instanceof Error ? error.message : 'unknown',
+        });
+        return false;
+      }
+    }
+
+    /** False: the event is tried again later. */
+    function handled(event: StoredEvent): boolean {
+      try {
+        db.write((tx) => {
+          consumer.handle(event, tx);
+          cursors.set(tx, name, event.seq);
+        });
+        attempts = 0;
+        return true;
+      } catch (error) {
+        attempts += 1;
+        const fields = {
+          consumer: name,
+          event: event.name,
+          seq: event.seq,
+          attempt: attempts,
+          error: error instanceof Error ? error.message : 'unknown',
+        };
+        if (attempts < MAX_EVENT_ATTEMPTS) {
+          deps.warn('event consumer will retry an event', fields);
+          return false;
+        }
+        attempts = 0;
+        deps.warn('event consumer passed over an event', fields);
+        if (!consumer.rebuild || !init()) db.write((tx) => cursors.set(tx, name, event.seq));
+        return true;
+      }
+    }
+
+    return {
+      /** Whether the consumer stands before an event that failed. */
+      waiting: () => attempts > 0,
+      /** True when it handled something, so another pass may find more. */
+      step(): boolean {
+        if (cursors.get(name) === undefined && !init()) return false;
+        const from = Math.max(cursors.get(name) ?? 0, scanned);
+        // Read before the page: a handler may store events of its own.
+        const end = head();
+        if (end <= from) return false;
+        const rows = page.all(from, ...consumer.events) as EventRow[];
+        for (const row of rows) {
+          const event = decode(row);
+          if (event && !handled(event)) return false;
+        }
+        scanned = rows.length < PAGE ? end : (rows.at(-1)?.seq ?? end);
+        return rows.length > 0;
+      },
+      /** Its position limits the event trim, also when it never reads the newest events. */
+      toHead(): void {
+        if (attempts > 0 || (cursors.get(name) ?? 0) >= head()) return;
+        db.write((tx) => cursors.set(tx, name, head()));
+      },
+    };
+  }
+
+  const consumers: ReturnType<typeof build>[] = [];
+  let off: (() => void) | undefined;
+  let cancelRetry: (() => void) | undefined;
+  let draining = false;
+
+  function drain(): void {
+    if (draining) return;
+    draining = true;
+    try {
+      while (consumers.map((consumer) => consumer.step()).some(Boolean));
+    } finally {
+      draining = false;
+    }
+    if (!off || cancelRetry || !consumers.some((consumer) => consumer.waiting())) return;
+    cancelRetry = deps.clock.setTimer(RETRY_MS, () => {
+      cancelRetry = undefined;
+      drain();
+    });
+  }
+
+  function catchUp(): void {
+    drain();
+    for (const consumer of consumers) consumer.toHead();
+  }
+
+  return {
+    consume(consumer) {
+      consumers.push(build(consumer as unknown as EventConsumer));
+      if (off) catchUp();
+    },
+    start() {
+      off?.();
+      off = deps.onFeedAppended(drain);
+      catchUp();
+    },
+    stop() {
+      off?.();
+      off = undefined;
+      cancelRetry?.();
+      cancelRetry = undefined;
+    },
+    drain,
+  };
+}
