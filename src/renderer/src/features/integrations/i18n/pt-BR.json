@@ -69,7 +69,11 @@
     "apiKey": "Chave de API",
     "email": "E-mail da conta",
     "accountId": "ID da conta",
-    "clientSecret": "Segredo do cliente"
+    "clientSecret": "Segredo do cliente",
+    "phoneNumberId": "ID do número de telefone",
+    "phoneNumberIdHint": "Um número longo, não o próprio telefone. No Meta for Developers, abra seu app e depois WhatsApp > Configuração da API.",
+    "appSecret": "Chave secreta do app",
+    "appSecretHint": "No Meta for Developers, abra seu app e depois Configurações do app > Básico. O Koda a usa para conferir se as mensagens vêm da Meta."
   },
   "database": {
     "local": "A conexão PostgreSQL fica neste computador porque outros hosts não podem aplicar estas configurações de TLS.",

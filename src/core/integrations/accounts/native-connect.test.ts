@@ -1,6 +1,7 @@
 import { it, expect } from 'vitest';
 import { caller, f } from '../../../../test/fixtures/mcp-oauth/harness';
 import { createIntegrationCatalogue } from '../catalogue';
+import { READY_CONNECTORS } from '../catalogue/ready';
 import { fixture as peer } from '../native/fixture';
 import { fixture, run } from './fixture';
 async function submit(id: string, values: Record<string, string>) {
@@ -24,6 +25,51 @@ async function submit(id: string, values: Record<string, string>) {
   await api.submitForm({ requestId, values }, caller.principal);
   return requestId;
 }
+it('L16 AC 32: a WhatsApp account keeps its number and app secret, and asks for them when they are missing', async () => {
+  const { accounts, deps } = fixture();
+  deps.catalogue = createIntegrationCatalogue({ ready: READY_CONNECTORS });
+  const number = { id: '4915123', verified_name: 'Shop', display_phone_number: '+49 151 23' };
+  const { native, requests } = peer(Array.from({ length: 6 }, () => Response.json(number)));
+  deps.native = native;
+  const fields = { token: 'synthetic-token', phoneNumberId: '4915123', appSecret: 'synthetic-app' };
+  const start = async (mode: { kind: 'new' } | { kind: 'reconnect'; accountId: string }) =>
+    run(accounts, {
+      id: 'whatsapp',
+      method: 'token',
+      mode,
+      input: { secretFormId: await submit('whatsapp', fields) },
+    });
+  const result = await start({ kind: 'new' });
+  expect(result).toMatchObject({ state: 'completed' });
+  if (result?.state !== 'completed') return;
+  const { accountId } = result;
+  expect((await accounts.nativeContext(accountId)).fields).toEqual(fields);
+
+  f.t.db.write(({ conn }) =>
+    conn
+      .prepare(
+        "update integration_connection_details set fields_json = json_remove(fields_json, '$.phoneNumberId', '$.appSecret')",
+      )
+      .run(),
+  );
+  const sent = requests.length;
+  await expect(accounts.nativeContext(accountId)).rejects.toMatchObject({
+    code: 'integrations.account_expired',
+  });
+  await accounts.checkAccount({ id: 'whatsapp', accountId }, caller);
+  expect(accounts.account('whatsapp', accountId)).toMatchObject({
+    status: 'expired',
+    statusReason: { key: 'integrations.refresh_failed' },
+  });
+  expect(requests).toHaveLength(sent);
+
+  expect(await start({ kind: 'reconnect', accountId })).toMatchObject({
+    state: 'completed',
+    accountId,
+  });
+  expect((await accounts.nativeContext(accountId)).fields).toEqual(fields);
+  expect(accounts.account('whatsapp', accountId)).toMatchObject({ status: 'connected' });
+});
 const token = 'synthetic-token';
 const secret = { clientId: 'fixture-app', clientSecret: 'synthetic-password' };
 const shop = {
