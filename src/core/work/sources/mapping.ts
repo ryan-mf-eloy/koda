@@ -66,6 +66,33 @@ export function defaultStateMap(
   };
 }
 
+/**
+ * The map of a link whose tools named only the states they had seen, and Linear's by name. What it
+ * says is kept under the ids, and the rest is filled in as for a new link.
+ */
+export function completeStateMap(
+  source: LinkedSource,
+  map: TaskStateMap,
+  upstream: readonly UpstreamState[],
+  board: readonly BoardState[],
+): TaskStateMap {
+  const idOf = (key: string) =>
+    upstream.find(({ id }) => id === key)?.id ?? upstream.find(({ name }) => name === key)?.id;
+  const full = defaultStateMap(source, upstream, board);
+  const kept = Object.entries(map.in).flatMap(([key, state]) => {
+    const id = idOf(key);
+    return id === undefined ? [] : [[id, state] as const];
+  });
+  const out = Object.entries(map.out).flatMap(([state, key]) => {
+    const id = key == null ? undefined : idOf(key);
+    return id === undefined ? [] : [[state, id] as const];
+  });
+  return {
+    in: { ...full.in, ...Object.fromEntries(kept) },
+    out: { ...full.out, ...Object.fromEntries(out) },
+  };
+}
+
 /** A tracker without a review or a backlog state takes the nearest one it has. */
 function outsideKind(
   category: TaskStatus,

@@ -31,6 +31,15 @@ export interface UpstreamComment {
   marker?: string | undefined;
 }
 
+/** The three parts of a `ref`. */
+export const refParts = (ref: string): { siteId: string; id: string } => {
+  const [, siteId = '', id = ''] = ref.split(':');
+  return { siteId, id };
+};
+
+/** Whether a `ref` only has the key: what an MCP server tells about an issue of Linear. */
+export const isKeyRef = (ref: string): boolean => /^[A-Za-z]\w*-\d+$/.test(refParts(ref).id);
+
 /** One whole issue, read at once. */
 export interface UpstreamIssue {
   id: string;
@@ -101,11 +110,14 @@ export interface JiraRequest {
   path: string;
   query?: Readonly<Record<string, string>>;
   json?: unknown;
+  /** The site it is meant for. Another credential can name another one since. */
+  site?: string | undefined;
 }
 
 /** One field as the tracker takes it. */
 export type UpstreamValue =
-  | { field: 'title' | 'description' | 'state' | 'assignee'; value: string }
+  | { field: 'title' | 'description' | 'assignee'; value: string }
+  | { field: 'state'; value: string }
   | { field: 'priority'; value: TaskPriority }
   | { field: 'due'; value: string | null }
   | { field: 'labels'; add: readonly string[]; remove: readonly string[] };
@@ -117,6 +129,8 @@ export type UpstreamValue =
  */
 export interface SourceDirectory {
   self(accountId: string, signal: AbortSignal): Promise<UpstreamSelf>;
+  /** The site of the credential as it is now, when it can name another one tomorrow. */
+  site?(accountId: string): string;
   scope(accountId: string, scopeId: string, signal: AbortSignal): Promise<UpstreamScope | null>;
   /** By id or key. */
   read(accountId: string, idOrKey: string, signal: AbortSignal): Promise<UpstreamIssue | null>;
@@ -147,19 +161,19 @@ export interface SourceWrites {
   /** Answers `no_transition` when the workflow there has no way to the state. */
   change(
     accountId: string,
-    issue: { id: string; scopeId: string },
+    issue: { id: string; ref: string; scopeId: string },
     change: UpstreamValue,
     signal: AbortSignal,
   ): Promise<'no_transition' | null>;
   /** Answers the id of the comment. `marker` is how `findComment` knows it again. */
   comment(
     accountId: string,
-    input: { issueId: string; text: string; marker: string },
+    input: { issueId: string; ref: string; text: string; marker: string },
     signal: AbortSignal,
   ): Promise<string>;
   findComment(
     accountId: string,
-    input: { issueId: string; marker: string; since: number },
+    input: { issueId: string; ref: string; marker: string; since: number },
     signal: AbortSignal,
   ): Promise<string | null>;
   /** The labels that exist there. Koda never makes one. */

@@ -202,7 +202,8 @@ export interface RunFacts {
 
 /** A task link that follows a resource (L17). */
 export interface LinkInterest extends EventResource {
-  linkId: string;
+  /** Null for an issue that was imported alone. */
+  linkId: string | null;
   events: readonly string[];
 }
 

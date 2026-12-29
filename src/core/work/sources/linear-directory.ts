@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import { trackerLabels } from '../board';
+import { filterOf, passes } from './linear-filter';
 import { toLinearPriority } from './mapping';
 import { FoundSchema, linearIssue, LINEAR_QUERIES, LinearIssueSchema } from './linear-queries';
 import { keyIn, parsed } from './parse';
@@ -29,22 +30,6 @@ const LabelsSchema = z.object({
   }),
 });
 const DoneSchema = z.object({ done: z.object({ success: z.literal(true) }) });
-
-/** What `task_source_links.filter` holds for Linear (L17 §2.2.1). */
-const FilterSchema = z.strictObject({
-  labels: z.array(z.string().min(1).max(100)).max(20).optional(),
-  assignee: z.enum(['me', 'anyone']).optional(),
-  stateTypes: z.array(z.string().min(1).max(40)).max(10).optional(),
-});
-
-function filterOf(filter: string): z.infer<typeof FilterSchema> {
-  if (filter.trim() === '') return {};
-  try {
-    return FilterSchema.parse(JSON.parse(filter));
-  } catch {
-    throw new KodaError('tasks.invalid_filter');
-  }
-}
 
 const refused = () => new KodaError('rpc.invalid_input', { detail: 'the tracker refused it' });
 
@@ -204,11 +189,9 @@ export function linearDirectory(http: Pick<TrackerHttp, 'linear'>): SourceDirect
     checkFilter: (_accountId, _scopeId, filter) =>
       Promise.resolve().then(() => void filterOf(filter)),
     async matches(accountId, issue, filter, signal) {
-      const { labels: wanted, assignee, stateTypes } = filterOf(filter);
-      if (stateTypes?.length && !stateTypes.includes(issue.state.type)) return false;
-      const own = new Set(trackerLabels(issue.labels));
-      if (wanted?.length && !trackerLabels(wanted).some((name) => own.has(name))) return false;
-      return assignee !== 'me' || issue.assignee?.id === (await this.self(accountId, signal)).id;
+      const wanted = filterOf(filter);
+      const me = wanted.assignee === 'me' ? (await this.self(accountId, signal)).id : null;
+      return passes(issue, wanted, me);
     },
     write,
   };

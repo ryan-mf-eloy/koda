@@ -8,6 +8,7 @@ import {
   JiraStatusSchema,
   JiraUserSchema,
 } from './jira-issue';
+import { clauseOf, quoted } from './jira-jql';
 import { jiraWrites } from './jira-writes';
 import { keyIn, parsed } from './parse';
 import type { FoundIssue, JiraRequest, SourceDirectory, TrackerHttp, UpstreamState } from './ports';
@@ -28,23 +29,6 @@ const Found = z.object({
     }),
   ),
 });
-
-const quoted = (text: string) => `"${text.replace(/["\\]/g, '\\$&')}"`;
-
-/** One clause: it must not end the brackets around it or choose the order. */
-function clauseOf(filter: string): string {
-  const bare = filter.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""');
-  let depth = 0;
-  for (const sign of bare) {
-    if (sign === '(') depth += 1;
-    if (sign === ')') depth -= 1;
-    if (depth < 0) break;
-  }
-  const open = /["']/.test(bare.replaceAll('""', ''));
-  if (depth !== 0 || open || /\border\s+by\b/i.test(bare))
-    throw new KodaError('tasks.invalid_filter');
-  return filter.trim();
-}
 
 export function jiraDirectory(http: Pick<TrackerHttp, 'jira' | 'jiraSite'>): SourceDirectory {
   const ask = async <T>(
@@ -81,6 +65,7 @@ export function jiraDirectory(http: Pick<TrackerHttp, 'jira' | 'jiraSite'>): Sou
   }
 
   return {
+    site: (accountId) => http.jiraSite(accountId),
     async self(accountId, signal) {
       const user = await ask(JiraUserSchema, accountId, { path: '/rest/api/3/myself' }, signal);
       if (!user) throw new KodaError('tasks.external_unparseable');

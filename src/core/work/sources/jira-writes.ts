@@ -5,7 +5,7 @@ import { markdownToAdf } from './adf-write';
 import { JiraCommentSchema, MARKER } from './jira-issue';
 import { toJiraPriority } from './mapping';
 import { parsed } from './parse';
-import type { SourceWrites, TrackerHttp, UpstreamValue } from './ports';
+import { refParts, type SourceWrites, type TrackerHttp, type UpstreamValue } from './ports';
 
 /** What a two-way link changes in Jira (L17 §5.10.3, §5.10.5). */
 
@@ -47,20 +47,27 @@ export function jiraWrites(http: Pick<TrackerHttp, 'jira'>): SourceWrites {
     return found;
   }
 
-  async function moveTo(accountId: string, path: string, state: string, signal: AbortSignal) {
+  async function moveTo(
+    accountId: string,
+    site: string,
+    path: string,
+    state: string,
+    signal: AbortSignal,
+  ) {
     const { transitions } = parsed(
       Transitions,
-      await ask(accountId, { path: `${path}/transitions` }, signal),
+      await ask(accountId, { site, path: `${path}/transitions` }, signal),
     );
     const transition = transitions.find(({ to }) => to.id === state);
     if (!transition) return 'no_transition';
     const json = { transition: { id: transition.id } };
-    await ask(accountId, { method: 'POST', path: `${path}/transitions`, json }, signal);
+    await ask(accountId, { site, method: 'POST', path: `${path}/transitions`, json }, signal);
     return null;
   }
 
   async function bodyOf(
     accountId: string,
+    site: string,
     path: string,
     change: Exclude<UpstreamValue, { field: 'state' }>,
     signal: AbortSignal,
@@ -78,8 +85,8 @@ export function jiraWrites(http: Pick<TrackerHttp, 'jira'>): SourceWrites {
         const name = toJiraPriority(change.value);
         return { fields: { priority: name === null ? null : { name } } };
       }
-      case 'labels': {
-        const request = { path, query: { fields: 'labels' } };
+      default: {
+        const request = { site, path, query: { fields: 'labels' } };
         const own = parsed(OwnLabels, await ask(accountId, request, signal)).fields.labels;
         const known = change.add.length > 0 ? await labels(accountId, signal) : [];
         const named = (list: readonly string[], name: string) =>
@@ -98,17 +105,19 @@ export function jiraWrites(http: Pick<TrackerHttp, 'jira'>): SourceWrites {
   }
 
   return {
-    async change(accountId, { id }, change, signal) {
+    async change(accountId, { id, ref }, change, signal) {
+      const site = refParts(ref).siteId;
       const path = `/rest/api/3/issue/${encodeURIComponent(id)}`;
-      if (change.field === 'state') return moveTo(accountId, path, change.value, signal);
-      const json = await bodyOf(accountId, path, change, signal);
-      await ask(accountId, { method: 'PUT', path, json }, signal);
+      if (change.field === 'state') return moveTo(accountId, site, path, change.value, signal);
+      const json = await bodyOf(accountId, site, path, change, signal);
+      await ask(accountId, { site, method: 'PUT', path, json }, signal);
       return null;
     },
-    async comment(accountId, { issueId, text, marker }, signal) {
+    async comment(accountId, { issueId, ref, text, marker }, signal) {
       const answer = await ask(
         accountId,
         {
+          site: refParts(ref).siteId,
           method: 'POST',
           path: `/rest/api/3/issue/${encodeURIComponent(issueId)}/comment`,
           json: { body: markdownToAdf(text), properties: [{ key: MARKER, value: marker }] },
@@ -117,8 +126,9 @@ export function jiraWrites(http: Pick<TrackerHttp, 'jira'>): SourceWrites {
       );
       return parsed(z.object({ id: z.string() }), answer).id;
     },
-    async findComment(accountId, { issueId, marker, since }, signal) {
+    async findComment(accountId, { issueId, ref, marker, since }, signal) {
       const path = `/rest/api/3/issue/${encodeURIComponent(issueId)}/comment`;
+      const site = refParts(ref).siteId;
       for (let page = 0; page < COMMENT_PAGES; page += 1) {
         const query = {
           orderBy: '-created',
@@ -126,7 +136,7 @@ export function jiraWrites(http: Pick<TrackerHttp, 'jira'>): SourceWrites {
           startAt: (page * COMMENT_PAGE).toString(),
           maxResults: COMMENT_PAGE.toString(),
         };
-        const { comments } = parsed(Comments, await ask(accountId, { path, query }, signal));
+        const { comments } = parsed(Comments, await ask(accountId, { site, path, query }, signal));
         const found = comments.find(({ properties }) =>
           properties?.some(({ key, value }) => key === MARKER && value === marker),
         );

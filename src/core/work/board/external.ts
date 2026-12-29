@@ -14,7 +14,8 @@ export interface ExternalReads {
   /** The task of an issue, also when another transport named the same issue in another way. */
   of(source: string, accountId: string, issue: { ref: string; key: string }): TaskRow | undefined;
   ofLink(linkId: string): TaskRow[];
-  countOf(linkId: string): number;
+  /** The tasks of a link with a change that found no room in the outbox. */
+  unsentOf(linkId: string): TaskRow[];
   /** Imported one by one, without a link. */
   single(source: string, accountId: string): TaskRow[];
   /** The tasks an account brought, with or without a link. */
@@ -62,7 +63,9 @@ export function externalReads({ conn }: Db): ExternalReads {
   const ofLink = by('t.external_link_id = ? order by t.id');
   const single = by('t.external_account_id = ? and t.source = ? and t.external_link_id is null');
   const ofAccount = by('t.external_account_id = ?');
-  const count = conn.prepare('select count(*) from tasks where external_link_id = ?').pluck();
+  const unsentOf = by(
+    "t.external_link_id = ? and json_extract(t.external_hashes, '$.unsent') is not null order by t.id",
+  );
   const labels = conn
     .prepare('select name from task_labels where task_id = ? and origin = ? order by name')
     .pluck();
@@ -88,7 +91,7 @@ export function externalReads({ conn }: Db): ExternalReads {
     of: (source, accountId, { ref, key }) =>
       (byRef.get(source, ref) ?? byKey.get(accountId, source, key)) as TaskRow | undefined,
     ofLink: (id) => ofLink.all(id) as TaskRow[],
-    countOf: (id) => count.get(id) as number,
+    unsentOf: (id) => unsentOf.all(id) as TaskRow[],
     single: (source, accountId) => single.all(accountId, source) as TaskRow[],
     ofAccount: (id) => ofAccount.all(id) as TaskRow[],
     labels: (id) => labels.all(id, 'upstream') as string[],

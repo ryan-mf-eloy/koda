@@ -43,6 +43,7 @@ export interface Move {
 
 /** What the sync keeps about a task. The board stores it and reads none of it. */
 export interface SyncColumns {
+  external_ref?: string;
   external_key?: string;
   external_url?: string;
   external_link_id?: string | null;
