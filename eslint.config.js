@@ -42,6 +42,8 @@ function coreConfig() {
           { type: 'core-kernel', pattern: `${core}/kernel/**` },
           { type: 'core-api', pattern: `${core}/api/**` },
           { type: 'core-host', pattern: `${core}/host/**` },
+          // Each area of `core/work` (L17 to L19, L25) is a module of its own. The first match wins.
+          { type: 'core-module', pattern: `${core}/work/*`, capture: ['module'] },
           { type: 'core-module', pattern: `${core}/*`, capture: ['module'] },
           { type: 'main', pattern: 'src/main/**' },
           { type: 'preload', pattern: 'src/preload/**' },

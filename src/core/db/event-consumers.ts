@@ -67,7 +67,10 @@ interface EventRow {
   payload: string;
 }
 
-/** A row that does not decode, or whose actor is not its principal, is no event for anyone. */
+/**
+ * A row that does not decode, or whose actor is another principal, is no event for anyone. Task
+ * events describe their actor in an object, which is not a principal (L17 §5.1).
+ */
 function decode(row: EventRow): StoredEvent | undefined {
   const principal = PrincipalSchema.safeParse(row.principal);
   if (!principal.success) return undefined;
@@ -79,7 +82,8 @@ function decode(row: EventRow): StoredEvent | undefined {
   }
   const payload = parseEventPayload(row.name, json);
   if (!payload.success) return undefined;
-  if ('actor' in payload.data && payload.data.actor !== row.principal) return undefined;
+  const actor = 'actor' in payload.data ? payload.data.actor : undefined;
+  if (typeof actor === 'string' && actor !== row.principal) return undefined;
   const { id, seq, at, name } = row;
   return { id, seq, at, name, principal: principal.data, payload: payload.data } as StoredEvent;
 }
