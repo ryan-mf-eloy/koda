@@ -1465,6 +1465,9 @@ credential on the same proxy and only the hosts in its consented configuration
   remote hosts as `write-capable`, subject to `ask` rules. Recheck the
   grant for each connection. A lost, revoked or mismatched checkout grants
   no connection (R2364).
+- The proxy takes a plain HTTP request apart and sends it again, so each request of a connection is
+  judged by itself and no site receives the proxy credentials. `CONNECT` and SOCKS are raw tunnels to
+  the one host that was judged (R4510).
 - **Tainted or unattended runs** get only `fetch-only` hosts (plus user entries marked
   `fetch-only`). A `write-capable` host is reachable there only after an `egress` approval for that
   run. Attended, untainted runs get both classes. The classification is reviewed every release;
