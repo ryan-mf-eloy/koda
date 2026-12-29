@@ -220,6 +220,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     resolveForSpawn: store.resolveForSpawn,
     computerToken: store.computerToken,
     setComputerToken: store.setComputerToken,
+    setLinkToken: store.setLinkToken,
     deleteOwned: store.deleteOwned,
     claimForm: forms.claim,
     authorizeForm: forms.authorizeForm,
