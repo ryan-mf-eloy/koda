@@ -53,6 +53,8 @@ function itemOf(sources: Sources, event: UpkeepEvent): Item | undefined {
     case 'knowledge.budget_paused': {
       const { itemId, agentId } = event.payload;
       const failed = event.name === 'knowledge.index_failed';
+      // The item of the account says it once, for everything that waits for its sign-in (L13 AC 18).
+      if (failed && event.payload.code === 'integrations.account_expired') return;
       // Tried again, resumed or removed by the time it is read: nothing to do.
       if (sources.knowledgeStatus(itemId) !== (failed ? 'failed' : 'paused')) return;
       return ofAgent(sources, agentId, {
