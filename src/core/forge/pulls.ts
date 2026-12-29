@@ -1,4 +1,5 @@
 import { PullRequestSchema, type PullRequestView } from '@koda/contracts/entities/forge';
+import type { Attempt } from './attempts';
 import type { Client } from './client';
 import { attribution, savePull } from './cache';
 import { all, recent, type Window } from './pages';
@@ -207,9 +208,9 @@ export async function refreshPulls(c: Client) {
     state === 'all' ? read(c, 'all', null, 1) : read(c, 'open', ['open', 'draft'], openWindow),
   );
 }
-/** Pulls in every state opened at or after `since`, to find one whose create answer was lost. */
-export async function created(c: Client, since: number) {
-  const recentEnough = (v: Row) => Date.parse(stamp(v.created_at ?? v.created_on)) >= since;
+/** Pulls in every state that can come from a create whose answer was lost, newest first. */
+export async function created(c: Client, first: Attempt) {
+  const recentEnough = (v: Row) => first.reaches(v.created_at ?? v.created_on);
   const { items } = await recent(
     c,
     c.pulls + query(c, 'all', 'created'),

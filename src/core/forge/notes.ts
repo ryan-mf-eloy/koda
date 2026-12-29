@@ -120,9 +120,9 @@ async function requestGitLabChanges(c: Client, n: number, note: string | undefin
   const body = { ids: [], reviewer_state: 'requested_changes', note };
   const sent = await c.receipts.settle(
     { path, method: 'POST', body },
-    async (since) => {
+    async (first) => {
       const own = await ownNotes(c, n, (r) => r.body === note);
-      return own.some((r) => Date.parse(r.at) >= since) ? 'done' : 'absent';
+      return own.some((r) => first.includes(r.at)) ? 'done' : 'absent';
     },
     'event',
   );

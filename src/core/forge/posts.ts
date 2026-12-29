@@ -19,8 +19,8 @@ export async function postOnce<T extends Found, R = T>(
   let found: T | undefined;
   const repeated = await c.receipts.settle(
     { path, method: 'POST', body },
-    async (since) => {
-      const matches = (await own()).filter((item) => Date.parse(item.at) >= since);
+    async (first) => {
+      const matches = (await own()).filter((item) => first.includes(item.at));
       found = matches[0];
       if (matches.length > 1) return 'unclear';
       return found ? 'done' : 'absent';

@@ -4,7 +4,7 @@ import type { Client } from './client';
 import { matchesGitLabPipeline, status } from './jobs';
 import { all } from './pages';
 import { active } from './pipeline-actions';
-import { fail, id, num, oid, row, segment, stamp, text, type Row } from './protocol';
+import { fail, id, num, oid, row, segment, text, type Row } from './protocol';
 
 type RetryTarget = Pick<PipelineView, 'id' | 'commitSha'>;
 async function stillFailed(c: Client, path: string, n: string, expected?: RetryTarget) {
@@ -50,13 +50,13 @@ async function again(c: Client, { path, action }: Step) {
   const write = { path: path + action, method: 'POST' };
   const repeated = await c.receipts.settle(
     write,
-    async (since) => {
+    async (first) => {
       const v = row(await c.get(path));
       if (active(v)) return 'done';
       if (!path.startsWith('/actions/runs/'))
         return (await replaced(c, path, v)) ? 'done' : 'absent';
       const at = v.run_started_at;
-      return at !== undefined && Date.parse(stamp(at)) >= since ? 'done' : 'absent';
+      return at !== undefined && first.includes(at) ? 'done' : 'absent';
     },
     'event',
   );

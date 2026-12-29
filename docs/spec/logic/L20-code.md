@@ -1065,6 +1065,8 @@ An unconfirmed write is never automatically replayed.
 - If it did not take effect, wait until 120 s have passed since the lost request, because a
   provider can still be working on it. Until then return `run.outcome_unknown`. A write that sets
   one absolute state (close, assign, resolve, approve, cancel, auto-merge) needs no wait.
+- Compare times on the provider's clock, with the offset that the `Date` header of its responses
+  gives. Without that header, an equal entry up to 10 minutes older leaves the outcome unknown.
 - If several objects match, or the state cannot answer, return `run.outcome_unknown`.
 - One hour after a lost comment, review, run or retry, an equal request is a new one.
 - A lost merge covers every merge method of the same head commit.

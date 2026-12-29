@@ -1,11 +1,12 @@
+import type { Attempt } from './attempts';
 import type { Client } from './client';
 import { status } from './jobs';
 import { runs } from './pipelines';
-import { fail, row, rows, segment, stamp, type Row } from './protocol';
+import { fail, row, rows, segment, type Row } from './protocol';
 import { login } from './reviews';
 
-/** Newest manual runs of one branch that this account started at or after `since`. */
-async function started(c: Client, ref: string, path: string, since: number) {
+/** Newest manual runs of one branch that this account started since the first attempt. */
+async function started(c: Client, ref: string, path: string, first: Attempt) {
   const branch = encodeURIComponent(ref);
   const list = c.gh
     ? path.replace(/dispatches$/, 'runs?event=workflow_dispatch&per_page=100&branch=' + branch)
@@ -19,17 +20,17 @@ async function started(c: Client, ref: string, path: string, since: number) {
   const found = rows(c.gl ? data : row(data)[c.gh ? 'workflow_runs' : 'values']);
   return found.filter((v) => {
     if ((v.head_branch ?? v.ref ?? row(v.target ?? {}).ref_name) !== ref) return false;
-    if (Date.parse(stamp(v.created_at ?? v.created_on)) < since) return false;
     const user = v.actor ?? v.creator;
-    return user === undefined || login(user) === c.t.handle;
+    if (user !== undefined && login(user) !== c.t.handle) return false;
+    return first.includes(v.created_at ?? v.created_on);
   });
 }
 /** Starts one run. A lost answer is resolved from the runs that exist now (L20 §5.9, R4070). */
 async function start(c: Client, ref: string, path: string, body: unknown) {
   const repeated = await c.receipts.settle(
     { path, method: 'POST', body },
-    async (since) => {
-      const found = await started(c, ref, path, since);
+    async (first) => {
+      const found = await started(c, ref, path, first);
       // The provider does not return the inputs, so two runs cannot be told apart.
       if (found.length > 1) return 'unclear';
       return found.length ? 'done' : 'absent';

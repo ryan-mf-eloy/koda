@@ -36,8 +36,8 @@ export async function create(
           destination: { branch: { name: base } },
         };
   let result: Row | undefined;
-  await c.receipts.settle({ path: c.pulls, method: 'POST', body }, async (since) => {
-    const matches = (await created(c, since)).filter((v) => {
+  await c.receipts.settle({ path: c.pulls, method: 'POST', body }, async (first) => {
+    const matches = (await created(c, first)).filter((v) => {
       const item = present(c, v);
       return (
         item.author.name === c.t.handle &&
@@ -45,7 +45,8 @@ export async function create(
         item.targetBranch === base &&
         item.headSha === headSha &&
         item.title === body.title &&
-        item.body === i.body
+        item.body === i.body &&
+        first.includes(v.created_at ?? v.created_on)
       );
     });
     result = matches[0];

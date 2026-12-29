@@ -1,5 +1,7 @@
+import * as z from 'zod';
+import { ProviderClock, attempt, type Attempt } from './attempts';
 import type { ForgeDeps, ForgeTarget } from './ports';
-import { digest, fail, scope } from './protocol';
+import { digest, fail, json, parse, scope } from './protocol';
 
 /** Time for a provider to finish, and to list, a request whose answer was lost. */
 export const settlingMs = 120000;
@@ -22,36 +24,51 @@ export type Effect = 'done' | 'absent' | 'unclear';
  */
 export type Kind = 'once' | 'set' | 'event';
 
+const saved = z.object({ fetched_at: z.number(), payload_json: z.string() });
+const details = z.object({ offset: z.number().optional() });
+
 /** An accepted write may still be followed by a failed response parse or refresh.
  * Keep only a fingerprint until the enclosing command has verified its result. */
 export class Receipts {
   private readonly keys = new Set<string>();
   private recovering = false;
+  /** The provider's time, as its latest response to this client stated it. */
+  readonly time: ProviderClock;
   get uncertain() {
     return this.keys.size > 0 || this.recovering;
   }
   constructor(
     private readonly d: ForgeDeps,
     private readonly target: ForgeTarget,
-  ) {}
+  ) {
+    this.time = new ProviderClock(d.clock);
+  }
   private key(path: string, method: string, body: unknown) {
     return 'receipt:' + digest(scope(this.target), path, method, body);
   }
   private peek(path: string, method: string, body: unknown) {
     const found = this.d.db.conn
-      .prepare("select fetched_at from forge_objects where repo_id=? and kind='job' and key=?")
-      .pluck()
+      .prepare(
+        "select fetched_at,payload_json from forge_objects where repo_id=? and kind='job' and key=?",
+      )
       .get(this.target.repoId, this.key(path, method, body));
-    return typeof found === 'number' ? found : null;
+    if (!found) return null;
+    const { fetched_at: at, payload_json: payload } = parse(saved, found);
+    return { at, offset: parse(details, json(payload)).offset };
   }
   begin(path: string, method: string, body: unknown) {
     const key = this.key(path, method, body);
     this.d.db.write(({ conn }) => {
       const result = conn
         .prepare(
-          "insert or ignore into forge_objects(repo_id,kind,key,state,sort_at,payload_json,fetched_at) values(?,'job',?,'pending',0,'{}',?)",
+          "insert or ignore into forge_objects(repo_id,kind,key,state,sort_at,payload_json,fetched_at) values(?,'job',?,'pending',0,?,?)",
         )
-        .run(this.target.repoId, key, this.d.clock.now());
+        .run(
+          this.target.repoId,
+          key,
+          JSON.stringify({ offset: this.time.offset }),
+          this.d.clock.now(),
+        );
       if (!result.changes) {
         this.recovering = true;
         fail('run.outcome_unknown');
@@ -78,17 +95,23 @@ export class Receipts {
    */
   async settle(
     writes: Write | Write[],
-    read: (since: number) => Effect | Promise<Effect>,
+    read: (first: Attempt) => Effect | Promise<Effect>,
     kind: Kind = 'once',
   ) {
     const list = [writes].flat();
-    const open = list.filter(({ path, method, body }) => this.peek(path, method, body) !== null);
+    const open = list.flatMap((write) => {
+      const sent = this.peek(write.path, write.method, write.body);
+      return sent ? [{ ...write, sent }] : [];
+    });
     if (!open.length) return false;
     this.recovering = true;
-    const times = open.map(({ path, method, body }) => this.peek(path, method, body) ?? 0);
-    // Provider timestamps can have a precision of one second.
-    const effect = await read(Math.floor(Math.min(...times) / 1000) * 1000);
-    const age = this.d.clock.now() - Math.max(...times);
+    const first = attempt(
+      open.map((write) => write.sent),
+      this.time,
+    );
+    const seen = await read(first);
+    const effect = seen === 'absent' && first.ambiguous() ? 'unclear' : seen;
+    const age = this.d.clock.now() - Math.max(...open.map((write) => write.sent.at));
     const settled = kind === 'set' || age >= settlingMs;
     const renewed = kind === 'event' && age >= repeatMs;
     if ((effect === 'unclear' && !renewed) || (effect === 'absent' && !settled))

@@ -179,6 +179,7 @@ export class Client {
       this.check();
       active.throwIfAborted();
       this.pool.observe(this.t, r);
+      this.receipts.time.observe(r.headers.get('date'));
       this.lastStatus = r.status;
       const remaining =
         r.headers.get('x-ratelimit-remaining') ?? r.headers.get('ratelimit-remaining');

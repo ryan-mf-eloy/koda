@@ -69,7 +69,9 @@ it('L20 §5.9 / R4070: one failed answer does not disable a workflow run for goo
   };
   const f = fixture((r, path) => {
     if (r.method === 'POST') return new Response(null, { status: ++posts === 1 ? 502 : 201 });
-    return Response.json(path.endsWith('/runs') ? { workflow_runs: [] } : run);
+    // The run started a minute before the attempt, on the provider's clock.
+    const headers = { Date: new Date(f.clock.now()).toUTCString() };
+    return Response.json(path.endsWith('/runs') ? { workflow_runs: [] } : run, { headers });
   });
   f.clock.advance(Date.parse(pull.created_at) + 60000 - f.clock.now());
   const rerun = () =>
@@ -160,4 +162,68 @@ it('L20 §5.8 / R4070: closing a pull again after a lost answer reads it first a
   await expect(close()).rejects.toMatchObject({ code: 'forge.unavailable' });
   expect(await close()).toMatchObject({ value: { state: 'closed' } });
   expect(writes).toBe(2);
+});
+
+const second = 1000;
+/** A pull whose comments live on a provider with its own clock, `skew` ms from this machine's. */
+function skewed(skew: number, dated = true) {
+  const state = { posts: 0, skew };
+  const replies: object[] = [];
+  const root = { id: 5, created_at: pull.created_at, content: { raw: 'why' } };
+  const add = (at: number) =>
+    replies.push({
+      id: 6 + replies.length,
+      parent: { id: 5 },
+      // The provider keeps whole seconds.
+      created_at: toIso(Math.floor(at / second) * second),
+      content: { raw: 'fixed' },
+      user: { nickname: 'bob' },
+    });
+  const now = () => f.clock.now() + state.skew;
+  const f = fixture((r, path) => {
+    const headers: Record<string, string> = dated ? { Date: new Date(now()).toUTCString() } : {};
+    if (r.method === 'POST') {
+      state.posts++;
+      add(now());
+      if (state.posts === 1) throw new TypeError('lost');
+      return Response.json(replies.at(-1), { status: 201, headers });
+    }
+    const values = path.endsWith('/comments')
+      ? [{ ...root, user: { nickname: 'alice' } }, ...replies]
+      : [];
+    return Response.json({ values }, { headers });
+  }, 'bitbucket');
+  const reply = () => f.service.replyThread({ ...f.subject, threadId: '5', body: 'fixed' }, caller);
+  return { f, state, reply, older: (ms: number) => add(now() - ms) };
+}
+it('L20 §5.8 / R4070: a local clock ahead of the provider does not post a comment twice', async () => {
+  const { f, state, reply } = skewed(-90 * second);
+  await expect(reply()).rejects.toMatchObject({ code: 'forge.unavailable' });
+  f.clock.advance(settlingMs);
+  expect(await reply()).toMatchObject({ value: { id: '6' } });
+  expect(state.posts).toBe(1);
+});
+it('L20 §5.8 / R4070: a local clock corrected between two attempts does not post twice', async () => {
+  const { f, state, reply } = skewed(-90 * second);
+  await expect(reply()).rejects.toMatchObject({ code: 'forge.unavailable' });
+  state.skew = 0;
+  f.clock.advance(settlingMs);
+  expect(await reply()).toMatchObject({ value: { id: '6' } });
+  expect(state.posts).toBe(1);
+});
+it('L20 §5.8 / R4070: a local clock behind the provider does not claim an older equal comment', async () => {
+  const { f, state, reply, older } = skewed(90 * second);
+  older(60 * second);
+  await expect(reply()).rejects.toMatchObject({ code: 'forge.unavailable' });
+  f.clock.advance(settlingMs);
+  // Comment 6 is older than the first attempt, so only comment 7 can be its effect.
+  expect(await reply()).toMatchObject({ value: { id: '7' } });
+  expect(state.posts).toBe(1);
+});
+it('L20 §5.8 / R4070: without a provider date a near equal comment leaves the outcome unknown', async () => {
+  const { f, state, reply } = skewed(-90 * second, false);
+  await expect(reply()).rejects.toMatchObject({ code: 'forge.unavailable' });
+  f.clock.advance(settlingMs);
+  await expect(reply()).rejects.toMatchObject({ code: 'run.outcome_unknown' });
+  expect(state.posts).toBe(1);
 });

@@ -6,7 +6,7 @@ import { pipeline, pipelines } from './pipelines';
 import { cancel, dispatch } from './pipeline-actions';
 import { retry } from './retries';
 import { all } from './pages';
-import { fail, id, oid, row, segment, stamp } from './protocol';
+import { fail, id, oid, row, segment } from './protocol';
 
 function card({ repoId, id }: PipelineView) {
   return { type: 'ci' as const, repoId, pipelineId: id };
@@ -62,9 +62,9 @@ async function retryGitLab(c: Client, p: PipelineView, failedOnly: boolean) {
   const write = { path: path + '/retry', method: 'POST' };
   const repeated = await c.receipts.settle(
     write,
-    async (since) => {
+    async (first) => {
       const latest = await all(c, path + '/jobs');
-      const again = latest.some((v) => v.created_at && Date.parse(stamp(v.created_at)) >= since);
+      const again = latest.some((v) => v.created_at && first.includes(v.created_at));
       return again ? 'done' : 'absent';
     },
     'event',
