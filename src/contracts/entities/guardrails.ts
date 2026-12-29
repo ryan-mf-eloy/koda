@@ -19,6 +19,8 @@ const Micro = z.number().int().min(0);
 
 export const RuleIdSchema = idSchema('rul');
 export const BudgetIdSchema = idSchema('bud');
+/** The automation or routine that a rule belongs to: one type for reading and writing it. */
+const RuleAutomationIdSchema = z.union([idSchema('aut'), idSchema('rtn')]).nullable();
 
 /** L09 §5.1: `plan` < `ask` < `auto-edit` < `full-access`; the effective mode is a min of these. */
 export const EffectiveModeSchema = PermissionModeSchema;
@@ -105,7 +107,7 @@ export const RuleSourceSchema = z.enum(['approval', 'settings', 'automation_edit
 export const GuardrailRuleSchema = z.object({
   id: RuleIdSchema,
   agentId: idSchema('agt').nullable(),
-  automationId: z.string().max(64).nullable(),
+  automationId: RuleAutomationIdSchema,
   effect: RuleEffectSchema,
   matcher: RuleMatcherSchema,
   toolName: z.string().max(128).nullable(),
@@ -123,10 +125,7 @@ export const GuardrailRuleSchema = z.object({
 export const RuleFieldsSchema = z.object({
   agentId: idSchema('agt').nullable().optional(),
   /** Only runs of this automation follow the rule (L09 §5.14). It cannot change later. */
-  automationId: z
-    .union([idSchema('aut'), idSchema('rtn')])
-    .nullable()
-    .optional(),
+  automationId: RuleAutomationIdSchema.optional(),
   effect: RuleEffectSchema,
   matcher: RuleMatcherSchema,
   toolName: z.string().max(128).nullable().optional(),
