@@ -465,6 +465,18 @@ describe('mock Core simulator: the idle workers of the web demo (status bar, L22
     expect(patched.some((patch) => patch.runningAgents === 1)).toBe(true);
   });
 
+  it('an agent that just finished is not a worker while its last mood waits to be sent', async () => {
+    const mock = core();
+    const agentId = fixtureId('agt', 'sage');
+    const listed = async () =>
+      (await mock.client.status.snapshot({})).running.some((row) => row.agentId === agentId);
+    mock.sim.live.set(agentId, { mood: 'thinking', activity: null, workingCount: 1 });
+    expect(await listed()).toBe(true);
+    // Inside the 250 ms window: the stream still has `thinking`.
+    mock.sim.live.set(agentId, { mood: 'success', activity: null, workingCount: 0 });
+    expect(await listed()).toBe(false);
+  });
+
   it('the idle simulator leaves a stopped worker alone while it rests', async () => {
     const mock = core('live=on');
     const row = (await mock.client.status.snapshot({})).running[0];
