@@ -54,6 +54,7 @@ export default defineConfig({
             'src/contracts/**/*.test.ts',
             'src/main/**/*.test.ts',
             'src/driver/**/*.test.ts',
+            'src/preload/**/*.test.ts',
             'test/{lint,vite,i18n,setup,fake-model,fake-provider-http,fixtures}/**/*.test.ts',
           ],
           setupFiles: [egressGuard],
