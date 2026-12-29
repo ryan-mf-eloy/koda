@@ -8,10 +8,11 @@ import { requireState, writerOf, type TaskChange, type TaskRow } from '../board'
 import { announceResolved, type SyncCtx } from './context';
 import { startOfDay } from './due';
 import { agreedOf, fieldHash, hashOf, titleOf } from './fields';
+import { isText } from './holds';
 import { dropRow } from './lifecycle';
 import type { NoteStore } from './notes';
 import type { OutboxRow } from './outbox';
-import type { IssueField } from './ports';
+import type { IssueField, LinkedSource } from './ports';
 import { issueIdOf } from './read';
 
 /** What the user decides about values that wait (L17 §4.6, §5.10.5, §5.10.6). */
@@ -61,6 +62,9 @@ function editedText({ field, value }: NonNullable<ResolvePush['edited']>): strin
   if (field !== 'description') throw invalid('edited.field');
   return value;
 }
+
+const hashIn = (source: LinkedSource, task: TaskRow, field: 'title' | 'description') =>
+  fieldHash(source, field, task[field]);
 
 export function resolver(ctx: SyncCtx, notes: NoteStore) {
   function send(
@@ -161,8 +165,10 @@ export function resolver(ctx: SyncCtx, notes: NoteStore) {
         ctx.board.writes.edit(tx, id, changeFor(ctx, tx, row), writerOf(principal));
       } else {
         ctx.outbox.change(tx, row.id, { state: 'dropped' });
-        // A value that was refused is still in the task, so the tracker's is read again.
-        if (row.last_error !== null)
+        // A value that was refused, or that was written after the conflict, is still in the task,
+        // so the tracker's is read again.
+        const same = isText(field) && hashIn(link.source, task, field) === agreed[field];
+        if (row.last_error !== null || !same)
           this.readAgain(tx, task, link.account_id, link.scope_id, field);
       }
       ctx.board.writes.external.touched(tx, id);
@@ -177,9 +183,12 @@ export function resolver(ctx: SyncCtx, notes: NoteStore) {
       field: IssueField,
     ): void {
       const { [field]: _hash, placed, ...agreed } = agreedOf(task.external_hashes);
+      const source = task.source === 'jira' ? 'jira' : 'linear';
       ctx.board.writes.external.remember(tx, task.id, {
         external_hashes: JSON.stringify({
           ...agreed,
+          // The user gave this text up, so it is not one to keep in the history.
+          ...(isText(field) ? { [field]: hashIn(source, task, field) } : {}),
           ...(field === 'state' || placed === undefined ? {} : { placed }),
         }),
       });

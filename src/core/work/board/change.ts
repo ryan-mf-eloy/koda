@@ -47,6 +47,7 @@ export interface SyncColumns {
   external_key?: string;
   external_url?: string;
   external_link_id?: string | null;
+  external_account_id?: string | null;
   external_state_id?: string;
   external_assignee?: string | null;
   external_hashes?: string;
@@ -199,7 +200,7 @@ export function applyChange(
     if ('due_at' in sets) fields.push('due');
     if (codes.length > 0) fields.push('labels');
     if (moved) fields.push('state');
-    if (assigned && to !== null) fields.push('assignee');
+    if (assigned) fields.push('assignee');
     if (fields.length > 0) ctx.syncHooks?.edited({ task: next, fields, by: writer }, tx);
   }
   for (const event of history) writeEvent(ctx, tx, row.id, writer, event);

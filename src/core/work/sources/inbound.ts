@@ -94,7 +94,8 @@ export function createInbound({ ctx, notes, schema }: InboundDeps) {
       const now = ctx.board.reads.find(task.id);
       if (now?.external_ref !== task.external_ref || !now) return;
       if (issue === null) {
-        if (!isClosed(now.status)) markGone(ctx, tx, now, ctx.clock.now());
+        // Nobody told when, and the issue can come back as it was (R4705).
+        if (!isClosed(now.status)) markGone(ctx, tx, now, now.external_updated_at ?? 0);
       } else mergeIssue(ctx, tx, { link, task: now, issue });
     });
   }

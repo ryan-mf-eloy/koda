@@ -58,6 +58,7 @@ export function buildTaskSync(
       get: accounts.get,
       list: accounts.list,
       hasApi: accounts.hasApi,
+      credential: accounts.credential,
       // Neither tracker says beforehand what a key may write. The first refusal does (R4284).
       requireWrite: () => undefined,
     },
