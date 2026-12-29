@@ -61,6 +61,23 @@ it('L20 §5.9: unresolved conflicts block merge even when reviews are approved',
   expect(screen.queryByRole('checkbox', { name: 'merge.accept' })).toBeNull();
 });
 
+it('R4057: a pull from a fork offers no deletion of a branch in another repository', () => {
+  peer = codePeer({});
+  const box = (state: 'open' | 'merged') => (
+    <MemoryRouter>
+      <DataLayerProvider layer={peer.layer}>
+        <MergeBox pr={{ ...pr, state, mergeable: 'clean', fork: true }} host="github" />
+      </DataLayerProvider>
+    </MemoryRouter>
+  );
+  const page = render(box('open'));
+  expect(screen.getByRole('button', { name: 'merge.action.squash' })).toBeEnabled();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  page.rerender(box('merged'));
+  expect(screen.getByRole('heading', { name: 'merge.title.merged' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'merge.deleteBranch' })).toBeNull();
+});
+
 it('L20 §5.9: deleting a merged branch is a distinct confirmation pinned to the reviewed head', async () => {
   const remove = vi.fn(async () => ({ ok: true as const }));
   vi.spyOn(deleteHook, 'useDeleteMergedBranch').mockReturnValue({

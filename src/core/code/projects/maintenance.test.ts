@@ -156,15 +156,16 @@ describe.each(['sha1', 'sha256'] as const)('%s recovery', (format) => {
     await cycle();
     await expect(lstat(dir)).rejects.toMatchObject({ code: 'ENOENT' });
   });
-  it('L20 §5.4: a merged branch with a different local head is not a cleanup target', async ({
-    onTestFinished,
-  }) => {
-    const { p, t, deps, api, repoId } = await setup(migratedTestDb(), format, onTestFinished);
+  it.each([
+    ['a merged branch with a different local head', { fork: undefined }],
+    ['a branch that shares its name and head with a merged fork (R4057)', { fork: true }],
+  ])('L20 §5.4: %s is not a cleanup target', async (_, { fork }) => {
+    const { p, t, deps, api, repoId, git } = await setup(migratedTestDb(), format, onTestFinished);
     const { value } = await api.createWorktree({ repoId, from: { ref: 'main' } }, caller);
     const dir = p.access.resolve(value.id).root;
     await p.close();
     deps.settings.get = (key) => (key === 'git.autoCleanupWorktrees' ? '1d' : 'off');
-    const headSha = '1'.repeat(format === 'sha1' ? 40 : 64);
+    const headSha = fork ? await git('rev-parse', 'HEAD') : '1'.repeat(format === 'sha1' ? 40 : 64);
     t.db.write((tx) =>
       tx.conn
         .prepare(
@@ -173,7 +174,7 @@ describe.each(['sha1', 'sha256'] as const)('%s recovery', (format) => {
         .run(
           repoId,
           t.clock.now(),
-          JSON.stringify({ sourceBranch: value.branch, headSha }),
+          JSON.stringify({ sourceBranch: value.branch, headSha, fork }),
           t.clock.now(),
         ),
     );

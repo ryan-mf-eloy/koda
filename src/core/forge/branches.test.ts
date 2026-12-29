@@ -19,6 +19,7 @@ const endpoints = {
 };
 interface Flags {
   fork?: boolean;
+  gone?: boolean;
   default?: string;
   name?: string;
   open?: boolean;
@@ -43,14 +44,14 @@ function scenario(provider: Provider, flags: Flags = {}) {
   const item = {
     ...pull,
     state: flags.open ? 'open' : 'merged',
-    head: { sha: head, ref: name, repo: source },
+    head: { sha: head, ref: name, repo: flags.gone ? null : source },
     base: { ref: target, repo },
     source_branch: name,
     target_branch: target,
     sha: head,
-    source_project_id: source.id,
+    source_project_id: flags.gone ? null : source.id,
     target_project_id: repo.id,
-    source: { branch: { name }, commit: { hash: head }, repository: source },
+    source: { branch: { name }, commit: { hash: head }, repository: flags.gone ? null : source },
     destination: { branch: { name: target }, repository: repo },
   };
   const fx = fixture((req, path) => {
@@ -60,6 +61,8 @@ function scenario(provider: Provider, flags: Flags = {}) {
       return new Response(null, { status: flags.status ?? 204 });
     }
     if (path.endsWith('/3')) return Response.json(item);
+    if (/\/(?:pulls|merge_requests|pullrequests)$/.test(path))
+      return Response.json(provider === 'bitbucket' ? { values: [item] } : [item]);
     if (path.includes('/branches/') || path.includes('/git/ref/')) {
       if (flags.missing) return new Response(null, { status: 404 });
       return Response.json({
@@ -80,6 +83,7 @@ function scenario(provider: Provider, flags: Flags = {}) {
   }, provider);
   return {
     sent,
+    list: async () => (await fx.service.listPulls(fx.list, caller)).items,
     run: (expectBranch: string = branch) =>
       fx.service.deleteMergedBranch(
         { ...fx.subject, ...input, expectedSourceBranch: expectBranch },
@@ -102,6 +106,7 @@ it.each(['github', 'gitlab', 'bitbucket'] as const)(
   async (provider) => {
     for (const flags of [
       { fork: true },
+      { gone: true },
       { default: branch },
       { target: branch },
       { head: other },
@@ -116,6 +121,19 @@ it.each(['github', 'gitlab', 'bitbucket'] as const)(
         code: expect.any(String),
       });
       expect(sent).toEqual([]);
+    }
+  },
+);
+it.each(['github', 'gitlab', 'bitbucket'] as const)(
+  'R4057: %s says when the source branch is in another repository, even one that was deleted',
+  async (provider) => {
+    for (const [flags, fork] of [
+      [{}, undefined],
+      [{ fork: true }, true],
+      [{ gone: true }, true],
+    ] as const) {
+      const items = await scenario(provider, { ...flags, open: true }).list();
+      expect(items.map((p) => p.fork)).toEqual([fork]);
     }
   },
 );

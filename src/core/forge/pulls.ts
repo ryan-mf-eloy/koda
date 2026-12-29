@@ -43,10 +43,13 @@ export function branches(c: Client, v: Row) {
     targetBranch: text(c.bb ? row(dest.branch).name : dest.ref),
   };
 }
+/** False for a fork, including one deleted since: the provider then sends no source repository. */
 export function sameRepository(c: Client, v: Row) {
-  if (c.gl) return id(v.source_project_id) === id(v.target_project_id);
-  if (c.gh) return text(row(row(v.head).repo).full_name).toLowerCase() === c.t.path.toLowerCase();
-  return id(row(row(v.source).repository).uuid) === id(row(row(v.destination).repository).uuid);
+  const source = c.gl ? v.source_project_id : c.gh ? row(v.head).repo : row(v.source).repository;
+  if (source == null) return false;
+  if (c.gl) return id(source) === id(v.target_project_id);
+  if (c.gh) return text(row(source).full_name).toLowerCase() === c.t.path.toLowerCase();
+  return id(row(source).uuid) === id(row(row(v.destination).repository).uuid);
 }
 export async function source(c: Client, n: number): Promise<PullSource> {
   const v = await rawPull(c, n);
@@ -125,6 +128,7 @@ export function present(c: Client, v: Row) {
       ...(a?.agent_id ? { kind: 'agent', agentId: a.agent_id } : { kind: 'human' }),
     },
     ...refs,
+    ...(sameRepository(c, v) ? {} : { fork: true }),
     ...(fixAgentId ? { fixAgentId } : {}),
     commentCount:
       c.gh && v.comments !== undefined && v.review_comments !== undefined

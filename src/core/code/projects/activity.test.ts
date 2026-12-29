@@ -75,3 +75,34 @@ it('L20 §5.4: keep fork provenance but only show linked pull details in the act
   expect(closed?.pullRequestNumber).toBeUndefined();
   expect(closed?.checks).toBeUndefined();
 });
+
+it('R4057: a pull from a fork does not belong to a branch that only shares its name', async ({
+  onTestFinished,
+}) => {
+  const { api, t, repoId, p } = await setup(migratedTestDb(), 'sha1', onTestFinished);
+  const tree = p.access.primary(repoId).worktreeId;
+  const save = (number: number, fork: boolean) =>
+    t.db.conn
+      .prepare(
+        "insert into forge_objects(repo_id,kind,key,state,sort_at,payload_json,fetched_at) values(?,'pull',?,'open',?,?,0)",
+      )
+      .run(
+        repoId,
+        'current:' + number,
+        number,
+        JSON.stringify({
+          number,
+          sourceBranch: 'main',
+          checks: [{ status: 'failure' }],
+          ...(fork ? { fork } : {}),
+        }),
+      );
+  const read = async () =>
+    (await api.getRepo({ repoId }, caller)).worktrees.find((w) => w.id === tree);
+  save(9, true);
+  expect(await read()).toBeDefined();
+  expect((await read())?.pullRequestNumber).toBeUndefined();
+  expect((await read())?.checks).toBeUndefined();
+  save(8, false);
+  expect(await read()).toMatchObject({ pullRequestNumber: 8, checks: 'failing' });
+});

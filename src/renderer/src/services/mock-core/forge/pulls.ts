@@ -69,8 +69,8 @@ function create(i: InputOf<'code.createPull'>, ctx: MockContext) {
   if (!panel.pushed) fail('git.not_pushed');
   const headSha = panel.commits[0]?.sha ?? fail('git.ref_not_found');
   const existing = [...code.pulls.values()].filter((p) => p.repoId === t.repoId);
-  if (existing.some((p) => p.sourceBranch === t.branch && ['open', 'draft'].includes(p.state)))
-    fail('forge.action_unsupported');
+  const open = existing.filter((p) => !p.fork && ['open', 'draft'].includes(p.state));
+  if (open.some((p) => p.sourceBranch === t.branch)) fail('forge.action_unsupported');
   const number = 1 + Math.max(0, ...existing.map((p) => p.number));
   const key = prKey(t.repoId, number);
   const diffs = panel.diffs.filter((file) => panel.committed.has(file.path));
@@ -137,7 +137,7 @@ export const pullHandlers = {
       fail('forge.head_changed');
     const code = ctx.state.code;
     const repo = code.repo(p.repoId);
-    if (p.sourceBranch === p.targetBranch || p.sourceBranch === repo.defaultBranch)
+    if (p.fork || p.sourceBranch === p.targetBranch || p.sourceBranch === repo.defaultBranch)
       fail('forge.action_unsupported');
     const key = prKey(p.repoId, p.number);
     if (code.deletedSources.has(key)) fail('forge.not_found');

@@ -44,7 +44,8 @@ function activePull(d: ProjectsDeps, t: Tree, scope: string | null) {
       `select payload_json from forge_objects
        where kind='pull' and repo_id=@repo and state in ('open','draft')
        and instr(key,@scope || ':')=1
-       and (key=@origin or (@origin is null and json_extract(payload_json,'$.sourceBranch')=@branch))
+       and (key=@origin or (@origin is null and json_extract(payload_json,'$.sourceBranch')=@branch
+         and json_extract(payload_json,'$.fork') is not 1))
        order by sort_at desc,key desc limit 1`,
     )
     .pluck()

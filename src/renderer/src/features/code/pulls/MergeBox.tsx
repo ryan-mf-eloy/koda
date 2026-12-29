@@ -128,12 +128,14 @@ function MergeDecision({ pr, host }: MergeBoxProps) {
       {state === 'merged' || state === 'closed' ? null : <MergeChecklist pr={pr} />}
       {state === 'ready' || state === 'pending' ? (
         <div className="flex flex-col gap-2.5">
-          <Checkbox
-            label={t('merge.deleteAfter', { branch: pr.sourceBranch })}
-            checked={deleteBranch}
-            disabled={busy || pr.autoMerge}
-            onCheckedChange={(v) => setDelete(v === true)}
-          />
+          {!pr.fork && (
+            <Checkbox
+              label={t('merge.deleteAfter', { branch: pr.sourceBranch })}
+              checked={deleteBranch}
+              disabled={busy || pr.autoMerge}
+              onCheckedChange={(v) => setDelete(v === true)}
+            />
+          )}
           {!atomic && (
             <Checkbox
               label={t('merge.accept')}
@@ -177,7 +179,7 @@ function MergeDecision({ pr, host }: MergeBoxProps) {
           )}
         </div>
       ) : null}
-      {state === 'merged' && <DeleteMergedBranchButton pr={pr} />}
+      {state === 'merged' && !pr.fork && <DeleteMergedBranchButton pr={pr} />}
       <CommandError error={merge.error} />
     </div>
   );

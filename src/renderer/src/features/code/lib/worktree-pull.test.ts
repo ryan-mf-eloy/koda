@@ -18,6 +18,15 @@ describe('worktreePull', () => {
     expect(worktreePull(pulls, wt('w', 'nope'))).toBeUndefined();
   });
 
+  it('R4057: matches a fork by number only, because its branch belongs to another repository', () => {
+    const fork = { ...pr(413, 'fix/b'), fork: true };
+    expect(worktreePull([fork, ...pulls], wt('w', 'fix/b'))?.number).toBe(409);
+    expect(worktreePull([fork], wt('w', 'fix/b'))).toBeUndefined();
+    expect(worktreePull([fork], wt('w', 'pull/413', 413))?.number).toBe(413);
+    expect(pullWorktree([wt('w', 'fix/b')], fork)).toBeUndefined();
+    expect(pullWorktree([wt('w', 'fix/b'), wt('own', 'pull/413', 413)], fork)?.id).toBe('own');
+  });
+
   it('finds the worktree of a PR both ways', () => {
     const worktrees = [wt('one', 'other', 412), wt('two', 'fix/b')];
     expect(pullWorktree(worktrees, pulls[0])?.id).toBe('one');

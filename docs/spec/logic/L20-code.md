@@ -1513,6 +1513,10 @@ process row. Do not poll an idle workspace (R2485–2486).
   For a worktree created from a pull, use its number in that scope because
   the generated branch can differ from the source branch. Without a match,
   omit both fields and retain the checkout's fork provenance (R3981).
+  A pull whose source is another repository carries `fork: true`, also when
+  that repository was deleted. Its branch name belongs to the other
+  repository, so match it by number only, here, in the panel and in the
+  cleanup of §5.4. Offer no branch deletion for it (R4057).
   A failed or cancelled check takes precedence over running or queued checks.
   Omit the summary when the check list is empty (R3982).
 

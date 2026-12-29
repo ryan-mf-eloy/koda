@@ -71,6 +71,8 @@ export const PullSummarySchema = z.strictObject({
   sourceBranch: label,
   targetBranch: label,
   headSha: GitOidSchema,
+  /** The source branch is in another repository. Its name says nothing about a branch here. */
+  fork: z.boolean().optional(),
   added: count.nullable(),
   removed: count.nullable(),
   filesChanged: count.nullable(),

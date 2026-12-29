@@ -76,6 +76,7 @@ export function merged(d: ProjectsDeps, t: Tree) {
       `select key,sort_at as at,json_extract(payload_json,'$.headSha') as head
        from forge_objects where kind='pull' and repo_id=? and state='merged' and instr(key,? || ':')=1
        and json_extract(payload_json,'$.sourceBranch')=? and sort_at>=?
+       and json_extract(payload_json,'$.fork') is not 1
        order by sort_at desc,key desc limit 1`,
     )
     .get(t.repo_id, scope, t.branch, t.created_at) as Merge | undefined;

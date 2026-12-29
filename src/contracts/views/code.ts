@@ -121,6 +121,8 @@ export interface PullRequest {
   author: { name: string; kind: 'human' | 'agent'; agentId?: ID };
   sourceBranch: string;
   targetBranch: string;
+  /** The source branch is in another repository. */
+  fork?: boolean;
   added: number;
   removed: number;
   filesChanged: number;
