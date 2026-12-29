@@ -28,7 +28,7 @@ export function isEmpty(bitmap: Uint8Array): boolean {
 /**
  * Finds a permission that the system names and does not honour (L23 §5.4). A black wallpaper with
  * nothing on it is one colour too. So one colour asks for a second look with a small bright mark
- * of Koda on the screen: a capture that works shows it (R4543).
+ * of Koda on the screen: a capture that works shows it (R4545).
  */
 export function createSelfTest(deps: {
   primary(): Display | undefined;
