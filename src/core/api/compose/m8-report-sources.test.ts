@@ -226,7 +226,12 @@ describe('names for the reports (L21 §5.9.5)', () => {
       agents: {
         tombstone: (id) =>
           id === OLD_AGENT
-            ? { id, name: 'Lin', mascot: { seed: 's', shape: 'bean', hue: 'fog' }, deletedAt: 1 }
+            ? {
+                id,
+                name: 'Lin',
+                mascot: { seed: 's', shape: 'bean', hue: 'fog', accessory: 'none' },
+                deletedAt: 1,
+              }
             : null,
       },
       providers: {

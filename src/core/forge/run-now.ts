@@ -17,7 +17,7 @@ export function runNow(pool: Pool, refresh: (repoId: string) => void) {
     const ready = jobs.filter((repoId) => {
       try {
         const target = resolve(repoId);
-        return target !== undefined && !target.expired && !pool.until(target);
+        return target !== null && !target.expired && !pool.until(target);
       } catch {
         // One project that lost its trust or its account does not stop the others.
         return false;
