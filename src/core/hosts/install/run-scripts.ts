@@ -90,3 +90,24 @@ for dir in core/*; do
 done
 say "ok$gone"
 `;
+
+/**
+ * The folder of a namespace is its claim on what desktops share. It is made by the first step of an
+ * install, so what is shared goes only when nobody else has one. `rm` never follows a link.
+ */
+export const remove = (namespace: string) => `
+root
+folder n
+ns=n/${namespace}
+[ ! -h "$ns" ] || die link
+${RUNNING}
+running && die running
+rm -rf "$ns" 2> /dev/null
+[ ! -e "$ns" ] || die denied
+for other in n/*/; do
+  [ ! -d "$other" ] || { say 'ok shared'; exit 0; }
+done
+rm -rf core bin runtime desk n 2> /dev/null
+[ -h "$HOME/.koda" ] || rmdir "$HOME/.koda" 2> /dev/null
+say 'ok last'
+`;

@@ -18,8 +18,10 @@ right() {
 usable() { "$1" selftest < /dev/null > /dev/null 2>&1; }
 `;
 
-const place = ({ pin, file }: HelperFiles) => `
+const place = ({ pin, file, namespace }: HelperFiles) => `
 root
+folder n
+folder n/${namespace}
 folder bin
 folder bin/${pin.sha256}
 to=bin/${pin.sha256}/${file}

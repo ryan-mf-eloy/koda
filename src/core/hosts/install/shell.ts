@@ -41,6 +41,7 @@ export const REASONS = [
   'not_ours',
   'not_runnable',
   'read_only',
+  'running',
   'download',
   'failed',
 ] as const;

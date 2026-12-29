@@ -52,7 +52,8 @@ export type InstallStep =
   | 'unpack'
   | 'place'
   | 'start'
-  | 'stop';
+  | 'stop'
+  | 'remove';
 
 export interface InstallOptions {
   signal: AbortSignal;
@@ -87,6 +88,11 @@ export interface HostInstaller {
   recordVersion(host: InstallHost, version: string, signal: AbortSignal): Promise<void>;
   /** Deletes the versions that no namespace names, once they are a day old. */
   pruneCores(host: InstallHost, signal: AbortSignal): Promise<{ removed: string[] }>;
+  /**
+   * Deletes the folder of this namespace, and everything else of `~/.koda` when it was the last one
+   * (L24b §5.23). A Core that runs is `host.install_failed`: the caller stops it first.
+   */
+  removeNamespace(host: InstallHost, signal: AbortSignal): Promise<{ last: boolean }>;
 }
 
 export type { CoreBundles, HostHelpers, HostTarget, PinnedFile };

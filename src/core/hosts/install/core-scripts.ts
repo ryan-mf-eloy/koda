@@ -26,13 +26,15 @@ find core/. ! -name . -prune \\( -name '*.tmp-*' -o -name '*.old-*' \\) -mtime +
 `;
 
 /**
- * Makes the folders and says whether the version is there. A home that runs no program is refused
+ * Makes the folders, with the one that is this namespace's claim, and says whether the version is there. A home that runs no program is refused
  * here, before anything is downloaded. A version that is used again is touched, so that no other
  * desktop takes it for an old one.
  */
 export const inspect = (files: CoreFiles) => `
 root
 folder core
+folder n
+folder n/${files.namespace}
 ${tidy(files.namespace)}
 if complete ${target(files)} ${q(files.pin.sha256)}; then
   touch ${target(files)}/.complete 2> /dev/null

@@ -30,6 +30,9 @@ const NS = 'ABCDEFGHJKMNPQRSTVWXYZ2345';
 const OTHER = 'ZZCDEFGHJKMNPQRSTVWXYZ2345';
 const VERSION = '1.2.3';
 
+/** The scripts of a POSIX host. Windows has no `/bin/sh` to run them with. */
+const onPosix = describe.skipIf(process.platform === 'win32');
+
 let home: string;
 let tools: string;
 const signal = new AbortController().signal;
@@ -71,7 +74,7 @@ async function install(
   return installer(builds).ensureCore(on, VERSION, { signal, ...(onStep ? { onStep } : {}) });
 }
 
-describe('a Core on a host (L24b §5.13)', () => {
+onPosix('a Core on a host (L24b §5.13)', () => {
   it('is unpacked under its own name with its mark, closed to everyone else', async () => {
     const steps: string[] = [];
     const builds = fakeBuilds(smallBundle());
@@ -139,7 +142,7 @@ describe('a Core on a host (L24b §5.13)', () => {
   });
 });
 
-describe('the signed track (L24b AC 27)', () => {
+onPosix('the signed track (L24b AC 27)', () => {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   const id = Buffer.from('koda-rel');
   const key = Buffer.concat([
@@ -190,7 +193,7 @@ describe('the signed track (L24b AC 27)', () => {
   });
 });
 
-describe('L24b AC 100: the files of a version', () => {
+onPosix('L24b AC 100: the files of a version', () => {
   it('are used again by a second namespace without a download', async () => {
     const builds = fakeBuilds(smallBundle());
     await install(builds);
@@ -251,7 +254,7 @@ describe('L24b AC 100: the files of a version', () => {
   }
 });
 
-describe('an install that is cut or is not alone', () => {
+onPosix('an install that is cut or is not alone', () => {
   const STEPS = ['folder core', 'curl -fsSL', 'wc -c', 'tar -xof', 'sync'];
 
   it.each(STEPS.flatMap((step) => [['before', step] as const, ['after', step] as const]))(
@@ -294,7 +297,7 @@ describe('an install that is cut or is not alone', () => {
   });
 });
 
-describe('a host that cannot take it', () => {
+onPosix('a host that cannot take it', () => {
   const refused = (reason: string, step = 'inspect') => ({
     code: 'host.install_failed',
     messageRef: { params: { step, reason } },

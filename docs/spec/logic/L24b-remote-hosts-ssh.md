@@ -1968,8 +1968,11 @@ shared read-only. Two desktops at different versions therefore never update each
   replay. Of steps 7–11 only the owed stops are sent; nothing is dispatched. Only then does forget
   stop the host Core of this namespace (`hostlink.shutdown`,
   else the pid file's group), kills leftover `processes` of the host, removes the boot service of
-  §5.33.5, deletes `~/.koda/n/<namespace>/` (with it the vault key and vault), and deletes core
-  versions, helpers under `bin/` and managed runtimes no other namespace names (§2.6). On the desktop
+  §5.33.5, deletes `~/.koda/n/<namespace>/` (with it the vault key and vault), and deletes what the
+  desktops share. The folder of a namespace is its claim on that, and the first step of an install
+  makes it: when another one is left, only the core versions that nobody names go (§5.13), and with the
+  last one `core/`, `bin/`, `runtime/` and `desk/` go too. Nothing else in `~/.koda` is touched, no link
+  is followed, and a Core that still runs refuses the removal (R4663). On the desktop
   it deletes the host's L09 `unsandboxed_targets` row and its L05 per-target `full-access`
   acknowledgements (R72). An unreachable host is reported (`unreachable: true`, with its
   `HostOwedView`), `cleanup_pending` is set, and the cleanup (sync first, as above) runs at the next

@@ -21,10 +21,14 @@ import { fakeBuilds, folderHost, smallBundle } from '../../../../test/fixtures/f
 
 const NS = 'ABCDEFGHJKMNPQRSTVWXYZ2345';
 const OTHER = 'ZZCDEFGHJKMNPQRSTVWXYZ2345';
+const VERSION = '1.2.3';
 /** More than a day before any run of these tests. */
 const OLD = 1_700_000_000;
 const signal = new AbortController().signal;
 const HOOK = Buffer.from('#!/bin/sh\n[ "$1" = selftest ]\n');
+
+/** The scripts of a POSIX host. Windows has no `/bin/sh` to run them with. */
+const onPosix = describe.skipIf(process.platform === 'win32');
 
 let home: string;
 const started: ChildProcess[] = [];
@@ -41,7 +45,7 @@ const host = (namespace = NS) => folderHost({ home, namespace });
 const installer = (builds = fakeBuilds(smallBundle())) =>
   createHostInstaller({ builds, ids: createIdGenerator(new FakeClock()) });
 
-describe('a helper on a host (L24b §2.6)', () => {
+onPosix('a helper on a host (L24b §2.6)', () => {
   const builds = (hook = HOOK) => fakeBuilds(smallBundle(), { helpers: { kodaHook: hook } });
   const folder = (of = builds()) =>
     at('bin', of.manifest.hostHelpers['linux-x64']?.kodaHook.sha256 ?? '');
@@ -84,7 +88,7 @@ describe('a helper on a host (L24b §2.6)', () => {
   });
 });
 
-describe('the Core of a namespace', () => {
+onPosix('the Core of a namespace', () => {
   /** A process of its own group, noted as the Core of the host notes itself. */
   function running(command: string) {
     const child = spawn('/bin/sh', ['-c', command], { detached: true, stdio: 'ignore' });
@@ -112,6 +116,18 @@ describe('the Core of a namespace', () => {
     await expect(installer().stopCore(host(), signal)).resolves.toEqual({ running: false });
   });
 
+  it('has to be stopped before its folder goes', async () => {
+    const { child } = running('sleep 60');
+    await expect(installer().removeNamespace(host(), signal)).rejects.toMatchObject({
+      messageRef: { params: { step: 'remove', reason: 'running' } },
+    });
+    expect(existsSync(at('n', NS))).toBe(true);
+    const ended = new Promise((resolve) => child.once('exit', resolve));
+    await installer().stopCore(host(), signal);
+    await ended;
+    await expect(installer().removeNamespace(host(), signal)).resolves.toEqual({ last: true });
+  });
+
   it('is left alone when the number belongs to another process now', async () => {
     const { pid, start } = running('sleep 60');
     writeFileSync(at('n', NS, 'run/core.pid'), `${pid} ${Number(start) - 1}\n`);
@@ -134,7 +150,7 @@ describe('the Core of a namespace', () => {
   });
 });
 
-describe('the versions of a host', () => {
+onPosix('the versions of a host', () => {
   const version = (name: string, mark: 'old' | 'new' | 'none') => {
     mkdirSync(at('core', name), { recursive: true });
     if (mark === 'none') return;
@@ -191,4 +207,48 @@ it('has no way yet for a Windows host or one without a build', async () => {
     await expect(
       installer().ensureCore({ ...host(), target }, '1.2.3', { signal }),
     ).rejects.toMatchObject({ code: 'host.unsupported_platform' });
+});
+
+onPosix('the removal of a namespace (L24b §5.23)', () => {
+  it('leaves what desktops share until the last one goes', async () => {
+    const builds = fakeBuilds(smallBundle());
+    const [first, second] = [host(), host(OTHER)];
+    await installer(builds).ensureCore(first, VERSION, { signal });
+    await installer(builds).startCore(first, VERSION, signal);
+    await installer(builds).ensureHelper(second, 'kodaHook', signal);
+    writeFileSync(at('n', NS, 'data', 'koda.db'), 'x');
+    await expect(installer(builds).removeNamespace(first, signal)).resolves.toEqual({
+      last: false,
+    });
+    expect(readdirSync(at('n'))).toEqual([OTHER]);
+    expect(readdirSync(at()).sort()).toEqual(['bin', 'core', 'n']);
+    await expect(installer(builds).removeNamespace(second, signal)).resolves.toEqual({
+      last: true,
+    });
+    expect(existsSync(at())).toBe(false);
+  });
+
+  it('keeps a file that is not of Koda, and what a link leads to', async () => {
+    const outside = join(home, 'work');
+    mkdirSync(outside);
+    writeFileSync(join(outside, 'notes.txt'), 'mine');
+    await installer().ensureCore(host(), VERSION, { signal });
+    symlinkSync(outside, at('runtime'));
+    symlinkSync(outside, at('n', NS, 'trash'));
+    writeFileSync(at('notes.txt'), 'mine');
+    await installer().removeNamespace(host(), signal);
+    expect(readdirSync(at())).toEqual(['notes.txt']);
+    expect(readdirSync(outside)).toEqual(['notes.txt']);
+  });
+
+  it('refuses a namespace that is a link', async () => {
+    const outside = join(home, 'work');
+    mkdirSync(outside);
+    mkdirSync(at('n'), { recursive: true });
+    symlinkSync(outside, at('n', NS));
+    await expect(installer().removeNamespace(host(), signal)).rejects.toMatchObject({
+      messageRef: { params: { step: 'remove', reason: 'link' } },
+    });
+    expect(existsSync(outside)).toBe(true);
+  });
 });

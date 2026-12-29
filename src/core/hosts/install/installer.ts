@@ -43,6 +43,10 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
   };
   const core = createCoreInstall(deps, run);
   const helpers = createHelperInstall(deps, run);
+  const pruneCores: HostInstaller['pruneCores'] = async (host, signal) => {
+    const answer = await run(checked(host), 'inspect', scripts.prune, signal, { minutes: 5 });
+    return { removed: 'words' in answer ? answer.words.split(' ').filter(Boolean) : [] };
+  };
   return {
     async ensureCore(host, version, options) {
       return core(checked(host), VersionSchema.parse(version), options);
@@ -65,9 +69,13 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
       const known = VersionSchema.parse(version);
       await run(host, 'place', scripts.record(checked(host).namespace, known, temporary), signal);
     },
-    async pruneCores(host, signal) {
-      const answer = await run(checked(host), 'inspect', scripts.prune, signal, { minutes: 5 });
-      return { removed: 'words' in answer ? answer.words.split(' ').filter(Boolean) : [] };
+    pruneCores,
+    async removeNamespace(host, signal) {
+      const script = scripts.remove(checked(host).namespace);
+      const answer = await run(host, 'remove', script, signal, { minutes: 5 });
+      if ('words' in answer && answer.words === 'last') return { last: true };
+      await pruneCores(host, signal);
+      return { last: false };
     },
   };
 }
