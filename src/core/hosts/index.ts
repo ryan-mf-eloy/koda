@@ -3,10 +3,21 @@ export type {
   ChannelClass,
   ExecOptions,
   HostChannel,
+  HostCommand,
+  HostConnections,
+  HostDriver,
+  HostEnd,
+  HostEntry,
+  HostFiles,
+  HostFollow,
   HostHold,
+  HostIdentity,
+  HostJob,
   HostLink,
+  HostStat,
   LinkStatus,
 } from './ports';
+export { openPosixDriver, type PosixDriverDeps } from './posix/driver';
 export { openHostBuilds, type HostBuilds } from './install';
 export { probeHost } from './probe';
 export {

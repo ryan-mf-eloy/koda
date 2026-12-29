@@ -25,9 +25,11 @@ mkdir -- "$k_own" 2> /dev/null || fail run
 ${GROUPED}exec 3<&0 < /dev/null
 umask "$k_mask"
 PATH=$k_want
+# The supervisor has a search path of its own.
+case $k_program in /*) ;; */*) k_program=$PWD/$k_program ;; *) k_program=${q(command.argv[0] ?? '')} ;; esac
 printf '%s\\n' "$k_mark"
 printf '%s\\n' "$k_mark" >&2
-grouped ${words([...options.under, ...command.argv])}
+grouped ${words(options.under)} "$k_program" ${words(command.argv.slice(1))}
 exec 3<&-
 wait "$!"
 k_code=$?
@@ -78,12 +80,17 @@ finish() {
   k_me=$(sh -c 'echo "$PPID"')
   touch -r "$k_stamp" "$k_stamp.seen"
   k_silent=0
-  while sleep 1; kill -0 "$$" 2> /dev/null; do
-    if [ "$k_stamp" -nt "$k_stamp.seen" ] || [ "$k_stamp" -ot "$k_stamp.seen" ]; then
+  while :; do
+    # A hangup ends this sleep early.
+    sleep 1
+    # Killed without a word, or told to end by who took the file away.
+    [ -e "$k_stamp" ] && kill -0 "$$" 2> /dev/null || k_silent=10
+    if [ "$k_silent" -ge 10 ]; then :
+    elif [ "$k_stamp" -nt "$k_stamp.seen" ] || [ "$k_stamp" -ot "$k_stamp.seen" ]; then
       touch -r "$k_stamp" "$k_stamp.seen"
       k_silent=0
     else k_silent=$((k_silent + 1)); fi
-    [ "$k_silent" -lt 10 ] || { finish "$k_me"; kill -KILL "$$"; }
+    [ "$k_silent" -lt 10 ] || { finish "$k_me"; rm -f "$k_stamp.seen"; kill -KILL "$$"; exit; }
   done
 ) < /dev/null > /dev/null 2>&1 &
 k_watch=$!

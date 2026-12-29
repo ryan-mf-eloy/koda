@@ -108,15 +108,15 @@ onPosix('a job on a host', () => {
   });
 
   it('is found by the next connection', async () => {
-    const [done, runs] = [id(), id()];
+    const [done, runs, died] = [id(), id(), id()];
     await all(await driver.start(done, sh('true'), {}));
     const job = await driver.start(runs, sh("trap '' TERM; while :; do sleep 0.1; done"), {});
-    writeFileSync(join(run(), `${done.slice(0, -1)}0.pid`), '999999 1\n');
+    writeFileSync(join(run(), `${died}.pid`), '999999 1\n');
     const next = await t.open();
     const state = new Map(next.found.map((one) => [one.id, one.state]));
     expect(state.get(done)).toBe('exited');
     expect(state.get(runs)).toBe('alive');
-    expect([...state.values()].filter((one) => one === 'lost')).toHaveLength(1);
+    expect(state.get(died)).toBe('lost');
     await driver.stop(job.identity, 100);
     expect((await driver.inspect([runs]))[0]?.state).toBe('lost');
   });

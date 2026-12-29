@@ -125,7 +125,7 @@ export async function openPosixDriver(
     files.upload(to, body, use.mode, use.signal);
 
   let hook: Promise<string | undefined> | undefined;
-  /** One attempt for each connection. Without the helper \`sh\` does its work. */
+  /** One attempt for each connection. Without the helper `sh` does its work. */
   function supervisor(): Promise<string | undefined> {
     hook ??= target
       ? deps
@@ -161,14 +161,18 @@ export async function openPosixDriver(
     os,
     home: home.data,
     trash: `${own}/trash`,
+    scratch: run,
     files,
     found,
     script,
     upload,
-    async run(command, use) {
+    async run(command, { input, ...use }) {
       const mark = newMark();
-      const text = jobs.runPlain(command, place, mark);
-      return (await start({ ...use, script: text, mark, on: 'stderr' })).channel;
+      const text = jobs.runPlain(command, place, mark, input?.length);
+      const { channel } = await start({ ...use, script: text, mark, on: 'stderr' });
+      // The shell has read all of the script by now, so none of this is taken for a part of it.
+      if (input?.length) channel.stdin.write(input);
+      return channel;
     },
     async start(id, command, { input, signal }) {
       ProcessIdSchema.parse(id);
@@ -244,6 +248,11 @@ export async function openPosixDriver(
       return {
         ...channel,
         identity,
+        close() {
+          channel.close();
+          // The supervisor ends the session when its file is gone. A hangup can be ignored.
+          void files.remove(stamp).catch(() => undefined);
+        },
         async touch() {
           // Only a change counts, whatever the two clocks say.
           touched = Math.max(touched + 1, Math.floor(clock.now() / 1_000));

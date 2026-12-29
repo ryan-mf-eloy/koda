@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { realClock } from '../../src/core/kernel';
@@ -7,24 +7,13 @@ import { POSIX_STREAM_SUPERVISOR, superviseRuntime } from '../../src/core/worksp
 import type { HostChannel, HostDriver, HostTerminal } from '../../src/core/hosts/ports';
 import type { PosixDriverDeps } from '../../src/core/hosts/posix/driver';
 import { fakeDriver } from '../../src/core/hosts/posix/testing';
+import { gone } from './processes';
 
 const never = new AbortController().signal;
 const asRuntime = (channel: HostChannel) => ({
   ...channel,
   exited: channel.exited.then(({ code, signal }) => ({ exitCode: code, signal })),
 });
-
-/** Whether a process has ended, also when nobody has asked for its result yet. */
-export function gone(pid: number): boolean {
-  if (!existsSync(`/proc/${pid}`)) return true;
-  try {
-    return execFileSync('ps', ['-o', 'stat=', '-p', String(pid)])
-      .toString()
-      .startsWith('Z');
-  } catch {
-    return true;
-  }
-}
 
 /** What both supervisors of a POSIX host do (L24b §5.6): the helper, and the shell without it. */
 export function liveSuite(helper: PosixDriverDeps['helper']): void {
@@ -117,4 +106,21 @@ export function liveSuite(helper: PosixDriverDeps['helper']): void {
     kept.close();
     await expect.poll(() => jobs('01'), { timeout: 20_000, interval: 200 }).toBe(0);
   }, 45_000);
+
+  it('ends a terminal whose program ignores every request', async () => {
+    const deaf = "trap '' HUP TERM INT; echo $$; while :; do sleep 1; done";
+    const open = async () => {
+      const terminal = await driver.terminal(id(), command(deaf), pty);
+      const seen = screen(terminal);
+      await expect.poll(seen).toMatch(/^\d+\r\n/);
+      return { terminal, pid: Number.parseInt(seen()) };
+    };
+    const [closed, stopped] = [await open(), await open()];
+    closed.terminal.exited.catch(() => undefined);
+    closed.terminal.close();
+    // The next connection knows only the program that leads the terminal.
+    expect(await driver.stop(stopped.terminal.identity, 200)).toBe(true);
+    const ended = () => [closed, stopped].map(({ pid }) => gone(pid));
+    await expect.poll(ended, { timeout: 8_000, interval: 200 }).toEqual([true, true]);
+  }, 20_000);
 }

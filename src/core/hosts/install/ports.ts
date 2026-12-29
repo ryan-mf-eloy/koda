@@ -16,7 +16,7 @@ export interface InstallHost {
    */
   script(
     text: string,
-    options: { timeoutMs: number; signal: AbortSignal },
+    options: { timeoutMs: number; signal: AbortSignal; maxBytes?: number },
   ): Promise<{ code: number | null; stdout: string; stderr: string }>;
   /** Writes a new file with this mode. It fails when the path is taken, also by a link. */
   upload(

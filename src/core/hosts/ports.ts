@@ -200,12 +200,18 @@ export interface HostDriver extends Omit<InstallHost, 'target'> {
   readonly home: string;
   /** Where deleted files of this desktop go. */
   readonly trash: string;
+  /** A private folder for small files. What is older than a week goes away with a connection. */
+  readonly scratch: string;
   readonly files: HostFiles;
   /**
    * A command of Koda itself, such as a search. It ends with its channel, and no file is written
-   * for it. The streams have nothing of the login in them.
+   * for it. The streams have nothing of the login in them. `input` is what the command reads.
+   * The end of the channel's input ends the command: nothing else tells the host that it is gone.
    */
-  run(command: HostCommand, options: Omit<ExecOptions, 'pty'>): Promise<HostChannel>;
+  run(
+    command: HostCommand,
+    options: Omit<ExecOptions, 'pty'> & { input?: Uint8Array },
+  ): Promise<HostChannel>;
   /** Starts a job that goes on without a connection. `input` is what it reads. */
   start(
     id: string,

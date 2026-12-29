@@ -1,9 +1,10 @@
 import { existsSync, readdirSync, writeFileSync } from 'node:fs';
-import { text } from 'node:stream/consumers';
+import { buffer, text } from 'node:stream/consumers';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { HostDriver } from '../ports';
-import { gone, liveSuite } from '../../../../test/fixtures/posix-driver';
+import { liveSuite } from '../../../../test/fixtures/posix-driver';
+import { gone } from '../../../../test/fixtures/processes';
 import { fakeDriver } from './testing';
 
 const onPosix = describe.skipIf(process.platform === 'win32');
@@ -82,6 +83,34 @@ onPosix('a command of Koda itself', () => {
     expect(readdirSync(join(t.host.home, '.koda/n', driver.namespace, 'run'))).toEqual([]);
     channel.close();
     await expect.poll(() => gone(Number(out)), { timeout: 5_000 }).toBe(true);
+  });
+
+  it('gives every byte of an input, and then its end', async () => {
+    const input = Buffer.from(Array.from({ length: 200_000 }, (_, n) => (n * 7) % 256));
+    const ran = await driver.run(command('cat; echo end >&2'), { class: 'short', input });
+    const [out, err, end] = await Promise.all([buffer(ran.stdout), text(ran.stderr), ran.exited]);
+    expect(out.equals(input)).toBe(true);
+    expect([err, end.code]).toEqual(['end\n', 0]);
+    // It is not told of an input that it does not read.
+    const deaf = await driver.run(command('exit 4'), { class: 'short', input });
+    deaf.stdout.resume();
+    deaf.stderr.resume();
+    await expect(deaf.exited).resolves.toMatchObject({ code: 4 });
+    expect(readdirSync(join(t.host.home, '.koda/n', driver.namespace, 'run'))).toEqual([]);
+  });
+
+  it('ends with its channel after it has read its input', async () => {
+    const input = Buffer.from('hello');
+    const channel = await driver.run(command('cat; echo; echo $$; sleep 300'), {
+      class: 'short',
+      input,
+    });
+    channel.stderr.resume();
+    let out = '';
+    channel.stdout.on('data', (chunk: Buffer) => (out += chunk.toString()));
+    await expect.poll(() => out).toMatch(/^hello\n\d+\n$/);
+    channel.close();
+    await expect.poll(() => gone(Number(out.split('\n')[1])), { timeout: 5_000 }).toBe(true);
   });
 });
 

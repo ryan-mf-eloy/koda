@@ -47,7 +47,10 @@ export const speak = (mark: string) => `k_mark=${half(mark)}
 fail() { printf '%s fail %s\\n' "$k_mark" "$1" >&2; exit 0; }
 `;
 
-/** `k_want` and `k_mask` are for the command. What Koda runs itself comes from the system. */
+/**
+ * `k_want` and `k_mask` are for the command, and `k_program` is where its program was found. What
+ * Koda runs itself comes from the system.
+ */
 export function preamble(
   command: HostCommand,
   host: { os: string; path: string | null },
@@ -67,7 +70,7 @@ ulimit -c 0 2> /dev/null
 ${Object.entries(all)
   .map(([name, value]) => `${name}=${q(value)}; export ${name}\n`)
   .join('')}cd -- ${q(cwd)} 2> /dev/null || fail cwd
-command -v ${q(argv[0] ?? '')} > /dev/null 2>&1 || fail program
+k_program=$(command -v ${q(argv[0] ?? '')} 2> /dev/null) || fail program
 k_want=$PATH
 PATH=/usr/bin:/bin:$PATH
 `;

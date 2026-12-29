@@ -17,18 +17,20 @@ export interface ScriptOptions {
   timeoutMs: number;
   signal?: AbortSignal | undefined;
   class?: ExecOptions['class'];
+  /** For an answer that grows with the host. */
+  maxBytes?: number;
 }
 export type Exec = (command: string, options: ExecOptions) => Promise<HostChannel>;
 
 /** What comes back of each output. The rest is read and dropped, so the command can end. */
 export const OUTPUT_LIMIT = 64 * 1024;
 
-function collect(from: Readable): () => string {
+function collect(from: Readable, limit = OUTPUT_LIMIT): () => string {
   const chunks: Buffer[] = [];
   let size = 0;
   from.on('data', (chunk: Buffer) => {
-    if (size >= OUTPUT_LIMIT) return;
-    chunks.push(chunk.subarray(0, OUTPUT_LIMIT - size));
+    if (size >= limit) return;
+    chunks.push(chunk.subarray(0, limit - size));
     size += chunk.length;
   });
   return () => Buffer.concat(chunks).toString('utf8');
@@ -50,7 +52,7 @@ export async function runScript(
     class: options.class ?? 'short',
     ...(signal ? { signal } : {}),
   });
-  const stdout = collect(channel.stdout);
+  const stdout = collect(channel.stdout, options.maxBytes);
   const stderr = collect(channel.stderr);
   return new Promise((resolve, reject) => {
     const settle = (work: () => void) => {

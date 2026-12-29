@@ -128,17 +128,32 @@ export const folder = (run: string) => `k_run=${q(run)}
 /** The braces make `sh` read all of it before any of it runs. */
 export const whole = (text: string) => `{\n${text}\n}\n`;
 
-/** A command of Koda itself. It ends with its channel, and no file is written for it. */
-export const runPlain = (command: HostCommand, place: PosixPlace, mark: string) =>
-  whole(`${preamble(command, place, mark)}printf '%s\\n' "$k_mark"
-printf '%s\\n' "$k_mark" >&2
-exec 5<&0 < /dev/null
-( umask "$k_mask"; PATH=$k_want; exec ${words(command.argv)} ) 5<&- &
+/**
+ * A command of Koda itself. It ends with its channel, and no file is written for it. Its input is
+ * the first `input` bytes of the channel. The end of the channel comes after them.
+ */
+export const runPlain = (command: HostCommand, place: PosixPlace, mark: string, input = 0) => {
+  const run = `( umask "$k_mask"; PATH=$k_want; exec ${words(command.argv)} )`;
+  const without = `${run} 5<&- &
 k_child=$!
-${watchChannel('"$k_child"')}wait "$k_child"
+${watchChannel('"$k_child"')}`;
+  // The pipe has a name only until both of its ends are open.
+  const from = `mkfifo "$k_pipe" && exec 6<> "$k_pipe" 7< "$k_pipe" && rm -f -- "$k_pipe" || fail run
+${run} <&7 5<&- 6>&- 7<&- &
+k_child=$!
+( head -c ${input} <&5 >&6; exec 6>&-; cat <&5; kill "$k_child" ) 7<&- > /dev/null 2>&1 &
+k_watch=$!
+exec 5<&- 6>&- 7<&-
+`;
+  const pipe = `${folder(place.run)}k_pipe="$k_run/"${q(mark)}\n`;
+  return whole(`${preamble(command, place, mark)}${input > 0 ? pipe : ''}exec 5<&0 < /dev/null
+printf '%s\\n' "$k_mark"
+printf '%s\\n' "$k_mark" >&2
+${input > 0 ? from : without}wait "$k_child"
 k_code=$?
 kill "$k_watch" 2> /dev/null
 exit "$k_code"`);
+};
 
 export const startJob = (command: HostCommand, place: PosixPlace, id: string, mark: string) =>
   whole(`${preamble(command, place, mark)}${folder(place.run)}k_base="$k_run/"${q(id)}
@@ -189,13 +204,15 @@ export const inspectJobs = (place: PosixPlace, ids: readonly string[], mark: str
 export const stopGroup = (at: HostIdentity, graceMs: number, mark: string) =>
   whole(`${speak(mark)}${NAP}${STARTED}k_pid=${at.pgid}
 [ "$(started "$k_pid")" = ${q(String(at.startTime))} ] || fail gone
-kill -TERM "-$k_pid" 2> /dev/null
+k_to=-$k_pid
+kill -0 "$k_to" 2> /dev/null || k_to=$k_pid
+kill -TERM "$k_to" 2> /dev/null
 k_n=0
-while [ "$k_n" -lt ${Math.ceil(graceMs / 100)} ] && kill -0 "-$k_pid" 2> /dev/null; do
+while [ "$k_n" -lt ${Math.ceil(graceMs / 100)} ] && kill -0 "$k_to" 2> /dev/null; do
   nap 0.1
   k_n=$((k_n + 1))
 done
-kill -KILL "-$k_pid" 2> /dev/null
+kill -KILL "$k_to" 2> /dev/null
 printf '%s ended\\n' "$k_mark"`);
 
 /** The names of the files of one command. */
