@@ -7,6 +7,7 @@ import { createMachine, type Machine } from './machine';
 import { createPictures } from './pictures';
 import type { SessionDeps } from './ports';
 import { toView } from './rows';
+import { viewOf } from './view';
 import { screenWindows } from './screen';
 import { createStarter } from './start';
 import { createTakeOvers } from './takeover';
@@ -82,7 +83,7 @@ export function createSessions(deps: SessionDeps): SessionService {
     machine,
     async open(input) {
       if (closed) throw new KodaError('computer.disabled');
-      return toView((await starter.open(input)).row);
+      return viewOf(deps, await starter.open(input));
     },
     act: actions.act,
     ...takeOvers,
@@ -114,7 +115,7 @@ export function createSessions(deps: SessionDeps): SessionService {
             cause,
           }),
       });
-      return toView(live.row);
+      return viewOf(deps, live);
     },
     async end(id, reason) {
       const live = machine.live.get(id);
@@ -135,7 +136,9 @@ export function createSessions(deps: SessionDeps): SessionService {
       return ending.length;
     },
     get(id) {
-      const row = machine.live.get(id)?.row ?? machine.rows.get(id);
+      const live = machine.live.get(id);
+      if (live) return viewOf(deps, live);
+      const row = machine.rows.get(id);
       return row && toView(row);
     },
     live: (filter = {}) =>
@@ -145,7 +148,7 @@ export function createSessions(deps: SessionDeps): SessionService {
             filter.conversationId === undefined || actor.conversationId === filter.conversationId,
         )
         .sort((a, b) => b.row.started_at - a.row.started_at || (a.id < b.id ? 1 : -1))
-        .map(({ row }) => toView(row)),
+        .map((live) => viewOf(deps, live)),
     denied(id, { class: actionClass, name, params }) {
       const live = machine.live.get(id);
       if (!live) return;

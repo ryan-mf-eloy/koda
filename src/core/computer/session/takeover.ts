@@ -5,7 +5,7 @@ import { assertActive, orEnd, until, type LiveSession } from './live-session';
 import type { Machine } from './machine';
 import type { Pictures } from './pictures';
 import type { SessionDeps } from './ports';
-import { toView } from './rows';
+import { viewOf } from './view';
 
 /**
  * The person has the page (L23 §5.8). The run waits, no action and no picture happens meanwhile, and
@@ -127,7 +127,7 @@ export function createTakeOvers(
         result.until = until;
         for (const watcher of [...live.watchers]) watcher();
       }
-      return toView(live.row);
+      return viewOf(deps, live);
     },
   };
 }

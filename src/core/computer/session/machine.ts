@@ -5,7 +5,7 @@ import { KodaError } from '../../kernel';
 import { refusal, type LiveSession } from './live-session';
 import type { SessionDeps } from './ports';
 import { screenWindows } from './screen';
-import { sessionRows, type SessionRow, type SessionRows } from './rows';
+import { sessionRows, toView, type SessionRow, type SessionRows } from './rows';
 import { next, type SessionEvent } from './states';
 
 /** How long an end waits for what is still inside the page or the driver (L23 §5.7). */
@@ -51,13 +51,18 @@ export interface Machine {
 /** From these states the row can still end when the table has no such event. */
 const FORCED: SessionEvent = 'stop';
 
+/** What an action left behind. A picture that failed leaves the one before it. */
+const pictureOf = ({ action }: LiveSession) => action?.after ?? action?.before;
+
 export function createMachine(deps: SessionDeps): Machine {
   const { db, clock, records } = deps;
   const rows = sessionRows(db);
   const sessions = new Map<string, LiveSession>();
   const listeners = new Set<(live: LiveSession) => void>();
 
-  function changed(tx: WriteTx, { id }: Pick<LiveSession, 'id'>) {
+  function changed(tx: WriteTx, { id }: Pick<LiveSession, 'id'>, lastFrame?: string) {
+    const row = rows.get(id);
+    if (row) records.show(tx, toView(row), { lastFrame });
     deps.feed.append(tx, [{ topic: 'computer', entityId: id, op: 'upsert' }]);
   }
 
@@ -98,6 +103,7 @@ export function createMachine(deps: SessionDeps): Machine {
       const to = next(live.row.state, event);
       if (to === 'ignored' || to === 'rejected') return false;
       if (to === live.row.state && !change.write) return true;
+      const picture = pictureOf(live);
       db.write((tx) => {
         if (to !== live.row.state)
           rows.move(tx, live.id, {
@@ -108,7 +114,7 @@ export function createMachine(deps: SessionDeps): Machine {
             ended_at: to === 'ended' ? clock.now() : null,
           });
         change.write?.(tx);
-        changed(tx, live);
+        changed(tx, live, picture);
       });
       refresh(live);
       hold(live);
@@ -116,9 +122,10 @@ export function createMachine(deps: SessionDeps): Machine {
       return true;
     },
     save(live, write) {
+      const picture = pictureOf(live);
       db.write((tx) => {
         write(tx);
-        changed(tx, live);
+        changed(tx, live, picture);
       });
       refresh(live);
     },

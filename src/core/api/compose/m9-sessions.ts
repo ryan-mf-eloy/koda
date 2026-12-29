@@ -7,6 +7,7 @@ import {
   declareComputer,
   recoverSessions,
   sessionBrowser,
+  type AddressOf,
   type MaskOf,
   type ActionFacts,
   type DesktopPlatform,
@@ -24,6 +25,7 @@ import type { ProviderDirectory } from '../../providers';
 import type { Storage } from '../../storage';
 import type { M3Area } from './m3';
 import type { BrowserArea } from './m9-browser';
+import { sessionCard } from './m9-session-card';
 import { clickCheck } from './m9-session-clicks';
 import { createComputerQueue, type ComputerQueue } from './m9-session-queue';
 import { sessionRuns } from './m9-session-runs';
@@ -56,7 +58,7 @@ export interface SessionsArea {
 
 export interface SessionsAreaDeps {
   m3: Pick<M3Area, 'guardrails' | 'safety'>;
-  engine: Pick<EngineRuns, 'transitions' | 'log'>;
+  engine: Pick<EngineRuns, 'transitions' | 'log' | 'writer'>;
   runner: { driver: Pick<RunnerArea['driver'], 'messageOf' | 'untilRunning'> };
   storage: Pick<Storage, 'blobs'>;
   directory: Pick<ProviderDirectory, 'model'>;
@@ -65,6 +67,7 @@ export interface SessionsAreaDeps {
   desktop?: DesktopPlatform | undefined;
   /** Fields with a secret of the vault, which no picture shows (L23 §5.9). */
   maskOf?: MaskOf;
+  addressOf?: AddressOf;
   /** Tests only. */
   workerPath?: string;
 }
@@ -95,7 +98,7 @@ export function buildSessions(k: Kernel, deps: SessionsAreaDeps): SessionsArea {
     db: k.db,
     feed: k.feed,
     clock: k.clock,
-    records: sessionRecords(k, engine),
+    records: sessionRecords(k, engine, runner.driver.messageOf),
   };
   const sessions = createSessions({
     ...common,
@@ -103,7 +106,7 @@ export function buildSessions(k: Kernel, deps: SessionsAreaDeps): SessionsArea {
     logger,
     runs: parts.runs,
     frames,
-    browser: sessionBrowser(browser, deps.maskOf),
+    browser: sessionBrowser(browser, deps.maskOf, deps.addressOf),
     ...(desktop ? { desktop } : {}),
     approval: createStartApproval(k, { m3, runner, runs: parts }),
     settings: {
@@ -183,8 +186,13 @@ export function buildSessions(k: Kernel, deps: SessionsAreaDeps): SessionsArea {
   };
 }
 
-function sessionRecords(k: Kernel, engine: Pick<EngineRuns, 'log'>): SessionRecords {
+function sessionRecords(
+  k: Kernel,
+  engine: Pick<EngineRuns, 'log' | 'writer'>,
+  messageOf: RunnerArea['driver']['messageOf'],
+): SessionRecords {
   return {
+    show: sessionCard(k, { engine, messageOf }),
     log(tx, { runId, sessionId }, type, principal, payload) {
       // The log parses the payload with the schema of its type.
       engine.log.append(tx, sessionId, { type, principal, runId, payload } as never);

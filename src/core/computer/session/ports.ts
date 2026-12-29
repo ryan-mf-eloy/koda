@@ -1,5 +1,5 @@
 import type { InputBackend } from '@koda/contracts/computer-driver';
-import type { ComputerStatus } from '@koda/contracts/entities/computer';
+import type { ComputerSessionView, ComputerStatus } from '@koda/contracts/entities/computer';
 import type { COMPUTER_EVENT_PAYLOADS } from '@koda/contracts/entities/computer-events';
 import type { EventPayload } from '@koda/contracts/events';
 import type { Principal } from '@koda/contracts/principal';
@@ -53,6 +53,15 @@ export interface SessionRecords {
     /** Null: of the computer, not of a run. */
     runId: string | null,
   ): void;
+  /**
+   * The block of the session in the chat (L23 §9), in the transaction of the change. `started` makes
+   * it when the run has an open reply. Without `lastFrame` the picture stays.
+   */
+  show(
+    tx: WriteTx,
+    view: ComputerSessionView,
+    options?: { started?: boolean; lastFrame?: string | undefined },
+  ): void;
 }
 
 export type DesktopPermissions = ComputerStatus['desktop']['permissions'];
@@ -92,6 +101,8 @@ export interface SessionBrowser {
   setInUse(contextId: string, computerSessionId: string, inUse: boolean): void;
   /** The page as it is. Null when the run has no page yet. */
   capture(runId: string, signal: AbortSignal): Promise<RawFrame | null>;
+  /** The address of the page in front, with no secret in it. Undefined without a page. */
+  address(runId: string): string | undefined;
   close(runId: string): Promise<void>;
 }
 

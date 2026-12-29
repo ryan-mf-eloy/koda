@@ -92,7 +92,7 @@ export function sessionServices(
         const page = found.slice(0, SESSION_PAGE);
         const last = page.at(-1);
         return {
-          items: page.map(toView),
+          items: page.map((row) => sessions.get(row.id) ?? toView(row)),
           nextCursor:
             found.length > SESSION_PAGE && last ? encode([last.started_at, last.id]) : null,
         };

@@ -2987,6 +2987,16 @@ separately in the M3 exit gate.
 | R4602 | A no of the person                 | The driver answers `open` without a `stream`, and the Core turns that into `computer.permission_missing`. The codes of the driver have none for it, and `computer.driver_failed` would say try again.                                                                                                                                                                                          |
 | R4603 | Fresh driver on Wayland            | It answers `releaseAll` without opening anything. The portal session and the `uinput` device end with the process that opened them, and opening the portal to let go could ask the person in the middle of a stop.                                                                                                                                                                             |
 
+### M9 screens of computer use
+
+| #     | Topic                           | Decision                                                                                                                                                                         |
+| ----- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4826 | Where the block of a session is | In the reply that was open when the session started. It is found again by the id of the session, not kept in memory, so it is right after a restart and after the reply closed.  |
+| R4827 | Page of a session in take-over  | `ComputerSessionView.url` is absent while the person has the page. A sign-in goes through addresses that carry codes, and the person sees the page anyway.                       |
+| R4828 | Item of a take-over             | Title from `takeover.reasonKey`, key `takeover:<run>`. The words of the agent stay on the card: they can come from the page.                                                     |
+| R4829 | End of a missing permission     | A check that reads `granted` ends the item. For `stale` it takes a self-test that passed. There is no event for a grant, and none is added: the check is the only one who knows. |
+| R4830 | Take-over that expired          | It has no approval, so nobody wrote `approval.expired`. `run.held` writes the item for it.                                                                                       |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
