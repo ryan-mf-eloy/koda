@@ -18,6 +18,7 @@ import type { SearchDocKind, SearchQueryInput } from './ports';
 import {
   RENDERER_ONLY,
   ftsString,
+  ofKind,
   prefixQuery,
   queryLength,
   readQuery,
@@ -32,8 +33,8 @@ import { exactTaskKey } from './task-key';
  */
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** Candidates read per kind and tier before re-scoring. */
 const EXACT = 1000;
+/** Candidates read per kind and tier before re-scoring, the newest first (R4508). */
 const CANDIDATES = 500;
 const SCOPED_DEFAULT = 50;
 const UNSCOPED_DEFAULT = 5;
@@ -122,9 +123,10 @@ export function runQuery(
       .prepare(
         `select d.entity_id, d.parent_id, d.title, d.updated_at${rank} from ${from} f
          join search_docs d on d.rowid = f.rowid
-         where f.${from} match ? and d.kind = ? and d.hidden = 0 limit ${CANDIDATES}`,
+         where f.${from} match ? and d.kind = ? and d.hidden = 0
+         order by f.rowid desc limit ${CANDIDATES}`,
       )
-      .all(match, kind) as DocRow[];
+      .all(ofKind(kind, match), kind) as DocRow[];
 
   const groups: SearchGroup[] = [];
   const onlyMessages = read.scope === 'messages';
@@ -185,14 +187,16 @@ export function runQuery(
       ...(trigram ? select('search_titles_tri', trigram, kind) : []),
     ];
     for (const row of titleRows) {
+      // Both indexes find most titles, and the match below is the slow part of a common word.
+      if (scored.has(row.entity_id)) continue;
       const fuzzy = fuzzyMatch(read.text, row.title);
-      if (!fuzzy || fuzzy.score < qlen || scored.has(row.entity_id)) continue;
+      if (!fuzzy || fuzzy.score < qlen) continue;
       scored.set(row.entity_id, { row, tier: fuzzy.score, ranges: fuzzy.ranges });
     }
     // Body tier (rule 4): bm25 over body and keywords, kept below any title hit of this query.
     const bodyPrefix = prefixQuery(read.text, ['body', 'keywords']);
     const bodyRows = bodyPrefix
-      ? select('search_fts', bodyPrefix, kind, ', bm25(f.search_fts, 10.0, 1.0, 4.0) as rank')
+      ? select('search_fts', bodyPrefix, kind, ', bm25(f.search_fts, 10.0, 1.0, 4.0, 0.0) as rank')
       : [];
     for (const row of bodyRows) {
       if (scored.has(row.entity_id)) continue;

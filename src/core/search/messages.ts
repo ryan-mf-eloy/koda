@@ -7,7 +7,7 @@ import {
 import type { Db } from '../db';
 import { KodaError, toIso } from '../kernel';
 import type { MessageMatch, MessagePage, MessagePageInput } from './ports';
-import { prefixQuery } from './query-text';
+import { ofKind, prefixQuery } from './query-text';
 import { snippetOf } from './snippet';
 
 /**
@@ -31,9 +31,9 @@ export function messageMatches(
       `select d.entity_id, d.body from search_fts f
          join search_docs d on d.rowid = f.rowid
         where f.search_fts match ? and d.kind = 'message' and d.parent_id = ?
-        order by bm25(f.search_fts, 10.0, 1.0, 4.0) limit ?`,
+        order by bm25(f.search_fts, 10.0, 1.0, 4.0, 0.0) limit ?`,
     )
-    .all(match, conversationId, limit) as { entity_id: string; body: string }[];
+    .all(ofKind('message', match), conversationId, limit) as { entity_id: string; body: string }[];
   return rows.map((row) => ({ messageId: row.entity_id, ...snippetOf(row.body, q) }));
 }
 
@@ -64,7 +64,7 @@ export function messagePage(db: Pick<Db, 'conn'>, input: MessagePageInput): Mess
           and (d.updated_at, d.entity_id) < (?, ?)
         order by d.updated_at desc, d.entity_id desc limit ?`,
     )
-    .all(match, input.conversationId, at, id, limit + 1) as {
+    .all(ofKind('message', match), input.conversationId, at, id, limit + 1) as {
     id: DatedMatch['messageId'];
     body: string;
     at: number;

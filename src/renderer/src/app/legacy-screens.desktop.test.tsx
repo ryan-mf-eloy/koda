@@ -76,6 +76,7 @@ async function open(path: string, mode: 'legacy' | 'current' | 'empty' = 'legacy
             'mcp.listRuntimes',
             'code.getRepo',
             'code.listGitProfiles',
+            'reports.usage',
           ),
         }
       : {}),
@@ -120,6 +121,13 @@ describe('legacy screens on the desktop build', () => {
       for (const text of FIXTURE_TEXT) expect(screen.queryByText(text)).toBeNull();
     },
   );
+
+  it('L30 AC 15: the reports page asks the Core for its report', async () => {
+    await open('/reports', 'current');
+    await waitFor(() => expect(harness.callsTo('reports.usage').length).toBeGreaterThan(0));
+    expect(screen.queryByText('Coming soon')).toBeNull();
+    for (const text of FIXTURE_TEXT) expect(screen.queryByText(text)).toBeNull();
+  });
 
   it.each(PROJECT_SCREENS)(
     'L30 AC 15: %s reports an absent project when Code is available',

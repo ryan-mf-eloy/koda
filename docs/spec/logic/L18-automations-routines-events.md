@@ -1265,7 +1265,8 @@ requested only by L17 two-way sync and Koda-registered webhooks, each listed in 
 4. `INSERT OR IGNORE` into `event_keys`; only when the row is new are the payload blob and
    `integration.event_received` written, in the same transaction. GitHub, GitLab and Bitbucket items
    are handed to L20 (`EventSource.ingest`), which applies its own key and emits the forge events of
-   §2.6.
+   §2.6. An issue or a pull request that the account cannot read any more yields nothing, and
+   the delivery is accepted (R4509).
 5. The `triggers` consumer matches each event to enabled triggers the desktop may fire (§4.4) by
    `(source, account, name, scope)` and the filter (§5.6); `trigger_ref = 'ie:<source>:<dedup key>'`,
    unique per automation, so no occurrence runs an automation twice. An event is skipped for an

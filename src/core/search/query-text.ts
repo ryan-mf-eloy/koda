@@ -62,9 +62,14 @@ export function prefixQuery(text: string, columns: readonly string[]): string | 
   return `{${columns.join(' ')}} : (${terms})`;
 }
 
-/** Trigram infix match of the whole text, for 3+ characters (L25 §2.1), else `null`. */
+/** `match` within the documents of one kind: both indexes hold the kind as a word (R4508). */
+export function ofKind(kind: string, match: string): string {
+  return `{kind} : ${ftsString(kind)} AND ${match}`;
+}
+
+/** Trigram infix match of the whole title, for 3+ characters (L25 §2.1), else `null`. */
 export function trigramQuery(text: string): string | null {
-  return [...text].length >= 3 ? ftsString(text) : null;
+  return [...text].length >= 3 ? `{title} : ${ftsString(text)}` : null;
 }
 
 /** The query length the fuzzy threshold compares against (L25 §5.1 rule 3). */
