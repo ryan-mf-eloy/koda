@@ -2,7 +2,7 @@ import type { CopilotClient as CopilotClientType } from '@microsoft/copilot-sdk'
 import * as z from 'zod';
 import { EFFORT_LEVELS, EffortLevelSchema } from '@koda/contracts/entities/common';
 import type { ExternalKind } from '../ports';
-import { acpValues } from '../acp-options';
+import { acpSelects } from '../acp-options';
 import { KodaError } from '../../kernel';
 import type { Command, ProbeResult, RuntimeModel } from './ports';
 import type { ProbeProcesses } from './process';
@@ -115,29 +115,14 @@ function acpListing(session: unknown) {
       models: z
         .object({ availableModels: z.array(z.object({ modelId: slug })).max(2000) })
         .optional(),
-      configOptions: z
-        .array(
-          z.object({
-            type: z.string().optional(),
-            category: z.string().nullish(),
-            currentValue: z.unknown().optional(),
-            options: z.unknown().optional(),
-          }),
-        )
-        .nullish(),
+      configOptions: z.array(z.unknown()).nullish(),
     })
     .parse(session);
-  const option = (category: string) =>
-    response.configOptions?.find(
-      (o) => o.category === category && (o.type ?? 'select') === 'select',
-    );
-  const models = option('model');
-  const level = option('thought_level');
-  const efforts = level ? acpValues.parse(level.options) : [];
-  const names = models
-    ? acpValues.parse(models.options)
-    : (response.models?.availableModels ?? []).map((m) => m.modelId);
-  return names.map((name) => model(name, efforts, level?.currentValue));
+  const selects = acpSelects(response.configOptions);
+  const level = selects.get('thought_level');
+  const names =
+    selects.get('model')?.values ?? (response.models?.availableModels ?? []).map((m) => m.modelId);
+  return names.map((name) => model(name, level?.values, level?.currentValue));
 }
 async function copilot(p: ProbeProcesses, cmd: Command) {
   const { CopilotClient, RuntimeConnection } = await import('@microsoft/copilot-sdk');

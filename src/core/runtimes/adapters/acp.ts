@@ -4,7 +4,6 @@ import {
   PROTOCOL_VERSION,
   RequestError,
   type McpServer,
-  type SessionConfigOption,
   type InitializeResponse,
   type LoadSessionResponse,
   type NewSessionResponse,
@@ -12,7 +11,7 @@ import {
 } from '@agentclientprotocol/sdk';
 import * as z from 'zod';
 import { KodaError } from '../../kernel';
-import { acpValues } from '../acp-options';
+import { acpSelects } from '../acp-options';
 import { helper } from './config';
 import { decode, signedOut } from './events';
 import { MAX_FRAME } from './lines';
@@ -46,26 +45,31 @@ function select(c: Channel, category: string, values: string[]) {
   }
 }
 
+/** Set each choice and check the answer. A later choice may not take the model back (R4066). */
 async function configure(
   c: Channel,
   agent: ClientContext,
   sessionId: string,
-  options: SessionConfigOption[],
+  selects: ReturnType<typeof acpSelects>,
 ) {
-  for (const opt of options) {
-    if (opt.type !== 'select') continue;
-    const values = acpValues.parse(opt.options);
-    const value = select(c, opt.category ?? '', values);
-    if (!value || value === opt.currentValue) continue;
-    if (!values.includes(value)) throw new KodaError('runtime.blocked_by_policy');
+  let current = selects;
+  for (const [category, { id, currentValue, values }] of selects) {
+    const value = select(c, category, values);
+    if (!value || value === currentValue) continue;
+    if (id === undefined || !values.includes(value))
+      throw new KodaError('runtime.blocked_by_policy');
     const updated = await agent.request('session/set_config_option', {
       sessionId,
-      configId: opt.id,
+      configId: id,
       value,
     });
-    if (!updated.configOptions.some((o) => o.id === opt.id && o.currentValue === value))
+    current = acpSelects(updated.configOptions);
+    if (current.get(category)?.currentValue !== value)
       throw new KodaError('runtime.blocked_by_policy');
   }
+  const model = current.get('model');
+  if (model && model.currentValue !== c.start.model.slug)
+    throw new KodaError('runtime.blocked_by_policy');
 }
 
 /** ACP reserves this code for "Authentication required". The message is vendor text. */
@@ -133,8 +137,9 @@ async function configureSession(
   sessionId: string,
   session: NewSessionResponse | LoadSessionResponse,
 ) {
-  await configure(c, agent, sessionId, session.configOptions ?? []);
-  if (session.modes && !session.configOptions?.some((o) => o.category === 'mode')) {
+  const selects = acpSelects(session.configOptions);
+  await configure(c, agent, sessionId, selects);
+  if (session.modes && !selects.has('mode')) {
     const modeId = select(
       c,
       'mode',
@@ -144,11 +149,7 @@ async function configureSession(
       await agent.request('session/set_mode', { sessionId, modeId });
   }
   const old = record.parse(session).models;
-  if (
-    old &&
-    !session.configOptions?.some((o) => o.category === 'model') &&
-    record.parse(old).currentModelId !== c.start.model.slug
-  )
+  if (old && !selects.has('model') && record.parse(old).currentModelId !== c.start.model.slug)
     await agent.request('session/set_model', { sessionId, modelId: c.start.model.slug });
 }
 export async function acp(c: Channel): Promise<Protocol> {

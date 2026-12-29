@@ -841,6 +841,10 @@ bridge] }` or `session/load`; `session/prompt`; `session/cancel`.
   Read flat and grouped choices. Ignore unrelated switches and accept a null option list.
   Record the offered reasoning levels that Koda supports
   and use the selected level as the default when available (R3946).
+  The probe and the session read the options the same way. An option without a `type` is a select,
+  a select with a null list has no choices, and an option of another category is not checked. After
+  the last setter the reported model must be the requested one, or the session does not start
+  (R4066).
 
 **Grok Build**: an `acp` adapter launched with the command and args from the ACP registry entry for
 Grok Build; login is the CLI's SuperGrok sign-in. Connection brand `xai`, credential kind `cli`,
