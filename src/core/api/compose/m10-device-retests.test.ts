@@ -130,9 +130,11 @@ describe.skipIf(process.platform === 'win32')('a phone and the ports of a host',
     const [port, unseen] = [await freePort(), await freePort()];
     mkdirSync(folder, { recursive: true });
     const listen = `listen(${port.toString()}, '127.0.0.1')`;
+    // A command in the background outlives the Core on a host, so this one ends with its folder.
+    const end = `setInterval(() => require('fs').existsSync(__filename) || process.exit(), 200);`;
     writeFileSync(
       join(folder, 'server.cjs'),
-      `require('http').createServer((_, answer) => answer.end('ahoy')).${listen};`,
+      `require('http').createServer((_, answer) => answer.end('ahoy')).${listen};${end}`,
     );
     await t.load([turn([call('shell', { command: 'node server.cjs', background: true })]), done]);
     const { runId } = await send(await session(), 'Serve it');
