@@ -290,6 +290,7 @@
       "task_source_paused": "Task sync paused. Turn it on again to import and send changes.",
       "subscription_removed": "Webhook of a connected app removed. It belonged to the other computer.",
       "work_cancelled": "Pending work from the previous database was cancelled.",
+      "host_untrusted": "Host set to not trusted. Connect it again and confirm its key.",
       "covered_reset": "A permission from the archive was reset to its default."
     },
     "integrity_failed": "Koda found a problem in its database. Restore a backup to fix it.",

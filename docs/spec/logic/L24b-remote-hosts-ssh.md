@@ -1056,7 +1056,8 @@ ClearAllForwardings=yes -o RemoteCommand=none -o RequestTTY=no` (a PTY spawn's c
    `proxy_command_sha256 = NULL`, `transport = 'ssh2'`, `agent_forwarding = 0`, `autonomy = 'off'`
    with `autonomy_ack_version` and `autonomy_acked_at` NULL, `boot_service = 'none'`,
    `managed_runtimes = '{}'`, `core_state = 'none'`, `core_version = NULL`, a fresh `namespace`,
-   `link_block = 'needs_user'`; it deletes the host's `host_forwards`, `host_sync`, `host_runs`,
+   `link_block = 'needs_user'`; it clears what was measured there and every reference to a secret
+   (R4638), deletes the host's `host_forwards`, `host_sync`, `host_runs`, `host_approvals`,
    `host_vault_index`, `host_delegations` and `host_home_calls` rows and sets every mirror session
    `detached` (`namespace_reset`). After import the host shows "not trusted", a `need` stops at
    `needs_user`, and no connection is attempted before `hosts.connect`; that connect verifies the

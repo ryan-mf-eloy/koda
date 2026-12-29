@@ -1155,9 +1155,12 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     "previously trusted" in the trust dialog), `proxy_command_sha256 = NULL`,
     `transport = 'ssh2'`, `agent_forwarding = 0`, `autonomy = 'off'` with `autonomy_ack_version`
     and `autonomy_acked_at` NULL, `boot_service = 'none'`, `managed_runtimes = '{}'`,
-    `core_state = 'none'`, `core_version = NULL`, a fresh `namespace`, `link_block = 'needs_user'`;
-    delete every `host_forwards`, `host_sync`, `host_runs`, `host_vault_index`, `host_delegations`
-    and `host_home_calls` row; set every mirror session `detached` (`namespace_reset`);
+    `core_state = 'none'`, `core_version = NULL`, a fresh `namespace`, `link_block = 'needs_user'`.
+    What was measured on the host (`capabilities`, `probed_at`, `platform`, `last_seen_at`) and
+    every reference to a secret go too, and so does the row of the other computer (R4638);
+    delete every `host_forwards`, `host_sync`, `host_runs`, `host_approvals`, `host_vault_index`,
+    `host_delegations` and `host_home_calls` row; set every mirror session `detached`
+    (`namespace_reset`). Each host is reported as `storage.import.host_untrusted`;
   - **nothing runs from the archive** (storage-secrets #6): delete every `runtime_installs` row
     (L05 §2.1; detection rebuilds the table, and a user path is set again with
     `runtimes.setPath`); delete every `bridge_pairings` and `bridge_codes` row (L18 §2; the report

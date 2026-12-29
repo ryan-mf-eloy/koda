@@ -6,6 +6,7 @@ import { parseEventPayload, type EventName } from '@koda/contracts/events';
 import { KodaError, toIso, type Clock, type IdGenerator } from '../kernel';
 import { EXPORT_REMOVED_META_KEYS } from './export';
 import { clearImported } from './import-clear';
+import { sealHosts } from './seal-hosts';
 import { sealTriggers } from './seal-triggers';
 import { sealLiveWork } from './seal-work';
 import type { StorageLayout } from './layout';
@@ -106,6 +107,7 @@ export function sealNext(
         });
       });
       found.push(...sealTriggers(conn, has, { source: options.source, now }));
+      if (options.source === 'import') found.push(...sealHosts(conn, has, () => deps.ids.ulid()));
       const disabled = found.slice(0, REPORT_MAX_ITEMS);
       const report: ImportReport = {
         source: options.source,
