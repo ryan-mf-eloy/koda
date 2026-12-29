@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { KodaClient } from '@koda/contracts/rpc';
+import { preparePolicyVault } from './m3-policy';
 import { FREE, localWork } from './m8-work';
 import { LEGS, type ContractBackend } from './transport';
 
@@ -109,6 +110,7 @@ for (const leg of LEGS) {
     it('has the budget of the month, and none before one is set', async () => {
       if (leg.name === 'real')
         expect((await client().reports.usage({ range })).budget.monthlyLimitUsd).toBeNull();
+      await preparePolicyVault(client());
       await client().guardrails.setBudget({ scope: 'workspace-month', limitMicroUsd: 25_000_000 });
       const { budget } = await client().reports.usage({ range });
       expect(budget.monthlyLimitUsd).toBe(25);
