@@ -115,7 +115,7 @@ export function createEventIntake(
     signal: () => abort.signal,
   });
   // Before the listener is asked for the first time (§5.5).
-  listener.add('/events/', deliveries.route, () => states.all().length > 0);
+  listener.add('/events/', deliveries.route, () => states.all().length > 0, deliveries.challenge);
   dispatch.register(deps.workEvents);
 
   /** Many rows can change in one commit. The rows are compared once after it. */
@@ -140,7 +140,7 @@ export function createEventIntake(
   function prune(): void {
     const unsigned = deps.sources
       .filter(({ webhook }) =>
-        ['github', 'gitlab', 'sentry', 'jira', 'bitbucket', 'google-channel'].includes(
+        ['github', 'gitlab', 'sentry', 'jira', 'bitbucket', 'google-channel', 'whatsapp'].includes(
           webhook?.scheme ?? '',
         ),
       )

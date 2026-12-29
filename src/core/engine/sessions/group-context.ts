@@ -1,7 +1,7 @@
 import type { WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
 import type { CancelTimer } from '../../kernel';
-import type { BridgeUpdate } from './delivery-input';
+import { bridgeThread, type BridgeUpdate } from './delivery-input';
 
 const MAX_UPDATES = 20;
 const MAX_CHARS = 8000;
@@ -15,8 +15,8 @@ interface Update {
   received_at: number;
 }
 
-function recent(tx: WriteTx, input: BridgeUpdate) {
-  return tx.conn
+function recent(conn: WriteTx['conn'], input: Pick<BridgeUpdate, 'accountId' | 'chatId'>) {
+  return conn
     .prepare(
       'select message_id,sender_id,sender_name,text,received_at from bridge_chat_buffer where account_id=? and chat_id=? order by received_at desc,rowid desc',
     )
@@ -44,10 +44,16 @@ function retain(tx: WriteTx, input: BridgeUpdate, now: number) {
   const discard = tx.conn.prepare(
     'delete from bridge_chat_buffer where account_id=? and chat_id=? and message_id=?',
   );
-  for (const [index, row] of recent(tx, input).entries()) {
+  for (const [index, row] of recent(tx.conn, input).entries()) {
     size += row.text.length + row.sender_name.length + 2 + (index ? 1 : 0);
     if (index >= MAX_UPDATES || size > MAX_CHARS) discard.run(accountId, chatId, row.message_id);
   }
+}
+
+/** The updates since the sender's previous message, from rows with the newest first. */
+function since(rows: readonly Update[], senderId: string): Update[] {
+  const end = rows.findIndex((row) => row.sender_id === senderId);
+  return rows.slice(0, end < 0 ? undefined : end).reverse();
 }
 
 export function createGroupContext({ clock, db }: Pick<EngineCtx, 'clock' | 'db'>) {
@@ -78,6 +84,20 @@ export function createGroupContext({ clock, db }: Pick<EngineCtx, 'clock' | 'db'
       arm();
     });
   }
+  /** After a restart the buffer answers, where the run's own message is still in it. */
+  function stored(runId: string): Update[] {
+    const run = db.conn
+      .prepare(
+        'select thread_key as key, delivery_id as id from engine_external_deliveries where run_id=?',
+      )
+      .get(runId) as { key: string; id: string } | undefined;
+    const thread = run && bridgeThread(run.key);
+    if (!run || !thread) return [];
+    const rows = recent(db.conn, thread);
+    const own = rows.findIndex((row) => row.message_id === run.id);
+    return own < 0 ? [] : since(rows.slice(own + 1), thread.senderId);
+  }
+
   return {
     start: arm,
     stop() {
@@ -89,22 +109,31 @@ export function createGroupContext({ clock, db }: Pick<EngineCtx, 'clock' | 'db'
       if (!input.group) return;
       expire(tx);
       tx.afterCommit(arm);
+      if (input.context) {
+        // The vendor's own history is complete, so it replaces what was kept of the chat.
+        tx.conn
+          .prepare('delete from bridge_chat_buffer where account_id=? and chat_id=?')
+          .run(input.accountId, input.chatId);
+        for (const { messageId, senderId, senderName, text } of input.context)
+          if (messageId !== input.deliveryId)
+            retain(
+              tx,
+              { ...input, deliveryId: messageId, senderId, senderName, text },
+              clock.now(),
+            );
+      }
       if (runId) {
-        const updates: Update[] = [];
-        for (const row of recent(tx, input)) {
-          if (row.sender_id === input.senderId) break;
-          updates.push(row);
-        }
+        const updates = since(recent(tx.conn, input), input.senderId);
         if (updates.length)
-          tx.afterCommit(() =>
-            pending.set(runId, { accountId: input.accountId, updates: updates.reverse() }),
-          );
+          tx.afterCommit(() => pending.set(runId, { accountId: input.accountId, updates }));
       }
       retain(tx, input, clock.now());
     },
     triggerPayload(runId: string) {
-      const rows = pending.get(runId)?.updates.filter((row) => row.received_at > cutoff());
-      return rows?.length ? rows.map((row) => row.sender_name + ': ' + row.text).join('\n') : null;
+      const rows = (pending.get(runId)?.updates ?? stored(runId)).filter(
+        (row) => row.received_at > cutoff(),
+      );
+      return rows.length ? rows.map((row) => row.sender_name + ': ' + row.text).join('\n') : null;
     },
     finish(runId: string) {
       pending.delete(runId);

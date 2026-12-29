@@ -1,8 +1,10 @@
 export type {
   DeliveryDrop,
   DeliveryResult,
+  BridgeUpdate,
   ExternalAuthority,
   ExternalDelivery,
+  OpenResult,
 } from './sessions/delivery-input';
 export type * from './queue/ports';
 import type * as z from 'zod';

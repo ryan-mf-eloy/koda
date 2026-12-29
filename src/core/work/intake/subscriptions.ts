@@ -22,7 +22,7 @@ const notFound = () => new KodaError('automation.subscription_not_found');
 export function createSubscriptions(
   deps: Pick<
     EventIntakeDeps,
-    'db' | 'clock' | 'ids' | 'feed' | 'secrets' | 'accounts' | 'listener' | 'token'
+    'db' | 'clock' | 'ids' | 'feed' | 'secrets' | 'accounts' | 'listener' | 'token' | 'chats'
   > & {
     interests: Interests;
     states: States;
@@ -64,7 +64,10 @@ export function createSubscriptions(
     };
   }
 
-  function registered(id: string, webhook: { secret: 'koda' | 'vendor' }): RegisteredSubscription {
+  function registered(
+    id: string,
+    webhook: Pick<NonNullable<SourceDefinition['webhook']>, 'secret'>,
+  ): RegisteredSubscription {
     const stored = row(id);
     const secretId = stored.secret_ref?.slice('secret://'.length);
     const shown = stored.registration === 'manual' && webhook.secret === 'koda';
@@ -87,7 +90,8 @@ export function createSubscriptions(
       throw new KodaError('integrations.not_connected');
     const needs = definition?.needs?.(resource.accountId);
     if (needs === 'api-credential') throw new KodaError('integrations.api_credential_required');
-    if (!definition?.adapter || !webhook?.recorded || (registration === 'koda' && !webhook.koda))
+    const reader = definition?.adapter ?? deps.chats?.[resource.source];
+    if (!reader || !webhook?.recorded || (registration === 'koda' && !webhook.koda))
       throw new KodaError('automation.unknown_event', {
         params: { source: resource.source, event: 'webhook' },
       });

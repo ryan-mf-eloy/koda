@@ -42,7 +42,7 @@ export function createCliEngine(engine: Omit<CliHost, 'deps'>, deps: CliDeps) {
     established: pool.established,
     intake(
       request: Omit<CliRequest, 'tainted'> & { tainted?: boolean },
-      deny?: (request: CliRequest) => never,
+      deny?: () => never,
       requiresSkill = false,
     ) {
       const tainted =
@@ -70,12 +70,9 @@ export function createCliEngine(engine: Omit<CliHost, 'deps'>, deps: CliDeps) {
           isKodaError(error) &&
           (error.code.startsWith('runtime.') || error.code === 'provider.cli_signed_out')
         )
-          deny({ ...input, opensSession: false });
+          deny();
         throw error;
       }
-    },
-    dropped(input: CliRequest, tx: WriteTx) {
-      deps.dropped?.(input, tx);
     },
     recover() {
       resetStale(ctx);

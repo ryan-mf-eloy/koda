@@ -11,6 +11,8 @@ export interface Refusal extends HookResponse {
 }
 
 export interface Intake {
+  /** Step 2 alone, for a request without a body. Null: admitted. */
+  rate(token: string, perMinute: number): Refusal | null;
   /** Steps 2 to 4: the rate, then the body, which is not read before the rate allows it. */
   body(
     request: HookRequest,
@@ -37,11 +39,17 @@ export function createIntake(clock: Clock): Intake {
     return null;
   }
 
+  function rate(token: string, perMinute: number): Refusal | null {
+    const seconds = wait(token, perMinute);
+    if (seconds === null) return null;
+    return { step: 2, status: 429, headers: { 'retry-after': String(seconds) } };
+  }
+
   return {
+    rate,
     async body(request, { token, perMinute, bodyLimit }) {
-      const seconds = wait(token, perMinute);
-      if (seconds !== null)
-        return { step: 2, status: 429, headers: { 'retry-after': String(seconds) } };
+      const slow = rate(token, perMinute);
+      if (slow) return slow;
       const declared = Number(request.headers['content-length'] ?? 0);
       const body = declared > bodyLimit ? null : await request.read(bodyLimit);
       if (!body) return { step: 3, status: 413 };

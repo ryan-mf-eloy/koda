@@ -90,3 +90,21 @@ it('L25 AC 17: connection inbox messages resolve display values in both locales'
     }
   }
 });
+
+it('L18 AC 62: notices of a chat bridge name the file or the agent in both locales', () => {
+  initI18n({}, 'pt-BR');
+  for (const lng of ['en', 'pt-BR']) {
+    for (const key of ['bridge.slow_down', 'bridge.paused_notice'])
+      expect(i18n.t(key, { lng })).not.toBe(key);
+    for (const key of [
+      'bridge.voice_not_transcribed',
+      'bridge.file_too_large',
+      'bridge.file_no_space',
+      'bridge.file_unavailable',
+      'bridge.paired',
+      'bridge.send_uncertain',
+      'inbox.bridge_reply_held',
+    ])
+      expect(i18n.t(key, { lng, name: 'Sample', agent: 'Sample' })).toContain('Sample');
+  }
+});

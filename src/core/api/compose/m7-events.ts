@@ -53,6 +53,7 @@ export function buildEvents(
   parts: EventParts,
   { accounts, sources, names }: ReturnType<typeof buildEventSources>,
   automations: ReturnType<typeof buildAutomations>,
+  chats: NonNullable<EventIntakeDeps['chats']>,
 ) {
   const runs = eventRuns(k);
   const intake = createEventIntake({
@@ -65,6 +66,7 @@ export function buildEvents(
     meta: k.meta,
     settings: intakeSettings(k),
     sources,
+    chats,
     accounts,
     automations: automations.external,
     links: parts.links,

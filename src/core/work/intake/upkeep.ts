@@ -14,7 +14,7 @@ const MINUTE = 60_000;
 const UNUSED = 7 * 24 * 60 * MINUTE;
 
 export function createUpkeep(
-  deps: Pick<EventIntakeDeps, 'db' | 'clock' | 'accounts' | 'logger'> & {
+  deps: Pick<EventIntakeDeps, 'db' | 'clock' | 'accounts' | 'logger' | 'chats'> & {
     interests: Interests;
     states: States;
     notes: Notes;
@@ -65,7 +65,9 @@ export function createUpkeep(
 
   /** The other receivers follow what is wanted at once (`receivers.ts`). */
   const used = (row: SubscriptionRow) =>
-    row.receiver !== 'desktop' || interests.of(resourceOf(row)) !== undefined;
+    row.receiver !== 'desktop' ||
+    deps.chats?.[row.source] !== undefined ||
+    interests.of(resourceOf(row)) !== undefined;
 
   function age(row: SubscriptionRow): void {
     const now = clock.now();
