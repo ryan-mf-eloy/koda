@@ -1,0 +1,210 @@
+import { posix } from 'node:path';
+import type { Readable } from 'node:stream';
+import { KodaError } from '../../kernel';
+import type { HostDriver } from '../../hosts';
+import {
+  compile,
+  FALLBACK_FILE_MAX,
+  FALLBACK_WALK_CAP,
+  globMatch,
+  linesOf,
+  parseRgLine,
+  rgArgs,
+} from '../local/search';
+import type { SearchMatch, SearchOpts } from '../ports';
+import { readFile } from './file-ops';
+import { ignoreRules, walk } from './list';
+import { folderAt, type HostFilesEnv } from './paths';
+
+/**
+ * `search` on a POSIX host (L08 §5.7): its own `rg`, else its `grep`, else one file after the
+ * other over the link. All three give the same shape and leave out what `.gitignore` names.
+ */
+
+const MAX_TEXT = 500;
+/** A line that is longer than this is not text that a person searches. */
+const MAX_LINE = 1024 * 1024;
+
+/** A program that is not there, or that does not know one of the arguments. */
+class Unable extends Error {}
+
+/** The lines of a program, and its end. `Unable` when it says nothing but that it failed. */
+async function* linesFrom(
+  driver: HostDriver,
+  argv: readonly string[],
+  cwd: string,
+  signal: AbortSignal | undefined,
+): AsyncIterable<string> {
+  const options = { class: 'short', ...(signal ? { signal } : {}) } as const;
+  const channel = await driver.run({ argv, cwd, env: {} }, options).catch((error: unknown) => {
+    if (error instanceof KodaError && error.code === 'tool.unavailable') throw new Unable();
+    throw error;
+  });
+  channel.stderr.resume();
+  const stop = () => channel.close();
+  signal?.addEventListener('abort', stop, { once: true });
+  let said = false;
+  try {
+    for await (const line of splitLines(channel.stdout)) {
+      said = true;
+      yield line;
+    }
+    if (signal?.aborted) return;
+    // Both programs answer 1 for nothing found, and 2 for a failure also after some results.
+    const { code } = await channel.exited;
+    if (code !== 0 && code !== 1 && !said) throw new Unable();
+  } finally {
+    signal?.removeEventListener('abort', stop);
+    channel.close();
+    channel.exited.catch(() => undefined);
+  }
+}
+
+async function* splitLines(stream: Readable): AsyncIterable<string> {
+  const decoder = new TextDecoder();
+  let rest = '';
+  for await (const chunk of stream) {
+    const parts = (rest + decoder.decode(chunk as Uint8Array, { stream: true })).split('\n');
+    rest = parts.pop() ?? '';
+    yield* parts;
+    if (rest.length > MAX_LINE) rest = rest.slice(0, MAX_LINE);
+  }
+  if (rest !== '') yield rest;
+}
+
+async function* withRg(driver: HostDriver, root: string, opts: SearchOpts) {
+  // The rules hold outside of a repository too, as in a listing. The oldest versions refuse that.
+  const args = [
+    'rg',
+    '--no-require-git',
+    '--hidden',
+    '--glob',
+    '!**/.git',
+    ...rgArgs({ ...opts, root }),
+  ];
+  for await (const line of linesFrom(driver, args, root, opts.signal)) {
+    const match = parseRgLine({ ...opts, root }, line);
+    if (match) yield match;
+  }
+}
+
+/** Names of folders that no result can come from, for `--exclude-dir`. */
+export function foldersToSkip(rules: string): string[] {
+  const lines = rules.split(/\r?\n/).map((line) => line.trim());
+  if (lines.some((line) => line.startsWith('!'))) return [];
+  return lines.flatMap((line) => {
+    const name = line.replace(/\/$/, '');
+    return name === '' || name.startsWith('#') || /[\\/]/.test(name) ? [] : [name];
+  });
+}
+
+/** What the plain dialect of `grep` reads as JavaScript and `rg` do. */
+const PLAIN = /^(?:[^\\?(]|\\[.*+?()[\]{}|^$/-]|\((?!\?)|(?<![*+?}])\?)*$/;
+
+const GREP_LINE = /^([^\0]+)\0(\d+)([:-])(.*)$/s;
+
+async function* withGrep(
+  driver: HostDriver,
+  root: string,
+  opts: SearchOpts,
+  skip: readonly string[],
+): AsyncIterable<SearchMatch> {
+  const args = ['grep', '-r', '-n', '-I', '-s', '--null', PLAIN.test(opts.pattern) ? '-E' : '-P'];
+  if (!opts.caseSensitive) args.push('-i');
+  if (opts.contextLines > 0) args.push('-C', String(opts.contextLines));
+  for (const name of ['.git', ...skip]) args.push('--exclude-dir=' + name);
+  args.push('-e', opts.pattern, '--', '.');
+  for await (const line of linesFrom(driver, args, root, opts.signal)) {
+    const [, path, number, , text] = GREP_LINE.exec(line) ?? [];
+    if (path === undefined || text === undefined) continue;
+    yield {
+      path: path.replace(/^\.\//, ''),
+      line: Number(number),
+      text: text.replace(/\r$/, '').slice(0, MAX_TEXT),
+    };
+  }
+}
+
+async function* withFiles(
+  env: HostFilesEnv,
+  driver: HostDriver,
+  root: string,
+  opts: SearchOpts,
+): AsyncIterable<SearchMatch> {
+  const pattern = opts.mode === 'content' ? compile(opts) : null;
+  const { entries } = await walk(driver.files, root, {
+    depth: 64,
+    hidden: true,
+    ignore: await ignoreRules(env, root),
+    cap: FALLBACK_WALK_CAP,
+    signal: opts.signal,
+  });
+  for (const entry of entries) {
+    if (opts.signal?.aborted) return;
+    if (entry.kind !== 'file' || entry.name.split('/').includes('.git')) continue;
+    if (opts.glob && !globMatch(entry.name, opts.glob, true)) continue;
+    if (!pattern) {
+      if (globMatch(entry.name, opts.pattern, opts.caseSensitive)) yield { path: entry.name };
+      continue;
+    }
+    if (entry.size > FALLBACK_FILE_MAX) continue;
+    const file = await readFile(env, posix.join(root, entry.name)).catch(() => null);
+    if (!file) continue;
+    for (const { match } of linesOf(
+      Buffer.from(file.bytes),
+      entry.name,
+      pattern,
+      opts.contextLines,
+    ))
+      yield match;
+  }
+}
+
+/** Which way works on a host is known after the first search of a connection. */
+const without = new WeakMap<HostDriver, Set<'rg' | 'grep'>>();
+
+export async function* searchHost(env: HostFilesEnv, opts: SearchOpts): AsyncIterable<SearchMatch> {
+  const driver = await env.driver(opts.signal);
+  const root = await folderAt(env, driver.files, opts.root, 'read');
+  const lacks = without.get(driver) ?? new Set();
+  without.set(driver, lacks);
+  let left = opts.maxResults;
+
+  /** Gives the results of one way. False when that way does not exist here. */
+  async function* limited(found: AsyncIterable<SearchMatch>) {
+    if (left <= 0) return;
+    for await (const match of found) {
+      yield match;
+      if ((left -= 1) <= 0) return;
+    }
+  }
+  async function* attempt(name: 'rg' | 'grep', found: AsyncIterable<SearchMatch>) {
+    if (lacks.has(name)) return false;
+    try {
+      yield* limited(found);
+      return true;
+    } catch (error) {
+      if (!(error instanceof Unable)) throw error;
+      // A pattern that nobody can read is not the fault of the program.
+      if (opts.mode === 'content') compile(opts);
+      lacks.add(name);
+      return false;
+    }
+  }
+
+  if (yield* attempt('rg', withRg(driver, root, opts))) return;
+  if (opts.mode === 'content') {
+    const rules = await readFile(env, posix.join(root, '.gitignore')).catch(() => null);
+    const text = rules ? Buffer.from(rules.bytes).toString('utf8') : '';
+    const ignore = await ignoreRules(env, root);
+    const kept = async function* () {
+      for await (const match of withGrep(driver, root, opts, foldersToSkip(text))) {
+        if (ignore.ignored(match.path, false)) continue;
+        if (opts.glob && !globMatch(match.path, opts.glob, true)) continue;
+        yield match;
+      }
+    };
+    if (yield* attempt('grep', kept())) return;
+  }
+  yield* limited(withFiles(env, driver, root, opts));
+}

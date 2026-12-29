@@ -94,8 +94,9 @@ function coreConfig() {
                 },
               },
               allow('core-host', ['core-host', 'core-api', 'core-kernel', 'contracts']),
-              // Test helpers: only test files may reach `db/testing.ts` (migratedTestDb) and
-              // `api/testing.ts` (openTestCore), so modules share one helper instead of copies.
+              // Test helpers: only test files may reach `db/testing.ts` (migratedTestDb),
+              // `hosts/posix/testing.ts` (a host on this computer) and `api/testing.ts`
+              // (openTestCore), so modules share one helper instead of copies.
               {
                 from: {
                   element: { types: ['core-module', 'core-api', 'core-host'] },
@@ -108,6 +109,13 @@ function coreConfig() {
                         type: 'core-module',
                         captured: { module: 'db' },
                         fileInternalPath: 'testing.ts',
+                      },
+                    },
+                    {
+                      element: {
+                        type: 'core-module',
+                        captured: { module: 'hosts' },
+                        fileInternalPath: 'posix/testing.ts',
                       },
                     },
                     { element: { type: 'core-api', fileInternalPath: 'testing.ts' } },

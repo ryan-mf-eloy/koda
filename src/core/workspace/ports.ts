@@ -79,6 +79,13 @@ export interface ExecOpts {
   owner?: SpawnRequest['owner'];
   runId?: string | null;
   stepId?: string | null;
+  /**
+   * Work that goes on without its caller, such as a background job. On a host it survives a lost
+   * link and is followed again (L24b §4.2). Without it a command that a cut left alone is ended.
+   */
+  background?: boolean;
+  /** Only Koda's own Git on a host whose agent forwarding is on (L24b §5.2). */
+  forwardAgent?: boolean;
 }
 
 export interface PtyControl {
