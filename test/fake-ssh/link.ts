@@ -15,6 +15,11 @@ export interface Link {
   open(): number;
   /** Ends every connection at once and, until `restore`, refuses new ones. */
   cut(options?: { refuse?: boolean }): void;
+  /**
+   * The client is cut, and the server hears nothing of it: its side stays open and silent, as after
+   * a change of network. New connections work.
+   */
+  lose(): void;
   /** Nothing passes in either direction and nothing ends, as with a computer that sleeps. */
   freeze(): void;
   /** Ends a cut and a freeze. What waited while it was frozen passes now. */
@@ -37,6 +42,8 @@ export async function startLink(to: LinkTarget | (() => Duplex)): Promise<Link> 
   let frozen = false;
   let wait = 0;
   let waiting: (() => void)[] = [];
+  /** Server sides whose client went away without a word. */
+  const lost = new Set<Duplex>();
 
   function carry(from: Duplex, into: Duplex): void {
     const pass = (work: () => void) => {
@@ -68,7 +75,7 @@ export async function startLink(to: LinkTarget | (() => Duplex)): Promise<Link> 
     for (const side of pair)
       side.on('close', () => {
         pairs.delete(pair);
-        for (const other of pair) if (!frozen) other.destroy();
+        for (const other of pair) if (!frozen && !lost.has(other)) other.destroy();
       });
   });
   await new Promise<void>((resolve, reject) => {
@@ -78,6 +85,8 @@ export async function startLink(to: LinkTarget | (() => Duplex)): Promise<Link> 
   const { port } = server.address() as AddressInfo;
 
   const drop = () => {
+    for (const side of lost) side.destroy();
+    lost.clear();
     for (const pair of [...pairs]) for (const side of pair) side.destroy();
     pairs.clear();
     waiting = [];
@@ -91,6 +100,13 @@ export async function startLink(to: LinkTarget | (() => Duplex)): Promise<Link> 
       refuse = options?.refuse ?? true;
       frozen = false;
       drop();
+    },
+    lose() {
+      for (const [client, far] of [...pairs]) {
+        lost.add(far);
+        client.destroy();
+      }
+      pairs.clear();
     },
     freeze() {
       frozen = true;

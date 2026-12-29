@@ -113,6 +113,7 @@ export function buildHostUse(
   return {
     /** Whether this version has the program for the way out of a sandbox there (L24b §5.7). */
     bridged: (target: HostTarget) => !!builds.manifest.hostHelpers[target]?.kodaNetbridge,
+    installer,
     drivers,
     forwards,
     metrics,

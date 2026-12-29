@@ -8,6 +8,7 @@ import type {
 import type { WipeStepResult } from '@koda/contracts/entities/storage';
 import type { Principal } from '@koda/contracts/principal';
 import type { Hello, SystemInfo } from '@koda/contracts/rpc';
+import type { WebSocket } from 'ws';
 import type * as z from 'zod';
 import type { FaultPoints } from '../../kernel/faults';
 import type {
@@ -212,6 +213,8 @@ export interface Core {
   readonly lifecycle: Lifecycle;
   readonly streams: StreamRegistry;
   readonly boot: BootFacts;
+  /** The end of the link with its desktop. Only the Core of a host has one (L24b §5.14). */
+  readonly hostSide: HostSide | undefined;
   info(): SystemInfo;
   hello(principal: Principal): Hello;
   activity(): Activity;
@@ -247,6 +250,13 @@ export interface ClientInfo {
   principal: Principal;
   /** The channel it came in on. */
   kind: 'desktop' | 'remote' | 'host-link' | 'dev-attach' | 'bridge';
+}
+
+/** What the listener of a host Core needs from it. */
+export interface HostSide {
+  accept(ws: WebSocket): Promise<void>;
+  /** The Core has to end: nobody needed it for long, or its desktop asked. */
+  onExit(listener: (drain: boolean) => void): void;
 }
 
 export type CoreStopReason =

@@ -12,6 +12,7 @@ import {
   systemDialer,
 } from '../../hosts';
 import type { CoveredSigning } from './covered';
+import { buildCoreLinks } from './m10-core-links';
 import { buildHostUse, servesWork, type HostUseDeps } from './m10-host-use';
 import { hostWorkOf } from './m10-host-work';
 import { KodaError } from '../../kernel';
@@ -108,17 +109,23 @@ export function buildHostLinks(
           commit(tx);
         },
       ),
+    asked: (hostId) => cores.retry(hostId),
     modes: ['agentless'],
   });
+  const cores = buildCoreLinks(k, { use, links, rows, secrets });
   const offs = [
+    k.bus.on('power.resumed', cores.nudge),
     k.bus.on('power.resumed', links.nudge),
     k.bus.on('network.changed', ({ online }) => {
-      if (online) links.nudge();
+      if (!online) return;
+      links.nudge();
+      cores.nudge();
     }),
   ];
   k.bus.on('core.stopping', stop);
   function stop(): void {
     for (const off of offs.splice(0)) off();
+    cores.stop();
     use.stop();
     registry.stop();
   }
@@ -127,6 +134,8 @@ export function buildHostLinks(
   return {
     links,
     rows,
+    /** The Cores that run on hosts (L24b §5.12). */
+    cores,
     drivers: use.drivers,
     forwards: use.forwards,
     forwardAccess: use.forwardAccess,
@@ -168,6 +177,7 @@ export function buildHostLinks(
     sandboxFound: registry.sandboxFound,
     onStatus: links.onStatus,
     start: () => {
+      cores.start();
       registry.start({ dial: !k.config.safeMode });
     },
     stop,

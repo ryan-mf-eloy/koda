@@ -150,7 +150,7 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
       .on('tcpip', (accept, reject, { destIP, destPort }) => lead(accept, reject, destIP, destPort))
       .on('openssh.streamlocal', (accept, reject, { socketPath }) => {
         log.requests.push(`streamlocal:${socketPath}`);
-        if (!forwarding) return reject();
+        if (!forwarding || options.streamLocal === false) return reject();
         const socket = connect({ path: socketPath });
         socket.once('error', reject);
         socket.once('connect', () => {
@@ -177,6 +177,7 @@ export async function startFakeSsh(options: FakeSshOptions): Promise<FakeSsh> {
           case 'cancel-tcpip-forward':
             return closed(`tcp:${bindPort}`);
           case 'streamlocal-forward@openssh.com':
+            if (options.streamLocal === false) return refuse();
             return back.socket(socketPath, () => void accept?.(), refuse);
           case 'cancel-streamlocal-forward@openssh.com':
             return closed(`socket:${socketPath}`);

@@ -52,6 +52,8 @@ export interface FakeSshOptions {
   maxAuthTries?: number;
   /** `AllowTcpForwarding` and `AllowStreamLocalForwarding`. */
   forwarding?: boolean;
+  /** `AllowStreamLocalForwarding no` alone: ports go through, and nobody reaches a socket. */
+  streamLocal?: boolean;
   /**
    * Where a forwarded connection really goes. A name of a second host leads to that fake host, and
    * nothing leads out of this computer.

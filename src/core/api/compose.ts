@@ -101,6 +101,8 @@ import { buildDesktop } from './compose/m9-desktop';
 import { confirmsUinput } from './compose/m9-wayland';
 import { buildBrowser } from './compose/m9-browser';
 import { checkRooms } from './compose/m10-host-check';
+import type { CoreLinksArea } from './compose/m10-core-links';
+import { buildHostSide } from './compose/m10-host-side';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
 import { hostSandboxes } from './compose/m10-host-sandbox';
 import { hostTerminals } from './compose/m10-terminals';
@@ -134,6 +136,15 @@ const vaults = new WeakMap<Core, Vault>();
 /** How long a quit waits for background jobs, inside the margin of the drain (L08 §5.6). */
 const JOBS_DRAIN_MS = 2_000;
 const computers = new WeakMap<Core, SessionsArea>();
+
+const coreLinks = new WeakMap<Core, CoreLinksArea>();
+
+/** The links with the Cores of hosts, for composed tests (not exported from `index.ts`). */
+export function coreLinksOf(core: Core): CoreLinksArea {
+  const links = coreLinks.get(core);
+  if (!links) throw new KodaError('core.internal', { detail: 'the links are not composed' });
+  return links;
+}
 
 /** The computer sessions of a Core, for composed tests (not exported from `index.ts`). */
 export const computerOf = (core: Core): SessionsArea | undefined => computers.get(core);
@@ -974,8 +985,16 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   capabilities = api.capabilities;
 
+  // M10 (C1): what only the Core of a host has (L24b §5.14).
+  const hostSide = buildHostSide(k, {
+    killSwitch: m3.safety.killSwitch,
+    recovery: recovery.facade,
+    system: { version: () => api.system.version(), metrics: () => api.system.metrics() },
+    running: () => runActivity().runningRuns,
+  });
   const { core, abandon } = buildCoreObject(k, {
     ...api,
+    hostSide,
     lifecycle,
     info: identity.info,
     hello: identity.hello,
@@ -993,6 +1012,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
           : content.host.call(method, params),
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
+      hostSide?.stop();
       hosts?.stop();
       await remote.stop();
       hostRuns.stop();
@@ -1018,6 +1038,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // the data key from memory and the Secure Form sweep (L03 §4.1). A Core abandoned like a
     // killed process writes nothing more (crash tests).
     closeModules: (mode) => {
+      hostSide?.stop();
       hosts?.stop();
       hostRuns.stop();
       tabsOfHosts.stop();
@@ -1056,6 +1077,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   abandonHooks.set(core, abandon);
   vaults.set(core, secrets.vault);
   computers.set(core, computer);
+  coreLinks.set(core, hostLinks.cores);
   return {
     start,
     async recover() {
@@ -1063,6 +1085,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await libraries.recover();
     },
     async abort() {
+      hostSide?.stop();
       hosts?.stop();
       hostRuns.stop();
       tabsOfHosts.stop();
