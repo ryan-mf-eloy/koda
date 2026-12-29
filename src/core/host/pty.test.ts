@@ -72,7 +72,7 @@ it('L20 AC 17: refuses stale host epochs and confined workspace requests', async
   ).rejects.toMatchObject({ code: 'tool.invalid_input' });
   bridge.close();
 });
-import { intake } from './pty-intake';
+import { intake } from '../kernel/terminal-intake';
 import { FakeClock } from '../kernel';
 it('L20 §8: coalesce a burst within its first frame and leave no idle timer', () => {
   const clock = new FakeClock(0);

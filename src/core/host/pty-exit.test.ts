@@ -4,7 +4,7 @@ import { selectBaseEnvironment } from '@koda/contracts/security/child-env';
 import { createDesktopPtyBridge } from '../api/pty';
 import { FakeClock, realClock } from '../kernel';
 import { tempDir } from '../kernel/testing';
-import { intake } from './pty-intake';
+import { intake } from '../kernel/terminal-intake';
 import { servePty } from './pty-server';
 
 function alive(pid: number) {

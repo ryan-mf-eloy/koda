@@ -1,20 +1,11 @@
-import type * as headless from '@xterm/headless';
 import type * as native from 'node-pty';
 import { createRequire } from 'node:module';
 import { PtyCommand, portData, type PtyReply, type PtyPort } from '../api/pty';
-import type { Clock } from '../kernel';
-import { intake } from './pty-intake';
+import { terminalScreen, type Clock } from '../kernel';
 import { endSession, holdTerminal } from './terminal-session';
 
-// The packages have CommonJS entry points and the native addon remains outside the archive.
+// The package has a CommonJS entry point and the native addon remains outside the archive.
 const load = createRequire(import.meta.url);
-const { Terminal } = load('@xterm/headless') as typeof headless;
-// The addon's browser declarations pull lib.dom into the Node-only Core.
-const { SerializeAddon } = load('@xterm/addon-serialize') as {
-  SerializeAddon: new () => headless.ITerminalAddon & {
-    serialize(options: { scrollback: number }): string;
-  };
-};
 const { spawn } = load('node-pty') as typeof native;
 
 function running(pid: number) {
@@ -32,9 +23,6 @@ function run(
   send: (msg: PtyReply) => void,
 ) {
   const { id, command, args, cwd, env, cols, rows, scrollback } = cmd;
-  const screen = new Terminal({ cols, rows, scrollback, allowProposedApi: true, logLevel: 'off' });
-  const serializer = new SerializeAddon();
-  screen.loadAddon(serializer);
   const pty = spawn(command, args, {
     cwd,
     env,
@@ -44,36 +32,27 @@ function run(
     useConpty: true,
   });
   const release = holdTerminal(pty);
-  let seq = 0,
-    disposed = false,
+  let disposed = false,
     ended = false;
-  const input = intake(
-    clock,
-    pty,
-    (data, parsed) => {
-      seq++;
-      screen.write(data, () => {
-        if (!disposed) send({ op: 'output', id, data });
-        parsed();
-      });
-    },
-    () => running(pty.pid),
-  );
-  pty.onData((data) => {
-    if (!disposed) input.push(data);
+  const screen = terminalScreen(clock, {
+    cols,
+    rows,
+    scrollback,
+    pause: () => pty.pause(),
+    resume: () => pty.resume(),
+    running: () => running(pty.pid),
+    emit: (data) => send({ op: 'output', id, data }),
   });
+  pty.onData((data) => screen.push(data));
   pty.onExit(({ exitCode, signal }) => {
     ended = true;
     release();
     if (disposed) return;
-    input.flush();
-    screen.write('', () => {
-      if (!disposed) send({ op: 'exit', id, code: signal ? null : (exitCode ?? null) });
-    });
+    screen.settled(() => send({ op: 'exit', id, code: signal ? null : (exitCode ?? null) }));
   });
   function resize(cols: number, rows: number) {
     if (ended) return;
-    input.flush();
+    screen.flush();
     try {
       pty.resize(cols, rows);
     } catch (error) {
@@ -82,27 +61,12 @@ function run(
         return;
       throw error;
     }
-    screen.write('', () => {
-      if (!disposed) screen.resize(cols, rows);
-    });
+    screen.resize(cols, rows);
   }
   function kill() {
     if (ended) return;
     endSession(pty.pid);
     pty.kill();
-  }
-  function snapshot(ticket: number, lines = scrollback) {
-    input.flush();
-    const position = seq;
-    screen.write('', () => {
-      if (disposed) return;
-      let data = serializer.serialize({ scrollback: lines });
-      while (Buffer.byteLength(data) > 16 * 1024 * 1024 && lines > 0) {
-        lines = Math.floor(lines / 2);
-        data = serializer.serialize({ scrollback: lines });
-      }
-      send({ op: 'snapshot', id, ticket, value: { kind: 'snapshot', seq: position, data } });
-    });
   }
   send({ op: 'ready', id, pid: pty.pid });
   return {
@@ -115,25 +79,31 @@ function run(
           resize(message.cols, message.rows);
           break;
         case 'pause':
-          input.hold(true);
+          screen.hold(true);
           break;
         case 'resume':
-          input.hold(false);
+          screen.hold(false);
           break;
         case 'ack':
-          input.ack(message.bytes);
+          screen.ack(message.bytes);
           break;
         case 'kill':
           kill();
           break;
         case 'snapshot':
-          snapshot(message.ticket, message.lines);
+          screen.snapshot(message.lines, (value) =>
+            send({
+              op: 'snapshot',
+              id,
+              ticket: message.ticket,
+              value: { kind: 'snapshot', ...value },
+            }),
+          );
           break;
       }
     },
     dispose() {
       disposed = true;
-      input.dispose();
       screen.dispose();
       kill();
       release();

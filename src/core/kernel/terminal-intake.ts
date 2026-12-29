@@ -1,4 +1,4 @@
-import type { Clock, CancelTimer } from '../kernel';
+import type { Clock, CancelTimer } from './clock';
 const MiB = 1024 * 1024;
 const RATE = 5 * MiB;
 const FRAME = 64 * 1024;
