@@ -200,12 +200,12 @@ describe('L13 §5.5 and L14 §5.1 knowledge recovery', { timeout: 60_000 }, () =
     const old = await note(t, agent.id, 'Asterion cobalt estuary.');
     const path = (id: string) => blobPath(storageLayout(dirname(t.db.name)), id.slice(4));
     const first = scheduled(t, 'blobs.reconcile');
-    t.clock.advance(first.run_at - t.clock.now());
+    t.clock.sleep(first.run_at - t.clock.now());
     await t.waitForJob(first.id);
     const weekly = scheduled(t, 'blobs.reconcile');
     expect(weekly.run_at - t.clock.now()).toBe(7 * DAY);
     const gc = scheduled(t, 'blobs.gc');
-    t.clock.advance(weekly.run_at - HOUR - t.clock.now());
+    t.clock.sleep(weekly.run_at - HOUR - t.clock.now());
     await t.waitForJob(gc.id);
     const next = scheduled(t, 'blobs.gc');
     expect(next.run_at).toBeGreaterThan(weekly.run_at);
@@ -224,11 +224,11 @@ describe('L13 §5.5 and L14 §5.1 knowledge recovery', { timeout: 60_000 }, () =
     await expect(t.client.blobs.url({ blobId: old.blobId })).rejects.toMatchObject({
       code: 'blob.forbidden',
     });
-    t.clock.advance(next.run_at - t.clock.now());
+    t.clock.sleep(next.run_at - t.clock.now());
     await t.waitForJob(next.id);
     expect(existsSync(path(old.blobId))).toBe(true);
     const collect = scheduled(t, 'blobs.gc');
-    t.clock.advance(9 * DAY);
+    t.clock.sleep(9 * DAY);
     await t.waitForJob(collect.id);
     expect(existsSync(path(old.blobId))).toBe(false);
     expect(t.db.prepare('SELECT 1 FROM blobs WHERE id=?').get(old.blobId)).toBeUndefined();

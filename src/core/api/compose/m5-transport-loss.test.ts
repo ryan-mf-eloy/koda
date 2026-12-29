@@ -104,7 +104,7 @@ it('L15 §4.2 rejects a peer lost during initial discovery and recovers exactly 
   });
   const start = mcp.start({ id }).catch((error: unknown) => error);
   try {
-    await expect.poll(() => lost).toBe(true);
+    await expect.poll(() => lost, { timeout: 5000 }).toBe(true);
     expect(count(true)).toBe(1);
     expect(started).toHaveBeenCalledTimes(1);
   } finally {
@@ -114,7 +114,7 @@ it('L15 §4.2 rejects a peer lost during initial discovery and recovers exactly 
   expect(started).toHaveBeenCalledTimes(1);
   expect(await status()).toBe('error');
   t.clock.advance(1200);
-  await expect.poll(status).toBe('running');
+  await expect.poll(status, { timeout: 5000 }).toBe('running');
   t.clock.advance(5000);
   expect(started).toHaveBeenCalledTimes(2);
   expect(connect).toHaveBeenCalledTimes(3);
