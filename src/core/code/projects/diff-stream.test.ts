@@ -183,7 +183,7 @@ describe.each(['sha1', 'sha256'] as const)('L20 AC 1 / §8: %s working patch', (
       yield patch;
     };
     output.exitCode = 2;
-    await expect(diff()).rejects.toMatchObject({ code: 'git.not_a_repository' });
+    await expect(diff()).rejects.toMatchObject({ code: 'git.command_failed' });
     output.exitCode = 0;
     output.maxBytes = patch.length - 1;
     await expect(diff()).rejects.toMatchObject({ code: 'rpc.payload_too_large' });

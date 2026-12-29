@@ -7,6 +7,9 @@ import { identity } from './profiles';
 import { remoteInfo, slug } from './discovery';
 import { checkpointRef } from './checkpoints';
 type Create = Parameters<ProjectService['createWorktree']>[0];
+/** The remote did not answer or refused the sign-in. The local ref can still start a worktree. */
+const UNREAD = ['git.network', 'git.auth_failed', 'git.ssh_auth_failed'];
+
 export function transfer(
   d: ProjectsDeps,
   r: Repo,
@@ -151,8 +154,9 @@ export async function base(
         await fetchRemote(d, c, w, signal, ref);
         ref = 'FETCH_HEAD';
       } catch (e) {
-        if (!isKodaError(e) || !['git.network', 'git.ref_not_found'].includes(e.code)) throw e;
-        offline = e.code === 'git.network';
+        if (!isKodaError(e)) throw e;
+        offline = UNREAD.includes(e.code);
+        if (!offline && e.code !== 'git.ref_not_found') throw e;
       }
     }
     const sha = await resolveRef(d, w, ref, signal);

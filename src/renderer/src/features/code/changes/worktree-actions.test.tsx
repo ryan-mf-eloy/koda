@@ -99,7 +99,8 @@ it('L20 AC 1: a refused commit preserves its draft; only an acknowledged 64-digi
   peer = codePeer({
     commit: async (input) => {
       calls.push(input);
-      if (calls.length === 1) throw new KodaError('git.hook_failed');
+      if (calls.length === 1)
+        throw new KodaError('git.hook_failed', { params: { output: 'lint: a.ts\nfix it' } });
       return { value: { sha: 'f'.repeat(64), state }, changeSeq: 1 };
     },
   });
@@ -108,7 +109,8 @@ it('L20 AC 1: a refused commit preserves its draft; only an acknowledged 64-digi
   fireEvent.change(text, { target: { value: 'Reviewed change' } });
   const submit = screen.getByRole('button', { name: 'commit.commit' });
   fireEvent.click(submit);
-  await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+  const alert = await screen.findByRole('alert');
+  expect(alert.querySelector('pre')).toHaveTextContent('lint: a.ts fix it');
   expect(text).toHaveValue('Reviewed change');
   fireEvent.click(submit);
   await waitFor(() => expect(text).toHaveValue(''));

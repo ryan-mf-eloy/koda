@@ -10,9 +10,17 @@ export function needsReview(error: CommandFailure) {
   );
 }
 export function CommandError({ error }: { error: CommandFailure }) {
-  return error ? (
-    <p role="alert" className="text-sm text-danger">
-      {translateMessage(error.messageRef)}
-    </p>
-  ) : null;
+  if (!error) return null;
+  // Only a failed hook carries output (L20 §6).
+  const output = error.messageRef.params?.output;
+  return (
+    <div role="alert" className="flex flex-col gap-1 text-sm text-danger">
+      <p>{translateMessage(error.messageRef)}</p>
+      {output ? (
+        <pre className="max-h-40 overflow-auto rounded-md bg-surface p-2 text-xs break-all whitespace-pre-wrap text-fg">
+          {output}
+        </pre>
+      ) : null}
+    </div>
+  );
 }

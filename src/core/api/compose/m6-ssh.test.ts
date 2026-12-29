@@ -59,7 +59,7 @@ it.runIf(enabled)(
       const proc = await exec(file, args, options);
       if (args.includes('fetch')) {
         batch =
-          options.env.GIT_SSH_COMMAND === 'ssh -o BatchMode=yes' && options.timeoutMs === 7000;
+          options.env.GIT_SSH_COMMAND === 'ssh -o BatchMode=yes' && options.timeoutMs === 120_000;
         void proc.exited.then(
           ({ exitCode }) => {
             exited = exitCode === 128;

@@ -3,6 +3,7 @@ import type { Workspace } from '../../workspace';
 import { KodaError } from '../../kernel';
 import { buildChildEnv, gitEnv, GIT_HARDENING_ARGS } from '../../secrets';
 import type { GitAuthorization, GitInvocation, KnowledgeGitDeps } from '../ports';
+import { diagnosticTail, gitFailure } from './failures';
 import { fixed } from './fixed';
 
 type ProjectTarget =
@@ -99,21 +100,17 @@ const TIMEOUTS: Readonly<Record<string, number>> = {
   clone: 1800000,
 };
 const OUTPUT_BYTES = 32 * 1024 * 1024;
-function failure(i: GitInvocation, cmd: string, options: Execution) {
-  if (cmd === 'lfs') return new KodaError('git.lfs_missing');
-  if (options.protocol === 'ssh') return new KodaError('git.ssh_auth_failed');
-  if (cmd === 'clone') return new KodaError('git.clone_failed');
-  if (options.protocol) return new KodaError('git.network');
-  if (cmd === 'commit') {
-    if (i.identity && i.identity.signing.kind !== 'none')
-      return new KodaError('git.signing_failed');
-    return new KodaError(options.sandboxed ? 'git.hook_failed' : 'git.nothing_staged');
-  }
-  if (cmd === 'stash' && (i.argv[1] === 'pop' || i.argv[1] === 'apply'))
-    return new KodaError('git.stash_conflict');
-  if (['rev-parse', 'show-ref', 'show', 'rev-list', 'remote'].includes(cmd))
-    return new KodaError('git.ref_not_found');
-  return new KodaError('git.not_a_repository');
+function failure(i: GitInvocation, cmd: string, options: Execution, text = '', killed = false) {
+  return gitFailure({
+    cmd,
+    text,
+    killed,
+    protocol: options.protocol,
+    restoring: cmd === 'stash' && ['pop', 'apply'].includes(i.argv[1] ?? ''),
+    signed: !!i.identity && i.identity.signing.kind !== 'none',
+    hooks: !!options.sandboxed,
+    agent: !!i.agent,
+  });
 }
 // check-ignore takes pathnames on stdin and rejects all pathspec magic, including literal.
 export function literalPathspecs(argv: readonly string[]) {
@@ -143,10 +140,11 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
       ...extra.flatMap((v) => ['-c', v]),
       ...argv,
     ];
-    const limit = protocol === 'ssh' ? 7000 : (TIMEOUTS[cmd] ?? 60000);
+    const limit = TIMEOUTS[cmd] ?? 60000;
     const timeoutMs = Math.max(1, Math.min(i.timeoutMs ?? limit, limit));
     if (primary || protocol) i.agent?.check();
     assertBinding(d);
+    const diagnostics = diagnosticTail();
     const proc = await d.workspace
       .exec('git', args, {
         owner: 'git',
@@ -155,6 +153,7 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
         env: environment(d, i, options),
         signal: i.signal,
         stdoutOnly: true,
+        onStderr: diagnostics.push,
         timeoutMs,
         sandboxed: options.sandboxed ?? false,
         ...(primary && i.stdin ? { stdin: i.stdin } : {}),
@@ -174,12 +173,12 @@ export function executor(d: ProjectGitDeps, i: GitInvocation) {
       const { exitCode, signal } = await proc.exited;
       finished = true;
       i.signal.throwIfAborted();
+      const killed = !!signal || exitCode === null;
       if (
-        signal ||
-        exitCode === null ||
+        killed ||
         !(options.exit ?? (primary ? i.acceptExit : undefined) ?? [0]).includes(exitCode)
       )
-        throw failure(i, cmd, options);
+        throw failure(i, cmd, options, diagnostics.text(), killed);
       return { stdout: output.finish(), exitCode };
     } catch (error) {
       if (!finished) proc.kill('SIGKILL');
