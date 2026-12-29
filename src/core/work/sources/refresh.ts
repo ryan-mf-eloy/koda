@@ -5,7 +5,7 @@ import type { LinkRow } from './links';
 import type { LinkedSource } from './ports';
 import { directoryOf } from './read';
 
-/** The pass of links and tasks that no event reaches: the MCP transport (L17 §5.10.8). */
+/** The pass of links and tasks that no event reaches: over MCP (L17 §5.10.8) or after a gap. */
 
 export const PASS_MS = 15 * 60_000;
 const TASKS = 100;
@@ -34,32 +34,39 @@ export function createRefresh(ctx: SyncCtx, inbound: Inbound) {
     }
   }
 
+  /** Imports what was made since the link, for a link that does that and heard no event of it. */
+  async function newest(link: LinkRow, signal: AbortSignal): Promise<void> {
+    const { source, account_id: accountId } = link;
+    if (link.import_mode !== 'auto') return;
+    const directory = directoryOf(ctx, source, accountId);
+    const query = { text: '', scopeId: link.scope_id, limit: NEWEST };
+    for (const found of await directory.find(accountId, query, signal)) {
+      if (signal.aborted) return;
+      if (ctx.board.reads.external.of(source, accountId, found)) continue;
+      const issue = await inbound.readIssue(
+        source,
+        accountId,
+        found.id,
+        { link, scopeId: undefined },
+        signal,
+      );
+      if (!issue || issue.gone || issue.createdAt < link.created_at) continue;
+      if (!(await directory.matches(accountId, issue, link.filter, signal))) continue;
+      ctx.db.write((tx) => {
+        const now = ctx.links.get(link.id);
+        if (now?.state === 'active' && !ctx.board.reads.external.of(source, accountId, issue))
+          createImported(ctx, tx, { source, accountId, link: now, issue });
+      });
+    }
+  }
+
   return {
+    newest,
     async link(link: LinkRow, signal: AbortSignal): Promise<void> {
       const { source, account_id: accountId } = link;
       await inbound.checkScope(link, signal);
       await some(link.id, source, accountId, ctx.board.reads.external.ofLink(link.id), signal);
-      if (link.import_mode !== 'auto') return;
-      const directory = directoryOf(ctx, source, accountId);
-      const query = { text: '', scopeId: link.scope_id, limit: NEWEST };
-      for (const found of await directory.find(accountId, query, signal)) {
-        if (signal.aborted) return;
-        if (ctx.board.reads.external.of(source, accountId, found)) continue;
-        const issue = await inbound.readIssue(
-          source,
-          accountId,
-          found.id,
-          { link, scopeId: undefined },
-          signal,
-        );
-        if (!issue || issue.gone || issue.createdAt < link.created_at) continue;
-        if (!(await directory.matches(accountId, issue, link.filter, signal))) continue;
-        ctx.db.write((tx) => {
-          const now = ctx.links.get(link.id);
-          if (now?.state === 'active' && !ctx.board.reads.external.of(source, accountId, issue))
-            createImported(ctx, tx, { source, accountId, link: now, issue });
-        });
-      }
+      await newest(link, signal);
     },
     single: (source: LinkedSource, accountId: string, signal: AbortSignal) =>
       some(

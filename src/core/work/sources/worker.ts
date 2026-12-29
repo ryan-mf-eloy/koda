@@ -89,6 +89,7 @@ export function createWorker(deps: {
           const task = ctx.board.reads.find(taskId);
           if (task && !signal.aborted) await inbound.refresh(task, source, accountId, signal);
         }
+        if (!signal.aborted) await refresh.newest(link, signal);
       });
       if (signal.aborted) return;
       ctx.db.write((tx) => notes.readLink(tx, accountId, id));

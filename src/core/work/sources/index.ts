@@ -23,7 +23,10 @@ import { createWorker } from './worker';
 export type { RemovedLink, SyncAccount, TaskSyncDeps } from './context';
 export { heldPushes } from './facets';
 export { jiraDirectory } from './jira-directory';
+export { jiraMcp } from './jira-mcp';
 export { linearDirectory } from './linear-directory';
+export { linearMcp } from './linear-mcp';
+export type { McpRead } from './mcp-answer';
 export type * from './ports';
 
 export interface TaskSync {
@@ -31,6 +34,8 @@ export interface TaskSync {
   facets: TaskFacets;
   /** The teams and projects that the intake watches for links and single issues (L18 §5.7.2). */
   interests(): LinkInterest[];
+  /** Changes of this resource were not told: its first poll, or the tracker forgot them. */
+  missed(tx: WriteTx, resource: { source: string; accountId: string; resource: string }): void;
   /** Registers the consumer `task-sync`. */
   follow(events: WorkEvents): void;
   /** Before the row of the account goes, in the same transaction (L16 §5.7 step 4). */
@@ -130,6 +135,27 @@ export function createTaskSync(deps: TaskSyncDeps): TaskSync {
           });
       }
       return found;
+    },
+    missed(tx, { source, accountId, resource }) {
+      const links = ctx.links
+        .all()
+        .filter(
+          (link) =>
+            link.account_id === accountId &&
+            link.state === 'active' &&
+            resourceOf(link.source, link.scope_id) === resource,
+        );
+      const single =
+        (source === 'linear' || source === 'jira') &&
+        deps.board.reads.external.single(source, accountId).length > 0;
+      if (links.length === 0 && !single) return;
+      notes.readAgain(
+        tx,
+        accountId,
+        links.map(({ id }) => id),
+        single,
+      );
+      tx.afterCommit(() => worker.wake(accountId));
     },
     follow(events) {
       events.consume({

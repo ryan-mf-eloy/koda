@@ -7,7 +7,13 @@ import type { LinkRow } from './links';
 import { completeStateMap } from './mapping';
 import { markGone, mergeIssue } from './merge';
 import type { Note, NoteStore } from './notes';
-import { isKeyRef, type LinkedSource, type UpstreamIssue, type UpstreamScope } from './ports';
+import {
+  isKeyRef,
+  refParts,
+  type LinkedSource,
+  type UpstreamIssue,
+  type UpstreamScope,
+} from './ports';
 import {
   directoryOf,
   hasOldMap,
@@ -104,6 +110,9 @@ export function createInbound({ ctx, notes, schema }: InboundDeps) {
   ) {
     const link = linkOf(task) ?? null;
     if (link && link.state !== 'active') return;
+    // The credential is for another site now, where the same numbers are other issues.
+    const site = directoryOf(ctx, source, accountId).site?.(accountId);
+    if (site !== undefined && site !== refParts(task.external_ref ?? '').siteId) return;
     const scopeId = link?.scope_id ?? agreedOf(task.external_hashes).scope;
     const issue = await readIssue(source, accountId, issueIdOf(task), { link, scopeId }, signal);
     if (issue === undefined || (issue && !isSame(task, issue))) return;

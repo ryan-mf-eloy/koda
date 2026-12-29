@@ -35,12 +35,16 @@ export function createNotes({ meta, links }: Pick<SyncCtx, 'meta' | 'links'>) {
       const notes = of(accountId);
       const issues = [...notes.issues.filter(({ id }) => id !== note.id), note];
       if (issues.length <= LIMIT) keep(tx, accountId, { ...notes, issues });
-      // Too many to name one by one: every task is read again. New issues wait for the user then.
+      // Too many to name one by one: every task is read again, and the newest issues.
       else this.all(tx, accountId);
     },
-    readAgain(tx: WriteTx, accountId: string, linkIds: readonly string[]): void {
+    readAgain(tx: WriteTx, accountId: string, linkIds: readonly string[], single = false): void {
       const notes = of(accountId);
-      keep(tx, accountId, { ...notes, links: [...new Set([...notes.links, ...linkIds])] });
+      keep(tx, accountId, {
+        ...notes,
+        links: [...new Set([...notes.links, ...linkIds])],
+        single: notes.single || single,
+      });
     },
     all(tx: WriteTx, accountId: string): void {
       const own = links.all().filter((link) => link.account_id === accountId);

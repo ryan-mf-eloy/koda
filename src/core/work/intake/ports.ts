@@ -268,7 +268,11 @@ export interface EventIntakeDeps {
     actorOf(id: string): string | null;
   };
   automations: ExternalStarts;
-  links: { interests(): readonly LinkInterest[] };
+  links: {
+    interests(): readonly LinkInterest[];
+    /** The resource has a position now, and what changed before it was told to nobody. */
+    missed?(tx: WriteTx, resource: EventResource): void;
+  };
   runs: { get(runId: string): RunFacts | undefined };
   /** Null when what the event is about is gone. */
   koda: { describe(event: KodaEvent): KodaFacts | null };
