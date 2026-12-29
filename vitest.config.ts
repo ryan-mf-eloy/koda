@@ -19,7 +19,8 @@ const ciLimits = process.env.CI ? { testTimeout: 30_000, hookTimeout: 30_000 } :
  * `contract` runs the contract suites of `test/contract/**` (L28 §5.4) the same way, mock leg
  * only (`pnpm test:contract`); `contract-real` runs them with the real-Core leg as well
  * (`pnpm test:contract:real`, after a test build). `pnpm test` leaves both out. `relay` runs the
- * tests of the workspace packages (L24 §5.8). `node`, `relay` and `contract` load the egress guard
+ * tests of the workspace packages (L24 §5.8). `helpers` runs the C programs of `helpers/` after
+ * `pnpm helpers` built them, so it needs a compiler and is not in `pnpm test` either. `node`, `relay` and `contract` load the egress guard
  * (`test/setup/egress-guard.ts`); `smoke` (real vendors, opt-in) does not.
  */
 export default defineConfig({
@@ -98,6 +99,19 @@ export default defineConfig({
           // The real-Core leg (L28 §5.4): needs the test build (`electron-vite build --mode test`,
           // which `pnpm test:contract:real` runs) so the Core honours KODA_TEST_PROVIDER_BASE.
           env: { KODA_CONTRACT_REAL: '1' },
+        },
+      },
+      {
+        resolve: { alias: { '@koda/contracts': contracts } },
+        define,
+        test: {
+          name: 'helpers',
+          ...ciLimits,
+          root: import.meta.dirname,
+          environment: 'node',
+          include: ['test/helpers/**/*.test.ts'],
+          setupFiles: [egressGuard],
+          pool: 'forks',
         },
       },
       {

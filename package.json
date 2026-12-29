@@ -30,6 +30,8 @@
     "spec:coverage": "node --experimental-strip-types scripts/spec-coverage.ts",
     "contract:top-commands": "node --experimental-strip-types scripts/contract-top-commands.ts",
     "test:watch": "vitest --project web --project node --project relay",
+    "helpers": "node scripts/helpers.mjs",
+    "test:helpers": "node scripts/helpers.mjs --test",
     "test:ssh": "vitest run --project ssh",
     "test:ssh:windows": "vitest run --project ssh-windows",
     "test:smoke": "vitest run --project smoke --passWithNoTests",

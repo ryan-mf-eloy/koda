@@ -2,6 +2,7 @@ import { chmodSync, linkSync, mkdirSync, symlinkSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { expect, it, onTestFinished, vi } from 'vitest';
+import { HELPER_CASES } from '../../../../test/fixtures/runtime-helper';
 import { tempDir, testKernel } from '../../kernel/testing';
 import { listenRuntimeBridge } from '../../provider-net';
 import { runRuntimeHelper } from './helper';
@@ -32,7 +33,12 @@ async function peer() {
   mkdirSync(parent, { mode: 0o700 });
   const file = join(parent, 'private');
   writeFileSync(file, listener.token, { mode: 0o600 });
-  const invoke = (stdout: Writable, args: string[] = [], body = input, tokenFile = file) =>
+  const invoke = (
+    stdout: Writable,
+    args: string[] = [],
+    body: string | Buffer = input,
+    tokenFile = file,
+  ) =>
     runRuntimeHelper(
       [...args, '--port', String(listener.port), '--token-file', tokenFile],
       { stdin: Readable.from([body]), stdout },
@@ -40,7 +46,7 @@ async function peer() {
       random,
       clock,
     );
-  async function run(args: string[] = [], body = input, tokenFile = file) {
+  async function run(args: string[] = [], body: string | Buffer = input, tokenFile = file) {
     let out = '';
     const stream = new Writable({
       write(data, _encoding, done) {
@@ -52,6 +58,14 @@ async function peer() {
   }
   return { invoke, handle, file, run, dir: dir.path, clock };
 }
+
+it.each(HELPER_CASES)('R4563 $name', async ({ args, input: body, reply, out, code }) => {
+  const f = await peer();
+  f.handle.mockImplementation(async () => reply ?? '');
+  expect(await f.run([...args], body)).toEqual({ code, out });
+  if (reply === undefined) expect(f.handle).not.toHaveBeenCalled();
+  else expect(f.handle).toHaveBeenCalled();
+});
 
 it.each([
   { args: ['pre-tool-use'], code: 2 },
