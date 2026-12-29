@@ -73,7 +73,10 @@ export type SyncJobKind = (typeof SYNC_JOB_KINDS)[number];
  */
 export interface SyncOwner {
   readonly kind: SyncJobKind;
-  /** Starts every job, or only `ids`. A job that is running counts and does not start twice. */
+  /**
+   * Starts every job, or only those whose `sync_jobs.id` is in `ids`. A job that is running counts
+   * and does not start twice.
+   */
   runNow(ids?: readonly string[]): { started: number };
 }
 

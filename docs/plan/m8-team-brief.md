@@ -39,7 +39,8 @@ Start after the freeze. Merge U1, then U2, then B1.
   `usage_window.reset` and serves `limits` and `setAlertRule`. The window history in L04 uses the
   same 60 second rule, so put that comparison in one exported function. Make `usage.today` count
   cache writes as input (R4400). The catalogue refresh writes its `sync_jobs` row through a refused
-  connection, a success and a restart.
+  connection, a success and a restart. `CatalogueModule` gains `sync: SyncOwner`, whose `runNow`
+  starts that refresh.
 - **U2.** `createReports(deps: ReportsDeps)` serves the four `reports.*` queries, the export,
   `usage.agentStats` and `usage.costOf`. Each query builds one input for the reader with the bucket
   bounds already computed. The export reads pages of raw rows and writes the file to the blob store
@@ -51,9 +52,11 @@ Start after the freeze. Merge U1, then U2, then B1.
   for the 30 second rule and calls the owners. `FocusedCode` reads the check state that L20 already
   has and starts no request to a forge. Compute the focus fields after the shared snapshot (R4416).
 
-Ports to implement for others: B1 writes `ProcessOwners` and `FocusedCode`. The coordinator writes
-`PlanSource`, `NameSource`, `SessionFacts`, `StepFacts` and the five `SyncOwner`s at composition,
-with your fixtures as the reference. Say in your report which fact is missing in a port.
+Ports to implement for others: B1 writes `ProcessOwners` and `FocusedCode`, and U1 the `SyncOwner`
+of the catalogue. The coordinator already wrote `PlanSource` (`providers.plans`), `NameSource`
+(`compose/m8-names.ts`), `SessionFacts` and `StepFacts` (`compose/m8-session-facts.ts`) and the
+`SyncOwner`s of repositories (`forge.sync`) and knowledge (`knowledge.sync`). Those of M7 come with
+M7. Say in your report which fact is missing in a port.
 
 ## Wave 2
 
