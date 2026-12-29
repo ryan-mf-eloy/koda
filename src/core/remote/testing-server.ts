@@ -96,6 +96,15 @@ export async function serverRig(
         socket.once('close', () => void (client.ended = true));
       },
     },
+    approvals: {
+      raise: () => ({ approvalId: 'apr_01JF0000000000000000000000' }),
+      withdraw: () => undefined,
+      withdrawAll: () => undefined,
+      touch: () => undefined,
+    },
+    approvalMs: () => 600_000,
+    card: { redact: (text) => text, nameOf: () => undefined },
+    pushTransport: { check: () => Promise.resolve(), post: () => Promise.resolve({ status: 201 }) },
     hello: { coreBuildId: 'build-1', contractVersion: '0.11.0' },
     participants: options.participants ?? [],
     ...(options.tailnet ? { tailnet: options.tailnet } : {}),

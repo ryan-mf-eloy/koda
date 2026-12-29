@@ -39,7 +39,11 @@ export interface PushDeps extends EventPublisher {
   enabled(): boolean;
 }
 interface Waiting {
-  readonly messages: { message: PushMessage; wanted: () => boolean }[];
+  readonly messages: {
+    message: PushMessage;
+    wanted: () => boolean;
+    ended: (deviceId: string, delivered: boolean) => void;
+  }[];
   readonly cancel: CancelTimer;
 }
 
@@ -125,12 +129,23 @@ export function createPush(deps: PushDeps) {
     const messages = waiting.get(deviceId)?.messages ?? [];
     waiting.delete(deviceId);
     const row = eligible(deviceId);
-    const last = messages.filter(({ wanted }) => wanted()).at(-1);
+    const asked = messages.filter(({ wanted }) => wanted());
+    const last = asked.at(-1);
     if (!row || !last) return;
-    triedAt.set(deviceId, clock.now());
-    void deliver(row, last.message).catch((error: unknown) =>
-      deps.logger.error('push failed', { error }),
-    );
+    void hand(row, last.message, (delivered) => {
+      for (const { ended } of asked) ended(deviceId, delivered);
+    });
+  }
+  async function hand(row: PushRow, message: PushMessage, ended: (took: boolean) => void) {
+    triedAt.set(row.deviceId, clock.now());
+    try {
+      const took = await deliver(row, message);
+      ended(took);
+      return took;
+    } catch (error) {
+      deps.logger.error('push failed', { error });
+      return false;
+    }
   }
   function drop(deviceId: string): void {
     waiting.get(deviceId)?.cancel();
@@ -138,21 +153,18 @@ export function createPush(deps: PushDeps) {
   }
 
   const port: RemotePush = {
-    async push(message, wanted = () => true) {
+    async push(message, wanted = () => true, ended = () => undefined) {
       const sends: Promise<boolean>[] = [];
       for (const { id } of deps.devices.list()) {
         const row = eligible(id);
         if (!row) continue;
         const wait = Math.max(triedAt.get(id) ?? 0, row.lastOkAt ?? 0) + EVERY_MS - clock.now();
         const before = waiting.get(id);
-        if (before) before.messages.push({ message, wanted });
+        if (before) before.messages.push({ message, wanted, ended });
         else if (wait > 0) {
           const cancel = clock.setTimer(wait, () => late(id));
-          waiting.set(id, { messages: [{ message, wanted }], cancel });
-        } else {
-          triedAt.set(id, clock.now());
-          sends.push(deliver(row, message));
-        }
+          waiting.set(id, { messages: [{ message, wanted, ended }], cancel });
+        } else sends.push(hand(row, message, (took) => ended(id, took)));
       }
       const results = await Promise.all(sends);
       return { delivered: results.filter(Boolean).length };

@@ -58,6 +58,10 @@ export function createVerification(deps: {
 
   return {
     ...port,
+    confirms: (deviceId: string) => {
+      const device = confirms(deviceId);
+      return device !== undefined && credentials.get(deviceId) !== undefined;
+    },
     /** `remote.verify`. */
     unlock(deviceId: string, proof: UserVerification): { ok: true; verifiedUntil: string } {
       if (!proves(deviceId, null, proof)) throw new KodaError('remote.verification_failed');

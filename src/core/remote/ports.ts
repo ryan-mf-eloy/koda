@@ -3,7 +3,7 @@ import type { SecretRef } from '@koda/contracts/entities/vault';
 import type { DeviceScope } from '@koda/contracts/procedure-meta';
 import type { Principal } from '@koda/contracts/principal';
 import type { DevicePlatform } from '@koda/contracts/views/remote';
-import type { UserVerification } from '@koda/contracts/entities/remote';
+import type { DeviceChallenge, UserVerification } from '@koda/contracts/entities/remote';
 import type { MessageParams } from '@koda/contracts/errors';
 import type { WriteTx } from '../db';
 
@@ -124,8 +124,13 @@ export interface RemotePush {
    * To every active device that wants notifications and has a subscription. A device that got one in
    * the last two minutes gets this one when they are over, unless a later one takes its place.
    * `delivered` counts what a push service took now. `wanted` is asked before one that waited goes.
+   * `ended` says for each device what became of it, also when a later one spoke for it.
    */
-  push(message: PushMessage, wanted?: () => boolean): Promise<{ delivered: number }>;
+  push(
+    message: PushMessage,
+    wanted?: () => boolean,
+    ended?: (deviceId: string, delivered: boolean) => void,
+  ): Promise<{ delivered: number }>;
 }
 
 /** L24 §5.9. */
@@ -156,6 +161,38 @@ export type CallAnswer =
   | { answer: 'deny'; by: Principal }
   /** `gone`: the device, the caller, the Core or the kill switch ended it. */
   | { answer: 'expired' | 'gone' };
+
+/** What the API asks about a call of a device (L01 §5.9). Other principals pass. */
+export interface DeviceCalls {
+  /** Fails `remote.verification_required` for a device that waited too long (L24 §5.9). */
+  checkOpen(principal: Principal, path: string): void;
+  accepted(principal: Principal, path: string): void;
+  /** The service behind this path raises the question by itself. */
+  askedByOwner(path: string): boolean;
+  /**
+   * Comes back after a yes. Fails `remote.call_denied`, `remote.call_expired`, or
+   * `rpc.rate_limited` for a device with too many questions.
+   */
+  ask(call: {
+    principal: Principal;
+    path: string;
+    input: unknown;
+    /** The same input in one spelling. */
+    inputText: string;
+    sensitive: boolean;
+    signal: AbortSignal | undefined;
+  }): Promise<void>;
+}
+
+/** What L09 asks about the device that made a call (`guardrails` `RemoteCalls`). */
+export interface RemoteCallAnswers extends RemoteVerify {
+  confirms(deviceId: string): boolean;
+  challengeFor(deviceId: string, approvalId: string): DeviceChallenge | undefined;
+  settled(
+    approvalId: string,
+    ended: { answer: string; by: Principal } | { answer: null; expired: boolean },
+  ): void;
+}
 
 /** What L09 does for a parked call. It owns the approval; this module owns the call. */
 export interface CallApprovals {

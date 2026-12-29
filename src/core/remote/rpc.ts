@@ -18,6 +18,15 @@ export function remoteApi(remote: Remote, deps: { clock: Clock; feed: ChangeFeed
     return peer;
   }
 
+  /** The device of this very connection. */
+  function device(caller: ConnectionCaller): { id: string; peer: ProvenPeer } {
+    const peer = remote.connections.peerOf(caller.clientId);
+    if (!peer || !caller.principal.startsWith('device:'))
+      throw new KodaError('remote.device_not_found');
+    return { id: caller.principal.slice('device:'.length), peer };
+  }
+  const { trust } = remote;
+
   return {
     status: () => remote.status(),
     configure: async ({ idempotencyKey: _key, ...input }, { principal }) => {
@@ -31,6 +40,11 @@ export function remoteApi(remote: Remote, deps: { clock: Clock; feed: ChangeFeed
     disable: async (_input, { principal }) => {
       await remote.disable(principal);
       return done(remote.status());
+    },
+    verify: ({ idempotencyKey: _key, ...proof }, caller) =>
+      done(trust.verification.unlock(device(caller).id, proof)),
+    endInputGrant({ terminalId, deviceId }, caller) {
+      return done({ ended: trust.calls.endInputGrant(caller, terminalId, deviceId) });
     },
     pairing: {
       start(input, { principal }) {
@@ -51,6 +65,10 @@ export function remoteApi(remote: Remote, deps: { clock: Clock; feed: ChangeFeed
         remote.pairing.reject(pairingId);
         return ok();
       },
+      registerWebauthn({ pairingId, idempotencyKey: _key, ...input }, caller) {
+        trust.credentials.onPairing(pairingId, input, phone(caller), remote.pairing);
+        return ok();
+      },
       result({ pairingId }, caller) {
         const peer = isPhone(caller) ? phone(caller) : undefined;
         return pairingStream(deps.clock, remote.pairing.watch(pairingId, peer), caller.signal);
@@ -67,10 +85,34 @@ export function remoteApi(remote: Remote, deps: { clock: Clock; feed: ChangeFeed
         remote.connections.checkExpiry();
         return done(remote.view(id, principal));
       },
+      registerWebauthn({ idempotencyKey: _key, ...input }, caller) {
+        const { id, peer } = device(caller);
+        trust.credentials.onDevice(id, input, peer, remote.devices);
+        return ok();
+      },
+      allowWebauthnRegistration({ id }, { principal }) {
+        trust.credentials.allow(id, remote.devices);
+        return done(remote.view(id, principal));
+      },
+      clearWebauthn({ id }, { principal }) {
+        trust.clearCredential(id, principal);
+        return done(remote.view(id, principal));
+      },
       revoke({ id }, { principal }) {
         remote.devices.revoke(id, principal);
         return ok();
       },
+    },
+    push: {
+      async subscribe({ idempotencyKey: _key, ...input }, caller) {
+        await trust.push.subscribe(device(caller).id, input);
+        return ok();
+      },
+      unsubscribe(_input, caller) {
+        trust.push.unsubscribe(device(caller).id);
+        return ok();
+      },
+      test: async ({ deviceId }) => done(await trust.push.test(deviceId)),
     },
   };
 }

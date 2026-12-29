@@ -1,16 +1,8 @@
-import type { KeyPair, RandomBytes } from '@koda/noise';
-import type { RemoteStatus } from '@koda/contracts/views/remote';
+import type { KeyPair } from '@koda/noise';
 import type { Principal } from '@koda/contracts/principal';
 import type { RemoteConfig } from '@koda/contracts/entities/remote';
-import { publishEvent, type ChangeFeed, type Db, type EventPublisher } from '../db';
-import {
-  KodaError,
-  asKodaError,
-  toIso,
-  type Clock,
-  type IdGenerator,
-  type Logger,
-} from '../kernel';
+import { publishEvent } from '../db';
+import { KodaError, asKodaError, type IdGenerator } from '../kernel';
 import { checkReach } from './addresses';
 import { createConnections } from './connections';
 import { deviceView, type DeviceView } from './device-rows';
@@ -22,25 +14,20 @@ import { createPairing } from './pairing';
 import type { DeviceParticipant, RemoteLink, RemoteRpc } from './ports';
 import { createServer } from './server';
 import { changesOf, sameServer, type RemoteSettings, type RemoteValues } from './settings';
+import { statusOf } from './status-view';
+import { createTrust, type TrustDeps } from './trust';
 
 /** Remote access as one thing: the server, its connections, the devices and the pairings. */
 
 export interface RemoteDeps
   extends
-    EventPublisher,
+    TrustDeps,
     Pick<FrontDeps, 'secrets' | 'hostname' | 'shell' | 'tailnet' | 'relay' | 'bindTo' | 'aliveMs'> {
-  db: Db;
-  feed: ChangeFeed;
-  clock: Clock;
   ids: IdGenerator;
-  logger: Logger;
-  random: RandomBytes;
   settings: RemoteSettings;
   rpc: RemoteRpc;
   hello: { coreBuildId: string; contractVersion: string };
   participants: readonly DeviceParticipant[];
-  /** A2 makes it when push is set up. */
-  vapidPublicKey?(): string | undefined;
 }
 
 export function createRemote(deps: RemoteDeps) {
@@ -67,13 +54,32 @@ export function createRemote(deps: RemoteDeps) {
     );
   }
 
+  const trust = createTrust(deps, {
+    devices: { get: (id) => devices.get(id), list: () => devices.list() },
+    connected: (id) => connections.connected(id),
+    enabled: () => settings.read().enabled,
+  });
+  const participants = [...deps.participants, trust.participant];
   const devices = createDevices({
     ...deps,
-    close: (id, why) => connections.closeDevice(id, why),
+    participants,
+    close(id, why) {
+      connections.closeDevice(id, why);
+      trust.left(id);
+    },
   });
-  const connections = createConnections({ ...deps, devices, failed, changed });
+  const connections = createConnections({
+    ...deps,
+    devices,
+    failed,
+    changed,
+    left: (id) => {
+      if (!dead) trust.left(id);
+    },
+  });
   const pairing = createPairing({
     ...deps,
+    participants,
     limits,
     devices,
     lifetimeDays: () => settings.read().deviceLifetimeDays,
@@ -129,38 +135,23 @@ export function createRemote(deps: RemoteDeps) {
   }
 
   const listening = () => server.state === 'listening';
-  function status(): RemoteStatus {
-    const values = settings.read();
-    const { front, error, relay } = server;
-    const vapid = deps.vapidPublicKey?.();
-    return {
-      enabled: values.enabled,
-      state: server.state,
-      reach: values.reach,
-      urls: listening() && front ? [front.address.origin] : [],
-      port: values.port,
-      ...(values.publicOrigin === null ? {} : { publicOrigin: values.publicOrigin }),
-      ...(values.tunnelClientHeader === null
-        ? {}
-        : { tunnelClientHeader: values.tunnelClientHeader }),
-      keepAwake: values.keepAwake,
-      deviceLifetimeDays: values.deviceLifetimeDays,
-      ...(front?.certificate
-        ? {
-            tls: {
-              fingerprint: front.certificate.fingerprint,
-              expiresAt: toIso(front.certificate.expiresAt),
-            },
-          }
-        : {}),
-      ...(values.relayUrl !== null && relay
-        ? { relay: { url: values.relayUrl, state: relay } }
-        : {}),
-      connections: connections.count(),
-      ...(vapid === undefined ? {} : { vapidPublicKey: vapid }),
-      ...(error ? { error: errorRef(error) } : {}),
-    };
+  /** A phone has to know the key of push before it can subscribe. Push alone fails without it. */
+  async function prepare(): Promise<void> {
+    if (!listening()) return;
+    const had = trust.push.publicKey();
+    try {
+      await trust.push.prepare();
+    } catch (error) {
+      deps.logger.warn('push has no key', { code: asKodaError(error).code });
+    }
+    if (trust.push.publicKey() !== had) changed();
   }
+  const status = () =>
+    statusOf(settings.read(), server, {
+      listening: listening(),
+      connections: connections.count(),
+      vapidPublicKey: trust.push.publicKey(),
+    });
   const view = (id: string, caller: Principal): DeviceView => {
     const device = devices.get(id);
     if (!device) throw new KodaError('remote.device_not_found');
@@ -171,6 +162,7 @@ export function createRemote(deps: RemoteDeps) {
     devices,
     pairing,
     connections,
+    trust,
     status,
     view,
     list: (caller: Principal) => devices.list().map(({ id }) => view(id, caller)),
@@ -186,20 +178,30 @@ export function createRemote(deps: RemoteDeps) {
         pairing.stop();
         pairing.prune();
         await follow();
+        await prepare();
       }),
-    followSettings: () => oneByOne(follow),
+    followSettings: () =>
+      oneByOne(async () => {
+        await follow();
+        await prepare();
+      }),
     /** The vault was opened, or a network is there again. */
     retry: () =>
       oneByOne(async () => {
         if (server.state === 'error') await server.network();
+        await prepare();
       }),
     networkChanged: () => oneByOne(() => server.network()),
     resumed: () => connections.checkExpiry(),
-    shutdown: () => oneByOne(() => server.stop('shutdown')),
+    shutdown() {
+      trust.stop();
+      return oneByOne(() => server.stop('shutdown'));
+    },
     /** At once, for a Core that ends without a drain. */
     abandon(): void {
       connections.closeAll();
       dead = true;
+      trust.stop();
       server.abandon();
     },
 
@@ -210,6 +212,7 @@ export function createRemote(deps: RemoteDeps) {
         try {
           await server.start(values);
           await settings.write({ enabled: true }, by);
+          await prepare();
         } catch (error) {
           // What did not work is not left on, or the next start would try it without anybody asking.
           if (!values.enabled) await server.stop('disabled');
@@ -254,15 +257,3 @@ export function createRemote(deps: RemoteDeps) {
   };
 }
 export type Remote = ReturnType<typeof createRemote>;
-
-function errorRef(error: KodaError): NonNullable<RemoteStatus['error']> {
-  const { params } = error.messageRef;
-  const plain = Object.entries(params ?? {}).filter(
-    (entry): entry is [string, string | number] =>
-      typeof entry[1] === 'string' || typeof entry[1] === 'number',
-  );
-  return {
-    key: `errors.${error.code}`,
-    ...(plain.length > 0 ? { params: Object.fromEntries(plain) } : {}),
-  };
-}
