@@ -945,7 +945,10 @@ the expected origin for the build: `app://koda` when packaged, the dev-server or
 - **Links**: markdown rendering does not enable raw HTML. Clicking an `http(s)` link opens the system
   browser through main; `koda://` links follow the deep-link allow-list (§5.8); when the visible text
   is a URL whose host differs from the target host, the UI shows the real URL first (key
-  `chat.link_mismatch`). When markdown displays a different host, the label opens a review
+  `chat.link_mismatch`). A text without a scheme names a host too when it is one (`github.com`) or
+  holds one with a path (`github.com/acme`). The endings are a closed list, so that a version, a file
+  or a name of code (`v1.2`, `README.md`, `node.js`) opens at once; `www.` in front is the same host
+  (R4743). When markdown displays a different host, the label opens a review
   dialog. The only outbound link appears there with the actual address and an explicit cancel
   action. Valid chat links in markdown and link cards stay in the current renderer, and invalid
   `koda:` targets have no link action. Image URL handling remains separate. Markdown outside of the
