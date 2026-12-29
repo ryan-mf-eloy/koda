@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { realClock } from '../../kernel';
 import type { HostCommand, HostDriver, HostFence } from '../ports';
 import { fakeDriver } from '../posix/testing';
+import { createHostBoxes } from './boxes';
 import { boxOf, doorOf } from './names';
 
 const namespaces = ['--unshare-all', '--ro-bind', '/', '/', '--proc', '/proc', 'true'];
@@ -242,7 +243,38 @@ describe.skipIf(!able)('a confined command on a host (L24b §5.7)', () => {
   it('has no door without the program that leads there', async () => {
     expect(await driver.boxes.relay()).toBe(false);
     await expect(
-      driver.boxes.confined(id(), sh('true'), { fence: fence(), way: 'door' }),
+      driver.boxes.confined(id(), sh('true'), { fence: fence(), way: { door: 3128 } }),
     ).rejects.toMatchObject({ code: 'guardrail.denied' });
+  });
+});
+
+describe('the door of a Mac host (L24b §5.7)', () => {
+  it('is a port of the host, and stays the same after a cut', async () => {
+    const asked: unknown[] = [];
+    let closed = 0;
+    const boxes = createHostBoxes({
+      link: {
+        listen: (at) => {
+          asked.push(at);
+          return Promise.resolve({ port: 4711, close: () => Promise.resolve(void (closed += 1)) });
+        },
+      },
+      files: driver.files,
+      script: driver.script,
+      newMark: () => 'mark',
+      os: 'darwin',
+      run: driver.scratch,
+      bridge: () => Promise.resolve(undefined),
+    });
+    expect(await boxes.relay()).toBe(true);
+    const door = await boxes.door(id(), 1);
+    await door.close();
+    await boxes.door(id(), 1, door.at);
+    expect([asked, closed]).toEqual([[{ port: 0 }, { port: 4711 }], 1]);
+    const { argv } = await boxes.confined(id(), sh('true'), {
+      fence: { read: ['/usr'], write: [work], denied: [], kept: [] },
+      way: { door: door.at },
+    });
+    expect(argv).toContain('4711');
   });
 });

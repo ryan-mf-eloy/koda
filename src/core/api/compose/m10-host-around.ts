@@ -42,7 +42,7 @@ const NOT_STARTED = 125;
 const EVERY_HOST = ['*'];
 
 type Call = Parameters<NonNullable<HostProcessEnv['around']>>[0];
-type Door = { close(): Promise<void> };
+type Door = { at: number; close(): Promise<void> };
 
 export function hostAround(
   deps: HostAroundDeps,
@@ -96,7 +96,7 @@ export function hostAround(
       listener = await deps.egress.open({ runId, agentId, ...stepId });
       try {
         door = await driver.boxes.door(id, listener.port);
-        return 'door';
+        return { door: door.at };
       } catch (error) {
         await close();
         listener = undefined;
@@ -111,7 +111,7 @@ export function hostAround(
     let confined: HostCommand;
     try {
       way = await wayOut();
-      Object.assign(env, listener ? doorVariables(listener.proxyUrl) : {});
+      if (listener && door) Object.assign(env, doorVariables(listener.proxyUrl, door.at));
       confined = await driver.boxes.confined(
         id,
         { ...command, env },
@@ -127,6 +127,7 @@ export function hostAround(
       throw error;
     }
 
+    const at = door?.at;
     const reached = () => free || (listener?.connected() ?? false);
     let blocked = false;
     let over = false;
@@ -142,7 +143,12 @@ export function hostAround(
         blockedHosts: () => listener?.blockedHosts() ?? (blocked ? EVERY_HOST : []),
       },
       async again(next) {
-        if (listener && !shut) door = await next.boxes.door(id, listener.port);
+        if (!listener || shut) return;
+        door = await next.boxes.door(id, listener.port, at).catch((error: unknown) => {
+          if (isKodaError(error) && error.code === 'host.offline') throw error;
+          // Somebody else has the port now. The command goes on, without a way out.
+          return undefined;
+        });
       },
       async after(host, exitCode) {
         await put();

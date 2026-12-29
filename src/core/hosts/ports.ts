@@ -150,8 +150,11 @@ export interface HostFence {
   kept: readonly string[];
 }
 
-/** The network of a confined command: none, a port of this computer alone, or that of the host. */
-export type HostWay = 'none' | 'door' | 'host';
+/**
+ * The network of a confined command: none, that of the host, or a port of this computer alone. The
+ * command finds that one at its own loopback, at the number of the door.
+ */
+export type HostWay = 'none' | 'host' | { door: number };
 
 /**
  * What goes around a command of an agent (L24b §5.7, L09 §5.15). Each command has a private folder
@@ -170,10 +173,13 @@ export interface HostBoxes {
     command: HostCommand,
     use: { fence: HostFence; way: HostWay; quiet?: readonly string[]; terminal?: boolean },
   ): Promise<HostCommand>;
-  /** Whether the way `door` can be made on this host. */
+  /** Whether a door can be made on this host. */
   relay(): Promise<boolean>;
-  /** Leads the door of one command to a port of this computer, until it is closed. */
-  door(id: string, port: number): Promise<{ close(): Promise<void> }>;
+  /**
+   * Leads the door of one command to a port of this computer, until it is closed. A command that
+   * runs already knows the number of its door, so after a cut it gets that one again.
+   */
+  door(id: string, port: number, again?: number): Promise<{ at: number; close(): Promise<void> }>;
   /**
    * `refused`: the command never ran, because it could not be confined. `failed`: that is so for
    * every command there. `blocked`: it had no network and wanted one.

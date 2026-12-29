@@ -55,7 +55,9 @@ function rig({
         return Promise.resolve({ close: () => Promise.resolve(note('door closed')) });
       },
       confined: (_: string, command: HostCommand, { way }: { way: string }) => {
-        note(`confined ${way} ${command.env['HTTP_PROXY'] ? 'with a proxy' : ''}`.trim());
+        note(
+          `confined ${typeof way === 'object' ? 'door' : way} ${command.env['HTTP_PROXY'] ? 'with a proxy' : ''}`.trim(),
+        );
         return Promise.resolve(command);
       },
       noted: (_: string, command: HostCommand) => {

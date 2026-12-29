@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import {
   existsSync,
   linkSync,
@@ -10,17 +10,21 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import { createServer, type Server } from 'node:net';
 import { dirname, join } from 'node:path';
+import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { tempDir } from '../../kernel/testing';
 import type { HostFence } from '../ports';
-import { launchLinux } from './launch';
+import { launchBoxed, type Launch } from './launch';
 
+const linux = process.platform === 'linux';
+const mac = process.platform === 'darwin';
 const bwrap = ['--unshare-all', '--ro-bind', '/', '/', '--proc', '/proc', '--dev', '/dev', 'true'];
-const able = process.platform === 'linux' && spawnSync('bwrap', bwrap).status === 0;
+const able = mac || (linux && spawnSync('bwrap', bwrap).status === 0);
 
 /** The confined commands of a host, on this computer: the host is a folder of its own. */
-describe.skipIf(!able)('a command in bubblewrap on a host (L24b §5.7)', () => {
+describe.skipIf(!able)('a command in the sandbox of a host (L24b §5.7)', () => {
   let dir: ReturnType<typeof tempDir>;
   let home: string;
   let work: string;
@@ -33,9 +37,11 @@ describe.skipIf(!able)('a command in bubblewrap on a host (L24b §5.7)', () => {
     box = join(home, '.koda/run/prc_1.box');
     for (const path of [work, dirname(box), join(home, '.ssh'), join(home, '.koda/bin')])
       mkdirSync(path, { recursive: true });
-    const system = ['/usr', '/bin', '/sbin', '/lib', '/lib64', '/etc'];
     fence = {
-      read: system,
+      read: [
+        ...['/usr', '/bin', '/sbin', '/lib', '/lib64', '/etc', '/opt/homebrew'],
+        ...['/System', '/Library', '/Applications', '/private/var/select'],
+      ],
       write: [work],
       denied: [join(home, '.koda'), join(home, '.ssh')],
       kept: [join(home, '.koda/bin')],
@@ -50,21 +56,25 @@ describe.skipIf(!able)('a command in bubblewrap on a host (L24b §5.7)', () => {
   };
   const git = (...args: string[]) => execFileSync('git', args, { cwd: work, stdio: 'pipe' });
   let count = 0;
-  const run = (script: string, more: Partial<HostFence> = {}, cwd = work) => {
+  const launched = (script: string, more: Partial<HostFence>, cwd: string, way: Launch['way']) => {
     box = join(home, `.koda/run/prc_${(count += 1)}.box`);
-    const [program = '', ...args] = launchLinux({
-      argv: ['/bin/sh', '-c', script],
-      cwd,
-      fence: { ...fence, ...more },
-      box,
-      way: 'none',
+    const [program = '', ...args] = launchBoxed({
+      ...{ os: mac ? 'darwin' : 'linux', argv: ['/bin/sh', '-c', script] },
+      ...{ cwd, fence: { ...fence, ...more }, box, way },
     });
-    const { status, stdout, stderr } = spawnSync(program, args, {
-      env: { PATH: process.env['PATH'], HOME: home },
-      encoding: 'utf8',
-      timeout: 20_000,
-    });
+    const env = { PATH: process.env['PATH'], HOME: home };
+    return { program, args, options: { env, encoding: 'utf8', timeout: 20_000 } as const };
+  };
+  const run = (script: string, more: Partial<HostFence> = {}, cwd = work) => {
+    const { program, args, options } = launched(script, more, cwd, 'none');
+    const { status, stdout, stderr } = spawnSync(program, args, options);
     return { code: status, out: stdout, err: stderr };
+  };
+  /** Without holding up the servers of the test. */
+  const later = async (script: string, way: Launch['way']) => {
+    const { program, args, options } = launched(script, {}, work, way);
+    const { stdout } = await promisify(execFile)(program, args, options);
+    return { out: stdout };
   };
   const quarantined = (folder: string) =>
     readdirSync(folder).filter((name) => name.startsWith('.koda-quarantine-')).length;
@@ -88,10 +98,11 @@ cat ${home}/other/secret; ls -A ${home}; ls -A /`;
     expect(existsSync('/etc/koda-x')).toBe(false);
     expect(out).not.toContain('mine');
     expect(out.split('\n')).not.toContain('other');
-    expect(out.split('\n')).not.toContain('home');
+    // A Mac shows the names in its first folder, and nothing below them.
+    if (linux) expect(out.split('\n')).not.toContain('home');
   });
 
-  it('L24b AC 21: has no network and sees no process of the host', () => {
+  it.skipIf(!linux)('L24b AC 21: has no network and sees no process of the host', () => {
     const { out } = run('cat /proc/net/dev | grep -c :; ls /proc | grep -c "^[0-9]"');
     const [devices, processes] = out.split('\n').map(Number);
     expect(devices).toBe(1);
@@ -107,7 +118,9 @@ cat ${home}/other/secret; ls -A ${home}; ls -A /`;
       { read: [...fence.read, home] },
     );
     expect(code).toBe(3);
-    expect(out).toBe(`tool${home}/.koda:\nbin\n\n${home}/.ssh:\n`);
+    if (linux) expect(out).toBe(`tool${home}/.koda:\nbin\n\n${home}/.ssh:\n`);
+    expect(out).toMatch(/^tool/);
+    expect(out.split('\n')).not.toContain('n');
     expect(readFileSync(join(home, '.koda/bin/tool'), 'utf8')).toBe('tool');
     expect(existsSync(join(home, 'new'))).toBe(false);
   });
@@ -243,11 +256,12 @@ cat ${home}/other/secret; ls -A ${home}; ls -A /`;
     });
   });
 
-  it('says that no sandbox could be made and does not run the command', () => {
+  it.skipIf(!linux)('says that no sandbox could be made and does not run the command', () => {
     const bin = join(home, 'bin');
     file(join(bin, 'bwrap'), '#!/bin/sh\nexit 1\n');
     execFileSync('chmod', ['755', join(bin, 'bwrap')]);
-    const [program = '', ...args] = launchLinux({
+    const [program = '', ...args] = launchBoxed({
+      os: 'linux',
       argv: ['/bin/sh', '-c', 'echo ran'],
       cwd: work,
       fence,
@@ -260,6 +274,31 @@ cat ${home}/other/secret; ls -A ${home}; ls -A /`;
     expect([done.status, done.stdout]).toEqual([125, '']);
     expect(existsSync(join(box, 'refused'))).toBe(true);
     expect(existsSync(join(box, 'failed'))).toBe(true);
+  });
+
+  it.skipIf(!mac)('L24b AC 21: a Mac lets a command reach the port of its door only', async () => {
+    const [door, other] = [createServer(), createServer()];
+    for (const server of [door, other]) {
+      server.on('connection', (socket) => socket.end('reached\n'));
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    }
+    const portOf = (server: Server) => {
+      const at = server.address();
+      return typeof at === 'object' && at ? at.port : 0;
+    };
+    const script = [door, other]
+      .map((server) => `nc -w 2 127.0.0.1 ${portOf(server)} < /dev/null || echo none`)
+      .join('\n');
+    const { out } = await later(script, { port: portOf(door) });
+    expect(out).toBe('reached\nnone\n');
+    for (const server of [door, other]) server.close();
+  });
+
+  it.skipIf(!mac)('L09 AC 35: a Mac gives a protected file no other name', () => {
+    git('init', '-q');
+    const before = readFileSync(join(work, '.git/config'), 'utf8');
+    run('ln .git/config again; echo x >> again; cp -c .git/config copy; echo x >> copy');
+    expect(readFileSync(join(work, '.git/config'), 'utf8')).toBe(before);
   });
 
   it('refuses a folder that is not there', () => {

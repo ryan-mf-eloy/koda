@@ -5,8 +5,8 @@ import { KodaError } from '../../kernel';
 import type { InstallHost } from '../install';
 import type { HostBoxes, HostCommand, HostFiles, HostLink } from '../ports';
 import { toLocalPort } from '../ssh';
-import { doorFits, launchLinux } from './launch';
-import { DOOR_NAME } from './linux-script';
+import { boxes, doorFits, launchBoxed } from './launch';
+import { DOOR_NAME, DOOR_PORT } from './linux-script';
 import { boxOf, doorOf } from './names';
 import { changedFiles, noteLaunch } from './note-script';
 
@@ -50,44 +50,59 @@ export function createHostBoxes(deps: BoxDeps): HostBoxes {
     new KodaError('guardrail.denied', { params: { reason: 'sandbox_unavailable' } });
   const there = async (path: string) => (await files.lstat(path)) !== null;
 
+  /** What leads from inside the sandbox to a door that is open. */
+  async function through(id: string, port: number) {
+    if (deps.os === 'darwin') return { port };
+    const bridge = await deps.bridge();
+    const door = doorOf(run, id);
+    if (bridge === undefined || !doorFits(door)) throw unavailable();
+    return { bridge, door };
+  }
+  async function lead(from: Parameters<HostLink['listen']>[0], port: number) {
+    const open = new Set<Duplex>();
+    const door = await link.listen(from, (stream) => {
+      open.add(stream);
+      stream.once('close', () => open.delete(stream));
+      toLocalPort(port, stream);
+    });
+    return {
+      at: door.port ?? DOOR_PORT,
+      async close() {
+        for (const stream of open) stream.destroy();
+        await door.close();
+      },
+    };
+  }
+
   return {
     noted: (id, command, { roots, quiet = [] }): HostCommand => ({
       ...command,
       argv: noteLaunch(boxOf(run, id), command.argv, { roots, quiet }),
     }),
     async confined(id, command, { fence, way, quiet = [], terminal = false }) {
-      if (deps.os !== 'linux') throw unavailable();
-      const bridge = way === 'door' ? await deps.bridge() : '';
-      const door = doorOf(run, id);
-      if (bridge === undefined || !doorFits(door)) throw unavailable();
-      const argv = launchLinux({
-        ...{ argv: command.argv, cwd: command.cwd, box: boxOf(run, id), fence, quiet, terminal },
-        way: way === 'door' ? { bridge, door } : way,
+      const { os } = deps;
+      if (!boxes(os)) throw unavailable();
+      const argv = launchBoxed({
+        ...{ os, argv: command.argv, cwd: command.cwd, box: boxOf(run, id) },
+        ...{ fence, quiet, terminal },
+        way: typeof way === 'object' ? await through(id, way.door) : way,
       });
       return { ...command, argv };
     },
     relay: async () =>
-      deps.os === 'linux' &&
-      doorFits(doorOf(run, 'x'.repeat(10))) &&
-      (await deps.bridge()) !== undefined,
-    async door(id, port) {
+      // A Mac lets a command reach one port of the host, so it needs no program of its own there.
+      deps.os === 'darwin' ||
+      (deps.os === 'linux' &&
+        doorFits(doorOf(run, 'x'.repeat(10))) &&
+        (await deps.bridge()) !== undefined),
+    async door(id, port, again = 0) {
+      if (deps.os === 'darwin') return lead({ port: again }, port);
       const folder = doorOf(run, id);
       if (!(await there(folder))) await files.mkdir(folder, 0o700);
       const socketPath = posix.join(folder, DOOR_NAME);
       // What an earlier connection left. The server takes no name that is in use.
       if (await there(socketPath)) await files.remove(socketPath);
-      const open = new Set<Duplex>();
-      const door = await link.listen({ socketPath }, (stream) => {
-        open.add(stream);
-        stream.once('close', () => open.delete(stream));
-        toLocalPort(port, stream);
-      });
-      return {
-        async close() {
-          for (const stream of open) stream.destroy();
-          await door.close();
-        },
-      };
+      return lead({ socketPath }, port);
     },
     async said(id) {
       const box = boxOf(run, id);

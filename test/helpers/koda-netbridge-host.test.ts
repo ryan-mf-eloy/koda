@@ -49,7 +49,7 @@ describe.skipIf(!able)('the door of a sandbox on a host', () => {
           denied: [join(work, '../.koda')],
           kept: [],
         },
-        way: 'door',
+        way: { door: 3128 },
       },
     );
     const job = await driver.start(id, command, {});
