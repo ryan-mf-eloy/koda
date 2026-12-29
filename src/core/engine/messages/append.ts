@@ -53,6 +53,7 @@ export interface WholeMessage {
   runId?: string;
   copiedFromId?: string;
   imported?: true;
+  deliveredBy?: { runId: string; taint: 'clean' | 'exposed' | 'tainted' };
 }
 
 export function nextOrd(tx: WriteTx, conversationId: string): number {
@@ -80,6 +81,7 @@ export function appendMessage(
     ...(message.notice ? { notice: message.notice } : {}),
     ...(message.runId ? { runId: message.runId } : {}),
     ...(message.imported ? { imported: true } : {}),
+    ...(message.deliveredBy ? { deliveredBy: message.deliveredBy } : {}),
     ...(message.copiedFromId ? { copiedFromId: message.copiedFromId } : {}),
   };
   const first: MessageBlockEntity[] = [];
