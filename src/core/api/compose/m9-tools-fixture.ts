@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { vi } from 'vitest';
+import { onTestFinished, vi } from 'vitest';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import { pinnedRevision } from '../../computer';
@@ -14,6 +14,8 @@ export const hasChromium = existsSync(CHROMIUM);
 
 /** The browser of this machine in the place of the one that Koda installs. */
 export async function useChromium(t: SessionCore) {
+  // It writes into its profile until it has ended, and the folder of the test goes after that.
+  onTestFinished(() => t.core.drain('quit', 15_000));
   const engine = join(t.dataDir, 'ms-playwright', `chromium-${pinnedRevision()}`);
   mkdirSync(join(engine, 'chrome-linux64'), { recursive: true });
   writeFileSync(join(engine, 'INSTALLATION_COMPLETE'), pinnedRevision());
