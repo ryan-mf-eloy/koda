@@ -62,11 +62,11 @@ export function findConflict(
   return shortcuts.find((s) => s.id !== id && s.keys.length > 0 && comboId(s.keys) === target);
 }
 
-export function filterShortcuts(
-  shortcuts: Shortcut[],
+export function filterShortcuts<S extends Shortcut>(
+  shortcuts: S[],
   query: string,
   label: (s: Shortcut) => string,
-): Shortcut[] {
+): S[] {
   const q = normalize(query);
   if (!q) return shortcuts;
   return shortcuts.filter(

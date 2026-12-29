@@ -45,6 +45,8 @@ let home: ReturnType<typeof tempDir> | undefined;
 let data: ReturnType<typeof tempDir> | undefined;
 let bridge: FakeHostBridge;
 let boots = 0;
+/** Another app holds these keys. */
+const TAKEN = 'Control+Alt+T';
 afterEach(() => {
   t?.close();
   home?.cleanup();
@@ -61,13 +63,15 @@ async function open(unlock = true) {
   data ??= tempDir('koda-m3-data-');
   bridge = fakeHostBridge({
     'os.confirm': () => ({ confirmed: true }),
-    'os.globalShortcut.register': () => ({ ok: true }),
+    'os.globalShortcut.register': ({ accelerator }) => ({ ok: accelerator !== TAKEN }),
+    'os.globalShortcut.unregister': () => ({ ok: true }),
     'vault.anchorRead': () => ({ unsupported: true }),
   });
   // Each boot starts its fake clock a day later, so ULIDs of a reopened Core never repeat.
   boots += 1;
   t = openTestCore({}, data.path, {
     clockStart: Date.UTC(2026, 0, boots),
+    guards: { scopes: { scopesOf: () => ['read'] } },
     ports: {
       hostBridge: bridge,
       keyWrapper: testKeyWrapper(),
@@ -330,6 +334,49 @@ describe('M3 wave-1 wiring (composed Core)', () => {
     expect((await client.guardrails.state({})).killSwitch.engaged).toBe(false);
     client = await reload();
     expect((await client.guardrails.state({})).integrity.resets).toEqual([]);
+  });
+
+  it('R4732: the kill switch holds the key of this computer, at the start and after a change', async () => {
+    const keys = () =>
+      bridge.calls
+        .filter((c) => c.method.startsWith('os.globalShortcut.'))
+        .map((c) => [
+          c.method.split('.').at(-1),
+          (c.params as { accelerator: string }).accelerator,
+        ]);
+    const start = ['register', 'Control+Alt+Shift+K'];
+    const mine = 'Control+Alt+J';
+    let client = await open();
+    expect(keys()).toEqual([start]);
+    const core = t?.core;
+    if (!core) throw new Error('no core');
+    // A paired phone keeps its own shortcuts.
+    const phone = createInProcessClient(core, 'device:dev_00000000000000000000000001');
+    await phone.settings.setShortcut({ id: 'kill-switch', keys: ['ctrl', 'alt', 'P'] });
+    await client.settings.setShortcut({ id: 'kill-switch', keys: ['ctrl', 'alt', 'J'] });
+    const changed = [
+      ['unregister', start[1]],
+      ['register', mine],
+    ];
+    await expect.poll(keys).toEqual([start, ...changed]);
+
+    client = await reload();
+    expect(keys()).toEqual([['register', mine]]);
+    await client.settings.reset({ keys: ['shortcuts.overrides'] });
+    await expect.poll(keys).toEqual([['register', mine], ['unregister', mine], start]);
+    await client.settings.setShortcut({ id: 'kill-switch', keys: [] });
+    await expect.poll(() => keys().at(-1)).toEqual(['unregister', start[1]]);
+
+    // The row says that another app holds the keys, on this computer only.
+    const row = async (from = client) =>
+      (await from.settings.shortcuts({})).find((shortcut) => shortcut.id === 'kill-switch');
+    await client.settings.setShortcut({ id: 'kill-switch', keys: ['ctrl', 'alt', 'T'] });
+    await expect.poll(async () => (await row())?.problem).toBe('taken');
+    if (!t) throw new Error('no core');
+    const other = createInProcessClient(t.core, 'device:dev_00000000000000000000000001');
+    expect(await row(other)).not.toHaveProperty('problem');
+    const next = await client.settings.setShortcut({ id: 'kill-switch', keys: null });
+    expect(next.value.shortcut).not.toHaveProperty('problem');
   });
 
   it('L09 §5.10: guardrails.state lists the sandbox rows and setAllowUnsandboxed is served', async () => {
