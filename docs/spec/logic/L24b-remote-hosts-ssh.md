@@ -1175,6 +1175,11 @@ below are the same for both tiers. Nothing a streaming spawn starts outlives the
    second for sampling, two for graceful termination and three for scheduling. Data
    alone cannot renew the deadline. Reading EOF or receiving `SIGHUP` starts termination
    immediately (R3671).
+   Tier 1 (`hook`) keeps the same budget: it asks the group to end after ten seconds without a
+   heartbeat and kills it two seconds later. It stays outside the group of the CLI, holds up to
+   16 MiB of input for a CLI that does not read, and ends on more. On Linux it also adopts what the
+   CLI started in another session, so nothing leaves the tree (R4655). It answers with the code of
+   the CLI, 128 and the signal, or 125 when it ended the CLI itself, as the shell does.
 5. Windows: `koda-winsup run --stream` (tier 1) or the tier-2 PowerShell supervisor (§5.30) applies
    the same frame stream, heartbeat and 15 s rule, and its kill-on-close Job Object covers the tree.
 
@@ -1204,14 +1209,14 @@ See [ADR 0178](../../adr/0178-posix-runtime-pipes.md). Real host launch and reco
 accounting remain M10 work.
 
 **PTY variant (hosts-a #5).** A terminal or sign-in terminal needs the child to own a real
-terminal, so no frame can travel on its channel. The request is an exec channel with `pty-req` and
+terminal, so no frame can travel on its channel, and the identity goes to `run/<prc_id>.pid` instead of the diagnostics. The request is an exec channel with `pty-req` and
 the fixed exec string; the pty-req's terminal modes turn `ECHO` and `ICANON` off, so the stdin
 script is never echoed and no line is cut at the terminal's line limit (`stty -echo -icanon` is also
 its first line). The script creates `run/<prc_id>.hb` (0600), restores the modes (`stty echo
 icanon`) and ends by starting the supervisor (either tier) with the child on the terminal; from then
 on the bytes are the terminal's, both ways, and a resize is an SSH `window-change`. The supervisor
 kills the child's process group on `SIGHUP` (sshd hangs up the pty when the connection ends), on the
-child's exit, and when the stamp is older than 15 s (checked every second); the desktop touches the
+child's exit, and after ten seconds in which nobody touched the stamp, so that the program is gone within 15 s; the desktop touches the
 stamp every 5 s through the host's open SFTP session (`setstat` of the mtime), so a half-open
 connection that never delivers `SIGHUP` is still caught within 15 s. The system transport's client
 for a PTY spawn passes `-tt` (§5.2). Echo and line-mode behaviour of the bootstrap: `m10-verify`.

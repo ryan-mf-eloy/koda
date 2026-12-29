@@ -1,7 +1,7 @@
 /*
  * koda-hook: `mcp` and `pre-tool-use` do what `src/core/host/runtime-helper-entry.ts` does, on a
  * host where Koda has no Node program. They fail closed: the hook denies or exits with 2, `mcp`
- * exits with 1, and neither one says why on its output.
+ * exits with 1, and neither one says why on its output. `supervise` is for POSIX hosts only.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,6 +9,9 @@
 
 #include "../common/selftest.h"
 #include "relay.h"
+#ifndef _WIN32
+#include "../supervise/supervise.h"
+#endif
 
 enum { TOKEN_FILE = 256 };
 
@@ -49,6 +52,10 @@ int helper(int count, char **args) {
   count--;
   args++;
   if (count == 1 && strcmp(args[0], "selftest") == 0) return selftest("koda-hook");
+#ifndef _WIN32
+  if (count > 0 && strcmp(args[0], "supervise") == 0)
+    return platform_start() ? supervise(count - 1, args + 1) : 125;
+#endif
   bool mcp = count > 0 && strcmp(args[0], "mcp") == 0;
   if (mcp || (count > 0 && strcmp(args[0], "pre-tool-use") == 0)) {
     count--;
