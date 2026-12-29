@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from 'node:crypto';
 import WebSocket, { WebSocketServer } from 'ws';
 import { hostServesContract, type LinkMeta } from '@koda/contracts/link';
-import { FakeClock } from '../../kernel';
+import type { Db } from '../../db';
+import { FakeClock, type Logger } from '../../kernel';
 import { challengeHost, linkClient, openChannel, WIRE_BYTES, wireOf } from '../../link';
 import { linkServices } from './hello';
 import type { HostKillSwitch } from './ports';
@@ -15,10 +16,7 @@ export const HOST_META: LinkMeta = {
 };
 export const HOST_KEY = createHash('sha256').update('the token of this pair').digest();
 
-export async function hostEnd(
-  h: Pick<HostLinkDeps, 'db' | 'logger'>,
-  patch: Partial<HostLinkDeps> = {},
-) {
+export async function hostEnd(h: { db: Db; logger: Logger }, patch: Partial<HostLinkDeps> = {}) {
   const clock = new FakeClock(1_000_000);
   const state = createLinkState(h.db);
   const calls: string[] = [];

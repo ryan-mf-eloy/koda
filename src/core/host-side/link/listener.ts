@@ -18,8 +18,11 @@ export interface LinkListener {
   close(): void;
 }
 
-/** A name longer than the platform allows for a socket. */
-const TOO_LONG = new Set(['ENAMETOOLONG', 'EINVAL']);
+/**
+ * The longest name of a socket in bytes. Node cuts a longer one without a word, and two namespaces
+ * would then share what is left of it.
+ */
+const LONGEST = process.platform === 'darwin' ? 103 : 107;
 
 function runFolder(path: string): void {
   mkdirSync(path, { recursive: true, mode: 0o700 });
@@ -82,16 +85,8 @@ export async function listenForDesktop(
     const address = server.address();
     port = typeof address === 'object' && address ? address.port : undefined;
   };
-  if (options.loopback) await onPort();
-  else {
-    try {
-      await listen(server, { path: socket });
-    } catch (error) {
-      if (!TOO_LONG.has((error as NodeJS.ErrnoException).code ?? '')) throw error;
-      deps.logger.warn('the socket has too long a name here, so the link uses a port');
-      await onPort();
-    }
-  }
+  if (options.loopback || Buffer.byteLength(socket) > LONGEST) await onPort();
+  else await listen(server, { path: socket });
   const began = createProcInfo().startTime(process.pid) ?? 0;
   if (port !== undefined) place(files.port, [port, process.pid, began]);
   place(files.pid, [process.pid, began]);
