@@ -697,6 +697,7 @@
     "file_no_space": "There is no space left for {{name}}, so the agent did not receive it.",
     "file_unavailable": "{{name}} could not be downloaded, so the agent did not receive it.",
     "paired": "You can now talk to {{agent}} here.",
+    "code_exposed": "This code no longer works, because everybody here can read it. Make a new code in Koda and send it to me in a private chat.",
     "send_refused": "The chat did not accept the reply of {{agent}}.",
     "message_lost": "A chat message did not reach {{agent}}. Ask the person to send it again.",
     "send_uncertain": "Check whether the reply of {{agent}} reached the chat. Koda did not send it again."
