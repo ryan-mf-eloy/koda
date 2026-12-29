@@ -1289,14 +1289,17 @@ Each automation or routine has one hidden run conversation (L06 `conversations` 
 not listed in the sidebar); each run opens a new session in it. An automation with
 `payload_is_request = 1` starts external-instruction runs. Each such run passes L06
 `(accountId, threadOrSenderId)` (L06 §5.3 rule 8) so its session goes to a hidden conversation per
-outside thread, never one shared by every sender: the thread id comes from the event envelope
+automation and outside thread, never one shared by every sender (R4136): the thread id comes from the event envelope
 (§5.7.4 `thread`): Slack `<channel>:<thread_ts or ts>`, Gmail `threadId`, Linear and Jira issue id,
 GitHub and GitLab issue or PR, Sentry issue id, Stripe customer id, Discord channel and thread,
-WhatsApp sender; the key is `<acc_id>:<thread id>`. A webhook trigger has no account, so its key is
-`aut:<aut_id>` unless the trigger sets `thread_path` (a JSON Pointer into the body naming the
-sender or thread), then `aut:<aut_id>:<value>`. A Run now or test of such an automation that carries a payload is an
+WhatsApp sender; the key is `aut:<id>:<acc_id>:<thread id>`, where `<id>` is the automation's or
+routine's. Two automations on one thread may have different agents, so they never share a
+conversation. A webhook trigger has no account, so its key is `aut:<id>` unless the trigger sets
+`thread_path` (a JSON Pointer into the body naming the sender or thread), then
+`aut:<id>:path:<value>` with the value percent-encoded. The part after the id has at most 1,024 characters
+and no white space. A Run now or test of such an automation that carries a payload is an
 external-instruction run too (§5.9): it uses the key its payload yields by the same rules, and
-`aut:<aut_id>:test` when the payload names no account and no `thread_path` value (automations #5).
+`aut:<id>:test` when the payload names no account and no `thread_path` value (automations #5).
 Runs in one thread see that thread's earlier turns and nothing else; they get
 no handoff note and `{{last_run}}` = `automation.never_ran`, so one stranger's request never sees
 another's result (core3#4). The L06 run has

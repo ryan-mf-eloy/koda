@@ -73,34 +73,34 @@ One row per user message that starts work in a multi-agent conversation.
 A worker is a run that this document supervises; this table holds what the `worker` block and the
 controls need.
 
-| Column                    | Type    | Null | Notes                                                                                                                                                              |
-| ------------------------- | ------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `run_id`                  | TEXT    | no   | PK, FK `runs.id`; the worker's current run                                                                                                                         |
-| `worker_id`               | TEXT    | no   | stable id across Continue (`run_` of the first run)                                                                                                                |
-| `conversation_id`         | TEXT    | no   | the conversation the request or call came from                                                                                                                     |
-| `worker_conversation_id`  | TEXT    | yes  | child conversation (`assign`/`delegate`); null for `mention` (runs in `conversation_id`)                                                                           |
-| `session_id`              | TEXT    | no   | session the run is in                                                                                                                                              |
-| `request_id`              | TEXT    | yes  | FK `channel_requests.id`                                                                                                                                           |
-| `parent_run_id`           | TEXT    | yes  | the run that started it; null for `mention`                                                                                                                        |
-| `root_run_id`             | TEXT    | no   | top of the tree (its own run for `mention`)                                                                                                                        |
-| `depth`                   | INTEGER | no   | 1 for a direct worker; 0 for `mention`                                                                                                                             |
-| `origin`                  | TEXT    | no   | `channel_assign·delegate·mention` (a transfer target is `mention`)                                                                                                 |
-| `agent_id`                | TEXT    | yes  | target agent; null for an anonymous `delegate` worker                                                                                                              |
-| `name`                    | TEXT    | no   | agent name, or the `delegate` label (≤ 60 chars)                                                                                                                   |
-| `provider_id`, `model_id` | TEXT    | no   | what it runs on                                                                                                                                                    |
-| `instruction`             | TEXT    | no   | ≤ 8,000 chars                                                                                                                                                      |
-| `state`                   | TEXT    | no   | §4.1                                                                                                                                                               |
-| `summary`                 | TEXT    | yes  | ≤ 600 chars, model text                                                                                                                                            |
-| `block_message_id`        | TEXT    | yes  | message holding its `worker` block; null for `mention`                                                                                                             |
-| `block_index`             | INTEGER | yes  | null for `mention`                                                                                                                                                 |
-| `synthesize`              | INTEGER | no   | 1 when the lead wants the result back                                                                                                                              |
-| `lender_run_id`           | TEXT    | yes  | the blocked ancestor whose `taskLimit` slot it uses: the nearest ancestor run of the same agent blocked on this worker's branch (§5.3); null when it holds its own |
-| `detached`                | INTEGER | no   | 1 for a replayed deferred `delegate` whose caller had ended, or whose caller continued without `wait` (§5.4); default 0                                            |
-| `deferred_call_id`        | TEXT    | yes  | the host's `callId` when the worker came from a deferred `delegate` (§5.4)                                                                                         |
-| `started_at`, `ended_at`  | INTEGER |      |                                                                                                                                                                    |
+| Column                    | Type    | Null | Notes                                                                                                                   |
+| ------------------------- | ------- | ---- | ----------------------------------------------------------------------------------------------------------------------- |
+| `run_id`                  | TEXT    | no   | PK, FK `runs.id`; the worker's current run                                                                              |
+| `worker_id`               | TEXT    | no   | stable id across Continue (`run_` of the first run)                                                                     |
+| `conversation_id`         | TEXT    | no   | the conversation the request or call came from                                                                          |
+| `worker_conversation_id`  | TEXT    | yes  | child conversation (`assign`/`delegate`); null for `mention` (runs in `conversation_id`)                                |
+| `session_id`              | TEXT    | no   | session the run is in                                                                                                   |
+| `request_id`              | TEXT    | yes  | FK `channel_requests.id`                                                                                                |
+| `parent_run_id`           | TEXT    | yes  | the run that started it; null for `mention`                                                                             |
+| `root_run_id`             | TEXT    | no   | top of the tree (its own run for `mention`)                                                                             |
+| `depth`                   | INTEGER | no   | 1 for a direct worker; 0 for `mention`                                                                                  |
+| `origin`                  | TEXT    | no   | `channel_assign·delegate·mention` (a transfer target is `mention`)                                                      |
+| `agent_id`                | TEXT    | yes  | target agent; null for an anonymous `delegate` worker                                                                   |
+| `name`                    | TEXT    | no   | agent name, or the `delegate` label (≤ 60 chars)                                                                        |
+| `provider_id`, `model_id` | TEXT    | no   | what it runs on                                                                                                         |
+| `instruction`             | TEXT    | no   | ≤ 8,000 chars                                                                                                           |
+| `state`                   | TEXT    | no   | §4.1                                                                                                                    |
+| `summary`                 | TEXT    | yes  | ≤ 600 chars, model text                                                                                                 |
+| `block_message_id`        | TEXT    | yes  | message holding its `worker` block; null for `mention`                                                                  |
+| `block_index`             | INTEGER | yes  | null for `mention`                                                                                                      |
+| `synthesize`              | INTEGER | no   | 1 when the lead wants the result back                                                                                   |
+| `detached`                | INTEGER | no   | 1 for a replayed deferred `delegate` whose caller had ended, or whose caller continued without `wait` (§5.4); default 0 |
+| `deferred_call_id`        | TEXT    | yes  | the host's `callId` when the worker came from a deferred `delegate` (§5.4)                                              |
+| `started_at`, `ended_at`  | INTEGER |      |                                                                                                                         |
 
-Indexes: `(conversation_id, state)`, `(root_run_id)`, `(worker_id)`, `(lender_run_id)` where not
-null, UNIQUE `(deferred_call_id)` where not null.
+Indexes: `(conversation_id, state)`, `(root_run_id)`, `(worker_id)`, UNIQUE `(deferred_call_id)`
+where not null. The slot lender of §5.3 is `runs.lender_run_id` (L06 §2.3), because the scheduler
+needs it for every worker run (R4136).
 
 ## 3. Contract
 
@@ -266,7 +266,7 @@ child it waits for: while the caller waits, it does not count toward the convers
 workers, and the child is dispatched against the caller's per-conversation slot and the caller's
 global slot. Lending of the `taskLimit` slot follows the chain of blocked callers (L06 §5.4): a
 child is dispatched against the `taskLimit` slot of the nearest ancestor run of the same agent that
-is blocked on this child's branch (`lender_run_id` names that ancestor); only when no such ancestor
+is blocked on this child's branch (`runs.lender_run_id` names that ancestor); only when no such ancestor
 exists does the child need a free slot of its own agent's `taskLimit`. So `B → A → B` with B's
 `taskLimit = 1` completes: the depth-2 B worker runs on the slot of the root B run, which waits on
 A, which waits on it (tasks-usage #4). The slots return to the lender when the child is final. With
@@ -570,7 +570,7 @@ used in §5.4, and `hosts.resolveDeferred` answers the "Run it now?" decision (L
 
 Round 8 (adversarial review 06, tasks-usage #4, #10, #11): §2 columns
 `channel_requests.followup_run_id` and `followup_round`, §4.1, §4.2, §5.2 follow-up rule, §5.3
-transitive slot lending (aligned with L06 §5.4 `workers.lender_run_id`, nearest ancestor), §5.4
+transitive slot lending (aligned with L06 §5.4 `runs.lender_run_id`, nearest ancestor), §5.4
 replay split and root budget, §5.8, §6, AC 7, 12, 21, 30 and 31. Requested of L02 §2.3's index: the
 two new `channel_requests` columns.
 

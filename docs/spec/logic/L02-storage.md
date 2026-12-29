@@ -796,14 +796,15 @@ the tables before and after applying all fourteen migrations. It checks the
 exact nineteen new names and reads SQLite's `strict` flag for each one,
 including channel membership, attachment copies and native results (R3321).
 
-The eleven M7 migrations start at `20261225000000_workflow_init` and end at
-`20261225001000_notification_log`. They add 35 STRICT tables, `conversations.task_id` and
-`conversations.automation_id`. Task source links come before tasks, which reference them. The
+The twelve M7 migrations start at `20261225000000_workflow_init` and end at
+`20261225001100_run_start`. They add 35 STRICT tables, `conversations.task_id` and
+`conversations.automation_id`, and `runs` gains the mode cap, slot lender and start key
+(L06 §2.3). Task source links come before tasks, which reference them. The
 workflow migration seeds the seven built-in states and the thirteen rules. The intake migration
 moves the positions of the `inbox`, `needs-you` and `activity` consumers from `kernel_meta` to
 `event_cursors`. The channel migration gives a lead row to channels created before anything wrote
 to the membership table. The [upgrade test](../../../src/core/db/migrations/m7-schema.test.ts)
-applies all eleven to a populated workspace. Each table since M7 states whether an export keeps or
+applies all twelve to a populated workspace. Each table since M7 states whether an export keeps or
 empties it in [export-tables.test.ts](../../../src/core/storage/export-tables.test.ts) (R4104, R4135).
 
 The ten M4 migrations start at `20261222000000_storage_agents` and end at

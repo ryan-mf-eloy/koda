@@ -4,7 +4,7 @@ Read the [work breakdown](m7-work-breakdown.md), the [handoff](handoff.md) and t
 decisions R4100–R4134 of the [reconciliation log](../spec/logic/RECONCILIATION.md) that name your
 area, with their [evidence](m7-spec-findings.md). Keep the 207 uncovered criteria and the
 retests of §5.3 in separate ledgers. The planning base is `ce3e3428`. Wave 1 starts at the freeze
-commit that the coordinator publishes here, with contract 0.8.0, eleven migrations, 36 events, 73
+commit that the coordinator publishes here, with contract 0.8.0, twelve migrations, 36 events, 73
 errors, the ports of §2.4 and the fixtures. Later waves start from the recorded green integration
 revision for that wave. All work in one wave uses the same commit.
 
