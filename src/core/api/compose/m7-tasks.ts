@@ -74,6 +74,7 @@ export function buildTasks(
     tools: ToolsModule;
     conversations: ConversationsModule['service'];
     runs: EngineRuns;
+    killSwitch: { isEngaged(): boolean };
     untrusted(text: string, source: string): string;
     vault: { onUnlocked(handler: () => void): () => void };
     /** The tracker of a task (L17 §5.10). */
@@ -195,6 +196,7 @@ export function buildTasks(
     board,
     engine,
     agents: agentsOf,
+    killSwitch: deps.killSwitch,
     untrusted: deps.untrusted,
     limits: { chainDepth: () => limit(DEPTH), startsPerRoot: () => limit(STARTS) },
     warn: (message, fields) => k.logger.warn(message, fields),

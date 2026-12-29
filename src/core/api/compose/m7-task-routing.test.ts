@@ -206,6 +206,19 @@ it('L17 AC 32: an archived agent starts nothing, and the changes of the user sta
   expect(prompt).not.toContain(ada);
 });
 
+it('L09 §5.16: under the kill switch a task keeps what a person changes, and nothing starts', async () => {
+  const d = await desktop();
+  const ada = await d.agent('Ada');
+  const task = await d.task('Chart the reef', { stateId: 'backlog', assigneeAgentId: agt(ada) });
+  const other = await d.task('Another matter');
+  await d.t.client.guardrails.engageKillSwitch({});
+  await expect(d.start(task.id)).rejects.toMatchObject(code('guardrail.killed'));
+  await expect(d.assign(other.id, ada)).rejects.toMatchObject(code('guardrail.killed'));
+  expect((await d.move(task.id, 'planned')).status).toBe('planned');
+  expect((await d.comment(task.id, 'Mind the wreck')).text).toBe('Mind the wreck');
+  expect(d.all()).toEqual([]);
+});
+
 it('L17 AC 28: only the user starts a run by moving a task', async () => {
   const d = await desktop();
   const ada = await d.agent('Ada');
