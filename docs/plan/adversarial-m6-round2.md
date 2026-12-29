@@ -129,7 +129,7 @@ regressions pass in the replay. R8 holds only while the pull page stays open.
   Windows rows depend on the CI job of the published revision.
 - 2F4 and 2F5 depend on the format that GitLab uses for page links and for refused retries. No real
   GitLab server confirmed it. The corrections also hold if the format differs.
-- The page size of 2X10 comes from two answers of Atlassian staff in the public forum, not from the
+- The page size of 2X10 comes from two answers in the public Atlassian forum, not from the
   API reference.
 - A job log over 10 MiB is refused as too large. Its last lines are not shown.
 - The Codex code for an expired login (2U6) comes from its published types. Check it against the real
