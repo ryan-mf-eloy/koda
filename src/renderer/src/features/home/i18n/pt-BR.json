@@ -85,6 +85,7 @@
     "changes": "Revisar alterações",
     "files_one": "{{count}} arquivo não commitado",
     "files_other": "{{count}} arquivos não commitados",
+    "filesAtLeast": "{{count}}+ arquivos não commitados",
     "pulls": "Pull requests",
     "noPulls": "Nenhum pull request aberto",
     "pull": {

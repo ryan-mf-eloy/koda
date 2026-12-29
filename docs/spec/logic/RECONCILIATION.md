@@ -2445,6 +2445,7 @@ separately in the M3 exit gate.
 | R4094 | Pull request form         | Keep an offered form, its text and its focus while the open and draft lists refresh. Disable Create until absence is confirmed again. Refines R4043.                                                                                                                                   | L20 §9.3           |
 | R4095 | Loaders during changes    | A loader waits for the current value or the real error of its entry through the cache’s own debounce and retries. After five superseded or retried reads it calls the Core directly once. Only an unserved procedure reads as unavailable. Replaces the single fresh attempt of R4044. | L30 §5.6           |
 | R4096 | Truncated session changes | Show the file count of a truncated list as a lower bound with the partial-list notice. Never call such a checkout clean.                                                                                                                                                               | L20 §9.3           |
+| R4097 | Truncated changes on Home | Show the uncommitted files of a truncated list as `N+` without line totals, and never call the checkout clean. Extends R4096.                                                                                                                                                          | L20 §9.3           |
 
 ### M6 terminals after round 2
 

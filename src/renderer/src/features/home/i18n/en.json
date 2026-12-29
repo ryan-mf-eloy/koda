@@ -85,6 +85,7 @@
     "changes": "Review changes",
     "files_one": "{{count}} uncommitted file",
     "files_other": "{{count}} uncommitted files",
+    "filesAtLeast": "{{count}}+ uncommitted files",
     "pulls": "Pull requests",
     "noPulls": "No open pull requests",
     "pull": {
