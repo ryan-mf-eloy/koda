@@ -13,14 +13,7 @@ export function createNameSource(deps: {
   // A report names an archived agent too, so the directory of active agents is not enough.
   const agent = conn.prepare('select name, role from agents where id = ?');
   const project = conn.prepare('select name, owner, forge from repos where id = ?');
-  // The hours outlive the calls but have no index by model, so they come last.
-  const model = conn
-    .prepare(
-      `select exists (select 1 from models where id = @id)
-          or exists (select 1 from usage_events where model_id = @id)
-          or exists (select 1 from usage_hourly where model_id = @id)`,
-    )
-    .pluck();
+  const model = conn.prepare('select 1 from models where id = ?').pluck();
   function map<T>(ids: readonly string[], find: (id: string) => T | undefined) {
     const found = new Map<string, T>();
     for (const id of ids) {
@@ -52,6 +45,6 @@ export function createNameSource(deps: {
           ? { name: row.name }
           : { name: row.name, slug: `${row.owner}/${row.name}` };
       }),
-    knownModel: (id) => model.get({ id }) === 1,
+    knownModel: (id) => model.get(id) === 1,
   };
 }

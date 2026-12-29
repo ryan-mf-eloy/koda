@@ -287,13 +287,4 @@ describe('names for the reports (L21 §5.9.5)', () => {
       new Map([[LOCAL, { brand: 'ollama', name: 'Studio', local: true }]]),
     );
   });
-
-  it('knows a model that only the usage history still names', () => {
-    expect(names().knownModel('prv_1:gone')).toBe(false);
-    run(
-      `insert into usage_hourly (local_bucket, local_weekday, model_id, source, purpose)
-       values ('2026-12-01T00', 1, 'prv_1:gone', 'api', 'chat')`,
-    );
-    expect(names().knownModel('prv_1:gone')).toBe(true);
-  });
 });

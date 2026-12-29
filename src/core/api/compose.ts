@@ -77,6 +77,7 @@ import { buildRowMac } from './compose/row-mac';
 import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
 import { bootStorage, buildStorage } from './compose/storage';
+import { buildReports } from './compose/m8-reports';
 import { buildUsageUpkeep } from './compose/m8-usage';
 import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
 import { buildAgentTransfer } from './compose/agent-transfer';
@@ -568,6 +569,13 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     directory: providers.directory,
   });
   const usageUpkeep = buildUsageUpkeep(k, { settings, providers });
+  const reports = buildReports(k, {
+    storage,
+    providers,
+    agents: agents.directory,
+    budgets: m3.safety.budgets,
+    upkeep: usageUpkeep,
+  });
   function start() {
     if (!overrides.recovery) {
       cli.recover();
@@ -583,6 +591,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       m3.safety.approvals.start();
       catalogue.start();
       usageUpkeep.start();
+      reports.start();
     }
     storage.start({ safeMode: k.config.safeMode });
     providers.start({ safeMode: k.config.safeMode });
@@ -594,6 +603,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const fakeHost = __KODA_TEST_HOOKS__ ? (ports.fakeModel ?? providerNet.scripted) : undefined;
   const api = buildApi(k, {
     facades: {
+      reports: f.reports ?? reports.services,
       code: f.code ?? code.service,
       runtimes: f.runtimes ?? cli.service,
       subscription: f.subscription ?? cli.subscription,
