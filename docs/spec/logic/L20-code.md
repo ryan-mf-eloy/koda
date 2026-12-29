@@ -1853,6 +1853,10 @@ retry in progress. Continue to reset on a different start time, commit or set of
 IDs, including when the key is absent. A duration change or job reordering alone
 leaves the current explanation open (R4005).
 Close the old explanation and ignore late command replies and stream updates (R4042).
+Only the explanation belongs to an attempt. Keep the selected job, its log view and a refused
+command's reason when the attempt key changes, since a provider update can move the key while
+the pipeline runs. If a new attempt replaces the job ids, follow the selected job by name.
+Without a job of that name, show the default job (R4092).
 
 ### 9.6 Review and merge controls
 
