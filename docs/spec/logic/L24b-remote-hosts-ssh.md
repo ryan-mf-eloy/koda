@@ -637,6 +637,9 @@ false }` while it holds an install that is not removed, §5.28 step 3). A CLI no
   background work ever retries a rejected password or a changed key (which could lock the account).
 - `hosts.connect` is interactive: prompts (OTP, passphrase, ProxyCommand confirmation) are shown to
   the user who asked.
+- `authenticating` ends when the platform of the host is known (§5.29), so every link that is `online`
+  says which driver it takes. A server that answers neither probe goes to `needs_user` with
+  `host.unsupported_platform` (R4635).
 - Archiving closes the link and the host accepts no further `need`, except the owed cleanup of
   §5.23 while `cleanup_pending = 1` (reconnect steps 1–6 and the cleanup, never a dispatch).
 - `Host.status` mapping: `online` → `online`; `connecting`, `verifying`, `authenticating`, `backoff`
@@ -960,7 +963,10 @@ not a reason to stop it. Triggers: `system`.
   (and `Include`d files) at each connect and honours `HostName`, `User`, `Port`, `IdentityFile`,
   `IdentitiesOnly`, `IdentityAgent` (socket path or `none`), `HostKeyAlias` (name used for
   known_hosts lookup), `ProxyJump` (chains ≤ 3, each hop resolved the same way),
-  `ProxyCommand` (after confirmation), `ServerAliveInterval`, `UserKnownHostsFile`.
+  `ProxyCommand` (after confirmation), `ServerAliveInterval`, `UserKnownHostsFile`. What the user
+  wrote in the row wins over the file; the port of the row counts when it is not 22. `Include`,
+  quotes, tokens and `Host` patterns are read as `ssh` reads them. `/etc/ssh/ssh_config` is not
+  read, and a `Match` block is listed in `unsupported` and has no effect (R4631).
 - **ProxyCommand** (cloud bastions and similar): the dialog shows the exact command after `%h`,
   `%p`, `%r` and `%%` expansion; only `hosts.confirmProxyCommand` with its SHA-256 lets it run. A later
   change of the expanded command moves the link to `needs_user` until confirmed again. A
@@ -1010,13 +1016,22 @@ ClearAllForwardings=yes -o RemoteCommand=none -o RequestTTY=no` (a PTY spawn's c
   `m10-verify` for `ControlMaster` support; where the client lacks it, each channel opens its own
   connection and the dialog says connections are slower).
 - Jump hosts named in `ProxyJump` get an automatic `hidden = 1` host row each, so their host keys
-  are stored and verified like any host's (§5.3).
+  are stored and verified like any host's (§5.3). A jump host has its own row, its own link and its
+  own block: what stops there stops every host behind it, and it is answered there (R4633).
 - Auth order: `agent` uses `IdentityAgent`, else `SSH_AUTH_SOCK` (macOS/Linux) or the Windows
   OpenSSH agent pipe `\\.\pipe\openssh-ssh-agent`, falling back to Pageant; `key` reads the file
   at connect time and takes the passphrase from the vault; `password` takes it from the vault.
   `keyboard-interactive` answers a single password prompt from the vault; any other prompt (OTP)
   is shown as a form to the user during `hosts.connect` and moves background connects to
-  `needs_user` (`host.auth_interactive_required`).
+  `needs_user` (`host.auth_interactive_required`). The first request is `none`, which tells the
+  methods the server accepts. A server that asks for a second factor after the first method gets the
+  interactive round next (R4632). After the agent, `agent` offers the files that
+  `IdentityFile` names, else the default names of OpenSSH, when they need no passphrase (R4637).
+- A question in the middle of a login is a Secure Form of the window that called `hosts.connect`.
+  The host carries it as `prompt` for that window only, until it is answered, the form expires (30 min)
+  or the server ends the login.
+  Its answer goes to the server once and is never stored, except where the user stores the passphrase
+  or password of the host (R4630).
 - Agent forwarding is off by default; enabling it shows a warning that any process on the host
   running as that user can use the agent while connected. **Consumer (edge3#16):** with
   `agent_forwarding = 1`, the forwarded socket (`auth-agent-req@openssh.com` on the exec channel of
@@ -1039,6 +1054,8 @@ ClearAllForwardings=yes -o RemoteCommand=none -o RequestTTY=no` (a PTY spawn's c
    `@cert-authority` lines are ignored (never a match). Otherwise `awaiting_trust`: the dialog
    shows algorithm and fingerprint, and "previously trusted on another machine" when the stored
    fingerprint equals the presented one; only `hosts.trustKey` with the identical fingerprint proceeds.
+   When the user's known_hosts has another key of the same kind for this host, the presented one is a
+   changed key and not an unknown one: `blocked`, as the user's own `ssh` would refuse it (R4636).
 4. A changed key is trusted again only through `hosts.trustKey` from a dialog showing old and new
    fingerprints side by side. Koda never writes to the user's `known_hosts`.
 5. Every jump host is verified the same way, independently, against its own (possibly hidden) row;
@@ -1067,8 +1084,9 @@ ClearAllForwardings=yes -o RemoteCommand=none -o RequestTTY=no` (a PTY spawn's c
 
 ### 5.4 Connection test (`hosts.test`)
 
-Runs, in order, each with its own timeout: DNS resolve (5 s), ProxyCommand start when configured
-and confirmed (10 s), TCP connect (10 s), each jump hop, host key (shown; an unknown or mismatching
+Runs, in order, each with its own timeout: DNS resolve (5 s) and TCP connect (10 s) when this
+computer dials the host itself, ProxyCommand start when configured and confirmed (10 s), each jump hop
+(step `jump`, for a host behind another one), host key (shown; an unknown or mismatching
 key, or a `@revoked` one, stops the test **before authentication**, with `known: 'unknown'` or
 `'mismatch'`, so no password or key signature ever reaches that server; the user confirms by id and
 re-runs, §5.3), authentication, a `/bin/sh -s`
@@ -1379,6 +1397,10 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
   `network.changed` reset the schedule and try at once. States with `link_block` never back off
   into a retry.
 - There is no idle probe: a host with no work shows `last_seen_at`.
+- A lost link is tried again only while something needs it: a holder of the link or `keep_connected`.
+  Otherwise it goes to `idle` (R4634).
+- In safe mode (L01 §5.3) nothing connects by itself: neither a host that is kept connected nor the
+  cleanup that a forgotten host still owes. `hosts.connect` works.
 
 ### 5.12 Remote-core mode (phase 2): what runs where
 

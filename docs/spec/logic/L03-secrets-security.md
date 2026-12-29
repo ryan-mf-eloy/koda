@@ -654,6 +654,11 @@ calls `secrets.claimForm` to set the owner in its own transaction. Non-secret fi
 (client id, base URL) travel in the owner command's input. Unclaimed refs are deleted when the form
 expires.
 
+**Questions** (R4630): a server may ask something while a person waits, such as the code of an SSH
+login (L24b §5.2). The Core opens a UI form for the window of that person. Its answer passes through
+memory to the one who asked and is never a secret of the vault, so a locked vault does not stop it.
+The form is marked in its row, and a submit after a restart is refused and writes nothing.
+
 For both kinds: values never enter `session_events`, `events`, approvals, logs, crash files or the
 model context. Agents cannot read a secret's value back through any tool. `secret://` refs passed as
 tool arguments are resolved only by tools whose `ToolSpec` declares `acceptsSecretRefs` (defined in

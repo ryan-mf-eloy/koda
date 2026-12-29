@@ -458,6 +458,10 @@ Details at M7 (R4266–R4269):
   assigned it.
 - `message.mentioned_user` and `task.commented` have no writer that names the user yet, so no
   `mention` item is created.
+- `host.disconnected` creates an item only when the link was lost and the host is still in use. A link
+  that a person or an idle host ended is no failure. The item closes at `host.connected`, and the item
+  about an owed cleanup closes when the host is reached and nothing is owed any more. `/settings/hosts`
+  can be linked since M10 (R4486).
 - The title of `inbox.task_push_pending` has no count. The projection reads `HeldPushSource`, and a
   number in a stored title would be wrong after the first change that is sent.
 

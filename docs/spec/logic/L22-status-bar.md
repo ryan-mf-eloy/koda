@@ -247,9 +247,10 @@ as unknown, except in `background`, where > 45 s is stale).
 state `running` only (waiting runs are `needsYou`'s); `running[].activity` is the run's
 `agent.activity.*` reference (replying, the open tool, thinking). `needsYou` is a count of the
 `needs_you` projection until package A's `needsYou.count` replaces the read; `notificationsUnread`
-is `inbox.counts().all`. Not yet sourced, so honest: `remote` is absent,
-`hostsOnline` and `hostsTotal` are `null` until L24b serves them (the bar hides those items rather
-than show "1/1" above an empty list; adv-m3 #31), and `autonomousHosts` and `owedOnHosts` are empty. The stream recomputes on every change-feed append (leading edge, then at
+is `inbox.counts().all`. Not yet sourced, so honest: `remote` is absent, and `autonomousHosts` and
+`owedOnHosts` are empty. `hostsOnline` and `hostsTotal` count this computer, always online, and the
+hosts that are neither archived nor a hidden jump host, on both the Core and the mock (M10; they were
+`null` before, adv-m3 #31). The stream recomputes on every change-feed append (leading edge, then at
 most once per 250 ms), reads `usage.today` at most once a second between `usage.recorded` events,
 and attaches its handlers only while a stream is open. `setVisibility.detail` is stored for local
 clients and read by the M8 sampler.

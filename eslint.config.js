@@ -94,12 +94,12 @@ function coreConfig() {
                 },
               },
               allow('core-host', ['core-host', 'core-api', 'core-kernel', 'contracts']),
-              // Test helpers: only `*.test.ts` files may reach `db/testing.ts` (migratedTestDb) and
+              // Test helpers: only test files may reach `db/testing.ts` (migratedTestDb) and
               // `api/testing.ts` (openTestCore), so modules share one helper instead of copies.
               {
                 from: {
                   element: { types: ['core-module', 'core-api', 'core-host'] },
-                  file: { path: '**/*.test.ts' },
+                  file: { path: '**/*.{test,ssh,ssh-win}.ts' },
                 },
                 allow: {
                   to: [
@@ -150,7 +150,7 @@ function coreConfig() {
     },
     {
       // The shared fakes of `test/` (fake model, fake provider server) are for tests only.
-      files: [`${core}/**/*.test.ts`],
+      files: [`${core}/**/*.{test,ssh,ssh-win}.ts`],
       rules: {
         'no-restricted-imports': ['error', coreImportRules({ network: false, testHelpers: true })],
       },
@@ -183,7 +183,7 @@ function coreConfig() {
       rules: { 'no-restricted-imports': ['error', coreImportRules({ network: true, ssh: true })] },
     },
     {
-      files: [`${core}/hosts/ssh/**/*.test.ts`],
+      files: [`${core}/hosts/ssh/**/*.{test,ssh,ssh-win}.ts`],
       rules: {
         'no-restricted-imports': [
           'error',
