@@ -65,7 +65,7 @@ export interface Conversations {
   ): { conversation: Conversation; created: boolean };
   /** L10 §5.4 step 6: tombstones every live DM of the agent; returns how many. */
   deleteDms(agentId: string, principal?: Principal): number;
-  /** Creates a conversation; a `dm` is `openDm` (one DM per agent). */
+  /** Creates a conversation; a `dm` without a `taskId` is `openDm` (one DM per agent). */
   create(input: CreateConversationInput, tx?: WriteTx): Conversation;
   /** The conversation, or `undefined` when it does not exist or is deleted. */
   get(id: string): Conversation | undefined;

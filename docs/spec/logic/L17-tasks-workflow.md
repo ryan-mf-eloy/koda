@@ -121,7 +121,9 @@ by L20 §3.6's dedup table (the only definition; §4.1).
 
 ### 2.3 `task_development` (projection)
 
-Rebuilt from L20 events and `task_runs`; `tasks.rebuildDevelopment` recomputes it from scratch.
+Rebuilt from L20 events and `task_runs`; `tasks.rebuildDevelopment` recomputes it from scratch and
+moves no task. `reviewer_agent_id` and `last_run_id` stay empty: the run shown is read from
+`task_runs`, which holds it already (R4225).
 
 | Column                         | Type    | Null | Notes                                                  |
 | ------------------------------ | ------- | ---- | ------------------------------------------------------ |
@@ -394,6 +396,11 @@ assignee is archived, and the task stays as it was.
 `waiting_*`, `interrupted`). One active linked run per task at a time. An assignment by an agent
 that does not start a run shows a Start button in the drawer and an inbox `notice` (L25 §5.2).
 
+A run that has to end first is settled before the next one starts, and each step can be found
+again after a crash: the cancelled run names no successor, the task does. A comment that waits for
+such a run stays on the task. When the next run cannot start because no model is reachable (a
+locked vault at boot), it is tried again when the vault opens or a connection comes back (R4226).
+
 ### 4.4 `TaskDevelopment.run.state` mapping
 
 | L06 run state                             | `state`                   | `summary`                                                               |
@@ -406,6 +413,9 @@ that does not start a run shows a Start button in the drawer and an inbox `notic
 | `cancelled`                               | `stopped` (new value, §9) | key `tasks.run_stopped`                                                 |
 
 `at` is the last state change; `href` is `/chat/<conversation_id>`.
+
+`summary` holds only text a model wrote, which is the finished row. In every other state it is
+empty and the client writes the line from `state` (R4225).
 
 ### 4.5 Task source link (`task_source_links.state`)
 
@@ -542,6 +552,11 @@ Link resolution for a branch or PR, first match wins:
    Koda workspace using the same numbers) creates a `task_link_suggestions` row instead; it links
    only when the user accepts it, and fires no trigger before that.
 
+A PR from a fork never links by its branch name or its author: it is a suggestion, whoever wrote it.
+`task_link_suggestions` is also where a link lives: an `accepted` row is a link, written at once for
+the matches above and by the user for the others. A dismissed row stays dismissed. A task keeps its
+20 newest pending ones (R4224).
+
 A PR links to at most 5 tasks. The PR shown is the newest open one; with none open, the most
 recently merged or closed. `pr-closed` fires only when no other PR linked to the task is open, so
 closing a superseded duplicate does not cancel the task. `pr_checks`: `failing` if any check on the
@@ -634,7 +649,8 @@ sync.
   (`ENG-123`), a URL or an id, fetches the issue, and creates a task with `source`, `external_ref`,
   `external_key`, `external_url`, its mapped fields (§5.10.3) and the latest 20 upstream comments as
   `external` events. Importing an issue already imported returns `tasks.already_imported` with the
-  existing `taskId` (dedup on `(source, external_ref)`). When the issue's team or project has a link,
+  existing `taskId` (dedup on `(source, external_ref)`; for a forge `external_ref` is
+  `<repoId>#<number>` and `external_key` is `#<number>`, R4228). When the issue's team or project has a link,
   the task joins it (`external_link_id`); otherwise it is a one-off import that still refreshes one
   way through its account.
 - **Linked team or project.** `taskSources.create` links one Linear team or Jira project. With
@@ -693,7 +709,9 @@ For each, in one transaction:
 3. State changes are `system` moves with `via = 'external'` (`::external:updated`, or `closed`,
    `reopened`); they never start a run (§4.3) and never fire workflow rules (§4.2 applies only to
    the triggers of §4.1).
-4. New upstream comments become `external` events; a comment whose `external_id` exists, or that
+4. New upstream comments become `external` events (a list of forge issues carries none, so they are
+   read for the changed issue after the transaction; when that fails the next change brings them,
+   R4228); a comment whose `external_id` exists, or that
    carries the marker of one of this link's outbox rows (Linear: its id equals a row's `marker`;
    Jira: comment property `koda.outbox` names a row), is not imported: it is linked to the Koda
    comment instead (`external_id` and `remote_id` set). `@Name` in it is plain text (§5.11).
@@ -889,7 +907,8 @@ A task run records, at start, through `startWorkRun` (L06 §5.3 rule 9, R4127):
 - tainted from the start when `origin_tainted = 1`, and when it receives a reassignment handoff from
   a tainted run (§5.3), whoever starts it (L09 §4.3);
 - started by a person (`local-desktop`, `device:*`): `instruction_source = owner` and the assignee's
-  mode with L09 §5.1's device cap applied, the Start being the consent;
+  mode with L09 §5.1's device cap applied, the Start being the consent. On an imported task the mode
+  is at most `auto-edit` as well, because a third party wrote the instruction (AC 54, R4227);
 - started by the lead's routing assignment on a task with `origin_source = owner` (a user-created
   or imported task): `instruction_source = owner`, run as the user in `routing_principal` (attended
   or not per L09 §5.14 from that principal), mode = min(the assignee's mode, `origin_mode_cap` when
@@ -900,7 +919,8 @@ A task run records, at start, through `startWorkRun` (L06 §5.3 rule 9, R4127):
   run at every audience when the user requested the routing (`routing_principal` set) (work4#20).
 
 Rules, external sync, imports and agents other than the routing lead never start a task run (§4.3),
-so the routing assignment is the only system start. Chain and fan-out limits are L09's (§5.6.3): it
+so the routing assignment is the only system start. The question to the lead itself is a run of the
+user who asked, limited by the task's `origin_mode_cap` and taint. Chain and fan-out limits are L09's (§5.6.3): it
 refuses a system start when the task's `chain_depth` exceeds setting
 `guardrails.tasks.maxChainDepth`, or when the origin root run (`origin_root_run_id`) already caused
 `guardrails.tasks.maxSystemStartsPerRootRun` system-started task runs. The task then moves to
