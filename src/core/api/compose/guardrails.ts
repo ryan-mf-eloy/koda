@@ -83,6 +83,8 @@ interface FactsRow {
   initiating_principal: string | null;
   instruction_source: string | null;
   run_mode: string | null;
+  mode_cap: string | null;
+  mode_cap_from: string | null;
   conversation_mode: string | null;
   perm_mode: string;
   perm_send: number;
@@ -157,8 +159,8 @@ export function runFactsOverDb(
       ),
       agentMode,
       agentMacValid: valid,
-      delegationCap: null,
-      originModeCap: null,
+      delegationCap: row.mode_cap_from === 'delegation' ? asMode(row.mode_cap, 'ask') : null,
+      originModeCap: row.mode_cap_from === 'origin' ? asMode(row.mode_cap, 'ask') : null,
       runtime: row.runtime ?? 'native',
       hostId: row.host_id,
       flags: {
@@ -185,7 +187,8 @@ export function runFactsOverDb(
       const row = k.db.conn
         .prepare(
           `SELECT r.id AS run_id, r.conversation_id, r.root_run_id, r.session_id, r.unattended, r.initiating_principal,
-             r.instruction_source, r.permission_mode AS run_mode, r.runtime, r.host_id,
+             r.instruction_source, r.permission_mode AS run_mode, r.mode_cap, r.mode_cap_from,
+             r.runtime, r.host_id,
              c.permission_mode AS conversation_mode,c.worktree_id, ${AGENT_COLUMNS}
            FROM runs r JOIN agents a ON a.id = r.agent_id JOIN conversations c ON c.id = r.conversation_id
            WHERE r.id = ?`,
@@ -200,6 +203,7 @@ export function runFactsOverDb(
         .prepare(
           `SELECT NULL AS run_id, s.conversation_id, NULL AS root_run_id, s.id AS session_id, 0 AS unattended,
              'local-desktop' AS initiating_principal, 'owner' AS instruction_source, NULL AS run_mode,
+             NULL AS mode_cap, NULL AS mode_cap_from,
              (SELECT runtime FROM runs WHERE session_id = s.id AND agent_id = a.id
                ORDER BY rowid DESC LIMIT 1) AS runtime, s.host_id, c.permission_mode AS conversation_mode,c.worktree_id, ${AGENT_COLUMNS}
            FROM sessions s JOIN conversations c ON c.id = s.conversation_id

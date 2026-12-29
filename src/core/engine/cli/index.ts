@@ -41,11 +41,12 @@ export function createCliEngine(engine: Omit<CliHost, 'deps'>, deps: CliDeps) {
     lifecycle: pool.lifecycle,
     established: pool.established,
     intake(
-      request: Omit<CliRequest, 'tainted'>,
+      request: Omit<CliRequest, 'tainted'> & { tainted?: boolean },
       deny?: (request: CliRequest) => never,
       requiresSkill = false,
     ) {
       const tainted =
+        request.tainted ||
         request.external ||
         !!ctx.db.conn
           .prepare("select 1 from session_taint where session_id=? and state='tainted'")

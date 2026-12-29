@@ -1,15 +1,19 @@
+import { PermissionModeSchema } from '@koda/contracts/entities/common';
+import { InstructionSourceSchema } from '@koda/contracts/entities/session';
 import type { Id } from '@koda/contracts/ids';
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
 import { requireMessage, type MessageRow } from '../messages/rows';
+import { attendedRun } from '../queue/check-run';
 import { enqueueRun } from '../queue/enqueue';
+import type { RunProvenance } from '../queue/ports';
 import type { SendResult } from '../queue/send';
 import type { WriteTx } from '../../db';
 import { commitRewind } from '../sessions/rewind';
 import { requireConversation } from '../sessions/maintenance';
 import { activeSession } from '../sessions/sessions';
 import type { EngineCtx } from './context';
-import { TERMINAL, requireRun } from './rows';
+import { TERMINAL, requireRun, type RunRow } from './rows';
 
 /**
  * `runs.retry` (L06 §5.7). On the session's last agent message: a run with `trigger = 'retry'` and
@@ -40,6 +44,24 @@ function agentMessageOf(
     .get(input.runId) as MessageRow | undefined;
   if (!row) throw new KodaError('message.not_retryable', { params: { runId: input.runId } });
   return row;
+}
+
+/**
+ * A retry answers for the same work: whoever clicks it, an instruction an agent wrote stays one and
+ * the mode stays under the cap it started with (L09 §5.1). It is a new root, watched by its user.
+ */
+function retryProvenance(run: RunRow, principal: Principal): RunProvenance {
+  return {
+    ...attendedRun('retry', principal),
+    instructionSource: InstructionSourceSchema.parse(run.instruction_source),
+    modeCap:
+      run.mode_cap === null || run.mode_cap_from === null
+        ? null
+        : { mode: PermissionModeSchema.parse(run.mode_cap), from: run.mode_cap_from },
+    chainDepth: run.chain_depth,
+    retryOfRunId: run.id,
+    taskId: run.task_id,
+  };
 }
 
 type RetryResult = { value: { runId: Id<'run'>; rewound: boolean }; changeSeq: number };
@@ -84,9 +106,7 @@ function retryNow(
         sessionId: message.session_id,
         conversationId: message.conversation_id,
         agent,
-        principal,
-        trigger: 'retry',
-        retryOfRunId: run.id,
+        provenance: retryProvenance(run, principal),
         ...(run.input_message_id ? { inputMessageId: run.input_message_id } : {}),
       });
       return {

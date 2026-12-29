@@ -1,4 +1,5 @@
 import { createExternalDelivery } from '../sessions/external';
+import { createWorkRuns } from '../queue/work-run';
 import type { Principal } from '@koda/contracts/principal';
 import type { SendInput } from '@koda/contracts/rpc/sessions';
 import { createSessionLog } from '../log/log';
@@ -43,6 +44,7 @@ export function createEngineCore(deps: EngineRunsDeps) {
     },
   });
   const external = createExternalDelivery(ctx);
+  const work = createWorkRuns(ctx);
   ctx.onFinished = (runId) => {
     external.finish(runId);
     deps.onFinished?.(runId);
@@ -95,6 +97,7 @@ export function createEngineCore(deps: EngineRunsDeps) {
   return {
     ctx,
     external,
+    work,
     hub,
     log,
     transitions,

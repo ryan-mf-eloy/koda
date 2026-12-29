@@ -35,9 +35,16 @@ export interface RunRow {
   provider_connection_id: string;
   effort: string;
   permission_mode: string;
+  mode_cap: string | null;
+  mode_cap_from: 'delegation' | 'origin' | null;
   retry_of_run_id: string | null;
   parent_run_id: string | null;
   root_run_id: string;
+  depth: number;
+  chain_depth: number;
+  task_id: string | null;
+  automation_run_id: string | null;
+  lender_run_id: string | null;
   steps_count: number;
   recovery_count: number;
   error_code: string | null;

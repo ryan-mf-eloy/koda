@@ -11,7 +11,8 @@ import type { RunAgent, RunTransitions } from '../runs/ports';
 import { hasUnknownStep } from '../runs/rows';
 import { ensureActive } from '../sessions/sessions';
 import { directive, resolveDirective } from './directive';
-import { capForPrincipal, enqueueRun, headRun } from './enqueue';
+import { attendedRun, capForPrincipal } from './check-run';
+import { enqueueRun, headRun } from './enqueue';
 
 /**
  * `sessions.send` (L06 §3.2, §5.3, §5.5): persists the user message, then queues a run per
@@ -241,8 +242,7 @@ export function sendIn(
         sessionId: session.id,
         conversationId: conv.id,
         agent,
-        principal,
-        trigger: conv.kind === 'channel' ? 'channel' : 'user',
+        provenance: attendedRun(conv.kind === 'channel' ? 'channel' : 'user', principal),
         inputMessageId: messageId,
         inputOrigin,
       });

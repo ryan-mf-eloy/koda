@@ -1,3 +1,4 @@
+import type { WriteTx } from '../../db';
 import type { EngineRuns, ExternalAuthority, ExternalDelivery } from '../../engine';
 import type { CoveredSigning } from './covered';
 
@@ -17,7 +18,7 @@ export function buildExternalDelivery(
     },
   };
   return {
-    deliver: (input: ExternalDelivery) => runs.external.deliver(input, authority),
+    deliver: (input: ExternalDelivery, tx?: WriteTx) => runs.external.deliver(input, authority, tx),
     disconnect: runs.external.disconnect,
   };
 }

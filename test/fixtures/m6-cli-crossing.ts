@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import { CONTEXT_CATEGORY_IDS, TurnContextRefSchema } from '@koda/contracts/entities/context';
 import type { RuntimeEvent } from '@koda/contracts/entities/runtime';
 import { KodaError } from '../../src/core/kernel';
+import { attendedRun } from '../../src/core/engine/queue/check-run';
 import { enqueueRun } from '../../src/core/engine/queue/enqueue';
 import { PRV_B } from '../../src/core/engine/runs/testing';
 import { ensureActive } from '../../src/core/engine/sessions/sessions';
@@ -70,9 +71,7 @@ export function crossingFixture(db: Parameters<typeof fixture>[0]) {
         sessionId: ensureActive(h.ctx, tx, h.conversationId, 'system').id,
         conversationId: h.conversationId,
         agent: h.agents.get(h.agentId)!,
-        principal: 'system',
-        trigger: 'automation',
-        unattended: true,
+        provenance: { ...attendedRun('automation', 'system'), unattended: true },
       }),
     );
     h.core.scheduler.pass();

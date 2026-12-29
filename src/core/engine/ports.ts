@@ -1,4 +1,10 @@
-export type { ExternalDelivery, ExternalAuthority } from './sessions/delivery-input';
+export type {
+  DeliveryDrop,
+  DeliveryResult,
+  ExternalAuthority,
+  ExternalDelivery,
+} from './sessions/delivery-input';
+export type * from './queue/ports';
 import type * as z from 'zod';
 import type {
   Conversation,

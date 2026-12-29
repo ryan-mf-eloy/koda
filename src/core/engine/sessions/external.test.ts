@@ -70,13 +70,11 @@ it('L06 AC 59: separates two senders, a webhook and the desktop, with no mention
   const { external, input, authority, conversationId, agentId } = setup();
   h.addAgent('Other');
   const owner = { resolve: () => ({ ...authority.resolve(), owner: true }) };
-  const automationId = h.ids.next('aut');
+  const hook = h.automation();
+  const { automationId } = hook;
   external.deliver({ ...input, group: false, text: '/remember private' }, owner);
   external.deliver({ ...input, senderId: 'two', deliveryId: 'd2' }, authority);
-  external.deliver(
-    { kind: 'automation', automationId, text: 'payload', deliveryId: 'd1' },
-    authority,
-  );
+  external.deliver({ ...hook, text: 'payload', deliveryId: 'd1' }, authority);
   expect(h.conversations.openDm(agentId).conversation.id).toBe(conversationId);
   const rows = h.db.conn
     .prepare(
@@ -199,13 +197,10 @@ it('L06 AC 54: a desktop send cannot steer a bridge queue even when its conversa
 
 it('L06 AC 54: rolls back a blocked delivery and refuses retry from a desktop principal', async () => {
   const { external, input, authority, agentId } = setup();
-  h.engage(true);
-  expect(() => external.deliver(input, authority)).toThrowError(
-    expect.objectContaining({ code: 'guardrail.killed' }),
-  );
-  h.engage(false);
   delete h.ctx.taint.raise;
-  expect(() => external.deliver(input, authority)).toThrowError(mismatch);
+  expect(() => external.deliver(input, authority)).toThrowError(
+    expect.objectContaining({ code: 'guardrail.denied' }),
+  );
   expect(
     h.db.conn.prepare("select count(*) from conversations where origin='bridge'").pluck().get(),
   ).toBe(0);
@@ -230,8 +225,7 @@ it('L06 AC 59: account identity and webhook thread both delimit history', () => 
   const { external, input, authority, agentId } = setup();
   const other = connect(agentId);
   const automation = {
-    kind: 'automation' as const,
-    automationId: h.ids.next('aut'),
+    ...h.automation(),
     deliveryId: 'd1',
     text: 'payload',
   };
@@ -240,16 +234,82 @@ it('L06 AC 59: account identity and webhook thread both delimit history', () => 
     { ...input, accountId: other },
     automation,
     { ...automation, threadId: 'test' },
-    { ...automation, automationId: h.ids.next('aut') },
+    { ...automation, threadId: `${other}:C1:17.5` },
+    { ...automation, ...h.automation() },
   ])
     expect(external.deliver(update, authority).status).toBe('queued');
   expect(h.db.conn.prepare('select count(distinct conversation_id) from runs').pluck().get()).toBe(
-    5,
+    6,
   );
   expect(
     h.db.conn
       .prepare("select count(*) from runs where initiating_principal like 'webhook:%'")
       .pluck()
       .get(),
-  ).toBe(3);
+  ).toBe(4);
+});
+
+it('R4125: an engaged kill switch and an archived agent drop the message, and a paused agent holds it', () => {
+  const { external, input, authority, agentId } = setup();
+  const agent = h.agents.get(agentId);
+  if (!agent) throw new Error('agent');
+  h.engage(true);
+  expect(external.deliver(input, authority)).toEqual({ status: 'dropped', reason: 'kill-switch' });
+  expect(external.deliver(input, { resolve: () => null })).toEqual({
+    status: 'dropped',
+    reason: 'unpaired',
+  });
+  expect(bufferSize()).toBe(0);
+  h.engage(false);
+  h.agents.set(agentId, { ...agent, state: 'archived' });
+  expect(external.deliver(input, authority)).toEqual({
+    status: 'dropped',
+    reason: 'agent-archived',
+  });
+  expect(h.db.conn.prepare('select count(*) from messages').pluck().get()).toBe(0);
+  h.agents.set(agentId, { ...agent, state: 'paused' });
+  const kept = external.deliver(input, authority);
+  if (kept.status !== 'queued') throw new Error('no run');
+  h.core.scheduler.pass();
+  expect(h.run(kept.runId)).toMatchObject({ status: 'held', hold_reason: 'agent-paused' });
+});
+
+it('R4126: takes the run identity the automation module built and joins its transaction', () => {
+  const { external, authority } = setup();
+  const routine = { ...h.automation('rtn'), chainDepth: 2 };
+  const input = { ...routine, deliveryId: 'd1', text: 'payload' };
+  expect(() =>
+    h.db.write((tx) => {
+      external.deliver(input, authority, tx);
+      throw new Error('the caller failed');
+    }),
+  ).toThrow('the caller failed');
+  expect(h.db.conn.prepare('select count(*) from conversations where hidden=1').pluck().get()).toBe(
+    0,
+  );
+  const run = external.deliver(input, authority);
+  if (run.status !== 'queued') throw new Error('no run');
+  expect(h.run(run.runId)).toMatchObject({
+    trigger: 'routine',
+    initiating_principal: routine.principal,
+    automation_run_id: routine.automationRunId,
+    chain_depth: 2,
+    unattended: 1,
+    instruction_source: 'external',
+  });
+  expect(
+    h.db.conn
+      .prepare('select origin, automation_id from conversations where id=?')
+      .get(run.conversationId),
+  ).toEqual({ origin: 'routine', automation_id: routine.automationId });
+  for (const patch of [
+    { principal: 'pairing' as const },
+    { principal: 'webhook:x' as const },
+    { automationId: h.ids.next('agt') as unknown as typeof routine.automationId },
+    { threadId: 'two words' },
+    { chainDepth: -1 },
+  ])
+    expect(() => external.deliver({ ...input, ...patch }, authority)).toThrowError(
+      expect.objectContaining({ code: 'rpc.invalid_input' }),
+    );
 });

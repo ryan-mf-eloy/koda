@@ -50,8 +50,7 @@ it('L05 AC 16, 25: owns the process, clears PID on exit and resumes one pinned t
 it('L05 AC 39, L07 AC 33: unconsented events create no run or receipt and acceptance uses one isolated cwd', async () => {
   const { agentId } = h;
   const input = {
-    kind: 'automation' as const,
-    automationId: h.ids.next('aut'),
+    ...h.automation(),
     deliveryId: 'one',
     text: 'external note',
   };

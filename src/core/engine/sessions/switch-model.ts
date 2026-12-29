@@ -7,7 +7,7 @@ import { KodaError } from '../../kernel';
 import { appendMessage, nextOrd } from '../messages/append';
 import type { EngineCtx } from '../runs/context';
 import type { RunTransitions } from '../runs/ports';
-import { capForPrincipal } from '../queue/enqueue';
+import { capForPrincipal } from '../queue/check-run';
 import { requireConversation } from './maintenance';
 import { activeSession, ensureActive } from './sessions';
 

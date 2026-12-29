@@ -1,4 +1,6 @@
 import * as z from 'zod';
+import type { Id } from '@koda/contracts/ids';
+import type { Principal } from '@koda/contracts/principal';
 import { idSchema } from '@koda/contracts/schemas/ids';
 import { SEND_LIMITS } from '@koda/contracts/rpc/sessions';
 import { KodaError } from '../../kernel';
@@ -16,6 +18,12 @@ const common = {
     .max(SEND_LIMITS.textMax)
     .refine((text) => text.trim().length > 0),
 };
+/** Who started an automation run (L18 §5.9). A webhook principal names the automation it reached. */
+const starter = z.custom<Principal>(
+  (value) =>
+    typeof value === 'string' &&
+    /^(?:system|local-desktop|device:dev_\w+|agent:agt_\w+|webhook:(?:aut|rtn)_\w+)$/u.test(value),
+);
 const bridge = z.strictObject({
   ...common,
   kind: z.literal('bridge'),
@@ -28,8 +36,17 @@ const bridge = z.strictObject({
 const automation = z.strictObject({
   ...common,
   kind: z.literal('automation'),
-  automationId: idSchema('aut'),
-  threadId: component.optional(),
+  automationId: z.union([idSchema('aut'), idSchema('rtn')]),
+  automationRunId: idSchema('arn'),
+  /** The outside thread or sender, as the automation module names it (L18 §5.8). */
+  threadId: z
+    .string()
+    .min(1)
+    .max(1024)
+    .regex(/^[^\s\p{Cc}]+$/u)
+    .optional(),
+  principal: starter,
+  chainDepth: z.int().min(0),
 });
 const delivery = z.discriminatedUnion('kind', [bridge, automation]);
 export type ExternalDelivery = z.infer<typeof delivery>;
@@ -41,6 +58,18 @@ export interface ExternalAuthority {
     input: Readonly<ExternalDelivery>,
   ): { agentId: string; owner: boolean; allowed: boolean } | null;
 }
+
+/** Reasons of `bridge_drops` that the engine decides (L18 §2.3). `rate` is the bridge's own. */
+export type DeliveryDrop = 'unpaired' | 'audience' | 'agent-archived' | 'kill-switch';
+
+export type DeliveryResult =
+  | {
+      status: 'queued' | 'duplicate';
+      conversationId: Id<'cnv'>;
+      runId: Id<'run'>;
+      messageId: Id<'msg'>;
+    }
+  | { status: 'dropped'; reason: DeliveryDrop };
 
 export function parseDelivery(input: ExternalDelivery) {
   const parsed = delivery.safeParse(input);

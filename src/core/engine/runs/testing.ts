@@ -162,6 +162,25 @@ export function engineHarness(
       );
       return id;
     },
+    /** An automation row, and the envelope its runs reach the engine with. */
+    automation(kind: 'aut' | 'rtn' = 'aut') {
+      const automationId = kind === 'aut' ? t.ids.next('aut') : t.ids.next('rtn');
+      t.db.write((tx) =>
+        tx.conn
+          .prepare(
+            `insert into automations (id, owner_kind, name, prompt, trigger_kind, webhook_token,
+               overlap, created_at, updated_at) values (?, ?, 'Hook', 'Go', 'webhook', ?, 'queue', 0, 0)`,
+          )
+          .run(automationId, kind === 'aut' ? 'workspace' : 'agent', automationId),
+      );
+      return {
+        kind: 'automation' as const,
+        automationId,
+        automationRunId: t.ids.next('arn'),
+        principal: `webhook:${automationId}` as const,
+        chainDepth: 0,
+      };
+    },
     send(conversationId: string, text: string, principal: Principal = 'local-desktop', extra = {}) {
       return core.send(
         {

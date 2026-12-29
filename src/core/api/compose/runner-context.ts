@@ -208,7 +208,8 @@ export function assemblerPortsOf(
         e.principal, json_extract(e.payload,'$.deliveredBy') delivered, json_extract(e.payload,'$.imported') imported
       from messages m left join session_events e on e.session_id=m.session_id
         and e.seq=m.first_seq and e.type='message.created' and e.message_id=m.id
-      where m.session_id = ? and m.author_kind <> 'system' and ${visible}
+      where m.session_id = ? and ${visible} and (m.author_kind <> 'system'
+          or exists (select 1 from runs i where i.input_message_id = m.id))
         and m.first_seq<=? and m.last_seq<=?
         and not exists (select 1 from runs q where q.session_id=m.session_id and q.input_message_id=m.id
           and q.started_at is null and q.status in ('queued','held','paused'))
@@ -417,7 +418,8 @@ export function assemblerPortsOf(
           for (const row of rows) {
             const status = STATUS.parse(row.status);
             const branch = BRANCH.parse(row.branch);
-            if (row.author_kind === 'user') {
+            // A run that Koda started has a system message as its input (L18 §5.8).
+            if (row.author_kind !== 'agent') {
               out.push({
                 kind: 'user',
                 messageId: row.id,

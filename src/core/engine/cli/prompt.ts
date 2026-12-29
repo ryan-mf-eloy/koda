@@ -42,7 +42,7 @@ export function transcript(host: CliHost, r: ContextRun, messageId: string) {
     const inherited = db
       .prepare(
         `select m.text,s.last_seq from sessions s join messages m on m.session_id=?
-          where s.id=? and m.id=? and m.author_kind='user'`,
+          where s.id=? and m.id=? and m.author_kind<>'agent'`,
       )
       .get(origin, r.sessionId, messageId) as { text: string; last_seq: number } | undefined;
     if (!inherited) throw new KodaError('message.not_found');

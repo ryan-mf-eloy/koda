@@ -21,16 +21,22 @@ export function requireAccount(tx: WriteTx, accountId: string, agentId?: string)
   if (!active) refuseThread();
 }
 
-export function bindThread(
-  ctx: EngineCtx,
+function shape(input: ExternalDelivery) {
+  if (input.kind === 'bridge') return { origin: 'bridge', kind: 'dm', automationId: null } as const;
+  const { automationId } = input;
+  const origin = automationId.startsWith('rtn_') ? 'routine' : 'automation';
+  return { origin, kind: 'session', automationId } as const;
+}
+
+/** The conversation of this thread, or null before its first delivery. */
+export function findThread(
   tx: WriteTx,
   input: ExternalDelivery,
   key: string,
   agent: RunAgent,
   source: 'owner' | 'external',
-) {
-  const origin = input.kind;
-  const kind = input.kind === 'bridge' ? 'dm' : 'session';
+): Id<'cnv'> | null {
+  const { origin, kind } = shape(input);
   const row = tx.conn
     .prepare(
       `select id,origin,kind,hidden,lead_agent_id,deleted_at from conversations where external_thread_key=?`,
@@ -64,26 +70,26 @@ export function bindThread(
     if (prior?.instruction_source !== source || prior.thread_key !== key) refuseThread();
     return row.id;
   }
-  const id = ctx.ids.next('cnv');
+  return null;
+}
+
+export function createThread(
+  ctx: EngineCtx,
+  tx: WriteTx,
+  input: ExternalDelivery,
+  { id, key, agent }: { id: Id<'cnv'>; key: string; agent: RunAgent },
+): void {
+  const { origin, kind, automationId } = shape(input);
   const now = ctx.clock.now();
+  const title = agent.name.slice(0, CONVERSATION_LIMITS.titleMax);
   tx.conn
     .prepare(
-      `insert into conversations (id,kind,title,title_source,lead_agent_id,origin,hidden,external_thread_key,created_at,updated_at)
- values (?,?,?,'derived',?,?,1,?,?,?)`,
+      `insert into conversations (id,kind,title,title_source,lead_agent_id,origin,hidden,external_thread_key,automation_id,created_at,updated_at)
+ values (?,?,?,'derived',?,?,1,?,?,?,?)`,
     )
-    .run(
-      id,
-      kind,
-      agent.name.slice(0, CONVERSATION_LIMITS.titleMax),
-      agent.id,
-      origin,
-      key,
-      now,
-      now,
-    );
+    .run(id, kind, title, agent.id, origin, key, automationId, now, now);
   ctx.record(tx, 'conversation.created', { conversationId: id, kind }, 'system', {
     kind: 'conversation',
     id,
   });
-  return id;
 }

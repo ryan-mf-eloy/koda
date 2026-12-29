@@ -69,6 +69,7 @@ import { bridgesInit } from './20261225000700_bridges_init';
 import { conversationWork } from './20261225000800_conversation_work';
 import { channelWork } from './20261225000900_channel_work';
 import { notificationLog } from './20261225001000_notification_log';
+import { runStart } from './20261225001100_run_start';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
@@ -146,6 +147,7 @@ export const MIGRATIONS: readonly Migration[] = [
   conversationWork,
   channelWork,
   notificationLog,
+  runStart,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */

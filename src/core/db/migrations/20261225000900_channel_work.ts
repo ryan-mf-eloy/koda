@@ -47,7 +47,6 @@ CREATE TABLE workers (
   block_message_id       TEXT,
   block_index            INTEGER,
   synthesize             INTEGER NOT NULL DEFAULT 0 CHECK (synthesize IN (0, 1)),
-  lender_run_id          TEXT,
   detached               INTEGER NOT NULL DEFAULT 0 CHECK (detached IN (0, 1)),
   deferred_call_id       TEXT,
   started_at             INTEGER,
@@ -60,7 +59,6 @@ CREATE INDEX workers_root ON workers (root_run_id);
 CREATE INDEX workers_worker ON workers (worker_id);
 CREATE INDEX workers_request ON workers (request_id) WHERE request_id IS NOT NULL;
 CREATE INDEX workers_agent ON workers (agent_id) WHERE agent_id IS NOT NULL;
-CREATE INDEX workers_lender ON workers (lender_run_id) WHERE lender_run_id IS NOT NULL;
 CREATE UNIQUE INDEX workers_deferred ON workers (deferred_call_id) WHERE deferred_call_id IS NOT NULL;
 
 INSERT INTO conversation_members
