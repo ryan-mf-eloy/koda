@@ -26,7 +26,7 @@ function useRowAction(integration: CatalogueItem) {
   const act = () => {
     if (link) {
       automationsFeature.commands
-        ?.find((action) => action.id === 'automations.new')
+        ?.find((action) => action.id === 'automations.newWebhook')
         ?.run({ navigate });
       return;
     }
