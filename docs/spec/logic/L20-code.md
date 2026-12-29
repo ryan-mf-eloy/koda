@@ -1801,7 +1801,9 @@ Use the acknowledged worktree state for the primary action. Prefer a linked pull
 number. Otherwise follow open and draft pages until the branch matches or both lists end.
 Offer View for a match. Offer Create only after both lists confirm absence. A loading,
 unavailable or failed read cannot establish absence. Keep local actions available and offer
-Retry for the failed read (R4043).
+Retry for the failed read (R4043). Once the form has been offered, keep it mounted with its
+text and focus while the lists refresh or fail. Disable Create until both confirm absence
+again (R4094).
 
 Preserve a failed draft and any edits made while saving. Fork checkouts never offer Push
 or Commit and push. The stash menu uses Core indexes for Apply and drop. Chat, the

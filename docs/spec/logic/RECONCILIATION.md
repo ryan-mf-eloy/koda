@@ -2438,6 +2438,7 @@ separately in the M3 exit gate.
 | R4091 | Reply drafts           | Keep a thread open when someone else resolves it during a reply. The draft belongs to the thread, so collapsing and showing it again restores the text. Refines R4046.                                                                                                             | L20 §9.6           |
 | R4092 | Attempt state          | Bind only the explanation to the attempt key. The job selection, its log and command errors survive a key change. Follow the selected job by name when its ID disappears, then fall back to the default job. Refines R4042 and R4005.                                              | L20 §9.5           |
 | R4093 | Discard on staged rows | Offer Discard only for an unstaged change, the one the command acts on. A staged row offers Unstage.                                                                                                                                                                               | L20 §§5.19, 9.3    |
+| R4094 | Pull request form      | Keep an offered form, its text and its focus while the open and draft lists refresh. Disable Create until absence is confirmed again. Refines R4043.                                                                                                                               | L20 §9.3           |
 
 ## How to apply
 
