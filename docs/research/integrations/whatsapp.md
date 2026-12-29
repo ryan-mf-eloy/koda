@@ -32,6 +32,13 @@ sets limits by format, including 5 MB for JPEG and PNG, 16 MB for supported audi
 and 100 MB for PDF. OGG audio must be mono Opus. M7 must check the declared type
 and actual bytes against both vendor and L14 limits.
 
+**Checked again, 2026-12-29.** Payloads can reach 3 MB, above the listener limit of L18 §5.5. The
+template and window errors are recorded.
+
+**Published example, 2026-12-29.** The example in Meta's own Node library test reproduces. The
+documentation shows a digest without its key. See the [M7
+check](verification.md#event-signatures-and-bridges-2026-12-29).
+
 **Not verified.** Callback count, historical replay, phone permissions, effective expiry and any
 second receiver remain untested. No real signed delivery was collected. No account, installation or
 callback was exercised. This record alone cannot pass L16 AC 14.

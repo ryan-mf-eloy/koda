@@ -10,4 +10,6 @@ Public documentation reviewed 2026-12-16 for L16.
 
 **Host access (L16 §5.11).** Keep OAuth host revocation manual until concurrent grants and revocation of only the rotated host family via its original token are proven. Users can [delete personal REST keys](https://docs.pagerduty.com/account-admin/api-access-keys) in their profile.
 
-**Unverified.** No authenticated session or webhook delivery was used. Client eligibility, MCP OAuth reuse, L18 `since` coverage for later status changes, `last_status_change_at` stability, retry timing, retention, rate limits and execution of the signature example remain open.
+**Published example, 2026-12-29.** The signing example in the test of the Go library in PagerDuty's organization reproduces. The documentation shows header values without key or body. See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
+
+**Unverified.** No authenticated session or webhook delivery was used. Client eligibility, MCP OAuth reuse, L18 `since` coverage for later status changes, `last_status_change_at` stability, retry timing, retention, and rate limits remain open.

@@ -38,6 +38,10 @@ and enforce freshness. Local vector with 32 zero key bytes and UTF-8 `v0:1700000
 `v0=e2fdcc4e9aaf4a3ef79dec780c468da77190c1816bf6870bb9e55cc91d3fd88e`. Eligible failures retry after
 successive waits of 5, 20 and 60 minutes. Redirects and 4xx are excluded.
 
+**Published example, 2026-12-29.** The documented signature is malformed and the URL validation pair
+lacks its key. Zoom has no vector and polls (R4111). See the [M7
+check](verification.md#event-signatures-and-bridges-2026-12-29).
+
 **Not verified.** MCP token reuse against REST, historical retention, sibling grant independence,
 actual callback validation and eligibility for public-client registration remain untested. No
 account, installation or callback was exercised. This record alone cannot pass L16 AC 14.

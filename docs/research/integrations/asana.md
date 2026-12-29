@@ -10,4 +10,6 @@ Public documentation reviewed 2026-12-16 for L16.
 
 **Host access (L16 §5.11).** Use manual revocation pending proof that two grants can coexist and that revoking the original refresh token after rotation invalidates only the host family.
 
+**Published example, 2026-12-29.** The published secret and the published signature do not belong together. Asana has no vector and polls (R4111). See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
+
 **Unverified.** No authenticated session or webhook delivery was used. Loopback acceptance, actual event retention, modification times, vendor signature vector and two independent receivers remain open.

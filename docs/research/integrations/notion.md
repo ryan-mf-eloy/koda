@@ -12,4 +12,6 @@ Public documentation reviewed 2026-12-16 for L16.
 
 **Host access (L16 §5.11).** Use manual revocation pending proof that two grants can coexist and that revoking the original refresh token after rotation invalidates only the host family.
 
-**Unverified.** No authenticated session or webhook delivery was used. Live tools, descendant traversal, MCP token reuse at REST, vendor signature vector, retention and concurrent hook count remain open.
+**Published example, 2026-12-29.** The documented `X-Notion-Signature` value reproduces from the documented token and the compact body. See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
+
+**Unverified.** No authenticated session or webhook delivery was used. Live tools, descendant traversal, MCP token reuse at REST, retention and concurrent hook count remain open.

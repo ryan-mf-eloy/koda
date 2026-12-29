@@ -47,6 +47,10 @@ message IDs for business events.
 [Unacknowledged Pub/Sub messages](https://docs.cloud.google.com/pubsub/quotas) default to seven days
 of retention.
 
+**Published example, 2026-12-29.** The documented push token decodes to the documented claims. It
+expired in 2019 and the page names no public key, so the signature was not checked. Gmail polls
+(R4111). See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
+
 **Not verified.** Exact retry horizon, simultaneous receiver limit, consent, superseded-token
 handling and effective project quotas require controlled configuration. No signed JWT fixture was
 obtained. Keep push gated. No account, installation or callback was exercised. This record alone

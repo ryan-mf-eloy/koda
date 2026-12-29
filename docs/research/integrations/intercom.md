@@ -10,4 +10,6 @@ The [MCP guide](https://developers.intercom.com/docs/guides/mcp) describes US wo
 
 **Host access (L16 §5.11).** Keep OAuth host revocation manual until concurrent grants and revocation of only the rotated host family via its original token are proven. For private apps, rotate the token in [Developer Hub](https://developers.intercom.com/docs/build-an-integration/learn-more/authentication/installing-uninstalling-apps) under Test and Publish for that workspace.
 
+**Published example, 2026-12-29.** The reference shows a signature without its key. Intercom has no vector and polls (R4111). See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
+
 **Unverified.** No authenticated session or webhook delivery was used. The configured API version, regional access, MCP OAuth reuse, retention, rate limits, vendor signature vector and simultaneous subscriptions require confirmation.

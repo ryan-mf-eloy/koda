@@ -10,4 +10,6 @@ Public documentation reviewed 2026-12-16 for L16.
 
 **Host access (L16 §5.11).** Keep OAuth host revocation manual until concurrent grants and revocation of only the rotated host family via its original token are proven. Use the Dashboard [API keys page](https://docs.stripe.com/keys) to rotate or expire a key.
 
-**Unverified.** No authenticated session or webhook delivery was used. Agent-key permissions for event intake and endpoint management, OAuth token reuse, vendor signature vector and destination count remain open.
+**Published example, 2026-12-29.** The signing example in Stripe's own .NET library test reproduces with `node:crypto`. Stripe's documentation shows no complete one. See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
+
+**Unverified.** No authenticated session or webhook delivery was used. Agent-key permissions for event intake and endpoint management, OAuth token reuse, and destination count remain open.

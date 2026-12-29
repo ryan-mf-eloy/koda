@@ -1,8 +1,8 @@
 # M7 — Spec findings
 
 Contradictions, gaps and ambiguities between L17, L18, L19, L25, the chapters they cite, the
-[reconciliation log](../spec/logic/RECONCILIATION.md) and the code at `ce3e3428`. Each one could make
-two implementers build different things. All 35 are decided. Finding n is row R(4099 + n) under
+[reconciliation log](../spec/logic/RECONCILIATION.md) and the code at `ce3e3428`. Each one could
+make two implementers build different things. All 35 are decided. Finding n is row R(4099 + n) under
 `### M7 planning` in the log, the chapters carry the same number at each changed place, and the
 [work breakdown](m7-work-breakdown.md) follows them. This file keeps the evidence and the options.
 
@@ -17,8 +17,9 @@ two implementers build different things. All 35 are decided. Finding n is row R(
 ### F1. Host criteria need a producer that ships in M10
 
 - **Where.** L18 §5.13 with AC 38–44, 53–55, 58, 63, 66, 67 and 70, L17 AC 48 and 58, L19 AC 27–29
-  and 31 are M7 assignments. `host_installs`, `hosts.takeOverAutomation`, `hosts.resolveDeferred` and
-  the home services belong to L24b in M10 (L02 §2, R62, R78). Six events M7 consumers name are L24b's.
+  and 31 are M7 assignments. `host_installs`, `hosts.takeOverAutomation`, `hosts.resolveDeferred`
+  and the home services belong to L24b in M10 (L02 §2, R62, R78). Six events M7 consumers name are
+  L24b's.
 - **Options.** (a) Create `host_installs` in M7. (b) Move the 21 criteria to M10. (c) Build the
   desktop side over a port and prove it with a fake host that has its own database and clock.
 - **Decision, R4100.** (c). L18 owns the decisions being tested, and L24b keeps one owner for its
@@ -35,8 +36,8 @@ two implementers build different things. All 35 are decided. Finding n is row R(
 - **Options.** (a) Two mechanisms. (b) One table, with a rule per consumer for a missing row.
 - **Decision, R4104.** (b). The intake migration moves the keys. A missing cursor starts at the head
   for `triggers`, `task-rules`, `task-sync`, `notifications` and `inbox`, and rebuilds for
-  `needs-you`, `search`, `task-dev` and `activity`. Starting at zero would fire old triggers after an
-  import. The feed position `search.cursor` is no event position, so it is dropped and the index
+  `needs-you`, `search`, `task-dev` and `activity`. Starting at zero would fire old triggers after
+  an import. The feed position `search.cursor` is no event position, so it is dropped and the index
   rebuilt once. Add the lowest cursor as a floor to the event trim, which
   [maintenance.ts](../../src/core/storage/maintenance.ts) does not have yet.
 
@@ -48,44 +49,46 @@ two implementers build different things. All 35 are decided. Finding n is row R(
   [create.ts](../../src/core/engine/conversations/create.ts) can insert a channel and writes no
   `conversation_members` row, although the CLI file path requires one (R3231).
 - **Options.** (a) Both paths. (b) `channels.create` only.
-- **Decision, R4108.** (b). Keep the refusal in the old path, so the two cannot diverge. Give the member row to
-  the channel module in the same transaction as the conversation. `agentIds` and `leadAgentId` come
-  from the table. The `channel_work` migration repeats the M6 backfill for leads added since.
+- **Decision, R4108.** (b). Keep the refusal in the old path, so the two cannot diverge. Give the
+  member row to the channel module in the same transaction as the conversation. `agentIds` and
+  `leadAgentId` come from the table. The `channel_work` migration repeats the M6 backfill for leads
+  added since.
 
 ### F14. Module placement
 
-- **Where.** L17 and L18 say `core/work`. L19 says `core/engine` with tools in `core/tools`. L25 says
-  `core/notifications`, while the code has `core/inbox`. One `index.ts` for all of L17 and L18 would
-  be edited by eight owners.
+- **Where.** L17 and L18 say `core/work`. L19 says `core/engine` with tools in `core/tools`. L25
+  says `core/notifications`, while the code has `core/inbox`. One `index.ts` for all of L17 and L18
+  would be edited by eight owners.
 - **Options.** (a) One module with one entry. (b) Ten top-level modules. (c) `core/work/` with one
   public entry per subfolder, as `core/code/git` and `core/code/projects` do.
 - **Decision, R4113.** (c). `work/board`, `work/automations`, `work/listener`, `work/task-runs`,
   `work/development`, `work/intake`, `work/sources`, `work/bridges`, `work/routines` and
-  `work/hosts`, then `engine/channels` and `notifications`. The inbox stays in `core/inbox`. Record it in an ADR and in the chapter headers.
+  `work/hosts`, then `engine/channels` and `notifications`. The inbox stays in `core/inbox`. Record
+  it in an ADR and in the chapter headers.
 
 ### F16. Late foreign keys on existing columns
 
 - **Where.** L06 §2.1, L20 §2 and L25 §2.4 give `runs.task_id`, `runs.automation_run_id`,
-  `worktrees.task_id`, `needs_you.task_id` and `guardrail_rules.automation_id` a target in M7. SQLite
-  cannot add a key to a column without rebuilding the table.
+  `worktrees.task_id`, `needs_you.task_id` and `guardrail_rules.automation_id` a target in M7.
+  SQLite cannot add a key to a column without rebuilding the table.
 - **Options.** (a) Rebuild five tables, `runs` among them. (b) Keep plain references with cleanup by
   the owner.
-- **Decision, R4115.** (b). Tasks are never deleted in M7 and an automation deletes its own rules and
-  clears its run references in one transaction. New columns get real keys. Add a consistency test.
-  [ADR 0135](../adr/0135-code-runtime-storage.md) expected `worktrees.task_id` to get its key when the
-  tables land. This decision replaces that sentence.
+- **Decision, R4115.** (b). Tasks are never deleted in M7 and an automation deletes its own rules
+  and clears its run references in one transaction. New columns get real keys. Add a consistency
+  test. [ADR 0135](../adr/0135-code-runtime-storage.md) expected `worktrees.task_id` to get its key
+  when the tables land. This decision replaces that sentence.
 
 ### F21. No rule says how imported routines become real
 
 - **Where.** R277 and L10 §5.9 promise adoption with fresh ids and local review.
-  [import-routines.ts](../../src/core/agents/import-routines.ts) keeps the manifests. Neither L18 nor
-  L02 names the migration, the trigger defaults or what happens to an invalid manifest.
+  [import-routines.ts](../../src/core/agents/import-routines.ts) keeps the manifests. Neither L18
+  nor L02 names the migration, the trigger defaults or what happens to an invalid manifest.
 - **Options.** (a) Adopt lazily when the agent opens. (b) A data migration. (c) A start step of the
   automations module.
-- **Decision, R4120.** (c). Migrations are SQL only
-  ([ADR 0004](../adr/0004-hand-written-migrations.md)), so they cannot parse a schedule, check a zone
-  or take an id from the generator. In one transaction the step parses each committed manifest with
-  Zod and the cron parser and inserts paused `rtn_` rows. They get `enabled = 0`, reason `import`,
+- **Decision, R4120.** (c). Migrations are SQL only ([ADR
+  0004](../adr/0004-hand-written-migrations.md)), so they cannot parse a schedule, check a zone or
+  take an id from the generator. In one transaction the step parses each committed manifest with Zod
+  and the cron parser and inserts paused `rtn_` rows. They get `enabled = 0`, reason `import`,
   `author_kind = 'user'`, `overlap = 'skip'` and `missed_policy = 'run-once'`. An unusable trigger
   stays in the import report. The step deletes the manifest it consumed, so a second start finds
   nothing. Import and duplicate write rows directly from then on. Enabling needs the desktop.
@@ -95,8 +98,8 @@ two implementers build different things. All 35 are decided. Finding n is row R(
 - **Where.** L17 §3 names `tasks.not_found` only. L18 names `automation.subscription_not_found` and
   nothing for an automation or a routine. `taskSources.*` has no code either.
 - **Options.** (a) `rpc.not_found`, already catalogued and used by the inbox. (b) New codes.
-- **Decision, R4123.** (a), to keep 73 new codes. State it in both chapters. `runNow` on an unknown run
-  keeps `automation.run_not_active`.
+- **Decision, R4123.** (a), to keep 73 new codes. State it in both chapters. `runNow` on an unknown
+  run keeps `automation.run_not_active`.
 
 ### F25. Three criteria compare with procedures of a later milestone
 
@@ -110,22 +113,23 @@ two implementers build different things. All 35 are decided. Finding n is row R(
 
 ### F28. A run cannot carry the provenance M7 needs
 
-- **Where.** L17 §5.13, L18 §5.9, L19 §5.4 and L09 §5.6 fix principal, source, taint, cap and depth at
-  the start. [enqueue.ts](../../src/core/engine/queue/enqueue.ts) has no task, automation run, chain
-  depth, depth, agent source, cap, start taint or lender.
+- **Where.** L17 §5.13, L18 §5.9, L19 §5.4 and L09 §5.6 fix principal, source, taint, cap and depth
+  at the start. [enqueue.ts](../../src/core/engine/queue/enqueue.ts) has no task, automation run,
+  chain depth, depth, agent source, cap, start taint or lender.
   [guardrails.ts](../../src/core/api/compose/guardrails.ts) passes null for both caps.
 - **Options.** (a) Each owner extends the input. (b) One port frozen before wave 1.
-- **Decision, R4127.** (b), named `startWorkRun`, in the caller's transaction, with every field required
-  or explicitly null. The start taint is written with the run, not after it. This is the largest
-  conflict risk between the owners.
+- **Decision, R4127.** (b), named `startWorkRun`, in the caller's transaction, with every field
+  required or explicitly null. The start taint is written with the run, not after it. This is the
+  largest conflict risk between the owners.
 
 ### F29. `EventSource` is half there and has no owner in M7
 
 - **Where.** L20 §3.2 defines `poll`, `ingest`, `registerHook`, `updateHook` and `removeHook`.
   [events.ts](../../src/core/forge/events.ts) has the first three with other signatures. A poll
-  returns nothing, ingest takes a normalized object instead of a delivery, and `registerHook` takes a
-  secret value. L18 needs the same port for account sources.
-- **Options.** (a) L18 calls vendors itself. (b) One port with a forge and an account implementation.
+  returns nothing, ingest takes a normalized object instead of a delivery, and `registerHook` takes
+  a secret value. L18 needs the same port for account sources.
+- **Options.** (a) L18 calls vendors itself. (b) One port with a forge and an account
+  implementation.
 - **Decision, R4128.** (b), both by E2, which owns `forge/events.ts` for the wave. Accept a
   `secret://` reference. Map the verified delivery inside the forge. Keep the 10-second visible tick
   apart from the L18 poll interval but on the same rate-limit rows.
@@ -143,15 +147,15 @@ two implementers build different things. All 35 are decided. Finding n is row R(
 
 ### F31. An imported copy can write to the user's tracker
 
-- **Where.** L02 §5.10 pauses automations and drops subscriptions and pairings. It says nothing about
-  `task_source_links`, `task_sync_outbox` or `task_field_holds`. After import and sign-in, L17 AC 45
-  resumes the link and drains pending rows. Two installs then push the same issue. A restore can
-  resend a comment that was delivered after the backup.
+- **Where.** L02 §5.10 pauses automations and drops subscriptions and pairings. It says nothing
+  about `task_source_links`, `task_sync_outbox` or `task_field_holds`. After import and sign-in, L17
+  AC 45 resumes the link and drains pending rows. Two installs then push the same issue. A restore
+  can resend a comment that was delivered after the backup.
 - **Options.** (a) Leave it to the reconnect rules. (b) Sanitize on import and treat rows as
   uncertain on restore.
-- **Decision, R4130.** (b). Import pauses each link, clears `two_way`, drops open outbox rows and lists
-  the links in the report. Restore moves open rows to the state of a lost answer, so the marker or
-  the upstream hash is read before any write.
+- **Decision, R4130.** (b). Import pauses each link, clears `two_way`, drops open outbox rows and
+  lists the links in the report. Restore moves open rows to the state of a lost answer, so the
+  marker or the upstream hash is read before any write.
 
 ### F32. Three id prefixes are missing
 
@@ -200,26 +204,26 @@ two implementers build different things. All 35 are decided. Finding n is row R(
 - **Where.** L18 §3.1 embeds 50 runs in each of up to 200 rows, so 10,000 runs with a summary each.
   L01 §5.10 allows 4 MiB per WebSocket message.
 - **Options.** (a) Raise the limit. (b) Bound runs per row. (c) Page by size.
-- **Decision, R4109.** (b) and (c). Embed the runs the list draws, at most ten, cap the summary, close
-  the page before 512 KiB and leave history to `automations.runs`. Measure in wave 0.
+- **Decision, R4109.** (b) and (c). Embed the runs the list draws, at most ten, cap the summary,
+  close the page before 512 KiB and leave history to `automations.runs`. Measure in wave 0.
 
 ### F13. The test delivery has no result and would run for real
 
-- **Where.** L18 §3.2: "signs a sample body and posts it to the local listener". Step 11 of §4.3 then
-  queues a normal run with its destination and side effects. No output is defined.
+- **Where.** L18 §3.2: "signs a sample body and posts it to the local listener". Step 11 of §4.3
+  then queues a normal run with its destination and side effects. No output is defined.
   `automations.test` already runs without a destination.
 - **Options.** (a) Let it run. (b) Stop before the filter. (c) Verify and record, start nothing.
-- **Decision, R4112.** (c). The Core keeps the test delivery id in memory. The listener runs steps 1 to
-  10 and answers without a run. Return `{ status, step?, matched }`. It proves the address, signature
-  and filter. Target only the address of the bound socket.
+- **Decision, R4112.** (c). The Core keeps the test delivery id in memory. The listener runs steps 1
+  to 10 and answers without a run. Return `{ status, step?, matched }`. It proves the address,
+  signature and filter. Target only the address of the bound socket.
 
 ### F33. One delivery switch opens every M7 connector
 
-- **Where.** [catalogue](../../src/core/integrations/catalogue/index.ts) compares each entry with one
-  value, `m6` in [composition](../../src/core/api/compose/m5-connections.ts). Setting `m7` offers
-  Telegram, Discord, WhatsApp and Webhooks together. B3 lands in wave 3 and A1 in wave 1.
-- **Decision, R4132.** Pass a set of ready entries beside the milestone. Each owner adds its entry in the
-  commit that connects it. Keep the mock's list equal.
+- **Where.** [catalogue](../../src/core/integrations/catalogue/index.ts) compares each entry with
+  one value, `m6` in [composition](../../src/core/api/compose/m5-connections.ts). Setting `m7`
+  offers Telegram, Discord, WhatsApp and Webhooks together. B3 lands in wave 3 and A1 in wave 1.
+- **Decision, R4132.** Pass a set of ready entries beside the milestone. Each owner adds its entry
+  in the commit that connects it. Keep the mock's list equal.
 
 ## Behavior
 
@@ -240,26 +244,27 @@ two implementers build different things. All 35 are decided. Finding n is row R(
   [events-m5.ts](../../src/contracts/events-m5.ts) declares `integration.account_removed`,
   `account_reconnected` and `default_changed` as not stored. A crash loses them.
 - **Options.** (a) Store them. (b) A port in the removing transaction plus a boot check.
-- **Decision, R4110.** (b). `onAccountRemoving` runs inside the removal. Links and subscriptions compare
-  their account state at boot and on `sync_jobs` wake-up. The bus event only speeds that up.
+- **Decision, R4110.** (b). `onAccountRemoving` runs inside the removal. Links and subscriptions
+  compare their account state at boot and on `sync_jobs` wake-up. The bus event only speeds that up.
 
 ### F12. "Recorded vendor vectors" do not exist
 
-- **Where.** L18 AC 47 asks for recorded vectors of six vendors. The research notes contain signatures
-  computed here with a zero key and list the vendor vector as unverified.
+- **Where.** L18 AC 47 asks for recorded vectors of six vendors. The research notes contain
+  signatures computed here with a zero key and list the vendor vector as unverified.
 - **Options.** (a) Accept synthetic vectors. (b) Wait for accounts. (c) Published examples, with
   the gate of §5.5.
-- **Decision, R4111.** (c). Prove the algorithm with the vendor's published example, or with a synthetic
-  vector marked so. A preset without a vendor vector is not offered for a new subscription and
-  polls. Owner accounts record one delivery each. The criterion closes with that condition listed.
+- **Decision, R4111.** (c). Prove the algorithm with the vendor's published example, or with a
+  synthetic vector marked so. A preset without a vendor vector is not offered for a new subscription
+  and polls. Owner accounts record one delivery each. The criterion closes with that condition
+  listed.
 
 ### F15. Pausing an automation by hand would raise a failure
 
 - **Where.** L25 §5.2 maps every `automation.paused` to a `failed` item. L18 §4.1 also pauses for a
   user toggle, an archive and an import, and §3.4 makes no exception for them.
 - **Decision, R4114.** Create the item only for `failures`, `integration`, `secret` and
-  `agent-missing`. `user`, `import`, `agent-archived` and `needs-confirmation` create none. An edit by
-  an agent already has the notice of `automation.updated`. Re-enabling resolves the item.
+  `agent-missing`. `user`, `import`, `agent-archived` and `needs-confirmation` create none. An edit
+  by an agent already has the notice of `automation.updated`. Re-enabling resolves the item.
 
 ### F26. The delivery port cannot express the bridge rules
 
@@ -268,9 +273,9 @@ two implementers build different things. All 35 are decided. Finding n is row R(
   [external.ts](../../src/core/engine/sessions/external.ts) throws `run.external_session_required`
   for any agent that is not active, throws `guardrail.killed`, and returns only `unpaired` and
   `audience` as drop reasons.
-- **Decision, R4125.** Return `dropped` with the five reasons of L18 §2.3 and never throw for an expected
-  refusal. Enqueue for a paused agent. The bridge checks rate and pairing first and the engine
-  checks status, audience and acknowledgement in the transaction that creates the run.
+- **Decision, R4125.** Return `dropped` with the five reasons of L18 §2.3 and never throw for an
+  expected refusal. Enqueue for a paused agent. The bridge checks rate and pairing first and the
+  engine checks status, audience and acknowledgement in the transaction that creates the run.
 
 ### F27. External automation runs have the wrong identity
 
@@ -278,8 +283,8 @@ two implementers build different things. All 35 are decided. Finding n is row R(
   `aut_` id, always keys `aut:<id>` and always uses the principal `webhook:<id>`. L18 §5.8 keys an
   event by `<acc_id>:<thread>`. §5.9 gives an event the principal `system`, Run now the calling user
   and a test `aut:<id>:test`. Routines can have event triggers.
-- **Decision, R4126.** The caller passes principal, thread key and an `aut_` or `rtn_` id, built by one
-  function of the automation module from the §5.9 table. Keep the format check in the engine.
+- **Decision, R4126.** The caller passes principal, thread key and an `aut_` or `rtn_` id, built by
+  one function of the automation module from the §5.9 table. Keep the format check in the engine.
 
 ### F34. Escalation is decided in M7 and delivered in M10
 
@@ -290,13 +295,13 @@ two implementers build different things. All 35 are decided. Finding n is row R(
 
 ### F35. Listener details the chapter leaves open
 
-- **Where.** L18 §3.2 adds `rotateWebhookSecret` without saying whether the old secret still verifies.
-  §4.3 and §5.5 do not mention a request from a web page or a protocol upgrade. A page in the user's
-  browser can post to a loopback port.
+- **Where.** L18 §3.2 adds `rotateWebhookSecret` without saying whether the old secret still
+  verifies. §4.3 and §5.5 do not mention a request from a web page or a protocol upgrade. A page in
+  the user's browser can post to a loopback port.
 - **Options.** (a) An overlap period for rotation. (b) An immediate end.
 - **Decision, R4134.** (b), since rotation often follows a leak. The dialog says the sender must be
-  updated. Answer 404 to a request with an `Origin` header or an `Upgrade`, before the rate count. The
-  signature already protects the run, so this only removes a probe.
+  updated. Answer 404 to a request with an `Origin` header or an `Upgrade`, before the rate count.
+  The signature already protects the run, so this only removes a probe.
 
 ## Text corrections
 

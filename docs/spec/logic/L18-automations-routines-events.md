@@ -1741,7 +1741,7 @@ message.
    (key `bridge.paused_notice`); nothing is replayed on release. Each of these is a `dropped` or
    `queued` answer of the engine's delivery port, never an exception (L06 §5.3 rule 8, R4125).
 8. **Outbound.** The agent's final reply in that conversation is sent back to the same chat,
-   addressed to that sender (Telegram `reply_to_message_id`, Discord message reference, WhatsApp to
+   addressed to that sender (Telegram `reply_parameters`, Discord message reference, WhatsApp to
    the sender), split at the vendor's limit (Telegram 4,096, Discord 2,000, WhatsApp 4,096
    characters) with Markdown converted to the vendor's formatting where it has one. **Files**: an
    artifact the reply links or a file the run wrote is sent as an attachment when the vendor

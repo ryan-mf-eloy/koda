@@ -10,4 +10,6 @@ Public documentation reviewed 2026-12-16 for L16.
 
 **Host access (L16 §5.11).** Use manual revocation pending proof that two grants can coexist and that revoking the original refresh token after rotation invalidates only the host family.
 
-**Unverified.** No authenticated session or webhook delivery was used. The vendor vector was not executed. Comment recovery after connection loss, admin hook quotas, API rates, retention, simultaneous grants and Data Center parity remain open.
+**Published example, 2026-12-29.** The documented example for admin webhooks reproduces. OAuth 2.0 webhooks carry a bearer token instead and are not covered by it. See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
+
+**Unverified.** No authenticated session or webhook delivery was used. Comment recovery after connection loss, admin hook quotas, API rates, retention, simultaneous grants and Data Center parity remain open.

@@ -10,4 +10,6 @@ Public documentation reviewed 2026-12-16 for L16.
 
 **Host access (L16 §5.11).** Keep OAuth host revocation manual until concurrent grants and revocation of only the rotated host family via its original token are proven. [Airtable Developer Hub](https://support.airtable.com/articles/9934989703-Creating-personal-access-tokens) can regenerate or delete a PAT.
 
+**Published example, 2026-12-29.** The documentation shows code and no value. Airtable has no vector and polls (R4111). See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
+
 **Unverified.** No authenticated session or webhook delivery was used. OAuth reuse at REST, vendor signature vector, cursor recovery after expiry and distinct desktop and host registration remain open.

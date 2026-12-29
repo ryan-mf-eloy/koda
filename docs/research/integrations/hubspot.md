@@ -10,4 +10,6 @@ Public documentation reviewed 2026-12-16 for L16.
 
 **Host access (L16 §5.11).** Use manual revocation pending proof that two grants can coexist and that revoking the original refresh token after rotation invalidates only the host family.
 
-**Unverified.** No authenticated session or webhook delivery was used. App subscription version, MCP token reuse for CRM, retention, per-account hook quota, vendor signature vector and loopback acceptance remain open.
+**Published example, 2026-12-29.** The documented v3 example reproduces with `node:crypto`. See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
+
+**Unverified.** No authenticated session or webhook delivery was used. App subscription version, MCP token reuse for CRM, retention, per-account hook quota, and loopback acceptance remain open.

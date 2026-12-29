@@ -36,6 +36,10 @@ Where supported, [signed delivery](https://docs.gitlab.com/user/project/integrat
 vector with 32 zero key bytes and UTF-8 `evt.1700000000.{}` gives
 `v1,yYcF61MdLLwFgfJXNpp+DmaGyb/O2o+ro0lLE7szofs=`.
 
+**Published example, 2026-12-29.** The shared token has no signature. The signing token of 19.1
+follows Standard Webhooks, whose example reproduces. See the [M7
+check](verification.md#event-signatures-and-bridges-2026-12-29).
+
 **Not verified.** Instance-specific hook counts, retry window, device refresh and independent host
 grants remain open. The local vector is not a vendor delivery. No account, installation or callback
 was exercised. This record alone cannot pass L16 AC 14.
