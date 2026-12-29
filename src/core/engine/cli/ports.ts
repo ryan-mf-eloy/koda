@@ -38,6 +38,8 @@ export interface CliRequest extends CliChoice {
   tainted: boolean;
   /** Only for the intake of a run that opens its session: `sessionId` is not stored yet (R4190). */
   opensSession?: boolean;
+  /** Only with `opensSession`: the first delivery of a sender writes its thread with the run (R4307). */
+  opensThread?: boolean;
 }
 export interface CliTarget {
   runtime: ExternalKind;

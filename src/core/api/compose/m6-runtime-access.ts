@@ -76,6 +76,11 @@ function subjects(db: Db) {
    null hostId,c.permission_mode override from conversations c join agents a on a.id=?
    where c.id=? and c.deleted_at is null and a.state in ('active','paused')
    and ${runtimeParticipant}`);
+  const thread = db.conn.prepare<
+    [string],
+    Scope
+  >(`select id agentId,null conversationId,null sessionId,model_id modelId,null hostId,null override
+   from agents where id=? and state in ('active','paused')`);
   const stored = (agentId?: string, sessionId?: string) => {
     const scope = sessionId
       ? session.get(agentId ?? null, sessionId)
@@ -88,10 +93,16 @@ function subjects(db: Db) {
   };
   return {
     stored,
-    forRequest: ({ agentId, sessionId, conversationId, opensSession }: CliRequest) =>
-      opensSession
+    forRequest({ agentId, sessionId, conversationId, ...opens }: CliRequest): Scope {
+      // The first delivery of a sender writes the thread with the run: the agent decides alone.
+      if (opens.opensThread) {
+        const scope = thread.get(agentId);
+        return scope ? { ...scope, conversationId, sessionId } : blocked();
+      }
+      return opens.opensSession
         ? (opening.get(sessionId, agentId, conversationId) ?? blocked())
-        : stored(agentId, sessionId),
+        : stored(agentId, sessionId);
+    },
   };
 }
 
@@ -204,7 +215,7 @@ export function runtimeAccess(d: Access) {
   function current(input: CliRequest, target: CliTarget) {
     try {
       // A lease validates its own files. Consulting skillsSynced here would call the lease recursively.
-      const actual = verify({ ...input, opensSession: false });
+      const actual = verify({ ...input, opensSession: false, opensThread: false });
       return (
         actual.runtime === target.runtime &&
         actual.hostId === target.hostId &&

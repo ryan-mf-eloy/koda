@@ -131,7 +131,7 @@ function runSelection(ctx: EngineCtx, tx: WriteTx, input: EnqueueInput) {
 function intake(
   ctx: EngineCtx,
   input: EnqueueInput,
-  { modelId, connectionId, command, mode }: ReturnType<typeof runSelection>,
+  { conv, modelId, connectionId, command, mode }: ReturnType<typeof runSelection>,
 ) {
   return (
     ctx.cli?.intake(
@@ -147,6 +147,7 @@ function intake(
         device: input.provenance.principal.startsWith('device:'),
         tainted: input.tainted === true,
         ...(input.opensSession ? { opensSession: true } : {}),
+        ...(input.opensSession && input.delivery && !conv ? { opensThread: true } : {}),
       },
       input.delivery?.deny,
       command.requiresSkill,

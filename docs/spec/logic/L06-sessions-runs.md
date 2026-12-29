@@ -898,6 +898,8 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
    every other `system` message stays out of the context. Its text never resolves a slash command.
    When the run opens its session, the runtime's policy judges the agent in the conversation, because
    the session has no row yet. The check before dispatch judges the stored session (R4190).
+   The first delivery of an outside sender writes its hidden conversation with the run as well, so
+   the policy judges the agent alone; from the lease on, the stored conversation decides (R4307).
 
 ### 5.4 Concurrency limits
 

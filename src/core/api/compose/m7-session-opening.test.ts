@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import type { WorkRunStart } from '../../engine';
@@ -103,4 +105,85 @@ it('R4190: every other condition of the runtime still refuses, and nothing is wr
   await flag(true);
   expect(start(own).status).toBe('queued');
   await d.settled();
+});
+
+it('L18 AC 81, R4307: the first outside delivery opens its thread, and the stored one decides after', async () => {
+  const { d, moss, write } = await setup();
+  const { rev } = await d.t.client.agents.get({ id: moss as `agt_${string}` });
+  const { external } = await d.t.client.guardrails.enforcement({
+    agentId: moss as `agt_${string}`,
+  });
+  await d.t.client.agents.update({
+    id: moss as `agt_${string}`,
+    rev,
+    patch: {
+      permissions: { audience: 'anyone' },
+      externalRuntimeAcks: [
+        {
+          runtime: 'codex',
+          targetKey: 'local',
+          rows: external.unenforced.map(({ guardrail, level }) => ({
+            key: guardrail,
+            letter: level,
+          })),
+        },
+      ],
+    },
+  });
+  const accountId = d.runs.ctx.ids.next('acc');
+  write(
+    `insert into integration_accounts (id, integration_id, external_id, name, handle, auth_method,
+       connected_at) values (?, 'telegram', 'bot', 'Bot', 'bot', 'token', 0)`,
+    accountId,
+  );
+  write(
+    'insert into integration_account_agents (account_id, agent_id) values (?, ?)',
+    accountId,
+    moss,
+  );
+  const deliver = (senderId: string, deliveryId: string) =>
+    d.runs.external.deliver(
+      {
+        kind: 'bridge',
+        accountId,
+        chatId: senderId,
+        senderId,
+        senderName: 'Bob',
+        group: false,
+        deliveryId,
+        text: 'Boats?',
+      },
+      { resolve: () => ({ agentId: moss, allowed: true, owner: false }) },
+    );
+  const traces = () => readFileSync(join(d.t.home, 'trace'), 'utf8').split('\n').length;
+  const before = traces();
+
+  const first = deliver('one', 'd1');
+  if (first.status !== 'queued') throw new Error(first.status);
+  // The person puts the agent away between the start and the lease.
+  write("update agents set state = 'archived' where id = ?", moss);
+  d.runs.scheduler.pass();
+  const statusOf = (id: string) =>
+    d.rows<{ status: string }>('select status from runs where id = ?', id)[0]?.status;
+  await d.until(() => statusOf(first.runId) === 'held');
+  expect(d.rows('select hold_reason, error_code from runs where id = ?', first.runId)).toEqual([
+    { hold_reason: 'runtime-unavailable', error_code: 'runtime.blocked_by_policy' },
+  ]);
+  expect(traces()).toBe(before);
+  expect(deliver('two', 'd2')).toEqual({ status: 'dropped', reason: 'agent-archived' });
+  write("update agents set state = 'active' where id = ?", moss);
+
+  const second = deliver('three', 'd3');
+  if (second.status !== 'queued') throw new Error(second.status);
+  d.runs.scheduler.pass();
+  await d.t.waitForRun(second.runId);
+  expect(d.rows('select runtime, status from runs where id = ?', second.runId)).toEqual([
+    { runtime: 'codex', status: 'completed' },
+  ]);
+  // A thread that was removed is no new thread.
+  write('update conversations set deleted_at = 1 where id = ?', second.conversationId);
+  const count = () => d.rows('select id from runs').length;
+  const runs = count();
+  expect(() => deliver('three', 'd4')).toThrow();
+  expect(count()).toBe(runs);
 });

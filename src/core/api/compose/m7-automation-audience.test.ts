@@ -88,7 +88,7 @@ it('L18 AC 81: an outside instruction starts nothing on an only-me agent, also f
 });
 
 it.skipIf(process.platform === 'win32')(
-  'L18 AC 81: a runtime that nobody allowed for outsiders is named in the skip and in the inbox',
+  'L18 AC 81: a runtime that nobody allowed for outsiders is named, and works once it is allowed',
   { timeout: 60_000 },
   async () => {
     const d = await routineDesk(() =>
@@ -109,5 +109,18 @@ it.skipIf(process.platform === 'win32')(
     expect(await x.items()).toMatchObject([
       { agentId: agent?.id, count: 1, href: `/agents/${agent?.id ?? ''}?dialog=audience` },
     ]);
+
+    const { external } = await d.t.client.guardrails.enforcement({ agentId: agt(agent?.id ?? '') });
+    const missing = external.unenforced.map(({ guardrail, level }) => ({
+      key: guardrail,
+      letter: level,
+    }));
+    expect(missing).toContainEqual({ key: 'scope', letter: 'N' });
+    await x.change({
+      externalRuntimeAcks: [{ runtime: 'codex', targetKey: 'local', rows: missing }],
+    });
+    await x.deliver('d2');
+    expect(await d.ran(x.id, 1)).toMatchObject({ status: 'success' });
+    expect(d.rows("select id from runs where instruction_source = 'external'")).toHaveLength(1);
   },
 );
