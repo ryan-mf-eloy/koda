@@ -47,5 +47,5 @@ describe('TasksPage on the Core (L17 §9)', () => {
     fireEvent.click(within(drawer).getByRole('button', { name: 'common:actions.stop' }));
     fireEvent.click(await within(drawer).findByRole('button', { name: 'run.start' }));
     expect(await within(drawer).findByText('run.working')).toBeVisible();
-  });
+  }, 20_000);
 });

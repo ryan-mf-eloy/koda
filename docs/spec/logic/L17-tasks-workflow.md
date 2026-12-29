@@ -189,7 +189,8 @@ Device scopes for §3.2 and §3.3 (R4119): `chat` creates, comments on, starts a
 named as such in the UI (sidebar Tasks dot, Home Tasks column); it is not L25's needs-you
 projection of pending approvals and inputs, which drives the inbox badge and the status bar (L25
 §5.13). `openByAgent` counts the tasks that are neither done nor cancelled for each assigned agent
-and leaves out an agent without one (R4511). The side panel and the team row of Home read it.
+and leaves out an agent without one (R4511). The side panel of Tasks and the Tasks tab of an
+agent's panel read it.
 
 ### 3.2 Task commands
 

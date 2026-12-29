@@ -29,8 +29,8 @@ function Rows() {
         conversations: new Map(),
         repos: new Map(),
         hosts: new Map(),
-        inbox: [],
-        tasks: [],
+        unread: 0,
+        needsYou: 0,
       }}
     >
       {session && <SessionRow session={session} />}
