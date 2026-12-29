@@ -10,6 +10,20 @@ The coordinator owns `src/contracts`, the migrations, `core/api/compose.ts`, the
 entries, dependencies, workspace files, CI jobs, `Kernel`, the shared test means and the evidence
 index. Ask before you need a change there.
 
+## What exists
+
+- `packages/noise` has `Initiator`, `Responder`, `Transport` and `sasOf`, checked against three
+  published vectors. It has no socket and no storage.
+- `test/fake-ssh` is an SSH server and an agent inside the test process. It writes down each sign-in
+  and request, and its link can be cut, frozen or slowed. Attach the listeners of a channel in the
+  callback of `exec`, because a short command ends in the same packet.
+- `test/ssh-container` has OpenSSH on Debian 11 without a network. Its suites are `*.ssh.ts` in
+  `src/core` and run with `pnpm test:ssh`. They are skipped without Docker, and CI fails then. A
+  case that needs an init uses `it.runIf(privileged)` and counts from the job `ssh` only.
+- `test/ssh-windows` prepares the OpenSSH Server of the hosted runner for each default shell. Its
+  suites are `*.ssh-win.ts` in `src/core` and run in the job `ssh-windows` only.
+- The two Cores of R4471 and the host clock of R4472 come with the first merge of C1.
+
 ## Rules
 
 1. **Nothing listens by itself.** With remote access off there is no socket, timer or process. With
@@ -42,7 +56,7 @@ Merge A1, B1, then the first part of H. Each begins with its spike and writes wh
 | B1    | `core/hosts`: registry, `ssh`, probe                               | L24b AC 1 to 6, 13, 14, 18, 19, 25, 49, 96, 97. L02 AC 31. L22 AC 28. |
 | H     | `helpers/`, bundle scripts, `core/hosts/install`                   | L24b AC 27, 66, 100.                                                  |
 
-- **A1.** Write `packages/noise` first, against the published vectors. Requests pass one gate in the
+- **A1.** Use `packages/noise` on both sides. Requests pass one gate in the
   order of L24 §5.3 to §5.6: `Host`, `Origin`, handshake, device, scope. No RPC message is read
   before the handshake ends. Pairing has its state machine in a pure function. The client in the
   renderer uses the same package and keeps its key in the browser's own store.
