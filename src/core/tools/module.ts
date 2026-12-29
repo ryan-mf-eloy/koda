@@ -102,6 +102,8 @@ export interface ToolsModule {
   registerContext(owners: ContextToolDeps & Omit<OutputOwner & FileMedia, 'db'>): void;
   /** M7: tasks (L17), routines (L18), channels and delegation (L19), one call per owner. */
   registerWork(owners: WorkTools): void;
+  /** M9: the tools of a page and of the screen (L23 §3.2), made by `core/computer`. */
+  registerComputer(specs: readonly AnyToolSpec[]): void;
   toolImage(input: ToolImageRequest): ReturnType<typeof imageForStep>;
   results: ResultStore;
   jobs: JobManager;
@@ -174,6 +176,10 @@ export function createToolsModule(deps: ToolsModuleDeps): ToolsModule {
     },
     registerGit(git, egress) {
       for (const spec of gitTools(git, egress)) registry.register(spec);
+      registry.sync();
+    },
+    registerComputer(specs) {
+      for (const spec of specs) registry.register(spec);
       registry.sync();
     },
     registerWork(owners) {
