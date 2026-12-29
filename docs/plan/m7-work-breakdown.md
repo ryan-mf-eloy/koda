@@ -143,9 +143,9 @@ subscription changes invalidate `integration:<acc>`.
 | `bridge.unpair`                                          | command | R/manage                                                           | `accountId`, `externalUserId`                        | `ok`                                              | `bridge.not_paired`                                                                                                                                |
 | `bridge.setSettings`                                     | command | L                                                                  | voice, `acknowledge?`, two limits                    | settings                                          | `bridge.not_a_bridge`, `bridge.transcription_unavailable`                                                                                          |
 
-`automations.get`, `runs`, `setEnabled`, `duplicate`, `runNow`, `test`, `setPrecheck` and the webhook
-commands accept an `aut_` or `rtn_` id (R4105). `automations.cancelRun` carries the stop flags of `runs.stop`.
-Secret-bearing outputs join the sensitive list, so no receipt stores them.
+`automations.get`, `runs`, `setEnabled`, `duplicate`, `runNow`, `test`, `setPrecheck` and the
+webhook commands accept an `aut_` or `rtn_` id (R4105). `automations.cancelRun` carries the stop
+flags of `runs.stop`. Secret-bearing outputs join the sensitive list, so no receipt stores them.
 
 **L19 §3.1–3.2, ten procedures, and L25 §3.1–3.2, four procedures.**
 
@@ -223,8 +223,8 @@ members is fixed.
 `power.cancelWake`. Remove them from `DEFERRED_BRIDGE_MESSAGES`.
 
 **Agent tools (L17 §3.4, L18 §5.15, L19 §3.3), 16.** `task_create`, `task_get`, `task_list`,
-`task_update`, `task_comment`, `routine_list`, `routine_create`, `routine_update`,
-`routine_delete`, `routine_run_now`, `channel_assign`, `channel_transfer`, `channel_reply`, `channel_result`,
+`task_update`, `task_comment`, `routine_list`, `routine_create`, `routine_update`, `routine_delete`,
+`routine_run_now`, `channel_assign`, `channel_transfer`, `channel_reply`, `channel_result`,
 `channel_cancel` and `delegate`. Freeze names, risk classes and limits in the tool registry.
 
 Freeze bullets:
@@ -258,13 +258,13 @@ migrations, with 35 tables and two added columns. The order satisfies every fore
 | `20261225000900_notification_log` (L25 §2.3)            | `notification_log`                                                                                                                                                                          | `(inbox_item_id, target)`, CASCADE.                                                                                                                                                                                                                                                                                                                                                                                          | Local only. Not exported.                                                                                                                                                                               |
 
 No migration adopts the imported routines, because migrations are SQL only (ADR 0004). A1 owns an
-idempotent start step instead. In one transaction it parses each committed manifest of `agent_imports`
-with Zod and the cron parser, inserts paused `rtn_` rows, keeps an unusable trigger in the import
-report and deletes the manifest (R4120).
+idempotent start step instead. In one transaction it parses each committed manifest of
+`agent_imports` with Zod and the cron parser, inserts paused `rtn_` rows, keeps an unusable trigger
+in the import report and deletes the manifest (R4120).
 
 `runs.task_id`, `runs.automation_run_id`, `worktrees.task_id`, `needs_you.task_id` and
-`guardrail_rules.automation_id` stay plain references with cleanup by the owner (R4115). `host_installs`
-belongs to L24b in M10 (R4100).
+`guardrail_rules.automation_id` stay plain references with cleanup by the owner (R4115).
+`host_installs` belongs to L24b in M10 (R4100).
 
 Test empty creation, a populated M6 upgrade, rollback of a failed upgrade, reopen, invalid rows,
 uniqueness, deletion, backup, restore, import sanitization and wipe. Recheck foreign keys and prior
@@ -278,7 +278,8 @@ trim in [maintenance.ts](../../src/core/storage/maintenance.ts) must respect the
   conversation or thread key, trigger, principal, attended flag, instruction source, start taint and
   its sources, mode cap, chain depth, depth, parent and root run, task id, automation run id, slot
   lender, message and idempotency key. It joins a transaction the caller opened and returns
-  `queued`, `duplicate` or a typed refusal. `sessions.send` and `deliver` move behind it (R4126, R4127).
+  `queued`, `duplicate` or a typed refusal. `sessions.send` and `deliver` move behind it (R4126,
+  R4127).
 - **Guardrail facts.** `delegationCap` and `originModeCap` read the stored run instead of null.
 - **`ExternalDelivery`** accepts `rtn_`, a thread key and a principal chosen by the caller, and
   returns the drop reasons of L18 §5.14 (R4125, R4126).
@@ -324,23 +325,32 @@ boundaries.
 | 4    | H4 host seam (21), P4 renderer (0)                                            |       21 | H4 after S3 and R3. P4 after each family has a green contract suite.           |
 
 Within a wave the merges are serial: T1, C1, A1, then E2, T2, N2, then R3, S3, B3, then H4, P4. The
-engine files of C1 and the engine port of the coordinator are the only shared hot spot. If N2 finishes
-early, its owner can start the inbox part of P4 against the mock.
+engine files of C1 and the engine port of the coordinator are the only shared hot spot. If N2
+finishes early, its owner can start the inbox part of P4 against the mock.
 
 ### 3.1 Wave 0 — verification and feasibility
 
-Record version, primary source, date, reproduction and limits in
-[the verification log](../testing/verify-log.md). Keep published examples, synthetic vectors and
-observations from an account apart. The ten lines are L16:31, 619, 620, 1278, 1319 and 1645, L17:732,
-and L18:1040, 1208 and 2338, by the line numbers in the log.
+Record version, primary source, date, reproduction and limits in [the verification
+log](../testing/verify-log.md). Keep published examples, synthetic vectors and observations from an
+account apart. The ten lines are L16:31, 619, 620, 1278, 1319 and 1645, L17:732, and L18:1040, 1208
+and 2338, by the line numbers in the log.
 
-- Collect one signed example per scheme of L18 §5.5 from the vendor's own documentation. The
-  [research notes](../research/integrations/verification.md#events) recomputed 21 synthetic digests
-  with a zero key and hold no vendor delivery. They also doubt custom headers as a signed preset for
-  Cloudflare, Datadog, Hugging Face, Supabase and Zapier. A preset without a recorded vector is not
-  offered for a new subscription and that source polls (R4111).
-- Confirm the Telegram long-poll conflict answer, the Discord Gateway intents, resume codes and
-  heartbeat rules, and the WhatsApp webhook challenge and template rules against current documents.
+- Done on 2026-12-29 from public sources, recorded in the [signature and bridge
+  check](../research/integrations/verification.md#event-signatures-and-bridges-2026-12-29).
+  `standard`, `github`, `slack`, `stripe`, `jira`, `bitbucket`, `shopify`, `whatsapp`, Notion,
+  HubSpot v3 and PagerDuty have a published example that reproduces. E2 uses those as fixtures and
+  copies the keys from the linked sources.
+- `linear`, `sentry`, `gmail-pubsub`, `zoom`, `trello`, `dropbox`, `vercel`, ClickUp, Asana,
+  Intercom and Airtable have none. They poll until an owner account delivers one signed request
+  (R4111). Their adapters are tested with digests marked synthetic. `gitlab` and `google-channel`
+  have no signature.
+- Datadog, Cloudflare, Hugging Face, Supabase and Zapier send a fixed header, sign nothing and have
+  no poll path. They are not offered in M7.
+- Telegram, Discord and WhatsApp rules are confirmed. B3 treats a Telegram 409 as "in use
+  elsewhere", never reconnects Discord after 4004 or 4010–4014, and sends a WhatsApp template by
+  name and language.
+- Open for the coordinator: whether a new GitLab hook uses the `standard` scheme with a signing
+  token (19.1 or later), and the body limit for WhatsApp, whose batches can reach 3 MB.
 - Confirm that `Intl.DateTimeFormat` gives the L18 AC 5 instants on the three CI systems.
 - Measure `automations.list` with 200 rows and their runs against the frame limit (R4109).
 - Check `pmset schedule` and Task Scheduler wake entries on owner machines. CI proves the bridge
@@ -352,8 +362,9 @@ and L18:1040, 1208 and 2338, by the line numbers in the log.
 
 **Wave 1.** T1 exports `createTaskBoard` with task and workflow services, the `task-rules` consumer
 and provenance writes. A1 exports `createAutomations` with the scheduler, the run ledger,
-`ListenerRoutes` and the start step that adopts imported routines (R4120). C1 exports `createChannels` with the router, the worker supervisor and the
-`channel_*` and `delegate` tools, and turns `sessions.send` into the entry point of L19 §5.1.
+`ListenerRoutes` and the start step that adopts imported routines (R4120). C1 exports
+`createChannels` with the router, the worker supervisor and the `channel_*` and `delegate` tools,
+and turns `sessions.send` into the entry point of L19 §5.1.
 
 1. Keep one timer in the process. Commit the occurrence before dispatch. Prove crash points by
    killing the Core between the two, not by calling the recovery function.
@@ -363,20 +374,21 @@ and provenance writes. A1 exports `createAutomations` with the scheduler, the ru
 4. Give a waiting parent's slot to its worker and take it back exactly once, across cancel, failure
    and restart.
 
-**Wave 2.** T2 exports task runs, routing, `work.importIssue` and the `task-dev` consumer. E2 exports
-`EventIntake` with polls, subscriptions, streams, diffing and `vendor_writes`. N2 exports the
-notification decision, presence and the remaining inbox producers.
+**Wave 2.** T2 exports task runs, routing, `work.importIssue` and the `task-dev` consumer. E2
+exports `EventIntake` with polls, subscriptions, streams, diffing and `vendor_writes`. N2 exports
+the notification decision, presence and the remaining inbox producers.
 
 5. Compute provenance in one function used by create, update, reassign, import and sync. Property
    test that taint, cap and depth only tighten.
 6. Emit an external change once, whatever order poll, webhook and stream arrive in. Test all six.
-7. Decide a notification in the Core and show it in main. Send keys and parameters across the bridge.
+7. Decide a notification in the Core and show it in main. Send keys and parameters across the
+   bridge.
 
 **Wave 3.** S3 exports `TaskSync` and `HeldPushSource`. B3 exports `createBridges`. R3 exports the
 routine tools and the agent, restore and import hooks.
 
-8. Re-read the issue before each push and after an uncertain answer. Send a value a user approved, never
-   the value current at dispatch.
+8. Re-read the issue before each push and after an uncertain answer. Send a value a user approved,
+   never the value current at dispatch.
 9. Key a bridge conversation by account, chat and sender. A second person in a group never reads or
    continues the first person's conversation.
 10. Count every write by an agent to a routine against the run, and never let an edit clear taint,
@@ -386,8 +398,8 @@ routine tools and the agent, restore and import hooks.
 with a fake autonomous host that has its own database, clock and link switch. It writes no
 `host_installs` migration. The switch stays unavailable in production until M10.
 
-P4 replaces rows 11, 16, 25 and 27 of L30 §5.9 and removes `readMockTasks` with its merge (R3306). It
-adds Tasks → Sources, the bridge drawer, channel membership, worker controls, effort in
+P4 replaces rows 11, 16, 25 and 27 of L30 §5.9 and removes `readMockTasks` with its merge (R3306).
+It adds Tasks → Sources, the bridge drawer, channel membership, worker controls, effort in
 `AdvancedFields`, item actions and the notification preview. It keeps layout, drafts, filters and
 selection local, mirrors every path in the mock, and proves stale results, paging, reconnect, empty
 and unavailable states in English and Brazilian Portuguese.
@@ -645,12 +657,12 @@ pairing, the kill switch or the agent's audience between acceptance and dispatch
 | Outgoing writes        | Text a tainted run wrote waits for the user. Approval binds the exact value, issue and account. An uncertain answer is resolved by reading.                                                                                                                                                                                                                     |
 | Secrets                | Webhook, bot and signing secrets go through Secure Forms and references. Test redaction in logs, events, receipts, exports, crash files and the child environment of a precheck.                                                                                                                                                                                |
 
-Allow at most three read-only adversarial rounds across M7. Cover starts and provenance, listener and
-bridges, sync and outbox, scheduler and recovery, composition, renderer and contract parity. Record
-every finding and severity. Reproduce each defect with a failing regression before correction and
-repeat the affected integration path. Reserve the last round for blocker verification. If a blocker
-survives, record options and recommendation in `decisions-pending.md`, keep the gate open and
-advance only independent work.
+Allow at most three read-only adversarial rounds across M7. Cover starts and provenance, listener
+and bridges, sync and outbox, scheduler and recovery, composition, renderer and contract parity.
+Record every finding and severity. Reproduce each defect with a failing regression before correction
+and repeat the affected integration path. Reserve the last round for blocker verification. If a
+blocker survives, record options and recommendation in `decisions-pending.md`, keep the gate open
+and advance only independent work.
 
 ## 5. Merge, verification and exit
 
@@ -658,8 +670,8 @@ advance only independent work.
 
 Integrate one owned change at a time with a clean merge and `pnpm check` after each. Preserve both
 sides of shared routes, composition and evidence. Record revision, command, exit status, counts and
-skips. Run heavy checks serially. Record cold and warm measurements, sample sizes, platform, fixture,
-exclusions and misses. Keep failed measurements visible.
+skips. Run heavy checks serially. Record cold and warm measurements, sample sizes, platform,
+fixture, exclusions and misses. Keep failed measurements visible.
 
 | Workload | Required observation                                                                                                                                                                                                          |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
