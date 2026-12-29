@@ -1,5 +1,5 @@
 import { eventIterator, oc } from '@orpc/contract';
-import { implement } from '@orpc/server';
+import { implement, type AnyRouter } from '@orpc/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as z from 'zod';
 import { hostServesContract } from '@koda/contracts/link';
@@ -26,7 +26,7 @@ async function linked() {
     gone: 'host.offline',
   });
   const serve = (router: object) =>
-    serveLink(host, router as never, { context: {} as never, clock: clocks.host, logger });
+    serveLink(host, router as AnyRouter, { clock: clocks.host, logger });
   return { ...pair, clocks, near: desktop, far: host, call, serve, records: sink.records };
 }
 const os = implement(hostServesContract);
@@ -52,7 +52,6 @@ describe('calls over a link', () => {
         },
       },
       {
-        context: {} as never,
         clock: clocks.desktop,
         logger: createLogger({ clock: clocks.desktop, sinks: [] }),
       },

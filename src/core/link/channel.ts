@@ -29,6 +29,8 @@ export interface LinkChannel {
   answers(withinMs: number): Promise<boolean>;
   onPong(listener: () => void): void;
   close(code: number): void;
+  /** For a side that is gone and hears no goodbye. */
+  cut(): void;
   readonly closed: Promise<number>;
 }
 
@@ -108,6 +110,7 @@ export function openChannel(wire: Wire, clock: Clock): LinkChannel {
     served: served.socket,
     closed,
     close: (code) => wire.close(code),
+    cut: () => wire.cut(),
     onPong: (listener) => void pongs.add(listener),
     async answers(withinMs) {
       let settle = (_alive: boolean) => {};

@@ -1,4 +1,4 @@
-import type { AnyRouter, Context, InferRouterInitialContext } from '@orpc/server';
+import type { AnyRouter, Context } from '@orpc/server';
 import { ORPCError, ValidationError } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/ws';
 import { linkMeta, type LinkCallMeta } from '@koda/contracts/link/meta';
@@ -20,10 +20,10 @@ function kodaOf(error: unknown): KodaError {
  * Answers the calls of the other side. One line of log for each, never with an input, an output or,
  * for a sensitive call, the text of an error (L24b §3.2).
  */
-export function serveLink<R extends AnyRouter>(
+export function serveLink(
   channel: LinkChannel,
-  router: R,
-  options: { context: InferRouterInitialContext<R>; clock: Clock; logger: Logger },
+  router: AnyRouter,
+  options: { clock: Clock; logger: Pick<Logger, 'debug' | 'error'> },
 ): void {
   const { clock, logger } = options;
   const handler = new RPCHandler<Context>(router, {
@@ -56,7 +56,5 @@ export function serveLink<R extends AnyRouter>(
       },
     ],
   });
-  void handler.upgrade(channel.served as Parameters<typeof handler.upgrade>[0], {
-    context: options.context as Context,
-  });
+  void handler.upgrade(channel.served as Parameters<typeof handler.upgrade>[0], { context: {} });
 }
