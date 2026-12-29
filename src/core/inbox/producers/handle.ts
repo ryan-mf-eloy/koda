@@ -3,6 +3,7 @@ import type { WriteTx } from '../../db';
 import type { NewInboxItem } from '../item-input';
 import type { ConsumedEvent } from './events';
 import { approvalKey, chatHref } from './keys';
+import { noticeOf } from './notices';
 import type { InboxConsumerDeps, RunSnapshot } from './ports';
 import { createWorkProducers } from './work';
 
@@ -13,7 +14,8 @@ const HELD_ITEM_REASONS = new Set(['credentials', 'runtime-unavailable', 'storag
 
 /**
  * The `inbox` consumer's mapping of events to items (L25 §5.2): approvals, forms, run failures,
- * holds and interruptions here, connections in `connections.ts` and the rest in `work.ts`. Items carry keys and params, never sentences (AC 17).
+ * holds and interruptions here, connections in `connections.ts`, news in `notices.ts` and
+ * the rest in `work.ts`. Items carry keys and params, never sentences (AC 17).
  */
 export function createProducers(deps: Deps) {
   const { sources, inbox } = deps;
@@ -179,6 +181,14 @@ export function createProducers(deps: Deps) {
         }
         case 'run.completed':
           return work.finished(event, tx);
+        case 'budget.warned':
+        case 'usage_alert.triggered':
+        case 'provider.defaults_changed':
+        case 'skill.external_edit_detected': {
+          const notice = noticeOf(sources, event);
+          if (notice) inbox.add({ ...notice, eventSeq: event.seq, at: event.at }, tx);
+          return;
+        }
         default:
           return work.apply(event, tx);
       }
