@@ -4,7 +4,14 @@ import { join } from 'node:path';
 import ssh2 from 'ssh2';
 import type { ConnectConfig, SFTPWrapper } from 'ssh2';
 import { expect, it, onTestFinished } from 'vitest';
-import { fingerprintOf, makeSshKey, startFakeSsh, type FakeSsh, type FakeSshOptions } from '.';
+import {
+  fingerprintOf,
+  makeSshKey,
+  startFakeAgent,
+  startFakeSsh,
+  type FakeSsh,
+  type FakeSshOptions,
+} from '.';
 
 const posixOnly = it.skipIf(process.platform === 'win32');
 
@@ -114,6 +121,18 @@ it('L28 §5.3: signs in with a key, an encrypted key and answers, and records ea
     otp.connect({ host: server.host, port: server.port, username: 'otp', tryKeyboard: true });
   });
   expect(server.log.auth.at(-1)).toMatchObject({ method: 'keyboard-interactive', accepted: true });
+});
+
+it('L28 §5.3: signs in through an agent that counts its requests', async () => {
+  const [held, rsa] = [makeSshKey(), makeSshKey('rsa')];
+  const agent = await startFakeAgent([rsa, held]);
+  onTestFinished(() => agent.close());
+  for (const key of [held, rsa]) {
+    const server = await start({ users: { dev: { keys: [key.publicKey] } } });
+    await client(server, { agent: agent.path });
+    expect(server.log.auth.at(-1)).toMatchObject({ key: key.fingerprint, accepted: true });
+    expect(agent.requests.at(-1)).toEqual({ kind: 'sign', key: key.fingerprint });
+  }
 });
 
 it('L28 §5.3: shows its host key before any sign-in', async () => {

@@ -23,6 +23,8 @@ pnpm test:contract # contract suites in test/contract/**/*.contract.ts against t
 pnpm test:contract:real # build + build:web, then the same suites against the mock AND a real headless
                    # Core over dev attach, plus the bundle checks (Vitest `contract-real`; CI `contract` job)
                    # (builds with `--mode test`, which turns on __KODA_TEST_HOOKS__)
+pnpm test:ssh      # hosts against OpenSSH in a container (needs Docker; skipped without it, CI job `ssh`);
+                   # `pnpm test:ssh:windows` runs only on the hosted runner of the CI job `ssh-windows`
 pnpm test:smoke    # opt-in calls to real vendors with real keys (L28 §5.8); never in CI or `pnpm check`
 pnpm catalogue:update # refresh the committed models.dev snapshot in resources/ (by hand, then commit)
 pnpm contract:top-commands # renderer call-site counts behind test/contract/behaviour.list.json

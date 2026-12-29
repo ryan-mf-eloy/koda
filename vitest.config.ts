@@ -104,6 +104,39 @@ export default defineConfig({
         resolve: { alias: { '@koda/contracts': contracts } },
         define,
         test: {
+          // Tests against OpenSSH in a container (R4468): `pnpm test:ssh`, which needs Docker, and
+          // the CI job `ssh`. They are not in `pnpm test`.
+          name: 'ssh',
+          // One container after the other: each holds the machine while it installs and restarts.
+          maxWorkers: 1,
+          root: import.meta.dirname,
+          environment: 'node',
+          include: ['src/core/**/*.ssh.ts', 'test/ssh-container/**/*.ssh.ts'],
+          setupFiles: [egressGuard],
+          testTimeout: 60_000,
+          pool: 'forks',
+        },
+      },
+      {
+        resolve: { alias: { '@koda/contracts': contracts } },
+        define,
+        test: {
+          // The same against the OpenSSH Server of a hosted Windows runner: the CI job
+          // `ssh-windows` prepares it with `test/ssh-windows/setup.ps1`.
+          name: 'ssh-windows',
+          maxWorkers: 1,
+          root: import.meta.dirname,
+          environment: 'node',
+          include: ['src/core/**/*.ssh-win.ts', 'test/ssh-windows/**/*.ssh-win.ts'],
+          setupFiles: [egressGuard],
+          testTimeout: 60_000,
+          pool: 'forks',
+        },
+      },
+      {
+        resolve: { alias: { '@koda/contracts': contracts } },
+        define,
+        test: {
           // Opt-in calls to real vendors with real keys (L28 §5.8): `pnpm test:smoke` only, never
           // in `pnpm test`, never on forks; no egress guard.
           name: 'smoke',

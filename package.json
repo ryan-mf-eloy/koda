@@ -30,6 +30,8 @@
     "spec:coverage": "node --experimental-strip-types scripts/spec-coverage.ts",
     "contract:top-commands": "node --experimental-strip-types scripts/contract-top-commands.ts",
     "test:watch": "vitest --project web --project node --project relay",
+    "test:ssh": "vitest run --project ssh",
+    "test:ssh:windows": "vitest run --project ssh-windows",
     "test:smoke": "vitest run --project smoke --passWithNoTests",
     "catalogue:update": "node --experimental-strip-types scripts/catalogue.ts",
     "check:integrations": "node --experimental-strip-types scripts/check-integrations.ts",
