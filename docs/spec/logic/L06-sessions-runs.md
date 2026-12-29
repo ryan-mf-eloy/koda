@@ -1190,7 +1190,7 @@ run's taint state (`message.created.data.deliveredBy`, set by L18 from
 run_… }`, and when it was `tainted` the message's text is wrapped as untrusted content in every
 later request (L07). A clean delivery changes nothing.
 
-### 5.11 Messages and the 26 block types
+### 5.11 Messages and the 28 block types
 
 A block produced by a durable side effect joins the owner's write transaction (R293).
 Close any open text before assigning the first index. Advance the live cursor and cancel
@@ -1200,8 +1200,8 @@ existing block of the same type. A deleted message cannot acquire new content.
 
 One run produces one agent message per agent per segment (a steer starts a new segment). User
 messages hold one `text` block plus attachments. The table lists every `MessageBlock` type in
-`domain/chat.ts` (26; the plan's "22" predates `link`, `links`, `cards`, `list`, `stats`, `chart`).
-A 27th type, `computer` (L23), is added to the views at M9 (R39); until then the count is 26:
+`domain/chat.ts` (28; the plan's "22" predates `link`, `links`, `cards`, `list`, `stats`, `chart`).
+`mcp-app` (L15) and `computer` (L23 §9, contract 0.10) came later:
 
 | Block                                      | Produced by                                                                            | Streams      | Notes                                                   |
 | ------------------------------------------ | -------------------------------------------------------------------------------------- | ------------ | ------------------------------------------------------- |

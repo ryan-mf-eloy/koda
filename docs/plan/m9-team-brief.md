@@ -1,11 +1,12 @@
 # M9 team brief
 
-Read the [work breakdown](m9-work-breakdown.md), decisions R4440 to R4457, then
+Read the [work breakdown](m9-work-breakdown.md), decisions R4440 to R4457 and R4492 to R4497, then
 [L23](../spec/logic/L23-computer-use.md). The work of one wave starts from the same commit, after
 the freeze of contract 0.10.0, migration `computer_init` and the ports of §3.3.
 
 The coordinator owns `src/contracts`, the migration, `core/api/compose.ts`, the router, build
-entries, dependencies, `Kernel` and the evidence index. Ask before you need a change there.
+entries, dependencies, `Kernel` and the evidence index. Ask before you need a change there. Two
+exceptions: K3 adds the build entry `computer-driver` and K2 the one of its frame worker.
 
 ## Rules
 
@@ -22,6 +23,20 @@ entries, dependencies, `Kernel` and the evidence index. Ask before you need a ch
 6. **Say what is not proven.** Desktop control keeps its Experimental label. A test with a fake
    driver never counts as proof of a real screen.
 7. Nothing runs without a session: no driver process, listener, timer or browser.
+
+## What the freeze holds
+
+- Views, block, procedures: `src/contracts/{views,entities,rpc}/computer.ts`. A method that is not
+  built answers `rpc.not_found` through `core/api/routes/computer.ts`.
+- Messages with main: `src/contracts/computer-bridge.ts`. Main refuses the calls that it does not serve
+  yet in `src/main/bridge-handlers.ts`. Replace each line there.
+- Messages with the driver process: `src/contracts/computer-driver.ts`.
+- Ports: `src/core/computer/ports.ts` and `BrowserEgress` in `src/core/egress-proxy/ports.ts`. Add
+  methods to your own port. Do not rename or remove one.
+- Tables: `browser_profiles`, `computer_sessions`. The checks of the table follow the states of L23
+  §4.1. Pictures are blobs of the owner kind `computer_frame` with the id of the session.
+- Vendors: `playwright-core` only in `core/computer`, `robotjs` and `@homebridge/dbus-native` only in
+  `src/driver`. The lint configuration enforces it.
 
 ## Wave 1
 

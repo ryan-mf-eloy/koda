@@ -3,8 +3,8 @@
 Planning baseline `ed47db10` with contract 0.8.0 frozen for M7. See the [handoff](handoff.md), the
 [M7 breakdown](m7-work-breakdown.md) and the [M8 breakdown](m8-work-breakdown.md) for inherited
 work. [L23](../spec/logic/L23-computer-use.md) owns the detailed behavior. Decisions R4440 to R4457
-below enter the [reconciliation log](../spec/logic/RECONCILIATION.md) with the contract freeze. All
-exit checks are open.
+below, and R4492 to R4497 of the freeze, are in the [reconciliation log](../spec/logic/RECONCILIATION.md). All exit
+checks are open.
 
 ## 1. Baseline and risk
 
@@ -55,7 +55,7 @@ exit checks are open.
   `computer.takeover.done`, `computer.permissions.check`, `computer.permissions.request` and
   `computer.browser.install`.
 - `browser.profiles.list`, `create`, `rename`, `clearData` and `delete`.
-- Block type `computer`, the 27th. Views `ComputerSessionView` and `BrowserProfileView`.
+- Block type `computer`, the 28th. Views `ComputerSessionView` and `BrowserProfileView`.
 - `agents.permissions.browserProfile` exists and accepts a named profile. The Core now checks that the
   profile exists. Vault entries gain the kind `token` with owner `computer`.
 - `browserBuilds` in the build manifest.
@@ -73,7 +73,7 @@ driver, carries bounds and focus and never passes through the Core.
 ### 3.2 Storage
 
 One migration, `computer_init`: `browser_profiles` and `computer_sessions` with their indexes and the
-seeded shared profile. `host_id` stays plain text without a foreign key, as in the earlier tables.
+shared profile, which the Core creates when it starts (R4492). `host_id` stays plain text without a foreign key, as in the earlier tables.
 The restore inventory keeps the profile rows and marks their folders as missing. Sessions that were
 open become `ended` with `failed`. A Core migration removes no profile folder.
 

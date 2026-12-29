@@ -29,23 +29,26 @@ All tables in `koda.db` (L02). IDs and times per L00 §4.1.
 
 ### 2.1 `browser_profiles`
 
-| Column         | Type    | Null | Default                 | Notes                                                                                                                    |
-| -------------- | ------- | ---- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `id`           | TEXT    | no   | —                       | PK, `bpr_`                                                                                                               |
-| `name`         | TEXT    | no   | —                       | unique (case-insensitive) per `IFNULL(host_id,'')`, 1–60 chars                                                           |
-| `kind`         | TEXT    | no   | —                       | `shared` \| `agent` \| `named`                                                                                           |
-| `agent_id`     | TEXT    | yes  | NULL                    | FK `agents.id` ON DELETE CASCADE; set only for `kind='agent'`; unique per `IFNULL(host_id,'')`                           |
-| `dir`          | TEXT    | no   | —                       | absolute path `userData/browser-profiles/<id>`                                                                           |
-| `engine`       | TEXT    | no   | `'playwright-chromium'` | `playwright-chromium` \| `chrome` \| `msedge`                                                                            |
-| `size_bytes`   | INTEGER | no   | 0                       | refreshed on context close                                                                                               |
-| `created_at`   | INTEGER | no   | —                       |                                                                                                                          |
-| `last_used_at` | INTEGER | yes  | NULL                    |                                                                                                                          |
-| `host_id`      | TEXT    | yes  | NULL                    | FK `hosts.id` ON DELETE CASCADE; set for a profile that lives on a remote-core host (§5.11); `dir` is then the host path |
+| Column         | Type    | Null | Default                 | Notes                                                                                                               |
+| -------------- | ------- | ---- | ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `id`           | TEXT    | no   | —                       | PK, `bpr_`. The folder is `browser-profiles/<id>` under the data directory of its machine and is not stored (R4492) |
+| `kind`         | TEXT    | no   | —                       | `shared` \| `agent` \| `named`                                                                                      |
+| `name`         | TEXT    | yes  | NULL                    | 1–60 chars; only for `named`. The screens name the others after the agent or with the text "Shared" (R4493)         |
+| `name_key`     | TEXT    | yes  | NULL                    | the name, trimmed, NFKC and lower case                                                                              |
+| `agent_id`     | TEXT    | yes  | NULL                    | FK `agents.id` ON DELETE CASCADE; only for `agent`                                                                  |
+| `host_id`      | TEXT    | yes  | NULL                    | a profile that lives on a remote-core host (§5.11). Plain text until M10 adds the hosts                             |
+| `engine`       | TEXT    | no   | `'playwright-chromium'` | `playwright-chromium` \| `chrome` \| `msedge`                                                                       |
+| `size_bytes`   | INTEGER | no   | 0                       | refreshed on context close                                                                                          |
+| `created_at`   | INTEGER | no   | —                       |                                                                                                                     |
+| `last_used_at` | INTEGER | yes  | NULL                    |                                                                                                                     |
 
-Indexes: `UNIQUE(agent_id, IFNULL(host_id,'')) WHERE kind='agent'`, `UNIQUE(kind, IFNULL(host_id,''))
-WHERE kind='shared'` (exactly one shared profile per machine: the desktop's seeded at first boot, a
-host's created at that host's first browser use), `UNIQUE(lower(name), IFNULL(host_id,''))`. An
-agent that runs on the desktop and on a host has one `agent` profile on each.
+Indexes, each with `IFNULL(host_id,'')`: unique `agent_id` where `kind='agent'`, one row where
+`kind='shared'` (the Core creates the one of the desktop when it starts, and that of a host at the
+first browser use there), and unique `name_key` where `kind='named'`. An agent that runs on the
+desktop and on a host has one `agent` profile on each.
+
+A restored row keeps its name and reports `missing` until the profile is used and its folder exists
+again. The folder is not part of a backup.
 
 ### 2.2 `computer_sessions`
 
@@ -61,19 +64,22 @@ One row per contiguous use of a browser context or the desktop by one run.
 | `profile_id`       | TEXT    | yes  | NULL         | FK `browser_profiles.id`; browser only                                                                                                                        |
 | `display_id`       | TEXT    | yes  | NULL         | desktop only; OS display id                                                                                                                                   |
 | `host_id`          | TEXT    | yes  | NULL         | the host whose browser or screen is used (§5.11); null = this computer                                                                                        |
-| `driver`           | TEXT    | no   | —            | `native:anthropic` \| `native:openai` \| `generic` \| `playwright`; input backend `robotjs` \| `wayland-portal` \| `uinput` \| `koda-desk` in `input_backend` |
-| `input_backend`    | TEXT    | yes  | NULL         | desktop only: the `InputDriver` used (§5.4, §5.11)                                                                                                            |
+| `driver`           | TEXT    | no   | —            | `native:anthropic` \| `native:openai` \| `native:google` \| `generic` \| `playwright`                                                                         |
+| `input_backend`    | TEXT    | yes  | NULL         | desktop only: the `InputDriver` used (§5.4, §5.11): `robotjs` \| `wayland-portal` \| `uinput` \| `koda-desk`                                                  |
 | `state`            | TEXT    | no   | `'starting'` | §4.1                                                                                                                                                          |
-| `end_reason`       | TEXT    | yes  | NULL         | `completed` \| `stopped_by_user` \| `hotkey` \| `user_input` \| `timeout` \| `action_limit` \| `failed` \| `run_ended`                                        |
+| `pause_cause`      | TEXT    | yes  | NULL         | `user_input` \| `display_changed`; set exactly while `paused` (R4493)                                                                                         |
+| `takeover`         | TEXT    | yes  | NULL         | JSON `{ reasonKey, url?, requestedAt, expiresAt }`; set exactly while `taken_over`                                                                            |
+| `end_reason`       | TEXT    | yes  | NULL         | `completed` \| `stopped_by_user` \| `hotkey` \| `user_input` \| `timeout` \| `action_limit` \| `failed` \| `run_ended`; set exactly when `ended`              |
 | `ask_every_action` | INTEGER | no   | 0            | 1 when the run is tainted by a source other than this session's own observation (at start or later, L09 §5.15): every `pointer`/`keyboard` action asks (§5.5) |
-| `grants`           | TEXT    | no   | `'[]'`       | JSON array of action classes granted "for this session" (§5.5); emptied when `ask_every_action` becomes 1                                                     |
+| `grants`           | TEXT    | no   | `'[]'`       | JSON array of `{ class, domain? }` granted "for this session" (§5.5, R4448); empty while `ask_every_action` is 1                                              |
 | `action_count`     | INTEGER | no   | 0            |                                                                                                                                                               |
 | `frame_count`      | INTEGER | no   | 0            | screenshots stored                                                                                                                                            |
 | `frame_bytes`      | INTEGER | no   | 0            |                                                                                                                                                               |
 | `started_at`       | INTEGER | no   | —            |                                                                                                                                                               |
 | `ended_at`         | INTEGER | yes  | NULL         |                                                                                                                                                               |
 
-Index: `(state) WHERE state NOT IN ('ended')` — the live set.
+Indexes: `(state) WHERE state <> 'ended'` — the live set, and one unique row of kind `desktop` that has
+not ended for each machine (§5.7).
 
 ### 2.3 Session events (L06 log, not tables)
 
@@ -88,7 +94,8 @@ Every action is a session event so the session can be replayed and audited. Payl
 | `computer.paused` / `computer.resumed` | `{ computerSessionId, cause }`                                                                                                                    |
 | `computer.ended`                       | `{ computerSessionId, reason }`                                                                                                                   |
 
-`params` never contains secret values: a vault fill records `{ ref, credentialId, field }`; a typed
+These names replace the placeholder `computer.event`, which no version wrote (R4447). `params` never
+contains secret values: a vault fill records `{ ref, credentialId, field }`; a typed
 string is recorded in full only when it came from the model (it is already in the transcript).
 Frames are blobs (`blb_`, WebP quality 80) referenced from the event; L14 refcounts them.
 
@@ -106,27 +113,27 @@ defaults and ranges. The browser's 1,000-action limit per session is fixed. The 
 
 ### 3.1 Queries, commands and streams
 
-| Name                           | Shape   | Input → Output                                                                                                                                                                                                     | Principal                             | Errors                                                  |
-| ------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------- | ------------------------------------------------------- |
-| `computer.status`              | query   | `{}` → `{ browser: {enabled, engineInstalled, installing?: {pct}}, desktop: {enabled, experimental: true, platformSupport, permissions: {screen, accessibility}, hotkeyRegistered}, live: ComputerSessionView[] }` | remote-allowed                        | —                                                       |
-| `computer.sessions.list`       | query   | `{ conversationId?, runId?, cursor? }` → page of `ComputerSessionView`                                                                                                                                             | remote-allowed                        | —                                                       |
-| `computer.sessions.frames`     | query   | `{ computerSessionId, cursor? }` → page of `{ n, at, action, frame: blb_ }`                                                                                                                                        | remote-allowed (scope `observe`, L24) | `computer.not_found`                                    |
-| `computer.live`                | stream  | `{ computerSessionId }` → `{ frame: blb_, at }` at ≤ 2 fps; sends nothing while the session is `taken_over`                                                                                                        | remote-allowed (scope `observe`)      | `computer.not_found`, `computer.ended`                  |
-| `computer.takeover.view`       | stream  | `{ computerSessionId }` → `{ jpeg: bytes, at, widthPx, heightPx }` (CDP screencast of the taken-over page, §5.8); never stored, logged or mirrored                                                                 | local-only                            | `computer.not_taken_over`                               |
-| `computer.takeover.input`      | command | `{ computerSessionId, inputId, event: { kind: 'mouse' \| 'key' \| 'wheel', … } }` → `{ ok }` (forwarded as CDP `Input.dispatch*`); never stored, logged or mirrored                                                | local-only                            | `computer.not_taken_over`                               |
-| `computer.stop`                | command | `{ computerSessionId? }` (absent = stop all) → `{ stopped: number }`                                                                                                                                               | remote-allowed                        | —                                                       |
-| `computer.takeover.done`       | command | `{ computerSessionId }` → `ComputerSessionView`                                                                                                                                                                    | remote-allowed                        | `computer.not_taken_over`                               |
-| `computer.resume`              | command | `{ computerSessionId }` (after a pause) → view                                                                                                                                                                     | local-only                            | `computer.not_paused`                                   |
-| `computer.permissions.check`   | command | `{}` → `{ screen, accessibility }` each `granted \| stale \| denied \| not-determined \| restricted \| unsupported` (`stale`: §5.4)                                                                                | local-only                            | —                                                       |
-| `computer.permissions.request` | command | `{ kind: 'screen' \| 'accessibility' }` → `{ openedSettings: boolean, relaunchRequired: boolean }`                                                                                                                 | local-only                            | —                                                       |
-| `computer.browser.install`     | command | `{}` → `{ ok: true }`, progress on change feed topic `computer`                                                                                                                                                    | local-only                            | `computer.install_failed`                               |
-| `browser.profiles.list`        | query   | `{}` → `BrowserProfileView[]`                                                                                                                                                                                      | remote-allowed                        | —                                                       |
-| `browser.profiles.create`      | command | `{ name }` → view                                                                                                                                                                                                  | local-only                            | `browser.profile_name_taken`                            |
-| `browser.profiles.rename`      | command | `{ id, name }` → view                                                                                                                                                                                              | local-only                            | `browser.profile_name_taken`, `browser.profile_builtin` |
-| `browser.profiles.clearData`   | command | `{ id }` → view (refused while any context uses the profile)                                                                                                                                                       | local-only                            | `browser.profile_in_use`                                |
-| `browser.profiles.delete`      | command | `{ id }` → `{ ok }`                                                                                                                                                                                                | local-only                            | `browser.profile_in_use`, `browser.profile_builtin`     |
+| Name                           | Shape   | Input → Output                                                                                                                                                                                                                                                                                                                                                                                                      | Principal                             | Errors                                                  |
+| ------------------------------ | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- | ------------------------------------------------------- |
+| `computer.status`              | query   | `{}` → `{ browser: {enabled, engine, engineInstalled, installable, installFailed?, installing?: {pct}, channels}, desktop: {enabled, experimental: true, platformSupport, permissions: {screen, accessibility}, hotkeyRegistered, needsRelaunch}, live: ComputerSessionView[] }`. `installable` is false in a build without a browser for this platform, and `channels` lists the installed Chrome and Edge (R4495) | remote-allowed                        | —                                                       |
+| `computer.sessions.list`       | query   | `{ conversationId?, runId?, cursor? }` → page of `ComputerSessionView`                                                                                                                                                                                                                                                                                                                                              | remote-allowed                        | —                                                       |
+| `computer.sessions.frames`     | query   | `{ computerSessionId, cursor? }` → page of `{ n, at, class, action, result, frame: blb_ \| null }`; null when the picture is no longer kept (§5.10)                                                                                                                                                                                                                                                                 | remote-allowed (scope `observe`, L24) | `computer.not_found`                                    |
+| `computer.live`                | stream  | `{ computerSessionId }` → `{ jpeg: bytes, at, widthPx, heightPx }`, ≤ 640 px wide at ≤ 2 fps and never stored (R4495); sends nothing while the session is `taken_over`                                                                                                                                                                                                                                              | remote-allowed (scope `observe`)      | `computer.not_found`, `computer.ended`                  |
+| `computer.takeover.view`       | stream  | `{ computerSessionId }` → `{ jpeg: bytes \| null, at, widthPx, heightPx }` (CDP screencast of the taken-over page, §5.8); the bytes are null for a second viewer (R4452); never stored, logged or mirrored                                                                                                                                                                                                          | local-only                            | `computer.not_taken_over`                               |
+| `computer.takeover.input`      | command | `{ computerSessionId, inputId, event: { kind: 'mouse' \| 'key' \| 'wheel' \| 'text', … } }` → `{ ok }` (forwarded as CDP `Input.*`); never stored, logged or mirrored                                                                                                                                                                                                                                               | local-only                            | `computer.not_taken_over`                               |
+| `computer.stop`                | command | `{ computerSessionId? }` (absent = stop all) → `{ stopped: number }`                                                                                                                                                                                                                                                                                                                                                | remote-allowed                        | —                                                       |
+| `computer.takeover.done`       | command | `{ computerSessionId }` → `ComputerSessionView`                                                                                                                                                                                                                                                                                                                                                                     | remote-allowed                        | `computer.not_taken_over`                               |
+| `computer.resume`              | command | `{ computerSessionId }` (after a pause) → view                                                                                                                                                                                                                                                                                                                                                                      | local-only                            | `computer.not_paused`                                   |
+| `computer.permissions.check`   | command | `{}` → `{ screen, accessibility }` each `granted \| stale \| denied \| not-determined \| restricted \| unsupported` (`stale`: §5.4)                                                                                                                                                                                                                                                                                 | local-only                            | —                                                       |
+| `computer.permissions.request` | command | `{ kind: 'screen' \| 'accessibility' }` → `{ openedSettings: boolean, relaunchRequired: boolean }`                                                                                                                                                                                                                                                                                                                  | local-only                            | —                                                       |
+| `computer.browser.install`     | command | `{}` → `{ ok: true }`, progress on change feed topic `computer`                                                                                                                                                                                                                                                                                                                                                     | local-only                            | `computer.install_failed`                               |
+| `browser.profiles.list`        | query   | `{}` → `BrowserProfileView[]`                                                                                                                                                                                                                                                                                                                                                                                       | remote-allowed                        | —                                                       |
+| `browser.profiles.create`      | command | `{ name }` → view                                                                                                                                                                                                                                                                                                                                                                                                   | local-only                            | `browser.profile_name_taken`                            |
+| `browser.profiles.rename`      | command | `{ id, name }` → view                                                                                                                                                                                                                                                                                                                                                                                               | local-only                            | `browser.profile_name_taken`, `browser.profile_builtin` |
+| `browser.profiles.clearData`   | command | `{ id }` → view (refused while any context uses the profile)                                                                                                                                                                                                                                                                                                                                                        | local-only                            | `browser.profile_in_use`                                |
+| `browser.profiles.delete`      | command | `{ id }` → `{ ok }`                                                                                                                                                                                                                                                                                                                                                                                                 | local-only                            | `browser.profile_in_use`, `browser.profile_builtin`     |
 
-Frames are blob ids. The desktop renderer shows them through `koda-frame:` (L01 bridge
+Stored frames are blob ids. The desktop renderer shows them through `koda-frame:` (L01 bridge
 `frames.resolve`); paired devices read them with `blobs.read` (L14) over `/rpc` under the device
 scope L24 assigns, never through a custom protocol.
 
@@ -211,7 +218,8 @@ leaves the state unchanged.
 
 ### 5.1 Browser runtime
 
-- Library: `playwright` 1.66.0, imported only inside `core/computer`. The Core launches the browser
+- Library: `playwright-core` at the version of `@playwright/test`, so CI tests the revision that people
+  install (R4441), imported only inside `core/computer`. The Core launches the browser
   with `chromium.launchPersistentContext(profile.dir, { headless, channel?, viewport: 1280×800,
 acceptDownloads: true, downloadsPath: userData/browser-downloads/<context id>/ })` — a Core temp
   directory per context, emptied when the context closes and at boot.
@@ -262,7 +270,8 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   time on the IP it connects to**: refused when the address is loopback (127.0.0.0/8, ::1), private
   (RFC 1918, fc00::/7) or link-local (169.254/16, fe80::/10), unless the session is a coding
   session whose worktree has that port detected (L20) or the agent's egress rules allow the host
-  (L09). Loopback ports owned by Koda (remote server, OAuth callback listeners, the CLI bridge, the
+  (L09). Runs on one profile share the listener, so such an address is open only while every run with a
+  page in the context may reach it (R4497). Loopback ports owned by Koda (remote server, OAuth callback listeners, the CLI bridge, the
   webhook listener) are refused even then. Because the check and the connection use the same
   resolved address, DNS rebinding cannot pass it. A refused connection fails the request; the tool
   returns `browser.url_blocked` with the host when the refused request was a document.
@@ -450,8 +459,9 @@ self-target rule (§5.7), not asked.
   `setContentProtection(true)` so it is excluded from captures on macOS and Windows, and
   `setIgnoreMouseEvents(true, { forward: true })` except over its button. The tray icon switches to
   a "controlling" variant. The indicator cannot be hidden while the session lives.
-- Browser sessions show no OS-level indicator; the chat card, the status bar Agents popover and the
-  browser window title prefix `[Koda · <agent>]` mark them.
+- Browser sessions show no OS-level indicator; the chat card and the status bar Agents popover mark
+  them. A headed window also gets the mark `[Koda · <agent>]` from the `--window-name` switch, where
+  the browser honours it. Koda never writes it into the page title, which a page can read (R4454).
 - Stop hotkey: the global shortcut `stop-computer-use` (default macOS `Control+Option+Command+K`,
   others `Control+Alt+Shift+S`; L26 §5.4), registered by main whenever desktop use is enabled. If
   registration fails, `hotkeyRegistered=false` and **desktop sessions refuse to start**
@@ -460,7 +470,7 @@ self-target rule (§5.7), not asked.
   1. main kills the driver utility process at once (no message to the Core first);
   2. main starts a fresh driver whose only job is `releaseAll()`, then keeps it idle for the next
      session;
-  3. main tells the Core (`computer.stopped { by: 'hotkey' | 'indicator' }`, L01 bridge), which
+  3. main tells the Core (`computer.stopped { by: 'hotkey' | 'indicator' | 'kill-switch' }`, L01 bridge), which
      ends every computer session with `hotkey` / `stopped_by_user`;
   4. browser sessions: the Core closes their pages; if the Core has not acknowledged within 1 s,
      main kills the reported browser process groups.
@@ -687,10 +697,10 @@ permissions }`).
 ## 8. Performance
 
 - Screenshot capture + resize + encode: L27 B29 (target ≤ 150 ms p95 at 2560×1600). The path
-  (main capture, copy to the Core's worker, WASM WebP encode) is measured in the M0 spike before the
+  (main capture, copy to the Core's worker, WebP encode) is measured in the M0 spike before the
   number is fixed; until then the value is report-only.
-- Resizing and encoding run in a worker thread (`sharp` is not used; WebP via `@jsquash/webp` WASM
-  in the worker, PNG via the same worker), never on the Core thread.
+- Main hands over the raw pixels and encodes nothing. Resizing and encoding run with `sharp`, which
+  uploads already ship, in a worker thread and never on the Core thread (R4445).
 - `computer.live` sends thumbnails ≤ 640 px wide at ≤ 2 fps and only while a subscriber exists.
 - Browser contexts idle-close (§5.1) to keep memory under the L27 idle budget.
 - The browser proxy adds one name resolution per new host (cached for the record's TTL, at most
@@ -710,11 +720,12 @@ permissions }`).
 | Status bar Agents popover  | running agent line shows "controlling the screen" / "using the browser"                                                                                                                                    |
 | Inbox                      | needs-you items for take-over and missing permissions                                                                                                                                                      |
 
-View type changes (R18): `MessageBlock` gains the `computer` variant above, the 27th block type,
-added at M9 (R39; L06 §5.11 counts 26 until then); new
+View type changes (R18): `MessageBlock` gains the `computer` variant above, the 28th block type,
+added at M9 (R39; `mcp-app` of L15 is the 27th); new
 `ComputerSessionView { id, kind, state, agentId, runId, conversationId, profileId?, askEveryAction,
-actionCount, startedAt, endedAt?, endReason? }`; new `BrowserProfileView { id, name, kind, agentId?,
-engine, sizeBytes, lastUsedAt?, inUse }`; `Agent.permissions.browserProfile` (L10).
+actionCount, startedAt, endedAt?, endReason?, pausedBy?, takeover?, hostId? }`; new
+`BrowserProfileView { id, kind, name?, agentId?, hostId?, engine, sizeBytes, lastUsedAt?, missing,
+inUse }`; `Agent.permissions.browserProfile` (L10).
 
 ## 10. Acceptance criteria
 
@@ -889,6 +900,10 @@ desktop session; L24b §3.2 `hostlink.computer.screencast` carries JPEG chunks o
 
 ### Contracts (coordinator, at the owning milestone)
 
+- Frozen with contract 0.10: the procedures of §3.1, the views and the block of §9, 33 error codes,
+  the seven events of §3.3, the bodies of the bridge messages, the messages of the driver process
+  (`src/contracts/computer-driver.ts`) and `browserBuilds` (`src/contracts/browser-builds.ts`).
+  `secrets.setAllowOnHosts` follows with the hosts in M10.
 - Round 8: procedures `computer.takeover.view` (stream) and `computer.takeover.input` (both
   local-only); error codes `approval.injected_input`, `browser.download_too_large`,
   `browser.filled_page_copy`; message key `computer.desktop.uinput_warning`; L01 bridge call
