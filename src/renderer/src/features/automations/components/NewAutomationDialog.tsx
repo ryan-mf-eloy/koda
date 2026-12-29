@@ -4,8 +4,9 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { Button, Dialog, toast } from '@/design-system/primitives';
 import { newCommandKey, runCommand, type AgentView } from '@/services';
-import { draftProblem, toCreate, type AutomationDraft } from '../lib/draft';
+import { blankDraft, draftProblem, toCreate, type AutomationDraft } from '../lib/draft';
 import { templateDraft, type TemplateId } from '../lib/templates';
+import { offerLaunchAtLogin } from '../store/login-offer';
 import { useAutomationsView } from '../store/view-store';
 import { AutomationForm } from './AutomationForm';
 import { storedTriggerLabel } from './stored-trigger-label';
@@ -21,6 +22,7 @@ export function NewAutomationDialog({ agents }: NewAutomationDialogProps) {
   const navigate = useNavigate();
   const open = useAutomationsView((state) => state.newOpen);
   const template = useAutomationsView((state) => state.newTemplate);
+  const trigger = useAutomationsView((state) => state.newTrigger);
   const setOpen = useAutomationsView((state) => state.setNewOpen);
   const [draft, setDraft] = useState<AutomationDraft | null>(null);
   const [pending, setPending] = useState(false);
@@ -30,15 +32,23 @@ export function NewAutomationDialog({ agents }: NewAutomationDialogProps) {
   const lead = agents[0]?.coreId ?? '';
   const [seenTemplate, setSeenTemplate] = useState<TemplateId | null>(null);
 
+  const [startedWith, setStartedWith] = useState(false);
+
   if (open && template && template !== seenTemplate) {
     setSeenTemplate(template);
     setDraft(templateDraft(template, t, lead));
+  }
+
+  if (open && trigger && !startedWith) {
+    setStartedWith(true);
+    setDraft({ ...blankDraft(lead), triggerKind: trigger });
   }
 
   const close = () => {
     setOpen(false);
     setDraft(null);
     setSeenTemplate(null);
+    setStartedWith(false);
     setKey(newCommandKey());
   };
 
@@ -52,6 +62,7 @@ export function NewAutomationDialog({ agents }: NewAutomationDialogProps) {
         idempotencyKey: key,
       });
       toast({ title: t('toast.created', { name: created.name }), tone: 'success' });
+      void offerLaunchAtLogin(created);
       close();
       navigate(`/automations/${created.id}`);
     } catch {

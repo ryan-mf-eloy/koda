@@ -6,11 +6,14 @@ import type { CoreAutomation, EventCatalogSource } from '@/services';
 import {
   KODA_SOURCE,
   OPEN_SOURCES,
+  resourceOf,
   useEventCatalog,
+  useScopeOptions,
   useSourceAccounts,
 } from '../data/use-event-sources';
 import { eventKey, type AutomationDraft } from '../lib/draft';
 import { DeliveryField } from './DeliveryField';
+import { InstantDelivery } from './InstantDelivery';
 import { PayloadRequestSwitch } from './PayloadRequestSwitch';
 import { ScopeField } from './ScopeField';
 
@@ -31,6 +34,8 @@ export function EventFields({ value, delivery, onChange }: EventFieldsProps) {
   const { sources, ready, label } = useEventCatalog();
   const source = sources.find((row) => row.source === value.source);
   const accounts = useSourceAccounts(source);
+  const accountId = value.accountId || accounts.find((row) => row.isDefault)?.id || accounts[0]?.id;
+  const { options } = useScopeOptions(value.source, value.scopeKind, accountId);
   const set = (patch: Partial<EventDraft>) => onChange({ ...value, ...patch });
   const eventLabel = (name: string) => t(eventKey(value.source, name), { defaultValue: name });
 
@@ -108,9 +113,7 @@ export function EventFields({ value, delivery, onChange }: EventFieldsProps) {
         <ScopeField
           source={value.source}
           kind={value.scopeKind}
-          accountId={
-            value.accountId || accounts.find((row) => row.isDefault)?.id || accounts[0]?.id
-          }
+          accountId={accountId}
           ids={value.scopeIds}
           query={value.query}
           onChange={set}
@@ -122,6 +125,18 @@ export function EventFields({ value, delivery, onChange }: EventFieldsProps) {
           value={value.delivery}
           current={delivery}
           onChange={(next) => set({ delivery: next })}
+        />
+      ) : null}
+      {source?.paths.webhook && accountId && value.delivery !== 'poll' ? (
+        <InstantDelivery
+          source={value.source}
+          name={label(value.source)}
+          accountId={accountId}
+          watched={(value.scopeKind ? value.scopeIds : [undefined]).flatMap((scopeId) => {
+            const resource = resourceOf(value.source, value.scopeKind, scopeId);
+            const name = options?.find((row) => row.id === scopeId)?.label ?? scopeId;
+            return resource ? [{ resource, label: name ?? label(value.source) }] : [];
+          })}
         />
       ) : null}
       <Field

@@ -10,7 +10,6 @@ import {
   timezones,
   toCron,
   type SchedulePreset,
-  type ScheduleSpec,
 } from '../lib/schedule';
 import type { AutomationDraft } from '../lib/draft';
 import { DayChips } from './DayChips';

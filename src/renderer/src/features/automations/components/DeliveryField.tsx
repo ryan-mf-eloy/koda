@@ -48,10 +48,14 @@ export function DeliveryField({ source, value, current, onChange }: DeliveryFiel
         <p role="status" className="text-xs text-warning">
           {t(`needs.${needs}`)}{' '}
           <Link
-            to={`/integrations?integration=${source.source}`}
+            to={
+              needs === 'reachable-address'
+                ? '/settings/automations'
+                : `/integrations?integration=${source.source}`
+            }
             className="font-medium underline underline-offset-2"
           >
-            {t('needs.open')}
+            {t(needs === 'reachable-address' ? 'needs.openSettings' : 'needs.open')}
           </Link>
         </p>
       ) : null}

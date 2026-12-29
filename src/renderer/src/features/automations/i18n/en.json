@@ -221,7 +221,8 @@
       "precheck": "Add the check, or turn off “Skip if nothing changed”"
     },
     "noAgents": "There is no agent yet.",
-    "openAgents": "Create one"
+    "openAgents": "Create one",
+    "copyOf": "Copy: {{name}}"
   },
   "detail": {
     "back": "Automations",
@@ -359,7 +360,8 @@
   },
   "commands": {
     "go": "Go to Automations",
-    "new": "New automation"
+    "new": "New automation",
+    "newWebhook": "New automation with a webhook"
   },
   "loading": "Gathering automations…",
   "mentions": {
@@ -425,7 +427,8 @@
     "accountShort": "Not connected",
     "api-credentialShort": "Needs an API key",
     "reachable-addressShort": "Needs a reachable address",
-    "open": "Open integration"
+    "open": "Open integration",
+    "openSettings": "Open settings"
   },
   "rotate": {
     "title": "Make a new signing secret?",
@@ -553,5 +556,49 @@
       "hint": "You paused it.",
       "short": "Paused"
     }
+  },
+  "subscription": {
+    "state": {
+      "pending": "Waiting for a delivery",
+      "verified": "Receiving",
+      "failing": "Failing"
+    },
+    "title": "Receive events of {{name}} instantly",
+    "description": "A webhook at the service tells Koda about each event. Until it works, Koda keeps looking by itself where it can.",
+    "who": "Who makes the webhook",
+    "by": {
+      "koda": "Koda makes it",
+      "kodaHint": "Needs the permission to manage webhooks at {{name}}.",
+      "manual": "I make it",
+      "manualHint": "Koda shows what to paste in the settings of {{name}}."
+    },
+    "start": "Set up",
+    "tryManual": "Koda could not make the webhook. Choose “I make it” and paste the address yourself.",
+    "failed": "The webhook was not set up.",
+    "pasteThis": "Paste these in the webhook settings of the service.",
+    "koda": "Koda made the webhook at the service.",
+    "noAddress": "No address reaches this computer. Set one in Settings, Automations.",
+    "url": "Address",
+    "verifyToken": "Verify token",
+    "verifyTokenHint": "Meta asks for it next to the address.",
+    "events": "Events to choose there",
+    "verify": "Check for a delivery",
+    "verifyHint": "Send a test from the service, then check.",
+    "waiting": "Waiting for a signed delivery, up to 10 minutes…",
+    "receive": "Receive instantly",
+    "listLabel": "Webhooks of connected apps",
+    "none": "No connected app sends events here yet.",
+    "loadFailed": "Couldn’t load the webhooks.",
+    "usedBy_one": "Used by {{count}} automation or task source",
+    "usedBy_other": "Used by {{count}} automations or task sources",
+    "show": "Details",
+    "removeTitle": "Remove this webhook?",
+    "removeManual": "Koda stops accepting its events. Delete the webhook at the service yourself.",
+    "removeKoda": "Koda deletes the webhook at the service and looks for events by itself again where it can."
+  },
+  "loginOffer": {
+    "title": "Launch Koda at login so schedules run?",
+    "description": "A schedule runs only while Koda is open.",
+    "accept": "Launch at login"
   }
 }

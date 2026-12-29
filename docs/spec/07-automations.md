@@ -20,10 +20,16 @@ Two columns.
 **Left — configuration** (editable form, with Save/Discard when dirty):
 
 1. **When** — trigger type segmented control (Schedule / Event / Webhook).
-   - Schedule: presets (Every hour, Daily, Weekdays, Weekly, Custom), time picker, days of week
-     chips, timezone; a sentence echo: "Runs on weekdays at 9:00 AM (São Paulo)".
-   - Event: integration select + event select + optional filter.
-   - Webhook: generated URL with copy, secret reveal.
+   - Schedule: presets (Every hour, Daily, Weekdays, Weekly, Custom, Cron), time picker, days of
+     week chips, timezone (every IANA zone); a sentence echo: "Runs on weekdays at 9:00 AM
+     (São Paulo)". The next times come from the Core.
+   - Event: the services and events that the Core lists, the account when there are several, what to
+     watch, a filter, and how the event arrives with its delay. What is missing (an account, an API
+     key, an address) says so with the way to add it. "Receive instantly" sets up a webhook at the
+     service: Koda makes it, or shows what to paste (address, events, secret) and checks for a first
+     delivery.
+   - Webhook: the address and the signing secret, which exist once the automation is saved. The
+     secret hides again after 30 seconds; a new one or the secret of the sender can replace it.
 2. **Who** — agent picker (cards with avatar).
 3. **What** — instructions with tokens. Plain-text syntax: `@Nova` mentions an agent (by name),
    `@/release-notes` asks the agent to load a skill (by slug), `{{date}}` is a variable
@@ -45,14 +51,19 @@ the agent's effort as an `EffortPill`; then this week's totals and recent failur
 
 **Right — runs**: summary chips (success rate, avg duration, avg cost), then the run history list:
 status glyph, started (relative), duration, tokens, cost, one-line summary; expanding a run shows
-its output in a quiet inset and "Open conversation". A running entry shows a live timer.
+its output in a quiet inset and "Open conversation". A running entry shows a live timer. A value that
+the Core does not know shows as unknown, and a skipped or failed run gives its reason.
 
-Header actions: enable switch, "Run now" (adds a running entry that completes after ~2s), `⋯`.
+Header actions: enable switch, "Run now" (starts a run on the Core), `⋯`. A pause that Koda made says
+why. Text that an agent wrote has to be read and confirmed before the automation can be on.
+
+The first enabled schedule offers once to launch Koda at login (L26 §5.7).
 
 ## New automation
 
 A dialog with templates first (Morning digest, Triage new issues, Weekly report, Watch CI, Dependency
-updates, Blank), then the same form as the detail in a single column.
+updates, Blank), then the same form as the detail in a single column. "Webhooks" in Integrations opens
+it on a blank automation with the webhook trigger.
 
 ## States
 

@@ -1,4 +1,4 @@
-import { Workflow, CalendarPlus } from 'lucide-react';
+import { CalendarPlus, Webhook, Workflow } from 'lucide-react';
 import type { FeatureManifest } from '@/shared/feature';
 import en from './i18n/en.json';
 import ptBR from './i18n/pt-BR.json';
@@ -9,9 +9,14 @@ export { AuthorNote } from './components/AuthorNote';
 export { AutomationSwitch } from './components/AutomationSwitch';
 export { PausedNote } from './components/PausedNote';
 export { storedTriggerLabel } from './components/stored-trigger-label';
+export { CopyField } from './components/CopyField';
+export { SubscriptionDialog } from './components/SubscriptionDialog';
+export { SubscriptionList } from './components/SubscriptionList';
+export { SubscriptionSetup, SubscriptionStateBadge } from './components/SubscriptionSetup';
 export { useTriggerLabel, type Triggered } from './components/use-trigger-label';
 export { WhenFields } from './components/WhenFields';
 export { useAutomationCommands } from './data/use-automation-commands';
+export { offerLaunchAtLogin } from './store/login-offer';
 export { useAutomation } from './data/use-automations';
 export {
   blankDraft,
@@ -43,6 +48,17 @@ export const automationsFeature: FeatureManifest = {
       run: ({ navigate }) => {
         navigate('/automations');
         useAutomationsView.getState().setNewOpen(true);
+      },
+    },
+    {
+      id: 'automations.newWebhook',
+      titleKey: 'commands.newWebhook',
+      group: 'create',
+      icon: Webhook,
+      keywords: ['webhook', 'automation', 'automação'],
+      run: ({ navigate }) => {
+        navigate('/automations');
+        useAutomationsView.getState().startWith('webhook');
       },
     },
   ],

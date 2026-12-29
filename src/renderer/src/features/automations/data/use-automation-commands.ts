@@ -8,6 +8,7 @@ import {
   type CoreRoutine,
   type OptimisticPatch,
 } from '@/services';
+import { offerLaunchAtLogin } from '../store/login-offer';
 import { LIST_INPUT } from './use-automations';
 
 type Id = CoreAutomation['id'];
@@ -71,6 +72,7 @@ export function useAutomationCommands() {
           ),
         );
         if (!row) return false;
+        void offerLaunchAtLogin(row);
         toast({
           id: `automation-toggle-${id}`,
           title: t(enabled ? 'toast.enabled' : 'toast.paused', { name }),

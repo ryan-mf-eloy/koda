@@ -7,6 +7,7 @@ import {
   draftFromAutomation,
   storedTriggerLabel,
   toCreate,
+  offerLaunchAtLogin,
   toPatch,
   useAutomation,
   type AutomationDraft,
@@ -101,6 +102,7 @@ function RoutineForm({ agentId, routine, onClose, onCreated }: RoutineFormProps)
         agentId: owner,
         idempotencyKey: key,
       });
+      void offerLaunchAtLogin(row);
       // A webhook has its address and secret only now, so the dialog stays open on them.
       if (draft.triggerKind === 'webhook') onCreated?.(row.id);
       else onClose();

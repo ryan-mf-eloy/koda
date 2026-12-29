@@ -1,10 +1,10 @@
-import { Copy } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Field, IconButton, Input, Select, toast } from '@/design-system/primitives';
+import { Field, Input, Select } from '@/design-system/primitives';
 import { ON_THIS_COMPUTER, type AutomationWebhook, type HookScheme } from '@/services';
 import type { AutomationDetail } from '../data/use-automations';
 import type { AutomationDraft } from '../lib/draft';
+import { CopyField } from './CopyField';
 import { PayloadRequestSwitch } from './PayloadRequestSwitch';
 import { SenderSecret } from './SenderSecret';
 import { TestDelivery } from './TestDelivery';
@@ -88,28 +88,12 @@ export function WebhookFields({ value, automation, onChange }: WebhookFieldsProp
 
 function Address({ id, webhook }: { id: string; webhook: AutomationWebhook }) {
   const { t } = useTranslation('automations');
-  const copy = () => {
-    void navigator.clipboard?.writeText(webhook.url);
-    toast({ title: t('toast.copied'), tone: 'success', duration: 2000 });
-  };
   return (
-    <Field
+    <CopyField
+      id={id}
       label={t('form.url')}
+      value={webhook.url}
       hint={`${t(`reach.${webhook.reachability}`)} ${t('form.webhookHint', { payload: '{{event}}' })}`}
-      htmlFor={id}
-    >
-      <Input
-        id={id}
-        readOnly
-        value={webhook.url}
-        className="font-mono text-xs"
-        onFocus={(event) => event.currentTarget.select()}
-        trailing={
-          <IconButton label={t('form.copy')} size="sm" onClick={copy} className="-mr-1.5">
-            <Copy strokeWidth={1.75} />
-          </IconButton>
-        }
-      />
-    </Field>
+    />
   );
 }

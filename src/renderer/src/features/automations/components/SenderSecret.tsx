@@ -1,15 +1,39 @@
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Field, Input, toast } from '@/design-system/primitives';
-import { runCommand, submitWebhookSecret, type CoreAutomation, type HookScheme } from '@/services';
+import {
+  runCommand,
+  submitWebhookSecret,
+  type CoreAutomation,
+  type HookScheme,
+  type SecretFormId,
+} from '@/services';
 
 export interface SenderSecretProps {
   automationId: CoreAutomation['id'];
   scheme: HookScheme;
 }
 
-/** "Use the sender's secret": the value goes through a Secure Form, never into the page's state. */
+/** "Use the sender's secret" of an automation's own webhook. */
 export function SenderSecret({ automationId, scheme }: SenderSecretProps) {
+  return (
+    <VendorSecret
+      ownerId={automationId}
+      claim={(secretFormId) =>
+        runCommand('automations.setWebhookSecret', { id: automationId, secretFormId, scheme })
+      }
+    />
+  );
+}
+
+export interface VendorSecretProps {
+  /** The automation or the subscription that the secret is for. */
+  ownerId: string;
+  claim: (form: SecretFormId) => Promise<unknown>;
+}
+
+/** The value goes through a Secure Form, never into the page's state. */
+export function VendorSecret({ ownerId, claim }: VendorSecretProps) {
   const { t } = useTranslation('automations');
   const id = useId();
   // The value is read once from the field: a rendered state would keep it in memory.
@@ -29,8 +53,7 @@ export function SenderSecret({ automationId, scheme }: SenderSecretProps) {
     if (!value || pending) return;
     setPending(true);
     try {
-      const secretFormId = await submitWebhookSecret(value, automationId);
-      await runCommand('automations.setWebhookSecret', { id: automationId, secretFormId, scheme });
+      await claim(await submitWebhookSecret(value, ownerId));
       setOpen(false);
       toast({ title: t('toast.secretSaved'), tone: 'success' });
     } catch {

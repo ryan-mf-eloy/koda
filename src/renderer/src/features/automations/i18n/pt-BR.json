@@ -221,7 +221,8 @@
       "precheck": "Adicione a verificação ou desligue “Pular se nada mudou”"
     },
     "noAgents": "Ainda não há nenhum agente.",
-    "openAgents": "Criar um"
+    "openAgents": "Criar um",
+    "copyOf": "Copiar: {{name}}"
   },
   "detail": {
     "back": "Automações",
@@ -359,7 +360,8 @@
   },
   "commands": {
     "go": "Ir para Automações",
-    "new": "Nova automação"
+    "new": "Nova automação",
+    "newWebhook": "Nova automação com webhook"
   },
   "loading": "Reunindo automações…",
   "mentions": {
@@ -425,7 +427,8 @@
     "accountShort": "Não conectado",
     "api-credentialShort": "Precisa de chave de API",
     "reachable-addressShort": "Precisa de endereço acessível",
-    "open": "Abrir integração"
+    "open": "Abrir integração",
+    "openSettings": "Abrir configurações"
   },
   "rotate": {
     "title": "Gerar um novo segredo de assinatura?",
@@ -553,5 +556,49 @@
       "hint": "Você a pausou.",
       "short": "Pausada"
     }
+  },
+  "subscription": {
+    "state": {
+      "pending": "Aguardando uma entrega",
+      "verified": "Recebendo",
+      "failing": "Falhando"
+    },
+    "title": "Receber eventos de {{name}} na hora",
+    "description": "Um webhook no serviço avisa o Koda de cada evento. Até funcionar, o Koda continua verificando onde for possível.",
+    "who": "Quem cria o webhook",
+    "by": {
+      "koda": "O Koda cria",
+      "kodaHint": "Precisa da permissão para gerenciar webhooks em {{name}}.",
+      "manual": "Eu crio",
+      "manualHint": "O Koda mostra o que colar nas configurações de {{name}}."
+    },
+    "start": "Configurar",
+    "tryManual": "O Koda não conseguiu criar o webhook. Escolha “Eu crio” e cole o endereço você mesmo.",
+    "failed": "O webhook não foi configurado.",
+    "pasteThis": "Cole estes dados nas configurações de webhook do serviço.",
+    "koda": "O Koda criou o webhook no serviço.",
+    "noAddress": "Nenhum endereço alcança este computador. Defina um em Configurações, Automações.",
+    "url": "Endereço",
+    "verifyToken": "Token de verificação",
+    "verifyTokenHint": "A Meta pede este valor junto com o endereço.",
+    "events": "Eventos para marcar lá",
+    "verify": "Verificar entrega",
+    "verifyHint": "Envie um teste pelo serviço e verifique.",
+    "waiting": "Aguardando uma entrega assinada por até 10 minutos…",
+    "receive": "Receber na hora",
+    "listLabel": "Webhooks dos apps conectados",
+    "none": "Nenhum app conectado envia eventos para cá ainda.",
+    "loadFailed": "Não foi possível carregar os webhooks.",
+    "usedBy_one": "Usado por {{count}} automação ou fonte de tarefas",
+    "usedBy_other": "Usado por {{count}} automações ou fontes de tarefas",
+    "show": "Detalhes",
+    "removeTitle": "Remover este webhook?",
+    "removeManual": "O Koda deixa de aceitar os eventos. Apague você mesmo o webhook no serviço.",
+    "removeKoda": "O Koda apaga o webhook no serviço e volta a verificar os eventos onde for possível."
+  },
+  "loginOffer": {
+    "title": "Abrir o Koda ao iniciar a sessão para os agendamentos executarem?",
+    "description": "Um agendamento só executa com o Koda aberto.",
+    "accept": "Abrir ao iniciar"
   }
 }
