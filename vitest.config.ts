@@ -18,8 +18,9 @@ const ciLimits = process.env.CI ? { testTimeout: 30_000, hookTimeout: 30_000 } :
  * contract-package and Electron-main (pure parts) tests in plain Node, in forked processes because of the native SQLite driver.
  * `contract` runs the contract suites of `test/contract/**` (L28 §5.4) the same way, mock leg
  * only (`pnpm test:contract`); `contract-real` runs them with the real-Core leg as well
- * (`pnpm test:contract:real`, after a test build). `pnpm test` leaves both out. `node` and `contract`
- * load the egress guard (`test/setup/egress-guard.ts`); `smoke` (real vendors, opt-in) does not.
+ * (`pnpm test:contract:real`, after a test build). `pnpm test` leaves both out. `relay` runs the
+ * tests of the workspace packages (L24 §5.8). `node`, `relay` and `contract` load the egress guard
+ * (`test/setup/egress-guard.ts`); `smoke` (real vendors, opt-in) does not.
  */
 export default defineConfig({
   test: {
@@ -55,6 +56,17 @@ export default defineConfig({
             'src/main/**/*.test.ts',
             'test/{lint,vite,i18n,setup,fake-model,fake-provider-http,fixtures}/**/*.test.ts',
           ],
+          setupFiles: [egressGuard],
+          pool: 'forks',
+        },
+      },
+      {
+        test: {
+          name: 'relay',
+          ...ciLimits,
+          root: import.meta.dirname,
+          environment: 'node',
+          include: ['packages/*/src/**/*.test.ts'],
           setupFiles: [egressGuard],
           pool: 'forks',
         },

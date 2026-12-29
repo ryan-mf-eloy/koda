@@ -242,6 +242,21 @@ describe('process-side import rules (L30 §5.12)', () => {
     );
   });
 
+  it('M10: a workspace package stands alone and SSH belongs to core/hosts', async () => {
+    const path = 'packages/relay/src/lint-fixture.ts';
+    for (const from of ['../../../src/core/kernel', '../../noise/src', '@koda/contracts/link'])
+      expect(await rulesFired(path, `import { x } from '${from}';\nvoid x;`), from).toContain(
+        'no-restricted-imports',
+      );
+    expect(await rulesFired(path, "import { a } from './protocol';\nvoid a;")).toEqual([]);
+    expect(await rulesFired(path, 'void Date.now();')).toContain('no-restricted-syntax');
+    const ssh = "import { Client } from 'ssh2';\nvoid Client;";
+    expect(await rulesFired('src/core/workspace/lint-fixture.ts', ssh)).toContain(
+      'no-restricted-imports',
+    );
+    expect(await rulesFired('src/core/hosts/ssh/lint-fixture.ts', ssh)).toEqual([]);
+  });
+
   it('M3 §4.1 rule 1: only core/processes imports child_process', async () => {
     const code = "import { spawn } from 'node:child_process';\nvoid spawn;";
     expect(await rulesFired('src/core/tools/lint-fixture.ts', code)).toContain(

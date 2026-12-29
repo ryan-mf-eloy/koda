@@ -5,6 +5,7 @@ export function isTestPath(path: string): boolean {
   return (
     /^src\/(?:main|core|contracts)\/.+\.test\.ts$/.test(path) ||
     /^src\/renderer\/src\/.+\.test\.tsx?$/.test(path) ||
+    /^packages\/[^/]+\/src\/.+\.test\.ts$/.test(path) ||
     /^test\/(?:lint|vite|i18n|setup|fake-model|fake-provider-http|fixtures)\/.+\.test\.ts$/.test(
       path,
     ) ||

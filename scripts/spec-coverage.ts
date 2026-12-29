@@ -31,7 +31,7 @@ function filesIn(dir: string) {
 
 function testTitles() {
   const titles = new Map<string, string[]>();
-  for (const file of ['src', 'test', 'e2e'].flatMap(filesIn).filter(isTestPath)) {
+  for (const file of ['src', 'packages', 'test', 'e2e'].flatMap(filesIn).filter(isTestPath)) {
     for (const [id, hits] of titleMatches(file, read(file))) {
       titles.set(id, [...(titles.get(id) ?? []), ...hits]);
     }

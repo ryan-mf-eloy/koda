@@ -156,7 +156,7 @@ function coreConfig() {
       },
     },
     {
-      files: [`${core}/provider-net/**/*.test.ts`],
+      files: [`${core}/{provider-net,remote}/**/*.test.ts`],
       rules: {
         'no-restricted-imports': ['error', coreImportRules({ network: true, testHelpers: true })],
       },
@@ -174,6 +174,20 @@ function coreConfig() {
         'no-restricted-imports': [
           'error',
           coreImportRules({ network: true, testHelpers: true, browser: true }),
+        ],
+      },
+    },
+    {
+      // L24b §5.1: one folder holds the SSH client. Every other module asks for a channel.
+      files: [`${core}/hosts/ssh/**/*.ts`],
+      rules: { 'no-restricted-imports': ['error', coreImportRules({ network: true, ssh: true })] },
+    },
+    {
+      files: [`${core}/hosts/ssh/**/*.test.ts`],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          coreImportRules({ network: true, testHelpers: true, ssh: true }),
         ],
       },
     },
@@ -212,13 +226,15 @@ const NETWORK_MESSAGE =
   'Only core/provider-net reaches the network or a model SDK (M2 breakdown §4.1); use its ports.';
 const FETCH_GLOBAL = { name: 'fetch', message: NETWORK_MESSAGE };
 /**
- * The Core files that may open sockets: provider-net, the dev-attach loopback listener and the
- * egress proxy (L09 §5.11: the loopback listener of sandboxed commands and its upstream dialer).
+ * The Core files that may open sockets: provider-net, the dev-attach loopback listener, the
+ * egress proxy (L09 §5.11: the loopback listener of sandboxed commands and its upstream dialer)
+ * and the server of remote access (L24 §5.2).
  */
 const NETWORK_FILES = [
   'src/core/provider-net/**/*.ts',
   'src/core/host/dev-attach.ts',
   'src/core/egress-proxy/**/*.ts',
+  'src/core/remote/**/*.ts',
 ];
 
 const PROCESS_MESSAGE =
@@ -238,9 +254,15 @@ const PROCESS_FILES = [
 /**
  * The Core's import rule. `network: false` also forbids the network modules and model SDKs;
  * `testHelpers: false` forbids the shared fakes under `test/` (tests only); `processes: false`
- * forbids `child_process`; `browser: false` forbids `playwright-core`.
+ * forbids `child_process`; `browser: false` forbids `playwright-core`; `ssh: false` forbids `ssh2`.
  */
-function coreImportRules({ network, testHelpers = false, processes = false, browser = false }) {
+function coreImportRules({
+  network,
+  testHelpers = false,
+  processes = false,
+  browser = false,
+  ssh = false,
+}) {
   const patterns = [
     { group: ['electron/*', 'react', 'react-dom', 'react/*'], message: 'Not in the Core.' },
     { group: ['@/*', '**/renderer/**'], message: 'The Core never imports the renderer.' },
@@ -252,6 +274,7 @@ function coreImportRules({ network, testHelpers = false, processes = false, brow
     paths.push({ name, message: 'Only the driver process (src/driver) moves the pointer.' });
   if (!browser)
     paths.push({ name: 'playwright-core', message: 'Only core/computer drives a browser.' });
+  if (!ssh) paths.push({ name: 'ssh2', message: 'Only core/hosts/ssh opens an SSH connection.' });
   if (!testHelpers) {
     patterns.push({
       group: [
@@ -393,6 +416,24 @@ export default tseslint.config(
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
       ],
       'no-console': ['error', { allow: ['warn', 'error'] }],
+    },
+  },
+  {
+    // The workspace packages stand alone: the relay runs on a machine without Koda (L24 §5.8).
+    files: ['packages/*/src/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              regex: '^@koda/contracts|^electron$|(^|/)\\.\\./(.*/)?(src|noise|relay)/',
+              message: 'A package of packages/ imports only its own files and its dependencies.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-syntax': ['error', ...nondeterminism],
     },
   },
   {

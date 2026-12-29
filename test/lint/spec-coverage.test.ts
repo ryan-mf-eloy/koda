@@ -96,6 +96,7 @@ describe('L28 AC 1: trace a numbered criterion to an automated test', () => {
     for (const name of [
       'src/core/x/a.test.ts',
       'src/renderer/src/b.test.tsx',
+      'packages/relay/src/rooms.test.ts',
       'test/contract/c.contract.ts',
       'e2e/test.spec.ts',
       'e2e/electron/d.electron.ts',
@@ -104,6 +105,7 @@ describe('L28 AC 1: trace a numbered criterion to an automated test', () => {
     for (const name of [
       'src/core/x.ts',
       'docs/d.test.ts',
+      'packages/relay/node_modules/ws/a.test.ts',
       'test/old/dead.test.ts',
       'e2e/screenshots.spec.ts',
       'src/renderer/src/not-a-test.tsx',
