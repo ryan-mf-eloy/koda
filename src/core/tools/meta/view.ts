@@ -18,6 +18,9 @@ export interface ToolCallRowInput {
   errorCode: string | null;
   added: number | null;
   removed: number | null;
+  /** Of an action in the browser or on the screen (L23 §9). */
+  actionClass?: ToolCallRowEntity['actionClass'];
+  frame?: string | undefined;
 }
 
 /** `label` is the name of the tool; the renderer shows the translation of `labelKey` instead. */
@@ -80,6 +83,8 @@ export function toolCallRow(input: ToolCallRowInput): ToolCallRowView | null {
       : {}),
     ...(input.removed !== null && kind === 'edit' ? { removed: input.removed } : {}),
     ...(output !== undefined ? { output: output.slice(0, 2000) } : {}),
+    ...(input.actionClass ? { actionClass: input.actionClass } : {}),
+    ...(input.frame ? { frame: input.frame } : {}),
   };
 }
 

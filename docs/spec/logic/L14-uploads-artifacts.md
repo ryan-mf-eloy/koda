@@ -449,6 +449,8 @@ superseding an answer suspends reuse while preserving its history. Release the i
 when the message is deleted, its history is purged or the step disappears. Maintenance
 also releases images from failed, denied, skipped and cancelled calls. An association
 protects the file from collection while a missing reference is being repaired.
+One exception: the desktop reads the picture of a finished `browser_screenshot` or `computer` call of a
+visible reply, for the row of the call (L23 §9, R4832). A paired device does not.
 
 Guarded `web_fetch` can also request the offline article HTML as an intermediate value for
 its bounded plain text and Markdown renderers.

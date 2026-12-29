@@ -134,7 +134,8 @@ export function createMachine(deps: SessionDeps): Machine {
       if (!action) return;
       delete live.action;
       rows.counted(tx, live.id);
-      records.log(tx, live.actor, 'computer.action', 'system', {
+      const at = { ...live.actor, stepId: action.stepId };
+      records.log(tx, at, 'computer.action', 'system', {
         computerSessionId: live.id,
         n: live.row.action_count + 1,
         class: action.class,

@@ -1,4 +1,5 @@
 import { toolCallRow } from '../../tools';
+import { ComputerActionClassSchema } from '@koda/contracts/entities/computer';
 import type { ToolCallState } from '@koda/contracts/entities/tool';
 import type { WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
@@ -32,6 +33,32 @@ function shortPath({ target, view_kind: kind, output_dir: root }: CallRow): stri
   return /^[\\/]/.test(target.slice(root.length)) ? target.slice(root.length + 1) : target;
 }
 
+/**
+ * What a call did in the browser or on the screen: the class of its first action (a second one only
+ * looks at what changed), and the picture that the model got, which is redacted (L23 §9, R4831).
+ */
+function computerAction(tx: WriteTx, stepId: string, { tool_name: tool, run_id: run }: CallRow) {
+  if (tool !== 'computer' && !tool.startsWith('browser_')) return {};
+  const { conn } = tx;
+  const actionClass = ComputerActionClassSchema.safeParse(
+    conn
+      .prepare(
+        `select json_extract(payload, '$.class') from session_events
+          where run_id = ? and step_id = ? and type = 'computer.action' order by seq limit 1`,
+      )
+      .pluck()
+      .get(run, stepId),
+  );
+  const frame = conn
+    .prepare(
+      `select i.blob_id from tool_result_images i join tool_calls c on c.step_id = i.step_id
+        where i.step_id = ? and c.status = 'done' order by i.ord limit 1`,
+    )
+    .pluck()
+    .get(stepId) as string | undefined;
+  return { actionClass: actionClass.data, frame };
+}
+
 /** Where a CLI notification of a call waits until its owner is known (`cli/tools.ts`). */
 export const pendingKey = (runId: string, providerCallId: string) =>
   `runtime.pending.${runId}.${providerCallId}`;
@@ -57,6 +84,7 @@ export function stepRow(ctx: EngineCtx, tx: WriteTx, stepId: string, create: boo
     errorCode: call.error_code,
     added: call.added,
     removed: call.removed,
+    ...computerAction(tx, stepId, call),
   });
   if (!row) return;
   // The CLI said that the call started before it asked Koda for permission: one row for both.

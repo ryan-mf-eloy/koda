@@ -4,6 +4,7 @@ import { BlobIdSchema } from '@koda/contracts/entities/storage';
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../kernel';
 import { resolvers, type Gate, type BlobVisibility } from './owner-queries';
+import { actionPicture } from './tool-images';
 import { scanRefs } from './reconcile';
 import { RETAIN_MS } from './derivatives';
 import type { createDownloads } from './downloads';
@@ -29,6 +30,7 @@ export function createOwners(
   const refs = db.conn.prepare(
     'SELECT owner_kind,owner_id,created_at FROM blob_refs WHERE blob_id=?',
   );
+  const picture = db.conn.prepare(actionPicture);
   const lookups = new Map(
     resolvers.map((r) => [
       String(r.kind),
@@ -93,8 +95,10 @@ export function createOwners(
     const { owner_kind, owner_id, created_at } = owner;
     if (owner_kind === 'skill_file' && reviewText(owner_id))
       return principal === 'local-desktop' && created_at > clock.now() - REVIEW_TTL;
-    // Internal tool payloads are consumed through the owning step, never a bare digest.
-    if (owner_kind === 'tool_result') return false;
+    // Internal tool payloads are consumed through the owning step, never a bare digest. The person
+    // at this computer sees the picture of an action, as they see the frames of its session.
+    if (owner_kind === 'tool_result')
+      return principal === 'local-desktop' && picture.get(id, owner_id) !== undefined;
     if (owner_kind === 'mcp_app' && !visibility.mcpApp?.(principal, owner_id, id)) return false;
     if (owner_kind === 'artifact_download') return downloads.allowed(principal, owner_id, id);
     // Staging preserves the bytes while the import is under review. It never grants a read.

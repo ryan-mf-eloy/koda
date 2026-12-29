@@ -193,9 +193,9 @@ function sessionRecords(
 ): SessionRecords {
   return {
     show: sessionCard(k, { engine, messageOf }),
-    log(tx, { runId, sessionId }, type, principal, payload) {
+    log(tx, { runId, sessionId, stepId }, type, principal, payload) {
       // The log parses the payload with the schema of its type.
-      engine.log.append(tx, sessionId, { type, principal, runId, payload } as never);
+      engine.log.append(tx, sessionId, { type, principal, runId, stepId, payload } as never);
     },
     publish(tx, name, principal, payload, runId) {
       const entity = runId === null ? undefined : { entityKind: 'run', entityId: runId, runId };

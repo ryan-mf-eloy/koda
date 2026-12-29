@@ -40,7 +40,7 @@ export interface ComputerNews {
 export interface SessionRecords {
   log<T extends SessionLogType>(
     tx: WriteTx,
-    actor: Pick<ComputerActor, 'runId' | 'sessionId'>,
+    actor: Pick<ComputerActor, 'runId' | 'sessionId'> & { stepId?: string | undefined },
     type: T,
     principal: Principal,
     payload: SessionLogPayload<T>,

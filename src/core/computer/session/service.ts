@@ -149,13 +149,21 @@ export function createSessions(deps: SessionDeps): SessionService {
         )
         .sort((a, b) => b.row.started_at - a.row.started_at || (a.id < b.id ? 1 : -1))
         .map((live) => viewOf(deps, live)),
-    denied(id, { class: actionClass, name, params }) {
+    denied(id, { class: actionClass, name, params, stepId }) {
       const live = machine.live.get(id);
       if (!live) return;
       const { action } = live;
       const startedAt = deps.clock.now();
       machine.save(live, (tx) => {
-        live.action = { class: actionClass, name, params, startedAt, began: false, target: null };
+        live.action = {
+          class: actionClass,
+          name,
+          params,
+          stepId,
+          startedAt,
+          began: false,
+          target: null,
+        };
         machine.record(tx, live, 'denied');
       });
       if (action) live.action = action;

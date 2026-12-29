@@ -22,11 +22,11 @@ async function world(pages: Parameters<typeof siteProcess>[0]) {
 
 describe.skipIf(!hasChromium)('the page of a live browser', { timeout: 60_000 }, () => {
   it('L23 §9: its address shows without the secret in it, and is the one of the request while the person has the page', async () => {
-    const { t, site, agent, live } = await world({
-      '/': `<button onclick="location='/signed-in?code=only-the-person-sees'">Sign in</button>`,
-      '/signed-in': '<h1>Welcome</h1><button>Next</button>',
-    });
     const secret = 'sk-ant-api03-' + 'a1B2c3D4'.repeat(11) + 'AA';
+    const { t, site, agent, live } = await world({
+      [`/?token=${secret}`]: `<button onclick="location='/signed-in?code=only-the-person-sees'">Place order</button>`,
+      '/signed-in?code=only-the-person-sees': '<h1>Welcome</h1><button>Next</button>',
+    });
     const runId = await agent.run([
       { name: 'browser_open', args: { url: `${site.url}/?token=${secret}` } },
       { name: 'browser_click', args: { ref: 's1e2' } },
@@ -53,5 +53,19 @@ describe.skipIf(!hasChromium)('the page of a live browser', { timeout: 60_000 },
     const [over] = (await t.client.computer.sessions.list({ runId })).items;
     expect(over).toMatchObject({ state: 'ended' });
     expect(over).not.toHaveProperty('url');
+    // The rows of the reply: what each call did, and nothing of the page that the person had.
+    const { items } = await t.client.messages.list({
+      conversationId: agent.conversationId,
+      limit: 50,
+    });
+    const rows = items
+      .flatMap(({ blocks }) => blocks)
+      .flatMap((block) => (block.type === 'work' ? block.calls : []));
+    expect(rows.map(({ status, actionClass }) => [status, actionClass])).toEqual([
+      ['done', 'navigate'],
+      ['done', 'pointer'],
+      ['done', 'observe'],
+    ]);
+    expect(JSON.stringify(rows)).not.toMatch(/"frame"|only-the-person-sees/);
   });
 });

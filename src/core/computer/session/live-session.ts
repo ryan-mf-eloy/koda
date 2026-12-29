@@ -36,7 +36,10 @@ export interface LiveSession {
   closing?: Promise<void>;
 }
 
-export interface RunningAction extends Pick<ComputerAction<unknown>, 'class' | 'name' | 'params'> {
+export interface RunningAction extends Pick<
+  ComputerAction<unknown>,
+  'class' | 'name' | 'params' | 'stepId'
+> {
   startedAt: number;
   /** The work was called, so the page or the screen can have changed. */
   began: boolean;

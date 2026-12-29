@@ -847,6 +847,9 @@ actionCount, startedAt, endedAt?, endReason?, pausedBy?, takeover?, hostId? }`; 
 inUse }`; `Agent.permissions.browserProfile` (L10). `url` is the page of a live browser, redacted as in
 `browser_tabs`. It is absent while the session is `taken_over` or `ended`, and for a page that is not
 http(s) (R4827). `ToolCall` gains `actionClass?` and `frame?`, both from the action of its step (R4825).
+`actionClass` is the class of the first `computer.action` of the step; a call that did nothing has none.
+`frame` is the redacted picture that the model got with the result, so only a call that shows one has it,
+and it goes with that result (R4831). A take-over gives no picture.
 
 The block `computer` (R4826): one for each session, in the reply that its run had open when the
 session started. It changes in place with the session and after each action, and goes on changing when
