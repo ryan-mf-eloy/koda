@@ -4,7 +4,6 @@ import type { AvailabilityCtx, ToolCtx, ToolResult, WorkTools } from '../../tool
 import { appendMessage, nextOrd } from '../messages/append';
 import { engineHarness, type HarnessDb } from '../runs/testing';
 import { requireRun } from '../runs/rows';
-import { testDeliveries } from './testing-deliveries';
 import { DEFAULT_CHANNEL_LIMITS, type ChannelLimits, type ChannelsDeps } from './ports';
 import type { WorkerRow } from './ports';
 
@@ -45,9 +44,6 @@ export function channelHarness(
   ctx.taint.state = (id) => levels.get(id) ?? 'clean';
   ctx.taint.seed = (from, to) => raise(to, levels.get(from) ?? 'clean');
   ctx.taint.raise = (id, level) => raise(id, level);
-
-  let refuse = false;
-  core.channels.attachDeliveries(testDeliveries(ctx, { refuse: () => refuse }));
 
   let calls = 0;
   const { tools } = core.channels;
@@ -98,7 +94,6 @@ export function channelHarness(
     limits,
     levels,
     taint: raise,
-    refuseDeliveries: (on: boolean) => void (refuse = on),
     /** A channel whose first agent leads. */
     team(...agentIds: string[]): Id<'cnv'> {
       const [leadAgentId = ''] = agentIds;

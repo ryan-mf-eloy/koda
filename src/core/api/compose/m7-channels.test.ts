@@ -1,11 +1,16 @@
+import { channelDeps } from './m7-channels';
+import type { Kernel } from './types';
+import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { expect, it } from 'vitest';
 import { turn } from './m4-fixture';
-import { after, calls, channelDesktop, says } from './m7-channels-fixture';
+import { after, calls, teamDesktop, says } from './m7-channels-fixture';
+
+const desktop = teamDesktop(() => startFakeProviderServer([...defaultRoutes]));
 
 /** L19 over a composed Core: the pipeline, the assembler, the ledger and the procedures. */
 
 it('L19 AC 7: two assigned workers finish and the lead answers once with both results', async () => {
-  const d = await channelDesktop();
+  const d = await desktop();
   const [ada, bob, cleo] = [await d.agent('Ada'), await d.agent('Bob'), await d.agent('Cleo')];
   const team = await d.channel([ada, bob, cleo]);
   await d.t.load([
@@ -64,7 +69,7 @@ it('L19 AC 7: two assigned workers finish and the lead answers once with both re
 });
 
 it('L19 AC 12: the ledger gives a worker its own agent and the request its whole cost', async () => {
-  const d = await channelDesktop();
+  const d = await desktop();
   const [ada, bob] = [await d.agent('Ada'), await d.agent('Bob')];
   const team = await d.channel([ada, bob]);
   await d.t.load([
@@ -94,4 +99,38 @@ it('L19 AC 12: the ledger gives a worker its own agent and the request its whole
       direct.runId,
     ),
   ).toEqual([{ purpose: 'chat', agent_id: bob, parent_run_id: null }]);
+});
+
+it('L19 AC 18: only the prompt a person wrote for a workspace automation names targets', async () => {
+  const d = await desktop();
+  const { db } = d.runs.ctx;
+  const { automationPrompt } = channelDeps(
+    { db, settings: { get: () => undefined } } as unknown as Kernel,
+    {
+      policy: { isReachable: () => true },
+      redactor: { redact: (text: string) => ({ text }) },
+    } as never,
+  );
+  const add = (n: number, owner: 'workspace' | 'agent', author: 'user' | 'agent') =>
+    db.write(({ conn }) => {
+      conn
+        .prepare(
+          `insert into automations (id, owner_kind, author_kind, name, prompt, trigger_kind, cron, tz,
+             overlap, created_at, updated_at)
+           values (?, ?, ?, 'Tide', 'Ask @Eve', 'schedule', '0 9 * * *', 'UTC', 'skip', 0, 0)`,
+        )
+        .run(`${owner === 'agent' ? 'rtn' : 'aut'}_${String(n)}`, owner, author);
+      conn
+        .prepare(
+          `insert into automation_runs (id, automation_id, cause, status, created_at)
+           select ?, id, 'manual', 'running', 0 from automations order by rowid desc limit 1`,
+        )
+        .run(`arn_${String(n)}`);
+      return automationPrompt?.(`arn_${String(n)}`);
+    });
+  expect(add(1, 'workspace', 'user')).toBe('Ask @Eve');
+  expect(add(2, 'agent', 'agent')).toBeNull();
+  // The table refuses this pair today. The rule does not lean on it.
+  d.t.db.pragma('ignore_check_constraints = on');
+  expect(add(3, 'workspace', 'agent')).toBeNull();
 });

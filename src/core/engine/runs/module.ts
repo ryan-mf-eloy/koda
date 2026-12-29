@@ -1,6 +1,8 @@
 import { createChannels } from '../channels';
+import { joinConversation } from '../channels/join';
 import { DEFAULT_CHANNEL_LIMITS, type ChannelHooks } from '../channels/ports';
 import { createExternalDelivery } from '../sessions/external';
+import { createDeliveries } from '../messages/deliver';
 import { createWorkRuns } from '../queue/work-run';
 import type { Principal } from '@koda/contracts/principal';
 import type { SendInput } from '@koda/contracts/rpc/sessions';
@@ -48,6 +50,7 @@ export function createEngineCore(deps: EngineRunsDeps) {
   });
   const external = createExternalDelivery(ctx);
   const work = createWorkRuns(ctx);
+  const deliveries = createDeliveries(ctx, deps.join ?? joinConversation);
   ctx.onFinished = (runId) => {
     external.finish(runId);
     deps.onFinished?.(runId);
@@ -68,6 +71,7 @@ export function createEngineCore(deps: EngineRunsDeps) {
     wrap: (_source, text) => text,
     ...deps.channels,
     work,
+    deliveries,
     transitions,
     updateIn: (...args) => writer.updateIn(...args),
     completeRun: (runId, status, tx) => writer.completeRun(runId, status, tx),
@@ -113,6 +117,7 @@ export function createEngineCore(deps: EngineRunsDeps) {
     ctx,
     external,
     work,
+    deliveries,
     hub,
     log,
     transitions,

@@ -371,12 +371,28 @@ it('the lead can cancel a worker of its own request, and none of another', async
   expect(h.worker(workerId)).toMatchObject({ state: 'cancelled', summary: 'Not needed' });
 });
 
+it('L09 §5.6.1: a run for somebody from outside gives no work to anybody', async () => {
+  const { runId } = lead();
+  expect(h.available(runId)).toContain('channel_assign');
+  h.db.write((tx) =>
+    tx.conn.prepare("update runs set instruction_source = 'external' where id = ?").run(runId),
+  );
+  for (const name of ['channel_assign', 'channel_transfer', 'delegate'])
+    expect(h.available(runId)).not.toContain(name);
+  await expect(assign(runId, bob)).rejects.toThrow(code('tool.unavailable'));
+  await expect(h.call('channel_transfer', runId, { agentId: bob, note: 'Yours' })).rejects.toThrow(
+    code('tool.unavailable'),
+  );
+  expect(h.workers()).toEqual([]);
+});
+
 it('a refused delivery does not stop the worker from ending', async () => {
   const { runId } = lead();
   const { workerId } = await assign(runId, bob);
   h.pass();
-  h.refuseDeliveries(true);
+  h.ctx.maintenance.add(team);
   h.end(workerId, 'Done');
+  h.ctx.maintenance.delete(team);
   expect(h.worker(workerId).state).toBe('finished');
 });
 

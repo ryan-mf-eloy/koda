@@ -61,4 +61,21 @@ describe('L18 §2.6 transaction delivery', () => {
     expect(t.rows()).toHaveLength(0);
     expect(subscriber).not.toHaveBeenCalled();
   });
+  it.each(['invented.name', 'toString'])('L18 AC 20: refuses the unknown name %s', (name) => {
+    const emit = vi.spyOn(t.deps.domainBus, 'emit');
+    const count = () => t.db.conn.prepare('select count(*) from events').pluck().get();
+    const before = count();
+    let thrown: unknown;
+    try {
+      t.db.write((tx) =>
+        publishEvent(t.deps, tx, name as never, 'system', { note: 'private' } as never),
+      );
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toMatchObject({ code: 'events.unknown_name' });
+    expect(JSON.stringify({ ...(thrown as object) })).not.toMatch(/private|invented|toString/);
+    expect(count()).toBe(before);
+    expect(emit).not.toHaveBeenCalled();
+  });
 });

@@ -1,3 +1,4 @@
+import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { expect, it, onTestFinished, vi } from 'vitest';
 import * as z from 'zod';
@@ -6,7 +7,9 @@ import { makeCanary } from '../../../../test/canaries';
 import type { OAuthTransport } from '../../provider-net';
 import * as testing from '../testing';
 import { turn } from './m4-fixture';
-import { after, channelDesktop } from './m7-channels-fixture';
+import { after, teamDesktop } from './m7-channels-fixture';
+
+const desktop = teamDesktop(() => startFakeProviderServer([...defaultRoutes]));
 
 const id = 'slack';
 const operation = 'slack_read_channel';
@@ -82,7 +85,7 @@ async function connect({ integrations, secrets }: KodaClient, marker: string) {
 it('L19 AC 20, L09 AC 24: a worker asks before it reads Slack for a caller without a grant', async () => {
   const marker = makeCanary();
   const reads = peer(marker);
-  const d = await channelDesktop();
+  const d = await desktop();
   const { client } = d.t;
   await connect(client, marker);
   const [ada, bob] = [await d.agent('Ada'), await d.agent('Bob')];

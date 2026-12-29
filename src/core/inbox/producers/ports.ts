@@ -24,6 +24,8 @@ export interface RunSnapshot {
   /** The message the run answered: a failed run's Retry uses it (`runs.retry`). */
   inputMessageId: string | null;
   taskId: string | null;
+  /** Set on a run that an automation started. */
+  automationRunId: string | null;
   /** `runs.updated_at`: when a rebuild says the run became blocked. */
   changedAt: number;
   /** A step of the run is `unknown` (L06 §6.2). */

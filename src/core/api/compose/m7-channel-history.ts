@@ -16,6 +16,8 @@ interface Row {
   author_agent_id: string | null;
   run_id: string | null;
   text: string;
+  /** What another run left here: `{ runId, taint }` (L06 §5.10). */
+  delivered: string | null;
 }
 type Attributed = Omit<Extract<HistoryEntry, { kind: 'user' }>, 'status' | 'branch'>;
 
@@ -54,9 +56,8 @@ export function channelHistory(db: Db) {
   /** A post made by a tool call of a run in this session: the call and its result say it already. */
   const posted = db.conn
     .prepare(
-      `select 1 from messages m join runs r on r.id = m.run_id and r.session_id = m.session_id
-        where m.id = ? and not exists (select 1 from steps s where s.message_id = m.id)
-          and exists (select 1 from steps s where s.run_id = r.id and s.kind = 'model')`,
+      `select 1 from messages m join runs r on r.session_id = m.session_id
+        where m.id = ? and r.id = json_extract(?, '$.runId')`,
     )
     .pluck();
   const envelopeOf = (id: string) => createHash('sha256').update(id).digest('hex').slice(0, 16);
@@ -76,7 +77,8 @@ export function channelHistory(db: Db) {
       textOf,
       attributed(row) {
         if (row.author_kind !== 'agent') return undefined;
-        if (row.author_agent_id === reader) return posted.get(row.id) ? 'left out' : undefined;
+        if (row.author_agent_id === reader)
+          return row.delivered && posted.get(row.id, row.delivered) ? 'left out' : undefined;
         const said = prose.get(row.id) as string;
         if (said.trim() === '') return 'left out';
         const name = row.author_agent_id ? nameOf.get(row.author_agent_id) : undefined;

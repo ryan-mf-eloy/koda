@@ -26,6 +26,7 @@ interface RunRow {
   parent_run_id: string | null;
   input_message_id: string | null;
   task_id: string | null;
+  automation_run_id: string | null;
   updated_at: number;
   unknown_step: number;
 }
@@ -46,7 +47,7 @@ interface ApprovalRow {
 }
 
 const RUN_SELECT = `select id, agent_id, conversation_id, status, resume_to, hold_reason, hold_until,
-  parent_run_id, input_message_id, task_id, updated_at,
+  parent_run_id, input_message_id, task_id, automation_run_id, updated_at,
   exists (select 1 from tool_calls t where t.run_id = runs.id and t.status = 'unknown') as unknown_step
   from runs`;
 
@@ -67,6 +68,7 @@ function runOf(row: RunRow): RunSnapshot {
     parentRunId: row.parent_run_id,
     inputMessageId: row.input_message_id,
     taskId: row.task_id,
+    automationRunId: row.automation_run_id,
     changedAt: row.updated_at,
     hasUnknownStep: row.unknown_step === 1,
   };

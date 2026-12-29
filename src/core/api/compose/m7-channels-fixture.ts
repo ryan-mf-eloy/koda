@@ -1,18 +1,14 @@
 import { expect, onTestFinished, vi } from 'vitest';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
-import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import * as engine from '../../engine';
-import { testDeliveries } from '../../engine/channels/testing-deliveries';
 import { desktopFixture, POLL, turn, type Desktop } from './m4-fixture';
 import { device } from './m5-grants-fixture';
 
-/**
- * A desktop with a team over the scripted model. Only the port that posts into another
- * conversation is a stand-in, and it appends real messages.
- */
+/** A desktop with a team over the scripted model. */
 
-const standard = desktopFixture(() => startFakeProviderServer([...defaultRoutes]), device);
+type Provider = Parameters<typeof desktopFixture>[0];
+export const teamDesktop = (start: Provider) => () => channelDesktop(desktopFixture(start, device));
 
 export interface WorkerFacts {
   run_id: string;
@@ -32,12 +28,11 @@ export interface WorkerFacts {
   synthesize: number;
 }
 
-export async function channelDesktop(open: () => Promise<Desktop> = standard) {
+export async function channelDesktop(open: () => Promise<Desktop>) {
   let runs: engine.EngineRuns | undefined;
   const real = engine.createEngineRuns;
   const spy = vi.spyOn(engine, 'createEngineRuns').mockImplementation((deps) => {
     runs = real(deps);
-    runs.channels.attachDeliveries(testDeliveries(runs.ctx));
     return runs;
   });
   onTestFinished(() => void spy.mockRestore());

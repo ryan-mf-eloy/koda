@@ -2,7 +2,8 @@ import type { RunState } from '@koda/contracts/entities/session';
 import type { WriteTx } from '../../db';
 import type { EngineCtx } from '../runs/context';
 import { readRun, type RunRow } from '../runs/rows';
-import type { Deliveries, WorkerRow } from './ports';
+import type { Deliveries } from '../queue/ports';
+import type { WorkerRow } from './ports';
 import { finalMessage } from './worker-rows';
 import type { WorkerStates } from './worker-state';
 

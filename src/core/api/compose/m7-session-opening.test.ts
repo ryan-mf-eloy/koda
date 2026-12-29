@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import type { WorkRunStart } from '../../engine';
-import { attendedRun } from '../../engine/queue/check-run';
 import { connectSubscription } from './m6-codex-client-fixture';
 import { channelDesktop } from './m7-channels-fixture';
 
@@ -29,7 +28,20 @@ async function setup() {
     start: (conversationId: string, extra: Partial<WorkRunStart> = {}) =>
       db.write((tx) =>
         d.runs.work.start(tx, {
-          ...attendedRun('task', 'system'),
+          trigger: 'task',
+          purpose: 'chat',
+          principal: 'system',
+          unattended: false,
+          instructionSource: 'owner',
+          modeCap: null,
+          chainDepth: 0,
+          depth: 0,
+          parentRunId: null,
+          rootRunId: null,
+          retryOfRunId: null,
+          taskId: null,
+          automationRunId: null,
+          lenderRunId: null,
           agentId: moss,
           conversationId,
           session: 'active',

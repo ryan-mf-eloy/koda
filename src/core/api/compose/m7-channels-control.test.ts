@@ -1,5 +1,8 @@
+import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { expect, it } from 'vitest';
-import { after, calls, channelDesktop, says, type ChannelDesktop } from './m7-channels-fixture';
+import { after, calls, teamDesktop, says, type ChannelDesktop } from './m7-channels-fixture';
+
+const desktop = teamDesktop(() => startFakeProviderServer([...defaultRoutes]));
 
 /** `channels.*` and `workers.*` as a client calls them (L19 §3). */
 
@@ -26,7 +29,7 @@ async function atWork(d: ChannelDesktop) {
 }
 
 it('L19 AC 1: the lead gets the channel prompt with the members and the channel tools', async () => {
-  const d = await channelDesktop();
+  const d = await desktop();
   const [ada, bob] = [await d.agent('Ada'), await d.agent('Bob')];
   const team = await d.channel([ada, bob]);
   await d.t.load([says('Hello', 'Hello.')]);
@@ -42,7 +45,7 @@ it('L19 AC 1: the lead gets the channel prompt with the members and the channel 
 });
 
 it('L19 AC 4, AC 22: a mention brings the agent in, and the members and the notice show it', async () => {
-  const d = await channelDesktop();
+  const d = await desktop();
   const [ada, zoe] = [await d.agent('Ada'), await d.agent('Zoe')];
   const team = await d.channel([ada]);
   await d.t.load([says('look at this', 'Looking.')]);
@@ -74,7 +77,7 @@ it('L19 AC 4, AC 22: a mention brings the agent in, and the members and the noti
 });
 
 it('L19 AC 9: Stop and Continue through the client keep one session', async () => {
-  const d = await channelDesktop();
+  const d = await desktop();
   const { id } = await atWork(d);
   const { workers } = d.t.client;
   const workerId = wrk(d);
@@ -107,7 +110,7 @@ it('L19 AC 9: Stop and Continue through the client keep one session', async () =
 });
 
 it('L19 AC 16: removing a member cancels its work here; the lead stays', async () => {
-  const d = await channelDesktop();
+  const d = await desktop();
   const { ada, bob, id } = await atWork(d);
   const { channels } = d.t.client;
   await expect(
@@ -122,7 +125,7 @@ it('L19 AC 16: removing a member cancels its work here; the lead stays', async (
 });
 
 it('L19 AC 25: an archived member is not asked, and an archived lead refuses the message', async () => {
-  const d = await channelDesktop();
+  const d = await desktop();
   await d.agent('Lead of the workspace');
   const [ada, bob, cleo] = [await d.agent('Ada'), await d.agent('Bob'), await d.agent('Cleo')];
   const team = await d.channel([ada, bob, cleo]);
@@ -146,7 +149,7 @@ it('L19 AC 25: an archived member is not asked, and an archived lead refuses the
 });
 
 it('L19 AC 30: a worker whose agent cannot start fails, and its card says so', async () => {
-  const d = await channelDesktop();
+  const d = await desktop();
   const { id, cleo } = await atWork(d);
   await d.t.client.workers.cancel({ workerId: wrk(d) });
   await d.t.load([
@@ -164,7 +167,7 @@ it('L19 AC 30: a worker whose agent cannot start fails, and its card says so', a
 });
 
 it('a deleted lead leaves the channel to its next member', async () => {
-  const d = await channelDesktop();
+  const d = await desktop();
   await d.agent('Lead of the workspace');
   const [ada, bob] = [await d.agent('Ada'), await d.agent('Bob')];
   const team = await d.channel([ada, bob]);

@@ -248,12 +248,12 @@ one transaction (§5.6).
 The tools, their input schemas and risk class `write` are registered in L08 §5.10. This document
 owns their effect:
 
-| Tool                    | Effect                                                                                                                                                                                                                                                                                      | Limits                                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `task_create`           | `tasks.create` as `agent:<id>`; may set an assignee but never starts a run, from any run including the lead's routing run (§4.3, R55); records agent provenance (§5.13)                                                                                                                     | 20 per run; refused `tasks.chain_limit` when the new depth would exceed `guardrails.tasks.maxChainDepth` |
-| `task_get`, `task_list` | read                                                                                                                                                                                                                                                                                        |                                                                                                          |
-| `task_update`           | state, priority, labels, due, subtasks, title, description, `waitingReason` (only when moving to needs-you); assignee only on a task assigned to the caller (hand-off) or from the lead's routing run for the task it routes; title, description or assignee writes record agent provenance | needs-you requires `waitingReason`; refusals are `guardrail.denied`                                      |
-| `task_comment`          | comment as the agent; mentions parsed; starts no run (§5.11)                                                                                                                                                                                                                                | 10,000 chars                                                                                             |
+| Tool                    | Effect                                                                                                                                                                                                                                                                                      | Limits                                                                                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `task_create`           | `tasks.create` as `agent:<id>`; may set an assignee but never starts a run, from any run including the lead's routing run (§4.3, R55); records agent provenance (§5.13)                                                                                                                     | 20 per run, counted from its tool calls, one of unknown outcome included (R4149); refused `tasks.chain_limit` when the new depth would exceed `guardrails.tasks.maxChainDepth` |
+| `task_get`, `task_list` | read                                                                                                                                                                                                                                                                                        |                                                                                                                                                                                |
+| `task_update`           | state, priority, labels, due, subtasks, title, description, `waitingReason` (only when moving to needs-you); assignee only on a task assigned to the caller (hand-off) or from the lead's routing run for the task it routes; title, description or assignee writes record agent provenance | needs-you requires `waitingReason`; refusals are `guardrail.denied`                                                                                                            |
+| `task_comment`          | comment as the agent; mentions parsed; starts no run (§5.11)                                                                                                                                                                                                                                | 10,000 chars                                                                                                                                                                   |
 
 How many tasks one run tree may get started (the fan-out cap) and what an `agent` instruction
 source allows are L09's rules (L09 §5.6, §5.12); this document supplies the counts
@@ -488,7 +488,10 @@ reused or renumbered; imported issues get Koda keys too. The prefix `KODA` is fi
 
 Missing `stateId` → first state of `status` (default `planned`; a closed kind falls back to
 `planned` as in the dialog). `start: true` (user only) moves to the first `in-progress` state and
-starts the run. New tasks rank first in their state. Limits: 100,000 tasks per workspace
+starts the run. New tasks rank first in their state, and so does a task whose state changes without
+a named place (R4141). While no module that starts runs is composed, `start: true`, `'lead'` and
+`reopenAndStart` answer `rpc.not_found` and write nothing (R4140). `version` counts edits and moves
+between states; a comment and a change of order leave it alone (R4142). Limits: 100,000 tasks per workspace
 (`tasks.limit_reached`). `due_at` is displayed and filtered only: M7 has no due-date reminder,
 notification or rule.
 
@@ -553,10 +556,12 @@ rule. With several trusted repos and no `repoId` it fails with `tasks.repo_requi
 
 State names: trimmed, single spaces, 1–40 chars, unique case-insensitively against the displayed
 names (an unnamed built-in state compares by its translated name in every shipped locale, en and
-pt-BR, kept as a constant table in `contracts`; comparing is not producing text). `needs-you`
+pt-BR, kept as a constant table in the tasks module and compared with the locales by a test, R4146;
+comparing is not producing text). `needs-you`
 cannot be added to, renamed, recoloured, moved or removed. `removeState` requires `moveToId` of the
 same category; in one transaction it moves the tasks (one `::status:` event each, actor user),
-sets rules that pointed at the state to `null`, and deletes it. Labels are normalised exactly as
+sets rules that pointed at the state to `null`, points `pre_wait_state_id` of waiting tasks at
+`moveToId`, and deletes it. Labels are normalised exactly as
 `normalizeLabel` (lowercase, spaces → `-`, only letters, digits, `_`, `-`); renaming updates
 `task_labels` rows in the same transaction (merging duplicates); removing deletes them. Tasks may
 carry names that are not in the catalogue (imports).
@@ -587,8 +592,9 @@ carry names that are not in the catalogue (imports).
 
 Edits of description, subtasks and links are not logged. Every move stores `from_state_id`. Undo
 (`tasks.undoTransition`) applies to `via` moves only, within 10 minutes, and only while the task is
-still in the state the move put it in; it sets `undone_at` and restores `from_state_id` without a
-new event. Undo is a `system` move: it starts no run (§4.3).
+still in the state the move put it in and no later move happened, even one that brought it back; it
+sets `undone_at` and restores `from_state_id` without a new event, and the undone move leaves the
+history (R4147). A label change too long for one code is split over several entries (R4148). Undo is a `system` move: it starts no run (§4.3).
 
 ### 5.8 Views and filters
 
@@ -597,7 +603,8 @@ labels match any; `query` matches title, key and labels case-insensitively (subs
 kinds are left out unless `showClosed` or their state is in `filters.states`. Board order is
 `(state position, rank)`; list grouping is done by the client from the same page. The board loads
 all open tasks (`limit` 500 per page, pages until done); "Show closed" loads closed tasks of the
-last 90 days by `closed_at`, older ones through search. View state (board/list, group by, filters,
+last 90 days by `closed_at`, older ones through search or a closed state named in `filters.states`
+(R4143). A page of tasks or events also ends at 512 KiB, with a cursor (R4145). View state (board/list, group by, filters,
 collapsed columns) stays a device preference in `view-store`.
 
 ### 5.9 No deletion
@@ -865,7 +872,9 @@ never clears agent provenance: text an agent wrote may still be in the descripti
 an agent or by sync ever clears taint, widens the cap or lowers the depth of a task** (work4#13,
 work5#2): an upstream edit of an issue keeps the depth and cap an agent's earlier write put on the
 task, and a clean `full-access` run that renames or reassigns an imported or tainted task leaves it
-tainted, capped and as deep as before (its text may still be in the description). `origin_run_id`
+tainted, capped and as deep as before (its text may still be in the description). Other words of a
+tainted run on a task (a comment, a label, a subtask, a waiting reason) set `origin_tainted = 1` and
+change nothing else, because the next run reads them too (R4144). `origin_run_id`
 and `origin_root_run_id` follow the latest agent write, for the fan-out count. An imported task is the user's
 instruction about third-party text: `origin_source = owner` (the user chose to import or link it),
 `origin_tainted = 1` (its text is delimited data), and `origin_mode_cap = 'auto-edit'` so a run the

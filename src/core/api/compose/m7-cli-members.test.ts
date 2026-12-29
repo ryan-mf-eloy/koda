@@ -171,7 +171,10 @@ it('L19 AC 24, L09 AC 49: a subscription agent reaches a billed model only throu
     };
     const tool = d.runs.channels.tools.delegate;
     if (!tool) throw new Error('no delegate tool');
-    return tool.execute({ instruction: 'Weigh the anchor', model }, known as unknown as ToolCtx);
+    return tool.execute(
+      { instruction: 'Weigh the anchor', wait: true, model },
+      known as unknown as ToolCtx,
+    );
   };
   const billed = t.model.modelId;
   await expect(delegate(billed)).rejects.toMatchObject({ code: 'worker.model_not_allowed' });

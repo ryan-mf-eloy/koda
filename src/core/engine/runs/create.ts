@@ -20,6 +20,8 @@ export function createEngineRuns(deps: EngineRunsDeps & { readConversation(id: s
     work: core.work,
     /** L19: members, requests and workers. */
     channels: core.channels,
+    /** L06 §5.10: a finished run's result, written into another conversation. */
+    deliveries: core.deliveries,
     log: core.log,
     transitions: core.transitions,
     store: core.store,

@@ -24,22 +24,6 @@ export const DEFAULT_CHANNEL_LIMITS: ChannelLimits = {
   delegatesPerRun: 8,
 };
 
-/** Posts something into another conversation without starting a run (L18 §5.8). */
-export interface Deliveries {
-  post(
-    tx: WriteTx,
-    input: {
-      conversationId: string;
-      agentId: string;
-      runId: string;
-      taint: 'clean' | 'exposed' | 'tainted';
-      content: { fromMessageId: string } | { blocks: readonly MessageBlockEntity[] };
-    },
-  ):
-    | { status: 'posted'; messageId: string; sessionId: string }
-    | { status: 'refused'; code: KodaErrorCode };
-}
-
 export interface ChannelsDeps {
   limits(): ChannelLimits;
   /** Delimits text that another agent wrote (L08 §5.5). */

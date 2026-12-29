@@ -1,6 +1,9 @@
+import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { expect, it } from 'vitest';
 import { turn } from './m4-fixture';
-import { after, calls, channelDesktop, says } from './m7-channels-fixture';
+import { after, calls, teamDesktop, says } from './m7-channels-fixture';
+
+const desktop = teamDesktop(() => startFakeProviderServer([...defaultRoutes]));
 
 /** Who a worker answers for (L09 §5.1, §5.15, L19 §5.4), through the pipeline of a real Core. */
 
@@ -8,7 +11,7 @@ const agt = (id: string) => id as `agt_${string}`;
 const cnv = (id: string) => id as `cnv_${string}`;
 
 it('L09 AC 24: a worker of a tainted caller starts tainted, with the lower of the two modes', async () => {
-  const d = await channelDesktop();
+  const d = await desktop();
   const ada = await d.agent('Ada', 'ask');
   const bob = await d.agent('Bob', 'auto-edit');
   const eve = await d.agent('Eve', 'plan');
@@ -57,7 +60,7 @@ it('L09 AC 24: a worker of a tainted caller starts tainted, with the lower of th
 });
 
 it('L09 AC 24: delegate to an agent outside the conversation is denied and starts nothing', async () => {
-  const d = await channelDesktop();
+  const d = await desktop();
   const [ada, bob] = [await d.agent('Ada'), await d.agent('Bob')];
   const zoe = await d.agent('Zoe');
   const team = await d.channel([ada, bob]);
@@ -74,7 +77,7 @@ it('L09 AC 24: delegate to an agent outside the conversation is denied and start
 });
 
 it('L09 AC 49: an anonymous worker cannot name a model outside its connection', async () => {
-  const d = await channelDesktop();
+  const d = await desktop();
   const ada = await d.agent('Ada', 'ask');
   const team = await d.channel([ada]);
   await d.t.load([
@@ -93,7 +96,7 @@ it('L09 AC 49: an anonymous worker cannot name a model outside its connection', 
 });
 
 it('L19 AC 17: a lead gives work to members whose audience is only the user', async () => {
-  const d = await channelDesktop();
+  const d = await desktop();
   const [ada, bob] = [await d.agent('Ada'), await d.agent('Bob')];
   const team = await d.channel([ada, bob]);
   await d.t.load([

@@ -6,6 +6,7 @@ import {
   createSystemGuardedFetch,
   type GuardedFetch,
   type SessionPorts,
+  loopbackPorts,
 } from '../../provider-net';
 import type { Secrets } from '../../secrets';
 import type { Storage } from '../../storage';
@@ -42,7 +43,8 @@ export const kodaPorts = {
       process.platform === 'linux'
         ? await listeningSockets('/proc', [process.pid, process.ppid], { descendants: false })
         : [];
-    return [DEFAULT_LISTEN.port, ...own.map((s) => s.port)];
+    // Named by the listener itself, because sockets are measured on Linux only.
+    return [DEFAULT_LISTEN.port, ...loopbackPorts(), ...own.map((s) => s.port)];
   },
 };
 

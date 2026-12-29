@@ -2,7 +2,7 @@ import type { RunState } from '@koda/contracts/entities/session';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { BlockEffects } from '../messages/blocks';
-import type { WorkRuns } from '../queue/ports';
+import type { Deliveries, WorkRuns } from '../queue/ports';
 import type { RunCommands } from '../runs/commands';
 import type { EngineCtx } from '../runs/context';
 import type { RunTransitions } from '../runs/ports';
@@ -18,7 +18,7 @@ import { joinConversation } from './join';
 import { createMembers } from './members';
 import { payloadOf } from './payload';
 import { listWorkers } from './list';
-import type { ChannelHooks, ChannelsDeps, Deliveries, WorkerRow } from './ports';
+import type { ChannelHooks, ChannelsDeps, WorkerRow } from './ports';
 import { createRequests } from './requests';
 import { route } from './route';
 import { directWorker } from './start';
@@ -34,6 +34,8 @@ import { createWorkerStates } from './worker-state';
 
 export interface ChannelsModuleDeps extends ChannelsDeps {
   work: WorkRuns;
+  /** Posts into another conversation without starting a run (L06 §5.10). */
+  deliveries: Deliveries;
   transitions: RunTransitions;
   updateIn: BlockEffects['updateIn'];
   completeRun(runId: string, status: 'stopped' | 'failed', tx?: WriteTx): void;
@@ -41,8 +43,7 @@ export interface ChannelsModuleDeps extends ChannelsDeps {
 }
 
 export function createChannels(ctx: EngineCtx, deps: ChannelsModuleDeps) {
-  const { work } = deps;
-  let deliveries: Deliveries | undefined;
+  const { work, deliveries } = deps;
   const redact = (text: string) => deps.redact?.(text) ?? text;
   const states = createWorkerStates(ctx, deps.updateIn, redact);
   const requests = createRequests(ctx, work);
@@ -54,7 +55,6 @@ export function createChannels(ctx: EngineCtx, deps: ChannelsModuleDeps) {
     from: { conversationId: string; agentId: string; runId: string; sessionId: string },
     content: Parameters<Deliveries['post']>[1]['content'],
   ) => {
-    if (!deliveries) throw new KodaError('core.internal', { detail: 'deliveries not wired' });
     const { sessionId, ...rest } = from;
     return deliveries.post(tx, { ...rest, taint: taintOf(sessionId), content });
   };
@@ -217,9 +217,6 @@ export function createChannels(ctx: EngineCtx, deps: ChannelsModuleDeps) {
         },
       }),
       delegate: createDelegateTool({ ctx, work, deps, states, controls }),
-    },
-    attachDeliveries(port: Deliveries) {
-      deliveries = port;
     },
     recompute: upkeep.recompute,
     tick: upkeep.tick,

@@ -1,3 +1,4 @@
+import type { JoinConversation } from '../queue/ports';
 import type { HistoryEntry } from '../../context';
 import type { ChannelHooks, ChannelLimits, ChannelsDeps } from '../channels/ports';
 import { DEFAULT_CHANNEL_LIMITS } from '../channels/ports';
@@ -55,6 +56,8 @@ export interface EngineRunsDeps {
   onCancelled?: (runId: string, tx: WriteTx) => void;
   bus: EngineEvents;
   models?: ModelCheck;
+  /** Replaces the membership of L19 §5.5 in tests. */
+  join?: JoinConversation;
   /** Current boot id (`runs.boot_id`, L01 §2). */
   bootId: string;
   exportTarget?: ExportTarget;

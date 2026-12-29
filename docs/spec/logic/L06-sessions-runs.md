@@ -1192,6 +1192,20 @@ run's taint state (`message.created.data.deliveredBy`, set by L18 from
 run_… }`, and when it was `tainted` the message's text is wrapped as untrusted content in every
 later request (L07). A clean delivery changes nothing.
 
+`EngineRuns.deliveries.post(tx, …)` is the only way to write one (R4160). It takes a finished
+message of the run, read in the caller's transaction, or blocks the caller made, and writes only
+their `text` and `artifact` blocks. Every other block stays in the run's own conversation: a
+decision, a form or a live card belongs to that run and cannot be answered elsewhere. Content with
+neither block is refused with `message.not_found`. The delivery starts no run, and its message is an
+agent message without a `runId`. In a later request it is a labelled input (`[<agent>]: …`), not a
+reply of that session's own agent. An agent that is not a member joins after the message (L19 §5.5,
+via `destination`). When membership refuses it (`channel.too_many_members`, `agent.archived`), the
+port throws and the caller's transaction rolls back, message included; the caller then records the
+failure in a new one. A finished or archived conversation keeps its status, because only a person
+reopens one (§4.3). A deleted or imported conversation refuses the delivery, and so does one under
+maintenance (`conversation.busy`, which the caller retries). The port keeps no key: the caller sets
+its own delivered mark in the same transaction and calls only while that mark is missing.
+
 ### 5.11 Messages and the 26 block types
 
 A block produced by a durable side effect joins the owner's write transaction (R293).

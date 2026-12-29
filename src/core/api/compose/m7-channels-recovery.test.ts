@@ -1,7 +1,10 @@
+import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
 import { describe, expect, it, vi } from 'vitest';
 import { turn } from './m4-fixture';
 import { BOOT_STABLE_AFTER_MS } from './types';
-import { after, calls, channelDesktop, says, type ChannelDesktop } from './m7-channels-fixture';
+import { after, calls, teamDesktop, says, type ChannelDesktop } from './m7-channels-fixture';
+
+const desktop = teamDesktop(() => startFakeProviderServer([...defaultRoutes]));
 
 /**
  * L19 §6: the Core is killed between the commit that queues a run and its dispatch, and started
@@ -52,7 +55,7 @@ async function leadAlone(d: ChannelDesktop, id: string, name: string, args: obje
 
 describe('killed between commit and dispatch', () => {
   it('L19 AC 7: an assigned worker starts at the next boot, once', async () => {
-    const d = await channelDesktop();
+    const d = await desktop();
     const { id, bob } = await team(d);
     const sent = await leadAlone(d, id, 'channel_assign', {
       agentId: bob,
@@ -71,7 +74,7 @@ describe('killed between commit and dispatch', () => {
   });
 
   it('L19 AC 7: a queued follow-up starts at the next boot, once', async () => {
-    const d = await channelDesktop();
+    const d = await desktop();
     const { id, bob } = await team(d);
     await d.t.load([
       calls('Plan the regatta', 'channel_assign', {
@@ -102,7 +105,7 @@ describe('killed between commit and dispatch', () => {
   });
 
   it('a transferred request is answered by its target after the next boot', async () => {
-    const d = await channelDesktop();
+    const d = await desktop();
     const { id, cleo } = await team(d);
     const sent = await leadAlone(d, id, 'channel_transfer', {
       agentId: cleo,
@@ -120,7 +123,7 @@ describe('killed between commit and dispatch', () => {
   });
 
   it('a mentioned member answers after the next boot, behind the answer that was cut off', async () => {
-    const d = await channelDesktop();
+    const d = await desktop();
     const { id, bob, cleo } = await team(d);
     stable(d);
     await d.t.load([{ ...says('how many boats', '23.'), delayMs: 60_000 }]);
@@ -142,7 +145,7 @@ describe('killed between commit and dispatch', () => {
   });
 
   it('a delegated worker starts at the next boot, and its caller gets the result', async () => {
-    const d = await channelDesktop();
+    const d = await desktop();
     const { id, bob } = await team(d);
     const args = { agent_id: bob, instruction: 'Measure the wind' };
     stable(d);
@@ -165,7 +168,7 @@ describe('killed between commit and dispatch', () => {
   });
 
   it('a continued and a reassigned worker start at the next boot', async () => {
-    const d = await channelDesktop();
+    const d = await desktop();
     const { id, bob, cleo } = await team(d);
     await d.t.load([
       calls('Plan the regatta', 'channel_assign', {
@@ -195,7 +198,7 @@ describe('killed between commit and dispatch', () => {
 });
 
 it('L19 AC 15: after a restart an interrupted worker shows stopped and can be continued', async () => {
-  const d = await channelDesktop();
+  const d = await desktop();
   const { id, bob } = await team(d);
   await d.t.client.settings.set({ key: 'runs.autoResume', value: 'off' });
   await d.t.load([
@@ -221,7 +224,7 @@ it('L19 AC 15: after a restart an interrupted worker shows stopped and can be co
 });
 
 it('L19 AC 15: a worker that a person stopped stays stopped over a restart', async () => {
-  const d = await channelDesktop();
+  const d = await desktop();
   const { id, bob } = await team(d);
   stable(d);
   await d.t.load([
