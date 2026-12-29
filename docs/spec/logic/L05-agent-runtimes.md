@@ -536,6 +536,12 @@ session still has access to the stored bytes. The text result keeps its untruste
   inside the workspace folder (L26 `workspaceFolder`, where imported agent files land; storage6#6);
   a candidate that fails either test is never run; run the version command with the clean env
   (§5.8), 5 s timeout, stdout ≤ 64 KB.
+- On Windows a candidate is an `.exe`. Failing that, it is the `.cmd` shim that npm writes for a
+  global package, as `installCommand.win32` does. Koda reads the shim and starts what it names,
+  either `node.exe` with the package's script or an `.exe` in the package. It never runs a batch
+  file. The shim must match the npm format exactly and point inside its own `node_modules`. The
+  shim, its target and Node pass the path tests above, and a change to any of them needs a new
+  detection. Any other batch file is `runtime.not_executable` (R4064).
 - At boot the Core binds the installation, subscription, policy and runtime ports to the run
   scheduler. A CLI launch needs the same active agent, credential, installation revision and
   workspace before and after the login check. Each turn uses the current enforcement view.
@@ -645,8 +651,8 @@ probe, model selection and two queued turns (R3760). Each turn reaches the selec
 child once, delivers its own reply and records the reported usage against the selected
 credential. Disabling the runtime blocks the next send before enqueue. Check that
 shutdown retires the live process. These checks use scripted peers and isolated homes.
-Windows discovery requires an executable, so the POSIX launcher cases run on macOS
-and Linux. The supervised protocol tests start Node directly on all platforms.
+Windows discovery requires an executable or an npm shim (§5.3), so the POSIX launcher cases run
+on macOS and Linux. The supervised protocol tests start Node directly on all platforms.
 The Copilot probe and the desktop protocol checks share the same scripted
 model list. Verify the reported effort levels and default in a probe that
 refuses session creation (R3298).

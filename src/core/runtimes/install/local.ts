@@ -15,7 +15,8 @@ import { buildChildEnv } from '../../secrets';
 import type { ExternalKind } from '../ports';
 import { probe, quota } from './probe';
 import { ProbeProcesses } from './process';
-import type { InstallDeps, Machine } from './ports';
+import type { Executable, InstallDeps, Machine } from './ports';
+import { npmShim } from './shim';
 
 function inside(root: string, path: string) {
   const sub = relative(realpathSync(root), path);
@@ -41,46 +42,69 @@ export function localMachine(d: InstallDeps) {
             : ['/opt/homebrew/bin', '/usr/local/bin']),
         ].filter((p) => isAbsolute(p));
   const fail = () => new KodaError('runtime.not_executable');
-  function executable(command: string) {
+  /** `null` when the file is absent. A file that may not run fails. */
+  function accept(path: string) {
+    if (!existsSync(path)) return null;
+    try {
+      const real = realpathSync(path),
+        workspace = d.workspaceFolder();
+      if (inside(data, real) || (workspace && existsSync(workspace) && inside(workspace, real)))
+        throw fail();
+      const stat = statSync(real, { bigint: true });
+      if (!stat.isFile()) throw fail();
+      accessSync(real, constants.X_OK);
+      return {
+        path: real,
+        stamp: [stat.dev, stat.ino, stat.size, stat.ctimeNs, stat.mtimeNs].join(':'),
+      };
+    } catch {
+      throw fail();
+    }
+  }
+  function first(paths: string[]) {
+    for (const path of paths) {
+      const found = accept(path);
+      if (found) return found;
+    }
+    return null;
+  }
+  const search = (file: string) => first(dirs.map((dir) => join(dir, file)));
+  /** Windows starts an `.exe`. An npm shim is replaced by what it names, never run (R4064). */
+  function windows(file: Executable): Executable {
+    if (/\.exe$/i.test(file.path)) return file;
+    const shim = /\.cmd$/i.test(file.path) ? npmShim(file.path) : null;
+    const target = shim && accept(shim.target);
+    if (!shim || !target) throw fail();
+    const node = shim.node && (accept(shim.node) ?? search('node.exe'));
+    const program = shim.node ? node : target;
+    if (!program || !/\.exe$/i.test(program.path)) throw fail();
+    return {
+      path: file.path,
+      stamp: [...new Set([file, program, target])].map((part) => part.stamp).join('/'),
+      launch: node ? [node.path, ...shim.args, target.path] : [target.path],
+    };
+  }
+  function executable(command: string): Executable {
     if (d.discovery === 'disabled') throw new KodaError('runtime.not_installed');
     if (!isAbsolute(command) && !/^[-\w.]+$/.test(command)) throw fail();
-    const paths = isAbsolute(command)
-      ? [command]
-      : dirs.map((dir) =>
-          join(
-            dir,
-            command +
-              (d.platform === 'win32' && !command.toLowerCase().endsWith('.exe') ? '.exe' : ''),
-          ),
-        );
-    for (const path of paths) {
-      if (!existsSync(path)) continue;
-      try {
-        const real = realpathSync(path),
-          workspace = d.workspaceFolder();
-        if (inside(data, real) || (workspace && existsSync(workspace) && inside(workspace, real)))
-          throw fail();
-        const stat = statSync(real, { bigint: true });
-        if (!stat.isFile() || (d.platform === 'win32' && !/\.exe$/i.test(real))) throw fail();
-        accessSync(real, constants.X_OK);
-        return {
-          path: real,
-          stamp: [stat.dev, stat.ino, stat.size, stat.ctimeNs, stat.mtimeNs].join(':'),
-        };
-      } catch {
-        throw fail();
-      }
-    }
-    throw new KodaError('runtime.not_installed');
+    const win = d.platform === 'win32';
+    const named = !win || /\.exe$/i.test(command);
+    const found = isAbsolute(command)
+      ? accept(command)
+      : named
+        ? search(command)
+        : (search(command + '.exe') ?? search(command + '.cmd'));
+    if (!found) throw new KodaError('runtime.not_installed');
+    return win ? windows(found) : found;
   }
   let discovered: Promise<void> | undefined;
   async function readPath() {
     if (!home || !isAbsolute(home)) return;
-    const windows = d.platform === 'win32';
-    const tool = windows ? join(env.SystemRoot ?? '', 'System32', 'reg.exe') : d.shell;
+    const win = d.platform === 'win32';
+    const tool = win ? join(env.SystemRoot ?? '', 'System32', 'reg.exe') : d.shell;
     if (!isAbsolute(tool)) return;
     const command = executable(tool).path;
-    const args = windows
+    const args = win
       ? ['query', 'HKCU\\Environment', '/v', 'Path']
       : ['-ilc', `printf '\\nKODA_PATH=%s\\n' "$PATH"`];
     const { code, stdout } = await processes.run({
@@ -90,7 +114,7 @@ export function localMachine(d: InstallDeps) {
       timeoutMs: 3000,
     });
     if (code !== 0) return;
-    const value = windows
+    const value = win
       ? /^[ \t]*Path[ \t]+REG_(?:EXPAND_)?SZ[ \t]+([^\r\n]+)/im.exec(stdout)?.[1]
       : /^KODA_PATH=([^\r\n]+)\r?\n?$/.exec(stdout.slice(stdout.lastIndexOf('KODA_PATH=')))?.[1];
     if (!value) return;

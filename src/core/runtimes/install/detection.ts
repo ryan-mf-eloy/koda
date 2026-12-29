@@ -108,7 +108,7 @@ export function discovery(
     try {
       const run = (...args: string[]) =>
         m.run({
-          argv: [executable.path, ...args],
+          argv: [...(executable.launch ?? ([executable.path] as const)), ...args],
           env: isolatedEnv(m, runtime(kind), scratch.dir),
           cwd: scratch.dir,
         });

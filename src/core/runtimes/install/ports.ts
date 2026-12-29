@@ -44,8 +44,12 @@ export interface Command {
   cwd: string;
 }
 export interface Executable {
+  /** The file that detection found and that the user recognises. */
   path: string;
+  /** Changes when any file that takes part in the launch changes. */
   stamp: string;
+  /** What to start when that file is an npm shim on Windows. */
+  launch?: readonly [string, ...string[]];
 }
 export interface Machine {
   platform: string;
