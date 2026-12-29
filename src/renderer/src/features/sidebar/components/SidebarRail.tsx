@@ -44,7 +44,11 @@ export function SidebarRail() {
       {destinations.map(({ id, path, icon: Icon, count, tone }) => (
         <RailButton
           key={id}
-          label={t(`destinations.${id}`)}
+          label={
+            count
+              ? `${t(`destinations.${id}`)} · ${t(tone ? 'destinations.needsYou' : 'destinations.unread', { count })}`
+              : t(`destinations.${id}`)
+          }
           active={isUnder(pathname, path)}
           dot={count ? (tone ?? 'default') : false}
           onClick={(event) => go(path, event)}

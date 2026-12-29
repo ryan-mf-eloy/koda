@@ -116,3 +116,44 @@ it('L19 §5.7: cancelling asks first', async () => {
   expect(harness.callsTo('workers.cancel')).toHaveLength(1);
   expect(screen.queryByRole('button', { name: 'Actions for promo-tests' })).toBeNull();
 });
+
+/** The commands of `path` answer when `answer` is called. */
+function held(path: string) {
+  let answer = () => {};
+  const wait = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  const value = { [path]: () => wait.then(() => ({ value: {}, changeSeq: 1 })) };
+  return { instead: value, answer: () => answer() };
+}
+
+it('R4733: a new channel that was closed before the answer does not open over another screen', async () => {
+  const done = vi.fn();
+  const { instead, answer } = held('channels.create');
+  await mountScreen(<NewChannelForm onDone={done} />, { instead });
+  const name = screen.getByLabelText('Channel name');
+  fireEvent.change(name, { target: { value: 'launch' } });
+  await click(screen.getByRole('checkbox', { name: 'Nova' }));
+  await click(screen.getByRole('button', { name: 'Create' }));
+  // What is typed now would be lost with the form.
+  expect(name.closest('[inert]')).not.toBeNull();
+  cleanup();
+  answer();
+  await advance(1_000);
+  expect(done).not.toHaveBeenCalled();
+});
+
+it('R4733: a note for a worker takes no words that are not sent', async () => {
+  const { instead, answer } = held('workers.continue');
+  await chat('s-eu-promo', { instead });
+  await open('Actions for promo-tests');
+  await pick('Stop');
+  await advance(1_000);
+  await open('Actions for promo-tests');
+  await pick('Continue');
+  const note = screen.getByLabelText(/Note/);
+  await click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Continue' }));
+  expect(note.closest('[inert]')).not.toBeNull();
+  answer();
+  await advance(500);
+});

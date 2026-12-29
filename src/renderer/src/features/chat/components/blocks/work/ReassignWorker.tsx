@@ -34,6 +34,7 @@ export function ReassignWorker({ worker, name, from, chat, onClose }: Props) {
   return (
     <Dialog
       open
+      busy={state === 'pending'}
       size="sm"
       onOpenChange={(open) => !open && onClose()}
       title={t('worker.reassignTitle', { name })}
