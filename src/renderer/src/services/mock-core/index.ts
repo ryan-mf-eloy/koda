@@ -11,6 +11,7 @@ import {
 } from '../transport/types';
 import { contextHandlers } from './context';
 import { createMockClient } from './client';
+import { watchAutomations } from './automations/watch';
 import { MockFeed } from './feed';
 import { agentCreateHandlers } from './handlers/agent-create';
 import { agentHistoryHandlers } from './handlers/agent-history';
@@ -19,8 +20,13 @@ import { agentHandlers } from './handlers/agents';
 import { fixtureHandlers } from './handlers/fixtures';
 import { storageHandlers } from './handlers/storage';
 import { appHandlers } from './handlers/app';
+import { automationHandlers } from './handlers/automations';
+import { bridgeHandlers } from './handlers/bridge';
+import { channelHandlers } from './handlers/channels';
 import { conversationHandlers } from './handlers/conversations';
+import { eventSubscriptionHandlers } from './handlers/event-subscriptions';
 import { reportHandlers } from './handlers/reports';
+import { messageSearchHandlers } from './handlers/search-messages';
 import { searchHandlers } from './handlers/search';
 import { settingsHandlers } from './handlers/settings';
 import { onboardingTeamHandlers } from './handlers/onboarding-team';
@@ -47,12 +53,15 @@ import { guardrailHandlers } from './handlers/guardrails';
 import { inboxHandlers } from './handlers/inbox';
 import { liveHandlers } from './handlers/live';
 import { messageHandlers } from './handlers/messages';
+import { routineHandlers } from './handlers/routines';
+import { notificationHandlers } from './handlers/notifications';
 import { runHandlers } from './handlers/runs';
 import { transcriptHandlers } from './handlers/transcript';
 import { sessionHandlers } from './handlers/sessions';
 import { statusHandlers } from './handlers/status';
 import { catalogueHandlers } from './handlers/catalogue';
 import { toolHandlers } from './handlers/tools';
+import { workerHandlers } from './handlers/workers';
 import { usageHandlers } from './handlers/usage';
 import type { MockHandlers } from './handlers/types';
 import { MockKernel } from './kernel';
@@ -128,6 +137,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     version: MOCK_CORE_VERSION,
     instance: options.instance ?? 1,
   });
+  const stopAutomations = watchAutomations({ kernel, state, feed, sim });
   const handlers: MockHandlers = {
     ...systemHandlers(identity),
     ...settingsHandlers,
@@ -168,6 +178,14 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...contextHandlers,
     ...connectionHandlers,
     ...codeHandlers,
+    ...automationHandlers,
+    ...routineHandlers,
+    ...eventSubscriptionHandlers,
+    ...bridgeHandlers,
+    ...channelHandlers,
+    ...workerHandlers,
+    ...notificationHandlers,
+    ...messageSearchHandlers,
     ...(__KODA_TEST_HOOKS__ ? fixtureHandlers : {}),
   };
   let nextWindow = 0;
@@ -192,6 +210,7 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     identity,
     sim,
     dispose: () => {
+      stopAutomations();
       state.connections.dispose();
       feed.dispose();
       sim.dispose();

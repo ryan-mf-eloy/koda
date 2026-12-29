@@ -190,14 +190,22 @@ export function newConversation(
   };
 }
 
+/** Conversations that a worker of another one has (L19 §5.4). The demo keeps them in the sidebar. */
+const WORKER_OF: Record<string, string> = {
+  's-tax-rules': 's-eu-promo',
+  's-promo-tests': 's-eu-promo',
+};
+
 function fromLegacyConversation(conversation: LegacyConversation): Conversation {
   const agentIds = conversation.agentIds.map((id) => fixtureId('agt', id));
   const provider = legacyProviders.find((p) =>
     p.models.some((model) => model.id === conversation.modelId),
   );
   const chosen = provider?.models.find((model) => model.id === conversation.modelId);
+  const parent = WORKER_OF[conversation.id];
   return newConversation(fixtureId('cnv', conversation.id), conversation.updatedAt, {
     kind: conversation.kind,
+    ...(parent ? { origin: 'worker', parentConversationId: fixtureId('cnv', parent) } : {}),
     ...(conversation.worktreeId ? { worktreeId: fixtureId('wtr', conversation.worktreeId) } : {}),
     ...(provider && chosen
       ? {

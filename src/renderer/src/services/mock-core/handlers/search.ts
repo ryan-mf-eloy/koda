@@ -14,7 +14,7 @@ const SCOPED_LIMIT = 50;
 const PREFIXES: Record<string, string> = { '@': 'agents', '#': 'channels' };
 
 interface Doc {
-  kind: 'agent' | 'conversation' | 'artifact' | 'repo' | 'pull';
+  kind: 'agent' | 'conversation' | 'artifact' | 'repo' | 'pull' | 'automation';
   excerpt?: string;
   message?: boolean;
   entityId: string;
@@ -117,6 +117,23 @@ function artifacts(ctx: MockContext) {
   return docs;
 }
 
+/** Routines are not indexed (L18 §3.4). */
+function automations(ctx: MockContext): Doc[] {
+  return ctx.state.automations.workspace().map((row) => ({
+    kind: 'automation',
+    entityId: row.id,
+    title: row.name,
+    body: [
+      row.description,
+      row.prompt,
+      row.trigger.label,
+      ctx.state.agents.find(({ id }) => id === row.agentId)?.name ?? '',
+    ],
+    updatedAt: row.updatedAt,
+    href: '/automations/' + row.id,
+  }));
+}
+
 function projects(ctx: MockContext) {
   const code = ctx.state.code;
   const accounts = new Map<string, string>();
@@ -167,6 +184,7 @@ function wanted(ctx: MockContext, text: string, scope?: string) {
       docs: () => conversations(ctx, text, scope),
       on: !scope || ['conversations', 'channels', 'messages'].includes(scope),
     },
+    { id: 'automations', docs: () => automations(ctx), on: !scope || scope === 'automations' },
     { id: 'artifacts', docs: () => artifacts(ctx), on: !scope || scope === 'artifacts' },
     { id: 'projects', docs: () => projects(ctx), on: !scope || scope === 'projects' },
   ];

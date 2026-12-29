@@ -72,7 +72,13 @@ export function saveRule(
   prior?: GuardrailRule,
   source: GuardrailRule['source'] = 'settings',
 ) {
-  const { policy } = ctx.state;
+  const { policy, automations } = ctx.state;
+  const automationId = prior?.automationId ?? fields.automationId ?? null;
+  // It cannot move to another automation (L09 §5.14), and one that is gone gets no rule.
+  if (prior && fields.automationId !== undefined && fields.automationId !== prior.automationId)
+    fail('rule.invalid_matcher');
+  if (automationId !== null && !automations.rows.has(automationId))
+    fail('rpc.not_found', 'automation');
   const label = preview(fields);
   if (!prior && policy.rules.size >= MAX_RULES) fail('rule.limit_reached');
   if (fields.effect === 'allow' && fields.enabled !== false && ctx.state.vault.state !== 'unlocked')
@@ -80,13 +86,13 @@ export function saveRule(
   const rule: GuardrailRule = {
     id: prior?.id ?? ctx.kernel.newId('rul'),
     agentId: fields.agentId ?? null,
-    automationId: null,
+    automationId,
     effect: fields.effect,
     matcher: fields.matcher,
     toolName: fields.toolName ?? null,
     appliesUnattended: fields.appliesUnattended ?? false,
     status: 'active',
-    source: prior?.source ?? source,
+    source: prior?.source ?? (automationId === null ? source : 'automation_editor'),
     enabled: fields.enabled ?? true,
     matchCount: prior?.matchCount ?? 0,
     lastMatchedAt: prior?.lastMatchedAt ?? null,
@@ -96,6 +102,12 @@ export function saveRule(
   policy.rules.set(rule.id, rule);
   ctx.state.audit(prior ? 'rule.updated' : 'rule.created', 'rule', rule.id);
   return result(rule, ctx.kernel.change('guardrails', rule.id));
+}
+
+/** The rules of an automation go with it. */
+export function dropRulesOf(ctx: MockContext, automationId: string): void {
+  for (const rule of [...ctx.state.policy.rules.values()])
+    if (rule.automationId === automationId) dropRule(ctx, rule.id);
 }
 
 function dropRule(ctx: MockContext, id: string) {

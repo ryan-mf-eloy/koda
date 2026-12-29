@@ -7,11 +7,22 @@ import { LEGS } from './transport';
 
 // L28 §5.4. Both test builds include the three test hooks.
 /** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
+const SERVED_FAMILIES = new Set([
+  'automations',
+  'routines',
+  'eventSubscriptions',
+  'bridge',
+  'channels',
+  'workers',
+  'notifications',
+  'search',
+]);
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
-  mock: (_, since) => since === '0.8',
+  // Tasks, workflow, their sources and the inbox join with their own client (PT).
+  mock: (path, since) => since === '0.8' && !SERVED_FAMILIES.has(path.split('.')[0] ?? ''),
   real: (path) => path.startsWith('bridge.'),
 };
-const SERVED: Record<string, number> = { mock: 461, real: 552 };
+const SERVED: Record<string, number> = { mock: 510, real: 552 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const expected = Object.entries(meta)
