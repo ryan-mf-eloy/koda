@@ -638,5 +638,43 @@
     "state_limit": "Você atingiu o limite de estados.",
     "state_reserved": "Este estado é obrigatório e não pode ser alterado assim.",
     "unknown_trigger": "Esta regra não está disponível nesta versão do Koda."
+  },
+  "browser": {
+    "crashed": "O navegador parou de funcionar. A próxima etapa o abre de novo.",
+    "credential_origin_mismatch": "Este acesso é de outro site, então nada foi preenchido.",
+    "download_failed": "Não foi possível baixar o arquivo.",
+    "download_too_large": "O arquivo é maior do que o Koda aceita.",
+    "filled_page_copy": "Esta página contém uma senha salva, então o conteúdo não pode ser copiado.",
+    "page_failed": "A página não respondeu. Tente de novo.",
+    "profile_builtin": "Este perfil vem com o Koda e não pode ser alterado.",
+    "profile_in_use": "Um agente está usando este perfil. Espere até ele terminar.",
+    "profile_locked": "Outro navegador está usando este perfil. Feche-o e tente de novo.",
+    "profile_name_taken": "Outro perfil já tem este nome.",
+    "profile_not_found": "Este perfil não existe mais.",
+    "stale_ref": "A página mudou. Leia-a de novo antes de agir.",
+    "too_many_pages": "Há páginas demais abertas. Feche uma primeiro.",
+    "url_blocked": "O Koda bloqueou este endereço."
+  },
+  "computer": {
+    "busy": "O navegador ou a tela está em uso. Tente de novo quando ficar livre.",
+    "capture_timeout": "O Koda não conseguiu capturar a tela a tempo. Tente de novo.",
+    "disabled": "O uso do computador está desativado. Ative-o nas Configurações.",
+    "driver_failed": "O controle do computador parou de funcionar. Tente de novo.",
+    "ended": "Esta sessão de uso do computador terminou.",
+    "hotkey_unavailable": "Outro app usa o atalho de parada. Escolha um diferente nas Configurações.",
+    "install_failed": "Não foi possível instalar o navegador. Tente de novo.",
+    "not_found": "Esta sessão de uso do computador não existe mais.",
+    "not_paused": "Esta sessão não está pausada.",
+    "not_taken_over": "Você não está no controle desta sessão.",
+    "out_of_bounds": "Esse ponto está fora da tela.",
+    "paused": "Esta sessão está pausada.",
+    "permission_missing": "O Koda precisa da sua permissão para ver e controlar a tela.",
+    "permission_stale": "A permissão da tela precisa ser renovada. Remova o Koda da lista e adicione-o de novo.",
+    "secret_not_on_host": "Este acesso não está guardado no host. Assuma o controle para digitá-lo.",
+    "self_target": "O Koda não age nas próprias janelas.",
+    "taken_over": "Você está no controle desta sessão agora.",
+    "target_elevated": "Esta janela é de um app com direitos de administrador, então o Koda não pode controlá-la.",
+    "unattended_denied": "O Koda não controla a tela quando não há ninguém presente.",
+    "unsupported": "O uso do computador não está disponível neste sistema."
   }
 }
