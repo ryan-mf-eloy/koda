@@ -17,6 +17,14 @@ import { createProbe } from './probe';
 import { createRemote } from './remote';
 import type { ScriptedModels } from './scripted/registry';
 import { createModelMedia } from './model-media';
+export {
+  listenLoopback,
+  loopbackPorts,
+  type ListenLoopback,
+  type LoopbackRequest,
+  type LoopbackResponse,
+  type LoopbackServer,
+} from './loopback-http';
 export { embeddingText, supportsModelMedia } from './model-media';
 import { createSdkFactory, type TestModelFactory } from './sdk';
 import { endpointOf } from './targets';
