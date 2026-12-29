@@ -4,6 +4,7 @@ import {
   BridgePairingCodeSchema,
   BridgePairingsSchema,
   BridgeSettingsSchema,
+  WhatsappTemplateSchema,
   ExternalUserIdSchema,
 } from '../entities/chat-bridge';
 import { AccountIdSchema } from '../entities/integrations';
@@ -29,7 +30,8 @@ export const bridgeContract = {
     .output(OkResultSchema),
   /**
    * Voice notes leave this computer, so turning `transcribeVoice` on needs `acknowledge`; the Core
-   * answers `rpc.invalid_input` without it. Errors: `bridge.transcription_unavailable`.
+   * answers `rpc.invalid_input` without it. A template for an account
+   * that is not WhatsApp is `rpc.invalid_input` too. Errors: `bridge.transcription_unavailable`.
    */
   setSettings: oc
     .input(
@@ -39,6 +41,7 @@ export const bridgeContract = {
         acknowledge: z.literal(true).optional(),
         senderHourlyLimit: limits.senderHourlyLimit.optional(),
         senderQueueLimit: limits.senderQueueLimit.optional(),
+        whatsappTemplate: WhatsappTemplateSchema.nullable().optional(),
       }),
     )
     .output(commandResult(BridgeSettingsSchema)),

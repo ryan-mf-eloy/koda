@@ -7,14 +7,27 @@ Everything that happened while you were away, most urgent first.
 - Header: title, unread count, "Mark all as read", filter tabs: **All** · **Needs you** ·
   **Mentions** · **Finished** · **Failed**.
 - Two-pane on wide windows: list (420px) + preview. On narrow, list only.
-- Row (60px): agent avatar (`md`; a kind glyph when there is no agent), title (bold when unread), a
-  one-line body led by a small kind glyph coloured by meaning (decision amber, finished green,
-  failed red, others muted),
-  time; hover actions: mark read, snooze, open.
-- Preview: the item's content with the relevant action inline — a decision renders the decision box
-  (same component style as chat), a finished task shows its summary and "Open conversation", a
-  failure shows the error and "Retry".
-- Keyboard: `J`/`K` move, `E` mark read, `Enter` open.
+- Items, counts, read marks and snoozes are the Core's (L25). The list loads a page at a time.
+- Row (60px): agent avatar (`md`; a kind glyph when there is no agent), title (bold when unread),
+  `×N` when the same thing happened more than once, a one-line body led by a small kind glyph
+  coloured by meaning (decision amber, finished green, failed red, others muted; a notice is an
+  information glyph), time; hover actions: mark read, snooze, open.
+- Snooze runs until 9:00 of the next day, or until the request ends when that is sooner. The toast
+  names the time the Core answered and offers Undo.
+- A decision that waits stays unread until it is answered, so it has no "Mark as read".
+- Preview: the item's content, then what can be done about it.
+  - A decision renders the decision box (same component style as chat): what will happen, why it
+    asks, its target and details, when it ends, and one button per option of the approval. The answer
+    is held for the undo window (L06 §5.11.1). A device that may not answer sees a sentence instead of
+    the buttons.
+  - A failure shows the error output; a finished task its summary; a mention the quoted message.
+  - The other buttons are the actions of L25 §5.2.1 (Retry, Continue without it, Resume, Stop, Send
+    all, Discard all, Open budgets). An action that this version cannot run is left out. "Open …"
+    is always there and names where it goes.
+- A new item is a toast while the window is in use (L25 §5.10), with "Open".
+- A failed read shows the reason and "Retry"; a Core without the inbox shows "Coming soon".
+- Keyboard: `J`/`K` move, `E` mark read, `Enter` open, `1`–`5` answer a
+  decision.
 - Empty: a `success` mascot, "You're all caught up".
 
 ## Onboarding (`/welcome`, fullscreen, no shell) — owner `features/onboarding`

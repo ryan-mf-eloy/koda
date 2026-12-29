@@ -1,6 +1,6 @@
 {
   "agent": {
-    "archived": "This agent is archived.",
+    "archived": "This agent is archived. Restore it, or choose another agent.",
     "busy": "The agent is busy. Try again when it finishes.",
     "confirm_mismatch": "The name you typed does not match.",
     "invalid": "Some of the agent's details are not valid.",
@@ -13,7 +13,7 @@
     "output_dir_unavailable": "The agent's output folder is not available.",
     "version_not_found": "That version of the instructions no longer exists.",
     "audience_denied": "This agent does not take messages from you.",
-    "no_lead": "This conversation has no lead agent."
+    "no_lead": "This conversation has no lead agent. Choose a lead in its members, or mention an agent."
   },
   "agents": {
     "too_many_subscribers": "Too many windows and devices are following your agents. Close one and try again."

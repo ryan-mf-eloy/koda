@@ -5,15 +5,15 @@ import type { MascotSpec } from '@/domain';
 
 export interface CaughtUpProps {
   spec?: MascotSpec;
-  /** Read items hidden behind "Show earlier". */
-  readCount: number;
+  /** Read items are folded away. */
+  readHidden: boolean;
   onShowRead: () => void;
 }
 
 const fallback: MascotSpec = { seed: 'inbox', shape: 'circle', hue: 'moss', accessory: 'none' };
 
 /** Nothing unread: a happy mascot, and a way back to earlier items. */
-export function CaughtUp({ spec, readCount, onShowRead }: CaughtUpProps) {
+export function CaughtUp({ spec, readHidden, onShowRead }: CaughtUpProps) {
   const { t } = useTranslation('inbox');
   return (
     <EmptyState
@@ -22,9 +22,9 @@ export function CaughtUp({ spec, readCount, onShowRead }: CaughtUpProps) {
       title={t('empty.title')}
       description={t('empty.description')}
       action={
-        readCount ? (
+        readHidden ? (
           <Button variant="ghost" size="sm" onClick={onShowRead}>
-            {t('empty.showRead', { count: readCount })}
+            {t('empty.showRead')}
           </Button>
         ) : undefined
       }

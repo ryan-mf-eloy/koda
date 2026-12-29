@@ -1,22 +1,27 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollArea } from '@/design-system/primitives';
-import type { Agent, InboxItem } from '@/domain';
+import { ListEnd } from '@/features/tasks';
+import type { Agent } from '@/domain';
+import type { PagedQueryResult } from '@/services';
+import type { InboxEntry } from '../lib/inbox-view';
 import { InboxRow } from './InboxRow';
 
 export interface InboxListProps {
-  items: InboxItem[];
+  items: InboxEntry[];
+  list: PagedQueryResult<unknown>;
   agents: Map<string, Agent>;
   selectedId?: string;
-  onSelect: (item: InboxItem) => void;
-  onToggleRead: (item: InboxItem) => void;
-  onSnooze: (item: InboxItem) => void;
-  onOpen: (item: InboxItem) => void;
+  onSelect: (item: InboxEntry) => void;
+  onToggleRead: (item: InboxEntry) => void;
+  onSnooze: (item: InboxEntry) => void;
+  onOpen: (item: InboxEntry) => void;
 }
 
 /** Scrolling list of rows, with an "Earlier" divider before the read ones. */
 export function InboxList({
   items,
+  list,
   agents,
   selectedId,
   onSelect,
@@ -29,7 +34,7 @@ export function InboxList({
   const split = items.findIndex((item) => item.read);
   // Unread rows first, then an "Earlier" group for the read ones.
   const groups = split > 0 ? [items.slice(0, split), items.slice(split)] : [items];
-  const row = (item: InboxItem) => (
+  const row = (item: InboxEntry) => (
     <InboxRow
       key={item.id}
       item={item}
@@ -57,6 +62,7 @@ export function InboxList({
             </ul>
           </>
         ) : null}
+        <ListEnd lists={[list]} />
       </div>
     </ScrollArea>
   );

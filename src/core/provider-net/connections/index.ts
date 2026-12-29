@@ -196,3 +196,5 @@ export function createConnectionTransport(
   };
 }
 export { listenOAuth } from './callback';
+export { createSocketTransport } from './socket';
+export type { GuardedSocket, SocketRequest, SocketTransport } from './socket';

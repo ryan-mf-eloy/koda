@@ -24,6 +24,7 @@ export function createIntegrationCatalogue(
   }
   return {
     delivery: deps.delivery ?? 'm5',
+    ...(deps.ready ? { ready: deps.ready } : {}),
     entries: () => structuredClone(entries),
     get,
     methods: (id, mode, caller) => methodsFor(get(id), deps, mode, caller),
@@ -46,7 +47,7 @@ export function integrationViews(
       kind: row.kind,
       recommended: row.recommended,
       multiAccount: row.multiAccount,
-      available: row.delivery <= delivery,
+      available: row.delivery <= delivery || catalogue.ready?.has(row.id) === true,
       delivery: row.delivery === 'm5' ? 'M5' : row.delivery === 'm6' ? 'M6' : 'M7',
       verification: row.verification ?? 'unverified',
       regions: row.regions?.map(({ id, label }) => ({ id, label })),
@@ -63,4 +64,5 @@ export function integrationViews(
   if (!result.success) throw new KodaError('core.invalid_config');
   return result.data;
 }
+export { READY_CONNECTORS } from './ready';
 export { reviewRegistration } from './registration';

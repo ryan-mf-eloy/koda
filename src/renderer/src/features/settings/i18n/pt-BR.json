@@ -136,7 +136,8 @@
     "git": "Git",
     "privacy": "Privacidade e dados",
     "about": "Sobre",
-    "labs": "Labs"
+    "labs": "Labs",
+    "tasks": "Tarefas"
   },
   "sectionDescriptions": {
     "memory": "Escolha como o Koda pesquisa seus dados e lê texto em imagens.",
@@ -151,7 +152,8 @@
     "git": "Perfis, branches, commits e pull requests dos seus agentes.",
     "privacy": "O que o Koda guarda e o que sai da sua máquina.",
     "about": "Versão, atualizações e quem faz o Koda.",
-    "labs": "Conecte CLIs de agentes e gerencie os limites de processos."
+    "labs": "Conecte CLIs de agentes e gerencie os limites de processos.",
+    "tasks": "De onde vêm as tarefas, além do Koda."
   },
   "groups": {
     "memorySearch": "Pesquisa",
@@ -181,7 +183,8 @@
     "updates": "Atualizações",
     "imageHosts": "Imagens remotas",
     "backups": "Backups",
-    "agentRuntimes": "Runtimes de CLI"
+    "agentRuntimes": "Runtimes de CLI",
+    "taskSources": "Fontes"
   },
   "rows": {
     "addAgents": {
@@ -447,6 +450,10 @@
     "turnCapMinutes": {
       "label": "Tempo máximo por turno",
       "description": "Entre 1 e 240 minutos. O Koda também aplica esse limite quando uma CLI não informa o uso."
+    },
+    "taskSources": {
+      "label": "Fontes",
+      "description": "Times do Linear e projetos do Jira cujas issues são tarefas aqui."
     }
   },
   "options": {
@@ -673,7 +680,8 @@
       "git": "Configurações: Git",
       "privacy": "Configurações: Privacidade e dados",
       "about": "Configurações: Sobre",
-      "labs": "Configurações de Labs"
+      "labs": "Configurações de Labs",
+      "tasks": "Configurações: Tarefas"
     },
     "themeDark": "Mudar para o tema escuro",
     "themeLight": "Mudar para o tema claro",
@@ -796,5 +804,125 @@
     "1d": "Após 1 dia",
     "7d": "Após 7 dias",
     "30d": "Após 30 dias"
+  },
+  "taskSources": {
+    "intro": "Traga as issues de um time do Linear ou de um projeto do Jira para o quadro e mantenha tudo atualizado.",
+    "add": "Adicionar fonte",
+    "empty": "Nenhum time ou projeto vinculado ainda.",
+    "connectFirst": "Conecte o Linear ou o Jira em Integrações primeiro.",
+    "openIntegrations": "Abrir Integrações",
+    "menu": "Ações de {{name}}",
+    "edit": "Editar {{name}}",
+    "syncNow": "Sincronizar agora",
+    "pause": "Pausar",
+    "resume": "Retomar",
+    "remove": "Remover",
+    "signIn": "Entrar de novo",
+    "unknownAccount": "Conta desconhecida",
+    "direction": {
+      "one": "Somente leitura",
+      "two": "Nos dois sentidos"
+    },
+    "import": {
+      "auto": "Issues novas viram tarefas",
+      "manual": "Você escolhe as issues"
+    },
+    "synced": "Sincronizado",
+    "neverSynced": "Ainda não sincronizado",
+    "pending_one": "{{count}} alteração não enviada",
+    "pending_other": "{{count}} alterações não enviadas",
+    "conflicts_one": "{{count}} conflito",
+    "conflicts_other": "{{count}} conflitos",
+    "state": {
+      "active": "Sincronizando",
+      "paused": "Pausada",
+      "disconnected": "Desconectada"
+    },
+    "reason": {
+      "user": "Você pausou.",
+      "account": "A conta saiu ou está com problema. As alterações esperam aqui por até 30 dias.",
+      "scope_missing": "A conta não alcança mais este time ou projeto, ou a chave é de outro site.",
+      "schema": "Muitas issues não puderam ser lidas. O serviço pode ter mudado.",
+      "import": "Um backup restaurado pausou esta fonte. Retome e ligue de novo os dois sentidos, se quiser."
+    },
+    "toasts": {
+      "added": "{{name}} adicionada",
+      "removed": "{{name}} removida",
+      "syncing": "Sincronizando {{name}}"
+    },
+    "removeTitle": "Remover {{name}}?",
+    "removeHint": "As tarefas ficam no Koda e param de sincronizar. Nada muda no {{service}}.",
+    "removePending_one": "{{count}} alteração não enviada é descartada.",
+    "removePending_other": "{{count}} alterações não enviadas são descartadas.",
+    "dialog": {
+      "addTitle": "Adicionar fonte",
+      "editTitle": "{{name}}",
+      "account": "Conta",
+      "team": "Time",
+      "project": "Projeto",
+      "teamHint": "O id ou a chave do time no Linear.",
+      "projectHint": "A chave ou o id do projeto no Jira, como WEB.",
+      "check": "Encontrar",
+      "checking": "Procurando…",
+      "create": "Adicionar",
+      "save": "Salvar",
+      "found": "Encontrado: {{name}}",
+      "again": "Usar outro",
+      "teamPick": "Escolha um time",
+      "projectPick": "Escolha um projeto",
+      "type": "Digitar um id ou chave"
+    },
+    "needsKey": "Esta conta não tem chave de API, então o Koda lê a cada 15 minutos e não pode escrever nela. Adicione uma chave para importar issues novas sozinho e sincronizar nos dois sentidos.",
+    "addKey": "Adicionar chave em Integrações",
+    "previewFailed": "Os status e as pessoas de {{name}} não puderam ser lidos, então o mapeamento não pode mudar agora.",
+    "fields": {
+      "importMode": "Importação",
+      "filter": "Filtro",
+      "filterHintLinear": "Só issues que correspondem viram tarefas. Deixe vazio para todas.",
+      "filterHintJira": "JQL. Só issues que correspondem viram tarefas. Deixe vazio para todas.",
+      "defaultAgent": "Agente das tarefas novas",
+      "nobody": "Ninguém",
+      "defaultAgentHint": "O agente é atribuído, mas não começa sozinho.",
+      "in": "Status no {{service}} → status no Koda",
+      "out": "Status no Koda → status no {{service}}",
+      "notSent": "Não enviado",
+      "byType": "Pelo tipo",
+      "new": "Novo",
+      "people": "Pessoas e agentes",
+      "peopleHint": "Quando uma issue é de uma destas pessoas, o agente dela recebe a tarefa.",
+      "person": "Adicionar pessoa",
+      "agentOf": "Agente de {{name}}",
+      "removePerson": "Remover {{name}}",
+      "searchPeople": "Buscar pessoas…",
+      "searchAgents": "Buscar agentes…",
+      "none": "Nenhum resultado",
+      "archived": "Um agente que não está mais aqui",
+      "searchScopes": "Buscar por nome ou chave…"
+    },
+    "write": {
+      "title": "O que o Koda pode alterar",
+      "assign": "Atribuir a mim as issues que um agente assume",
+      "assignHint": "Vale enquanto a fonte sincroniza nos dois sentidos.",
+      "twoWay": "Sincronizar nos dois sentidos",
+      "twoWayHint": "Alterações nas tarefas também são feitas no {{service}}.",
+      "comments": "Publicar comentários de agentes",
+      "commentsHint": "Cada um começa com o nome do agente. Com isto desligado, você ainda pode enviar um comentário.",
+      "text": "Enviar textos de agentes sem perguntar",
+      "textHint": "Com isto desligado, o texto que um agente escreveu depois de ler conteúdo externo espera por você.",
+      "desktopOnly": "Você só pode mudar isto no app para computador."
+    },
+    "risk": {
+      "twoWayTitle": "Permitir que o Koda altere {{name}}?",
+      "twoWay": "O Koda vai alterar issues em {{name}} como {{account}}, inclusive com alterações feitas por agentes. Todos com acesso lá podem ver.",
+      "twoWayConfirm": "Sincronizar nos dois sentidos",
+      "textTitle": "Enviar textos de agentes sem perguntar?",
+      "text": "O texto que um agente escreveu depois de ler conteúdo que você não verificou, como uma issue com instruções escondidas, será publicado em {{name}} como {{account}} sem a sua revisão.",
+      "textConfirm": "Enviar sem perguntar",
+      "offTitle": "Parar de sincronizar nos dois sentidos?",
+      "off_one": "{{count}} alteração não enviada é descartada. O Koda continua lendo {{name}}.",
+      "off_other": "{{count}} alterações não enviadas são descartadas. O Koda continua lendo {{name}}.",
+      "offConfirm": "Parar"
+    },
+    "keyRequired": "O Koda precisa de uma chave de API para ler esta conta. Ela pode ter vários sites, ou a sua escolha exige uma chave."
   }
 }

@@ -4,7 +4,7 @@ import { palette } from '../../lib/workflow';
 import { hueName } from './colors';
 import { triggersByState } from './flow';
 import { dropIndex, dropTarget, stepTarget } from './reorder';
-import { checkLabelName, checkStateName, optionalText } from './validate';
+import { checkLabelName, checkStateName } from './validate';
 
 describe('reorder', () => {
   const ids = ['a', 'b', 'c'];
@@ -57,11 +57,6 @@ describe('names', () => {
     expect(checkLabelName(labels, 'Needs Review', 'l1')).toEqual({ name: 'needs-review' });
     expect(checkLabelName(labels, '!!')).toEqual({ error: 'empty' });
     expect(checkLabelName(labels, 'Front end')).toEqual({ name: 'front-end' });
-  });
-
-  it('drops blank optional text', () => {
-    expect(optionalText('   ')).toBeUndefined();
-    expect(optionalText(' a  b ')).toBe('a b');
   });
 });
 

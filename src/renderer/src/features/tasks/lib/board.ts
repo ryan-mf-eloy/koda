@@ -6,6 +6,7 @@ export interface BoardColumnSpec {
   state: WorkflowState;
   /** Drawn as a slim strip (still a drop target): collapsed by the user or by default. */
   slim: boolean;
+  /** Cards loaded, or the total when only that is known. */
   count: number;
 }
 
@@ -16,13 +17,15 @@ const mainFlow: ReadonlySet<TaskStatus> = new Set(['planned', 'in-progress', 'in
  * Columns of the board, one per state in workflow order. `needs-you` shows only when it has
  * cards; closed-for-good states (`cancelled` kind) only with "Show closed". The backlog and empty
  * custom states start as slim strips so the board stays calm; `collapsed` holds the user's choice
- * per state id and wins over the default.
+ * per state id and wins over the default. `totals` counts the tasks that are not loaded (hidden closed
+ * ones), so their column does not look empty.
  */
 export function boardColumns(
   states: WorkflowState[],
   tasks: Task[],
   showClosed: boolean,
   collapsed: Record<string, boolean> = {},
+  totals: Partial<Record<string, number>> = {},
 ): BoardColumnSpec[] {
   const list = orderedStates(statesOrBuiltin(states));
   const counts = new Map<string, number>();
@@ -42,7 +45,7 @@ export function boardColumns(
       return true;
     })
     .map((state) => {
-      const count = counts.get(state.id) ?? 0;
+      const count = counts.get(state.id) ?? totals[state.id] ?? 0;
       const quiet =
         state.category === 'backlog' ||
         (count === 0 && !(mainFlow.has(state.category) && firstOfKind.has(state.id)));

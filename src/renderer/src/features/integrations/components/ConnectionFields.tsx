@@ -16,14 +16,30 @@ function shopOf(site?: string) {
 
 type Credential = NonNullable<ConnectMethod['fields']>[number];
 
+const fieldNames: ReadonlySet<string> = new Set([
+  'token',
+  'apiKey',
+  'email',
+  'accountId',
+  'clientSecret',
+  'phoneNumberId',
+  'appSecret',
+]);
+
+/** Where a person finds a value that nobody knows by heart. */
+type Hint = 'credentials.phoneNumberIdHint' | 'credentials.appSecretHint';
+const hints: ReadonlyMap<string, Hint> = new Map([
+  ['phoneNumberId', 'credentials.phoneNumberIdHint'],
+  ['appSecret', 'credentials.appSecretHint'],
+]);
+
 function fieldLabel(field: Credential, id: string) {
   if (field.label.key !== 'integrations.field') return field.label;
   if (field.name === 'account' && id === 'shopify') return { key: 'integrations.credentials.shop' };
   if (field.name === 'connectionString' && id === 'postgres')
     return { key: 'integrations.database.uri' };
   if (field.name === 'clientId') return { key: 'integrations.core.client' };
-  if (['token', 'apiKey', 'email', 'accountId', 'clientSecret'].includes(field.name))
-    return { key: 'integrations.credentials.' + field.name };
+  if (fieldNames.has(field.name)) return { key: 'integrations.credentials.' + field.name };
   return field.label;
 }
 
@@ -39,11 +55,9 @@ function CredentialField({
   const { t } = useTranslation('integrations');
   const shop = id === 'shopify' && field.name === 'account' && !field.secret;
   const store = shop ? shopOf(previous?.site) : undefined;
+  const hint = shop ? 'credentials.shopHint' : hints.get(field.name);
   return (
-    <Field
-      label={translateMessage(fieldLabel(field, id))}
-      hint={shop ? t('credentials.shopHint') : undefined}
-    >
+    <Field label={translateMessage(fieldLabel(field, id))} hint={hint ? t(hint) : undefined}>
       <Input
         name={field.name}
         defaultValue={store}

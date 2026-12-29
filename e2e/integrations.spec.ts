@@ -121,7 +121,11 @@ for (const visited of [false, true]) {
       const task = page.getByRole('dialog', { name: new RegExp(title) });
       await expect(task).toBeVisible();
       await expect(task).toContainText('Nova');
-      await expect(task.getByRole('link', { name: /#1298/ })).toHaveAttribute('href', path);
+      // The key of an imported task opens the issue where it lives (06-tasks, Sync).
+      await expect(task.getByRole('link', { name: /#1298/ })).toHaveAttribute(
+        'href',
+        'https://github.com/acme/web/issues/1298',
+      );
       await page.keyboard.press('Escape');
       await expect(task).toBeHidden();
       if (visited) await expect(card).toHaveCount(1);

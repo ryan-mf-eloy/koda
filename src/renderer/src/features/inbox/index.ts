@@ -3,8 +3,10 @@ import type { FeatureManifest } from '@/shared/feature';
 import en from './i18n/en.json';
 import ptBR from './i18n/pt-BR.json';
 import { routes } from './routes';
+import { markAllRead } from './lib/commands';
 import { useInboxStore } from './store';
 
+export { InboxToasts } from './components/InboxToasts';
 export { KindGlyph } from './components/KindGlyph';
 
 export const inboxFeature: FeatureManifest = {
@@ -27,9 +29,8 @@ export const inboxFeature: FeatureManifest = {
       icon: CheckCheck,
       keywords: ['inbox', 'clear', 'read'],
       run: () => {
-        const store = useInboxStore.getState();
-        store.setFilter('all');
-        store.markAllRead();
+        useInboxStore.getState().setFilter('all');
+        void markAllRead();
       },
     },
   ],

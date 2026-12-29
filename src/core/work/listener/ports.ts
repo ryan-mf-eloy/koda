@@ -50,7 +50,13 @@ export interface ListenerSettings {
 /** One HTTP server for every incoming webhook, off until something needs it. */
 export interface ListenerRoutes {
   /** `/hooks/` for automations and `/events/` for subscriptions. `needed` turns the server on. */
-  add(prefix: '/hooks/' | '/events/', route: HookRoute, needed: () => boolean): void;
+  add(
+    prefix: '/hooks/' | '/events/',
+    route: HookRoute,
+    needed: () => boolean,
+    /** Answers a GET. Without it, and for every GET it does not expect, the answer is 404. */
+    ask?: HookRoute,
+  ): void;
   /** Opens, moves or closes the server after a change of settings or of what is needed. */
   sync(): Promise<void>;
   address(): ListenerAddress;

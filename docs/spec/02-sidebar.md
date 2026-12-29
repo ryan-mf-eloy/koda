@@ -10,6 +10,7 @@ Bottom: workspace utilities. Owner: `features/sidebar`.
    project.
 2. **Destinations** — fixed rows with icon, label and optional count:
    Inbox (unread count) · Tasks (needs-you count; a small amber dot marks it, the number stays neutral) · Automations · Agents · Reports.
+   The counts are `inbox.counts.all` and `tasks.counts.needsYou`; there is none until the Core answers.
 3. **Sections** — from `services.sidebar.sections()`. Built-in kinds `agents`, `channels`,
    `projects`, plus any number of `custom` sections (e.g. "Launch").
    - Header: name in `text-2xs font-medium text-fg-muted`; chevron and actions (`+`, `⋯`) appear on

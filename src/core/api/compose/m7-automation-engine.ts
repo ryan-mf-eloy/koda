@@ -4,6 +4,7 @@ import type { WriteTx } from '../../db';
 import type { ConversationsModule, EngineRuns } from '../../engine';
 import type { Providers } from '../../providers';
 import type { AutomationEngine, RunFacts, RunRequest, RunStarted } from '../../work/automations';
+import type { Outsiders } from './m7-outsiders';
 import type { Kernel } from './types';
 
 /** The engine as automations use it (L18 §5.8, L06 §5.3 rule 9). */
@@ -73,6 +74,7 @@ export function automationEngine(
     runs: EngineRuns;
     directory: Pick<Providers['directory'], 'model' | 'connection'>;
     locked(): boolean;
+    outsiders: Outsiders;
   },
 ): AutomationEngine {
   const { conn } = k.db;
@@ -124,15 +126,26 @@ export function automationEngine(
             deliveryId: request.automationRunId,
             text: request.text,
           },
-          { resolve: () => ({ agentId: request.agentId, owner: false, allowed: true }) },
+          {
+            resolve: () => ({
+              agentId: request.agentId,
+              owner: false,
+              allowed: deps.outsiders.allowed(request.agentId),
+            }),
+          },
           tx,
         );
         if (result.status !== 'dropped')
           return { status: 'started', runId: result.runId, ...placeOf(tx, result.runId) };
         switch (result.reason) {
           case 'kill-switch':
+            return { status: 'skipped', reason: 'kill-switch' };
           case 'audience':
-            return { status: 'skipped', reason: result.reason };
+            return {
+              status: 'skipped',
+              reason: 'audience',
+              ...deps.outsiders.unacknowledged(request.agentId),
+            };
           case 'agent-archived':
             return { status: 'refused', code: 'agent.archived' };
           case 'unpaired':

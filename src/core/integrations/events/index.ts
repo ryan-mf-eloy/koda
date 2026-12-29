@@ -34,7 +34,6 @@ const LISTED = [
   'zoom',
   'shopify',
   'vercel',
-  'whatsapp',
   'discord',
   'postgres',
 ] as const;
@@ -50,6 +49,17 @@ const OWN_CREDENTIAL = new Set<string>([
   'vercel',
 ]);
 
+/**
+ * No event can start an automation yet. Its webhook feeds the chat bridge, which takes the whole
+ * delivery, and the app secret that signs it came with the account (R4305).
+ */
+const WHATSAPP: SourceDefinition = {
+  source: 'whatsapp',
+  events: [],
+  paths: { poll: false, webhook: true },
+  webhook: { scheme: 'whatsapp', recorded: true, secret: 'account', koda: false },
+};
+
 export function accountSources(deps: AccountEventDeps): SourceDefinition[] {
   return [
     linearSource(deps),
@@ -58,6 +68,7 @@ export function accountSources(deps: AccountEventDeps): SourceDefinition[] {
     sentrySource(deps),
     gmailSource(deps),
     stripeSource(deps),
+    WHATSAPP,
     ...LISTED.map((source): SourceDefinition => ({
       source,
       events: [],

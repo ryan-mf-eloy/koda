@@ -12,6 +12,7 @@ import { KodaError, type Clock } from '../../kernel';
 import type { ShellTarget } from '../argv/types';
 import type { AuditStore } from '../audit/store';
 import { baseOutcome } from '../decide/base-table';
+import { minMode } from '../modes/effective';
 import { evaluate } from '../decide/steps';
 import type {
   Decision,
@@ -72,6 +73,18 @@ function frameDecision(e: ReturnType<typeof displayEvaluation>) {
       proposedRule: null,
     };
   return { ...e, alwaysOffered: false, proposedRule: null };
+}
+
+function asRecorded(
+  facts: RunPolicyFacts,
+  { mode, unattended, external }: NonNullable<DecisionInput['recorded']>,
+): RunPolicyFacts {
+  return {
+    ...facts,
+    originModeCap: facts.originModeCap === null ? mode : minMode(facts.originModeCap, mode),
+    unattended: facts.unattended || unattended,
+    instructionSource: external ? 'external' : facts.instructionSource,
+  };
 }
 
 export function createGuardrailsService(deps: GuardrailsServiceDeps): GuardrailsService {
@@ -139,9 +152,10 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
           proposedRule: null,
         };
       }
-      const current = input.dispatchRecheck
-        ? { ...runFacts, recheckStepId: input.stepId }
-        : runFacts;
+      const current = {
+        ...(input.recorded ? asRecorded(runFacts, input.recorded) : runFacts),
+        ...(input.dispatchRecheck ? { recheckStepId: input.stepId } : {}),
+      };
       const { ctx, call, evaluation, facts } = run(current, input, dynamic(input.toolName));
       const e = input.mcpApp ? frameDecision(evaluation) : evaluation;
       return {

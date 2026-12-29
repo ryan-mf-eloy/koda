@@ -187,8 +187,12 @@ export {
 } from './stream-step';
 export {
   createConnectionTransport,
+  createSocketTransport,
   listenOAuth,
   type ConnectionTransportDeps,
+  type GuardedSocket,
+  type SocketRequest,
+  type SocketTransport,
 } from './connections';
 
 export { credentialChannel } from './credential-channel';

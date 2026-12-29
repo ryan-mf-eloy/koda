@@ -9,6 +9,7 @@ export type SettingsSectionId =
   | 'shortcuts'
   | 'providers'
   | 'integrations'
+  | 'tasks'
   | 'labs'
   | 'memory'
   | 'git'
@@ -24,6 +25,7 @@ export const settingsSections: SettingsSectionId[] = [
   'shortcuts',
   'providers',
   'integrations',
+  'tasks',
   'labs',
   'memory',
   'git',
@@ -62,6 +64,7 @@ export const settingsIndex: SettingEntry[] = [
   ...rows('notifications', 'delivery', ['sounds', 'doNotDisturb', 'badge']),
   ...rows('providers', 'providers', ['providersList']),
   ...rows('integrations', 'integrations', ['integrationsList', 'mcpApps']),
+  ...rows('tasks', 'taskSources', ['taskSources']),
   ...rows('labs', 'agentRuntimes', [
     'agentClis',
     'maxProcesses',

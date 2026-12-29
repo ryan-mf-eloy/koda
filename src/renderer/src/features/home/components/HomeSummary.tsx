@@ -10,7 +10,6 @@ import {
   openPullRequests,
   recentPipelines,
   summarizeAgents,
-  summarizeTasks,
   tasksByAgent,
   tightestLimit,
 } from '../lib/summary';
@@ -35,7 +34,6 @@ export function HomeSummary({ data, stillAgents = false }: HomeSummaryProps) {
   const now = useMemo(() => new Date(), []);
   const short = useShortWindow();
 
-  const tasks = useMemo(() => summarizeTasks(data.tasks, now), [data.tasks, now]);
   const active = useMemo(() => activeTasks(data.tasks), [data.tasks]);
   const byAgent = useMemo(() => tasksByAgent(data.tasks), [data.tasks]);
   const agents = useMemo(
@@ -58,7 +56,7 @@ export function HomeSummary({ data, stillAgents = false }: HomeSummaryProps) {
       <HomeHeader
         name={data.user.name}
         now={now}
-        needsYou={tasks.needsYou.length}
+        needsYou={data.counts['needs-you']}
         working={agents.working}
         cost={formatMoney(
           data.status.todayCostUsd,
@@ -83,7 +81,7 @@ export function HomeSummary({ data, stillAgents = false }: HomeSummaryProps) {
           className="@container/work flex min-w-0 flex-col gap-5 @3xl/home:border-l @3xl/home:border-line @3xl/home:pl-8 [@media(min-height:860px)]:gap-7"
         >
           <TasksSection
-            summary={tasks}
+            counts={data.counts}
             active={active}
             agents={data.agents}
             workflow={data.workflow}

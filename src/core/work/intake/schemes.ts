@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import * as z from 'zod';
 import type { SubscriptionScheme } from '@koda/contracts/entities/event-sources';
 import { verifyHook } from '../listener';
@@ -41,7 +41,7 @@ function same(expected: Uint8Array, sent: string | undefined): boolean {
 }
 
 /** Compares digests, so neither the length nor the first difference shows in the time it takes. */
-function sameText(expected: string, sent: string | undefined): boolean {
+export function sameText(expected: string, sent: string | undefined): boolean {
   if (sent === undefined || expected === '') return false;
   const digest = (text: string) => createHmac('sha256', 'compare').update(text).digest();
   return timingSafeEqual(digest(expected), digest(sent));
@@ -126,6 +126,11 @@ export function createSchemes(deps: { googleKeys: () => Promise<KeySet>; now(): 
         : unsigned,
     jira: hub('x-atlassian-webhook-identifier'),
     bitbucket: hub('x-request-uuid'),
+    // The signed bytes hold no time and no id of the delivery, so their digest names it.
+    whatsapp: ({ headers, body, secret }) =>
+      same(sign(secret, '', body), after(headers['x-hub-signature-256'], 'sha256='))
+        ? named(createHash('sha256').update(body).digest('hex'))
+        : unsigned,
     'gmail-pubsub': async ({ headers, body, secret, url }) =>
       (await google.verify(headers['authorization'], { audience: url, email: secret }))
         ? named(

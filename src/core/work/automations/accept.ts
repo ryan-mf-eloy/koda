@@ -134,7 +134,7 @@ export function recordSkips(
   ctx.touch(tx, automation.id);
 }
 
-function prune(ctx: AutomationsCtx, tx: WriteTx, automation: AutomationRow): void {
+export function prune(ctx: AutomationsCtx, tx: WriteTx, automation: AutomationRow): void {
   const old = tx.conn
     .prepare(
       `select id, payload_blob from automation_runs

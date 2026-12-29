@@ -46,14 +46,14 @@ const occurrence = (id: string, extra: string, values: string) =>
    values('${id}','aut_1','schedule','queued',1${values});`;
 
 describe('M6 to M7 schema', () => {
-  it('adds 35 strict tables and two columns to a populated workspace, once', () => {
+  it('adds 38 strict tables and two columns to a populated workspace, once', () => {
     const { t, upgrade, scalar, names } = schemaFixture();
     const { sessionId } = seedSession(t.db, t.ids);
     const before = new Set(names().map((row) => row.name));
     expect(upgrade().applied).toEqual(additions.map((m) => m.id));
     expect(upgrade()).toMatchObject({ applied: [], backupPath: null });
     const created = names().filter((row) => !before.has(row.name));
-    expect(created).toHaveLength(35);
+    expect(created).toHaveLength(38);
     for (const { name, strict } of created) expect(strict, name).toBe(1);
     expect(scalar('select id from sessions')).toBe(sessionId);
     expect(t.db.conn.prepare('select task_id,automation_id from conversations').get()).toEqual({

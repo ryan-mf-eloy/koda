@@ -9,9 +9,9 @@ import {
   PageHeader,
   Tabs,
 } from '@/design-system/primitives';
-import { isUnavailable } from '@/services';
+import { useWorkflow } from '@/services';
 import { usePageTab } from '@/shared/layout';
-import { useTaskData } from '../../store/use-task-data';
+import { LoadError } from '../../components/LoadError';
 import { AutomationsTab } from '../automations/AutomationsTab';
 import { LabelsTab } from '../labels/LabelsTab';
 import { StatusesTab } from '../statuses/StatusesTab';
@@ -23,9 +23,9 @@ export function WorkflowPage() {
   const { t } = useTranslation('tasks');
   const navigate = useNavigate();
   usePageTab({ title: t('workflow.title'), icon: <Settings2 strokeWidth={1.75} /> });
-  const data = useTaskData();
+  const data = useWorkflow();
   const [tab, setTab] = useWorkflowTab();
-  const ready = data.status === 'ready';
+  const ready = data.data !== undefined;
 
   return (
     <Page>
@@ -56,8 +56,10 @@ export function WorkflowPage() {
       />
       <PageBody className="max-w-190 pt-8 pb-16">
         <div role="tabpanel" aria-label={t(`workflow.tabs.${tab}`)}>
-          {isUnavailable(data) ? (
+          {data.status === 'unavailable' ? (
             <ComingSoon />
+          ) : !ready && data.status === 'error' ? (
+            <LoadError error={data.error} onRetry={() => void data.refetch()} />
           ) : !ready ? (
             <WorkflowSkeleton />
           ) : tab === 'statuses' ? (

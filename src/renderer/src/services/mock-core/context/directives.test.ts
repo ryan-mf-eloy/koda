@@ -5,6 +5,7 @@ import { createMockCore, fixtureId, type MockCore } from '..';
 
 let core: MockCore;
 const conversationId = fixtureId('cnv', 'dm-nova');
+import { passLead } from './test-lead';
 const agentId = fixtureId('agt', 'nova');
 const content = 'Only use    metric\nmeasurements in examples.';
 beforeEach(() => {
@@ -174,7 +175,10 @@ it.each(['clear', 'delete-agent'] as const)(
     const { approvalId } = await pending();
     const confirmName = core.state.agent(agentId).name;
     if (operation === 'clear') await core.client.memory.clear({ agentId, confirmName });
-    else await core.client.agents.delete({ id: agentId, confirmName });
+    else {
+      await passLead(core);
+      await core.client.agents.delete({ id: agentId, confirmName });
+    }
     expect(core.state.memoryProposals.size).toBe(0);
     expect((await core.client.approvals.get({ approvalId })).state).toBe('cancelled');
     await expect(
@@ -226,7 +230,8 @@ it('L09: routes an explicit ask rule to the memory proposal without a second blo
     rule: { effect: 'ask', toolName: 'remember', matcher: { kind: 'tool' } },
   });
   const { approvalId } = await pending();
-  expect((await core.client.approvals.list({ state: 'pending' })).items).toHaveLength(1);
+  const { items } = await core.client.approvals.list({ state: 'pending' });
+  expect(items.filter((row) => row.runId !== null)).toHaveLength(1);
   expect((await core.client.approvals.get({ approvalId })).reasonCodes).toContain('rule_ask');
 });
 

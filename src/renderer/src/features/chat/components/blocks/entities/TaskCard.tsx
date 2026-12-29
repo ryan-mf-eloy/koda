@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { AgentAvatar } from '@/design-system/mascots';
 import { StatusGlyph } from '@/design-system/primitives';
-import { loadAgentView, services, useResource } from '@/services';
+import { useAgentViews, useTask } from '@/services';
 import { BlockCard } from '../BlockCard';
 import { useBlocksT } from '../use-blocks-t';
 import { EntitySkeleton, EntityUnavailable } from './EntityState';
@@ -15,16 +15,12 @@ export interface TaskCardProps {
 /** Task reference: status glyph, key, title, priority and assignee. Opens the task. */
 export function TaskCard({ taskId }: TaskCardProps) {
   const { t } = useBlocksT();
-  const resource = useResource(async () => {
-    const task = await services.tasks.get(taskId);
-    const agent = task?.assigneeAgentId ? await loadAgentView(task.assigneeAgentId) : undefined;
-    return task ? { task, agent } : undefined;
-  }, [taskId]);
+  const { data: task, status } = useTask(taskId);
+  const agents = useAgentViews();
 
-  if (resource.status === 'loading') return <EntitySkeleton label={t('entity.loading')} />;
-  if (!resource.data)
-    return <EntityUnavailable text={t('entity.taskUnavailable', { id: taskId })} />;
-  const { task, agent } = resource.data;
+  if (!task && status === 'loading') return <EntitySkeleton label={t('entity.loading')} />;
+  if (!task) return <EntityUnavailable text={t('entity.taskUnavailable', { id: taskId })} />;
+  const agent = agents.data?.find((item) => item.id === task.assigneeAgentId);
 
   return (
     <BlockCard

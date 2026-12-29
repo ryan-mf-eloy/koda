@@ -44,7 +44,11 @@
     "pull-request": "Pull request",
     "conversation": "Conversation",
     "issue": "Issue",
-    "url": "Link"
+    "url": "Link",
+    "add": "Add a link",
+    "remove": "Remove {{name}}",
+    "address": "Web address",
+    "name": "Name"
   },
   "toast": {
     "linkCopied": "Link to {{key}} copied",
@@ -71,7 +75,10 @@
     "add": "New task in {{status}}",
     "empty": "Drop tasks here",
     "expand": "Expand",
-    "collapse": "Collapse {{status}}"
+    "collapse": "Collapse {{status}}",
+    "closedHidden": "Closed tasks are hidden.",
+    "closedCount_one": "{{count}} closed task is hidden.",
+    "closedCount_other": "{{count}} closed tasks are hidden."
   },
   "view": {
     "label": "View",
@@ -113,28 +120,61 @@
   "drawer": {
     "noDescription": "No description yet.",
     "noLinks": "Nothing linked yet.",
-    "editDescription": "Edit description"
+    "editDescription": "Edit description",
+    "changedElsewhere": "This changed elsewhere while you were editing. Save again to replace it. {{value}}"
   },
   "subtasks": {
     "title": "Subtasks",
     "progress": "{{done}} of {{total}} subtasks done",
-    "add": "Add a subtask"
+    "add": "Add a subtask",
+    "menu": "Actions for {{name}}",
+    "rename": "Rename {{name}}"
   },
   "activity": {
     "title": "Activity",
     "created": "created the task",
-    "status": "moved it to {{status}}",
     "priority": "set priority to {{priority}}",
     "assigned": "assigned it to {{name}}",
     "unassigned": "removed the assignee",
     "placeholder": "Comment or tell the agent what to do…",
     "toSend": "to send",
     "send": "Send comment",
-    "ack": "Got it — I'll factor that in and post an update here.",
     "movedTo": "moved it to",
     "autoMovedTo": "Moved to",
     "automatic": "Automatic",
-    "koda": "Koda"
+    "koda": "Koda",
+    "imported": "imported it from {{source}}",
+    "removedState": "a status that was removed",
+    "formerAgent": "a former agent",
+    "dueCleared": "removed the due date",
+    "due": "set the due date to {{date}}",
+    "labelsAdded": "added {{names}}",
+    "labelsRemoved": "removed {{names}}",
+    "run": {
+      "started": "started working",
+      "finished": "finished the run",
+      "failed": "stopped with an error",
+      "stopped": "was stopped"
+    },
+    "branch": "linked the branch {{name}}",
+    "pull": "linked pull request #{{number}}",
+    "resumed": "went back to work",
+    "routing-failed": "could not choose an agent for this task",
+    "renamed": "changed the title",
+    "unknown": "changed the task",
+    "external": {
+      "updated": "updated the issue",
+      "closed": "closed the issue",
+      "reopened": "reopened the issue",
+      "deleted": "deleted the issue",
+      "conflict": "changed too: {{field}}. The other value was kept here",
+      "pushed": "sent to the issue: {{field}}",
+      "held": "waits for you before sending: {{field}}",
+      "linked": "linked the issue",
+      "unlinked": "unlinked the issue"
+    },
+    "older": "Show older activity",
+    "reopenAndStart": "Reopen and start"
   },
   "newTask": {
     "button": "New task",
@@ -143,18 +183,23 @@
     "titlePlaceholder": "What needs to happen?",
     "titleRequired": "Give the task a title.",
     "descriptionPlaceholder": "Context, links, what done looks like… Markdown works.",
-    "letNova": "Let Nova decide",
-    "letNovaHint": "Nova picks the best agent",
     "create": "Create",
-    "createAndStart": "Create and start"
+    "createAndStart": "Create and start",
+    "letLead": "Let {{name}} decide",
+    "letLeadHint": "{{name}} picks the best agent",
+    "mode": "How to add the task",
+    "write": "Write",
+    "import": "Import",
+    "startNeedsAgent": "Choose an agent to start right away."
   },
   "empty": {
     "title": "No tasks yet",
-    "hint": "Create one, or ask Nova to plan your week.",
+    "hint": "Create one, or ask {{name}} to plan your week.",
     "create": "Create a task",
-    "askNova": "Ask Nova to plan your week",
     "filteredTitle": "No tasks match",
-    "filteredHint": "Try fewer filters or a different search."
+    "filteredHint": "Try fewer filters or a different search.",
+    "hintNoLead": "Create one, or import an issue you already have.",
+    "askLead": "Ask {{name}} to plan your week"
   },
   "panel": {
     "overview": "Overview",
@@ -208,8 +253,6 @@
   },
   "dev": {
     "title": "Development",
-    "menu": "Development actions",
-    "simulate": "Simulate an event",
     "empty": "No branch or pull request yet.",
     "createBranch": "Create branch",
     "branchCopied": "Branch name copied: {{name}}",
@@ -223,6 +266,15 @@
       "finished": "finished",
       "failed": "failed",
       "stopped": "stopped"
+    },
+    "branchCreated": "Branch created: {{name}}",
+    "chooseProject": "Create it in",
+    "runLine": {
+      "working": "Working on it now",
+      "waiting": "Stopped until you answer",
+      "finished": "Finished the work",
+      "failed": "Stopped with an error",
+      "stopped": "Stopped before finishing"
     }
   },
   "automation": {
@@ -231,7 +283,6 @@
     "none": "No rule will move this task next.",
     "edit": "Edit workflow",
     "moved": "Moved to {{state}} — {{event}}",
-    "stayed": "{{event}} — no rule moved this task",
     "undo": "Undo"
   },
   "trigger": {
@@ -271,5 +322,92 @@
     "dismiss": "to close",
     "notified_one": "{{names}} was notified",
     "notified_other": "{{names}} were notified"
+  },
+  "loadFailed": "Koda could not load this",
+  "more": {
+    "load": "Load more",
+    "failed": "The rest could not be loaded."
+  },
+  "run": {
+    "start": "Start",
+    "working": "{{name}} is working on this.",
+    "waiting": "{{name}} is waiting for your answer.",
+    "idle": "{{name}} has this task but is not working on it.",
+    "nobody": "Nobody has this task. Choose an agent to start it.",
+    "routingFailed": "The lead could not choose an agent. Choose one yourself, or ask again."
+  },
+  "suggestion": {
+    "title": "Suggested links",
+    "branch": {
+      "branch": "A branch by someone else names this task.",
+      "title": "A branch by someone else names this task.",
+      "body": "A branch by someone else names this task."
+    },
+    "pull": {
+      "branch": "A pull request by someone else names this task in its branch.",
+      "title": "A pull request by someone else names this task in its title.",
+      "body": "A pull request by someone else names this task in its description."
+    },
+    "accept": "Accept",
+    "dismiss": "Dismiss"
+  },
+  "import": {
+    "from": "From",
+    "search": "Find an issue",
+    "forgeHint": "Title or number…",
+    "trackerHint": "Key, link or words…",
+    "nowhere": "Add a code project, or connect Linear or Jira in Integrations, to import issues.",
+    "results": "Issues",
+    "action": "Import",
+    "one": "Import {{key}}",
+    "open": "Open the task of {{key}}",
+    "byNumber": "Import this number",
+    "none": "No issue found.",
+    "typeFirst": "Type a key, a link or words from the title.",
+    "searching": "Searching…"
+  },
+  "sync": {
+    "state": {
+      "synced": "In sync",
+      "pending": "Sending changes",
+      "held": "Waiting for you to send",
+      "conflict": "Changed on both sides",
+      "disconnected": "Not syncing",
+      "imported": "Imported from {{source}}"
+    },
+    "field": {
+      "title": "Title",
+      "description": "Description",
+      "state": "Status",
+      "priority": "Priority",
+      "due": "Due date",
+      "labels": "Labels",
+      "assignee": "Assignee",
+      "comment": "Comment"
+    },
+    "push": {
+      "pending": "not sent yet",
+      "awaiting-user": "waiting for you",
+      "sending": "sending",
+      "conflict": "changed on both sides"
+    },
+    "reason": {
+      "held_text": "An agent wrote this after reading content from outside. Check it before it is posted on {{source}}.",
+      "other_issue": "An agent changed this while working on another task.",
+      "agent_comment": "Comments by agents are not posted on {{source}} unless you send them."
+    },
+    "sources": "What the agent had read:",
+    "empty": "Empty",
+    "editAndSend": "Edit and send",
+    "pushMine": "Push mine",
+    "keepTheirs": "Keep theirs",
+    "sendAll": "Send all {{count}}",
+    "discardAll": "Discard all",
+    "waiting": "Changes not on {{source}} yet",
+    "assignedTo": "Assigned to {{name}} on {{source}}",
+    "disconnected": "{{source}} is disconnected, so nothing is synced. Sign in again in Integrations.",
+    "unlink": "Unlink",
+    "unlinkTitle": "Unlink {{key}}?",
+    "unlinkHint": "The task stays in Koda. Changes that were not sent to {{source}} are dropped, and it stops syncing."
   }
 }

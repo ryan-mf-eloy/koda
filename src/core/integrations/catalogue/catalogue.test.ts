@@ -201,7 +201,11 @@ it('L16 AC 1 keeps local credentials isolated, method fields distinct and region
       .map((r) => r.id),
   ).toEqual(['us']);
   const wa = (await c.methods('whatsapp', fresh, local))[0];
-  expect(wa?.fields?.filter((f) => f.secret).map((f) => f.name)).toEqual(['token', 'appSecret']);
+  expect(wa?.fields?.filter((f) => f.secret).map((f) => f.name)).toEqual([
+    'token',
+    'phoneNumberId',
+    'appSecret',
+  ]);
   const rows = integrationViews(c, new Map(), 'm7', (id, scope) =>
     id === 'postgres' && scope === 'select' ? false : undefined,
   );

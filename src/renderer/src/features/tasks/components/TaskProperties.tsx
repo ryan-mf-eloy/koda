@@ -2,16 +2,17 @@ import { ArrowUpRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import type { Agent, Task } from '@/domain';
+import type { Agent } from '@/domain';
+import type { TaskView } from '@/services';
 import { Combobox, DatePicker, IconButton, Select } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { roleLabel } from '@/shared/lib/role-label';
 import { UNASSIGNED } from '../lib/filters';
-import { priorities, statesOrBuiltin } from '../lib/meta';
+import { priorities } from '../lib/meta';
 import { useStateName } from '../lib/use-state-name';
 import { stateOf } from '../lib/workflow';
-import { useTasksStore } from '../store/tasks-store';
-import { useWorkflowStore } from '../store/workflow-store';
+import { editTask } from '../store/task-commands';
+import { useStates } from '../store/use-team-workflow';
 import { AssigneeAvatar } from './AssigneeAvatar';
 import { asOption } from './assignee-option';
 import { LabelPicker } from './LabelPicker';
@@ -22,7 +23,7 @@ import { StateGlyph } from './StateGlyph';
 import { StatePicker } from './StatePicker';
 
 export interface TaskPropertiesProps {
-  task: Task;
+  task: TaskView;
   agents: Agent[];
 }
 
@@ -52,19 +53,18 @@ const toDateInput = (iso?: string) => (iso ? iso.slice(0, 10) : '');
 /** Status, assignee, priority, labels and due date — every one editable in place. */
 export function TaskProperties({ task, agents }: TaskPropertiesProps) {
   const { t } = useTranslation('tasks');
-  const update = useTasksStore((state) => state.update);
   const id = (field: string) => `task-${task.id}-${field}`;
   const navigate = useNavigate();
   const assignee = agents.find((agent) => agent.id === task.assigneeAgentId);
   const nameOf = useStateName();
-  const state = stateOf(task, statesOrBuiltin(useWorkflowStore((store) => store.states)));
+  const state = stateOf(task, useStates());
 
   return (
     <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1.5">
       <Row label={t('fields.status')} htmlFor={id('status')}>
         <StatePicker
           value={state.id}
-          onChange={(stateId) => update(task.id, { stateId })}
+          onChange={(stateId) => void editTask(task.id, { stateId })}
           trigger={
             <PropertyButton
               id={id('status')}
@@ -87,7 +87,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
           size="md"
           value={task.assigneeAgentId ?? UNASSIGNED}
           onValueChange={(value) =>
-            update(task.id, { assigneeAgentId: value === UNASSIGNED ? undefined : value })
+            void editTask(task.id, { assigneeAgentId: value === UNASSIGNED ? null : value })
           }
           searchPlaceholder={t('fields.searchAgents')}
           options={[
@@ -122,7 +122,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
           id={id('priority')}
           size="md"
           value={task.priority}
-          onValueChange={(priority) => update(task.id, { priority })}
+          onValueChange={(priority) => void editTask(task.id, { priority })}
           options={priorities.map((priority) => ({
             value: priority,
             label: t(`priority.${priority}`),
@@ -134,7 +134,7 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
       <Row label={t('fields.labels')} htmlFor={id('labels')}>
         <LabelPicker
           value={task.labels}
-          onChange={(labels) => update(task.id, { labels })}
+          onChange={(labels) => void editTask(task.id, { labels }, task.version)}
           trigger={
             <PropertyButton
               id={id('labels')}
@@ -155,8 +155,8 @@ export function TaskProperties({ task, agents }: TaskPropertiesProps) {
           id={id('due')}
           value={toDateInput(task.dueAt) || undefined}
           onValueChange={(day) =>
-            update(task.id, {
-              dueAt: day ? new Date(`${day}T18:00:00`).toISOString() : undefined,
+            void editTask(task.id, {
+              dueAt: day ? new Date(`${day}T18:00:00`).toISOString() : null,
             })
           }
           placeholder={t('fields.noDue')}

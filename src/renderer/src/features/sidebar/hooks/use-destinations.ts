@@ -13,9 +13,7 @@ export interface Destination {
 
 /** The fixed destinations (Home first) with their live counts. */
 export function useDestinations(): Destination[] {
-  const { inbox, tasks } = useSidebarContext();
-  const unread = inbox.filter((item) => !item.read).length;
-  const needsYou = tasks.filter((task) => task.status === 'needs-you').length;
+  const { unread, needsYou } = useSidebarContext();
 
   return [
     { id: 'home', path: '/home', icon: c.home },

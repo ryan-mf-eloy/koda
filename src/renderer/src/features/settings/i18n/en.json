@@ -136,7 +136,8 @@
     "git": "Git",
     "privacy": "Privacy & data",
     "about": "About",
-    "labs": "Labs"
+    "labs": "Labs",
+    "tasks": "Tasks"
   },
   "sectionDescriptions": {
     "memory": "Choose how Koda searches your data and reads text in images.",
@@ -151,7 +152,8 @@
     "git": "Profiles, branches, commits and pull requests made by your agents.",
     "privacy": "What Koda stores and what leaves your machine.",
     "about": "Version, updates and the people behind Koda.",
-    "labs": "Connect agent CLIs and manage their process limits."
+    "labs": "Connect agent CLIs and manage their process limits.",
+    "tasks": "Where tasks come from besides Koda."
   },
   "groups": {
     "memorySearch": "Search",
@@ -181,7 +183,8 @@
     "updates": "Updates",
     "imageHosts": "Remote images",
     "backups": "Backups",
-    "agentRuntimes": "CLI runtimes"
+    "agentRuntimes": "CLI runtimes",
+    "taskSources": "Sources"
   },
   "rows": {
     "addAgents": {
@@ -447,6 +450,10 @@
     "turnCapMinutes": {
       "label": "Maximum time per turn",
       "description": "Between 1 and 240 minutes. Koda also applies this limit when a CLI reports no usage."
+    },
+    "taskSources": {
+      "label": "Sources",
+      "description": "Linear teams and Jira projects whose issues are tasks here."
     }
   },
   "options": {
@@ -673,7 +680,8 @@
       "git": "Settings: Git",
       "privacy": "Settings: Privacy & data",
       "about": "Settings: About",
-      "labs": "Labs settings"
+      "labs": "Labs settings",
+      "tasks": "Settings: Tasks"
     },
     "themeDark": "Switch to dark theme",
     "themeLight": "Switch to light theme",
@@ -796,5 +804,125 @@
     "1d": "After 1 day",
     "7d": "After 7 days",
     "30d": "After 30 days"
+  },
+  "taskSources": {
+    "intro": "Bring the issues of a Linear team or a Jira project to the board and keep them up to date.",
+    "add": "Add a source",
+    "empty": "No team or project is linked yet.",
+    "connectFirst": "Connect Linear or Jira in Integrations first.",
+    "openIntegrations": "Open Integrations",
+    "menu": "Actions of {{name}}",
+    "edit": "Edit {{name}}",
+    "syncNow": "Sync now",
+    "pause": "Pause",
+    "resume": "Resume",
+    "remove": "Remove",
+    "signIn": "Sign in again",
+    "unknownAccount": "Unknown account",
+    "direction": {
+      "one": "Read only",
+      "two": "Both ways"
+    },
+    "import": {
+      "auto": "New issues become tasks",
+      "manual": "You choose the issues"
+    },
+    "synced": "Synced",
+    "neverSynced": "Not synced yet",
+    "pending_one": "{{count}} change not sent",
+    "pending_other": "{{count}} changes not sent",
+    "conflicts_one": "{{count}} conflict",
+    "conflicts_other": "{{count}} conflicts",
+    "state": {
+      "active": "Syncing",
+      "paused": "Paused",
+      "disconnected": "Disconnected"
+    },
+    "reason": {
+      "user": "You paused it.",
+      "account": "The account is signed out or has a problem. Changes wait here for up to 30 days.",
+      "scope_missing": "The account can no longer reach this team or project, or its key is for another site.",
+      "schema": "Many issues could not be read. The service may have changed.",
+      "import": "A restored backup paused it. Resume it and turn on both ways again if you want that."
+    },
+    "toasts": {
+      "added": "{{name}} added",
+      "removed": "{{name}} removed",
+      "syncing": "Syncing {{name}}"
+    },
+    "removeTitle": "Remove {{name}}?",
+    "removeHint": "Its tasks stay in Koda and stop syncing. Nothing changes in {{service}}.",
+    "removePending_one": "{{count}} change that was not sent is dropped.",
+    "removePending_other": "{{count}} changes that were not sent are dropped.",
+    "dialog": {
+      "addTitle": "Add a source",
+      "editTitle": "{{name}}",
+      "account": "Account",
+      "team": "Team",
+      "project": "Project",
+      "teamHint": "The id or key of the team in Linear.",
+      "projectHint": "The key or id of the project in Jira, such as WEB.",
+      "check": "Find it",
+      "checking": "Looking…",
+      "create": "Add",
+      "save": "Save",
+      "found": "Found {{name}}",
+      "again": "Use another one",
+      "teamPick": "Choose a team",
+      "projectPick": "Choose a project",
+      "type": "Type an id or key instead"
+    },
+    "needsKey": "This account has no API key, so Koda reads it every 15 minutes and cannot write to it. Add a key to import new issues by itself and to sync both ways.",
+    "addKey": "Add a key in Integrations",
+    "previewFailed": "The states and people of {{name}} could not be read, so their mapping cannot be changed now.",
+    "fields": {
+      "importMode": "Import",
+      "filter": "Filter",
+      "filterHintLinear": "Only issues that match become tasks. Leave it empty for all.",
+      "filterHintJira": "JQL. Only issues that match become tasks. Leave it empty for all.",
+      "defaultAgent": "Agent for new tasks",
+      "nobody": "Nobody",
+      "defaultAgentHint": "The agent is assigned but does not start by itself.",
+      "in": "Status in {{service}} → status in Koda",
+      "out": "Status in Koda → status in {{service}}",
+      "notSent": "Not sent",
+      "byType": "By its type",
+      "new": "New",
+      "people": "People and agents",
+      "peopleHint": "When an issue belongs to one of these people, their agent gets the task.",
+      "person": "Add a person",
+      "agentOf": "Agent for {{name}}",
+      "removePerson": "Remove {{name}}",
+      "searchPeople": "Search people…",
+      "searchAgents": "Search agents…",
+      "none": "No results",
+      "archived": "An agent that is not here any more",
+      "searchScopes": "Search by name or key…"
+    },
+    "write": {
+      "title": "What Koda may change",
+      "assign": "Assign issues to me when an agent takes them",
+      "assignHint": "Applies while the source syncs both ways.",
+      "twoWay": "Sync both ways",
+      "twoWayHint": "Changes to tasks are also made in {{service}}.",
+      "comments": "Post comments by agents",
+      "commentsHint": "Each one starts with the name of the agent. While this is off, you can still send a comment yourself.",
+      "text": "Send agents’ text without asking",
+      "textHint": "While this is off, text that an agent wrote after reading content from outside waits for you.",
+      "desktopOnly": "You can change this only in the desktop app."
+    },
+    "risk": {
+      "twoWayTitle": "Let Koda change {{name}}?",
+      "twoWay": "Koda will change issues in {{name}} as {{account}}, including changes that agents make. Everyone with access there can see them.",
+      "twoWayConfirm": "Sync both ways",
+      "textTitle": "Send agents’ text without asking?",
+      "text": "Text that an agent wrote after reading content that you did not check, such as an issue with hidden instructions, will be posted to {{name}} as {{account}} without your review.",
+      "textConfirm": "Send without asking",
+      "offTitle": "Stop syncing both ways?",
+      "off_one": "{{count}} change that was not sent is dropped. Koda keeps reading {{name}}.",
+      "off_other": "{{count}} changes that were not sent are dropped. Koda keeps reading {{name}}.",
+      "offConfirm": "Stop"
+    },
+    "keyRequired": "Koda needs an API key to read this account. It may have several sites, or the choice you made needs one."
   }
 }

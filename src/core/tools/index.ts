@@ -8,7 +8,7 @@ export type { ToolImageRequest } from './files/media';
 export type { ContextToolDeps } from './context/ports';
 export { workBlock } from './work/blocks';
 export type { WorkTool, WorkTools } from './work/catalogue';
-export { WORK_TOOL_LIMITS, type WorkToolName } from './work/inputs';
+export { WORK_TOOL_LIMITS, workToolInputs, type WorkToolName } from './work/inputs';
 // Package U: web, UI and secret tools, agent inputs (`tools/{web,ui,secret}`).
 export * from './ui';
 export * from './web';

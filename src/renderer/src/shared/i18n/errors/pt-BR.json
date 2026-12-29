@@ -1,6 +1,6 @@
 {
   "agent": {
-    "archived": "Este agente está arquivado.",
+    "archived": "Este agente está arquivado. Restaure-o ou escolha outro agente.",
     "busy": "O agente está ocupado. Tente de novo quando ele terminar.",
     "confirm_mismatch": "O nome digitado não confere.",
     "invalid": "Alguns dados do agente não são válidos.",
@@ -13,7 +13,7 @@
     "output_dir_unavailable": "A pasta de saída do agente não está disponível.",
     "version_not_found": "Essa versão das instruções não existe mais.",
     "audience_denied": "Este agente não recebe mensagens suas.",
-    "no_lead": "Esta conversa não tem um agente líder."
+    "no_lead": "Esta conversa não tem um agente líder. Escolha um líder nos membros ou mencione um agente."
   },
   "agents": {
     "too_many_subscribers": "Há janelas e dispositivos demais acompanhando seus agentes. Feche um e tente de novo."

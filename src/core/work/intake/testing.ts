@@ -10,6 +10,7 @@ import { createEventIntake } from './create';
 import type { KeySet } from './google-jwt';
 import type {
   AccountFacts,
+  DeliveryReceiver,
   EventInterest,
   KodaFacts,
   LinkInterest,
@@ -152,7 +153,8 @@ type TestBase = Parameters<typeof automationHarness>[0];
 
 export function intakeHarness(t: TestBase, sources: readonly SourceDefinition[]) {
   const accounts = new Map<string, AccountFacts & { actor: string | null }>();
-  const h = automationHarness(t, eventNames(sources));
+  const names = eventNames(sources);
+  const h = automationHarness(t, names);
   const blobs = new Map<string, { json: string; owners: Set<string> }>();
   const values = new Map<string, string>();
   const links: LinkInterest[] = [];
@@ -170,6 +172,7 @@ export function intakeHarness(t: TestBase, sources: readonly SourceDefinition[])
     /** How many reads of a Koda event fail first. */
     kodaFailures: 0,
   };
+  const chats: Record<string, DeliveryReceiver> = {};
   let serial = 0;
 
   function boot() {
@@ -186,6 +189,7 @@ export function intakeHarness(t: TestBase, sources: readonly SourceDefinition[])
         reconcileMinutes: () => settings.reconcileMinutes,
       },
       sources,
+      chats,
       accounts: {
         get: (id) => accounts.get(id),
         list: () => [...accounts.values()],
@@ -276,6 +280,7 @@ export function intakeHarness(t: TestBase, sources: readonly SourceDefinition[])
       workEvents: h.automations.workEvents,
       googleKeys: () => Promise.resolve(state.googleKeys),
     });
+    names.path = intake.pathOf;
     intake.start();
     return intake;
   }
@@ -294,6 +299,8 @@ export function intakeHarness(t: TestBase, sources: readonly SourceDefinition[])
 
   const x = {
     h,
+    /** Set before a restart: what takes whole deliveries, by source. */
+    chats,
     accounts,
     blobs,
     links,

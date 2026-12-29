@@ -35,6 +35,7 @@ const combos = [
   ['trello', 'authorize-token', ['token', 'apiKey']],
   ['bitbucket', 'token', ['email', 'token']],
   ['vercel', 'token', ['token']],
+  ['whatsapp', 'token', ['token', 'phoneNumberId', 'appSecret']],
   ['youtube', 'token', ['token']],
 ] as const;
 
