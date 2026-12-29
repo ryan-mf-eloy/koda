@@ -14,7 +14,8 @@ Everything that happened while you were away, most urgent first.
   information glyph), time; hover actions: mark read, snooze, open.
 - Snooze runs until 9:00 of the next day, or until the request ends when that is sooner. The toast
   names the time the Core answered and offers Undo.
-- A decision that waits stays unread until it is answered, so it has no "Mark as read".
+- A decision that waits stays unread until it is answered, so it has no "Mark as read", and
+  "Mark all as read" is off while nothing else is unread.
 - Preview: the item's content, then what can be done about it.
   - A decision renders the decision box (same component style as chat): what will happen, why it
     asks, its target and details, when it ends, and one button per option of the approval. The answer
