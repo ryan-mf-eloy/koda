@@ -265,3 +265,19 @@ export async function pair(d: ChatDesk, from: string, isOwner = true): Promise<v
   await d.write(from, `/pair ${await d.code(isOwner)}`);
   await d.until(() => d.pairings().some((row) => row.external_user_id === from));
 }
+
+/** The last request to the model: the sender's words, the untrusted text beside them, and all of it. */
+export async function lastRequest({ t }: Pick<BridgeDesk, 't'>) {
+  const call = (await t.calls()).at(-1) as unknown as {
+    prompt: { role: string; content: string | { type: string; text?: string }[] }[];
+  };
+  const last = call.prompt.filter(({ role }) => role === 'user').at(-1)?.content ?? [];
+  const texts = typeof last === 'string' ? [last] : last.map(({ text }) => text ?? '');
+  const open = /<untrusted_content[^>]*>([\s\S]*?)<\/untrusted_content/g;
+  const beside = texts.slice(1).join('\n');
+  return {
+    words: texts[0] ?? '',
+    data: [...beside.matchAll(open)].map(([, text]) => text).join('\n'),
+    all: JSON.stringify(call),
+  };
+}

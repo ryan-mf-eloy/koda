@@ -110,9 +110,6 @@ it('R4190: every other condition of the runtime still refuses, and nothing is wr
 it('L18 AC 81, R4307: the first outside delivery opens its thread, and the stored one decides after', async () => {
   const { d, moss, write } = await setup();
   const { rev } = await d.t.client.agents.get({ id: moss as `agt_${string}` });
-  const { external } = await d.t.client.guardrails.enforcement({
-    agentId: moss as `agt_${string}`,
-  });
   await d.t.client.agents.update({
     id: moss as `agt_${string}`,
     rev,
@@ -122,10 +119,10 @@ it('L18 AC 81, R4307: the first outside delivery opens its thread, and the store
         {
           runtime: 'codex',
           targetKey: 'local',
-          rows: external.unenforced.map(({ guardrail, level }) => ({
-            key: guardrail,
-            letter: level,
-          })),
+          rows: [
+            { key: 'scope', letter: 'N' },
+            { key: 'denylist', letter: 'N' },
+          ],
         },
       ],
     },
