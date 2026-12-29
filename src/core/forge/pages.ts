@@ -2,6 +2,11 @@ import { fail, row, rows, text, digest, type Row } from './protocol';
 import type { Client } from './client';
 
 export const maxPages = 30;
+/** Bitbucket refuses more than 50 pull requests for each page, so it needs twice the pages (R4078). */
+const paging = (c: Client) =>
+  c.bb
+    ? { name: 'pagelen', size: '50', pages: maxPages * 2 }
+    : { name: 'per_page', size: '100', pages: maxPages };
 
 export interface Window<T> {
   items: T[];
@@ -31,7 +36,8 @@ async function read(
 ): Promise<Window<Row>> {
   const { origin, base } = c.root;
   const first = new URL(origin + base + path);
-  first.searchParams.set(c.bb ? 'pagelen' : 'per_page', '100');
+  const { name, size, pages } = paging(c);
+  first.searchParams.set(name, size);
   const items: Row[] = [];
   const visited = new Set<string>();
   let next = first;
@@ -44,7 +50,7 @@ async function read(
     // GitLab documents a page number. Its links repeat parameters that Koda never sent.
     const link = c.bb ? row(r.data).next : r.link?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
     if (!link && !r.next) return { items, more: false };
-    if (visited.size >= maxPages || enough(items)) return { items, more: true };
+    if (visited.size >= pages || enough(items)) return { items, more: true };
     next = r.next ? numbered(first, r.next) : follow(c, text(link), first);
   }
 }

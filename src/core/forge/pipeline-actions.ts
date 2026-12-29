@@ -15,7 +15,7 @@ async function started(c: Client, ref: string, path: string, first: Attempt) {
         branch +
         '&username=' +
         encodeURIComponent(c.t.handle)
-      : '/pipelines/?sort=-created_on&pagelen=100&target.ref_name=' + branch;
+      : '/pipelines/?sort=-created_on&pagelen=50&target.ref_name=' + branch;
   const data = await c.get(list);
   const found = rows(c.gl ? data : row(data)[c.gh ? 'workflow_runs' : 'values']);
   return found.filter((v) => {
