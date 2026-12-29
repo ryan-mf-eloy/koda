@@ -135,7 +135,8 @@ function waitOf({ conn }: WriteTx, taskId: string): { runId: string; waitSeq: nu
         order by at desc, rowid desc limit 1`,
     )
     .get(taskId) as { via: string | null; key: string | null } | undefined;
-  const [kind, runId, waitSeq] = cause?.via === 'agent-question' ? (cause.key?.split(':') ?? []) : [];
+  const [kind, runId, waitSeq] =
+    cause?.via === 'agent-question' ? (cause.key?.split(':') ?? []) : [];
   return kind === 'wait' && runId !== undefined ? { runId, waitSeq: Number(waitSeq) } : undefined;
 }
 
