@@ -1,5 +1,6 @@
 import type { ChangeFeed, Db, EventStore } from '../db';
 import type { Clock, DomainBus, IdGenerator, Logger } from '../kernel';
+import { createPlanSource } from './plan-source';
 import { cliUsage, type CliWindows } from './usage-windows';
 import { attachCli } from './cli';
 import { createCooldowns } from './cooldowns';
@@ -58,6 +59,8 @@ export interface Providers {
   facade: ProvidersModuleFacade;
   attachCli(cli: CliAccess): ReturnType<typeof attachCli>;
   directory: ProviderDirectory;
+  /** Plans, windows and past peaks for L21. */
+  plans: ReturnType<typeof createPlanSource>;
   selection: CredentialSelection;
   /** provider-net's `ModelTargets`: a model id → its row, connection and selected credential. */
   targets: ModelTargets;
@@ -111,6 +114,7 @@ export function createProviders(deps: ProvidersDeps): Providers {
     facade,
     attachCli: (cli) => attachCli(ctx, facade, cli),
     directory: createDirectory(ctx),
+    plans: createPlanSource(ctx),
     selection,
     targets: createModelTargets(ctx, selection),
     cooldowns: createCooldowns(ctx),

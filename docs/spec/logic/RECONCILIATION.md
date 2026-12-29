@@ -2560,6 +2560,7 @@ separately in the M3 exit gate.
 | R4417 | Deleted names              | A deleted agent keeps its tombstone name and a removed project its last known name. When neither exists, return the id with a null label, and let the screen translate "Deleted agent" or "Removed project".                                                                                                                     | L21 §5.9.4          |
 | R4418 | Drawer steps               | Read the kind of a step from its stored tool calls. An unavailable tool journal gives `tool`, never a guess from text.                                                                                                                                                                                                           | L21 §5.9.8          |
 | R4419 | Reader pool                | Build the pool of L02 §5.3 in `core/db` now. Reports use it first. Search, backups and integrity checks move in M11, where their budgets are measured.                                                                                                                                                                           | L02 §5.3, ADR 0190  |
+| R4098 | Rows of the session drawer | L21 §5.9.8 asked for a row for each L06 step, but tool steps have no usage of their own. Show one row for each model step, with the calls it made and the time until the last one ended.                                                                                                                                         |
 
 ## How to apply
 

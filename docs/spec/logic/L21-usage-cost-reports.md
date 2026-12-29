@@ -577,8 +577,10 @@ The card shows the component(s) L09's basis uses, each with its own label; it wr
 
 #### 5.9.8 `SessionStep` (Sessions drawer)
 
-`steps`: one row per L06 step with its ledger rows summed, plus one `context` row per `compaction`
-ledger row of the session:
+`steps`: one row per model step of L06 with its ledger rows summed, plus one `context` row per
+`compaction` ledger row of the session. The tool calls of one answer belong to its row and make no
+row of their own: they cost nothing, and a second row would repeat the kind (R4098). Rows go by the
+order of the runs and of their steps.
 
 | `kind`    | Rule (first match)                                                                                                                           |
 | --------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -590,8 +592,9 @@ ledger row of the session:
 | `reply`   | no tool call                                                                                                                                 |
 
 `overhead`: the `Usage` of the session's other rows without a step (`title`, `handoff`,
-`token-count`, `embedding`). `durationSeconds` = step end − start; `failed` = the step ended the run
-with `failed`. `reports/lib/session-steps.ts` (synthetic split) is deleted.
+`token-count`, `embedding`). `durationSeconds` runs from the start of the model step to the end of
+its last tool call. `failed` marks the last row of a run that failed. The arguments of a runtime's own
+tools are not stored, so a test that a CLI ran shows as `tool`. `reports/lib/session-steps.ts` (synthetic split) is deleted.
 
 #### 5.9.9 `TodayUsage` (for L22 and the Today popover)
 
