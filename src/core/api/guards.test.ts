@@ -253,6 +253,8 @@ describe('sensitive procedures are never stored (L01 §5.10, R92)', () => {
     'code.explanation': { explanationId: 'pxp_01JF0000000000000000000000' },
     'mcp.authFlow': { flowId: 'auth-selector-1' },
     'integrations.connectFlow': { flowId: 'connect-selector-1' },
+    'computer.live': { computerSessionId: 'cus_01JF0000000000000000000000' },
+    'computer.takeover.view': { computerSessionId: 'cus_01JF0000000000000000000000' },
     'vault.setup': { passphrase: CANARY },
     'vault.unlock': { passphrase: CANARY },
     'vault.setRecoveryPassphrase': { passphrase: CANARY },
