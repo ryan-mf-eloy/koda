@@ -2,6 +2,7 @@ import type { WriteTx } from '../../db';
 import type { CancelTimer } from '../../kernel';
 import type { ApprovalsContext } from './context';
 import type { CallDenial, CancelReason } from './ports';
+import { tellRemote } from './remote-call';
 import { FLAG_PIN_LIMIT, blockingRun, kindOf, type ApprovalRow } from './rows';
 
 /**
@@ -51,6 +52,7 @@ function expireRow(ctx: ApprovalsContext, row: ApprovalRow, tx: WriteTx): boolea
     kind,
     ...(row.run_id ? { runId: row.run_id } : {}),
   });
+  tellRemote(ctx, tx, row, { answer: null, expired: true });
   closeLine(ctx, row, tx);
   return true;
 }
@@ -111,6 +113,18 @@ export function withdraw(ctx: ApprovalsContext, tx: WriteTx, id: string): boolea
   return true;
 }
 
+/** The device, its connection or its call is gone, and an answer would run nothing. */
+export function withdrawCall(ctx: ApprovalsContext, tx: WriteTx, id: string): boolean {
+  const row = ctx.store.get(id);
+  return row?.kind === 'remote_call' && cancelRow(ctx, row, 'superseded', tx);
+}
+
+/** The calls of the Core before this one went with it. */
+export function loseCalls(ctx: ApprovalsContext, tx: WriteTx): void {
+  for (const row of ctx.store.pendingWhere({ all: true }))
+    if (row.kind === 'remote_call') cancelRow(ctx, row, 'core_restart', tx);
+}
+
 /** Cancels one pending row with `reason`, denying its waiting call. */
 function cancelRow(
   ctx: ApprovalsContext,
@@ -130,6 +144,7 @@ function cancelRow(
     answeredBy: null,
     resolutionReason: reason,
   });
+  tellRemote(ctx, tx, row, { answer: null, expired: false });
   closeLine(ctx, row, tx);
   return true;
 }
