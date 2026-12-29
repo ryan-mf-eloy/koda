@@ -1,0 +1,228 @@
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { hostname } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { tempDir } from '../../kernel/testing';
+import { chromiumExecutable, findChannel } from './channels';
+import { allowedDocument, endpointOf } from './document-guard';
+import { launchOptions, windowName } from './launch-args';
+import { writeWebrtcPreference } from './preferences';
+import { createProfileFolders, heldByOther } from './profile-folder';
+
+const ID = 'bpr_01JM0CK0000000000000000001';
+const posix = process.platform !== 'win32';
+
+let t: ReturnType<typeof tempDir>;
+let root: string;
+beforeEach(() => {
+  t = tempDir();
+  root = join(t.path, 'browser-profiles');
+});
+afterEach(() => t.cleanup());
+
+describe('the folder of a profile (L23 §2.1, R4492)', () => {
+  it.each(['../x', 'bpr_../../x', ID.toLowerCase(), 'agt_01JM0CK0000000000000000001', ''])(
+    'takes no path from the id %s',
+    async (id) => {
+      const folders = createProfileFolders(root);
+      expect(() => folders.path(id)).toThrow('core.internal');
+      await expect(folders.prepare(id)).rejects.toThrow('core.internal');
+      expect(existsSync(root)).toBe(false);
+    },
+  );
+
+  it.skipIf(!posix)('makes it for the person alone, also when it was open to others', async () => {
+    const folders = createProfileFolders(root);
+    mkdirSync(join(root, ID), { recursive: true, mode: 0o755 });
+    const dir = await folders.prepare(ID);
+    expect(statSync(dir).mode & 0o777).toBe(0o700);
+    expect(statSync(root).mode & 0o777).toBe(0o700);
+  });
+
+  it.skipIf(!posix)('refuses a link in its place, and removes only the link', async () => {
+    const elsewhere = join(t.path, 'elsewhere');
+    mkdirSync(elsewhere);
+    writeFileSync(join(elsewhere, 'keep'), 'x');
+    mkdirSync(root);
+    symlinkSync(elsewhere, join(root, ID));
+    const folders = createProfileFolders(root);
+    await expect(folders.prepare(ID)).rejects.toThrow('core.internal');
+    expect(folders.exists(ID)).toBe(false);
+    expect(await folders.sizeOf(ID)).toBe(0);
+    await folders.remove(ID);
+    expect(readdirSync(root)).toEqual([]);
+    expect(readdirSync(elsewhere)).toEqual(['keep']);
+  });
+
+  it('measures and removes it, and sweeps what an interrupted removal left', async () => {
+    const folders = createProfileFolders(root);
+    const dir = await folders.prepare(ID);
+    mkdirSync(join(dir, 'Default'));
+    writeFileSync(join(dir, 'Default/Cookies'), Buffer.alloc(1_000));
+    writeFileSync(join(dir, 'Local State'), Buffer.alloc(24));
+    expect(await folders.sizeOf(ID)).toBe(1_024);
+    await folders.remove(ID);
+    await folders.remove(ID);
+    expect(readdirSync(root)).toEqual([]);
+    mkdirSync(join(root, `${ID}.deleted`));
+    await folders.sweep();
+    expect(readdirSync(root)).toEqual([]);
+  });
+
+  it.skipIf(!posix)('knows a browser of someone else by its lock', () => {
+    mkdirSync(root);
+    const held = (target: string, alive: boolean) => {
+      const dir = join(root, target);
+      mkdirSync(dir);
+      symlinkSync(target, join(dir, 'SingletonLock'));
+      return heldByOther(dir, () => alive);
+    };
+    expect(heldByOther(root, () => true)).toBe(false);
+    expect(held(`${hostname()}-4242`, true)).toBe(true);
+    expect(held(`${hostname()}-4243`, false)).toBe(false);
+    expect(held('another-computer-4242', false)).toBe(true);
+  });
+});
+
+describe('the preferences of a profile (L23 §5.1, R4457)', () => {
+  const file = () => join(root, 'Default/Preferences');
+  const seed = (text: string) => {
+    mkdirSync(join(root, 'Default'), { recursive: true });
+    writeFileSync(file(), text);
+  };
+  const rule = { ip_handling_policy: 'disable_non_proxied_udp', udp_port_range: '' };
+
+  it('L23 AC 30: writes the WebRTC rule into a new profile', async () => {
+    await writeWebrtcPreference(root);
+    expect(JSON.parse(readFileSync(file(), 'utf8'))).toEqual({ webrtc: rule });
+    expect(readdirSync(join(root, 'Default'))).toEqual(['Preferences']);
+  });
+
+  it('changes the two keys and keeps every other one', async () => {
+    seed('{"a":{"b":[1]},"webrtc":{"ip_handling_policy":"default","multiple_routes":true}}');
+    await writeWebrtcPreference(root);
+    expect(JSON.parse(readFileSync(file(), 'utf8'))).toEqual({
+      a: { b: [1] },
+      webrtc: { ...rule, multiple_routes: true },
+    });
+  });
+
+  it.each(['{"a":', '[]', 'null', '{"webrtc":1}'])(
+    'a file with %s stops the start and stays as it is',
+    async (text) => {
+      seed(text);
+      await expect(writeWebrtcPreference(root)).rejects.toMatchObject({
+        code: 'browser.page_failed',
+        messageRef: { params: { reason: 'preferences' } },
+      });
+      expect(readFileSync(file(), 'utf8')).toBe(text);
+      expect(readdirSync(join(root, 'Default'))).toEqual(['Preferences']);
+    },
+  );
+
+  it.skipIf(!posix)('never writes through a link', async () => {
+    const other = join(t.path, 'other.json');
+    writeFileSync(other, '{}');
+    mkdirSync(join(root, 'Default'), { recursive: true });
+    symlinkSync(other, file());
+    await expect(writeWebrtcPreference(root)).rejects.toThrow('browser.page_failed');
+    expect(readFileSync(other, 'utf8')).toBe('{}');
+  });
+});
+
+describe('launch options (L23 §5.1)', () => {
+  const base = {
+    executablePath: '/x/chrome',
+    headless: true,
+    listener: { port: 4_000, username: 'koda', password: 'canary-password' },
+    downloadsPath: '/x/dl',
+    agentName: 'Ada',
+    env: { PATH: '/bin' },
+  };
+
+  it('L23 AC 30: passes the two WebRTC switches and turns QUIC off', () => {
+    expect(launchOptions(base).args).toEqual([
+      '--disable-quic',
+      '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+      '--webrtc-ip-handling-policy=disable_non_proxied_udp',
+    ]);
+  });
+
+  it('keeps the sandbox, the environment and the credentials where they belong', () => {
+    const options = launchOptions(base);
+    expect(options).toMatchObject({
+      chromiumSandbox: true,
+      env: { PATH: '/bin' },
+      serviceWorkers: 'block',
+      handleSIGINT: false,
+      handleSIGTERM: false,
+      handleSIGHUP: false,
+      proxy: { server: 'http://127.0.0.1:4000', bypass: '<-loopback>' },
+    });
+    expect(JSON.stringify([options.args, options.proxy?.server])).not.toContain('canary');
+  });
+
+  it('names the window after the agent, in one short line', () => {
+    expect(launchOptions({ ...base, headless: false }).args).toContain(
+      '--window-name=[Koda · Ada]',
+    );
+    expect(windowName('A\nd\u202ea')).toBe('[Koda · A d a]');
+    expect(windowName(null)).toBe('[Koda]');
+    expect(windowName('x'.repeat(200)).length).toBeLessThan(80);
+  });
+});
+
+describe('Chrome and Edge', () => {
+  it('finds them at their fixed places only', () => {
+    const at = (platform: NodeJS.Platform, env: Record<string, string>, path: string) =>
+      findChannel('chrome', { platform, env, isFile: (candidate) => candidate === path });
+    expect(at('linux', {}, '/opt/google/chrome/chrome')).toBe('/opt/google/chrome/chrome');
+    expect(at('linux', { PATH: '/evil' }, '/evil/chrome')).toBeNull();
+    const win = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+    expect(at('win32', { ProgramFiles: 'C:\\Program Files' }, win)).toBe(win);
+    expect(at('win32', { ProgramFiles: 'Program Files' }, win)).toBeNull();
+    expect(at('freebsd', {}, '/opt/google/chrome/chrome')).toBeNull();
+  });
+
+  it('knows the layout of each archive', () => {
+    expect(chromiumExecutable('linux', 'x64')).toBe(join('chrome-linux64', 'chrome'));
+    expect(chromiumExecutable('darwin', 'arm64')).toContain('chrome-mac-arm64');
+    expect(chromiumExecutable('win32', 'arm64')).toBe(join('chrome-win64', 'chrome.exe'));
+    expect(chromiumExecutable('aix', 'x64')).toBeNull();
+  });
+});
+
+describe('documents', () => {
+  it.each(['http://a.test/', 'https://a.test/', 'about:blank', 'about:srcdoc', 'about:blank#x'])(
+    'allows %s',
+    (url) => expect(allowedDocument(url)).toBe(true),
+  );
+  it.each([
+    'file:///etc/passwd',
+    'chrome://settings',
+    'devtools://x',
+    'view-source:http://a.test/',
+    'javascript:alert(1)',
+    'data:text/html,x',
+    'about:version',
+    'blob:null/x',
+    'ftp://a.test/',
+    'FILE:///x',
+    '',
+  ])('refuses %s', (url) => expect(allowedDocument(url)).toBe(false));
+
+  it('names the endpoint like the listener', () => {
+    expect(endpointOf('http://LOCALHOST./x')).toBe('localhost:80');
+    expect(endpointOf('https://[::1]/')).toBe('::1:443');
+    expect(endpointOf('http://a.test:8080/')).toBe('a.test:8080');
+    expect(endpointOf('about:blank')).toBeNull();
+  });
+});

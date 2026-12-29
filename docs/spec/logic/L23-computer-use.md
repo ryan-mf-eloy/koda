@@ -267,12 +267,14 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   profile share the context and get their own pages; each run may hold ≤ 4 pages.
 - ≤ 3 contexts open at once across the app. A fourth run needing a different profile is held with
   reason `computer-busy` until one closes. Inside the Core this is the error `computer.busy`, which
-  the engine turns into the hold and no model or client reads (R4498).
+  the engine turns into the hold and no model or client reads (R4498). A browser that no run uses does
+  not hold a place: the one unused for longest closes at once for the fourth profile (R4523).
 - A context closes after setting `computer.browser.contextIdleMinutes` with no action from any run,
   and on app quit. A context with a session in `taken_over` or `awaiting_approval` is not idle (the
   person is using it or deciding), so the timer starts only after that session leaves those states.
 - The browser process is spawned in its own process group and registered in the pid table (L01) so
-  boot reaps orphans; its pid is also reported to main so the stop path can kill it (§5.7).
+  boot reaps orphans. A window on Linux gets the path of the X authority file, and a headless browser
+  no display at all (L03 §5.5, R4499). Its pid is also reported to main so the stop path can kill it (§5.7).
 - **Network guard (edge3#21).** All browser traffic goes through a Koda loopback proxy, a
   dedicated listener of the L09 egress proxy (L09 §5.11) per context: the browser is launched with
   `--proxy-server=http://127.0.0.1:<port>` and no bypass list (`--proxy-bypass-list=<-loopback>`,
@@ -284,7 +286,8 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   address is always refused (L03 §5.11, R4521). The others pass when the session is a coding
   session whose worktree has that port detected (L20) or the agent's egress rules allow the host
   (L09). Runs on one profile share the listener, so such an address is open only while every run with a
-  page in the context may reach it (R4497). Loopback ports owned by Koda (remote server, OAuth callback listeners, the CLI bridge, the
+  page in the context may reach it (R4497). Only an egress entry or a `host` rule that the person made
+  allows it, never the list that Koda brings and never an "Allow once" (R4525). Loopback ports owned by Koda (remote server, OAuth callback listeners, the CLI bridge, the
   webhook listener) are refused even then. Because the check and the connection use the same
   resolved address, DNS rebinding cannot pass it. A refused connection fails the request; the tool
   returns `browser.url_blocked` with the host when the refused request was a document.
@@ -299,7 +302,8 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
     `webrtc.udp_port_range`) into the profile's `Preferences` file before each launch, beside the
     switches; managed policy is machine-level and needs administrator rights, so Koda does not
     use it (m8-verify: that Chrome and Edge honour the preference with the switch, recorded per
-    channel in the M8 spike). ICE then gathers no host or server-reflexive candidate and
+    channel in the M9 spike, `docs/research/spikes/browser-channels-webrtc.md`). In Chromium 159 the
+    second switch and the preference each work alone and the first has no effect. ICE then gathers no host or server-reflexive candidate and
     sends media and data only over a proxied TCP TURN relay, which reaches the proxy like any other
     connection and is subject to the same address rule. **No UDP leaves the browser.** The same
     flags and policy apply to host browsers (§5.11).

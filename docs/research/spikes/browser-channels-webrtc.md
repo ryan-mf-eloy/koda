@@ -18,7 +18,7 @@ and the STUN address were local servers of the script. Nothing reached a public 
 | Preferences                | Chromium reads `<profile>/Default/Preferences` and keeps `webrtc.ip_handling_policy` and `webrtc.udp_port_range` after it closes.                                                                                                              |
 | Window name                | `--window-name=[Koda · Ada]` sets `_NET_WM_NAME` and `WM_NAME` of the window (Xvfb, no window manager). The title of the page stays the one of the page, so a site cannot read the name.                                                       |
 | Display                    | With `DISPLAY` and without `XAUTHORITY` a headed Chromium ends at once when the file is not `~/.Xauthority` (R4499). A headless one needs neither `DISPLAY` nor `WAYLAND_DISPLAY`.                                                             |
-| Late error page            | After a refused document the error page arrives late and can end the next `goto`. The engine tries that navigation once more.                                                                                                                  |
+| Late error page            | After a refused document the error page arrives late and can end the next `goto`. So the engine waits for it before the next one.                                                                                                              |
 | Cost                       | The import takes 275 to 354 ms and the start 208 to 456 ms, so the library is loaded at the first use.                                                                                                                                         |
 
 ## WebRTC
