@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { DeviceScopeSchema } from '@koda/contracts/entities/remote';
-import type { DeviceView, DevicePlatform } from '@koda/contracts/views/remote';
+import { DeviceScopeSchema, DeviceViewSchema } from '@koda/contracts/entities/remote';
+import type { DevicePlatform } from '@koda/contracts/views/remote';
 import type { Principal } from '@koda/contracts/principal';
 import type { Db, WriteTx } from '../db';
 import { toIso } from '../kernel';
@@ -136,13 +136,14 @@ export function createDeviceRows(db: Db) {
 }
 export type DeviceRows = ReturnType<typeof createDeviceRows>;
 
+export type DeviceView = z.output<typeof DeviceViewSchema>;
 /** `origin`: the one Koda answers on, or null while that is not known. */
 export function deviceView(
   device: DeviceRecord,
   caller: Principal,
   origin: string | null,
 ): DeviceView {
-  return {
+  return DeviceViewSchema.parse({
     id: device.id,
     name: device.name,
     platform: device.platform,
@@ -160,5 +161,5 @@ export function deviceView(
       ? { stranded: true }
       : {}),
     ...(device.hostId === null ? {} : { hostId: device.hostId }),
-  };
+  });
 }

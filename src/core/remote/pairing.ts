@@ -172,7 +172,7 @@ export function createPairing(deps: PairingDeps) {
           tx.afterCommit(tell);
         });
       }
-      return { pairingId: row.id, sas };
+      return { pairingId: eventId(row.id), sas };
     },
 
     approve(

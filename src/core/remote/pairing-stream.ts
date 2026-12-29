@@ -1,8 +1,7 @@
 import { AsyncIteratorClass } from '@orpc/contract';
 import { STREAM_LIMITS } from '@koda/contracts/rpc/common';
-import type { PairingProgress } from '@koda/contracts/views/remote';
 import { Waker, toIso, type Clock } from '../kernel';
-import { progressOf } from './pairing-rows';
+import { progressOf, type PairingProgress } from './pairing-rows';
 import type { Pairing } from './pairing';
 
 type Frame =

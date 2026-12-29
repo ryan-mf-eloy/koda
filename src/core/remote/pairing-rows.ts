@@ -1,5 +1,7 @@
+import type * as z from 'zod';
+import { PairingProgressSchema } from '@koda/contracts/entities/remote';
 import type { DeviceScope } from '@koda/contracts/procedure-meta';
-import type { DevicePlatform, PairingProgress, PairingState } from '@koda/contracts/views/remote';
+import type { DevicePlatform, PairingState } from '@koda/contracts/views/remote';
 import type { Db, WriteTx } from '../db';
 import { toIso } from '../kernel';
 import { readScopes } from './device-rows';
@@ -104,12 +106,14 @@ export function createPairingRows(db: Db) {
   };
 }
 
-export const progressOf = (row: PairingRecord): PairingProgress => ({
-  pairingId: row.id,
-  state: row.state,
-  expiresAt: toIso(row.expiresAt),
-  ...(row.sas === null ? {} : { sas: row.sas }),
-  ...(row.name === null ? {} : { name: row.name }),
-  ...(row.platform === null ? {} : { platform: row.platform }),
-  ...(row.deviceId === null ? {} : { deviceId: row.deviceId }),
-});
+export type PairingProgress = z.output<typeof PairingProgressSchema>;
+export const progressOf = (row: PairingRecord): PairingProgress =>
+  PairingProgressSchema.parse({
+    pairingId: row.id,
+    state: row.state,
+    expiresAt: toIso(row.expiresAt),
+    ...(row.sas === null ? {} : { sas: row.sas }),
+    ...(row.name === null ? {} : { name: row.name }),
+    ...(row.platform === null ? {} : { platform: row.platform }),
+    ...(row.deviceId === null ? {} : { deviceId: row.deviceId }),
+  });

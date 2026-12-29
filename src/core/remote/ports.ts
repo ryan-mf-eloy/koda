@@ -24,6 +24,8 @@ export interface RemoteLink {
   readonly source: string | null;
   /** The origin that the device stands on. It is part of the handshake. */
   readonly origin: string;
+  /** When the connection began. A stranger has five seconds from here. */
+  readonly openedAt: number;
   send(message: Uint8Array): void;
   /** Bytes that `send` took and the network did not. */
   readonly bufferedAmount: number;

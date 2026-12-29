@@ -32,10 +32,6 @@ function createTally(clock: Clock, windowMs: number, keepPerKey: number) {
       }
       return times.length;
     },
-    /** Takes the last one back: it turned out to be the user's own phone. */
-    undo(key: string) {
-      seen.set(key, recent(key).slice(0, -1));
-    },
     forget: (key: string) => void seen.delete(key),
     get size() {
       return seen.size;
@@ -83,10 +79,6 @@ export function createLimits(deps: { db: Db; clock: Clock }) {
         block(`src:${source}`, LIMITS.blockMs, 'handshake_failures');
       }
       return true;
-    },
-    /** The unknown key claimed a pairing. */
-    handshakeExcused(source: string | null): void {
-      handshakes.undo(source ?? ALL);
     },
     /** False when this source claimed too often. */
     mayClaim(source: string | null): boolean {
