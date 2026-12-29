@@ -40,7 +40,16 @@ export function sessionCores(start: () => Promise<ModelServer>) {
 /** A Core with a screen, whose runs think for two hours of the clock, so that a test holds them in `running`. */
 async function sessionCoreAt(
   url: string,
-  { screen = true, dataDir }: { screen?: boolean; dataDir?: string } = {},
+  {
+    screen = true,
+    dataDir,
+    ports = {},
+  }: {
+    screen?: boolean;
+    dataDir?: string;
+    /** Instead of the ones here, for a Core with another main. */
+    ports?: NonNullable<NonNullable<Parameters<typeof openTestCore>[2]>['ports']>;
+  } = {},
 ) {
   const home = tempDir('koda-session-home-');
   let clock = new FakeClock(0);
@@ -56,6 +65,7 @@ async function sessionCoreAt(
       keyWrapper: testKeyWrapper(),
       osUser: fakeOsUser({ homeDir: home.path }),
       network: { testProviderBase: url },
+      ...ports,
     },
   });
   clock = t.clock;

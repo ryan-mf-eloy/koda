@@ -22,6 +22,17 @@ function bridgeOf(answers: Partial<Record<CoreToMainMethod, (params: never) => u
   return { bridge, calls };
 }
 
+const SCREEN = {
+  id: '1',
+  label: '',
+  primary: true,
+  x: 0,
+  y: 0,
+  widthPx: 1280,
+  heightPx: 800,
+  scale: 1,
+};
+
 function setup() {
   const clock = new FakeClock(0);
   const desktop = createDesktopHost({ clock });
@@ -42,7 +53,7 @@ function setup() {
     next: () => void (epoch += 1),
     async driver(peer = fakeDriverPort()) {
       desktop.inbox.driverPort(epoch, peer.port);
-      return { peer, input: await host.driver('robotjs') };
+      return { peer, input: await host.driver('robotjs', SCREEN) };
     },
   };
 }
@@ -51,7 +62,7 @@ describe('the driver of the Core', () => {
   it('waits for the port of the driver that main started', async () => {
     const t = setup();
     const peer = fakeDriverPort();
-    const input = t.host.driver('robotjs');
+    const input = t.host.driver('robotjs', SCREEN);
     await Promise.resolve();
     t.desktop.inbox.driverPort(1, peer.port);
     await (await input).click({ x: 1, y: 2 }, 'left', 2);
@@ -63,7 +74,7 @@ describe('the driver of the Core', () => {
 
   it('gives up when no port comes', async () => {
     const t = setup();
-    const input = t.host.driver('robotjs');
+    const input = t.host.driver('robotjs', SCREEN);
     const checked = expect(input).rejects.toMatchObject(FAILED);
     for (let i = 0; i < 5; i += 1) await Promise.resolve();
     t.clock.advance(5_000);

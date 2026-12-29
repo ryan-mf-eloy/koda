@@ -95,6 +95,7 @@ import { buildReports } from './compose/m8-reports';
 import { createFocusedCode } from './compose/m8-focus';
 import { buildStatusParts } from './compose/m8-status';
 import { buildDesktop } from './compose/m9-desktop';
+import { confirmsUinput } from './compose/m9-wayland';
 import { buildBrowser } from './compose/m9-browser';
 import { buildSessions, type SessionsArea } from './compose/m9-sessions';
 import { buildUsageUpkeep } from './compose/m8-usage';
@@ -582,7 +583,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   browserLate.set(browser);
   // M9 (L23 §4.1): the sessions, which are the only way to a page or to the screen.
-  const desktop = buildDesktop(k, settings.settings);
+  const desktop = buildDesktop(k, settings.settings, secrets.store);
   const computer = buildSessions(k, {
     m3,
     engine: engineRuns.runs,
@@ -802,7 +803,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       agents:
         f.agents ??
         withAgentStats(k, agents.service, { board: tasks.board, runs: engineRuns.runs }),
-      settings: f.settings ?? { ...settings, clearAvatar: content.uploads.clearAvatar },
+      settings: f.settings ?? {
+        ...settings,
+        clearAvatar: content.uploads.clearAvatar,
+        set: confirmsUinput(k, settings),
+      },
       contextServices: {
         ...content.services,
         ...libraries.services,

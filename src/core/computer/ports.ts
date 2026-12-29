@@ -14,6 +14,7 @@ import type {
   ComputerKind,
   ComputerPause,
 } from '@koda/contracts/views';
+import type { Display } from '@koda/contracts/computer-bridge';
 import type { BridgeParams, BridgeResult, CoreToMainMethod } from '@koda/contracts/host-bridge';
 
 /**
@@ -225,8 +226,12 @@ type DesktopCall = Extract<CoreToMainMethod, `computer.${string}` | 'os.idleTime
 /** Main, behind the bridge of L01 §3.6: screens, pictures, the indicator and the panel. */
 export interface DesktopHost {
   call<M extends DesktopCall>(method: M, params: BridgeParams<M>): Promise<BridgeResult<M>>;
-  /** Starts the driver process, or takes the one that runs, and opens its input device. */
-  driver(backend: InputBackend): Promise<InputDriver>;
+  /**
+   * Starts the driver process, or takes the one that runs, and opens its input device. The points
+   * of the driver are pixels of `display`. A portal asks the person here, and
+   * `computer.permission_missing` is their no.
+   */
+  driver(backend: InputBackend, display: Display): Promise<InputDriver>;
   /** The process ended without a stop. The session ends with `failed`. */
   onDriverLost(listener: () => void): () => void;
   onDisplaysChanged(listener: () => void): () => void;

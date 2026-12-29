@@ -158,7 +158,7 @@ export function createStarter(
 
   async function connect(live: LiveSession, platform: DesktopPlatform, display: Display) {
     const { host } = platform;
-    const driver = await host.driver(platform.backend());
+    const driver = await host.driver(platform.backend(), display);
     const desktop: Desktop = {
       display,
       driver,
