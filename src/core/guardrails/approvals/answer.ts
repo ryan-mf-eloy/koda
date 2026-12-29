@@ -19,6 +19,8 @@ export interface AnswerInput {
   approvalId: string;
   answer: ApprovalAnswer;
   ruleEdit?: RuleFields | undefined;
+  /** The time of the pointer event, epoch ms. */
+  clickAt?: number | undefined;
 }
 
 export interface AnswerOutcome {
@@ -154,6 +156,10 @@ export async function answerApproval(
   const row = requireRow(ctx, input.approvalId);
   if (row.state !== 'pending') return settled(ctx, row, input.answer);
   validate(ctx, row, input, principal);
+  if (principalKind(principal) === 'local-desktop' && ctx.clickedByPerson) {
+    const byPerson = await ctx.clickedByPerson(input.clickAt);
+    if (!byPerson) throw new KodaError('approval.injected_input', { params: { id: row.id } });
+  }
 
   let prepared: PreparedRule | null = null;
   if (input.answer === 'always-allow' && ctx.vault.unlocked()) {

@@ -32,6 +32,7 @@ import type { ModelPolicyModule } from '../model-policy';
 import type { ProviderNet } from '../provider-net';
 import type { Providers } from '../providers';
 import { triggerSession, type ConversationsModule, type EngineRuns } from '../engine';
+import type { InboxService } from '../inbox';
 import type { SearchService } from '../search';
 import {
   createRedactor,
@@ -57,6 +58,7 @@ import { buildChannels, channelDeps } from './compose/m7-channels';
 import { consentHolds, createCoveredSigning, verifiedModelRefs } from './compose/covered';
 import { killJobsOnArchive } from './compose/tools';
 import { buildLive } from './compose/live';
+import { KILL_SWITCH_SHORTCUT_ID } from '../guardrails';
 import { buildM3, messageFitsOf } from './compose/m3';
 import { createRunActivity } from '../status';
 import { createSpend } from '../usage';
@@ -94,12 +96,14 @@ import { bootStorage, buildStorage } from './compose/storage';
 import { buildReports } from './compose/m8-reports';
 import { createFocusedCode } from './compose/m8-focus';
 import { buildStatusParts } from './compose/m8-status';
+import { buildDesktop } from './compose/m9-desktop';
 import { buildBrowser } from './compose/m9-browser';
 import { checkRooms } from './compose/m10-host-check';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
 import { hostTerminals } from './compose/m10-terminals';
 import { buildHostLinks } from './compose/m10-hosts';
 import { buildRemote, type RemoteAccess } from './compose/m10-remote';
+import { buildSessions, type SessionsArea } from './compose/m9-sessions';
 import { buildUsageUpkeep } from './compose/m8-usage';
 import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
 import { buildAgentTransfer } from './compose/agent-transfer';
@@ -125,6 +129,10 @@ const abandonHooks = new WeakMap<Core, () => void>();
 const vaults = new WeakMap<Core, Vault>();
 /** How long a quit waits for background jobs, inside the margin of the drain (L08 §5.6). */
 const JOBS_DRAIN_MS = 2_000;
+const computers = new WeakMap<Core, SessionsArea>();
+
+/** The computer sessions of a Core, for composed tests (not exported from `index.ts`). */
+export const computerOf = (core: Core): SessionsArea | undefined => computers.get(core);
 
 /**
  * `koda-core vault init|change-passphrase` (L01 §5.13, L03 §5.1) against an open Core's vault.
@@ -253,6 +261,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const agentsLate = late<Agents>('agents');
   const engineLate = late<ConversationsModule>('conversations');
   const searchLate = late<SearchService>('search');
+  const inboxLate = late<InboxService>('inbox');
   // M2 (breakdown §2.5): providers is read late by the catalogue, the ledger, provider-net and
   // storage's import sanitizer; provider-net by the catalogue; model-policy by providers' hooks.
   const providersLate = late<Providers>('providers');
@@ -290,6 +299,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     content: contentLate,
     secrets,
     search: searchLate,
+    inbox: inboxLate,
     providers: providersLate,
     signing,
     runs: engineRunsLate,
@@ -360,10 +370,12 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   // below. Wave 2 adds 9 (runner, N), 10 (needs-you, A; status and live, L) and 11 (recovery, V). ---
   // M3 step 10 (L), the part A and the tray read first: `Spend` over the ledger, the run counts.
   const spend = createSpend({ db: k.db });
+  const computerLate = late<SessionsArea>('computer');
   const codeLate = late<ReturnType<typeof buildCode>>('code');
   const workActivity = createRunActivity({
     db: k.db,
     activeTerminals: () => (codeLate.isSet() ? codeLate.get().terminals.activeCount() : 0),
+    activeComputerUse: () => computerLate.isSet() && computerLate.get().sessions.live().length > 0,
   });
   const runActivity = () => {
     const activity = workActivity();
@@ -378,6 +390,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     hosts: () => hostRunsLate.get().ground,
     dynamic: lateTools(() => connectionsLate.get().dynamic),
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
+    clickedByPerson: (clickAt) => computerLate.get().clickedByPerson(clickAt),
     secrets,
     signing,
     storage,
@@ -387,6 +400,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     spend,
     activity: runActivity,
   });
+  // L09 §5.16: the global shortcut of the kill switch (not in safe mode, and headless has no main).
+  const killKeys =
+    k.ports.hostBridge && !k.config.safeMode
+      ? settings.holdShortcut(KILL_SWITCH_SHORTCUT_ID)
+      : undefined;
 
   const models = mediaPolicy({
     db: k.db,
@@ -607,6 +625,18 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     terminals: code.terminals,
   });
   browserLate.set(browser);
+  // M9 (L23 §4.1): the sessions, which are the only way to a page or to the screen.
+  const desktop = buildDesktop(k, settings);
+  const computer = buildSessions(k, {
+    m3,
+    engine: engineRuns.runs,
+    runner,
+    storage,
+    directory: providers.directory,
+    browser,
+    desktop: overrides.desktop ?? desktop.platform,
+  });
+  computerLate.set(computer);
   // --- end step 9 ---
   const { search, inbox } = buildSearch(k, {
     projects: code.search,
@@ -616,6 +646,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     messages: engineRuns.runs.messageSearch,
   });
   searchLate.set(search);
+  inboxLate.set(inbox);
   const cli = buildRuntimes(k, {
     inbox,
     code,
@@ -687,6 +718,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     approvals: m3.safety.approvals,
     viewing: notifications.viewing,
     heldPushes: heldPushes(k.db),
+    forgeLogin: (repoId) => code.forgeTarget(repoId)?.handle,
   });
   // M7 (L17): the board and its rules. They only move rows, so safe mode keeps them too.
   const tasks = buildTasks(k, {
@@ -694,6 +726,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     tools: m3.tools,
     conversations: engine.service,
     runs: engineRuns.runs,
+    killSwitch: m3.safety.killSwitch,
     untrusted: content.untrusted,
     vault: secrets.vault,
     external: () => (taskSyncLate.isSet() ? taskSyncLate.get().facets : undefined),
@@ -776,12 +809,16 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   function start() {
     browser.start();
     if (!overrides.recovery) {
+      // Before the engine: it finds no run that waits for a session that is gone (L23 §6).
+      computer.recover();
       cli.recover();
       recovery.recover(k.facts);
       channels.recover();
     }
     channels.start();
     if (!k.config.safeMode) {
+      computer.start();
+      desktop.start();
       cli.start();
       code.start();
       connections.start();
@@ -816,7 +853,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       automations:
         f.automations ??
         bridgeServices(hostServices(k, eventServices(automations.service, intake), hosts), bridges),
-      computer: f.computer ?? browser.services,
+      computer: f.computer ?? { ...browser.services, ...computer.services },
       hosts: f.hosts ?? hostLinks.services,
       remote: f.remote ?? remote.service,
       reports: f.reports ?? { ...reports.services, status: statusParts.services },
@@ -921,7 +958,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     hostCall: (method, params) =>
       method === 'media.fetchImage'
         ? mediaHostCall(runner.media, method, params)
-        : content.host.call(method, params),
+        : method === 'computer.stopped'
+          ? computer.stopped(params)
+          : content.host.call(method, params),
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
       hosts?.stop();
@@ -930,6 +969,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       tabsOfHosts.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
+      await computer.close();
+      desktop.close();
       await m3.tools.jobs.drain(JOBS_DRAIN_MS);
       await browser.close();
       await cli.close();
@@ -959,6 +1000,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       channels.stop();
       live.stop();
       recovery.close();
+      void computer.close(mode);
+      desktop.close();
       void browser.close();
       void cli.close();
       void code.close();
@@ -971,6 +1014,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       void content.close();
       void k.readers.close();
       catalogue.stop();
+      killKeys?.release();
       m3.close();
       providerNet.close();
       secrets.close();
@@ -979,6 +1023,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   remote.connect(core);
   abandonHooks.set(core, abandon);
   vaults.set(core, secrets.vault);
+  computers.set(core, computer);
   return {
     start,
     async recover() {
@@ -992,6 +1037,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       hostLinks.stop();
       await remote.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
+      await computer.close();
+      desktop.close();
       await browser.close();
       await cli.close();
       await code.close();

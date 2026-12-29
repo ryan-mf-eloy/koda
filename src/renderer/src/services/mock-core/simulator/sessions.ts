@@ -325,6 +325,15 @@ function requestIds(blocks: LegacyMessage['blocks'], slug: string): MessageBlock
       return { ...block, id: fixtureId('dec', `${slug}:${block.id}`) } as MessageBlockEntity;
     if (block.type === 'form')
       return { ...block, id: fixtureId('frm', `${slug}:${block.id}`) } as MessageBlockEntity;
+    if (block.type === 'worker') {
+      const { conversationId, ...card } = block;
+      const chat = conversationId && fixtureId('cnv', conversationId);
+      return {
+        ...card,
+        workerId: fixtureId('run', `${slug}:${block.name}`),
+        ...(chat ? { conversationId: chat, workerConversationId: chat } : {}),
+      } as MessageBlockEntity;
+    }
     return block as MessageBlockEntity;
   });
 }

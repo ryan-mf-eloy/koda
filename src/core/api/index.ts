@@ -18,6 +18,7 @@ export {
 export { createInProcessClient } from './client';
 export { createPortServer, type SupportedMessagePort } from './message-port';
 export { createWsServer } from './ws';
+export { createDesktopHost, type DesktopInbox, type DriverPort } from '../computer';
 export { createRouter, type KodaRouter, type ModuleFacades, type RouterDeps } from './router';
 export { noHostBridge, passThroughGuards } from './port-defaults';
 export { bridgeKeyWrapper, createBridgeClient, type BridgeClient } from './host-bridge';

@@ -324,7 +324,8 @@ Main-only duties that need no Core (edge6, round 8):
   this bridge, so the steps' bridge calls — `power.cancelAllWakes`, `loginItem.remove`,
   `vault.anchorDelete` — work), attaches one windowless `local-desktop` client (§3.1), calls
   `app.prepareRemoval { wipeData, forgetHosts: false }` (L29), prints each step's result and exits
-  within 60 s (non-zero on failure or timeout). It never runs alongside a running Koda: the
+  within 60 s (non-zero on failure or timeout). Until L29 builds the procedure (M11), the flag starts
+  no Core, changes nothing, says so and exits 1 (R4549). It never runs alongside a running Koda: the
   single-instance lock (§5.1) makes it exit with a message instead.
 - **`userData/update-state.json`** is main's file, outside the database (so restore and import keep
   it): the highest accepted feed `feedSeq` and the `rolledBackFrom` version of L29 §5.5's guided

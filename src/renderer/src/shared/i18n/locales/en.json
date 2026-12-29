@@ -419,9 +419,6 @@
     "task_assigned_on_import": "{{key}} from {{source}} was assigned to {{agent}}",
     "routing_failed": "Koda could not choose an agent for {{key}}. Open the task and assign one.",
     "task_source_removed": "Task sync with {{source}} for {{scope}} ended with its account. Changes not sent: {{count}}",
-    "host_offline": "{{host}} is offline",
-    "host_key_mismatch": "The key of {{host}} changed. Check it before you connect",
-    "host_cleanup_owed": "Koda still has files on {{host}}. It removes them when the host answers",
     "task_source_stopped": "Task sync with {{source}} stopped for {{scope}}",
     "mention": "{{agent}} mentioned you in {{place}}",
     "rule_pending": "Confirm the rule for {{agent}} that a device asked for",
@@ -434,6 +431,49 @@
     "events_failing": "Koda cannot receive events of {{resource}} from {{integration}}",
     "subscription_failing": "The event subscription of {{resource}} on {{integration}} is failing",
     "routine_written": "{{agent}} wrote the routine {{routine}}",
+    "budget_warned": {
+      "run": "A run of {{agent}} is close to its budget",
+      "agent-day": "{{agent}} is close to its budget for today",
+      "workspace-month": "Koda is close to its budget for this month"
+    },
+    "usage_alert": "You used {{percent}}% of a usage limit of {{provider}}",
+    "defaults_changed": {
+      "chat": "The default model for chat changed from {{from}} to {{to}}",
+      "coding": "The default model for coding changed from {{from}} to {{to}}",
+      "fast": "The fast model changed from {{from}} to {{to}}",
+      "title": "The model for titles changed from {{from}} to {{to}}"
+    },
+    "defaults_cleared": {
+      "chat": "{{from}} is no longer available, and no other model can be the default for chat",
+      "coding": "{{from}} is no longer available, and no other model can be the default for coding",
+      "fast": "{{from}} is no longer available. Koda now picks the fast model for each task",
+      "title": "{{from}} is no longer available. Koda now picks the model for titles"
+    },
+    "skill_external_edit": "The files of the skill {{skill}} were changed outside Koda",
+    "budget_reached": {
+      "agent-day": "{{agent}} reached its budget for today",
+      "workspace-month": "Koda reached its budget for this month"
+    },
+    "provider_auth": "{{provider}} no longer accepts the key or sign-in",
+    "index_failed": "Koda could not index a knowledge source of {{agent}}",
+    "knowledge_paused": "Indexing a knowledge source of {{agent}} waits for you",
+    "embedding_paused": {
+      "confirm": "Koda needs your confirmation to rebuild its search index",
+      "budget": "A budget stopped the rebuild of the search index"
+    },
+    "storage_warning": "{{agent}}'s storage is almost full",
+    "storage_exceeded": "{{agent}}'s storage is full",
+    "storage_dir_unavailable": "Koda cannot open the output folder of {{agent}}",
+    "disk_low": "The disk with the data of Koda is almost full",
+    "storage_integrity": "Koda found a problem in its database. Restore a backup to fix it.",
+    "backup_failed": "Koda could not make its daily backup",
+    "import_report": "Items that the import turned off for you to check: {{count}}",
+    "integrity_failed": "Data that protects you was changed outside Koda, and Koda set it to the safe value",
+    "worktree_setup_failed": "The setup script of a worktree of {{repo}} failed",
+    "worktree_cleanup": "Koda will remove an unused worktree of {{repo}}",
+    "review_requested": "Your review is requested on pull request #{{number}}",
+    "changes_requested": "{{reviewer}} requested changes on pull request #{{number}}",
+    "pr_merged": "Pull request #{{number}} was merged",
     "action": {
       "open": "Open",
       "open_budgets": "Open budgets",
@@ -448,7 +488,10 @@
       "discard": "Discard",
       "run_now": "Run it now"
     },
-    "bridge_reply_held": "A WhatsApp reply of {{agent}} is waiting. Choose a template to answer after 24 hours."
+    "bridge_reply_held": "A WhatsApp reply of {{agent}} is waiting. Choose a template to answer after 24 hours.",
+    "host_offline": "{{host}} is offline",
+    "host_key_mismatch": "The key of {{host}} changed. Check it before you connect",
+    "host_cleanup_owed": "Koda still has files on {{host}}. It removes them when the host answers"
   },
   "notify": {
     "many": "More updates in your inbox: {{count}}",
@@ -605,11 +648,6 @@
   "answers": {
     "dropped": "This request was closed before your answer went out, so it was not sent."
   },
-  "onHost": {
-    "git": {
-      "ssh_auth_failed": "Turn on agent forwarding for this host, or use an HTTPS remote."
-    }
-  },
   "partial": {
     "forge": {
       "action_unsupported": "Koda restarted {{done}} of {{total}} jobs. The service then refused to continue."
@@ -689,9 +727,48 @@
     "file_no_space": "There is no space left for {{name}}, so the agent did not receive it.",
     "file_unavailable": "{{name}} could not be downloaded, so the agent did not receive it.",
     "paired": "You can now talk to {{agent}} here.",
+    "code_exposed": "This code no longer works, because everybody here can read it. Make a new code in Koda and send it to me in a private chat.",
     "send_refused": "The chat did not accept the reply of {{agent}}.",
     "message_lost": "A chat message did not reach {{agent}}. Ask the person to send it again.",
     "send_uncertain": "Check whether the reply of {{agent}} reached the chat. Koda did not send it again."
+  },
+  "refused": {
+    "guardrail": {
+      "denied": {
+        "routine_owner": "An agent can change only its own routines.",
+        "routine_limit": "The agent made as many routines as one run allows.",
+        "chain_depth": "Agents and automations started each other too many times in a row.",
+        "routine_on_host": "This routine runs on a host, so an agent on this computer cannot start it."
+      }
+    },
+    "automation": {
+      "not_installable": {
+        "desktop_events": "A host cannot see what happens inside Koda. Keep this automation on this computer.",
+        "runtime_unavailable": "The host does not have what this agent runs on.",
+        "provider_unreachable": "The host cannot reach the model of this automation.",
+        "integration_not_allowed_on_host": "An account that this automation uses may not go to hosts. Allow it in the settings of the integration.",
+        "precheck_path": "The folder of the check that runs first does not exist on the host.",
+        "not_confirmed": "Turn the automation on before you move it to a host.",
+        "installed_elsewhere": "It already runs on another host. Take it back from there first.",
+        "removal_owed": "The host has not confirmed the last removal yet. Try again when it is online."
+      }
+    }
+  },
+  "computer": {
+    "desktop": {
+      "start_warning": "Full control of this computer, without a sandbox: the agent can open a terminal or a browser and do anything your account can, which includes reading ~/.ssh and Koda's data and using every site where you are signed in",
+      "start_asks_every_action": "This task already read content from elsewhere, so every click and key asks first",
+      "controlling": "{{agent}} controls this computer",
+      "stop": "Stop",
+      "stop_hint": "or press {{keys}}",
+      "approval_title": "{{agent}} asks before it goes on",
+      "approval_failed": "Your answer did not arrive. Click again."
+    }
+  },
+  "onHost": {
+    "git": {
+      "ssh_auth_failed": "Turn on agent forwarding for this host, or use an HTTPS remote."
+    }
   },
   "remote": {
     "restore_revokes_one": "Koda restarts and replaces your current data with the backup. You lose changes made since the backup. You will need to grant permissions again for trusted folders, always-allow rules and security acknowledgements. {{count}} device will have to be paired again.",

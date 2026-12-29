@@ -227,7 +227,7 @@ export function syncFixture(
 ) {
   const b = boardFixture(t, { facets: { of: (...asked) => sync.facets.of(...asked) } });
   const tracker = new FakeTracker(() => t.clock.now());
-  const accounts: (SyncAccount & { api: boolean; canWrite: boolean })[] = [];
+  const accounts: (SyncAccount & { api: boolean; canWrite: boolean; credential?: string })[] = [];
   const removed: RemovedLink[] = [];
   const flags = { stopped: false };
   const find = (id: string) => accounts.find((account) => account.id === id);
@@ -248,6 +248,7 @@ export function syncFixture(
       get: find,
       list: () => accounts,
       hasApi: (id) => find(id)?.api === true,
+      credential: (id) => (find(id)?.api ? (find(id)?.credential ?? 'first') : null),
       requireWrite: () => undefined,
     },
     agents: { get: (id) => b.agents.find((agent) => agent.id === id) },

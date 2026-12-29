@@ -8,6 +8,16 @@ import { resourceKey, resourceOf, type SubscriptionRow } from './rows';
 
 /** The webhooks at the vendor that belong to our subscriptions (L18 §5.16). */
 
+/** One webhook that Koda made. `id` is the subscription it was made for. */
+export interface VendorHook extends EventResource {
+  id: string;
+  hookId: string;
+}
+export const hookOf = (row: SubscriptionRow): VendorHook | null =>
+  row.registration === 'koda' && row.vendor_hook_id !== null
+    ? { id: row.id, ...resourceOf(row), hookId: row.vendor_hook_id }
+    : null;
+
 const CALL_MS = 30_000;
 /** Delete everything waits this long for each hook. */
 const WIPE_MS = 5_000;
@@ -82,21 +92,19 @@ export function createHooksAtVendor(
     );
   };
 
-  async function remove(row: SubscriptionRow, ms = CALL_MS): Promise<boolean> {
-    const adapter = adapterOf(row);
-    const { vendor_hook_id: hookId } = row;
-    if (!adapter?.removeHook || hookId === null) return false;
+  /** False when the vendor did not confirm it. */
+  async function remove(
+    { source, accountId, resource, hookId }: VendorHook,
+    ms = CALL_MS,
+  ): Promise<boolean> {
+    const adapter = interests.sourceOf(source)?.adapter;
+    if (!adapter?.removeHook) return false;
+    const at = { source, accountId, resource };
     try {
-      await limited(
-        ms,
-        (signal) => adapter.removeHook?.(resourceOf(row), hookId, signal) ?? Promise.resolve(),
-      );
+      await limited(ms, (signal) => adapter.removeHook?.(at, hookId, signal) ?? Promise.resolve());
       return true;
     } catch (error) {
-      deps.logger.warn('vendor webhook was not removed', {
-        source: row.source,
-        code: asKodaError(error).code,
-      });
+      deps.logger.warn('vendor webhook was not removed', { source, code: asKodaError(error).code });
       return false;
     }
   }
@@ -152,12 +160,19 @@ export function createHooksAtVendor(
       return true;
     },
     /** Every hook at once, before the grants go (L02 §5.11 step 2). */
-    wipe(rows: readonly SubscriptionRow[]): Promise<WipeStepResult[]> {
+    wipe(
+      rows: readonly SubscriptionRow[],
+      leftovers: readonly VendorHook[],
+    ): Promise<WipeStepResult[]> {
+      const every = [
+        ...rows.map((row) => ({ id: row.id, source: row.source, hook: hookOf(row) })),
+        ...leftovers.map((hook) => ({ id: hook.id, source: hook.source, hook })),
+      ];
       return Promise.all(
-        rows.map(async (row): Promise<WipeStepResult> => {
-          const about = { step: 'revoke', target: `hook:${row.id}`, integrationId: row.source };
+        every.map(async ({ id, source, hook }): Promise<WipeStepResult> => {
+          const about = { step: 'revoke', target: `hook:${id}`, integrationId: source };
           // Not ours to delete, or the vendor did not confirm: a person looks at the vendor.
-          const gone = row.registration === 'koda' && (await remove(row, WIPE_MS));
+          const gone = hook !== null && (await remove(hook, WIPE_MS));
           return gone
             ? { ...about, ok: true }
             : { ...about, ok: false, errorKey: 'storage.wipe.hook_left' };

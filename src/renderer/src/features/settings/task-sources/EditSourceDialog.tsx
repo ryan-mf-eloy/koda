@@ -35,6 +35,7 @@ export function EditSourceDialog({ link, account, open, onOpenChange }: EditSour
       open={open}
       onOpenChange={onOpenChange}
       size="lg"
+      busy={save.state === 'pending'}
       title={t('taskSources.dialog.editTitle', { name })}
       closeLabel={t('common:actions.close')}
       footer={

@@ -21,17 +21,30 @@ export interface ActionFacts {
   title_key: string;
   runtime: string | null;
   message_id: string | null;
-  waiting: number;
+  run_id: string | null;
+  reason: string | null;
+  last_answer: number;
 }
+
+/** The reasons of the needs-you row that each variant is about (L25 §5.13). */
+const REASONS: Partial<Record<InboxVariant, readonly string[]>> = {
+  'approval-expired': ['expired'],
+  interrupted: ['interrupted'],
+  held: ['budget', 'credentials', 'runtime', 'storage', 'usage', 'unknown'],
+  'task-push': ['push'],
+  'deferred-write': ['deferred'],
+  'deferred-worker': ['deferred'],
+};
 
 /**
  * What can be done with an item (L25 §5.2.1). An item whose question was settled only opens: its
- * run went on, or the pushes were sent.
+ * run went on or waits for something else by now, or the pushes were sent.
  */
 export function actionsOf(row: ActionFacts): InboxAction[] {
   const a = ACTIONS;
-  const waiting = row.waiting === 1;
-  switch (row.variant as InboxVariant | null) {
+  const variant = row.variant as InboxVariant | null;
+  const waiting = row.reason !== null && !!variant && !!REASONS[variant]?.includes(row.reason);
+  switch (variant) {
     case 'approval-expired': {
       if (!waiting) return [a.open];
       // L06 §4.1: a runtime that is not Koda's own cannot be asked the same question again.
@@ -39,9 +52,10 @@ export function actionsOf(row: ActionFacts): InboxAction[] {
       return [...retry, a.continueWithout, a.stop];
     }
     case 'budget':
-      return [a.openBudgets, a.stop];
+      // The summary of a budget is about no run (L25 §5.2).
+      return row.run_id === null ? [a.openBudgets] : [a.openBudgets, a.stop];
     case 'run-failed':
-      return row.message_id === null ? [a.open] : [a.retry, a.open];
+      return row.message_id !== null && row.last_answer === 1 ? [a.retry, a.open] : [a.open];
     case 'interrupted':
       return waiting ? [a.resume, a.stop] : [a.open];
     case 'held': {

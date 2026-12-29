@@ -5,6 +5,7 @@ import { createDeliveries } from './delivery';
 import { createDispatch } from './dispatch';
 import { createEventHandOver } from './hand-over';
 import { createHooksAtVendor } from './hooks';
+import { createLeftovers } from './leftovers';
 import { createInterests } from './interest';
 import { createJobs } from './jobs';
 import { createMatcher } from './match';
@@ -68,12 +69,14 @@ export function createEventIntake(
         });
     },
   });
+  const leftovers = createLeftovers({ ...deps, hooks });
   const subscriptions = createSubscriptions({
     ...deps,
     interests,
     states,
     notes,
     hooks,
+    leftovers,
     changed: refresh,
     settled: (_id, until) =>
       new Promise((resolve) => {
@@ -95,6 +98,7 @@ export function createEventIntake(
     hooks,
     subscriptions,
     others,
+    leftovers,
   });
   const streams = createStreams({ ...deps, interests, recorder, queue });
   const pathOf = createPaths({
@@ -173,6 +177,7 @@ export function createEventIntake(
     },
     /** In the transaction that removes the account, before its id leaves the rows (R4110). */
     accountRemoving(tx: WriteTx, accountId: string): void {
+      leftovers.forget(tx, accountId);
       for (const row of states.all().filter((stored) => stored.account_id === accountId)) {
         deps.secrets.remove(tx, row.id, 'system');
         notes.drop(tx, row.id);
@@ -192,7 +197,7 @@ export function createEventIntake(
       tx.afterCommit(refresh);
     },
     /** Delete everything, before the grants are revoked (L02 §5.11). */
-    removeVendorHooks: () => hooks.wipe(states.all()),
+    removeVendorHooks: () => hooks.wipe(states.all(), leftovers.all()),
     async idle(): Promise<void> {
       await Promise.resolve();
       await poller.idle();

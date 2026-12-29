@@ -44,12 +44,13 @@ export function raiseApproval(
   // The caller may narrow the kind's options (never widen them); an empty result keeps the kind's.
   const narrowed = all.filter((o) => requested.has(o) || o === 'always-allow');
   const options = requested.size > 0 && narrowed.length > 0 ? narrowed : all;
+  const answerableBy = input.answerableBy ?? spec.answerableBy;
   const id = ctx.ids.next('apr');
   const now = ctx.clock.now();
   ctx.store.insert(tx, {
     id,
     kind: input.kind,
-    answerableBy: spec.answerableBy,
+    answerableBy,
     blocking,
     runId: facts?.id ?? null,
     sessionId: facts?.sessionId ?? null,
@@ -81,7 +82,7 @@ export function raiseApproval(
     approvalId: id,
     kind: input.kind,
     ...(facts ? { runId: facts.id } : {}),
-    answerableBy: spec.answerableBy,
+    answerableBy,
   });
   const changeSeq = ctx.touch(tx, id);
   return { approvalId: id, changeSeq };

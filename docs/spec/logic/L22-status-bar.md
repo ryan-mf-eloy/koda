@@ -281,7 +281,10 @@ routes. Resolve a branch by the focused worktree id when present and never
 choose an ambiguous branch by name. The terminal menu reads the global list
 once and uses the live PTY count from the status snapshot when available.
 
-A subscriber's focus is set by the renderer on navigation: the open conversation (its session's
+A subscriber's focus is set by the renderer on navigation and each time its connection becomes ready,
+and goes in the input
+of `status.watch` with each opening, also one that replaces a stream on a live connection after `lagged`,
+`resync` or 45 quiet seconds (R4730), because the Core forgets it with the last stream of the window (R4666): the open conversation (its session's
 worktree, if a code session) or the open worktree route (`/code/:repo/changes/:worktree`). Focus
 precedence: worktree route > conversation's worktree > none. With no focus the Branch item is hidden.
 Focus is per client, so two windows can show different branches; the Core computes only the
@@ -345,8 +348,10 @@ Membership comes from L06's `processes` table (`owner` of each spawned child); a
 its nearest known ancestor's category; an unknown descendant of the Core counts as `core`. Empty
 categories are omitted.
 
-**Limits.** At most 2,000 descendants walked per tick; a sample taking > 500 ms is dropped and the
-interval doubles until a sample takes < 100 ms. Two failed samples in a row → fields `null` until
+**Limits.** At most 2,000 descendants walked per tick; a sample taking > 500 ms is dropped and
+doubles the interval, up to 40 s (20 s with the Memory list open), which is below the age at which the
+window calls the value unknown (§4.1). Each shorter sample halves the interval again, and `stopped`
+sets it back (R4675). Two failed samples in a row → fields `null` until
 the next success.
 
 ### 5.4 Listening ports
@@ -394,6 +399,7 @@ L20's trees and therefore never listed.
   only. These are display tones, not alerts; alert rules are L21 §5.11.
 - Unknown chip renders the provider icon and "?" (no bar); the popover says the CLI does not report
   usage limits, with "Manage providers". Stale renders values with "as of {time}" in the popover.
+  A time that is not of today gives its day as well, here and for an old sample of Memory (R4676).
 - "Refresh" in the popover calls `providers.refreshUsage` (only effective for request-based
   sources; L04).
 
@@ -405,7 +411,7 @@ synchronisation with outside sources** that Koda performs:
 | Job kind             | Row id                        | Owner | What it syncs                                                          |
 | -------------------- | ----------------------------- | ----- | ---------------------------------------------------------------------- |
 | `forge`              | `forge:<rep_id>`              | L20   | pull requests, checks, issues of connected repos                       |
-| `knowledge`          | `knowledge:<kno_id>`          | L13   | connected knowledge sources (daily)                                    |
+| `knowledge`          | `knowledge:<kno_id>`          | L13   | connected knowledge sources (daily); an upload only while it is read   |
 | `integration-events` | `integration-events:<acc_id>` | L18   | polled integration events for triggers                                 |
 | `task-sync`          | `task-sync:<tsl_id>`          | L17   | two-way pushes and MCP-transport refresh of a Linear or Jira link      |
 | `host-log`           | `host-log:<hst_id>`           | L24b  | session event logs from remote Cores                                   |
@@ -415,7 +421,9 @@ synchronisation with outside sources** that Koda performs:
 "Sync now" (`status.syncNow`) starts every job, or the jobs of the given kinds, through the `SyncOwner`
 port of each owner (R4413). A job that started less than 30 s ago does not start again. A due time
 alone would start nothing, because each owner has its own timer. The popover lists job
-kinds with state and last success, and "{n} failing" when `failing > 0`.
+kinds with state and last success. A row stands for something that "Sync now" can start or that is at
+work, so an uploaded file has none once it was read or failed (R4669, L13 §2), and a
+project without a usable account has none (R4731, L20 §4.4). The popover also shows "{n} failing" when `failing > 0`.
 
 ### 5.7 Streaming and coalescing
 
@@ -474,7 +482,7 @@ when it reconnects". The counts are L24b's `HostOwedView` (`uninstalls`, `pauses
 | Failure                                              | User sees                                                                  | Recovery                    |
 | ---------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------- |
 | `os.appMetrics` bridge unavailable (main restarting) | Memory shows "—" after 2 failed samples                                    | next sample                 |
-| `ps` missing or timing out (macOS)                   | Memory shows "—" with tooltip "Not available on this system"               | retried every 60 s          |
+| `ps` missing or timing out (macOS)                   | Memory shows "—" with tooltip "Not available on this system"               | retried at the next sample  |
 | L20 port probe unavailable                           | Ports shows "—" with the same tooltip                                      | L20 retries                 |
 | Process exits mid-sample (ESRCH, ENOENT)             | nothing                                                                    | skipped for that tick       |
 | Forge unreachable                                    | CI glyph `unknown` (neutral) with tooltip                                  | L20 retries                 |
@@ -492,7 +500,8 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
   `shell.openExternal`; the renderer never builds the URL.
 - Process enumeration reads only pid, ppid, cpu time, memory and the name of the executable; no argv
   or environment is read or sent. `status.processes` names a process by what Koda started it for, else
-  by its executable (R4411). Port labels come from L20 (process names), not from command lines.
+  by its executable (R4411). The window has a text in both languages for each purpose and each Electron
+  type, and shows an executable as it is (R4677). Port labels come from L20 (process names), not from command lines.
 
 ## 8. Performance
 
@@ -524,7 +533,7 @@ Errors (catalogue entries, R17): `status.too_many_subscribers` (retryable), `sta
 | kill-switch item (new, per L09 §9)                   | `guardrails.killSwitch`; engage calls `guardrails.engageKillSwitch`; release opens L09's confirmation (desktop only); sandbox status in its tooltip; `owedOnHosts` lines (§5.8)                                                                                                                                                                                                                                                                                                                                                               |
 | remote item (new, per L24)                           | `remote`; hidden when absent                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `status-items.tsx`                                   | `sync = 'none'` omits the Sync entry; Ports omitted when `ports` is an empty list; Terminals and Hosts omitted when `null`                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| renderer app shell                                   | calls `status.setFocus` on route change and `status.setVisibility` on `visibilitychange`/focus/blur                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| renderer app shell                                   | sends the focus with each `status.watch`, calls `status.setFocus` on route change and when the connection becomes ready, and `status.setVisibility` on `visibilitychange`/focus/blur                                                                                                                                                                                                                                                                                                                                                          |
 
 The bar derives two things from its own clock: the time to `resetsAt`, and whether the sample is
 older than the limit of §4.1. Memory and the processor then show "—" and the popover says since when

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@/services';
 import { formatBytes, formatPercent } from '@/shared/lib/format';
 import type { MachineSample } from '../lib/sample';
+import { processNameKey } from '../lib/process-names';
 import { PopoverSection } from './PopoverSection';
 
 export interface MemoryPopoverProps {
@@ -31,6 +32,10 @@ export function MemoryPopover({ sample, note, onOpenChange }: MemoryPopoverProps
     return () => onOpenChange(false);
   }, [onOpenChange]);
   const rows = (processes ?? []).filter((row) => row.bytes > 0);
+  const nameOf = (name: string) => {
+    const key = processNameKey(name);
+    return key ? t(`memory.names.${key}`) : name;
+  };
   const largest = memoryBytes === null ? [] : (list.data ?? []).slice(0, LARGEST);
 
   return (
@@ -93,7 +98,9 @@ export function MemoryPopover({ sample, note, onOpenChange }: MemoryPopoverProps
           <ul className="flex flex-col">
             {largest.map((row) => (
               <li key={row.pid} className="flex items-center gap-2 py-0.5 text-xs">
-                <span className="min-w-0 flex-1 truncate text-fg-secondary">{row.name}</span>
+                <span className="min-w-0 flex-1 truncate text-fg-secondary">
+                  {nameOf(row.name)}
+                </span>
                 <span className="font-mono text-2xs text-fg-muted tabular">{row.pid}</span>
                 <span className="w-16 text-right text-fg-muted tabular">
                   {formatBytes(row.bytes)}

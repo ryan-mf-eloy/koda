@@ -226,7 +226,7 @@ windows fire independently.
 | `routing`              | the workspace lead's routing run for "Let {lead} decide" (L17)                                        | lead agent, run, task                                                                |
 | `review`               | reviewer runs (L20)                                                                                   | as `chat`                                                                            |
 | `explain-failure`      | CI failure explanation (L20)                                                                          | as `chat`; project                                                                   |
-| `title`                | conversation and session titles (L06)                                                                 | conversation; agent if any; the triggering run                                       |
+| `title`                | conversation and session titles (L06)                                                                 | as `chat`, without a step; agent if any (R4672)                                      |
 | `handoff`              | handoff summaries on model switch (L06)                                                               | session; the triggering run                                                          |
 | `compaction`           | L07 summarise-and-continue, provider-native compaction calls                                          | session; the run that triggered it (null for a manual compaction outside a run)      |
 | `token-count`          | provider token-count calls (L07)                                                                      | session; the triggering run                                                          |
@@ -396,15 +396,22 @@ Components are never added.
   and `local_weekday` are computed at insert with it. Agent-day and workspace-month budgets
   use the same zone resolver and injected clock as the ledger and the Today view.
 - The Core compares the resolved zone with the stored one at start and when the setting or the zone
-  of the machine changes (R4402). On a difference, a background job moves the raw rows in batches. In
+  of the machine changes (R4402). The runtime keeps the zone it read first, so the Core makes it read
+  the zone again once a minute and when the computer wakes, and not on every read (R4673). On a difference, a background job moves the raw rows in batches. In
   one transaction for each batch it writes the two derived columns, takes the contribution of each
   row out of its old bucket and adds it to the new one. The projection equals the raw rows after
-  every batch, so reports and budgets stay right while it runs. New rows use the target zone. The
+  every batch, so no row is lost or counted twice. The newest rows move last. Until the move ends,
+  and also before it was noticed, budgets and `usage.today` do not read the stored buckets of a day or
+  a month. They read the ledger rows between its first and its last instant in the current zone, so
+  they never show less than was spent (R4665). A report can place a row in its old hour until the move
+  ends, and is then read again. New rows use the target zone. The
   job resumes from `cursor` after a restart (R4401). Frozen rows (§5.7) keep their zone, and a row
   that would move into a frozen bucket stays where it is.
 - A DST fall-back hour maps both clock hours to one bucket; spring-forward has no bucket for the
   missing hour. Both are accepted and tested. The hourly series has one point for each distinct
-  bucket, so 24 hours that repeat one give 23 points (R4406).
+  bucket, so 24 hours that repeat one give 23 points (R4406). A clock that changes at a quarter to the
+  hour (Pacific/Chatham) also repeats two hours or cuts one to 15 minutes. Each of them is still one
+  point, dated at its first instant, and the points add up to the totals (R4674).
 - Ranges (now = clock time, `B(t)` = local bucket of t):
   - `24h`: buckets `B(now − 23 h) … B(now)` (24 hourly points).
   - `7d`, `30d`, `90d`: local days `today − (N−1) … today` (N daily points; today partial).
@@ -524,7 +531,7 @@ credentials (L04).
 
 `plan` reads L04 `plan_periods` of the connection overlapping the range:
 
-- `name`: names of the periods' credentials, latest first, joined by " + ";
+- `name`: names of the periods' credentials, latest first, joined by " + ", at most 700 characters;
 - the range counts each of its buckets whole, today included, so seven days cost seven days of the plan;
 - `monthlyUsd`: sum of the current periods' `monthly_micro` that are known; `null` when none is
   known (Koda never substitutes a list price);
@@ -547,6 +554,9 @@ Periods survive credential removal (L04 §2.8), so past ranges keep their plan c
 | `Usage` fields | sums, including `inputTokens`, `outputTokens`, `cachedTokens`                                 | same                                              | same                        |
 | `share`        | `{ billed, equivalent, tokens }` as in §5.9.3                                                 | same                                              | same                        |
 | `trend`        | `{ tokens, billed, equivalent }`: `(cur − prev)/prev`, each `null` when its base is 0 or null | same                                              | same                        |
+
+A repo name over 200 characters, or an `owner/name` over 256, keeps its end after "…": projects in nested
+groups differ there, and one long name must not fail the report (R4671).
 
 Rows sorted by `billed` desc, then `equivalent`, then `tokens`; zero rows are omitted. Σ of each
 list equals the totals (§5.10 invariants 1–4) because `system` and `none` rows are included.

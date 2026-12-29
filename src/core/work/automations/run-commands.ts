@@ -73,13 +73,17 @@ export function createRunCommands(ctx: AutomationsCtx, dispatcher: Pick<Dispatch
       if (value !== undefined && (away || automation.trigger_kind === 'schedule'))
         throw new KodaError('rpc.invalid_input', { detail: 'payload' });
       assertReviewed(automation);
-      if (away) return away.start(id, 'manual');
+      if (away) {
+        assertRunnable(ctx, db.conn, automation, 'manual');
+        return away.start(id, 'manual');
+      }
       return start(id, 'manual', value === undefined ? null : { value }, principal);
     },
     async test(id: string, principal: Principal): Promise<string> {
       const automation = requireAutomation(db.conn, id);
       if (ctx.elsewhere?.fires(id)) {
         assertReviewed(automation);
+        assertRunnable(ctx, db.conn, automation, 'test');
         return ctx.elsewhere.start(id, 'test');
       }
       const payload = automation.trigger_kind === 'schedule' ? null : await lastPayload(id);

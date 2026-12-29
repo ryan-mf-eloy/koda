@@ -1,6 +1,6 @@
 import { MemoryStick } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { formatBytes, formatTime } from '@/shared/lib/format';
+import { formatBytes, formatMoment } from '@/shared/lib/format';
 import { sampleAt, type MachineSample } from '../lib/sample';
 import { MemoryPopover } from './MemoryPopover';
 import { Hidden, StatusItem } from './StatusItem';
@@ -22,7 +22,9 @@ export function MemoryItem({ sample, now, open = false, onOpenChange, measure }:
     current.memoryBytes !== null
       ? undefined
       : current.sampledAt
-        ? t('memory.staleAt', { time: formatTime(current.sampledAt, i18n.language) })
+        ? t('memory.staleAt', {
+            time: formatMoment(current.sampledAt, new Date(now), i18n.language),
+          })
         : t('memory.unavailable');
 
   return (

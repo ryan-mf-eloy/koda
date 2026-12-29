@@ -38,6 +38,10 @@ export function fakeSources(): FakeSources {
     accountIntegration: () => 'github',
     subscriptionResource: () => 'acme/web',
     pendingRule: (id) => (rules.has(id) ? { agentId: rules.get(id) ?? null } : undefined),
+    budget: () => ({ scope: 'agent-day', agentId: null }),
+    providerName: () => 'Claude Max',
+    model: () => undefined,
+    skillName: () => 'release-notes',
     lastWords: () => 'Done.',
     host: () => ({ name: 'mac-mini', archived: false, cleanupPending: false }),
     run: (id) => runs.get(id),
@@ -53,6 +57,10 @@ export function fakeSources(): FakeSources {
           ['waiting_input', 'held', 'interrupted'].includes(r.status) ||
           r.hasUnknownStep,
       ),
+    repoName: () => undefined,
+    openPull: () => undefined,
+    knowledgeStatus: () => undefined,
+    embeddingPaused: () => false,
     agentName: () => 'Ada',
   };
 }

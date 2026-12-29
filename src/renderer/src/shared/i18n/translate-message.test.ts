@@ -19,3 +19,10 @@ it('L20 §5.1: a refused key on a host names what helps there', () => {
   expect(translateMessage({ key, params: { context: 'onHost' } })).toContain('agent forwarding');
   expect(translateMessage({ key })).not.toContain('forwarding');
 });
+
+it('L18 §3: a refusal says its reason when the user can act on it', () => {
+  const refused = (key: string, reason: string) => translateMessage({ key, params: { reason } });
+  expect(refused('guardrail.denied', 'routine_owner')).toContain('own routines');
+  expect(refused('automation.not_installable', 'installed_elsewhere')).toContain('another host');
+  expect(refused('guardrail.denied', 'x')).toBe(translateMessage({ key: 'guardrail.denied' }));
+});

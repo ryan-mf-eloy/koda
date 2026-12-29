@@ -30,6 +30,7 @@ import type {
   Migration,
   SettingsRepository,
 } from '../../db';
+import type { createDesktopHost, DesktopPlatform } from '../../computer';
 import type { McpAuthorizationDeps } from '../../mcp';
 import type {
   HostResolver,
@@ -71,6 +72,8 @@ export type BootProgress = {
 export interface CorePorts {
   testCodeHome?: string;
   pty?: PtyBridge;
+  /** The computer driver of main (L23 §5.4). Absent = no screen. */
+  desktop?: ReturnType<typeof createDesktopHost>;
   /** Only a dedicated host may opt into background searches and external runtime execution. */
   runtimeHost?: {
     discovery: 'system' | 'path';
@@ -173,6 +176,8 @@ export interface CoreOverrides {
     Pick<RemoteDeps, 'hostname' | 'shell' | 'tailnet' | 'relay' | 'bindTo' | 'aliveMs'>
   >;
   recovery?: BootRecovery;
+  /** Main's half of desktop use (L23 §5.4), for tests. */
+  desktop?: DesktopPlatform;
   storage?: Partial<
     Pick<
       StorageDeps,

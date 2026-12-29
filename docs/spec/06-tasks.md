@@ -44,6 +44,8 @@ when checks fail. Needs-you cards show the waiting reason in a neutral `bg-inset
 
 Drag and drop between columns and within a column: the card lifts (shadow + 2° tilt), a placeholder
 shows the drop slot, columns highlight when hovered. A drop sets the task's state (and its kind).
+Only a release drops the card: Esc, a gesture that the system takes away and a window that loses focus
+put it back.
 Keyboard alternative: Alt + arrows, or card menu → "Move to ▸" with the states grouped by kind (a
 quiet heading on kinds with more than one state).
 

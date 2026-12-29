@@ -127,7 +127,7 @@ it('L18 AC 9: the fifth failure pauses the automation and leaves one item in the
     t.db.prepare('select title_key, body_key, count, read_at from inbox_items').all();
   expect(items()).toEqual([
     {
-      title_key: 'inbox.automation_failed',
+      title_key: 'inbox.automation_paused',
       body_key: 'provider.bad_response',
       count: 6,
       read_at: null,
@@ -137,6 +137,23 @@ it('L18 AC 9: the fifth failure pauses the automation and leaves one item in the
   expect(await t.client.automations.get({ id: value.id })).toMatchObject({
     enabled: true,
   });
+});
+
+it('L25 §5.6: an automation that was deleted leaves nothing unread that opens it', async () => {
+  const t = await desktop();
+  const { agent } = await t.chat();
+  const { value } = await t.client.automations.create(
+    draft(agent.id, { destination: { kind: 'none', label: '' } }),
+  );
+  await t.load([{ error: { kind: 'context_length' } }]);
+  t.clock.advance(HOUR - (t.clock.now() % HOUR));
+  const unread = () =>
+    t.db.prepare('select title_key from inbox_items where read_at is null').pluck().all();
+  await expect
+    .poll(() => (t.clock.advance(1_000), unread()), POLL)
+    .toEqual(['inbox.automation_failed']);
+  await t.client.automations.delete({ id: value.id });
+  await expect.poll(unread, POLL).toEqual([]);
 });
 
 it('L18 AC 11: a sender with the revealed secret starts one run over HTTP, also after a restart', async () => {

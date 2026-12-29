@@ -370,8 +370,8 @@ of rows left out>', ok: true }`).
 L10 §3.4 owns the domain events `agent.storage_status_changed` and `agent.output_dir_unavailable`
 (L18 §2.6, R27). A quota warning is an inbox projection of an upward storage status change.
 A refused write carries the corresponding error code (§3.1). The M3 agent store persists the
-limit and output directory. Enforcement on writes is due with M4 storage and ingestion, and
-delivery of the two events to the inbox is due with M7.
+limit and output directory, writes enforce them since M4, and the inbox tells both events since M7
+(L25 §5.2).
 
 Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdown changes).
 
@@ -506,7 +506,9 @@ or boot recovery would treat it as its own and repeat side effects the source ne
    `watermark`, `cursor`, `etag` and `last_modified` cleared; `event_subscriptions.state` =
    `pending`; `event_keys` kept (L18 §5.2 "Restore and import"); the `triggers` row of
    `event_cursors` moved to the newest event and `kernel_meta` `intake.waiting` removed, so a stored
-   event that no automation had seen starts none (R4326); every open `automation_runs` row =
+   event that no automation had seen starts none (R4326); its `task-runs` row removed, so the first boot
+   reads how the run of each task ended and returns the tasks that waited for one (L17 §4.3, R4709);
+   every open `automation_runs` row =
    `cancelled`; every `pending`
    `task_sync_outbox` row = `sending` with at least one attempt (not the newer of two values of one
    field), so each open push counts as a lost answer and the marker or
@@ -689,6 +691,8 @@ budgetMs: 5 })`, which commits each batch and yields with `setImmediate` between
     next check. A scan checks inside the statement with the SQL function `check_read()`, once in
     many rows. A thread that is still busy 5 s later is replaced, at most two at a time.
     `Worker.terminate()` is not used, because it waits for the running statement as well.
+  - A stream that is left closes its statement and its snapshot before the thread takes another
+    read, also when the page that was on its way still arrives. It is not a crash (R4670).
   - A thread that crashes fails its read with `core.internal` (retryable). The next read starts
     another. Three crashes in 1 min leave a single thread (L27 §6).
   - Reports (L21) read here from M8. Search (L25), KNN and hybrid retrieval (L13, L11), exports,
@@ -917,6 +921,7 @@ float[<dim>] distance_metric=cosine`. Embedding spaces and their lifecycle (crea
 | `jobs` done/cancelled        | 7 days; failed/dead 30 days                                                                                                                                                                                 | daily                     |
 | `session_events`, `messages` | owned by L06 (never deleted while the conversation exists; message deletion rewrites payloads, L06)                                                                                                         | —                         |
 | `usage_events`               | kept while the workspace exists (L21)                                                                                                                                                                       | —                         |
+| `inbox_items`                | read 30 days, unread 90 days, at most 5,000 rows; what still waits for the user stays (L25 §2.2)                                                                                                            | daily                     |
 | logs                         | 14 days or 200 MiB total, oldest first                                                                                                                                                                      | daily                     |
 | crash files                  | newest 20                                                                                                                                                                                                   | at write                  |
 | backups                      | pre-migrate 3; pre-update 1 (until the next successful update); daily `backup.keep` (default 7); manual (including `pre-restore`, `pre-import`) and `rolled-back` until deleted with `storage.deleteBackup` | after each backup         |
@@ -1288,11 +1293,12 @@ row and byte limits apply (R2187, ADR 0120).
 | Free disk on the data-dir volume | State    | Effect                                                                                          |
 | -------------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
 | ≥ 2 GiB                          | ok       | —                                                                                               |
-| < 2 GiB                          | low      | inbox `storage.disk_low` once per day; status bar warning                                       |
+| < 2 GiB                          | low      | inbox `storage.disk_low` once per day (R4724)                                                   |
 | < 500 MiB                        | full     | new blobs, ingestion, backups, exports and imports fail with `storage.disk_full`; runs continue |
 | < 100 MiB                        | critical | DB read-only: commands fail with `db.readonly` except the commands that stop or narrow (below)  |
 
-Checked every 60 s while runs are active, every 10 min otherwise, and before any write > 10 MiB.
+Checked every 60 s while runs are active, every 10 min otherwise (the recurring job `storage.disk`,
+which also writes `storage.disk_low`), and before any write > 10 MiB.
 Leaving `critical` emits the event L06 uses to release runs held for `storage` (L00 §5.1).
 
 At `critical` the exempt set is "commands that stop or narrow" (storage-secrets #17): run stop and

@@ -79,7 +79,7 @@ export const MAIN_STRINGS_EN = {
   'inbox.task_sync_conflict': '{key} changed in Koda and in {source}',
   'inbox.task_handoff': '{agent} was given {key} and waits for you to start it',
   'inbox.task_assigned_on_import': '{key} from {source} was assigned to {agent}',
-  'inbox.routing_failed': 'Koda could not choose an agent for {key}',
+  'inbox.routing_failed': 'Koda could not choose an agent for {key}. Open the task and assign one.',
   'inbox.task_source_stopped': 'Task sync with {source} stopped for {scope}',
   'inbox.mention': '{agent} mentioned you in {place}',
   'inbox.rule_pending': 'Confirm the rule for {agent} that a device asked for',
@@ -171,7 +171,8 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'inbox.task_sync_conflict': '{key} mudou no Koda e em {source}',
   'inbox.task_handoff': '{agent} recebeu {key} e espera que você inicie',
   'inbox.task_assigned_on_import': '{key} de {source} foi atribuída a {agent}',
-  'inbox.routing_failed': 'O Koda não conseguiu escolher um agente para {key}',
+  'inbox.routing_failed':
+    'O Koda não conseguiu escolher um agente para {key}. Abra a tarefa e atribua um.',
   'inbox.task_source_stopped': 'A sincronização de tarefas com {source} parou para {scope}',
   'inbox.mention': '{agent} mencionou você em {place}',
   'inbox.rule_pending': 'Confirme a regra para {agent} que um dispositivo pediu',

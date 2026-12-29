@@ -1,21 +1,40 @@
 import { connectionFailure } from './connections';
 import type { WriteTx } from '../../db';
 import type { NewInboxItem } from '../item-input';
-import type { ConsumedEvent } from './events';
+import { closePage } from './ended';
+import {
+  ENDED_EVENTS,
+  NOTICE_EVENTS,
+  PULL_EVENTS,
+  UPKEEP_EVENTS,
+  type ConsumedEvent,
+  type ConsumedName,
+} from './events';
 import { hostItem } from './hosts';
 import { approvalKey, chatHref } from './keys';
+import { noticeOf } from './notices';
 import type { InboxConsumerDeps, RunSnapshot } from './ports';
+import { applyPull } from './pulls';
+import { applyUpkeep } from './upkeep';
 import { createWorkProducers } from './work';
 
 type Deps = Pick<InboxConsumerDeps, 'sources' | 'inbox'>;
+
+function among<const N extends readonly ConsumedName[]>(
+  names: N,
+  event: ConsumedEvent,
+): event is Extract<ConsumedEvent, { name: N[number] }> {
+  return (names as readonly string[]).includes(event.name);
+}
 
 /** Hold reasons that produce a `held` item (L25 §5.2); `usage-limit` only without a `hold_until`. */
 const HELD_ITEM_REASONS = new Set(['credentials', 'runtime-unavailable', 'storage', 'budget']);
 
 /**
  * The `inbox` consumer's mapping of events to items (L25 §5.2): approvals, forms, run failures,
- * holds and interruptions here, connections in `connections.ts`, hosts in `hosts.ts` and the rest in
- * `work.ts`. Items carry keys and params, never sentences (AC 17).
+ * holds and interruptions here, connections in `connections.ts`, news in `notices.ts`,
+ * pull requests in `pulls.ts`, storage and indexes in `upkeep.ts`, hosts in `hosts.ts` and the rest
+ * in `work.ts`. Items carry keys and params, never sentences (AC 17).
  */
 export function createProducers(deps: Deps) {
   const { sources, inbox } = deps;
@@ -43,6 +62,14 @@ export function createProducers(deps: Deps) {
 
   return {
     apply(event: ConsumedEvent, tx: WriteTx): void {
+      if (among(UPKEEP_EVENTS, event)) return applyUpkeep(deps, event, tx);
+      if (among(PULL_EVENTS, event)) return applyPull(deps, event, tx);
+      if (among(ENDED_EVENTS, event)) return closePage(inbox, event, tx);
+      if (among(NOTICE_EVENTS, event)) {
+        const notice = noticeOf(sources, event);
+        if (notice) inbox.add({ ...notice, eventSeq: event.seq, at: event.at }, tx);
+        return;
+      }
       switch (event.name) {
         case 'integration.account_expired':
         case 'integration.account_error':
@@ -135,7 +162,8 @@ export function createProducers(deps: Deps) {
         case 'run.held': {
           const run = sources.run(event.payload.runId);
           const reason = event.payload.reason;
-          if (!run || !reason) return;
+          // The hold can be over by the time it is read.
+          if (!reason || run?.status !== 'held' || run.holdReason !== reason) return;
           const known = HELD_ITEM_REASONS.has(reason);
           if (!known && !(reason === 'usage-limit' && run.holdUntil === null)) return;
           inbox.add(
@@ -153,7 +181,7 @@ export function createProducers(deps: Deps) {
         case 'run.interrupted': {
           if (event.payload.autoResume !== false) return;
           const run = sources.run(event.payload.runId);
-          if (!run) return;
+          if (run?.status !== 'interrupted') return;
           inbox.add(
             runItem(run, event, {
               kind: 'failed',

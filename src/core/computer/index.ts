@@ -12,3 +12,6 @@ export { createProfileFolders } from './browser/profile-folder';
 export { programOf } from './browser/profile-lock';
 export { loadChromium, pinnedRevision } from './browser/vendor';
 export { createProfiles, type Profiles } from './profiles';
+export * from './frames';
+export * from './session';
+export * from './desktop';

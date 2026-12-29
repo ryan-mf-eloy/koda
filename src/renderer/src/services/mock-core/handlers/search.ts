@@ -11,10 +11,12 @@ import type { MockContext, MockHandlers } from './types';
 /** L25 §5.1 rule 6: 5 hits per group without a scope, 50 inside one. */
 const UNSCOPED_LIMIT = 5;
 const SCOPED_LIMIT = 50;
+/** A query that is only a task key searches the tasks (R4265). */
+const TASK_KEY = /^koda-[1-9][0-9]*$/i;
 const PREFIXES: Record<string, string> = { '@': 'agents', '#': 'channels' };
 
 interface Doc {
-  kind: 'agent' | 'conversation' | 'artifact' | 'repo' | 'pull';
+  kind: 'agent' | 'conversation' | 'artifact' | 'repo' | 'pull' | 'task' | 'automation';
   excerpt?: string;
   message?: boolean;
   entityId: string;
@@ -54,6 +56,8 @@ function rank(text: string, docs: Doc[], channelsOnly: boolean) {
     .filter((doc) => !channelsOnly || doc.title.startsWith('#'))
     .flatMap((doc) => {
       if (doc.kind === 'pull' && isPullQuery(text) && doc.entityId.endsWith(text))
+        return [{ doc, ranges: [], score: 1000 }];
+      if (doc.kind === 'task' && TASK_KEY.test(text) && doc.body[0] === text.toUpperCase())
         return [{ doc, ranges: [], score: 1000 }];
       const title = !doc.message && fuzzyMatch(text, doc.title);
       if (title && title.score >= length)
@@ -117,6 +121,34 @@ function artifacts(ctx: MockContext) {
   return docs;
 }
 
+function tasks(ctx: MockContext): Doc[] {
+  return ctx.state.work.rows.map(({ task }) => ({
+    kind: 'task',
+    entityId: task.id,
+    title: task.title,
+    body: [task.key, task.description, ...task.labels],
+    updatedAt: task.updatedAt,
+    href: '/tasks/' + task.id,
+  }));
+}
+
+/** Routines are not indexed (L18 §3.4). */
+function automations(ctx: MockContext): Doc[] {
+  return ctx.state.automations.workspace().map((row) => ({
+    kind: 'automation',
+    entityId: row.id,
+    title: row.name,
+    body: [
+      row.description,
+      row.prompt,
+      row.trigger.label,
+      ctx.state.agents.find(({ id }) => id === row.agentId)?.name ?? '',
+    ],
+    updatedAt: row.updatedAt,
+    href: '/automations/' + row.id,
+  }));
+}
+
 function projects(ctx: MockContext) {
   const code = ctx.state.code;
   const accounts = new Map<string, string>();
@@ -167,6 +199,8 @@ function wanted(ctx: MockContext, text: string, scope?: string) {
       docs: () => conversations(ctx, text, scope),
       on: !scope || ['conversations', 'channels', 'messages'].includes(scope),
     },
+    { id: 'tasks', docs: () => tasks(ctx), on: !scope || scope === 'tasks' },
+    { id: 'automations', docs: () => automations(ctx), on: !scope || scope === 'automations' },
     { id: 'artifacts', docs: () => artifacts(ctx), on: !scope || scope === 'artifacts' },
     { id: 'projects', docs: () => projects(ctx), on: !scope || scope === 'projects' },
   ];
@@ -176,6 +210,7 @@ function query(input: Record<string, unknown>, ctx: MockContext) {
   let scope = typeof input.scope === 'string' ? input.scope : undefined;
   let text = input.q.trim();
   if (!scope && isPullQuery(text)) scope = 'projects';
+  if (!scope && TASK_KEY.test(text)) scope = 'tasks';
   const prefix = PREFIXES[text.charAt(0)];
   if (!scope && prefix) {
     scope = prefix;

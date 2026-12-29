@@ -42,6 +42,25 @@ export async function launchAgain(
   expect(elapsed).toBeLessThanOrEqual(1_000);
 }
 
+/** A start of the same binary for one flag. It ends by itself. */
+export async function runFlag(
+  app: ElectronApplication,
+  env: Record<string, string>,
+  profile: string,
+  args: string[],
+) {
+  const child = spawn(app.process().spawnfile, [...desktopArgs(profile), ...args], {
+    env,
+    stdio: ['ignore', 'pipe', 'ignore'],
+    timeout: 20_000,
+    killSignal: 'SIGKILL',
+  });
+  let output = '';
+  child.stdout.on('data', (part: Buffer) => (output += part.toString()));
+  const [code] = (await once(child, 'close')) as [number | null];
+  return { code, output };
+}
+
 const repliesByApp = new WeakMap<ElectronApplication, unknown[]>();
 
 /** No parent environment merge. Only the isolated scenario may construct this environment. */

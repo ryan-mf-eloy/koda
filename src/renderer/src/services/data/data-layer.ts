@@ -19,6 +19,7 @@ import { commandFeedback } from './feedback';
 import { QueryCache } from './query-cache';
 import { StreamRegistry, type FrameHandler, type StreamFrame } from './streams';
 import { topicEntity, type FeedItem } from './topic-match';
+import { windowStateOf } from './window-state';
 
 export interface DataLayerOptions {
   transport: Transport;
@@ -50,18 +51,6 @@ export function bootSeeds(boot: Boot): [QueryPath, unknown, unknown][] {
 }
 
 /**
- * `status.watch` carries the state of the window (L22 §3.2): it is read when the stream opens or
- * re-opens, so a reconnect while the window is hidden does not tell the Core it is visible.
- */
-export function windowStateOf(
-  path: string,
-  input: Record<string, unknown>,
-): Record<string, unknown> {
-  if (path !== 'status.watch' || typeof document === 'undefined') return input;
-  return { ...input, visible: !document.hidden, focused: document.hasFocus() };
-}
-
-/**
  * One window's data layer (L30): the connection machine (§4.1), the query cache (§5.6), commands
  * (§4.2, §5.4), streams (§5.7), boot (§5.8) and reconnect/resync (§5.5), over one transport.
  */
@@ -89,7 +78,7 @@ export class DataLayer {
     this.cache = new QueryCache({
       timers: this.timers,
       isAvailable: (path) => this.connection.serves(path),
-      call: (path, input, onDispatch) => this.query(path, input, onDispatch),
+      call: (path, input, onDispatch, signal) => this.query(path, input, onDispatch, signal),
     });
     this.streams = new StreamRegistry({
       timers: this.timers,
@@ -323,17 +312,20 @@ export class DataLayer {
     path: ProcedurePath,
     input: unknown,
     onDispatch?: () => void,
+    signal?: AbortSignal,
   ): Promise<unknown> {
-    await this.connection.whenReady();
+    await this.connection.whenReady(signal);
+    signal?.throwIfAborted();
     if (!this.connection.serves(path)) {
       throw new KodaError('rpc.not_found', { detail: `${path} is not in capabilities` });
     }
     onDispatch?.();
-    return this.raw(path, input);
+    return this.raw(path, input, signal);
   }
 
-  private async raw(path: ProcedurePath, input: unknown): Promise<unknown> {
-    const result = await procedureCall(this.transport.client, path)(input);
+  private async raw(path: ProcedurePath, input: unknown, signal?: AbortSignal): Promise<unknown> {
+    const call = procedureCall(this.transport.client, path);
+    const result = await (signal ? call(input, { signal }) : call(input));
     this.connection.seen();
     return result;
   }

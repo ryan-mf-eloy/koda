@@ -85,6 +85,32 @@ disk paths and terminal contents out of shared evidence.
   account can remove the comment, then remove it. Sending the note privately
   to an agent is a separate action and must publish no review.
 
+## Desktop use
+
+These steps extend M7, M8 and M9. The [spike](../research/spikes/desktop-driver-x11.md) says what
+was measured on X11. Note for each step what was seen, never what was typed.
+
+- **M7, M8, stop.** Hold a key with a long `type` of the agent and press the stop shortcut. The input
+  ends at once, no modifier and no mouse button stays down, and the sign and the panel go. Repeat
+  with **Stop** on the sign, and with the Core process ended by hand.
+- **M7, M8, text.** Let the agent type `ação ~ 日本 😀` in a native field and in a browser, with a US
+  and an ABNT2 keyboard.
+- **M7, M8, displays.** Use two displays with different scales, the second one left of the first.
+  A click lands where the picture shows it on both. Remove the display of the session and check that
+  it pauses.
+- **M7, M8, panel.** Answer in the panel with a click while the agent works in another application.
+  That application stays in front and the next key of the agent goes there. Check the same on X11
+  with a window manager (M9).
+- **M7, M8, own windows.** Open a file dialog of Koda and undocked developer tools. While either is
+  open the agent can click nowhere.
+- **M7, M8, capture.** The sign and the panel are absent from the picture of the agent.
+- **M7, permissions.** Refuse Screen Recording, then Accessibility, and run the self-test. It reports
+  each as missing or stale. Repeat with a plain black wallpaper and the permission granted: it passes.
+- **M7, M8, idle time.** Check whether an injected event sets the idle time of the system to zero.
+- **M8, elevated window.** Click an elevated window. The agent gets `computer.target_elevated`.
+- **M8, buttons.** Press the stop shortcut over the desktop. The release of the right button opens no
+  menu.
+
 ## Context checks on reference devices
 
 These checks extend M17 and M18 above. Record the exact build, OS, device and

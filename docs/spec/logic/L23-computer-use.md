@@ -208,6 +208,16 @@ agent's tool call); `approved`/`denied` — the answering principal (L09, first 
 An action refused by the self-target rule (§5.7) returns `computer.self_target` to the model and
 leaves the state unchanged.
 
+A refused start approval ends the session with `stopped_by_user`, and one that nobody answered in
+time with `timeout` (R4530). The first call that meets a pause waits with its run (`waiting_input`)
+until the person decides, and still returns `computer.paused`: the screen is not the one that the
+model saw. Other calls of the session fail at once (R4531).
+
+The run events of §3.3 are stored and have no live subscriber, so the Core reads the rows of the run,
+of its approvals and of its taint after each change of the feed while a session lives. A paused run
+ends its desktop session, because nobody leaves the screen to a run that stands still. A browser
+session waits for its run (R4534).
+
 ### 4.2 Browser engine install
 
 `absent → installing → installed`; `installing → failed → installing` (retry, user-triggered);
@@ -343,8 +353,9 @@ be cleared or deleted (`browser.profile_in_use`).
 5. `zoom { region }` captures the region at full resolution, scaled by the same rule.
 6. One display per desktop session: the primary display unless the user picks another in the
    indicator. Displays added or removed mid-session pause the session (`display_changed`).
-7. Minimum interval between captures: 250 ms. A capture returns within 1 s or fails with
-   `computer.capture_timeout`.
+7. Minimum interval between captures: 250 ms. A capture of the screen returns within 1 s, and one of a
+   page within 5 s because it waits for fonts and a frame, or fails with `computer.capture_timeout`
+   (R4533). When the picture before an action cannot be made, the action does not start.
 
 ### 5.4 Desktop input driver
 
@@ -364,7 +375,13 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
 - Typing: ≤ 2,000 characters per `type` tool call, sent to the driver in chunks of ≤ 50 characters;
   between chunks the Core checks for stop, pause and user input, so no single driver call blocks
   longer than 50 × the per-character delay. The delay between characters is setting
-  `computer.desktop.typeDelayMs`.
+  `computer.desktop.typeDelayMs`. The driver looks at the focus before every character.
+- On X11 the driver types over its own connection to the X server, because `robotjs` drops `ã` and
+  every emoji there (R4541, measured in the M9 spike
+  `docs/research/spikes/desktop-driver-x11.md`). A character that the keyboard lacks borrows an
+  unused key for the time of the text.
+- `scroll` counts in the unit of a wheel: 120 is one notch, a positive `dy` goes down and a positive
+  `dx` goes right (R4540).
 - Platform support:
 
 | Platform              | Desktop use  | Reason                                                                                                                                                                                                         |
@@ -401,8 +418,10 @@ thumbnailSize: physical size })` over the main bridge (L01), because the Core do
   So `computer.status.desktop.permissions` is not taken from the OS flags alone: on the first
   desktop-session start after a version change, and whenever a flag says "granted", the Core asks
   main over the L01 HostBridge (`computer.selfTest { kind }` → `{ ok, reason? }`, L01 §3.6) to run a
-  self-test — capture one frame and check it is not uniformly blank, and post a zero-distance
-  pointer move through the driver and check the cursor read-back. A failing self-test with the
+  self-test — capture one frame and check it is not uniformly blank, and move the pointer by one
+  pixel and back through the driver and check the cursor read-back. A move by nothing would show
+  nothing (R4543). A bare black screen is one colour as well, so a frame of one colour that is not
+  empty gets a second look with a small bright mark of Koda on the screen (R4545). A failing self-test with the
   flag granted sets the permission to `stale`; the permissions card then shows the reset steps
   ("Remove Koda from Screen Recording and Accessibility, then add it again", or
   `tccutil reset ScreenCapture dev.koda.app` and `tccutil reset Accessibility dev.koda.app`) and a
@@ -481,18 +500,25 @@ self-target rule (§5.7), not asked.
   them. A headed window also gets the mark `[Koda · <agent>]` from the `--window-name` switch, where
   the browser honours it. Koda never writes it into the page title, which a page can read (R4454).
 - Stop hotkey: the global shortcut `stop-computer-use` (default macOS `Control+Option+Command+K`,
-  others `Control+Alt+Shift+S`; L26 §5.4), registered by main whenever desktop use is enabled. If
+  others `Control+Alt+Shift+S`; L26 §5.4), registered by main whenever desktop use is enabled. The settings hold it like every global key (R4732). If
   registration fails, `hotkeyRegistered=false` and **desktop sessions refuse to start**
   (`computer.hotkey_unavailable`) until the user picks a free accelerator.
 - Stop path (hotkey and indicator Stop), owned by main so it works while the Core is busy:
   1. main kills the driver utility process at once (no message to the Core first);
-  2. main starts a fresh driver whose only job is `releaseAll()`, then keeps it idle for the next
-     session;
+  2. main starts a fresh driver whose only job is `releaseAll()`. It ends when it has answered
+     `released`, because no driver lives without a session (R4546). A fresh one takes some 60 ms;
   3. main tells the Core (`computer.stopped { by: 'hotkey' | 'indicator' | 'kill-switch' }`, L01 bridge), which
      ends every computer session with `hotkey` / `stopped_by_user`;
   4. browser sessions: the Core closes their pages; if the Core has not acknowledged within 1 s,
      main kills the reported browser process groups.
      Budget: desktop input stops within 200 ms of the key press; browser sessions within 1 s.
+     A second press during a stop is the same stop. A session that was stopped cannot show its sign
+     again, and main starts no driver for a session without a sign (R4547). When main loses the
+     window of the sign, it stops too.
+- The Core has no hold on a driver that hangs inside a call. At the end of a session it closes the
+  port and hides the sign, and main kills a driver that is still there after 500 ms. A driver that
+  leaves by itself is reported after one second, which is the time a stop of main needs to say who
+  stopped it (R4548).
 - **Self-target rule (R54).** Input is refused only when its target is a Koda window: main sends
   the driver the bounds of every Koda window (the approval panel and the indicator included) and
   which one, if any, has keyboard focus, on each change. A `pointer` action whose target point lies
@@ -500,6 +526,8 @@ self-target rule (§5.7), not asked.
   keyboard focus (that window is its target). Both return `computer.self_target`. Koda being the
   frontmost application does not by itself refuse anything. Where main cannot report bounds
   (Wayland, §5.4), the geometric check is skipped and the injected-input check below is the control.
+  A dialog of the system that Koda opened and undocked developer tools do not say where they are.
+  While one is open, every place and every key is refused (R4544).
 - **Injected-input check (every platform).** The driver records the time of every event it injects
   (keyboard-detection bullet below). When the approval panel's renderer, or any Koda window during
   a live desktop session, calls `approvals.answer` for a click on an answer button, it sends the
@@ -509,7 +537,12 @@ self-target rule (§5.7), not asked.
   pointer-button event was injected within 100 ms of that click. If so, the answer is refused with
   `approval.injected_input`, nothing is answered and the card stays pending. This needs no window
   geometry, so it holds on Wayland and with the `uinput` opt-in; combined with pointer-only answer
-  buttons (§5.5) no injected event can answer an approval.
+  buttons (§5.5) no injected event can answer an approval. The check runs from the start of the
+  driver until one second after the end of a session that acted, because the last action can be the
+  click. An error of main, or no answer within two seconds, refuses too (R4538). The question that
+  starts the session comes before the driver, so it needs no `clickAt`. A driver that was killed
+  takes its list with it. Main keeps the times at which each driver lived, and a click in the life of
+  one that cannot answer counts as injected: the person clicks again (R4542).
 - **Approval panel during desktop sessions (R54, edge3#20).** Main shows, updates and hides it on
   the Core's L01 bridge calls `computer.approvalPanel.show { sessionId, displayId, approvalIds }`,
   `computer.approvalPanel.update { approvalIds }` and `computer.approvalPanel.hide { sessionId }`.
@@ -538,10 +571,15 @@ kCGAnyInputEventType)`, Windows `GetLastInputInfo`, X11 XScreenSaver `idle`, Way
   others ≤ 1 s), so a keystroke is noticed before the next action, not mid-chunk; m8-verify records
   whether each OS counts injected events, and where it does not the window check is simply never
   needed.
+- The operating system tells the last input in full seconds (R4444). The Core
+  reads it one full second after the last event of Koda, and an action that comes earlier waits for
+  that look. An answer, a resume and the end of a take-over begin such a second too (R4532).
 - Limits per desktop session: settings `computer.desktop.maxSessionMinutes` and
   `computer.desktop.maxActions`. Per browser session: setting `computer.browser.maxSessionMinutes`
   and 1,000 actions (fixed). One desktop session in the whole app at a time; a second run is held
-  `computer-busy`.
+  `computer-busy`. The end of a session releases the run that waits longest and no other one. A run
+  that was released and does not take the place passes it on. After a restart every place is free
+  (R4535).
 
 ### 5.8 Take over → I'm done
 
@@ -755,7 +793,8 @@ Criteria without a tag run on `linux-ci` (L28 §1).
    receives no call.
 3. Desktop session start produces a `decision` in `full-access` mode whose text key is
    `computer.desktop.start_warning`, and answering it from a `device:` principal is rejected with
-   `approval.forbidden_principal` (L09 §5.8, `answerable_by = 'local-desktop'`).
+   `approval.forbidden_principal` (L09 §5.8, `answerable_by = 'local-desktop'`). Over RPC the gate of
+   L01 is first and answers `rpc.forbidden`.
 4. With the hotkey registration mocked to fail, starting a desktop session returns
    `computer.hotkey_unavailable`.
 5. With the fake main and a fake driver blocked inside a `type` call and the Core's event loop

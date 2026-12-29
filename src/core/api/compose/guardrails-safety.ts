@@ -61,6 +61,8 @@ export interface SafetyDeps {
   bridge: KillSwitchBridge | undefined;
   /** The decision blocks of approvals on the agent message (L09 §5.8.2 step 2). */
   blocks?: Pick<ApprovalBlocks, 'onLine'>;
+  /** M9's check of a click while an agent has the screen (L23 §5.7). */
+  clickedByPerson: NonNullable<ApprovalsDeps['clickedByPerson']>;
   /** L's `Spend` (L21 §5.4): without it budget levels stay unknown. */
   spend: Spend | undefined;
   /** L's L01 §5.5 counts for the tray. */
@@ -106,6 +108,7 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
   const killRef: { current?: KillSwitchService } = {};
   const approvals = createApprovals({
     onResolved: deps.onResolved,
+    clickedByPerson: deps.clickedByPerson,
     db: k.db,
     feed: k.feed,
     events: k.events,
@@ -178,13 +181,4 @@ export function buildSafety(k: Kernel, deps: SafetyDeps): SafetyArea {
       budgets.stop();
     },
   };
-}
-
-/** The shortcut keys of the kill switch: the user's override, else the catalogue's (L26 §5.4). */
-export function killSwitchKeys(overrides: unknown, fallback: readonly string[]): readonly string[] {
-  if (typeof overrides === 'object' && overrides !== null && 'kill-switch' in overrides) {
-    const keys = (overrides as Record<string, unknown>)['kill-switch'];
-    if (Array.isArray(keys) && keys.every((key) => typeof key === 'string')) return keys;
-  }
-  return fallback;
 }

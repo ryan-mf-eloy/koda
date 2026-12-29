@@ -2,6 +2,7 @@ import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { TaskRow } from '../board';
 import type { SyncCtx } from './context';
+import { fieldHash } from './fields';
 import { keepSelf, selfOf } from './self';
 import { refParts, type LinkedSource, type SourceDirectory, type UpstreamSelf } from './ports';
 
@@ -34,13 +35,35 @@ export async function selfFor(
 ): Promise<UpstreamSelf> {
   const directory = directoryOf(ctx, source, accountId);
   const known = selfOf(ctx, accountId);
+  const credential = ctx.accounts.credential(accountId);
   const site = directory.site?.(accountId);
-  if (known && (site === undefined || site === known.siteId)) return known;
+  if (known?.credential === credential && (site === undefined || site === known.siteId))
+    return known;
   const self = await directory.self(accountId, signal);
   // An MCP server does not say who it is. The API will.
   if (self.siteId === '') return self;
-  ctx.db.write((tx) => keepSelf(ctx, tx, accountId, self));
+  ctx.db.write((tx) => {
+    keepSelf(ctx, tx, accountId, self, credential);
+    if (known && known.id !== self.id) assignTo(ctx, tx, accountId, known, self);
+  });
   return self;
+}
+
+/** What waits to be assigned to the account goes to who the account is now. */
+function assignTo(
+  ctx: SyncCtx,
+  tx: WriteTx,
+  accountId: string,
+  before: UpstreamSelf,
+  { id, name }: UpstreamSelf,
+): void {
+  for (const link of ctx.links.all().filter((one) => one.account_id === accountId))
+    for (const row of ctx.outbox.ofLink(link.id))
+      if (row.field === 'assignee' && row.value.to === before.id && row.state !== 'sending')
+        ctx.outbox.change(tx, row.id, {
+          value: { ...row.value, to: id, shown: name },
+          value_hash: fieldHash(link.source, 'assignee', id),
+        });
 }
 
 export const issueIdOf = (task: Pick<TaskRow, 'external_ref'>): string =>

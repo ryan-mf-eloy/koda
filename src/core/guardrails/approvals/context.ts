@@ -30,6 +30,11 @@ export interface ApprovalsDeps {
   kill: KillState;
   budgets: BudgetExtension;
   onResolved?(tx: WriteTx, approvalId: string): 'memory.pin_limit' | void;
+  /**
+   * Whether a person at the screen made the click of an answer (L23 §5.7). Absent: nothing in this
+   * Core can click.
+   */
+  clickedByPerson?(clickAt: number | undefined): Promise<boolean>;
   /** `guardrails.approvalExpiry.*` (§2.5), read at each raise. */
   limits(): GuardrailLimits;
 }

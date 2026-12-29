@@ -1,6 +1,3 @@
-import { legacyServices } from './legacy/work';
-import { KODA_TARGET } from './target';
-
 export { useResource, type Resource } from './use-resource';
 export { coreClient } from './transport';
 export { useCoreInfo, type CoreInfoState } from './use-core-info';
@@ -73,6 +70,7 @@ export {
 } from '@koda/contracts/lib/fuzzy';
 export { migrateSidebarV1, type SidebarV1, type SidebarV2 } from './legacy/sidebar-v1';
 export { readQuery } from './data/read';
+export { setWindowFocus } from './data/window-state';
 export { defaultSidebarLayout } from './sidebar-layout';
 export { errorCode, errorParams, isValidationError } from './errors';
 export { allowRemoteImageOnce, blockedImageHost, hostAllows } from './media';
@@ -100,14 +98,7 @@ export {
   type FormLike,
   type Translate,
 } from './views/agents';
-export {
-  AGENT_EXTRAS_SERVED,
-  agentExtras,
-  resetAgentExtras,
-  setAgentExtras,
-  useAgentExtrasStore,
-  type AgentExtras,
-} from './views/agent-extras';
+export { AGENT_EXTRAS_SERVED, agentExtras, type AgentExtras } from './views/agent-extras';
 export {
   CONVERSATIONS_INPUT,
   loadConversationView,
@@ -136,7 +127,7 @@ export {
   type TaskPatchInput,
   type TaskView,
 } from './views/tasks';
-export { refetchMounted, type PagedPart } from './data/paged-queries';
+export { refetchMounted, usePagedQueries, type PagedPart } from './data/paged-queries';
 export { loadProfile, useProfile } from './profile';
 // M3 view mappers (L30 §5.3): chat transcript, tool rows, approvals, status and live facts.
 export {
@@ -179,9 +170,33 @@ export type { MessageEntity } from '@koda/contracts/entities/message';
 export type { RunView } from '@koda/contracts/entities/session';
 export type { Approval, ApprovalAnswer } from '@koda/contracts/entities/approval';
 export type { InboxItem as CoreInboxItem } from '@koda/contracts/entities/inbox';
+export { ON_THIS_COMPUTER } from './principal';
+export { BRIDGE_LIMITS, CHANNEL_LIMITS, WORKER_LIMITS } from './limits';
+// Automations, routines and event sources as the Core sends them (L18 §2, L30 §5.9 row 11).
+export type {
+  Automation as CoreAutomation,
+  AutomationDetail as CoreAutomationDetail,
+  AutomationDraft as AutomationDraftInput,
+  AutomationPatch as AutomationPatchInput,
+  AutomationWebhook,
+  HostInstall,
+  Routine as CoreRoutine,
+} from '@koda/contracts/entities/automations';
+export type { AutomationRun as CoreAutomationRun } from '@koda/contracts/entities/automation-runs';
+export type {
+  EventDelivery,
+  EventScopeKind,
+  HookScheme,
+  RoutineTrigger as CoreTrigger,
+  TriggerInput,
+} from '@koda/contracts/entities/automation-trigger';
+export type {
+  EventCatalogSource,
+  EventSubscription,
+  RegisteredSubscription,
+} from '@koda/contracts/entities/event-sources';
+export type { GuardrailRule } from '@koda/contracts/entities/guardrails';
 
-/** The reads that wait for M7 (L30 §5.3): fixtures on the web, "Coming soon" elsewhere. */
-export const services = legacyServices(KODA_TARGET);
 // Providers and models (L30 §5.3 row "providers", §5.9 row 18; L04).
 export {
   allModels,
@@ -199,7 +214,7 @@ export {
 } from './providers';
 export * as providerCommands from './provider-commands';
 export type { ConnectionTest, ProviderRole } from './provider-commands';
-export { submitProviderKey, type SecretFormId } from './secure-form';
+export { submitProviderKey, submitWebhookSecret, type SecretFormId } from './secure-form';
 export { coreModelId, legacyModelId } from './legacy/fixture-ids';
 export { roundEffort } from './effort';
 // The brand table (zod-free, L04 §5.1): names, seeded order, subscription rules, local probes.

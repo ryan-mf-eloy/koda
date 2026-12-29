@@ -95,6 +95,10 @@ export function consumeRunEnds(deps: TaskRunDeps, events: WorkEvents): void {
     rebuild(tx) {
       const open = tx.conn.prepare('select run_id from task_runs where ended_at is null').pluck();
       for (const runId of open.all() as string[]) settle(deps, tx, runId);
+      deps.board.writes.endWaits(tx, (runId) => {
+        const run = deps.engine.run(runId);
+        return run !== undefined && isOver(run);
+      });
       for (const taskId of deps.board.reads.routing()) {
         const run = deps.engine.lastRouting(taskId);
         if (run && isOver(run)) routingFailed(deps, tx, run);

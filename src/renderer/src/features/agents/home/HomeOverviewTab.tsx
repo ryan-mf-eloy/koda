@@ -2,13 +2,13 @@ import { ListChecks } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { AgentView } from '@/services';
+import { coreEntityId, useQuery, type AgentView } from '@/services';
 import { BrandIcon, brandLabel } from '@/design-system/brands';
-import { ComingSoon, EmptyState, Tooltip } from '@/design-system/primitives';
+import { ComingSoon, EmptyState, Skeleton, Tooltip } from '@/design-system/primitives';
 import { useTriggerLabel } from '@/features/automations';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { AgentIdentityHeader } from '../common/AgentIdentityHeader';
 import { TriggerIcon } from '../common/TriggerIcon';
-import { hasAgentCollection } from '../lib/counts';
 import { groupTasks, taskGroups } from '../lib/tasks';
 import { formatFromNow } from '../lib/time';
 import type { AgentTasks } from '../store/use-agent-tasks';
@@ -27,7 +27,8 @@ export interface HomeOverviewTabProps {
 export function HomeOverviewTab({ agent, tasks, contextUsage }: HomeOverviewTabProps) {
   const { t, i18n } = useTranslation('agents');
   const groups = groupTasks([...tasks.open, ...tasks.closed]);
-  const routines = agent.routines.filter((routine) => routine.enabled);
+  const all = useQuery('routines.list', { agentId: coreEntityId('agt', agent.id) });
+  const routines = (all.data ?? []).filter((routine) => routine.enabled);
   const tools = agent.tools.filter((tool) => tool.access !== 'off');
   const triggerLabel = useTriggerLabel();
 
@@ -63,7 +64,7 @@ export function HomeOverviewTab({ agent, tasks, contextUsage }: HomeOverviewTabP
 
       <PanelSection
         title={t('home.routines')}
-        count={routines.length}
+        count={all.data && routines.length}
         action={
           <Link
             to={`/agents/${agent.id}?section=routines`}
@@ -73,8 +74,16 @@ export function HomeOverviewTab({ agent, tasks, contextUsage }: HomeOverviewTabP
           </Link>
         }
       >
-        {!hasAgentCollection(agent.routines) ? (
+        {all.status === 'unavailable' ? (
           <ComingSoon />
+        ) : all.data === undefined ? (
+          all.error ? (
+            <p role="alert" className="px-2 text-xs text-fg-muted">
+              {translateMessage(all.error.messageRef)}
+            </p>
+          ) : (
+            <Skeleton className="mx-2 h-row" />
+          )
         ) : routines.length === 0 ? (
           <p className="px-2 text-xs text-fg-muted">{t('home.noRoutines')}</p>
         ) : (

@@ -14,7 +14,7 @@ import {
   type FakeProviderServer,
   type FakeRoute,
 } from '../../test/fake-provider-http';
-import { launch, launchAgain, startObservedWindow } from './launch';
+import { launch, launchAgain, runFlag, startObservedWindow } from './launch';
 
 const AUTH_HEADERS = ['authorization', 'x-api-key', 'x-goog-api-key'] as const;
 
@@ -152,6 +152,10 @@ export class DesktopScenario {
 
   launchAgain(app: ElectronApplication, args?: string[]) {
     return launchAgain(app, this.environment(), this.profile, args);
+  }
+
+  runFlag(app: ElectronApplication, args: string[]) {
+    return runFlag(app, this.environment(), this.profile, args);
   }
 
   /** Capture the isolated renderer only after it dismisses the credential form. */

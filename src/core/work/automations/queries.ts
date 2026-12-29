@@ -3,7 +3,7 @@ import { AUTOMATION_RPC_LIMITS } from '@koda/contracts/rpc/automations';
 import type { KodaInputs, KodaOutputs } from '@koda/contracts/rpc';
 import { isKodaError, KodaError, toIso } from '../../kernel';
 import type { AutomationsCtx } from './context';
-import { assertSchedule, occurrences, parseCron } from './cron';
+import { assertSchedule, ifReadable, occurrences, parseCron } from './cron';
 import { automationView, detailView, preview, routineView, runView } from './view';
 import { requireAutomation, type AutomationRow, type RunRow } from './rows';
 
@@ -89,10 +89,19 @@ export function createQueries(ctx: AutomationsCtx) {
             where a.owner_kind = 'workspace' and r.created_at >= ? and r.status != 'skipped'`,
         )
         .get(ctx.clock.now() - WEEK) as { runs: number; success: number; failed: number };
+      const missedWhileOff = conn
+        .prepare(
+          `select 1 from automation_runs r join automations a on a.id = r.automation_id
+            where a.owner_kind = 'workspace' and r.origin = 'local'
+              and (r.cause = 'catch-up' or (r.cause = 'schedule' and r.skip_reason = 'missed'))
+              and coalesce(r.missed_to, r.scheduled_at) >= ? limit 1`,
+        )
+        .get(ctx.clock.now() - WEEK);
       const finished = success + failed;
       return {
         active,
         runsThisWeek: runs,
+        missedWhileOff: missedWhileOff !== undefined,
         ...(finished > 0 ? { successRate: success / finished } : {}),
       };
     },
@@ -104,11 +113,18 @@ export function createQueries(ctx: AutomationsCtx) {
             where owner_kind = 'workspace' and enabled = 1 and next_run_at is not null`,
         )
         .all();
-      const next = rows.map((row) => ({
-        id: row.id as Automation['id'],
-        at: row.next_run_at ?? 0,
-        later: occurrences(parseCron(row.cron ?? ''), row.tz ?? '', row.next_run_at ?? 0),
-      }));
+      const next = rows.flatMap((row) =>
+        ifReadable(
+          () => [
+            {
+              id: row.id as Automation['id'],
+              at: row.next_run_at ?? 0,
+              later: occurrences(parseCron(row.cron ?? ''), row.tz ?? '', row.next_run_at ?? 0),
+            },
+          ],
+          [],
+        ),
+      );
       const found: Out<'upcoming'> = [];
       while (found.length < Math.min(count, AUTOMATION_RPC_LIMITS.upcomingMax)) {
         const soonest = next.reduce<(typeof next)[number] | undefined>(

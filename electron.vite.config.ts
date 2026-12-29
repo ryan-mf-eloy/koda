@@ -32,8 +32,11 @@ export default defineConfig(({ command, mode }) => ({
           'ingest-worker': resolve(import.meta.dirname, 'src/core/knowledge/ingest-worker.ts'),
           'artifact-preview': resolve(import.meta.dirname, 'src/core/artifacts/preview-worker.ts'),
           'status-worker': resolve(import.meta.dirname, 'src/core/code/projects/status-worker.ts'),
+          'frame-worker': resolve(import.meta.dirname, 'src/core/computer/frames/worker.ts'),
           'reader-entry': resolve(import.meta.dirname, 'src/core/api/compose/reader-entry.ts'),
           'pty-host': resolve(import.meta.dirname, 'src/core/host/pty-entry.ts'),
+          // The process that moves the pointer (L23 §5.4, ADR 0192).
+          'computer-driver': resolve(import.meta.dirname, 'src/driver/entry.ts'),
           'koda-hook': resolve(import.meta.dirname, 'src/core/host/runtime-helper-entry.ts'),
           'core-cli': resolve(import.meta.dirname, 'src/core/host/node-entry.ts'),
         },
@@ -44,7 +47,19 @@ export default defineConfig(({ command, mode }) => ({
     resolve: { alias },
     plugins: [testBuildMarker(mode)],
     // Sandboxed preloads must be CommonJS (spike S2 §E).
-    build: { rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].cjs' } } },
+    build: {
+      // A sandboxed preload cannot load a second file or a package, so each one holds all it needs.
+      isolatedEntries: true,
+      externalizeDeps: false,
+      rollupOptions: {
+        input: {
+          index: resolve(import.meta.dirname, 'src/preload/index.ts'),
+          'computer-indicator': resolve(import.meta.dirname, 'src/preload/computer-indicator.ts'),
+          'computer-panel': resolve(import.meta.dirname, 'src/preload/computer-panel.ts'),
+        },
+        output: { format: 'cjs', entryFileNames: '[name].cjs' },
+      },
+    },
   },
   // The desktop target: the mock Core and its sentinel are dropped from this bundle (L30 §5.1).
   renderer: {

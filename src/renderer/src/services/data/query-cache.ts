@@ -9,7 +9,12 @@ import { isEntityTopicOf, itemMatches, parseEntryTopics, type FeedItem } from '.
 /** What the cache needs from the data layer. */
 export interface CacheHost {
   /** Calls a query once the connection is ready; rejects with a `KodaError`. */
-  call(path: ProcedurePath, input: unknown, onDispatch?: () => void): Promise<unknown>;
+  call(
+    path: ProcedurePath,
+    input: unknown,
+    onDispatch?: () => void,
+    signal?: AbortSignal,
+  ): Promise<unknown>;
   /** `false` when the connection is ready and `hello.capabilities` lacks the procedure. */
   isAvailable(path: ProcedurePath): boolean;
   timers: Timers;
@@ -38,6 +43,7 @@ export class QueryCache {
     'mcp.getServer',
     'code.getRepo',
     'integrations.get',
+    'automations.get',
   ]);
   private readonly runtimeViews = new Set<ProcedurePath>([
     'runtimes.list',
@@ -55,6 +61,8 @@ export class QueryCache {
     'knowledge.get',
     'memory.embeddingStatus',
   ]);
+  /** Queries of one keystroke each: the answer to an older one is work for nobody (L25 §5.1). */
+  private readonly typed = new Set<ProcedurePath>(['search.query', 'search.inConversation']);
   private readonly entries = new Map<string, CacheEntry>();
   private patchIds = 0;
 
@@ -128,8 +136,20 @@ export class QueryCache {
     return () => {
       entry.listeners.delete(listener);
       entry.subscribers = Math.max(0, entry.subscribers - 1);
-      if (entry.subscribers === 0) entry.releasedAt = this.host.timers.now();
+      if (entry.subscribers > 0) return;
+      entry.releasedAt = this.host.timers.now();
+      this.abandon(entry);
     };
+  }
+
+  /** Stops the call of a typed query that nobody waits for. A later subscriber asks again. */
+  private abandon(entry: CacheEntry): void {
+    if (!entry.controller || !entry.inflight) return;
+    entry.requestSeq += 1;
+    entry.inflight = false;
+    entry.stale = entry.status !== 'loading';
+    entry.controller.abort();
+    entry.controller = undefined;
   }
 
   /** Fetches the entry if it has no value yet or is stale (and is not fetching). */
@@ -239,7 +259,9 @@ export class QueryCache {
   private load(entry: CacheEntry, seq: number, count: number): Promise<unknown> {
     if (entry.path === 'artifacts.frameUrl') return this.loadFrame(entry, seq);
     if (count > 1 && count <= CACHE_LIMITS.maxPagesRefetched) return this.loadPages(entry, count);
-    return this.host.call(entry.path, entry.input);
+    if (!this.typed.has(entry.path)) return this.host.call(entry.path, entry.input);
+    entry.controller = new AbortController();
+    return this.host.call(entry.path, entry.input, undefined, entry.controller.signal);
   }
 
   private async loadFrame(entry: CacheEntry, seq: number) {

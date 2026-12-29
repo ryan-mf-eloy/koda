@@ -67,6 +67,7 @@ function raiseCopy(
       alwaysOffered: approval.alwaysOffered,
       proposedRule: approval.proposedRule,
       messageId: approval.messageId,
+      ...(row.answerable_by === 'local-desktop' ? { answerableBy: 'local-desktop' as const } : {}),
     },
     tx,
   );
@@ -180,7 +181,8 @@ export function retryApproval(
         grants.markReraise(facts.id, row.id, tx);
         ctx.runs.retried(facts.id, { kind: 'queued' }, tx);
       }
-    } else if (kind === 'egress') {
+    } else if (kind === 'egress' || (kind === 'tool' && row.step_id === null)) {
+      // Nothing waits for this answer any more. The model calls again and a new card asks.
       ctx.runs.retried(facts.id, { kind: 'queued' }, tx);
     } else if (facts.runtime === 'external') {
       const info = row.step_id ? ctx.calls.info(row.step_id) : undefined;

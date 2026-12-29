@@ -9,10 +9,13 @@ export type SettingsSectionId =
   | 'shortcuts'
   | 'providers'
   | 'integrations'
+  | 'agents'
   | 'tasks'
-  | 'labs'
+  | 'automations'
   | 'memory'
+  | 'safety'
   | 'git'
+  | 'labs'
   | 'privacy'
   | 'about';
 
@@ -25,10 +28,13 @@ export const settingsSections: SettingsSectionId[] = [
   'shortcuts',
   'providers',
   'integrations',
+  'agents',
   'tasks',
-  'labs',
+  'automations',
   'memory',
+  'safety',
   'git',
+  'labs',
   'privacy',
   'about',
 ];
@@ -62,17 +68,50 @@ export const settingsIndex: SettingEntry[] = [
   ...rows('language', 'formats', ['dateFormat', 'timeFormat', 'timezone']),
   ...rows('notifications', 'events', ['needsYou', 'finished', 'failed', 'mentions']),
   ...rows('notifications', 'delivery', ['sounds', 'doNotDisturb', 'badge']),
+  ...rows('notifications', 'escalation', ['escalateAfterMinutes', 'idleSeconds']),
   ...rows('providers', 'providers', ['providersList']),
   ...rows('integrations', 'integrations', ['integrationsList', 'mcpApps']),
+  ...rows('agents', 'lead', ['workspaceLead']),
+  ...rows('agents', 'runs', ['globalLimit', 'autoResume']),
+  ...rows('agents', 'agentTools', ['deferThresholdTokens', 'trashRetentionDays']),
+  ...rows('agents', 'channelLimits', [
+    'assignmentsPerRequest',
+    'activePerConversation',
+    'channelMaxDepth',
+    'delegatesPerRun',
+  ]),
+  ...rows('agents', 'archivedAgents', ['archivedAgents']),
   ...rows('tasks', 'taskSources', ['taskSources']),
-  ...rows('labs', 'agentRuntimes', [
-    'agentClis',
-    'maxProcesses',
-    'idleProcessMinutes',
-    'turnCapMinutes',
+  ...rows('automations', 'automationLimits', ['maxRunsPerHour', 'autoPauseAfter', 'wakeToRun']),
+  ...rows('automations', 'automationEvents', ['eventPollSeconds', 'reconcileMinutes']),
+  ...rows('automations', 'automationWebhooks', [
+    'webhookBaseUrl',
+    'webhookPort',
+    'relayWebhooks',
+    'subscriptions',
   ]),
   ...rows('memory', 'memorySearch', ['searchMode', 'localSearch', 'providerSearch']),
   ...rows('memory', 'reading', ['ocr', 'consolidate']),
+  ...rows('safety', 'killSwitch', ['killSwitch']),
+  ...rows('safety', 'integrity', ['integrityReview']),
+  ...rows('safety', 'guardrailRules', ['guardrailRules']),
+  ...rows('safety', 'egressHosts', ['egressHosts']),
+  ...rows('safety', 'safetyBudgets', ['runBudget', 'agentDayBudget', 'agentBudgets']),
+  ...rows('safety', 'approvalExpiry', [
+    'attendedMinutes',
+    'unattendedMinutes',
+    'remoteCallMinutes',
+  ]),
+  ...rows('safety', 'runLimits', [
+    'unattendedWallMinutes',
+    'identicalCalls',
+    'repeatedCallResults',
+    'consecutiveFailures',
+    'maxChainDepth',
+    'maxSystemStarts',
+  ]),
+  ...rows('safety', 'sandbox', ['sandboxState', 'sandboxReadExtra', 'denylistExtra']),
+  ...rows('safety', 'decisionLog', ['decisionLog', 'auditRetentionDays']),
   ...rows('git', 'profiles', ['gitProfiles']),
   ...rows('git', 'branches', [
     'branchPrefix',
@@ -84,6 +123,12 @@ export const settingsIndex: SettingEntry[] = [
   ]),
   ...rows('git', 'commits', ['coAuthor']),
   ...rows('git', 'pullRequests', ['draftPrs']),
+  ...rows('labs', 'agentRuntimes', [
+    'agentClis',
+    'maxProcesses',
+    'idleProcessMinutes',
+    'turnCapMinutes',
+  ]),
   ...rows('privacy', 'telemetry', ['telemetry']),
   ...rows('privacy', 'storage', ['dataFolder', 'exportData', 'recountStorage', 'clearCache']),
   ...rows('privacy', 'imageHosts', ['remoteImages']),

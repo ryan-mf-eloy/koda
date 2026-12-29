@@ -35,6 +35,11 @@ interface FileChanges {
 export interface TaintStore extends Taint {
   /** Raises a session to `level` (never lowers it) and records the source. */
   raise(sessionId: string, level: 'exposed' | 'tainted', source: string, tx: WriteTx): void;
+  /**
+   * The last sources of the session, oldest first. A source is listed once: a page that is read
+   * again and again must not push another source out (L23 §5.5).
+   */
+  sources(sessionId: string): readonly string[];
   /** `/clear`: the session's context is new; file marks stay (§4.3). */
   clear(sessionId: string, tx: WriteTx): void;
   /** Whether reading `path` with this content taints the reader (a matching mark). */
@@ -154,11 +159,13 @@ export function createTaintStore(ctx: StoreContext & { redactor: SecretRedactor 
 
   return {
     state,
+    sources: sourcesOf,
 
     raise(sessionId, level, source, tx) {
       const before = state(sessionId);
       const next = max(before, level);
-      write(tx, sessionId, next, [...sourcesOf(sessionId), source]);
+      const known = sourcesOf(sessionId);
+      write(tx, sessionId, next, known.includes(source) ? known : [...known, source]);
       tx.afterCommit(() => seen.set(sessionId, max(seen.get(sessionId) ?? 'clean', next)));
       if (next !== before) {
         emit(

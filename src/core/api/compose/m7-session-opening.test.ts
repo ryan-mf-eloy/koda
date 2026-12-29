@@ -177,10 +177,14 @@ it('L18 AC 81, R4307: the first outside delivery opens its thread, and the store
   expect(d.rows('select runtime, status from runs where id = ?', second.runId)).toEqual([
     { runtime: 'codex', status: 'completed' },
   ]);
-  // A thread that was removed is no new thread.
+  // The person deleted the conversation, not the chat: what comes next opens a new one.
   write('update conversations set deleted_at = 1 where id = ?', second.conversationId);
-  const count = () => d.rows('select id from runs').length;
-  const runs = count();
-  expect(() => deliver('three', 'd4')).toThrow();
-  expect(count()).toBe(runs);
+  const third = deliver('three', 'd4');
+  if (third.status !== 'queued') throw new Error(third.status);
+  expect(third.conversationId).not.toBe(second.conversationId);
+  d.runs.scheduler.pass();
+  await d.t.waitForRun(third.runId);
+  expect(d.rows('select runtime, status from runs where id = ?', third.runId)).toEqual([
+    { runtime: 'codex', status: 'completed' },
+  ]);
 });

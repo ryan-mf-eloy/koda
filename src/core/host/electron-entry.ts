@@ -8,6 +8,7 @@ import { createDesktopPtyBridge, type PtyPort } from '../api/pty';
  */
 import {
   bridgeKeyWrapper,
+  createDesktopHost,
   createPortServer,
   openCoreWithRestore,
   type SupportedMessagePort,
@@ -34,7 +35,9 @@ if (!parentPort) {
 
 const started = realClock.now();
 const pty = createDesktopPtyBridge(realClock);
+const desktop = createDesktopHost({ clock: realClock });
 const channel = createHostChannel({
+  desktop: desktop.inbox,
   ptyPort: (epoch, port) => pty.attach(epoch, port as PtyPort),
   clock: realClock,
   post: (message) => parentPort?.postMessage(message),
@@ -48,6 +51,7 @@ async function start() {
     const core = await openCoreWithRestore(config, {
       ...ports,
       pty,
+      desktop,
       hostBridge: channel.bridge,
       keyWrapper: bridgeKeyWrapper(channel.bridge),
       host: channel.host,

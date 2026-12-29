@@ -105,8 +105,12 @@ export function createAccept(deps: InboundDeps) {
   function accept(tx: WriteTx, account: BridgeAccount, message: ChatMessage): void {
     const command = pairCommand(message.text);
     if (command) {
-      // In a group the code would be read by everybody, so there it pairs nobody.
-      if (message.group) return;
+      // Everybody in a group reads the code, so there it pairs nobody and is worth nothing after it.
+      if (message.group) {
+        if (pairing.expose(tx, account.id, command.code))
+          tx.afterCommit(() => deps.say(account.id, message, 'code_exposed'));
+        return;
+      }
       if (deps.engagedAt() !== null) return drop(tx, account, message, 'kill-switch');
       if (!pairing.redeem(tx, account.id, message, command.code)) {
         if (!pairing.get(account.id, message.senderId)) drop(tx, account, message, 'unpaired');

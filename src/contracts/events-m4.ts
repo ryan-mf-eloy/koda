@@ -54,6 +54,8 @@ export const M4_EVENT_CATALOGUE = {
     true,
     z.strictObject({ agentId, from: status, to: status }),
   ),
+  /** Once until the folder can be used again (L10 §6). */
+  'agent.output_dir_unavailable': agent(true, z.strictObject({ agentId })),
   'memory.written': memory(
     true,
     z.strictObject({

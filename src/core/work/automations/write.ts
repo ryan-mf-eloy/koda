@@ -7,7 +7,13 @@ import { baseOf, type AutomationsCtx } from './context';
 import { columnsOf, type Definition, type DraftInput, type PatchInput } from './draft';
 import { enable, fromNow, unconfirmed } from './enable';
 import type { AgentAuthor } from './ports';
-import { insertRow, patchAutomation, requireAutomation, type AutomationRow } from './rows';
+import {
+  forgetLocalTimes,
+  insertRow,
+  patchAutomation,
+  requireAutomation,
+  type AutomationRow,
+} from './rows';
 
 /** The two writes of a definition, by a person or by an agent (L18 §3.2, §5.15). */
 
@@ -153,6 +159,7 @@ export function edit(
   if (moves) ctx.engine.releaseThreads(tx, id);
   const confirmed = confirms(before, patch, principal);
   const rewritten = agent !== undefined && rewrites(before, columns);
+  if (moved) forgetLocalTimes(tx.conn, id);
   patchAutomation(tx.conn, id, {
     ...columns,
     ...(leaves ? { webhook_token: null, webhook_secret_ref: null } : {}),

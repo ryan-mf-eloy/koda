@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Dialog } from '@/design-system/primitives';
+import { isOpenableExternalUrl } from '@/services';
 import { linkTarget } from '../links/link-target';
+import { textOf } from './text-of';
 
 const appearance =
   'rounded-xs text-info underline decoration-info/30 underline-offset-2 transition-colors duration-(--duration-fast) hover:decoration-info';
@@ -35,6 +37,20 @@ export function MarkdownLink({ href, label, children }: Props) {
     <a {...target} className={appearance}>
       {children}
     </a>
+  );
+}
+
+/**
+ * A link in text that comes from outside of the chat: a task, an issue, a skill, a file. It opens a
+ * web page or a mail, after the same review. A relative link, an anchor or an app address means
+ * nothing here and would take the window away from the app, so only its text stays (L03 §5.10).
+ */
+export function ExternalMarkdownLink({ href, children }: Omit<Props, 'label'>) {
+  if (!href || !isOpenableExternalUrl(href, 'link')) return <>{children}</>;
+  return (
+    <MarkdownLink href={href} label={textOf(children)}>
+      {children}
+    </MarkdownLink>
   );
 }
 

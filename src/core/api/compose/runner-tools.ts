@@ -34,6 +34,7 @@ import type { M3Area } from './m3';
 import { hostToolScope, type HostRuns } from './m10-tool-scope';
 import { sessionLogSink } from './m3-wiring';
 import type { Late } from './late';
+import { createOutputFolders } from './output-folder';
 import type { EngineRuns } from '../../engine';
 import type { Kernel } from './types';
 import type { Storage } from '../../storage';
@@ -96,6 +97,7 @@ export function toolScopesOf(
   },
 ): ToolScopes {
   let n = 0;
+  const folders = createOutputFolders(k);
   const hostOf = k.db.conn.prepare('select host_id from runs where id = ?').pluck();
 
   /** What a scope has on every computer. */
@@ -136,7 +138,7 @@ export function toolScopesOf(
       const root = scope.cwd;
       const runsRoot = join(k.config.dataDir, 'tmp', 'runs');
       const tempDir = join(runsRoot, runId);
-      if (!scope.worktreeId) mkdirSync(root, { recursive: true, mode: 0o700 });
+      if (!scope.worktreeId) folders.open(agentId, deps.m3.guardrails.outputDir(agentId), root);
       mkdirSync(tempDir, { recursive: true, mode: 0o700 });
       const readRoots = [...scope.read];
       const writeRoots = [...scope.write];

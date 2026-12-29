@@ -57,7 +57,7 @@ as the code header (see 11 — Code).
 
 - Only icons: search, the five destinations (with dot badges), then one avatar per pinned/unread
   conversation (max 8, then `+N`), then the user avatar (same account menu).
-- Every icon has a tooltip on the right. Hovering the rail for 400ms does **not** auto-expand.
+- Every icon has a tooltip on the right. With a dot, the tooltip says the count ("Inbox · 7 unread"). Hovering the rail for 400ms does **not** auto-expand.
 - Toggle with `mod+B` or the title-bar button.
 
 ## States

@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import type { Preferences } from '@/domain';
-import { Button, Select, toast, type ToastTone } from '@/design-system/primitives';
+import { Select } from '@/design-system/primitives';
 import { usePreferences } from '@/shared/preferences';
 import { SettingGroup } from '../components/SettingGroup';
 import { SettingRow } from '../components/SettingRow';
@@ -8,14 +8,14 @@ import { SettingSwitch } from '../components/SettingSwitch';
 import { playChime } from '../lib/chime';
 import { useSettingsStore } from '../lib/settings-store';
 import { useSave } from '../lib/use-save';
+import { EscalationRows } from './EscalationRows';
+import {
+  PreviewButton,
+  useNotificationPreview,
+  type NotificationEvent,
+} from './NotificationPreview';
 
-type EventKey = 'needsYou' | 'finished' | 'failed' | 'mentions';
-const EVENTS: { key: EventKey; tone: ToastTone }[] = [
-  { key: 'needsYou', tone: 'warning' },
-  { key: 'finished', tone: 'success' },
-  { key: 'failed', tone: 'danger' },
-  { key: 'mentions', tone: 'info' },
-];
+const EVENTS: NotificationEvent[] = ['needsYou', 'finished', 'failed', 'mentions'];
 const HOURS = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`);
 
 export function NotificationsSection() {
@@ -27,27 +27,14 @@ export function NotificationsSection() {
   const setNotification = (key: keyof Preferences['notifications'], value: boolean) =>
     save.preferences(key, { notifications: { ...notifications, [key]: value } });
 
-  const preview = (key: EventKey | 'sounds', tone: ToastTone) => {
-    if (notifications.sounds || key === 'sounds') playChime();
-    toast({
-      title: t(`preview.toast.${key}.title`),
-      description: t(`preview.toast.${key}.description`),
-      tone,
-    });
-  };
-
-  const previewButton = (key: EventKey | 'sounds', tone: ToastTone) => (
-    <Button size="sm" variant="ghost" onClick={() => preview(key, tone)}>
-      {t('actions.preview')}
-    </Button>
-  );
+  const { pending, send, answer } = useNotificationPreview();
 
   return (
     <>
       <SettingGroup id="events">
-        {EVENTS.map(({ key, tone }) => (
+        {EVENTS.map((key) => (
           <SettingRow key={key} id={key}>
-            {previewButton(key, tone)}
+            <PreviewButton rowId={key} disabled={pending} onClick={() => send(key)} />
             <SettingSwitch
               rowId={key}
               checked={notifications[key]}
@@ -56,10 +43,11 @@ export function NotificationsSection() {
           </SettingRow>
         ))}
       </SettingGroup>
+      {answer}
 
       <SettingGroup id="delivery">
         <SettingRow id="sounds">
-          {previewButton('sounds', 'neutral')}
+          <PreviewButton rowId="sounds" onClick={playChime} />
           <SettingSwitch
             rowId="sounds"
             checked={notifications.sounds}
@@ -89,7 +77,9 @@ export function NotificationsSection() {
                   options={HOURS.map((value) => ({ value, label: value }))}
                   aria-label={t('options.dndTo')}
                 />
-                <span className="ml-1">{t('options.dndHint')}</span>
+                <span className="ml-1">
+                  {t(s.dndFrom === s.dndTo ? 'options.dndAllDay' : 'options.dndHint')}
+                </span>
               </div>
             ) : null
           }
@@ -107,6 +97,10 @@ export function NotificationsSection() {
             onCheckedChange={(badge) => save.settings('badge', { badge })}
           />
         </SettingRow>
+      </SettingGroup>
+
+      <SettingGroup id="escalation">
+        <EscalationRows />
       </SettingGroup>
     </>
   );

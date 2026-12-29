@@ -1,4 +1,4 @@
-import { agentPatch, runCommand, setAgentExtras, type AgentView, type CoreAgent } from '@/services';
+import { agentPatch, runCommand, type AgentView, type CoreAgent } from '@/services';
 
 function same(a: unknown, b: unknown): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -49,7 +49,7 @@ function inTurn(
 
 /**
  * Saves an edit of an agent (L30 §5.9 rows 4, 7, 8): the keys the Core owns go to
- * `agents.update` with the `rev` the edit started from; only routines remain in the web extras.
+ * `agents.update` with the `rev` the edit started from.
  * Resolves the Core's new agent, or undefined when nothing the Core owns changed. Rejects with
  * the command's `KodaError` (`db.conflict` when someone else saved first); `conflictNotice: false`
  * when the caller shows the conflict itself (the editor's save bar), so only one notice shows.
@@ -67,9 +67,7 @@ export async function saveAgentEdit(
       !base ||
       !same(storageSettings(base.storage), storageSettings(next.storage)),
   );
-  const { patch, extras } = agentPatch(next, keys);
-
-  if (Object.keys(extras).length > 0) setAgentExtras(next.coreId, extras);
+  const patch = agentPatch(next, keys);
   if (Object.keys(patch).length === 0) return undefined;
   return inTurn(next.coreId, rev, (current) =>
     runCommand('agents.update', { id: next.coreId, rev: current, patch }, { conflictNotice }),

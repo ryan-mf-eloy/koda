@@ -7,6 +7,7 @@ import type {
 import { KodaError } from '@/services/integrations';
 import { runCommand } from '@/services/data/hooks';
 import { postgresOptions, type PostgresDraft } from './postgres';
+import { jiraSecret, jiraSite } from './jira';
 import type { SecretFormId } from '@/services/secure-form';
 
 export function httpsLink(value?: string) {
@@ -42,10 +43,11 @@ async function submitSecrets(
   fields: Field[],
   form: HTMLFormElement,
   signal?: AbortSignal,
+  read: (form: HTMLFormElement, name: string) => string = readField,
 ) {
   const values: Record<string, string> = Object.create(null);
   for (const field of fields) {
-    const value = readField(form, field.name);
+    const value = read(form, field.name);
     if (value) values[field.name] = value;
   }
   if (fields.some((field) => field.required && !values[field.name]))
@@ -131,13 +133,27 @@ export async function openConnection(
   }
 }
 
+/** Three inputs, one secret (R4281). An address that is no site of Jira gives no value. */
+function readJira(form: HTMLFormElement): string {
+  const site = jiraSite(readField(form, 'site'));
+  const token = readField(form, 'token');
+  return site && token ? jiraSecret(site, readField(form, 'email'), token) : '';
+}
+
 export async function saveEventKey(
   id: string,
   accountId: IntegrationAccountView['id'],
   form: HTMLFormElement | null,
 ) {
   const secretFormId = form
-    ? await submitSecrets(accountId, 'integrations.apiCredential', [eventToken], form)
+    ? await submitSecrets(
+        accountId,
+        'integrations.apiCredential',
+        [eventToken],
+        form,
+        undefined,
+        id === 'jira' ? readJira : readField,
+      )
     : null;
   if (secretFormId === undefined) throw new KodaError('rpc.invalid_input');
   try {

@@ -18,8 +18,8 @@ export interface AdoptedEvents {
   automationId: string;
   hostId: string;
   handled: readonly HandledEvent[];
-  /** Up to when the other place looked at events, on this clock. */
-  through: number;
+  /** Up to when the other place looked at events, on this clock. Null when nobody can say. */
+  through: number | null;
   cursors: readonly Position[];
   /** The last event that was stored here before the automation left. */
   leftAt: number;
@@ -98,7 +98,7 @@ export function createEventHandOver(
           entry.form === 'key'
             ? entry.dedupKey
             : handledValue(entry, entry.itemId, entry.field, entry.digest);
-        keep.run(automationId, entry.form, key, hostId, entry.at, through);
+        keep.run(automationId, entry.form, key, hostId, entry.at, through ?? entry.at);
       }
       const watched = new Set(
         deps.interests
@@ -119,6 +119,8 @@ export function createEventHandOver(
           )
           .run(source, accountId, resource, cursor, etag ?? null, now);
       }
+      // It may have fired anything, and what fires twice cannot be undone (R4344).
+      if (through === null) return;
       // Another reader of the resource may have brought events that neither place has fired.
       const missed = tx.conn
         .prepare<[number, number, number], { id: string }>(

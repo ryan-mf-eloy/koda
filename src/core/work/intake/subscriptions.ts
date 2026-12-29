@@ -10,7 +10,8 @@ import type { Notes } from './notes';
 import type { EventIntakeDeps, EventResource, SourceDefinition } from './ports';
 import { resourceOf, type SubscriptionRow } from './rows';
 import { VERIFY_WAIT, type States } from './states';
-import type { VendorHooks } from './hooks';
+import { hookOf, type VendorHooks } from './hooks';
+import type { Leftovers } from './leftovers';
 
 /** `eventSubscriptions.*` (L18 §3.1, §3.2, §5.16). */
 
@@ -28,6 +29,7 @@ export function createSubscriptions(
     states: States;
     notes: Notes;
     hooks: VendorHooks;
+    leftovers: Pick<Leftovers, 'add'>;
     changed(): void;
     /** Resolves after the next change of a subscription, or at `until`. */
     settled(id: string, until: number): Promise<void>;
@@ -101,8 +103,10 @@ export function createSubscriptions(
   }
 
   async function discard(stored: SubscriptionRow, principal: Principal): Promise<void> {
-    if (stored.registration === 'koda') await hooks.remove(stored);
+    const hook = hookOf(stored);
+    const gone = hook === null || (await hooks.remove(hook));
     db.write((tx) => {
+      if (!gone) deps.leftovers.add(tx, hook);
       deps.secrets.remove(tx, stored.id, principal);
       deps.notes.drop(tx, stored.id);
       tx.conn.prepare('delete from event_subscriptions where id = ?').run(stored.id);

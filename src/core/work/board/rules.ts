@@ -126,35 +126,65 @@ const ruleWriter = (task: TaskRow): Writer =>
       : { kind: 'agent', agentId: task.assignee_agent_id as `agt_${string}` },
   );
 
-/**
- * Takes a task out of needs-you when the wait that put it there is over (§5.4). A task that is
- * there for another reason, or that somebody moved since, stays where it is.
- */
-export function endWait(ctx: BoardCtx, tx: WriteTx, taskId: string, event: WaitEnd): boolean {
-  const task = requireTask(tx, taskId);
-  if (task.status !== 'needs-you' || task.pre_wait_state_id === null) return false;
-  const { runId, waitSeq = 0 } = event.payload;
-  const cause = tx.conn
+/** The run and the wait that put a task in needs-you, when that was its last move. */
+function waitOf({ conn }: WriteTx, taskId: string): { runId: string; waitSeq: number } | undefined {
+  const cause = conn
     .prepare(
       `select via, dedup_key as key from task_events
         where task_id = ? and from_state_id is not null and undone_at is null
         order by at desc, rowid desc limit 1`,
     )
     .get(taskId) as { via: string | null; key: string | null } | undefined;
-  const wait = `wait:${runId}:`;
-  if (cause?.via !== 'agent-question' || !cause.key?.startsWith(wait)) return false;
-  // An old event read again ends no later wait.
-  if (event.name === 'run.resumed' && waitSeq < Number(cause.key.slice(wait.length))) return false;
-  const dedupKey =
-    event.name === 'run.resumed' ? `resume:${runId}:${waitSeq.toString()}` : `end:${runId}`;
+  const [kind, runId, waitSeq] =
+    cause?.via === 'agent-question' ? (cause.key?.split(':') ?? []) : [];
+  return kind === 'wait' && runId !== undefined ? { runId, waitSeq: Number(waitSeq) } : undefined;
+}
+
+function backFromWait(
+  ctx: BoardCtx,
+  tx: WriteTx,
+  task: TaskRow & { pre_wait_state_id: string },
+  via: { dedupKey: string; seq?: number },
+): void {
   const move = {
     state: requireState(tx, task.pre_wait_state_id),
     cause: 'rule' as const,
     code: '::resumed',
-    via: { trigger: 'agent-question' as const, dedupKey, seq: event.seq },
+    via: { trigger: 'agent-question' as const, ...via },
   };
   applyChange(ctx, tx, task, { move }, ruleWriter(task));
+}
+
+const waits = (task: TaskRow): task is TaskRow & { pre_wait_state_id: string } =>
+  task.status === 'needs-you' && task.pre_wait_state_id !== null;
+
+/**
+ * Takes a task out of needs-you when the wait that put it there is over (§5.4). A task that is
+ * there for another reason, or that somebody moved since, stays where it is.
+ */
+export function endWait(ctx: BoardCtx, tx: WriteTx, taskId: string, event: WaitEnd): boolean {
+  const task = requireTask(tx, taskId);
+  if (!waits(task)) return false;
+  const { runId, waitSeq = 0 } = event.payload;
+  const wait = waitOf(tx, taskId);
+  if (wait?.runId !== runId) return false;
+  const resumed = event.name === 'run.resumed';
+  // An old event read again ends no later wait.
+  if (resumed && waitSeq < wait.waitSeq) return false;
+  const dedupKey = resumed ? `resume:${runId}:${waitSeq.toString()}` : `end:${runId}`;
+  backFromWait(ctx, tx, task, { dedupKey, seq: event.seq });
   return true;
+}
+
+/** The same for every task that waits for a run which is over, when no event said so (R4709). */
+export function endWaits(ctx: BoardCtx, tx: WriteTx, isOver: (runId: string) => boolean): void {
+  const ids = tx.conn.prepare('select id from tasks where pre_wait_state_id is not null').pluck();
+  for (const taskId of ids.all() as string[]) {
+    const task = requireTask(tx, taskId);
+    const wait = waits(task) ? waitOf(tx, taskId) : undefined;
+    if (wait && waits(task) && isOver(wait.runId))
+      backFromWait(ctx, tx, task, { dedupKey: `end:${wait.runId}` });
+  }
 }
 
 /** Moves the task as the rule says, or does nothing (§4.2). It fires no rule and starts no run. */

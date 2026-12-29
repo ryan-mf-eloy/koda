@@ -195,6 +195,55 @@ it('R4104: a passed over event rebuilds a projection, and a failed rebuild does 
   expect(cursors().get('needs-you')).toBe(last);
 });
 
+it('L18 §2.5: a projection whose first rebuild failed has no position and is built at the next start', () => {
+  store('agent.created');
+  let failing = true;
+  const built = vi.fn();
+  const consumer = recorder('needs-you', {
+    rebuild() {
+      if (failing) throw new Error('locked');
+      built();
+    },
+  });
+  const first = hub();
+  first.consume(consumer);
+  first.start();
+  first.stop();
+  expect(cursors().get('needs-you')).toBeUndefined();
+  failing = false;
+  const second = hub();
+  second.consume(consumer);
+  second.start();
+  expect(built).toHaveBeenCalledTimes(1);
+  expect(cursors().get('needs-you')).toBe(1);
+});
+
+it('L18 §2.5: a rebuild that failed after a passed over event is tried again with the next event', () => {
+  const events = hub();
+  const rebuild = vi.fn();
+  let failing = true;
+  const base = recorder('needs-you');
+  events.consume({
+    ...base,
+    rebuild,
+    handle(event, tx) {
+      if (failing) throw new Error('bad');
+      base.handle(event, tx);
+    },
+  });
+  events.start();
+  rebuild.mockImplementation(() => {
+    throw new Error('worse');
+  });
+  store('agent.created');
+  for (let i = 0; i < MAX_EVENT_ATTEMPTS; i += 1) t.clock.advance(RETRY_MS);
+  failing = false;
+  rebuild.mockReset();
+  const last = store('agent.created');
+  expect(rebuild).toHaveBeenCalledTimes(1);
+  expect(cursors().get('needs-you')).toBe(last);
+});
+
 it('L18 §2.5: events that a handler stores are handled in the same drain', () => {
   const events = hub();
   const base = recorder('triggers');

@@ -141,3 +141,16 @@ export function patchRun(conn: Conn, id: string, values: Columns<RunRow>): void 
     .prepare(`update automation_runs set ${assignments(values)} where id = @key`)
     .run({ ...values, key: id });
 }
+
+/**
+ * A nominal local time keeps one occurrence from running twice while the schedule stays the same
+ * (§5.3). Under other fields or in another zone the same local time is another occurrence (R4708).
+ */
+export function forgetLocalTimes(conn: Conn, automationId: string): void {
+  conn
+    .prepare(
+      `update automation_runs set local_occurrence = null
+        where automation_id = ? and local_occurrence is not null`,
+    )
+    .run(automationId);
+}

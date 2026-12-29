@@ -13,6 +13,7 @@ import {
   type SaveDialogOptions,
 } from 'electron';
 import { createAppMetrics } from './app-metrics';
+import { nativeDialog } from './computer/native-dialogs';
 import { realMainClock } from './crash-history';
 import { readLegacySettings } from './legacy/client';
 import type { HostApi } from './bridge-handlers';
@@ -25,9 +26,9 @@ function filters(extensions: string[] | undefined) {
 
 async function openDialog(options: OpenDialogOptions): Promise<string[]> {
   const parent = BrowserWindow.getFocusedWindow();
-  const result = parent
-    ? await dialog.showOpenDialog(parent, options)
-    : await dialog.showOpenDialog(options);
+  const result = await nativeDialog(() =>
+    parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options),
+  );
   return result.canceled ? [] : result.filePaths;
 }
 
@@ -71,9 +72,9 @@ export function electronHost(): HostApi {
         ...(defaultName ? { defaultPath: defaultName } : {}),
       };
       const parent = BrowserWindow.getFocusedWindow();
-      const result = parent
-        ? await dialog.showSaveDialog(parent, options)
-        : await dialog.showSaveDialog(options);
+      const result = await nativeDialog(() =>
+        parent ? dialog.showSaveDialog(parent, options) : dialog.showSaveDialog(options),
+      );
       return result.canceled || !result.filePath ? null : result.filePath;
     },
     async confirm({ title, detail }) {
@@ -86,9 +87,9 @@ export function electronHost(): HostApi {
         cancelId: 1,
       };
       const parent = BrowserWindow.getFocusedWindow();
-      const result = parent
-        ? await dialog.showMessageBox(parent, options)
-        : await dialog.showMessageBox(options);
+      const result = await nativeDialog(() =>
+        parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options),
+      );
       return result.response === 0;
     },
     clipboard: {

@@ -13,6 +13,7 @@ import {
   write,
 } from './reader-pool.fixture.ts';
 import { createReaderPool, READ_GRACE_MS, READER_IDLE_MS, type ReaderPool } from './reader-pool';
+import { startReader } from './reader-thread';
 import { migratedTestDb, type MigratedTestDb } from './testing';
 
 const FOREVER = 2_000_000_000;
@@ -85,6 +86,39 @@ describe('L02 §5.3 reader pool', () => {
       break;
     }
     expect((await pool.read(count, { table: 'kernel_meta' })).rows).toBe(rows());
+  });
+
+  it('R4670: a stream left while its page is on the way leaves the thread ready', async () => {
+    await pool.close();
+    pool = open(1);
+    // The page is at work at the abort, or the thread has not begun it yet.
+    for (const pause of [5, 0]) {
+      const leave = new AbortController();
+      const stream = pool.stream(pages, { rows: 5e6, size: 500_000 }, { signal: leave.signal });
+      expect((await stream.next()).value).toHaveLength(500_000);
+      const next = stream.next();
+      if (pause) await wait(pause);
+      leave.abort();
+      await expect(next).rejects.toEqual(code('rpc.cancelled'));
+      await expect(pool.read(count, { table: 'kernel_meta' })).resolves.toMatchObject({
+        thread: 1,
+      });
+    }
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('R4670: a page refused before it starts closes its statement and keeps the thread', async () => {
+    const exits: boolean[] = [];
+    const entry = new URL('./reader-pool.fixture.ts', import.meta.url);
+    const reader = startReader(entry, t.file, (expected) => exits.push(expected));
+    const id = reader.nextId();
+    await reader.request({ type: 'run', id, name: pages.name, input: { rows: 10, size: 2 } });
+    reader.cancel(id);
+    await expect(reader.request({ type: 'next', id })).rejects.toEqual(code('rpc.cancelled'));
+    const after = { id: reader.nextId(), name: count.name, input: { table: 'kernel_meta' } };
+    await expect(reader.request({ type: 'run', ...after })).resolves.toMatchObject({ ok: true });
+    await reader.stop();
+    expect(exits).toEqual([true]);
   });
 
   it('ends a cancelled scan at its next check and serves the next read on the same thread', async () => {

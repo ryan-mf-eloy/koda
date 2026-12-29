@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Progress } from '@/design-system/primitives';
 import type { InputOf, TaskView } from '@/services';
@@ -17,6 +17,8 @@ type SubtaskId = InputOf<'tasks.toggleSubtask'>['subtaskId'];
 export function TaskSubtasks({ task }: TaskSubtasksProps) {
   const { t } = useTranslation('tasks');
   const [draft, setDraft] = useState('');
+  /** The one on its way: Enter pressed again does not add it twice. */
+  const sending = useRef<string>(undefined);
   const progress = subtaskProgress(task);
   const { subtasks } = task;
   const show = (next: Subtask[]) =>
@@ -25,8 +27,10 @@ export function TaskSubtasks({ task }: TaskSubtasksProps) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const title = draft.trim();
-    if (!title) return;
+    if (!title || title === sending.current) return;
+    sending.current = title;
     const added = await onTask(task.id, 'tasks.addSubtask', { title });
+    if (sending.current === title) sending.current = undefined;
     // Refused: the text stays in the field.
     if (added) setDraft((now) => (now.trim() === title ? '' : now));
   };

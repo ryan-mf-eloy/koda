@@ -81,6 +81,8 @@ async function open(path: string, mode: 'legacy' | 'current' | 'empty' = 'legacy
             'tasks.counts',
             'workflow.get',
             'inbox.list',
+            'automations.list',
+            'automations.get',
           ),
         }
       : {}),

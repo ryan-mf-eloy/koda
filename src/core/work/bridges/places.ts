@@ -1,5 +1,6 @@
 import type { WriteTx } from '../../db';
 import type { ChatMessage } from './ports';
+import { HELD } from './replies';
 
 /** The rows of a chat, of what waits in it and of how far a transport has read. */
 
@@ -17,7 +18,7 @@ export function wrote(tx: WriteTx, accountId: string, message: ChatMessage): voi
     .run(sentAt, accountId, chatId, senderId);
   tx.conn
     .prepare(
-      `update bridge_replies set state = 'queued', sent_parts = 0
+      `update bridge_replies set state = 'queued', sent_parts = max(sent_parts - ${HELD}, 0)
         where account_id = ? and chat_id = ? and external_user_id = ? and state = 'held'`,
     )
     .run(accountId, chatId, senderId);

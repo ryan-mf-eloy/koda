@@ -13,6 +13,9 @@ import type { Specs } from './spec';
  * with the record of the seam, so a crash leaves it on exactly one side.
  */
 
+/** Earlier stays that can still have an event in front of a consumer. */
+const STAYS = 16;
+
 export function createInstalls(deps: HostWorkDeps & { notes: Notes; specs: Specs }) {
   const { db, clock, seam, automations, notes, specs } = deps;
   const head = db.conn.prepare('select coalesce(max(seq), 0) from events').pluck();
@@ -72,7 +75,7 @@ export function createInstalls(deps: HostWorkDeps & { notes: Notes; specs: Specs
     const now = clock.now();
     const install = seam.installs.of(id);
     // Nothing came back: what a host may have fired is not fired again, and what none had is not lost.
-    const fallback = install?.revInstalled == null ? note.at : now;
+    const fallback = intake || install?.revInstalled == null ? note.at : null;
     const known = readIntake(intake, { now, clockAhead, fallback });
     const backAt = note.backAt ?? (head.get() as number);
     adopt(deps, tx, row, known, note, backAt);
@@ -127,6 +130,7 @@ export function createInstalls(deps: HostWorkDeps & { notes: Notes; specs: Specs
         if (before?.controlOwed) throw notInstallable('removal_owed');
         const seed = seedOf(deps, current);
         const last = notes.get(id);
+        const stayed = last?.backAt == null ? [] : [[last.leftAt, last.backAt] as [number, number]];
         const digest = specs.digest(current, copyKnowledge);
         const rev = Math.max(current.rev, (last?.rev ?? 0) + 1);
         notes.set(tx, id, {
@@ -134,6 +138,7 @@ export function createInstalls(deps: HostWorkDeps & { notes: Notes; specs: Specs
           at: clock.now(),
           leftAt: head.get() as number,
           backAt: null,
+          before: [...stayed, ...(last?.before ?? [])].slice(0, STAYS),
           rev,
           digest,
           copyKnowledge,

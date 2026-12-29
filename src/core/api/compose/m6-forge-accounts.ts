@@ -13,9 +13,10 @@ const accountRow = z.object({
   handle: CodeLabelSchema,
   expires_at: z.int().nullable(),
   status: IntegrationAccountViewSchema.shape.status,
+  status_reason: z.string().nullable(),
 });
 type Account = z.infer<typeof accountRow>;
-type Project = Omit<ForgeTarget, 'accountId' | 'userId' | 'handle' | 'expired'> & {
+type Project = Omit<ForgeTarget, 'accountId' | 'userId' | 'handle' | 'expired' | 'lost'> & {
   accountId?: string;
 };
 
@@ -30,7 +31,11 @@ function host(a: Account) {
   return url?.protocol === 'https:' && url.origin === a.base_url ? url.host : undefined;
 }
 const fields =
-  'select id,integration_id,base_url,external_id,handle,expires_at,status from integration_accounts';
+  'select id,integration_id,base_url,external_id,handle,expires_at,status,status_reason from integration_accounts';
+/** No refresh and no better connection brings it back. */
+function lost(a: Account) {
+  return a.status === 'expired' || (a.status === 'error' && a.status_reason !== 'unreachable');
+}
 export function forgeAccounts({ db, clock }: Pick<Kernel, 'db' | 'clock'>) {
   const byId = db.conn.prepare(fields + ' where id=?');
   const byDefault = db.conn.prepare(fields + ' where integration_id=? and is_default=1');
@@ -74,6 +79,7 @@ export function forgeAccounts({ db, clock }: Pick<Kernel, 'db' | 'clock'>) {
       userId: candidate.external_id,
       handle: candidate.handle,
       ...(expired(candidate) || candidate.status !== 'connected' ? { expired: true } : {}),
+      ...(lost(candidate) ? { lost: true } : {}),
     };
   }
   return { account, provider, resolve };

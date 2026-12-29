@@ -2,7 +2,7 @@ import type { WriteTx } from '../../db';
 import { approvalKey, chatHref, isStandalone, pushKey, taskHref } from '../producers/keys';
 import type { ConsumedEvent } from '../producers/events';
 import type { ApprovalSnapshot, InboxConsumerDeps } from '../producers/ports';
-import { runReason, runTitle, waitsForApproval } from './reason';
+import { failureOf, runReason, runTitle, waitsForApproval } from './reason';
 import {
   deleteProducedRows,
   deleteRow,
@@ -50,6 +50,8 @@ export function createProjection(deps: Deps) {
       ? runReason(run, waitsForApproval(run) ? sources.pendingBlocking(runId) : [], options)
       : undefined;
     if (!run || !found) return remove(tx, key);
+    // What an earlier hold said is over, also when the run waits for something else at once.
+    inbox.resolve({ outdated: key, now: failureOf(run) }, 'closed', tx);
     const title = runTitle(run, found, sources.agentName(run.agentId) ?? '');
     const approval = found.approval;
     return put(tx, {
@@ -143,7 +145,10 @@ export function createProjection(deps: Deps) {
       }
     },
 
-    /** `needs-you.rebuild` (§2.4): the rows of runs, pending approvals and held pushes. */
+    /**
+     * `needs-you.rebuild` (§2.4): the rows of runs, pending approvals and held pushes. A restore or
+     * an import ends work without an event, so the items of the rows that are gone end here.
+     */
     rebuild(tx: WriteTx): void {
       deleteProducedRows(tx);
       for (const run of sources.candidateRuns()) recomputeRun(tx, run.id, run.changedAt);
@@ -151,6 +156,7 @@ export function createProjection(deps: Deps) {
         putStandalone(tx, approval, approval.requestedAt);
       }
       for (const { taskId } of sources.heldPushes?.list() ?? []) recomputePush(tx, taskId);
+      inbox.resolve({ orphans: true }, 'closed', tx);
     },
   };
 }

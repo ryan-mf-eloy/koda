@@ -58,6 +58,36 @@ describe('directories (L02 §5.1)', () => {
 });
 
 describe('disk guard (L02 §5.12)', () => {
+  it('a disk that is almost full is told once per day', async () => {
+    const { t } = boot(join(tmp.path, 'data'));
+    const told = () =>
+      t.core.db.conn
+        .prepare("select payload from events where name = 'storage.disk_low'")
+        .pluck()
+        .all();
+    const pass = async (ms: number) => {
+      kernel.clock.advance(ms);
+      await expect
+        .poll(() =>
+          t.core.db.conn
+            .prepare("select count(*) from jobs where kind = 'storage.disk' and run_at > ?")
+            .pluck()
+            .get(kernel.clock.now()),
+        )
+        .toBe(1);
+    };
+    free = 5_000 * MIB;
+    await pass(60_000);
+    expect(told()).toEqual([]);
+    free = 900 * MIB;
+    await pass(600_000);
+    await pass(600_000);
+    expect(told()).toEqual([JSON.stringify({ freeBytes: 900 * MIB })]);
+    await pass(86_400_000);
+    expect(told()).toHaveLength(2);
+    t.close();
+  });
+
   it('L02 AC 15: at 50 MiB commands fail db.readonly; storage.deleteBackup still runs', async () => {
     const data = tempDir();
     const a = boot(data.path);

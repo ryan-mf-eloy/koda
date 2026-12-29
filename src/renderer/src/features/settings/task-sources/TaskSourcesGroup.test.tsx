@@ -72,6 +72,17 @@ describe('Settings → Tasks → Sources (L17 §9)', () => {
     expect(text).not.toBeChecked();
   }, 20_000);
 
+  it('takes no text while a save is on its way, and closes after it', async () => {
+    const h = await open();
+    const dialog = await edit(h);
+    const filter = within(dialog).getByRole('textbox', { name: 'Filter' });
+    fireEvent.change(filter, { target: { value: 'label:web' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(filter.closest('[inert]')).not.toBeNull();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(inputs(h, 'taskSources.update')).toHaveLength(1);
+  }, 20_000);
+
   it('saves only what changed, and a refusal keeps the draft', async () => {
     const h = await open();
     const dialog = await edit(h);

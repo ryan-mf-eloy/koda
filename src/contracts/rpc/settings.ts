@@ -66,6 +66,8 @@ export const ShortcutSchema = z.object({
   context: z.enum(['any', 'chat', 'code', 'composer']),
   scope: z.enum(['app', 'global']),
   keys: z.array(z.string()).nullable(),
+  /** A `global` shortcut that this computer refused: another app holds the keys. */
+  problem: z.enum(['taken']).optional(),
 });
 export type Shortcut = z.infer<typeof ShortcutSchema>;
 

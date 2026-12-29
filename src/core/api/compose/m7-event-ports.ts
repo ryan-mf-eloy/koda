@@ -20,6 +20,8 @@ const ACTORS = 'intake.actors';
 
 export type EventAccounts = EventIntakeDeps['accounts'] & {
   hasApi(id: string): boolean;
+  /** The reference of that credential in the vault. */
+  credential(id: string): string | null;
   /** Where the account's separate API credential is. */
   apiRef(id: string): string | null;
   externalId(id: string): string;
@@ -73,6 +75,7 @@ export function eventAccounts(k: Pick<Kernel, 'db' | 'meta'>): EventAccounts {
       return actors()[id] ?? null;
     },
     hasApi: (id) => (get(id)?.api_secret_ref ?? null) !== null,
+    credential: (id) => get(id)?.api_secret_ref ?? null,
     apiRef: (id) => get(id)?.api_secret_ref ?? null,
     apiOrigins: (id) => z.array(z.string()).parse(JSON.parse(origins.get(id) ?? '[]')),
     externalId: (id) => get(id)?.external_id ?? '',

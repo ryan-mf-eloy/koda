@@ -33,7 +33,8 @@ async function desk(d: RoutineDesk, agentId: string) {
   return {
     id: value.id,
     change,
-    deliver: (delivery: string) => d.deliver(port, token, secret, '{"ask":"Boats?"}', delivery),
+    deliver: (delivery: string) =>
+      d.deliver(port, token, secret, JSON.stringify({ ask: 'Boats?', delivery }), delivery),
     skips: () =>
       d
         .rows<{ payload: string }>(

@@ -18,6 +18,7 @@ export interface SettingsFacade extends Omit<
   | 'setLeadAgentId'
   | 'setTogether'
   | 'syncLoginItem'
+  | 'holdShortcut'
   | 'all'
   | 'onboardingStatus'
   | 'profile'

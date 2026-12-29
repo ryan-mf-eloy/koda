@@ -32,16 +32,20 @@ export function useStatusWatch(): StatusWatch {
   // One id per window, so the Core can tell this window's visibility from another's.
   const [clientId] = useState(() => `win_${newCommandKey()}`);
   const detail = useRef<'memory' | null>(null);
+  const reopened = useRef(() => {});
   const live = useConnection().state === 'ready';
 
   const onFrame = useCallback((frame: StreamFrame) => {
     if (frame.type !== 'snapshot') return;
-    setStatus((current) => applyStatusItem(current, frame.value as StatusWatchItem));
+    const item = frame.value as StatusWatchItem;
+    setStatus((current) => applyStatusItem(current, item));
+    // A stream that opened again does not know that the popover is open.
+    if ('full' in item && detail.current) reopened.current();
   }, []);
-  // The key of the stream is stable; `visible` and `focused` are replaced with the state of the
+  // The key of the stream is stable; `visible`, `focused` and `focus` are replaced with the state of the
   // window each time the stream opens or re-opens (`windowStateOf`).
   useStream('status.watch', { clientId, visible: true, focused: true }, onFrame);
-  useStatusFocus(clientId);
+  useStatusFocus(clientId, live);
 
   const tell = useCallback(
     () =>
@@ -72,10 +76,9 @@ export function useStatusWatch(): StatusWatch {
       window.removeEventListener('blur', tell);
     };
   }, [tell]);
-  // A Core that started again does not know that the popover is open.
   useEffect(() => {
-    if (live && detail.current) tell();
-  }, [live, tell]);
+    reopened.current = tell;
+  }, [tell]);
 
   return { status, live, memoryOpen, setMemoryOpen };
 }

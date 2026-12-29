@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BrowserWindow, dialog, shell } from 'electron';
 import type { KodaErrorData } from '@koda/contracts/errors';
+import { nativeDialog } from './computer/native-dialogs';
 import { isHeadlessCoreHolder, psProbe, type LockHolder } from './process-identity';
 import { isolatedPreferences } from './hardening';
 import { QUIT_BUTTONS, type QuitAnswer } from './quit-gate';
@@ -27,15 +28,17 @@ export function supervisorUi(
   let updating: BrowserWindow | undefined;
 
   const ask = async (message: string, detail: string, buttons: string[]) => {
-    const result = await dialog.showMessageBox({
-      type: 'warning',
-      message,
-      detail,
-      buttons,
-      defaultId: 0,
-      cancelId: buttons.length - 1,
-      noLink: true,
-    });
+    const result = await nativeDialog(() =>
+      dialog.showMessageBox({
+        type: 'warning',
+        message,
+        detail,
+        buttons,
+        defaultId: 0,
+        cancelId: buttons.length - 1,
+        noLink: true,
+      }),
+    );
     return result.response;
   };
 
@@ -149,28 +152,32 @@ async function lockReleased(dataDir: string): Promise<void> {
 
 /** The renderer did not confirm delivery. The safe default keeps the window. */
 export async function askLeaveWithoutAnswers(strings: MainStrings): Promise<boolean> {
-  const result = await dialog.showMessageBox({
-    type: 'warning',
-    message: strings.t('shell.quit.answersUnconfirmed'),
-    buttons: [strings.t('shell.quit.cancel'), strings.t('shell.quit.leaveAnyway')],
-    defaultId: 0,
-    cancelId: 0,
-    noLink: true,
-  });
+  const result = await nativeDialog(() =>
+    dialog.showMessageBox({
+      type: 'warning',
+      message: strings.t('shell.quit.answersUnconfirmed'),
+      buttons: [strings.t('shell.quit.cancel'), strings.t('shell.quit.leaveAnyway')],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    }),
+  );
   return result.response === 1;
 }
 
 /** The three-button quit dialog of L01 §5.5. */
 export async function askQuit(strings: MainStrings): Promise<QuitAnswer> {
-  const result = await dialog.showMessageBox({
-    type: 'question',
-    message: strings.t('shell.quit.title'),
-    detail: strings.t('shell.quit.detail'),
-    buttons: QUIT_BUTTONS.map((b) => strings.t(b.key)),
-    defaultId: 0,
-    cancelId: QUIT_BUTTONS.length - 1,
-    noLink: true,
-  });
+  const result = await nativeDialog(() =>
+    dialog.showMessageBox({
+      type: 'question',
+      message: strings.t('shell.quit.title'),
+      detail: strings.t('shell.quit.detail'),
+      buttons: QUIT_BUTTONS.map((b) => strings.t(b.key)),
+      defaultId: 0,
+      cancelId: QUIT_BUTTONS.length - 1,
+      noLink: true,
+    }),
+  );
   return QUIT_BUTTONS[result.response]?.answer ?? 'cancel';
 }
 

@@ -1,6 +1,5 @@
 import { blockTarget } from '../../artifacts';
 import type { MainToCoreMessage } from '@koda/contracts/host-bridge';
-import { shortcutSpec } from '@koda/contracts/shortcuts';
 import type { ProjectAccess } from '../../code';
 import type { ContextModule } from '../../context';
 import { familyOfBrand } from '../../context';
@@ -23,7 +22,7 @@ import type { CoveredSigning } from './covered';
 import { createApprovalBlocks, type ApprovalBlocks } from './approval-blocks';
 import { buildGuardrails, machineDenylist, type GuardrailsDeps } from './guardrails';
 import { storageQuotaOf } from './guardrails-storage';
-import { buildSafety, killSwitchKeys, type SafetyArea, type SafetyDeps } from './guardrails-safety';
+import { buildSafety, type SafetyArea, type SafetyDeps } from './guardrails-safety';
 import { interimCalls } from './safety-adapters';
 import { late, type Late } from './late';
 import { egressPolicyOf, messageLookupOf } from './m3-wiring';
@@ -82,6 +81,7 @@ export function buildM3(
     catalogue: CatalogueModule;
     providers: Late<Providers>;
     onResolved: SafetyDeps['onResolved'];
+    clickedByPerson: SafetyDeps['clickedByPerson'];
     engineRuns: Late<EngineRuns>;
     /** L's `Spend` (L21 §5.4) for A's budgets and the run table's counts for the tray. */
     spend: Spend;
@@ -228,6 +228,7 @@ export function buildM3(
   // 6. safety (A): approvals, budgets, limits and the kill switch.
   const safety = buildSafety(k, {
     onResolved: deps.onResolved,
+    clickedByPerson: deps.clickedByPerson,
     signing,
     policy: guardrails.policy,
     engineRuns: deps.engineRuns,
@@ -263,12 +264,6 @@ export function buildM3(
       k.logger.warn('kill switch not signed at unlock', { error });
     });
   });
-  // L09 §5.16: the global shortcut, from the user's override or the catalogue (not in safe mode).
-  if (safety.host && !k.config.safeMode) {
-    const fallback = shortcutSpec('kill-switch')?.defaultKeys.other ?? [];
-    const keys = killSwitchKeys(k.settings.get('shortcuts.overrides'), fallback);
-    void safety.host.register(keys);
-  }
   return {
     procs,
     egress,

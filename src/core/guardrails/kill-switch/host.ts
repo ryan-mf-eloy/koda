@@ -5,30 +5,15 @@ import type { KillSwitchService } from './service';
 
 /**
  * The OS surfaces of the kill switch (L09 §5.16): the global shortcut (catalogue id
- * `kill-switch`, L26 §5.4) and the tray item. Both engage as `local-desktop` without the vault
+ * `kill-switch`; the settings hold its keys, L26 §5.4) and the tray item. Both engage as `local-desktop` without the vault
  * (AC 67): engaging is a narrowing. The tray is told the new state after every change.
  */
 
 export const KILL_SWITCH_SHORTCUT_ID = 'kill-switch';
 
-/** Catalogue key names (`ctrl`, `alt`, `shift`, `mod`, letters) → an Electron accelerator. */
-export function toAccelerator(keys: readonly string[]): string {
-  const names: Record<string, string> = {
-    mod: 'CommandOrControl',
-    ctrl: 'Control',
-    alt: 'Alt',
-    shift: 'Shift',
-    esc: 'Escape',
-    enter: 'Enter',
-  };
-  return keys.map((k) => names[k] ?? k).join('+');
-}
-
 export interface KillSwitchHost {
   /** Main → Core messages; returns true when the message was the kill switch's. */
   handle(message: MainToCoreMessage): boolean;
-  /** Registers the global shortcut with main (keys from the catalogue or the user's override). */
-  register(keys: readonly string[]): Promise<boolean>;
   stop(): void;
 }
 
@@ -64,19 +49,6 @@ export function createKillSwitchHost(deps: {
         return true;
       }
       return false;
-    },
-    async register(keys) {
-      if (keys.length === 0) return false;
-      try {
-        const result = await deps.bridge.call('os.globalShortcut.register', {
-          accelerator: toAccelerator(keys),
-          id: KILL_SWITCH_SHORTCUT_ID,
-        });
-        return result.ok;
-      } catch (error) {
-        deps.logger.warn('kill switch shortcut not registered', { error });
-        return false;
-      }
     },
     stop: () => {
       unsubscribe();

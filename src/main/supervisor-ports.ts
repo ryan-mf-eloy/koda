@@ -85,6 +85,11 @@ export interface SupervisorDeps<P> {
   onActivity?(activity: Activity | undefined): void;
   /** main's bridge-internal `system` client (L01 §3.6); `undefined` when the Core is gone. */
   onSystemPort?(port: P | undefined): void;
+  /**
+   * The Core exited, for whatever reason (L01 §3.6). The next one starts after this: a key that
+   * the driver held has to be up again.
+   */
+  onGone?(): Promise<void> | undefined;
   /** The Core exited without being asked to (L01 §2 `crash/core-<ts>.json`). */
   onCrash?(info: { code: number | null; state: SupervisorState }): void;
 }

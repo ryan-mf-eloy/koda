@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { matchPath, useLocation } from 'react-router';
-import { coreEntityId, runCommand, isId, type Id } from '@/services';
+import { coreEntityId, runCommand, isId, setWindowFocus, type Id } from '@/services';
 
 type Focus = {
   conversationId?: Id<'cnv'>;
@@ -50,14 +50,20 @@ export function focusOf(pathname: string): Focus {
 
 /**
  * Tells the Core which conversation or worktree the window shows, on every route change (L22 §9),
- * so it samples what the person looks at first. The Core keeps one focus per window.
+ * so it samples what the person looks at first. The Core keeps one focus per window and forgets it
+ * with the stream of the window, so the focus is sent again each time the connection is `live`
+ * (R4666), and goes with each opening of the stream, also one on a connection that stayed (R4730).
  */
-export function useStatusFocus(clientId: string): void {
+export function useStatusFocus(clientId: string, live: boolean): void {
   const { pathname } = useLocation();
+  // Before the effect that opens the stream.
+  useLayoutEffect(() => setWindowFocus(focusOf(pathname)), [pathname]);
+  useLayoutEffect(() => () => setWindowFocus(undefined), []);
   useEffect(() => {
+    if (!live) return;
     void runCommand('status.setFocus', {
       clientId,
       ...focusOf(pathname),
     }).catch(() => {});
-  }, [clientId, pathname]);
+  }, [clientId, live, pathname]);
 }

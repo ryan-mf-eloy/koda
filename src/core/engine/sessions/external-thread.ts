@@ -29,6 +29,10 @@ function shape(input: ExternalDelivery) {
   return { origin, kind: 'session', automationId } as const;
 }
 
+/** The key keeps a tail, so no message can continue the conversation (L18 §5.14 rule 9). */
+const CLOSE = `update conversations
+  set external_thread_key = external_thread_key || ':closed:' || id where id = ?`;
+
 /** The conversation of this thread, or null before its first delivery. */
 export function findThread(
   tx: WriteTx,
@@ -53,13 +57,17 @@ export function findThread(
       }
     | undefined;
   if (input.conversationId !== undefined && input.conversationId !== row?.id) refuseThread();
+  if (row && row.deleted_at !== null) {
+    // The person deleted the conversation, not the thread: what comes next starts a new one.
+    tx.conn.prepare(CLOSE).run(row.id);
+    return null;
+  }
   if (row) {
     if (
       row.origin !== origin ||
       row.kind !== kind ||
       row.hidden !== 1 ||
-      row.lead_agent_id !== agent.id ||
-      row.deleted_at !== null
+      row.lead_agent_id !== agent.id
     )
       refuseThread();
     // A changed pairing cannot inherit an earlier owner's history, even after /clear.

@@ -28,6 +28,7 @@ import {
   type Agreed,
   type Times,
 } from './fields';
+import { isText, releaseHold } from './holds';
 import type { LinkRow } from './links';
 import { boardStateOf } from './mapping';
 import type { OutboxRow } from './outbox';
@@ -55,8 +56,6 @@ interface Merge extends MergeInput {
   /** The labels both sides end with. */
   labels?: readonly string[];
 }
-
-const TEXTS = new Set<IssueField>(['title', 'description']);
 
 export function mergeIssue(ctx: SyncCtx, tx: WriteTx, input: MergeInput): void {
   const { link, task, issue, pushed } = input;
@@ -91,7 +90,7 @@ function mergeField(merge: Merge, field: IssueField): void {
   let changed = up[field] !== agreed[field];
   if (pushed?.field === field) {
     endRow(ctx, tx, pushed, 'sent', 'replaced');
-    ctx.outbox.dropHold(tx, task.id, field);
+    releaseHold(ctx, tx, task, field);
     if (field === 'state' && pushed.value.shown !== undefined) agreed.placed = pushed.value.shown;
     // Text can come back in the tracker's own spelling. Any other value that differs is a change
     // somebody made right after the push.
@@ -106,6 +105,7 @@ function mergeField(merge: Merge, field: IssueField): void {
   if (row) decide(merge, field, row, changed);
   else if (changed) {
     if (link?.two_way && agreed.unsent?.[field] !== undefined) return;
+    if (isText(field)) keepOwn(merge, field);
     apply(merge, field, false);
   }
 }
@@ -149,7 +149,7 @@ function decide(merge: Merge, field: IssueField, row: OutboxRow, changed: boolea
     ctx.outbox.change(tx, row.id, { base_hash: up[field] });
     apply(merge, field, true, true);
   } else if (field === 'labels') mergeLabels(merge, row);
-  else if (TEXTS.has(field)) {
+  else if (isText(field)) {
     ctx.outbox.change(tx, row.id, {
       state: 'conflict',
       conflict_since: ctx.clock.now(),
@@ -169,7 +169,17 @@ function decide(merge: Merge, field: IssueField, row: OutboxRow, changed: boolea
   }
 }
 
-function logLoser({ ctx, tx, task }: Merge, { field, value }: OutboxRow): void {
+/** A text that was written here and that nobody sent stays in the history (§5.10.6, R4704). */
+function keepOwn(merge: Merge, field: 'title' | 'description'): void {
+  const { task, agreed, up, issue } = merge;
+  // Of a longer text the board has a part, which nobody can compare.
+  if (field === 'description' && agreed.clipped === true) return;
+  const mine = fieldHash(issue.ref.startsWith('jira:') ? 'jira' : 'linear', field, task[field]);
+  if (mine !== agreed[field] && mine !== up[field] && task[field].trim() !== '')
+    logLoser(merge, { field, value: { to: task[field] } });
+}
+
+function logLoser({ ctx, tx, task }: Merge, { field, value }: Pick<OutboxRow, 'field' | 'value'>) {
   const text = (value.shown ?? value.to).slice(0, TASK_LIMITS.commentMax);
   const code = `::external:conflict:${field}`;
   ctx.board.writes.log(tx, task.id, { code, ...(text ? { text } : {}) }, systemWriter());
@@ -290,7 +300,7 @@ function finish(merge: Merge): void {
 export function keepPushed(ctx: SyncCtx, tx: WriteTx, task: TaskRow, row: OutboxRow): void {
   endRow(ctx, tx, row, 'sent', 'replaced');
   if (row.field === 'comment') return;
-  ctx.outbox.dropHold(tx, task.id, row.field);
+  releaseHold(ctx, tx, task, row.field);
   const agreed: Agreed = { ...agreedOf(task.external_hashes), [row.field]: row.value_hash };
   if (row.field === 'state' && row.value.shown !== undefined) agreed.placed = row.value.shown;
   if (row.field === 'labels') agreed.names = row.value.to.split(',').filter(Boolean);

@@ -10,7 +10,6 @@ import { isPullQuery, pullSearchTarget } from '@koda/contracts/lib/pull-query';
 import { rawText } from '@koda/contracts/text';
 import { snippetOf } from './snippet';
 import { isId } from '@koda/contracts/ids';
-import { fuzzyMatch } from '@koda/contracts/lib/fuzzy';
 import { toIso } from '../kernel';
 import type { Db } from '../db';
 import { MESSAGE_WEIGHT, messageHits, type FoldedHit } from './message-hits';
@@ -26,6 +25,7 @@ import {
   type ReadQuery,
 } from './query-text';
 import { exactTaskKey } from './task-key';
+import { titleMatch } from './title-match';
 
 /**
  * `search.query` ranking (L25 §5.1) over the indexed kinds; message hits fold into the
@@ -189,9 +189,8 @@ export function runQuery(
     for (const row of titleRows) {
       // Both indexes find most titles, and the match below is the slow part of a common word.
       if (scored.has(row.entity_id)) continue;
-      const fuzzy = fuzzyMatch(read.text, row.title);
-      if (!fuzzy || fuzzy.score < qlen) continue;
-      scored.set(row.entity_id, { row, tier: fuzzy.score, ranges: fuzzy.ranges });
+      const found = titleMatch(read.text, row.title, qlen);
+      if (found) scored.set(row.entity_id, { row, tier: found.score, ranges: found.ranges });
     }
     // Body tier (rule 4): bm25 over body and keywords, kept below any title hit of this query.
     const bodyPrefix = prefixQuery(read.text, ['body', 'keywords']);

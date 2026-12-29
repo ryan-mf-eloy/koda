@@ -1,6 +1,7 @@
-import { expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { migratedTestDb, seedToolRun } from '../db/testing';
 import { KodaError } from '../kernel';
+import { createSyncStatus } from '../status';
 import { setup } from './fixture';
 
 const fixture = setup(migratedTestDb, seedToolRun);
@@ -140,4 +141,114 @@ it('L20 AC 30: a rejected job start leaves no pending refresh behind', async () 
   }
   await refresh();
   expect(changes).toEqual(['running', 'idle']);
+});
+
+it('R4667: a poll that ends or goes on after its project was removed brings no job back', async () => {
+  let removed = false;
+  const f = fixture(() => {
+    if (!removed) f.db.conn.prepare('delete from repos where id=?').run(f.repoId);
+    removed = true;
+    return Response.json([]);
+  });
+  const jobs = () => f.db.conn.prepare('select state from sync_jobs').pluck().all();
+  const seen: unknown[] = [];
+  f.domainBus.on('sync_job.changed', () => seen.push(jobs()));
+  // The four lists of a project are read one after the other.
+  await f.events.poll(f.repoId).catch(() => undefined);
+  await f.events.poll(f.repoId, 'issues').catch(() => undefined);
+  expect(jobs()).toEqual([]);
+  expect(seen).toEqual([['running'], []]);
+});
+
+it('R4668: a Core that starts settles the jobs that a stopped one left running', () => {
+  const f = fixture(() => Response.json([]));
+  const insert = f.db.conn.prepare(
+    "insert into sync_jobs (id,kind,target_id,state,last_error) values (?,'forge',?,'running',?)",
+  );
+  const other = f.ids.next('rep');
+  f.db.conn
+    .prepare(
+      `insert into repos (id,path,name,owner,object_format,default_branch,created_at,updated_at)
+       values (?,'/other','other','org','sha1','main',0,0)`,
+    )
+    .run(other);
+  const lost = f.ids.next('rep');
+  insert.run('forge:' + f.repoId, f.repoId, null);
+  insert.run('forge:' + other, other, 'net.unreachable');
+  insert.run('forge:' + lost, lost, null);
+  const changed: string[] = [];
+  f.domainBus.on('sync_job.changed', ({ id }) => changed.push(id));
+  f.restart();
+  const rows = f.db.conn.prepare('select id,state from sync_jobs').all();
+  expect(rows).toHaveLength(2);
+  expect(rows).toContainEqual({ id: 'forge:' + f.repoId, state: 'idle' });
+  expect(rows).toContainEqual({ id: 'forge:' + other, state: 'failing' });
+  expect(changed.sort()).toEqual(['forge:' + f.repoId, 'forge:' + other, 'forge:' + lost].sort());
+});
+
+describe('R4731: a project without a usable account', () => {
+  const jobs = (f: ReturnType<typeof fixture>) =>
+    f.db.conn.prepare('select state from sync_jobs').pluck().all();
+  const bar = (f: ReturnType<typeof fixture>) => {
+    const sync = createSyncStatus({ db: f.db, clock: f.clock, owners: [f.sync] });
+    sync.setOnline(true);
+    return sync.view().sync;
+  };
+  async function polled() {
+    const f = fixture(() => Response.json([]));
+    await f.events.poll(f.repoId, 'issues');
+    expect(bar(f)).toBe('synced');
+    return f;
+  }
+  const lost = {
+    removed: null,
+    expired: (f: Awaited<ReturnType<typeof polled>>) => ({
+      ...f.target,
+      expired: true,
+      lost: true,
+    }),
+  };
+
+  it.each(['removed', 'expired'] as const)('leaves the bar at the start: %s', async (how) => {
+    const f = await polled();
+    f.resolve.mockImplementation(() => lost[how]?.(f) ?? null);
+    f.restart();
+    expect(jobs(f)).toEqual([]);
+    expect(bar(f)).toBe('none');
+  });
+
+  it.each(['removed', 'expired'] as const)('leaves the bar with "Sync now": %s', async (how) => {
+    const f = await polled();
+    f.resolve.mockImplementation(() => lost[how]?.(f) ?? null);
+    const changed: string[] = [];
+    f.domainBus.on('sync_job.changed', ({ id }) => changed.push(id));
+    expect(f.sync.runNow()).toEqual({ started: 0 });
+    expect(changed).toEqual(['forge:' + f.repoId]);
+    expect(bar(f)).toBe('none');
+  });
+
+  it('leaves the bar when the account expires during the last poll, and comes back', async () => {
+    const f = await polled();
+    f.send.mockImplementationOnce(async () => {
+      f.resolve.mockImplementation(() => ({ ...f.target, expired: true, lost: true }));
+      return new Response(null, { status: 401 });
+    });
+    await expect(f.events.poll(f.repoId, 'issues')).rejects.toBeDefined();
+    expect(jobs(f)).toEqual([]);
+
+    f.resolve.mockImplementation(() => ({ ...f.target }));
+    await f.events.poll(f.repoId, 'issues');
+    expect(jobs(f)).toEqual(['idle']);
+  });
+
+  it.each(['out of reach', 'unreadable'])('keeps the job of an account that is %s', async (how) => {
+    const f = await polled();
+    f.resolve.mockImplementation(() => {
+      if (how === 'unreadable') throw new KodaError('vault.locked');
+      return { ...f.target, expired: true };
+    });
+    f.sync.runNow();
+    f.restart();
+    expect(jobs(f)).toEqual(['idle']);
+  });
 });

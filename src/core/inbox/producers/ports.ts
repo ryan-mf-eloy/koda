@@ -68,6 +68,17 @@ export interface HeldPushSource {
   forTask(taskId: string): HeldPush | undefined;
 }
 
+/** Names behind the ids of the notices (R4664). Undefined: the row is gone, so there is no news. */
+export interface NoticeFacts {
+  budget(
+    budgetId: string,
+  ): { scope: 'run' | 'agent-day' | 'workspace-month'; agentId: string | null } | undefined;
+  providerName(connectionId: string): string | undefined;
+  /** `usable`: enabled and offered by its connection, so nothing forced a change away from it. */
+  model(modelId: string): { name: string; usable: boolean } | undefined;
+  skillName(skillId: string): string | undefined;
+}
+
 /** Names behind the ids of the work events. Nothing here is a secret or a message. */
 export interface WorkFacts {
   /** `source` is a vendor's name, or null for a task that lives in Koda only. */
@@ -87,7 +98,20 @@ export interface WorkFacts {
   host(hostId: string): { name: string; archived: boolean; cleanupPending: boolean } | undefined;
 }
 
-export interface InboxSources extends WorkFacts {
+/** What the upkeep and pull request items read (R4722, R4723). */
+export interface UpkeepFacts {
+  repoName(repoId: string): string | undefined;
+  /** A pull request that is still open, as Koda saw it last. */
+  openPull(repoId: string, number: number): { author: string } | undefined;
+  /** `knowledge_items.status`. */
+  knowledgeStatus(itemId: string): string | undefined;
+  /** The rebuild of the vectors still waits for the user. */
+  embeddingPaused(spaceId: string): boolean;
+}
+
+export interface InboxSources extends WorkFacts, NoticeFacts, UpkeepFacts {
+  /** The login that Koda uses on the forge of a project. */
+  forgeLogin?: ((repoId: string) => string | undefined) | undefined;
   /** Absent until L17's two-way sync offers it: no push is held, so no row and no item exists. */
   heldPushes?: HeldPushSource | undefined;
   /** A focused window shows this route (L25 §5.10). */

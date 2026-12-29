@@ -301,16 +301,28 @@ describe('package L on a composed Core', () => {
     if (!agent) throw new Error('no agent');
     t?.clock.set(Date.UTC(2026, 0, 1, 1));
     t?.clock.setZone('America/Sao_Paulo');
-    const bucket = '2025-12-31T22';
-    db().write((tx) =>
+    // 20:30 of the same day there, and the day before in UTC. The rows may still move to the zone,
+    // so the ledger has the call as well (R4665).
+    const at = Date.UTC(2025, 11, 31, 23, 30);
+    const bucket = '2025-12-31T20';
+    db().write((tx) => {
+      tx.conn
+        .prepare(
+          `insert into usage_events (id, at, started_at, idempotency_key, purpose, runtime, source,
+             agent_id, provider_id, provider_brand, provider_label, model_id, model_slug, model_label,
+             input_tokens, cost_micro, cost_source, status, local_bucket, local_weekday)
+           values ('use_1', ?, ?, 'k', 'chat', 'native', 'api', ?, 'prv_1', 'openai', 'Work',
+             'prv_1:m', 'm', 'M', 10, 750000, 'computed', 'ok', ?, 3)`,
+        )
+        .run(at, at, agent.id, bucket);
       tx.conn
         .prepare(
           `insert into usage_hourly (local_bucket, agent_id, model_id, source, purpose, local_weekday,
              rows, requests, tokens_total, billed_micro)
-           values (?, ?, 'prv_1:m', 'api', 'chat', 0, 1, 1, 10, 750000)`,
+           values (?, ?, 'prv_1:m', 'api', 'chat', 3, 1, 1, 10, 750000)`,
         )
-        .run(bucket, agent.id),
-    );
+        .run(bucket, agent.id);
+    });
     const spend = async () =>
       (await client.guardrails.budgets({ agentId: agent.id })).find((b) => b.scope === 'agent-day')
         ?.spentMicroUsd;

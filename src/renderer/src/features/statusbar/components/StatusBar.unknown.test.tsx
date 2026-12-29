@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StatusSnapshotEntity } from '@/services';
 import { setDataLayerForTests } from '@/services/data/runtime';
 import { initI18n } from '@/shared/i18n';
-import { formatTime } from '@/shared/lib/format';
+import { formatMoment } from '@/shared/lib/format';
 import * as live from '@/shared/live';
 import en from '../i18n/en.json';
 import ptBR from '../i18n/pt-BR.json';
@@ -64,7 +64,7 @@ describe('what the bar does not know (L22 §5.1, §6)', () => {
     await patch({ needsYou: 1 });
     expect(item()).toHaveTextContent('—');
     expect(item()).not.toHaveTextContent('500 MB');
-    const note = `Not measured since ${formatTime(sampledAt)}`;
+    const note = `Not measured since ${formatMoment(sampledAt, new Date(Date.parse(sampledAt) + 46_000))}`;
     expect(item()).toHaveAccessibleDescription(note);
     fireEvent.click(item());
     await advance(300);
@@ -160,7 +160,9 @@ describe('usage chips (L22 §5.5)', () => {
     });
     expect(screen.getByRole('button', { name: /Claude Code usage/ })).toHaveTextContent('42%');
     await open(/Claude Code usage/);
-    expect(screen.getAllByText(`As of ${formatTime(readAt)}`).length).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(`As of ${formatMoment(readAt, new Date(at()))}`).length,
+    ).toBeGreaterThan(0);
     const refresh = vi.spyOn(harness.layer, 'runCommand');
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await advance(300);
@@ -169,6 +171,26 @@ describe('usage chips (L22 §5.5)', () => {
       { connectionId: 'prv_01J00000000000000000000001' },
       expect.anything(),
     );
+  });
+
+  it('R4676: a stale chip and an old sample from another day say which day', async () => {
+    const days = at(-3 * 86_400_000);
+    const window = limits({}).windows[0]!;
+    await mountFixedBar({
+      usage: [limits({ state: 'stale', windows: [{ ...window, observedAt: days }] })],
+      memoryBytes: 500 * MB,
+      sampledAt: days,
+    });
+    const day = new Date(days).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+    const chip = screen.getByRole('button', { name: /Claude Code usage/ });
+    expect(chip).toHaveAccessibleDescription(expect.stringContaining(`As of ${day}, `));
+    expect(screen.getByRole('button', { name: /^Memory/ })).toHaveAccessibleDescription(
+      expect.stringContaining(`Not measured since ${day}, `),
+    );
+    await open(/Claude Code usage/);
+    expect(
+      within(screen.getByRole('dialog')).getByText((text) => text.startsWith(`As of ${day}, `)),
+    ).toBeInTheDocument();
   });
 });
 
@@ -217,7 +239,11 @@ describe('the popovers of the machine', () => {
     expect(
       within(popover).getByRole('row', { name: /Agent runtime 3 processes 9%/ }),
     ).toBeVisible();
+    // R4677: a purpose has its text, and an executable keeps its name.
     expect(await within(popover).findByText('Koda Core')).toBeInTheDocument();
+    const largest = within(popover).getAllByRole('listitem');
+    const names = ['Window', 'Koda Core', 'Agent runtime', 'Agent runtime', 'Koda app', 'node'];
+    expect(largest.map((row) => row.firstChild?.textContent)).toEqual(names);
     fireEvent.keyDown(popover, { key: 'Escape' });
     await waitFor(() => expect(details()).toEqual(['memory', null]));
   });

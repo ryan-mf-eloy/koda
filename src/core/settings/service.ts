@@ -31,6 +31,7 @@ import type {
 import { checkedProfilePatch, createProfileStore, toUser } from './profile';
 import { dropFromReview, readReview } from './review-store';
 import { listShortcuts, setShortcut } from './shortcuts';
+import { createGlobalShortcuts, type GlobalShortcuts } from './global-shortcuts';
 import { createSettingsStore, deviceOwner } from './store';
 import { allSettings, readValue } from './values';
 import { resetSettings, setSetting, setSettings } from './writes';
@@ -82,6 +83,8 @@ export interface SettingsService {
     input: { id: string; keys: string[] | null; replace?: boolean | undefined },
     principal: Principal,
   ): Promise<CommandResult<{ shortcut: Shortcut; conflicts: string[] }>>;
+  /** Main registers the keys of a global shortcut until they are released (§5.4). */
+  holdShortcut: GlobalShortcuts['hold'];
   updateProfile(input: {
     name?: string | undefined;
     email?: string | null | undefined;
@@ -122,12 +125,14 @@ function persistedState(raw: string | undefined): unknown {
 export function createSettings(deps: SettingsDeps): SettingsService {
   const store = createSettingsStore(deps);
   const profiles = createProfileStore(deps);
+  const listeners: SettingsContext['listeners'] = new Set();
   const ctx: SettingsContext = {
     ...deps,
     store,
     profiles,
     base: createBootstrap({ ...deps, profiles }),
-    listeners: new Set(),
+    listeners,
+    globals: createGlobalShortcuts({ ...deps, store, listeners }),
   };
 
   const profileRow = async () => {
@@ -177,6 +182,7 @@ export function createSettings(deps: SettingsDeps): SettingsService {
     reset: (input, principal) => resetSettings(ctx, input, principal),
     shortcuts: (principal) => listShortcuts(ctx, principal),
     setShortcut: (input, principal) => setShortcut(ctx, input, principal),
+    holdShortcut: ctx.globals.hold,
     updateProfile: (input) => writeProfile(input),
     clearAvatar: () => writeProfile({ clearAvatar: true }),
     completeOnboarding: (input) => completeOnboarding(ctx, input),
