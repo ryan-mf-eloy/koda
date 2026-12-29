@@ -2430,9 +2430,10 @@ separately in the M3 exit gate.
 
 ### M6 runtime ownership and recovery
 
-| #     | Topic                   | Decision                                                                                                                                                                                                         | Documents |
-| ----- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| R4060 | Detection during a turn | Keep the last verified installation until the new result is stored. Drop it only when the executable is replaced or missing, or its path or version is refused. A routine pass no longer revokes a running turn. | L05 §5.3  |
+| #     | Topic                             | Decision                                                                                                                                                                                                                                            | Documents        |
+| ----- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| R4060 | Detection during a turn           | Keep the last verified installation until the new result is stored. Drop it only when the executable is replaced or missing, or its path or version is refused. A routine pass no longer revokes a running turn.                                    | L05 §5.3         |
+| R4061 | Settings change on a live process | Transfer the history before retiring a live process that cannot resume, whatever setting retires it. Use one check for reuse and for the transfer. A change that arrives later is transferred at the next dispatch instead of leaving the run held. | L05 §6, L06 §5.8 |
 
 ## How to apply
 

@@ -9,8 +9,10 @@ import type { RunFacts } from '../runner/model-step';
 import { requireRun } from '../runs/rows';
 import { needsHandoff, saved } from './state';
 import { verifyRun } from './authority';
-import type { CliHost } from './host';
+import type { CliHost, Instance } from './host';
 import type { CliChoice } from './ports';
+import { strandsHistory } from './reuse';
+import type { RoutedModel } from '../runner/ports';
 
 type Model = {
   runtime: string;
@@ -69,7 +71,10 @@ async function summary(host: CliHost, from: Transfer, signal: AbortSignal, selec
   const { sessionId, agentId, conversationId, modelId } = from;
   const { current, entries } = await visibleHistory(host, from);
   const clean = (value: string) => deps.context.redactor.redact(value).text;
-  const last = entries.at(-1);
+  // Without a summary model only one message carries over. Skip the empty reply of a refused attempt
+  // and the message being dispatched, which the turn delivers itself.
+  const pending = from.runId ? deps.context.runs.run(from.runId)?.inputMessageId : null;
+  const last = entries.findLast((m) => m.text && m.messageId !== pending) ?? entries.at(-1);
   const previous = current?.preamble ?? deps.context.messages.handoffSummary(sessionId);
   const tail = clean(last?.text ?? previous ?? '').slice(0, MAX_SUMMARY);
   if (!last && !previous) return tail;
@@ -120,7 +125,7 @@ async function summary(host: CliHost, from: Transfer, signal: AbortSignal, selec
   if (!validSummary(text, false)) throw new KodaError('handoff.failed');
   return text;
 }
-export function handoffs(host: CliHost) {
+export function handoffs(host: CliHost, sessions: ReadonlyMap<string, Instance>) {
   const jobs = new Set<AbortController>();
   function requiresTransfer(
     owner: Pick<CliChoice, 'sessionId' | 'agentId'>,
@@ -201,7 +206,7 @@ export function handoffs(host: CliHost) {
       jobs.delete(ctl);
     }
   }
-  async function boundary(run: RunFacts, signal: AbortSignal) {
+  async function boundary(run: RunFacts, signal: AbortSignal, model: RoutedModel | null) {
     const { ctx } = host;
     const row = requireRun(ctx.db, run.runId);
     const source = ctx.db.conn
@@ -216,7 +221,12 @@ export function handoffs(host: CliHost) {
         runtime: row.runtime,
         modelId: row.model_id,
         connection: row.provider_connection_id,
-      })
+      }) &&
+      !(
+        model &&
+        row.runtime !== 'native' &&
+        (await strandsHistory(host, sessions, run, signal, model))
+      )
     )
       return run;
     const sessionId = await transfer(

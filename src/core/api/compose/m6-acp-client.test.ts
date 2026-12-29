@@ -83,6 +83,38 @@ it('R3921: switching models on one ACP login transfers history to a fresh proces
   expect(await app.calls()).toEqual([]);
 });
 
+it('L05 §6 R4061: narrowing the permission mode transfers history to a fresh process', async () => {
+  const app = await acpDesktop();
+  const { child, kind, connectionId } = await register(app, 'Amber');
+  const chat = await connect(app, child, kind, connectionId);
+  const pid = await twoTurns(chat);
+  await app.client.conversations.update({ id: chat.conversationId, permissionMode: 'plan' });
+  const { runId } = (await chat.send('after-mode')).value;
+  await app.waitForRun(runId);
+  expect(
+    app.db
+      .prepare(
+        `select s.seed,s.predecessor_session_id,r.permission_mode from runs r
+        join sessions s on s.id=r.session_id where r.id=?`,
+      )
+      .get(runId),
+  ).toEqual({
+    seed: 'handoff',
+    predecessor_session_id: chat.target.sessionId,
+    permission_mode: 'plan',
+  });
+  const next = Number(child.lines().at(-1)?.split(' ').at(-1));
+  expect(child.lines().slice(-5)).toEqual([
+    'initialize ' + chat.credentialId,
+    'session koda',
+    'selected',
+    'selected with history',
+    'prompt after-mode ' + next,
+  ]);
+  expect(next).not.toBe(pid);
+  await retired(chat, pid);
+});
+
 it.each(['terminal', 'override', 'invalid-args', 'unsupported', 'personal'])(
   'L05 AC 5, L05 AC 12: a signed-out ACP peer offering %s never receives authentication over the pipes',
   async (mode) => {

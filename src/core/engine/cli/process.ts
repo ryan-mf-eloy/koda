@@ -2,17 +2,12 @@ import { posix, win32 } from 'node:path';
 import { runtimeRoot } from '../../context';
 import { KodaError } from '../../kernel';
 import type { ExternalStart } from '../../runtimes';
-import { assertCurrent, sameTarget } from './authority';
+import { assertCurrent } from './authority';
 import type { CliRequest, CliTarget, CliLease } from './ports';
+import { reusable, type Spec } from './reuse';
 import { checkPin, pin, saved, state, processEvent } from './state';
 import { interrupt, key, type Attempt, type CliHost, type Instance } from './host';
 
-interface Spec {
-  input: CliRequest;
-  target: CliTarget;
-  model: ExternalStart['model'];
-  instructions: string;
-}
 async function root(input: CliRequest, lease: CliLease) {
   const { cwd, workspace } = lease;
   const path = workspace.platform === 'win32' ? win32 : posix;
@@ -27,20 +22,6 @@ async function root(input: CliRequest, lease: CliLease) {
   });
   if (path.join(expected, '.').replace(/[\\/]+$/, '') !== cwd)
     throw new KodaError('runtime.blocked_by_policy');
-}
-function reusable(s: Instance, { input, target, model, instructions }: Spec) {
-  return (
-    !s.close &&
-    !s.compact &&
-    (!s.lease || s.lease.valid()) &&
-    sameTarget(s.target, target) &&
-    s.input.modelId === input.modelId &&
-    s.start.model.effort === model.effort &&
-    s.start.permissionMode === target.mode &&
-    s.start.instructions === instructions &&
-    s.input.external === input.external &&
-    (s.pid !== null || (s.caps.resume && s.handle?.externalId))
-  );
 }
 function verifyCapabilities(
   { runtime, caps }: Pick<Instance, 'runtime' | 'caps'>,

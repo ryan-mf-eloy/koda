@@ -1521,6 +1521,11 @@ Restart and recovery:
 - When a model change requires replacing a live process that cannot resume,
   transfer its history before retiring the process, even on the same login.
   A compatible turn keeps the live process (R3921).
+- The same applies to every other change that retires such a process: permission mode, effort,
+  instructions, external origin, account, installation or an invalid file lease. One check decides
+  both whether the process can serve the turn and whether its history must move first. If a change
+  arrives after that check, the refused run returns to the queue and its next dispatch transfers
+  the history (R4061).
 - A tool call the CLI had started when it died is resolved per L06 §6.2 with the two options for
   `tool_calls.executor = 'runtime'`; on resume the adapter prepends L06's fixed interrupted-call notice to the
   next turn (`TurnInput.preamble`).
