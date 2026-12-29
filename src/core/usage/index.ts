@@ -18,3 +18,17 @@ export { createSpend, type Spend, type SpendQuery, type SpendTotals } from './sp
 export { createUsageReader, type UsageReader, type UsageTotals } from './reader';
 export { resolveZone } from './buckets';
 export { createToday, type TodaySource } from './today';
+/** M8: the zone and the retention of the projection, and the alerts on usage windows. */
+export {
+  createUsageLifecycle,
+  type UsageBounds,
+  type UsageLifecycle,
+  type UsageLifecycleDeps,
+} from './lifecycle';
+export {
+  createUsageAlerts,
+  samePeriod,
+  type AlertRuleInput,
+  type UsageAlerts,
+  type UsageAlertsDeps,
+} from './alerts';

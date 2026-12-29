@@ -1,6 +1,7 @@
 import type { UsageWindowView } from '@koda/contracts/entities/provider';
 import type { WriteTx } from '../db';
 import { toIso } from '../kernel';
+import { samePeriod } from '../usage';
 import { emitAfterCommit, emitStored, providersChange, type ProvidersContext } from './context';
 import type { OpenRouterKeyInfo } from './ports';
 import * as z from 'zod';
@@ -16,6 +17,8 @@ import { windowView } from './views';
 
 export const CREDITS = 'credits';
 const DAY = 86_400_000;
+/** How long the peak of a past period is kept (§2.7). */
+const HISTORY_MS = 180 * DAY;
 
 /**
  * When an OpenRouter limit resets (`daily`/`weekly`/`monthly`, UTC boundaries; `m2-verify`):
@@ -41,6 +44,9 @@ function resetWindow(ctx: ProvidersContext, tx: WriteTx, row: WindowRow): void {
          values (?, ?, ?, ?)`,
       )
       .run(row.credential_id, row.window_key, row.resets_at, row.peak_used);
+    tx.conn
+      .prepare('delete from usage_window_history where window_end < ?')
+      .run(ctx.clock.now() - HISTORY_MS);
   }
   tx.conn
     .prepare(
@@ -105,13 +111,11 @@ function applyWindow(
 ) {
   const credentialId = cred.id;
   const { key, label, used, resetsAt, source } = report;
+  const same = old !== undefined && samePeriod(old.resets_at, resetsAt);
   // A report whose reset is later than the stored one starts a new period (§4.3).
-  if (old && old.resets_at !== null && resetsAt !== null && resetsAt > old.resets_at)
+  if (!same && old && old.resets_at !== null && resetsAt !== null && resetsAt > old.resets_at)
     resetWindow(ctx, tx, old);
-  const peak =
-    old && old.resets_at === resetsAt && old.peak_used !== null
-      ? Math.max(old.peak_used, used)
-      : used;
+  const peak = same && old.peak_used !== null ? Math.max(old.peak_used, used) : used;
   tx.conn
     .prepare(
       `insert into usage_windows (credential_id, window_key, label, used, peak_used, resets_at,
@@ -127,8 +131,7 @@ function applyWindow(
     used,
     resetsAt: resetsAt === null ? null : toIso(resetsAt),
   });
-  const wasFull =
-    old !== undefined && old.used !== null && old.used >= 1 && old.resets_at === resetsAt;
+  const wasFull = same && old.used !== null && old.used >= 1;
   if (used >= 1 && !wasFull) {
     emitStored(
       ctx,
@@ -166,9 +169,12 @@ export function cliUsage(ctx: ProvidersContext, id: string, windows: CliWindows)
     for (const window of parsed.data) {
       const old = ctx.store.windows(id).find((w) => w.window_key === window.key);
       const resetsAt = window.resetsAt === null ? null : Date.parse(window.resetsAt);
+      const stored = old?.resets_at ?? null;
+      // A period that ended, or one before the stored period.
       if (
         resetsAt !== null &&
-        (resetsAt <= ctx.clock.now() || (old?.resets_at != null && resetsAt < old.resets_at))
+        (resetsAt <= ctx.clock.now() ||
+          (stored !== null && resetsAt < stored && !samePeriod(stored, resetsAt)))
       )
         continue;
       applyWindow(ctx, tx, cred, old, {
