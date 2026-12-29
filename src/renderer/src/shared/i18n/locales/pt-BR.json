@@ -449,6 +449,30 @@
       "title": "{{from}} não está mais disponível. O Koda agora escolhe o modelo dos títulos"
     },
     "skill_external_edit": "Os arquivos da habilidade {{skill}} foram alterados fora do Koda",
+    "budget_reached": {
+      "agent-day": "{{agent}} atingiu o orçamento de hoje",
+      "workspace-month": "O Koda atingiu o orçamento deste mês"
+    },
+    "provider_auth": "{{provider}} não aceita mais a chave ou o login",
+    "index_failed": "O Koda não conseguiu indexar uma fonte de conhecimento de {{agent}}",
+    "knowledge_paused": "A indexação de uma fonte de conhecimento de {{agent}} espera por você",
+    "embedding_paused": {
+      "confirm": "O Koda precisa da sua confirmação para refazer o índice de busca",
+      "budget": "Um orçamento parou a reconstrução do índice de busca"
+    },
+    "storage_warning": "O armazenamento de {{agent}} está quase cheio",
+    "storage_exceeded": "O armazenamento de {{agent}} está cheio",
+    "storage_dir_unavailable": "O Koda não consegue abrir a pasta de saída de {{agent}}",
+    "disk_low": "O disco com os dados do Koda está quase cheio",
+    "storage_integrity": "O Koda encontrou um problema no banco de dados. Restaure um backup para corrigir.",
+    "backup_failed": "O Koda não conseguiu fazer o backup diário",
+    "import_report": "Itens que a importação desligou para você conferir: {{count}}",
+    "integrity_failed": "Dados que protegem você foram alterados fora do Koda, e o Koda voltou ao valor seguro",
+    "worktree_setup_failed": "O script de preparo de uma worktree de {{repo}} falhou",
+    "worktree_cleanup": "O Koda vai remover uma worktree sem uso de {{repo}}",
+    "review_requested": "Pediram sua revisão no pull request #{{number}}",
+    "changes_requested": "{{reviewer}} pediu mudanças no pull request #{{number}}",
+    "pr_merged": "O pull request #{{number}} foi mesclado",
     "action": {
       "open": "Abrir",
       "open_budgets": "Abrir orçamentos",
@@ -697,6 +721,7 @@
     "file_no_space": "Não há espaço para {{name}}, por isso o agente não recebeu o arquivo.",
     "file_unavailable": "Não foi possível baixar {{name}}, por isso o agente não recebeu o arquivo.",
     "paired": "Agora você pode falar com {{agent}} por aqui.",
+    "code_exposed": "Este código não funciona mais, porque todos aqui podem ler. Crie outro código no Koda e envie para mim em uma conversa privada.",
     "send_refused": "A conversa não aceitou a resposta de {{agent}}.",
     "message_lost": "Uma mensagem de uma conversa não chegou a {{agent}}. Peça à pessoa para enviar de novo.",
     "send_uncertain": "Verifique se a resposta de {{agent}} chegou à conversa. O Koda não a enviou de novo."

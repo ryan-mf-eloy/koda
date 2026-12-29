@@ -44,6 +44,8 @@ export interface TaskSyncDeps {
     list(): readonly SyncAccount[];
     /** Whether it has a credential for the API (L16 §5.13). */
     hasApi(id: string): boolean;
+    /** The name of that credential, never its value. A new one has another name. */
+    credential(id: string): string | null;
     /** Throws `integrations.scope_missing` when the credential is known to be unable to write. */
     requireWrite(id: string): void;
   };

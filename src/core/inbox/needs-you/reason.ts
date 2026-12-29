@@ -1,4 +1,4 @@
-import type { NeedsYouReason } from '@koda/contracts/entities/inbox';
+import type { InboxVariant, NeedsYouReason } from '@koda/contracts/entities/inbox';
 import type { ApprovalSnapshot, RunSnapshot } from '../producers/ports';
 
 /**
@@ -28,6 +28,13 @@ export function waitsForApproval(run: RunSnapshot) {
     run.status === 'waiting_approval' ||
     (run.status === 'paused' && run.resumeTo === 'waiting_approval')
   );
+}
+
+/** The variant of the item that tells about the state of the run now, if one does (L25 §5.2). */
+export function failureOf(run: RunSnapshot): InboxVariant | null {
+  if (run.status === 'interrupted') return 'interrupted';
+  if (run.status !== 'held') return null;
+  return run.holdReason === 'approval-expired' ? 'approval-expired' : 'held';
 }
 
 export function runReason(

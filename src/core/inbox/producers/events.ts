@@ -52,15 +52,57 @@ export const WORK_EVENTS = [
 /** What only tells: budgets, plan limits, default models and skills (L25 §5.2, R4664). */
 export const NOTICE_EVENTS = [
   'budget.warned',
+  'budget.exceeded',
   'usage_alert.triggered',
   'provider.defaults_changed',
   'skill.external_edit_detected',
 ] as const satisfies readonly EventName[];
 
-export type ConsumedName =
-  | (typeof CONSUMED_EVENTS)[number]
-  | (typeof PUSH_EVENTS)[number]
-  | (typeof WORK_EVENTS)[number]
-  | (typeof NOTICE_EVENTS)[number];
+/** What Koda keeps in order by itself: storage, indexes, keys and worktrees (L25 §5.2, R4722). */
+export const UPKEEP_EVENTS = [
+  'provider.credential_failed',
+  'knowledge.index_failed',
+  'knowledge.budget_paused',
+  'embedding.space_paused',
+  'agent.storage_status_changed',
+  'agent.output_dir_unavailable',
+  'storage.disk_low',
+  'storage.integrity_failed',
+  'storage.backup_failed',
+  'storage.backup_created',
+  'storage.imported',
+  'row_mac.invalid',
+  'worktree.setup_failed',
+  'worktree.cleanup_scheduled',
+] as const satisfies readonly EventName[];
+
+/** Pull requests (L25 §5.2, R4723). */
+export const PULL_EVENTS = [
+  'pr.review_requested',
+  'pr.review_submitted',
+  'pr.merged',
+  'pr.closed',
+] as const satisfies readonly EventName[];
+
+/** What takes a page away, and with it the items that open it (L25 §5.6, R4719). */
+export const ENDED_EVENTS = [
+  'conversation.deleted',
+  'agent.deleted',
+  'automation.deleted',
+  'repo.removed',
+] as const satisfies readonly EventName[];
+
+/** Everything the `inbox` consumer reads. */
+export const INBOX_EVENTS = [
+  ...CONSUMED_EVENTS,
+  ...PUSH_EVENTS,
+  ...WORK_EVENTS,
+  ...NOTICE_EVENTS,
+  ...UPKEEP_EVENTS,
+  ...PULL_EVENTS,
+  ...ENDED_EVENTS,
+] as const;
+
+export type ConsumedName = (typeof INBOX_EVENTS)[number];
 
 export type ConsumedEvent = StoredEvent<ConsumedName>;

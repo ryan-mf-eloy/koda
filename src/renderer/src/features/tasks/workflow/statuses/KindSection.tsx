@@ -87,7 +87,11 @@ export function KindSection({
   };
 
   // Refused: the editor stays open with what was typed; the reason is in a toast.
-  const save = async (state: WorkflowState | null, draft: StateDraft & { name: string }) => {
+  const save = async (
+    state: WorkflowState | null,
+    draft: StateDraft & { name: string },
+    opened: StateDraft,
+  ) => {
     const description = draft.description.trim();
     if (!state) {
       const next = await changeWorkflow('workflow.addState', {
@@ -104,10 +108,10 @@ export function KindSection({
     }
     const next = await changeWorkflow('workflow.updateState', {
       id: state.id as WorkflowStateId,
-      hue: draft.hue,
-      description,
-      // Built-in states keep their translated name until someone renames them.
-      ...(draft.name !== stateName(state) ? { name: draft.name } : {}),
+      // Only what was changed here. Built-in states keep their translated name until then.
+      ...(draft.hue === opened.hue ? {} : { hue: draft.hue }),
+      ...(description === opened.description ? {} : { description }),
+      ...(draft.name === opened.name ? {} : { name: draft.name }),
     });
     if (next) close(state.id);
   };
@@ -121,7 +125,7 @@ export function KindSection({
         hue: state ? state.hue : (states[0]?.hue ?? null),
       }}
       check={(name) => checkStateName(all, name, stateName, state?.id)}
-      onSave={(draft) => void save(state, draft)}
+      onSave={(draft, opened) => save(state, draft, opened)}
       onCancel={() => close(state?.id ?? 'new')}
     />
   );

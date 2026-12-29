@@ -121,3 +121,32 @@ it('L18 AC 80: a vendor that does not answer is written down and does not stop t
   });
   expect(results?.some(({ step }) => step === 'integrations')).toBe(true);
 });
+
+it('L18 §5.16: a webhook that Koda made is removed later when the vendor did not confirm it', async () => {
+  const x = await gitHubDesktop(desktop);
+  const { state } = x.gitHub;
+  await x.watch(x.agent.id, x.trigger('pull_request.merged'));
+  await x.unchanged();
+  const { id } = await x.webhook();
+  expect(state.hooks).toHaveLength(1);
+  // The vendor has a bad minute while the person removes the subscription.
+  state.hookStatus = 503;
+  await x.t.client.eventSubscriptions.remove({ id });
+  expect(await x.t.client.eventSubscriptions.list({})).toEqual([]);
+  await x.pass(5 * MINUTE);
+  expect(state.hooks).toHaveLength(1);
+  state.hookStatus = 201;
+  await expect
+    .poll(
+      () => {
+        x.t.clock.advance(MINUTE);
+        return state.hooks;
+      },
+      { timeout: 10_000 },
+    )
+    .toEqual([]);
+  // Gone for good: nothing about it is asked again.
+  const asked = x.requests.length;
+  await x.pass(5 * MINUTE);
+  expect(x.requests.slice(asked).filter((line) => line.includes('/hooks'))).toEqual([]);
+});

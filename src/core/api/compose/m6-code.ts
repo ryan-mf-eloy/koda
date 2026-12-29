@@ -21,6 +21,7 @@ import type { M3Area } from './m3';
 import type { buildConnections } from './m5-connections';
 import { codeSessions } from './m6-code-sessions';
 import { forgeAccounts } from './m6-forge-accounts';
+import { onAccountChange } from './m6-forge-jobs';
 import { forgeAuthorization } from './m6-forge-auth';
 import { eventRuns } from './m7-event-ports';
 import { terminalStatus } from './m6-terminal-status';
@@ -115,6 +116,7 @@ export function buildCode(k: Kernel, d: Deps) {
     ...d.issues,
   });
   remote.set(forge);
+  const unfollow = onAccountChange(k, forge.accountsChanged);
   const user = userSettings(k);
   const projects = createProjects({
     ...k,
@@ -160,6 +162,7 @@ export function buildCode(k: Kernel, d: Deps) {
     });
   let stopping: Promise<void> | undefined;
   async function shutdown() {
+    unfollow();
     const closed = await Promise.allSettled([forge.close(), terminals.close(), projects.close()]);
     if (closed.some((v) => v.status === 'rejected')) k.logger.warn('Project shutdown failed', {});
   }

@@ -853,7 +853,8 @@ and what `detached` means) is L24b §4.5's (R50). L06 stores the column and show
    pairing included, has its own conversation and an owner's turns and an outside sender's never
    share a session (R80, work4#6). The first delivery for a key creates that conversation (one per
    key, `origin = 'bridge'`, the delivering agent as its only member) and later deliveries reuse
-   it; replies still go to the chat, addressed to that sender. Text of a bridge message is never
+   it; when the user deleted it, the next delivery creates a new one, and the deleted conversation
+   keeps its key with a `:closed:<id>` tail (R4700). Replies still go to the chat, addressed to that sender. Text of a bridge message is never
    parsed for mentions (rule 6 applies only to `sessions.send`): `@Agent` in it is plain text. Enqueuing one anywhere else returns
    `run.external_session_required`. So an external run's history is only that thread's own session,
    never an internal conversation's; memory and knowledge reach it only per the agent's

@@ -10,7 +10,7 @@ import { agentTools } from './agent';
 import type { ForgeDeps, ForgeService, IssueSource, ProjectForge } from './ports';
 import { Pool } from './quota';
 import { Client } from './client';
-import { settleJobs, Sync } from './sync';
+import { dropUnusable, settleJobs, Sync } from './sync';
 import { search } from './cache';
 import { detail, pulls, source } from './pulls';
 import { timeline } from './reviews';
@@ -272,8 +272,14 @@ export function createForge(d: ForgeDeps) {
     search: search(d),
     events: { ...events, ...createEventSource(pool, events.refresh) },
     sync: { kind: 'forge' as const, runNow: runNow(pool, projects.refresh) },
+    /** An account was removed or changed its state. */
+    accountsChanged: () => dropUnusable(d),
     branchChecks: branchChecks(pool),
-    start: events.start,
+    start() {
+      // The projects are not there yet when the module is made.
+      settleJobs(d);
+      events.start();
+    },
     visible: events.visible,
     close: () => pool.close(),
   };

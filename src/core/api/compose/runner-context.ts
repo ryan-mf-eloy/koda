@@ -177,8 +177,7 @@ export function assemblerPortsOf(
     channels?: { payload(runId: string): string | null };
     /** The envelope ids of wrapped text (injected: rule 4). */
     random: RandomSource;
-    /** The machine facts of the environment section, read once by compose. */
-    machine: { os: string; hostAlias: string };
+    environment: AssemblerPorts['environment'];
   },
 ): AssemblerPorts {
   const { db } = k;
@@ -360,18 +359,7 @@ export function assemblerPortsOf(
         };
       },
     },
-    environment: {
-      forRun(run) {
-        return {
-          os: deps.machine.os,
-          shell: deps.machine.os === 'win32' ? 'powershell' : 'bash',
-          hostAlias: deps.machine.hostAlias,
-          workingDirectory: deps.outputDir(run.agentId),
-          branch: null,
-          projectInstructions: null,
-        };
-      },
-    },
+    environment: deps.environment,
     tools: {
       definitionsFor(runId, visible, contextWindow) {
         return deps.tools.registry.contextFor(runId, visible, contextWindow).map((view) => {

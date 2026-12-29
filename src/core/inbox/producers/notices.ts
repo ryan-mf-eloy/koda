@@ -14,7 +14,11 @@ function spender(sources: Sources, scope: string, periodKey: string): string | n
   return /:(agt_\w+)$/.exec(periodKey)?.[1] ?? null;
 }
 
-function budget(sources: Sources, { payload }: Of<'budget.warned'>): Item | undefined {
+/** Two agents near the same limit are two pieces of news (R4721). */
+const budgetKey = (scope: string, about: string | null) =>
+  about === null ? `budget:${scope}` : `budget:${scope}:${about}`;
+
+function warned(sources: Sources, { payload }: Of<'budget.warned'>): Item | undefined {
   const row = sources.budget(payload.budgetId);
   if (!row) return;
   const { scope } = row;
@@ -28,7 +32,25 @@ function budget(sources: Sources, { payload }: Of<'budget.warned'>): Item | unde
     kind: 'notice',
     titleKey: `inbox.budget_warned.${scope}`,
     titleParams: { scope, ...(name === undefined ? {} : { agent: name }) },
-    coalesceKey: `budget:${scope}`,
+    coalesceKey: budgetKey(scope, scope === 'run' ? payload.periodKey : agentId),
+    href: '/reports',
+    ...(agentId === null ? {} : { agentId }),
+  };
+}
+
+/** The summary of a scope. A run that used up its own budget is on hold and says so itself. */
+function reached(sources: Sources, { payload }: Of<'budget.exceeded'>): Item | undefined {
+  const { scope } = payload;
+  if (scope === 'run') return;
+  const agentId = scope === 'agent-day' ? (payload.agentId ?? null) : null;
+  const name = agentId === null ? undefined : sources.agentName(agentId);
+  if (scope === 'agent-day' && name === undefined) return;
+  return {
+    kind: 'failed',
+    variant: 'budget',
+    titleKey: `inbox.budget_reached.${scope}`,
+    titleParams: { scope, ...(name === undefined ? {} : { agent: name }) },
+    coalesceKey: budgetKey(scope, agentId),
     href: '/reports',
     ...(agentId === null ? {} : { agentId }),
   };
@@ -94,7 +116,9 @@ function skill(
 export function noticeOf(sources: Sources, event: NoticeEvent): Item | undefined {
   switch (event.name) {
     case 'budget.warned':
-      return budget(sources, event);
+      return warned(sources, event);
+    case 'budget.exceeded':
+      return reached(sources, event);
     case 'usage_alert.triggered':
       return limit(sources, event);
     case 'provider.defaults_changed':

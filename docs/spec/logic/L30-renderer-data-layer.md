@@ -530,7 +530,9 @@ snapshot can show zero changed files (R4045).
 
 A command may return only the list view. Invalidate matching `integrations.get`
 and `mcp.getServer` details instead of replacing their methods, grants or
-configuration with the list view (R747).
+configuration with the list view (R747). The same goes for `automations.get`, whose
+address and next times are in no answer of a command, and which a routine names in other words
+(R4728).
 
 Every write from every feature goes through `runCommand` (state machine §4.2). Rules:
 
@@ -556,6 +558,11 @@ Every write from every feature goes through `runCommand` (state machine §4.2). 
    tick for 1.5 s, `error` rolls back with a toast (L26 §4.2).
 8. Commands are never retried after `confirmed` or after a non-retryable error. Queries retry
    retryable errors 3 times with 0.5 / 1 / 2 s delays, then show the error state with Retry.
+9. A form that stays open keeps what was typed while its command was on the way. A form that closes
+   when the command succeeds takes no input until then (`useHold`, `busy` of `Dialog`) and gives the
+   focus back after a refusal. Enter twice, or Enter and the blur that follows, sends one command. A form that
+   was closed before the answer opens nothing (R4733).
+   A form that edits a row sends the fields that the person changed (R4729).
 
 ### 5.5 Reconnect and resync
 

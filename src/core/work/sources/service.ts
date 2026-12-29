@@ -4,8 +4,9 @@ import type { WorkServices } from '@koda/contracts/rpc/connection-service';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import { statesInOrder } from '../board';
+import { adopt, reattach } from './attach';
 import { linkChanged, publishLink, setLinkState, type SyncCtx } from './context';
-import { agreedOf } from './fields';
+import { holdWaiting } from './holds';
 import { alreadyImported, createImported, isOfSite } from './import';
 import { jobId, type Jobs } from './jobs';
 import { dropAll, removeLink, unlinkTask } from './lifecycle';
@@ -105,14 +106,6 @@ export function sourceServices(deps: {
       );
   }
 
-  /** Tasks that were imported one by one before their team or project had a link. */
-  function adopt(tx: WriteTx, link: LinkRow): void {
-    const { single } = ctx.board.reads.external;
-    for (const row of single(link.source, link.account_id))
-      if (agreedOf(row.external_hashes).scope === link.scope_id)
-        ctx.board.writes.external.remember(tx, row.id, { external_link_id: link.id });
-  }
-
   const taskSources: SourceServices['taskSources'] = {
     list: () => ctx.links.all().map((link) => ctx.links.view(link)),
 
@@ -181,7 +174,7 @@ export function sourceServices(deps: {
         });
         const link = ctx.links.require(id);
         keepSite(ctx, tx, id, api ? siteId : null);
-        adopt(tx, link);
+        adopt(ctx, tx, notes, link, siteId);
         jobs.fit(tx, link);
         linkChanged(ctx, tx, link);
         publishLink(ctx, tx, link, 'active', null, caller.principal);
@@ -253,6 +246,7 @@ export function sourceServices(deps: {
         if (labels) keepLabels(ctx, tx, now.id, ctx.normalize(labels));
         if (!input.enabled && now.two_way) dropAll(ctx, tx, now.id);
         const next = ctx.links.require(now.id);
+        holdWaiting(ctx, tx, next);
         jobs.fit(tx, next);
         linkChanged(ctx, tx, next);
         tx.afterCommit(() => ctx.wake(accountId));
@@ -304,7 +298,8 @@ export function sourceServices(deps: {
           title: title.slice(0, 1_000),
           url,
           state: state.slice(0, NAME),
-          imported: (known?.id ?? null) as `tsk_${string}` | null,
+          imported: (known?.external_account_id == null ? null : known.id) as
+            `tsk_${string}` | null,
         };
       });
     },
@@ -328,16 +323,20 @@ export function sourceServices(deps: {
       return ctx.db.write((tx) => {
         requireAccount(ctx, source, accountId);
         const known = ctx.board.reads.external.of(source, accountId, issue);
-        if (known) throw alreadyImported(known);
+        // A task whose link or account is gone comes back. Every other one is here already.
+        if (known && known.external_account_id !== null) throw alreadyImported(known);
         const link = ctx.links.inScope(source, accountId, issue.scopeId) ?? null;
         if (asked && link?.id !== asked.id) throw invalid('linkId');
-        const row = createImported(ctx, tx, {
-          source,
-          accountId,
-          link,
-          issue,
-          assignee: assigneeAgentId,
-        });
+        if (known) reattach(ctx, tx, known, { accountId, link, issue });
+        const row =
+          known ??
+          createImported(ctx, tx, {
+            source,
+            accountId,
+            link,
+            issue,
+            assignee: assigneeAgentId,
+          });
         // The intake watches the team or project of a single issue as well.
         if (!link) {
           ctx.feed.append(tx, [{ topic: 'taskSources', entityId: null, op: 'upsert' }]);

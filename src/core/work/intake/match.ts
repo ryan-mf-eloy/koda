@@ -135,11 +135,15 @@ export function createMatcher(
     accepts,
     /** True when the answer of a call in flight may still say who caused it. */
     waits: (event: Received) => canEcho(event) && deps.writes.pending(event.payload),
-    /** `only`: for one automation, when an event is looked at again. */
+    /**
+     * `only`: for one automation that has just come back, when an event of its absence is looked at
+     * again (R4344). The host kept what it handled, so the place of then does not decide any more.
+     */
     match(tx: WriteTx, event: Received, only?: string): void {
+      const seq = only === undefined ? event.seq : undefined;
       const { source, accountId, dedupKey, payloadBlobId, name, causedByRunId } = event.payload;
       const candidates = interests
-        .triggers(event.seq)
+        .triggers(seq)
         .filter((t) => t.source === source && t.accountId === accountId && t.event === name)
         .filter((t) => only === undefined || t.automationId === only);
       if (candidates.length === 0) return;
@@ -167,7 +171,7 @@ export function createMatcher(
           ...(shared ? { key: `e:${source}:${dedupKey}` } : {}),
           payloadBlob: payloadBlobId,
           at: event.at,
-          seq: event.seq,
+          ...(seq === undefined ? {} : { seq }),
         });
       }
     },

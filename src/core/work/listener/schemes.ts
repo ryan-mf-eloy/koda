@@ -8,7 +8,8 @@ const DELIVERY_ID_MAX = 200;
 
 export type Headers = Readonly<Record<string, string | undefined>>;
 export type Verdict =
-  | { ok: true; deliveryId: string }
+  /** `content`: what the signature covers, when it does not cover the id. The id alone can be made up. */
+  | { ok: true; deliveryId: string; content?: string }
   /** The step of L18 §4.3 that refused it, with the answer. */
   | { ok: false; step: 5 | 6; status: 400 | 401 };
 
@@ -53,10 +54,9 @@ const SCHEMES: Readonly<
     if (!parts.some((part) => part.startsWith('v1=') && same(expected, part.slice(3), 'hex')))
       return unsigned;
     if (!onTime(time, now)) return late;
-    const id =
-      headers['koda-delivery'] ??
-      createHash('sha256').update(`${time}.`).update(body).digest('hex');
-    return named(id) ? { ok: true, deliveryId: id } : unnamed;
+    const content = createHash('sha256').update(`${time}.`).update(body).digest('hex');
+    const id = headers['koda-delivery'] ?? content;
+    return named(id) ? { ok: true, deliveryId: id, content } : unnamed;
   },
   standard(headers, body, secret, now) {
     const id = headers['webhook-id'];

@@ -1,3 +1,4 @@
+import * as z from 'zod';
 import type { TaskPush } from '@koda/contracts/entities/task-sync';
 import type { Db, WriteTx } from '../../db';
 import { feedTask } from './announce';
@@ -18,6 +19,10 @@ export interface ExternalReads {
   unsentOf(linkId: string): TaskRow[];
   /** Imported one by one, without a link. */
   single(source: string, accountId: string): TaskRow[];
+  /** Imported once, and the link or the account that brought them is gone. */
+  detached(source: string): TaskRow[];
+  /** Fields with a change that found no room in the outbox. */
+  unsentFields(taskId: string): string[];
   /** The tasks an account brought, with or without a link. */
   ofAccount(accountId: string): TaskRow[];
   /** The labels the tracker knows the task by. */
@@ -63,6 +68,15 @@ export function externalReads({ conn }: Db): ExternalReads {
   const ofLink = by('t.external_link_id = ? order by t.id');
   const single = by('t.external_account_id = ? and t.source = ? and t.external_link_id is null');
   const ofAccount = by('t.external_account_id = ?');
+  const detached = by(
+    't.source = ? and t.external_account_id is null and t.external_ref is not null order by t.id',
+  );
+  const unsentFields = conn
+    .prepare(
+      `select u.key from tasks t, json_each(t.external_hashes, '$.unsent') u
+        where t.id = ? and t.external_hashes is not null`,
+    )
+    .pluck();
   const unsentOf = by(
     "t.external_link_id = ? and json_extract(t.external_hashes, '$.unsent') is not null order by t.id",
   );
@@ -94,6 +108,8 @@ export function externalReads({ conn }: Db): ExternalReads {
     unsentOf: (id) => unsentOf.all(id) as TaskRow[],
     single: (source, accountId) => single.all(accountId, source) as TaskRow[],
     ofAccount: (id) => ofAccount.all(id) as TaskRow[],
+    detached: (source) => detached.all(source) as TaskRow[],
+    unsentFields: (id) => unsentFields.all(id) as string[],
     labels: (id) => labels.all(id, 'upstream') as string[],
     ownLabels: (id) => labels.all(id, 'koda') as string[],
     knownLabels: (id) => known.all(id) as string[],
@@ -101,14 +117,21 @@ export function externalReads({ conn }: Db): ExternalReads {
   };
 }
 
+function scopeIn(hashes: string | null): string | null {
+  const parsed = z.object({ scope: z.string() }).safeParse(JSON.parse(hashes ?? 'null'));
+  return parsed.success ? parsed.data.scope : null;
+}
+
 export function externalWrites(ctx: BoardCtx): ExternalWrites {
   return {
     unlink(tx, taskId, forget) {
-      const { version } = requireTask(tx, taskId);
+      const { version, external_hashes: hashes } = requireTask(tx, taskId);
+      const scope = scopeIn(hashes);
       writeRow(tx, taskId, {
         external_link_id: null,
         external_account_id: null,
-        external_hashes: null,
+        // Where the issue was: a later link of the same team or project takes the task back.
+        external_hashes: forget || scope === null ? null : JSON.stringify({ scope }),
         external_field_times: null,
         external_state_id: null,
         external_assignee: null,

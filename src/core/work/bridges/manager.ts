@@ -154,12 +154,14 @@ export function createManager(deps: ManagerDeps) {
     params?: Record<string, string>,
   ): void {
     const mine = running.get(id);
-    if (!mine || mine.stop.signal.aborted) return;
-    const sent = mine.transport
+    const transport = ready(id);
+    if (!mine || !transport || mine.stop.signal.aborted || work?.outbound.rests(id)) return;
+    const sent = transport
       .send(message, noticeText(deps.locale(), key, params), mine.stop.signal)
-      .catch((error: unknown) =>
-        logger.info('chat notice not sent', { code: asKodaError(error).code }),
-      )
+      .catch((error: unknown) => {
+        logger.info('chat notice not sent', { code: asKodaError(error).code });
+        work?.outbound.slow(id, error, mine.stop.signal);
+      })
       .finally(() => ending.delete(sent));
     ending.add(sent);
   }

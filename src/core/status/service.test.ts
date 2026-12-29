@@ -73,7 +73,12 @@ interface Watcher {
 }
 
 function watch(
-  options: { clientId?: string; principal?: Principal; visible?: boolean } = {},
+  options: {
+    clientId?: string;
+    principal?: Principal;
+    visible?: boolean;
+    focus?: Parameters<Status['setFocus']>[1];
+  } = {},
 ): Watcher {
   const ctrl = new AbortController();
   const items: StatusWatchItem[] = [];
@@ -83,6 +88,7 @@ function watch(
       principal: options.principal ?? 'local-desktop',
       visible: options.visible ?? true,
       focused: true,
+      ...(options.focus ? { focus: options.focus } : {}),
       signal: ctrl.signal,
     })) {
       items.push(item);
@@ -242,6 +248,19 @@ describe('status.watch', () => {
     expect(focusChanges.slice(-2)).toEqual(['+' + repoId + '/run:42', '-' + repoId + '/run:42']);
     expect(focusChanges).toHaveLength(6);
   });
+  it('R4730: a stream that replaces the only one of a window takes its project again', async () => {
+    const repoId = t.ids.next('rep');
+    const focus = { project: { repoId, number: 17 } };
+    const first = watch({ clientId: 'win', focus });
+    await flush();
+    await first.stop();
+    const next = watch({ clientId: 'win', focus });
+    await flush();
+    const subject = repoId + '/17';
+    expect(focusChanges).toEqual(['+' + subject, '-' + subject, '+' + subject]);
+    await next.stop();
+  });
+
   it('L20 §5.12: a stale project does not leak subscriptions and shutdown releases active interest once', async () => {
     const clientId = 'test-client';
     const repoId = t.ids.next('rep');

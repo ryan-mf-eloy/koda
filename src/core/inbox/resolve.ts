@@ -2,14 +2,38 @@ import type { WriteTx } from '../db';
 import type { InboxContext } from './context';
 import type { InboxMatch } from './ports';
 
-const MATCH_SQL = {
-  approvalId: 'approval_id = @value',
-  reconnectHref:
-    "kind='failed' and title_key in ('inbox.mcp_auth_required','inbox.account_expired') and href=@value",
-  needsYouKey: 'needs_you_key = @value',
-  coalesceKey: 'coalesce_key = @value',
-  formsOfRun: "kind = 'decision' and coalesce_key like @value escape '\\'",
-} as const;
+/** Its needs-you row is still there, so the user still has to decide. */
+const PENDING = 'exists (select 1 from needs_you n where n.key = inbox_items.needs_you_key)';
+
+/** The unread items a match means, and the values its condition reads. */
+function conditionOf(match: InboxMatch): [sql: string, values: Record<string, string | null>] {
+  if ('approvalId' in match) return ['approval_id = @value', { value: match.approvalId }];
+  if ('reconnectHref' in match)
+    return [
+      `kind = 'failed' and href = @value
+         and title_key in ('inbox.mcp_auth_required', 'inbox.account_expired')`,
+      { value: match.reconnectHref },
+    ];
+  if ('needsYouKey' in match) return ['needs_you_key = @value', { value: match.needsYouKey }];
+  if ('coalesceKey' in match) return ['coalesce_key = @value', { value: match.coalesceKey }];
+  if ('formsOfRun' in match)
+    return [
+      "kind = 'decision' and coalesce_key like @value escape '\\'",
+      { value: `input:${match.formsOfRun.replace(/[\\%_]/g, '\\$&')}:%` },
+    ];
+  if ('outdated' in match)
+    return [
+      "needs_you_key = @value and kind = 'failed' and variant is not @variant",
+      { value: match.outdated, variant: match.now },
+    ];
+  if ('page' in match)
+    return [
+      `(href = @value or substr(href, 1, length(@value) + 1) in (@value || '?', @value || '/'))
+         and not ${PENDING}`,
+      { value: match.page },
+    ];
+  return [`needs_you_key is not null and not ${PENDING}`, {}];
+}
 
 /** `InboxResolver.resolve`: reads the unread items out of the inbox when their subject is gone. */
 export function resolveItems(
@@ -18,17 +42,16 @@ export function resolveItems(
   resolution: string,
   tx: WriteTx,
 ): string[] {
-  const [column, raw] = Object.entries(match)[0] as [keyof typeof MATCH_SQL, string];
-  const value = column === 'formsOfRun' ? `input:${raw.replace(/[\\%_]/g, '\\$&')}:%` : raw;
+  const [sql, values] = conditionOf(match);
   const ids = tx.conn
     .prepare(
       `update inbox_items set read_at = @now,
          resolved_option_id = case when kind = 'decision' then coalesce(resolved_option_id, @resolution)
            else resolved_option_id end
-       where read_at is null and ${MATCH_SQL[column]} returning id`,
+       where read_at is null and ${sql} returning id`,
     )
     .pluck()
-    .all({ now: ctx.clock.now(), resolution, value }) as string[];
+    .all({ now: ctx.clock.now(), resolution, ...values }) as string[];
   if (ids.length > 0) ctx.changed(tx, ids);
   return ids;
 }

@@ -5,13 +5,19 @@ import type { UpstreamSelf } from './ports';
 
 /** Who an account is at the tracker, as it said last. */
 
-const Self = z.object({ id: z.string(), name: z.string(), siteId: z.string() });
+const Self = z.object({
+  id: z.string(),
+  name: z.string(),
+  siteId: z.string(),
+  /** The credential that was asked: another one can be of another person. */
+  credential: z.string().nullable().default(null),
+});
 const key = (accountId: string) => `task-sync.self:${accountId}`;
 
 export function selfOf(
   { meta }: Pick<SyncCtx, 'meta'>,
   accountId: string,
-): UpstreamSelf | undefined {
+): (UpstreamSelf & { credential: string | null }) | undefined {
   const parsed = Self.safeParse(meta.get(key(accountId)));
   return parsed.success ? parsed.data : undefined;
 }
@@ -20,9 +26,10 @@ export function keepSelf(
   ctx: Pick<SyncCtx, 'meta'>,
   tx: WriteTx,
   accountId: string,
-  self: UpstreamSelf,
+  { id, name, siteId }: UpstreamSelf,
+  credential: string | null,
 ) {
-  ctx.meta.set(tx, key(accountId), { id: self.id, name: self.name, siteId: self.siteId });
+  ctx.meta.set(tx, key(accountId), { id, name, siteId, credential });
 }
 
 /** The labels a link's tracker has, so that one added here is known to exist there (R4283). */

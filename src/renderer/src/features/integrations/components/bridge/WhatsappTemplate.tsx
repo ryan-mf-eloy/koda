@@ -14,8 +14,10 @@ export function WhatsappTemplate({ settings }: { settings: Settings }) {
   const { t } = useTranslation('integrations');
   const id = useId();
   const { whatsappTemplate: saved, accountId } = settings;
-  const [name, setName] = useState(saved?.name ?? '');
-  const [language, setLanguage] = useState(saved?.language ?? '');
+  /** What was typed; a field that nobody touched shows what is saved. */
+  const [typed, setTyped] = useState<{ name?: string; language?: string }>({});
+  const name = typed.name ?? saved?.name ?? '';
+  const language = typed.language ?? saved?.language ?? '';
   const [invalid, setInvalid] = useState(false);
   const { run, state } = useCommand('bridge.setSettings');
   const none = name.trim() === '' && language.trim() === '';
@@ -23,7 +25,10 @@ export function WhatsappTemplate({ settings }: { settings: Settings }) {
     const next = { name: name.trim(), language: language.trim() };
     const wrong = !none && !(NAME.test(next.name) && LANGUAGE.test(next.language));
     setInvalid(wrong);
-    if (!wrong) await run({ accountId, whatsappTemplate: none ? null : next });
+    if (wrong || state === 'pending') return;
+    if (!(await run({ accountId, whatsappTemplate: none ? null : next }))) return;
+    // What was typed while the save was on its way is not in what was sent, and stays.
+    setTyped((now) => (now.name === typed.name && now.language === typed.language ? {} : now));
   };
   const dirty = name.trim() !== (saved?.name ?? '') || language.trim() !== (saved?.language ?? '');
   return (
@@ -45,7 +50,7 @@ export function WhatsappTemplate({ settings }: { settings: Settings }) {
             value={name}
             spellCheck={false}
             placeholder="follow_up"
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => setTyped((now) => ({ ...now, name: event.target.value }))}
           />
         </Field>
         <Field label={t('bridge.templateLanguage')} htmlFor={`${id}-language`}>
@@ -54,7 +59,7 @@ export function WhatsappTemplate({ settings }: { settings: Settings }) {
             value={language}
             spellCheck={false}
             placeholder="pt_BR"
-            onChange={(event) => setLanguage(event.target.value)}
+            onChange={(event) => setTyped((now) => ({ ...now, language: event.target.value }))}
           />
         </Field>
       </div>

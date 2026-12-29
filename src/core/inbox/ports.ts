@@ -1,5 +1,10 @@
 import type * as z from 'zod';
-import type { InboxCounts, InboxFilter, InboxItem } from '@koda/contracts/entities/inbox';
+import type {
+  InboxCounts,
+  InboxFilter,
+  InboxItem,
+  InboxVariant,
+} from '@koda/contracts/entities/inbox';
 import type { EventPayload } from '@koda/contracts/events';
 import type { MessageParamsSchema } from '@koda/contracts/schemas/error';
 import type { InboxListInputSchema } from '@koda/contracts/rpc/search';
@@ -21,7 +26,7 @@ type MessageParams = z.output<typeof MessageParamsSchema>;
 export interface InboxWriter {
   /**
    * Inserts an unread item, or coalesces it into the unread, awake item with the same
-   * `coalesceKey` (L25 §5.5: `count + 1`, `at`, body, detail and `event_seq` updated). Writes in
+   * `coalesceKey` (L25 §5.5: `count + 1`, and the item is about the newest occurrence). Writes in
    * `tx` when given.
    */
   add(item: NewInboxItem, tx?: WriteTx): { id: string; coalesced: boolean };
@@ -34,10 +39,18 @@ export type InboxMatch =
   | { needsYouKey: string }
   | { coalesceKey: string }
   /** Form items of a run: `coalesce_key` `input:<run>:<waitSeq>`. */
-  | { formsOfRun: string };
+  | { formsOfRun: string }
+  /** Failures of a needs-you key that say something else than its subject says `now`. */
+  | { outdated: string; now: InboxVariant | null }
+  /** Items that open this page, or something on it, and ask for nothing (L25 §5.6). */
+  | { page: string }
+  /** Items of a needs-you key whose row is gone. */
+  | { orphans: true };
 
 /** The write port that closes items when the thing they ask about is gone (L25 §4.1). */
 export interface InboxResolver {
+  /** True when an item with this key was made at or after `since`, read or not. */
+  seen(coalesceKey: string, since: number, tx: WriteTx): boolean;
   /**
    * Marks the matching unread items (snoozed too) read in `tx`; a `decision` gets
    * `resolved_option_id = resolution` (the answer, `expired`, `closed`). Returns the ids closed.
@@ -98,6 +111,8 @@ export interface InboxService extends InboxWriter, InboxResolver, NoticeSource {
    * `approvals` gives a decision its options.
    */
   attachNeedsYou(approvals?: ApprovalLookup): void;
+  /** The daily retention (L25 §2.2). Returns how many items went. */
+  prune(): number;
   /** Arms the wake-up of snoozed items (a feed row when one wakes). */
   start(): void;
   stop(): void;

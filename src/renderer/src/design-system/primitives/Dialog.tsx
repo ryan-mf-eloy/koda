@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Dialog as RDialog } from 'radix-ui';
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { duration, ease } from '@/design-system/tokens';
+import { useHold } from '@/shared/hooks/use-hold';
 import { cn } from '@/shared/lib/cn';
 import { useReducedMotion } from '@/shared/preferences';
 import { IconButton } from './IconButton';
@@ -27,6 +28,8 @@ export interface DialogProps {
   size?: keyof typeof widths;
   /** Buttons, right-aligned in the footer. */
   footer?: ReactNode;
+  /** The command of a dialog that closes on success is on its way: the body takes no input. */
+  busy?: boolean;
   children?: ReactNode;
   /** Accessible label of the close button. */
   closeLabel?: string;
@@ -53,6 +56,7 @@ export function Dialog({
   description,
   size = 'md',
   footer,
+  busy = false,
   children,
   closeLabel = 'Close',
   hideClose = false,
@@ -64,6 +68,7 @@ export function Dialog({
   const [innerOpen, setInnerOpen] = useState(defaultOpen);
   const isOpen = open ?? innerOpen;
   const reduced = useReducedMotion();
+  const body = useHold<HTMLDivElement>(busy);
 
   const setOpen = (next: boolean) => {
     setInnerOpen(next);
@@ -123,6 +128,7 @@ export function Dialog({
                 </header>
                 {children ? (
                   <div
+                    ref={body}
                     className={cn(
                       'min-h-0 flex-1 overflow-y-auto px-5 pb-4 text-sm',
                       bodyClassName,

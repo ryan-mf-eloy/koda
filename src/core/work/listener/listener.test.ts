@@ -116,6 +116,7 @@ it('L18 §4.3: a web page, an upgrade and any other path or method are 404 befor
   for (const patch of [
     { headers: { origin: 'https://a.example' } },
     { headers: { upgrade: 'websocket' } },
+    { headers: { upgrade: 'h2c, websocket' } },
     { method: 'GET' },
     { path: '/' },
     { path: '/hooks/' },
@@ -125,6 +126,33 @@ it('L18 §4.3: a web page, an upgrade and any other path or method are 404 befor
     expect((await t.send(request(patch)))?.status).toBe(404);
   expect(t.route).not.toHaveBeenCalled();
   expect((await t.send(request()))?.status).toBe(202);
+  // A sender that speaks HTTP/2 offers it and takes HTTP/1.1.
+  expect((await t.send(request({ headers: { upgrade: 'h2c' } })))?.status).toBe(202);
+});
+
+it('L18 §6: after a failure of the system the next change opens the listener', async () => {
+  const m = machine();
+  let broken = true;
+  const listener = createListener({
+    listen: (...args) =>
+      broken
+        ? Promise.reject(Object.assign(new Error('EMFILE'), { code: 'EMFILE' }))
+        : m.listen(...args),
+    settings: { port: () => 47_823, baseUrl: () => null },
+    failed: vi.fn(),
+  });
+  listener.add(
+    '/hooks/',
+    () => Promise.resolve({ status: 202 }),
+    () => true,
+  );
+  await expect(listener.sync()).rejects.toThrow('EMFILE');
+  broken = false;
+  await listener.sync();
+  expect(m.bound).toEqual([47_823]);
+  broken = true;
+  await listener.close();
+  expect(m.busy.size).toBe(0);
 });
 
 it('L18 AC 13: the 61st request in a minute is refused without reading its body', async () => {
@@ -235,7 +263,9 @@ it.each(['koda', 'standard', 'github'] as const)(
     const headers = signHook(scheme, { body: '{}', deliveryId: 'd1', now: NOW }, SECRET);
     const verify = (body = '{}', secret = SECRET, now = NOW) =>
       verifyHook(scheme, { headers, body: bytes(body) }, secret, now);
-    expect(verify()).toEqual({ ok: true, deliveryId: 'd1' });
+    // The id of a `koda` delivery is not in what it signs, so the signed words count as well (R4643).
+    const content = scheme === 'koda' ? { content: expect.stringMatching(/^[0-9a-f]{64}$/) } : {};
+    expect(verify()).toEqual({ ok: true, deliveryId: 'd1', ...content });
     expect(verify('{ }')).toMatchObject({ status: 401 });
     expect(verify('{}', 'whsec_b3RoZXI=')).toMatchObject({ status: 401 });
     expect(verifyHook(scheme, { headers: {}, body: bytes('{}') }, SECRET, NOW).ok).toBe(false);

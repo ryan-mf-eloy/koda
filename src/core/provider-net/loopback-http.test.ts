@@ -125,6 +125,10 @@ it('L18 §5.5: an upgrade, a tunnel and a continue never reach the handler', asy
     /^HTTP\/1\.1 431 /,
   );
   expect(handle).not.toHaveBeenCalled();
+  const offer =
+    'Connection: Upgrade, HTTP2-Settings\r\nUpgrade: h2c\r\nHTTP2-Settings: AAEAAEAA\r\n';
+  expect(await raw(server.port, head(offer))).toMatch(/^HTTP\/1\.1 200 /);
+  expect(handle).toHaveBeenCalledOnce();
 });
 
 it('L18 §5.5: a handler that throws answers 500 and says nothing', async () => {

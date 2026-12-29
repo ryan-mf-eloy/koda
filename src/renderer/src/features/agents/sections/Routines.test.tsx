@@ -91,6 +91,30 @@ describe('the routines of an agent', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('keeps what is typed while the save of a routine is on its way', async () => {
+    const harness = await open();
+    const card = screen.getByRole('article', { name: 'Morning digest' });
+    const menu = within(card).getAllByRole('button').at(-1)!;
+    fireEvent.keyDown(menu, { key: 'Enter' });
+    await advance(300);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Edit' }));
+    await advance(1_000);
+    const dialog = screen.getByRole('dialog');
+    const field = (name: string) => within(dialog).getByLabelText(name);
+    const save = () => fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    fireEvent.change(field('Name'), { target: { value: 'Renamed' } });
+    save();
+    fireEvent.change(field('Instruction'), { target: { value: 'typed while saving' } });
+    await advance(1_000);
+    expect(field('Instruction')).toHaveValue('typed while saving');
+    save();
+    await advance(1_000);
+    expect(
+      harness.callsTo('routines.update').map((call) => (call.input as { patch: unknown }).patch),
+    ).toEqual([{ name: 'Renamed' }, { prompt: 'typed while saving' }]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
   it('is announced as coming soon by a Core without routines', async () => {
     await open({ missing: ['routines.list'] });
     expect(screen.queryByText('No routines yet')).toBeNull();

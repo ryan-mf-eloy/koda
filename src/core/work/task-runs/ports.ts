@@ -70,6 +70,8 @@ export interface TaskRunDeps extends EventPublisher {
   board: Pick<TaskBoard, 'reads' | 'writes'>;
   engine: TaskEngine;
   agents: TaskAgents;
+  /** L09 §5.16. */
+  killSwitch: { isEngaged(): boolean };
   /** Wraps a third party's or a model's text as data (L09 §5.7). */
   untrusted(text: string, source: string): string;
   limits: { chainDepth(): number; startsPerRoot(): number };

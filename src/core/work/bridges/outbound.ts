@@ -2,7 +2,7 @@ import type { WriteTx } from '../../db';
 import { asKodaError } from '../../kernel';
 import type { Pairing } from './pairing';
 import type { BridgesDeps, ReplyTarget, Transport } from './ports';
-import { finalReply, fileParts, textParts, type ReplyRow } from './replies';
+import { finalReply, fileParts, HELD, textParts, type ReplyRow } from './replies';
 import { readSettings, templateOf } from './settings';
 
 /** The final reply of a run goes back to the chat and the sender of its message (§5.14 rule 8). */
@@ -12,6 +12,13 @@ const KEPT = 7 * 24 * 3_600_000;
 
 /** What the inbox says of a reply that needs a person. */
 export type ReplyTrouble = 'uncertain' | 'held' | 'refused';
+
+/** How long the vendor asked the account to wait. */
+function told(error: unknown): number | null {
+  const { code, messageRef } = asKodaError(error);
+  if (code !== 'rpc.rate_limited') return null;
+  return Number(messageRef.params?.['seconds'] ?? 0) * 1_000 || null;
+}
 
 interface OutboundDeps extends Pick<
   BridgesDeps,
@@ -83,8 +90,8 @@ export function createOutbound(deps: OutboundDeps) {
         ? await step(row, () => template.send(target, chosen, texts.join('\n'), signal))
         : null;
     if (sent === 'whole' && !more) finish(row);
-    // The person has the start of it. The rest follows once they write again.
-    else if (sent !== null) mark(row, 'held', 1);
+    // The person has the start of it, or all of its words. The rest follows once they write again.
+    else if (sent !== null) mark(row, 'held', HELD + (sent === 'whole' ? texts.length : 0));
     else settle(row, 'held', 0);
   }
 
@@ -121,7 +128,7 @@ export function createOutbound(deps: OutboundDeps) {
 
   /** The time to wait before the account may send again, or null to go on with the next reply. */
   function failed(row: ReplyRow, error: unknown, signal: AbortSignal): number | null {
-    const { code, messageRef } = asKodaError(error);
+    const { code } = asKodaError(error);
     deps.logger.warn('chat reply not sent', { code });
     if (code === 'run.outcome_unknown') {
       settle(row, 'uncertain');
@@ -132,7 +139,7 @@ export function createOutbound(deps: OutboundDeps) {
       return null;
     }
     const waits: Partial<Record<typeof code, number>> = {
-      'rpc.rate_limited': Number(messageRef.params?.['seconds'] ?? 0) * 1_000 || RETRY,
+      'rpc.rate_limited': told(error) ?? RETRY,
       'net.unreachable': RETRY,
       'net.timeout': RETRY,
       'rpc.cancelled': RETRY,
@@ -178,10 +185,12 @@ export function createOutbound(deps: OutboundDeps) {
   }
 
   function rest(accountId: string, wait: number, signal: AbortSignal): void {
-    resting.set(accountId, clock.now() + wait);
+    resting.set(accountId, Math.max(resting.get(accountId) ?? 0, clock.now() + wait));
     const end = () => {
       stop();
       signal.removeEventListener('abort', end);
+      // It was told to wait again in the meantime, and longer.
+      if (!signal.aborted && (resting.get(accountId) ?? 0) > clock.now()) return;
       resting.delete(accountId);
       pump(accountId, signal);
     };
@@ -218,6 +227,13 @@ export function createOutbound(deps: OutboundDeps) {
 
   return {
     pump,
+    /** Nothing at all is sent while the account was told to wait (R4310). */
+    rests: (accountId: string) => (resting.get(accountId) ?? 0) > clock.now(),
+    /** Something else than a reply was sent too fast. */
+    slow(accountId: string, error: unknown, signal: AbortSignal): void {
+      const wait = told(error);
+      if (wait !== null && !signal.aborted) rest(accountId, wait, signal);
+    },
     /** Sends that the last Core did not see the end of. */
     recover(): void {
       const cut = db.conn

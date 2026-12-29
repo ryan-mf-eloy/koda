@@ -1,10 +1,10 @@
 import { createHash } from 'node:crypto';
-import type { TaskHoldReason } from '@koda/contracts/entities/task-sync';
 import type { WriteTx } from '../../db';
 import type { LocalEdit, TaskRow, TaskSyncHooks, UnsentComment, Writer } from '../board';
 import { announceHeld, endRow, linkChanged, type SyncCtx } from './context';
 import { dayOf } from './due';
 import { agreedOf, fieldHash, hashOf, labelsForm, type Agreed } from './fields';
+import { holdOf, isText, lateHold } from './holds';
 import type { LinkRow } from './links';
 import type { Hold, OutboxRow, PushValue } from './outbox';
 import type { IssueField, UpstreamSelf } from './ports';
@@ -12,7 +12,6 @@ import { labelsOf, selfOf } from './self';
 
 /** Puts what changed in Koda into the outbox, in the transaction of the change (L17 §5.10.5). */
 
-const TEXTS = new Set<IssueField>(['title', 'description']);
 export const COMMENT_MAX = 10_000;
 
 /** The value of a field as the tracker would get it. Undefined: Koda keeps it for itself. */
@@ -48,23 +47,6 @@ export function pushValue(
       if (!link.assign_upstream || task.assignee_agent_id === null || !self) return undefined;
       return { to: self.id, shown: self.name };
   }
-}
-
-const isForeign = (by: Writer, task: TaskRow) =>
-  by.run !== undefined && by.run.worksOnTaskId !== task.id && by.run.routesTaskId !== task.id;
-
-function holdReason(
-  link: LinkRow,
-  task: TaskRow,
-  field: IssueField | 'comment',
-  by: Writer,
-): TaskHoldReason | undefined {
-  if (isForeign(by, task)) return 'other_issue';
-  const text = field === 'comment' || TEXTS.has(field);
-  if (text && by.run?.tainted === true && !link.push_agent_text) return 'held_text';
-  if (field === 'comment' && by.actor.kind === 'agent' && !link.push_agent_comments)
-    return 'agent_comment';
-  return undefined;
 }
 
 const authorOf = ({ actor }: Pick<Writer, 'actor'>) =>
@@ -124,10 +106,14 @@ export function queueField(
   const { link, task, field, at } = input;
   const agreed = agreedOf(task.external_hashes);
   const value = pushValue(ctx, link, task, field, agreed);
-  if (!value) return;
+  const before = ctx.outbox.waiting(task.id, field);
+  if (!value) {
+    // What waits says something that the task no longer says.
+    if (before) endRow(ctx, tx, before, 'dropped', 'replaced');
+    return;
+  }
   const hash = fieldHash(link.source, field, value.to);
   const base = agreed[field] ?? null;
-  const before = ctx.outbox.waiting(task.id, field);
   const sending = ctx.outbox
     .ofTask(task.id)
     .some((row) => row.field === field && row.state === 'sending');
@@ -241,7 +227,9 @@ export function queueUnsent(ctx: SyncCtx, tx: WriteTx, link: LinkRow, task: Task
       ? `agent:${event.actor_agent_id}`
       : event.actor_kind;
   for (const event of ctx.board.reads.external.unsentComments(task.id)) {
-    const hold = ctx.outbox.hold(task.id, event.id);
+    const hold =
+      ctx.outbox.hold(task.id, event.id) ??
+      lateHold(ctx, link, { eventId: event.id, author: author(event) });
     queueComment(ctx, tx, {
       link,
       task: row,
@@ -255,19 +243,26 @@ export function queueUnsent(ctx: SyncCtx, tx: WriteTx, link: LinkRow, task: Task
   }
 }
 
+/** Remembers whose words are in a text that does not leave now. */
+function keepHold(
+  ctx: SyncCtx,
+  tx: WriteTx,
+  link: LinkRow | undefined,
+  task: TaskRow,
+  field: 'title' | 'description',
+  by: Writer,
+): void {
+  const source = task.source === 'jira' ? 'jira' : 'linear';
+  const hash = fieldHash(source, field, task[field]);
+  if (hash === agreedOf(task.external_hashes)[field]) {
+    ctx.outbox.dropHold(tx, task.id, field);
+    return;
+  }
+  const hold = holdOf(ctx, link, task, field, by) ?? ctx.outbox.hold(task.id, field);
+  if (hold) ctx.outbox.putHold(tx, task.id, hold, hash);
+}
+
 export function syncHooks(ctx: SyncCtx): TaskSyncHooks {
-  const newHold = (
-    link: LinkRow,
-    task: TaskRow,
-    field: IssueField | 'comment',
-    by: Writer,
-    key: string,
-  ) => {
-    const reason = holdReason(link, task, field, by);
-    return reason === undefined
-      ? undefined
-      : { field: key, reason, sources: [...(by.run?.taintSources ?? [])], since: ctx.clock.now() };
-  };
   const wake = (tx: WriteTx, link: LinkRow) => {
     linkChanged(ctx, tx, link);
     tx.afterCommit(() => ctx.wake(link.account_id));
@@ -275,7 +270,12 @@ export function syncHooks(ctx: SyncCtx): TaskSyncHooks {
   return {
     edited({ task, fields, by }: LocalEdit, tx) {
       const link = linkOf(ctx, task);
-      if (!link?.two_way) return;
+      if (!link?.two_way) {
+        // The link may write later, and a word of an agent is then still in the text (R4702).
+        for (const field of task.external_account_id === null ? [] : fields.filter(isText))
+          keepHold(ctx, tx, link, task, field, by);
+        return;
+      }
       if (fields.includes('labels')) adoptKnown(ctx, tx, link, task);
       for (const field of fields)
         queueField(ctx, tx, {
@@ -285,7 +285,7 @@ export function syncHooks(ctx: SyncCtx): TaskSyncHooks {
           author: authorOf(by),
           tainted: by.run?.tainted ?? false,
           at: ctx.clock.now(),
-          hold: newHold(link, task, field, by, field),
+          hold: holdOf(ctx, link, task, field, by),
         });
       wake(tx, link);
     },
@@ -300,7 +300,7 @@ export function syncHooks(ctx: SyncCtx): TaskSyncHooks {
         author: authorOf(by),
         tainted: by.run?.tainted ?? false,
         at: ctx.clock.now(),
-        hold: newHold(link, task, 'comment', by, eventId),
+        hold: holdOf(ctx, link, task, 'comment', by, eventId),
       });
       wake(tx, link);
     },

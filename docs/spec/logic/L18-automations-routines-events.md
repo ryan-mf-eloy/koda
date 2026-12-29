@@ -235,14 +235,16 @@ doc). Notifications follow the rows of the inbox (R4260) and search follows the 
 This is the only place for consumer positions (R4104). The M7 migration moves the positions of
 `inbox`, `needs-you` and `activity` from `kernel_meta`. When a row is missing, as after an import,
 `triggers`, `task-rules`, `task-sync` and `inbox` start at the head of `events`, so
-nothing old fires or notifies again. `needs-you`, `task-dev` and `activity` rebuild their
-projection and then take the head. The lowest position is the floor of the event trim (L02 §5.7).
+nothing old fires or notifies again. `needs-you`, `task-dev`, `task-runs` and `activity` rebuild their
+projection and then take the head. A rebuild that fails leaves the row missing, so it is tried again
+with the next event and at the next start (R4713). The lowest position is the floor of the event trim (L02 §5.7).
 Every consumer therefore moves to the head when it starts, even past events it does not read
 (R4135).
 
 An event whose handler throws leaves nothing behind. Its consumer waits 1 s, whatever other events
 arrive meanwhile, and tries it again, three times in all. Then the consumer passes the event over
-and, when it has a projection, rebuilds it. The other consumers are not held back (R4104, R4579).
+and, when it has a projection, rebuilds it; a rebuild that fails here is tried again with the next
+event. The other consumers are not held back (R4104, R4579, R4713).
 
 An event that `triggers` keeps for later (the match waits for the answer of a call, or the facts of a
 Koda event are read) stands in a list in `kernel_meta`. When it fails it is tried again after one
@@ -779,38 +781,43 @@ desktop row above, owed to the host like a pause.
 | `running`                        | L06 run enters `waiting_*`, `held` or `paused`                                                                                                                                                                             | `running`; the max-time clock stops; the hold or wait is shown in the run row                                                                                    |
 | `running`                        | L06 run `held` for 30 min with reason `approval-expired`, or `held`/`paused` for 24 h with any other reason, or `interrupted` for 24 h (R4169)                                                                             | `failed` (`automation.stalled`); the L06 run is cancelled; counts toward auto-pause                                                                              |
 | `queued`·`prechecking`·`running` | cancel by user                                                                                                                                                                                                             | `cancelled`                                                                                                                                                      |
+| `queued`·`prechecking`           | the automation was turned off since the trigger was accepted (not for `manual` and `test`), or it waits for a person to review it (`needs-confirmation`, `import`) (R4640)                                                 | `cancelled`, when its turn comes                                                                                                                                 |
 | `queued`·`running`               | Core restart                                                                                                                                                                                                               | resumed per L06 recovery; `prechecking` restarts the precheck                                                                                                    |
 
 `success`, `failed`, `skipped`, `cancelled` are terminal. **Fingerprint** (automations #13): the
 precheck's stdout is the only input; `skip_if_unchanged` needs a precheck (§2.1). `last_fingerprint`
 is set to the run's `fingerprint` in the transaction that ends the run `success` or `skipped`
 (`no-update`), never at the precheck, so a run that fails, times out or is cancelled leaves it
-unchanged and the next occurrence processes the same change again. Success resets `consecutive_failures`;
+unchanged and the next occurrence processes the same change again. A run whose conversation is busy
+after its precheck passed keeps the output and tries every 30 s: the command runs once, unless the
+Core restarts meanwhile (R4712). Success resets `consecutive_failures`;
 `failed` (including `timeout` and `stalled`) increments it; skips and cancels leave it. Because a
 stalled run ends, a held run cannot keep an `overlap: skip` automation skipping forever, and neither can one that
 recovery leaves `interrupted`.
 
 ### 4.3 Webhook delivery
 
-A request with an `Origin` header or an `Upgrade` is answered 404 before step 1 and does not count
-in the rate, because no webhook sender is a web page (R4134).
+A request with an `Origin` header or an `Upgrade` other than `h2c` is answered 404 before step 1 and
+does not count in the rate, because no webhook sender is a web page (R4134). An offer of `h2c` is
+ignored and the request is served over HTTP/1.1: clients that speak HTTP/2 send it with their first
+request (R4701).
 
 Checks run in order; the first failure answers. "Row" says whether a `webhook_deliveries` row is
 written (§2.3); only a written row reserves the delivery id for step 7.
 
-| Step | Check                                                                                                 | Failure response                                                                               | Row            |
-| ---- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | -------------- |
-| 1    | method `POST`, path `/hooks/<token>` known and enabled                                                | 404 (same for unknown, disabled, deleted)                                                      | no             |
-| 2    | per-token rate ≤ 60 requests/min (`/events/` tokens: 600, see below), checked before the body is read | 429 with `Retry-After`                                                                         | no             |
-| 3    | `Content-Length` ≤ body limit; streamed count ≤ limit                                                 | 413                                                                                            | no             |
-| 4    | `Content-Type` `application/json` (charset utf-8)                                                     | 415                                                                                            | no             |
-| 5    | signature valid for the scheme (§5.5), constant-time compare                                          | 401                                                                                            | no             |
-| 6    | timestamp within ±300 s (`koda`, `standard`); delivery id present where the scheme requires it        | 401 / 400                                                                                      | no             |
-| 7    | no `accepted` or `filtered` row for this delivery id within its retention (§2.3)                      | 200 `{ duplicate: true }`                                                                      | no             |
-| 8    | kill switch not engaged (L09 §5.16)                                                                   | 503 with `Retry-After: 60`; one collapsed `skipped` (`kill-switch`) run row per hour (§5.10)   | no             |
-| 9    | JSON parses, depth ≤ 32                                                                               | 400                                                                                            | no             |
-| 10   | filter matches                                                                                        | 202, no run                                                                                    | yes `filtered` |
-| 11   | all passed                                                                                            | 202 `{ accepted: true, runId }` after the delivery row and queued run commit (one transaction) | yes `accepted` |
+| Step | Check                                                                                                                          | Failure response                                                                               | Row            |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- | -------------- |
+| 1    | method `POST`, path `/hooks/<token>` known and enabled                                                                         | 404 (same for unknown, disabled, deleted)                                                      | no             |
+| 2    | per-token rate ≤ 60 requests/min (`/events/` tokens: 600, see below), checked before the body is read                          | 429 with `Retry-After`                                                                         | no             |
+| 3    | `Content-Length` ≤ body limit; streamed count ≤ limit                                                                          | 413                                                                                            | no             |
+| 4    | `Content-Type` `application/json` (charset utf-8)                                                                              | 415                                                                                            | no             |
+| 5    | signature valid for the scheme (§5.5), constant-time compare                                                                   | 401                                                                                            | no             |
+| 6    | timestamp within ±300 s (`koda`, `standard`); delivery id present where the scheme requires it                                 | 401 / 400                                                                                      | no             |
+| 7    | no `accepted` or `filtered` row for this delivery id, or for the signed content of `koda` (R4643), within its retention (§2.3) | 200 `{ duplicate: true }`                                                                      | no             |
+| 8    | kill switch not engaged (L09 §5.16)                                                                                            | 503 with `Retry-After: 60`; one collapsed `skipped` (`kill-switch`) run row per hour (§5.10)   | no             |
+| 9    | JSON parses, depth ≤ 32                                                                                                        | 400                                                                                            | no             |
+| 10   | filter matches                                                                                                                 | 202, no run                                                                                    | yes `filtered` |
+| 11   | all passed                                                                                                                     | 202 `{ accepted: true, runId }` after the delivery row and queued run commit (one transaction) | yes `accepted` |
 
 A delivery refused at steps 8 or 9 is therefore accepted when the sender retries it after the kill
 switch is released or with a corrected body, and runs once; a retry of an accepted delivery is a
@@ -896,7 +903,8 @@ between commit and dispatch leaves a `queued` row that boot recovery dispatches;
 commit fires `T` again (still once, by the unique keys). An occurrence never fires when `T ≤
 last_scheduled_at`. Creating an automation, enabling it, and changing `cron` or `tz` set
 `last_scheduled_at = now` in the same transaction, so none of them produces catch-up runs (work#5).
-Cron: 5 fields, standard ranges, lists, ranges and steps; no seconds field; minimum interval 5
+A change of `cron` or `tz` also clears `local_occurrence` on the earlier rows: under other fields or
+in another zone the same local time is another occurrence (R4708). Cron: 5 fields, standard ranges, lists, ranges and steps; no seconds field; minimum interval 5
 minutes (`*/5`); presets are the UI's (`hourly`, `daily`, `weekdays`, `weekly`, `custom`). The
 desktop Core schedules, except automations installed on a host that runs on its own (§5.13, R62).
 
@@ -946,7 +954,11 @@ non-portable job kind to L02's list.
   `local_occurrence` and fire on each distinct UTC hour.
 - Clock jumps: every 60 s the Core compares wall-clock and monotonic elapsed time; a difference
   over 120 s is a jump. Forward: missed-run rules apply. Backward: `last_scheduled_at` blocks
-  refiring; `next_run_at` is recomputed from the new now. A zone change of the OS does not change
+  refiring; `next_run_at` is recomputed from the new now. A `last_scheduled_at` more than a day
+  ahead of the clock was written while the clock was wrong and would silence the schedule until
+  then: the scan goes on from now, and the unique instant keeps what already ran from running again
+  (R4710). When the clock comes to that mark after all, as on a computer that starts years behind
+  until it reaches a time server, nothing up to the mark is due. A zone change of the OS does not change
   any automation (each carries its own `tz`).
 
 ### 5.4 App closed, asleep, background
@@ -997,7 +1009,7 @@ secret authenticates the body. Signature schemes:
 
 | Scheme                         | Headers                                                                        | Signed bytes                                                                                                          | Replay window                                         | Delivery id                                                                      |
 | ------------------------------ | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `koda` (Stripe-compatible)     | `Koda-Signature: t=<unix>,v1=<hex>`, `Koda-Delivery: <id>`                     | `${t}.${rawBody}`                                                                                                     | ±300 s                                                | `Koda-Delivery`; when absent, hex sha256 of `${t}.${rawBody}`                    |
+| `koda` (Stripe-compatible)     | `Koda-Signature: t=<unix>,v1=<hex>`, `Koda-Delivery: <id>`                     | `${t}.${rawBody}`                                                                                                     | ±300 s                                                | `Koda-Delivery`, and always hex sha256 of `${t}.${rawBody}` (R4643)              |
 | `standard` (Standard Webhooks) | `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64>`            | `${id}.${ts}.${rawBody}`                                                                                              | ±300 s                                                | `webhook-id`, required (400 without)                                             |
 | `github`                       | `X-Hub-Signature-256: sha256=<hex>`, `X-GitHub-Delivery`                       | raw body                                                                                                              | none: delivery-id dedup for 90 days (declared weaker) | `X-GitHub-Delivery`, required (400 without)                                      |
 | `gitlab`                       | `X-Gitlab-Token` (shared token, constant-time equality), `X-Gitlab-Event-UUID` | — (no body signature; declared weaker, the URL token and the shared token must both match)                            | none: id dedup                                        | `X-Gitlab-Event-UUID`, required                                                  |
@@ -1007,6 +1019,13 @@ secret authenticates the body. Signature schemes:
 | `sentry`                       | `Sentry-Hook-Signature: <hex>`, `Request-ID`                                   | raw body                                                                                                              | none (id dedup)                                       | `Request-ID`                                                                     |
 | `jira`                         | `X-Hub-Signature: sha256=<hex>`, `X-Atlassian-Webhook-Identifier`              | raw body                                                                                                              | none (id dedup)                                       | `X-Atlassian-Webhook-Identifier`                                                 |
 | `gmail-pubsub`                 | `Authorization: Bearer <Google-signed OIDC JWT>`                               | JWT signature (Google's JWKS, cached 1 h), `aud` = the subscription URL, `email` = the service account the user named | JWT `exp`                                             | Pub/Sub `message.messageId`                                                      |
+
+The `Koda-Delivery` id is not part of what `koda` signs, so somebody who saw one request could send
+it again under another id inside the replay window. Koda therefore remembers the signed content of
+an accepted `koda` delivery as well as its id. Two deliveries with the same body that were signed in
+the same second count as one: a sender for which each counts puts something of its own in the body
+(R4643). `github` has the same limit on a `/hooks/` address without a remedy, because it signs no
+time: a repeat of the same body can be meant.
 
 The presets of the second table of §5.7.1 follow the same pattern, each with its vendor's header,
 signed bytes and replay rule recorded in its m5-verify entry: `bitbucket` (HMAC-SHA256,
@@ -1609,6 +1628,13 @@ firedThrough }`. `handled` lists every event the host ran or filtered for this a
   (the entry is consumed, §5.7.3 step 5); a delivery retried by the sender to the desktop URL
   answers 200 duplicate (§4.3 step 7). Deferred home calls never travel in it; they have their own
   replay step (§5.13.5).
+- **Events that nobody fired** (R4642). In the transaction that takes the automation back, the
+  desktop looks again at the events it stored between the install and the return, from 15 minutes
+  before `firedThrough` on, for this automation only and with the handled keys above. An install the
+  host never confirmed counts from the moment it left. When the host had it and returned nothing,
+  nobody can say how far it came and no event is looked at again. The desktop remembers earlier
+  stays, so an event of one that is still in front of its consumer when the automation leaves again
+  stays the host's.
 - **Bounds of what comes back** (R4343). The desktop parses it, moves its times to its own clock, and
   leaves out entries that are older than 30 days or more than 15 minutes ahead. The rows of
   `event_items` do not travel in either direction (R4342).
@@ -1680,7 +1706,8 @@ pausedReason?, generation }`. Merge: a pause wins from either side — a host au
    history only (no inbox flood after a long absence) and one inbox notice counts them.
 5. **Run now and test.** For an installed automation, `runNow` and `test` are dispatched to the host
    while its link is up (the run is the host's, synced back as above) and refused `host.offline`
-   while it is down; the dialog offers "Take over now" instead.
+   while it is down; the dialog offers "Take over now" instead. This computer checks the kill
+   switch, the agent, the overlap and the hourly limit first, exactly as for a run of its own.
 
 `automation.host_runs_synced` is emitted once per sync.
 
@@ -1745,7 +1772,9 @@ message.
    stored hashed. A user who sends `/pair <code>` to the bot (Telegram, Discord DM) or the WhatsApp
    number is added to `bridge_pairings` with the `isOwner` value chosen when the code was made
    ("This is me" or "Someone else"). Wrong codes are counted; 5 wrong codes in 10 minutes invalidate
-   the open code. Pairings never travel in an archive: the export empties both tables, and `import.sanitize` (L02 §5.10) deletes every
+   the open code. In a group a code pairs nobody. A right code there was read by everybody, so it
+   ends at once and the bot says so in the group (key `bridge.code_exposed`); a wrong one gets no
+   answer and is not counted (R4645). Pairings never travel in an archive: the export empties both tables, and `import.sanitize` (L02 §5.10) deletes every
    `bridge_pairings` and `bridge_codes` row and lists the affected bridge accounts in the import
    report ("pair again"), because an archive could otherwise name any sender as an owner
    (storage-secrets #6).
@@ -1827,12 +1856,14 @@ message.
    `no-address`: WhatsApp cannot reach this computer, so the bridge only sends. `failed`: the vendor
    refused the bot, and only a change of the account starts it again.
    **Waits (R4304, R4308, R4310)**: a reply whose answer was lost is never sent again; one inbox
-   item asks the person to look. An account that was told to wait sends nothing before that time. A
+   item asks the person to look. An account that was told to wait sends nothing before that time,
+   also no notice of rules 5 to 7: a notice of that time is left out, not kept for later. A
    received message is stored before it is confirmed and waits until its run is queued: at most 500
    for an account, 24 hours and three tries, where a locked vault or an agent without a model uses
    up no try.
 9. Disconnecting the account (L16) deletes its pairings and stops polling; conversations stay.
-   Unpairing a sender keeps that sender's conversation, archived.
+   Unpairing a sender keeps that sender's conversation, archived. When the user deletes the
+   conversation of a paired sender, the next message starts a new one (R4700).
 
 Unpaired senders' messages are dropped and counted (`bridge_drops`, reason `unpaired`): they start
 nothing and become no turn; in a group chat on Telegram or WhatsApp they may still sit in
@@ -1946,6 +1977,12 @@ Koda-registered vendor hook after 7 days (so a quick edit does not churn the ven
 register or remove hooks: only the user's commands above do, and `register` from a device needs an
 approval (`remote-with-approval`), because it changes a third-party system.
 
+**A removal that the vendor did not confirm** (R4644). The row goes at once, because nothing in Koda
+waits for it, and the address answers 404 from then on. What is needed to remove the hook stays in
+`meta` (source, account, resource, `vendor_hook_id`; no secret) and the removal is tried again after
+1 minute, then at twice the time up to every 6 hours, for 30 days or until the account is removed.
+"Delete everything" tries these too and lists them in its results.
+
 **Delete everything** (storage-secrets #21). L18 offers `EventsPort.removeVendorHooks()`, which
 L02 §5.11 step 2 calls before the two `revokeAll()` calls (the hook APIs need the grants): it
 deletes every `registration = koda` vendor hook of every receiver through its `vendor_hook_id`
@@ -1959,7 +1996,7 @@ chat-bridge webhook L02 §5.11 step 2 names.
 
 | Failure                                                              | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                   | User sees                                                               |
 | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Invalid cron/tz on load (data damage)                                | automation paused (`user`), error logged                                                                                                                                                                                                                                                                                                                                                                                                                    | Paused tab                                                              |
+| Invalid cron/tz on load (data damage)                                | automation paused (`user`) by the first scan that meets it, error logged; it lists no next times and hides no other row; turning it on answers `automation.invalid_tz` or `automation.invalid_cron` until the schedule is edited (R4711)                                                                                                                                                                                                                    | Paused tab                                                              |
 | Agent's provider unavailable                                         | run `failed` `provider.*`; counts toward auto-pause                                                                                                                                                                                                                                                                                                                                                                                                         | run row error, inbox `failed`                                           |
 | Run exceeds max time                                                 | L06 cancel; `failed` `automation.timeout`                                                                                                                                                                                                                                                                                                                                                                                                                   | run row error                                                           |
 | Run held too long                                                    | L06 cancel; `failed` `automation.stalled`; counts toward auto-pause                                                                                                                                                                                                                                                                                                                                                                                         | run row error, inbox `failed`                                           |
@@ -2083,6 +2120,15 @@ chat-bridge webhook L02 §5.11 step 2 names.
 | Integrations: bridge drawers, Webhooks   | `bridge.*`; Webhooks entry                                                    | one drawer each for Telegram, Discord and WhatsApp: "Pair a user" dialog (code, "This is me / Someone else"), paired list with Unpair, dropped counts by reason (§2.3 `bridge_drops`), per-sender hourly and queue limits, the state of the connection with the way out of `conflict`, `no-address` and `failed`, for Telegram a note while `readsGroupMessages` is false, for WhatsApp the template (name and language) used after 24 hours, "Transcribe voice notes (audio is sent to <provider>)" switch (desktop only, `bridge.setSettings`); Webhooks opens New automation |
 | Host install panel (§5.13.6)             | `hostInstall` (`desired`, `observed`, `controlOwed`, `leaseEndsAt`)           | shows desired and observed state side by side; "Pause will reach <host> at the next link" (`automations.pause_owed`) and "Start fresh will reach <host> at the next link" (`automations.start_fresh_owed`) while owed; the lease end (`leaseEndsAt`; the lease is set on the host's autonomy panel, L24b); "Take over now"                                                                                                                                                                                                                                                      |
 | Save toast for the first schedule        | L26 §5.7                                                                      | one-time "Launch Koda at login so schedules run"                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+
+Saving a draft (R4728): the form edits a copy. A save sends the fields that this person changed and
+no others. The contract takes a trigger as a whole, so the save reads the newest row first and lays
+the changed fields of the trigger over it. The time of a schedule is one field (preset, hour, days,
+cron), and an event with its service, account and what it watches is one when either side changed
+the service. If another window gave it a trigger of another kind, nothing is sent: the form says so
+and keeps the draft, a second save replaces the trigger, Discard shows the new one. After the answer
+the draft is laid over the stored row in the same way, so what was typed while the save was on its
+way stays, and the dialog of a routine stays open for it.
 
 Domain changes: `RoutineTrigger.schedule` gains `tz`, `missed`, `catchUpMax`, `overlap`;
 `RoutineTrigger.event` gains `accountId?`, `filter`, `payloadIsRequest`; `RoutineTrigger.webhook`
@@ -2455,7 +2501,8 @@ import-paused row (local-only). L16 §5.9 already passes `{ source, accountId, v
   `automation.host_not_autonomous`, `automation.not_installable`, `automation.not_installed`,
   `integrations.api_credential_required`, `bridge.transcription_unavailable`; message keys
   `automation.host_install_lost`, `automations.pause_owed`, `automations.start_fresh_owed`,
-  `bridge.slow_down`, `bridge.paused_notice`, `bridge.voice_not_transcribed`.
+  `bridge.slow_down`, `bridge.paused_notice`, `bridge.voice_not_transcribed`,
+  `bridge.code_exposed`.
 - `AutomationIntakeV1` (§5.13.3, with the round-7 `handled` union and `firedThrough`) and the `hostInstall` fields of §3.1; `bridge.setSettings` (§3.2); message key `automations.changes_from_second_observation` (§5.7.3); events of §2.6 added in round 6 (`worker.deferred_waiting`,
   `host.deferred_needs_user`, `host.deferred_resolved`) and the widened payloads of
   `task.push_pending`, `task.push_resolved`, `bridge.message_dropped`, `worker.started`,

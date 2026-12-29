@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import { expect } from 'vitest';
 import { POLL } from './m4-fixture';
 import { teamDesktop } from './m7-channels-fixture';
+import { freePort } from './m7-events-fixture';
 import { hostDesktop } from './m7-host-fixture';
 
 /** A webhook automation with both of its addresses: the one here, and the one of the host. */
@@ -9,6 +10,8 @@ import { hostDesktop } from './m7-host-fixture';
 export async function hooked(start: Parameters<typeof teamDesktop>[0], skew = 0) {
   const d = await hostDesktop(teamDesktop(start), { skew });
   const { t, host } = d;
+  // The port of the setting is shared by every test that runs now, and a listener goes back to it.
+  await t.client.settings.set({ key: 'automations.webhookPort', value: await freePort() });
   const ada = await d.agent('Ada');
   const { value } = await t.client.automations.create({
     name: 'Hook',
@@ -27,7 +30,7 @@ export async function hooked(start: Parameters<typeof teamDesktop>[0], skew = 0)
   await expect.poll(address, POLL).toMatch(/^http:/);
   const url = await address();
   /** The address of this computer. */
-  async function send(delivery: string, body: object = { n: 1 }) {
+  async function send(delivery: string, body: object = { delivery }) {
     const text = JSON.stringify(body);
     const at = String(Math.floor(t.clock.now() / 1000));
     const v1 = createHmac('sha256', revealed.secret).update(`${at}.${text}`).digest('hex');

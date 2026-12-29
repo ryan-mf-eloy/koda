@@ -79,6 +79,7 @@ export function NewAutomationDialog({ agents }: NewAutomationDialogProps) {
       onOpenChange={(next) => (next ? setOpen(true) : close())}
       title={draft ? draft.name || t('newDialog.title') : t('templates.title')}
       size="lg"
+      busy={pending}
       closeLabel={t('common:actions.close')}
       footer={
         draft ? (
@@ -86,6 +87,7 @@ export function NewAutomationDialog({ agents }: NewAutomationDialogProps) {
             <Button
               variant="ghost"
               icon={<ArrowLeft strokeWidth={1.75} />}
+              disabled={pending}
               onClick={() => setDraft(null)}
             >
               {t('newDialog.back')}

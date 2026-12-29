@@ -6,10 +6,11 @@ import { Button, IconButton, Kbd } from '@/design-system/primitives';
 import { cn } from '@/shared/lib/cn';
 import { platform } from '@/shared/lib/platform';
 import { findConflict, keysFromEvent } from '../lib/shortcuts';
+import type { ShortcutView } from '../lib/use-shortcuts';
 import { Highlight } from '../components/Highlight';
 
 export interface ShortcutRowProps {
-  shortcut: Shortcut;
+  shortcut: ShortcutView;
   label: string;
   query: string;
   /** Every shortcut with overrides applied, for conflict checks. */
@@ -94,6 +95,12 @@ export function ShortcutRow({
           )}
         </button>
       </div>
+      {shortcut.problem === 'taken' && !pending ? (
+        <p className="mb-1 flex items-center gap-2 rounded-md bg-warning-soft px-2.5 py-1.5 text-xs text-warning">
+          <TriangleAlert strokeWidth={1.75} className="size-3.5 shrink-0" />
+          {t('shortcuts.taken')}
+        </p>
+      ) : null}
       {pending ? (
         <div className="mb-1 flex items-center gap-2 rounded-md bg-warning-soft px-2.5 py-1.5 text-xs text-warning">
           <TriangleAlert strokeWidth={1.75} className="size-3.5 shrink-0" />

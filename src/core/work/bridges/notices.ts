@@ -14,6 +14,8 @@ const NOTICES = {
     file_no_space: 'There is no space left for {{name}}, so the agent did not receive it.',
     file_unavailable: '{{name}} could not be downloaded, so the agent did not receive it.',
     paired: 'You can now talk to {{agent}} here.',
+    code_exposed:
+      'This code no longer works, because everybody here can read it. Make a new code in Koda and send it to me in a private chat.',
   },
   'pt-BR': {
     slow_down:
@@ -26,6 +28,8 @@ const NOTICES = {
     file_no_space: 'Não há espaço para {{name}}, por isso o agente não recebeu o arquivo.',
     file_unavailable: 'Não foi possível baixar {{name}}, por isso o agente não recebeu o arquivo.',
     paired: 'Agora você pode falar com {{agent}} por aqui.',
+    code_exposed:
+      'Este código não funciona mais, porque todos aqui podem ler. Crie outro código no Koda e envie para mim em uma conversa privada.',
   },
 } as const;
 

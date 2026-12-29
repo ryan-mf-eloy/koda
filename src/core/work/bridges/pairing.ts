@@ -72,17 +72,32 @@ export function createPairing(deps: Pick<BridgesDeps, 'db' | 'clock' | 'engine' 
     return { code, expiresAt };
   }
 
-  /** True once the sender is paired. A wrong code says nothing to whoever sent it. */
-  function redeem(tx: WriteTx, accountId: string, message: ChatMessage, code: string): boolean {
+  /** The code that waits for its sender. */
+  function waiting(tx: WriteTx, accountId: string): { code_hash: string; is_owner: number } | null {
     const row = tx.conn
       .prepare('select code_hash, expires_at, is_owner from bridge_codes where account_id = ?')
       .get(accountId) as { code_hash: string; expires_at: number; is_owner: number } | undefined;
+    if (!row) return null;
+    if (row.expires_at > clock.now()) return row;
+    forget(tx, accountId);
+    return null;
+  }
+  const fits = (row: { code_hash: string }, code: string) =>
+    timingSafeEqual(Buffer.from(row.code_hash, 'hex'), digest(code));
+
+  /** A whole group has read this text. True when that ended the open code. */
+  function expose(tx: WriteTx, accountId: string, code: string): boolean {
+    const row = waiting(tx, accountId);
+    if (!row || !fits(row, code)) return false;
+    forget(tx, accountId);
+    return true;
+  }
+
+  /** True once the sender is paired. A wrong code says nothing to whoever sent it. */
+  function redeem(tx: WriteTx, accountId: string, message: ChatMessage, code: string): boolean {
+    const row = waiting(tx, accountId);
     if (!row) return false;
-    if (row.expires_at <= clock.now()) {
-      forget(tx, accountId);
-      return false;
-    }
-    if (!timingSafeEqual(Buffer.from(row.code_hash, 'hex'), digest(code))) {
+    if (!fits(row, code)) {
       tx.conn
         .prepare('update bridge_codes set wrong_attempts = wrong_attempts + 1 where account_id = ?')
         .run(accountId);
@@ -112,7 +127,7 @@ export function createPairing(deps: Pick<BridgesDeps, 'db' | 'clock' | 'engine' 
     return true;
   }
 
-  return { get, list, open, redeem, remove };
+  return { get, list, open, expose, redeem, remove };
 }
 
 export type Pairing = ReturnType<typeof createPairing>;

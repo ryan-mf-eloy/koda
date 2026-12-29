@@ -3,8 +3,10 @@ import { useTranslation } from 'react-i18next';
 import { toast } from '@/design-system/primitives';
 import { runCommand, type AgentView } from '@/services';
 import { useHotkey } from '@/shared/hooks/use-hotkey';
+import { newestDraft } from '../data/newest-draft';
 import type { AutomationDetail } from '../data/use-automations';
-import { draftFromAutomation, draftProblem, sameDraft, toPatch } from '../lib/draft';
+import { draftFromAutomation, draftProblem, sameDraft } from '../lib/draft';
+import { prepareSave, rebaseDraft } from '../lib/rebase';
 import { AuthorNote } from './AuthorNote';
 import { AutomationForm } from './AutomationForm';
 import { PausedNote } from './PausedNote';
@@ -28,11 +30,17 @@ export function AutomationEditor({ automation, agents, runs }: AutomationEditorP
   // while nothing is typed; else Save sends the fields that this person changed, and no others.
   const [base, setBase] = useState(stored);
   const [draft, setDraft] = useState(stored);
+  /** The stored row that the copy was last taken from: after a save it is older than the answer. */
+  const [seen, setSeen] = useState(stored);
   const [saving, setSaving] = useState(false);
+  // Another window gave it a trigger of another kind; the draft waits for a second Save.
+  const [replaced, setReplaced] = useState(false);
   const dirty = !sameDraft(base, draft);
-  if (!dirty && !saving && base !== stored) {
+  if (!dirty && !saving && seen !== stored) {
+    setSeen(stored);
     setBase(stored);
     setDraft(stored);
+    setReplaced(false);
   }
   const problem = draftProblem(draft);
   const agent = agents.find((item) => item.coreId === automation.agentId);
@@ -41,21 +49,31 @@ export function AutomationEditor({ automation, agents, runs }: AutomationEditorP
     if (!dirty || problem || saving) return;
     setSaving(true);
     try {
-      const row = await runCommand('automations.update', {
-        id: automation.id as `aut_${string}`,
-        patch: toPatch(base, draft, storedTriggerLabel(draft)),
-      });
-      // What was stored, so that equivalent forms (a one-day custom schedule) are not "dirty".
-      const saved = draftFromAutomation(row);
+      const next = prepareSave(base, draft, await newestDraft(automation), storedTriggerLabel);
+      setReplaced(next.patch === undefined);
+      if (!next.patch) {
+        setBase(next.newest);
+        setDraft((now) => rebaseDraft(draft, now, next.draft));
+        return;
+      }
+      const id = automation.id as `aut_${string}`;
+      const { patch } = next;
+      // Nothing is left to send when the other window saved the same.
+      const saved =
+        Object.keys(patch).length > 0
+          ? draftFromAutomation(await runCommand('automations.update', { id, patch }))
+          : next.newest;
+      // What was stored, so that equivalent forms (a one-day custom schedule) are not "dirty". What
+      // was typed while the save was on its way is laid over it.
       setBase(saved);
-      setDraft(saved);
+      setDraft((now) => rebaseDraft(draft, now, saved));
       toast({ title: t('toast.saved'), tone: 'success', duration: 2500 });
     } catch {
       // The data layer said why. The draft stays as it is.
     } finally {
       setSaving(false);
     }
-  }, [automation.id, base, dirty, draft, problem, saving, t]);
+  }, [automation, base, dirty, draft, problem, saving, t]);
 
   useHotkey('mod+s', () => void onSave(), dirty);
   const column = useRef<HTMLDivElement>(null);
@@ -85,9 +103,13 @@ export function AutomationEditor({ automation, agents, runs }: AutomationEditorP
           <SaveBar
             dirty={dirty}
             problem={problem ? t(problem) : undefined}
+            note={replaced ? t('form.triggerReplaced') : undefined}
             saving={saving}
             onSave={() => void onSave()}
-            onDiscard={() => setDraft(base)}
+            onDiscard={() => {
+              setReplaced(false);
+              setDraft(base);
+            }}
           />
         </div>
         <div className="min-w-0 @4xl:sticky @4xl:top-0 @4xl:self-start">

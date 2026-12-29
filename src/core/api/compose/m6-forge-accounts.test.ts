@@ -65,6 +65,21 @@ it('L20 §5.7: an expired profile does not silently switch identity, and a remov
   expect(d.account(work)).toBeUndefined();
   expect(d.resolve({ ...repo, accountId: work })).toBeNull();
 });
+it('R4731: tells an account that needs a new sign-in from one that may recover', () => {
+  const { db, clock, directory: d, repo, work } = accounts();
+  const found = (status: string, reason: string | null, expiresAt: number | null = null) => {
+    db.conn
+      .prepare('update integration_accounts set status=?,status_reason=?,expires_at=? where id=?')
+      .run(status, reason, expiresAt, work);
+    const { expired = false, lost = false } = d.resolve({ ...repo, accountId: work }) ?? {};
+    return { expired, lost };
+  };
+  expect(found('connected', null)).toEqual({ expired: false, lost: false });
+  expect(found('connected', null, clock.now())).toEqual({ expired: true, lost: false });
+  expect(found('error', 'unreachable')).toEqual({ expired: true, lost: false });
+  expect(found('error', 'suspended')).toEqual({ expired: true, lost: true });
+  expect(found('expired', 'token_rejected')).toEqual({ expired: true, lost: true });
+});
 it('L20 §5.7: an ambiguous enterprise host does not infer a forge or expose unrelated accounts', () => {
   const { directory: d, add } = accounts();
   add('other-vendor', 'gitlab', 'https://git.example:8443');

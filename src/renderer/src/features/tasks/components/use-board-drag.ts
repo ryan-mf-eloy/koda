@@ -71,7 +71,8 @@ function hitTest(
 
 /**
  * Pointer-driven drag and drop for the board. A card lifts after the pointer moves 5px,
- * follows it in a fixed overlay, and a placeholder marks the drop slot. Esc cancels.
+ * follows it in a fixed overlay, and a placeholder marks the drop slot. Esc, a gesture that the
+ * system takes away and a window that loses focus cancel.
  */
 export function useBoardDrag(
   scroller: RefObject<HTMLElement | null>,
@@ -106,6 +107,8 @@ export function useBoardDrag(
   const startPointer = useCallback(
     (taskId: string, status: string) => (event: ReactPointerEvent<HTMLElement>) => {
       if (event.button !== 0 || active.current) return;
+      // A new press: the click of an earlier drag that ended without a release is over.
+      clickBlocked.current = false;
       if ((event.target as HTMLElement).closest('[data-no-drag]')) return;
       const rect = event.currentTarget.getBoundingClientRect();
       const next =
@@ -175,7 +178,22 @@ export function useBoardDrag(
       }
     };
 
+    // Nobody released the card, so it goes back to where it was.
+    const cancel = () => {
+      const lifted = active.current;
+      finish();
+      if (lifted) setDrag(null);
+    };
+    const onCancel = (event: PointerEvent) => {
+      if (event.pointerId === pending.current?.pointerId) cancel();
+    };
+
     const onUp = (event: PointerEvent) => {
+      // The click that follows this pointerup belongs to the drag, not to the card.
+      if (clickBlocked.current)
+        window.setTimeout(() => {
+          clickBlocked.current = false;
+        }, 0);
       const p = pending.current;
       if (!p || event.pointerId !== p.pointerId) return;
       if (!active.current) {
@@ -184,10 +202,6 @@ export function useBoardDrag(
       }
       const { overStatus, beforeId } = target.current;
       finish();
-      // The click that follows this pointerup belongs to the drag, not to the card.
-      window.setTimeout(() => {
-        clickBlocked.current = false;
-      }, 0);
       if (!overStatus) {
         setDrag(null);
         return;
@@ -213,18 +227,21 @@ export function useBoardDrag(
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !active.current) return;
       event.preventDefault();
-      finish();
-      setDrag(null);
+      cancel();
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    // Away from the window the release goes to another app: the drag would hang on the pointer and
+    // the next click would drop the card.
+    window.addEventListener('blur', cancel);
     window.addEventListener('keydown', onKey, true);
     return () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('blur', cancel);
       window.removeEventListener('keydown', onKey, true);
       finish();
     };

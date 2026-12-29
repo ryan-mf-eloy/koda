@@ -19,7 +19,7 @@ import { externalReads, externalWrites, type ExternalReads, type ExternalWrites 
 import type { TaskRunHooks, TaskSyncHooks, Writer } from './ports';
 import { taskDetail } from './queries';
 import { requireTask, taskReads, type TaskReads, type TaskRow } from './rows';
-import { consumeRules } from './rules';
+import { consumeRules, endWaits } from './rules';
 import { taskServices } from './service';
 import { taskWrites, type TaskToolWrites } from './tool-writes';
 import { taskTools } from './tools';
@@ -47,6 +47,8 @@ export interface TaskWrites {
   edit(tx: WriteTx, taskId: string, change: TaskChange, writer: Writer): TaskRow;
   /** Adds a history entry that changes no field. */
   log(tx: WriteTx, taskId: string, event: NewEvent, writer: Writer): EventRow;
+  /** Returns the tasks that wait for a run which is over to where they were (§5.4). */
+  endWaits(tx: WriteTx, isOver: (runId: string) => boolean): void;
   external: ExternalWrites;
 }
 
@@ -86,6 +88,9 @@ export function createTaskBoard(deps: TaskBoardDeps): TaskBoard {
         const row = writeEvent(ctx, tx, taskId, writer, event);
         feedTask(ctx, tx, taskId);
         return row;
+      },
+      endWaits: (tx, isOver) => {
+        endWaits(ctx, tx, isOver);
       },
       external: externalWrites(ctx),
     },

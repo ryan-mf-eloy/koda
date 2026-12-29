@@ -1,5 +1,5 @@
 import { Hash } from 'lucide-react';
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 import { AgentAvatar } from '@/design-system/mascots';
@@ -12,6 +12,7 @@ import {
   useAgentViews,
   type InputOf,
 } from '@/services';
+import { useHold } from '@/shared/hooks/use-hold';
 
 type AgentRef = InputOf<'channels.create'>['leadAgentId'];
 
@@ -30,6 +31,14 @@ export function NewChannelForm({ onDone }: { onDone: () => void }) {
   const [lead, setLead] = useState<string>();
   const [pending, setPending] = useState(false);
   const [key, setKey] = useState(newCommandKey);
+  const fields = useHold<HTMLDivElement>(pending);
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
   const clean = title.trim().toLowerCase().replace(/^#+/, '').replace(/\s+/g, '-');
   const chosen = (agents.data ?? []).filter(({ id }) => members.includes(id));
   const leader = chosen.find(({ id }) => id === lead) ?? chosen[0];
@@ -46,6 +55,8 @@ export function NewChannelForm({ onDone }: { onDone: () => void }) {
         leadAgentId: ref(leader.id),
         idempotencyKey: key,
       });
+      // Closed while the Core made it: the channel is in the sidebar, and the person is elsewhere.
+      if (!shown.current) return;
       onDone();
       navigate(`/chat/${legacyEntityId(channel.id)}`);
     } catch {
@@ -59,57 +70,59 @@ export function NewChannelForm({ onDone }: { onDone: () => void }) {
   return (
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-4">
       <p className="text-sm text-fg-muted">{t('channel.description')}</p>
-      <Field label={t('channel.name')}>
-        <Input
-          autoFocus
-          value={title}
-          maxLength={TITLE_MAX}
-          onChange={(event) => setTitle(event.target.value)}
-          placeholder={t('channel.placeholder')}
-          leading={<Hash strokeWidth={1.75} className="size-3.5" />}
-        />
-      </Field>
-      <div role="group" aria-labelledby={listId} className="flex flex-col gap-1.5">
-        <span id={listId} className="text-sm font-medium">
-          {t('channel.members')}
-        </span>
-        {agents.status === 'loading' ? <Skeleton lines={3} /> : null}
-        {agents.status === 'ready' && agents.data.length === 0 ? (
-          <p className="text-sm text-fg-muted">{t('channel.noAgents')}</p>
-        ) : null}
-        <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto">
-          {(agents.data ?? []).map((agent) => {
-            const checked = members.includes(agent.id);
-            return (
-              <li key={agent.id} className="flex items-center gap-2 rounded-md px-1 py-1">
-                <AgentAvatar agent={agent} size="sm" label={null} />
-                <Checkbox
-                  label={agent.name}
-                  checked={checked}
-                  disabled={!checked && members.length >= MEMBERS_MAX}
-                  onCheckedChange={(next) =>
-                    setMembers((now) =>
-                      next === true ? [...now, agent.id] : now.filter((id) => id !== agent.id),
-                    )
-                  }
-                />
-              </li>
-            );
-          })}
-        </ul>
-        {members.length >= MEMBERS_MAX ? (
-          <p className="text-xs text-fg-muted">{t('channel.full', { max: MEMBERS_MAX })}</p>
-        ) : null}
-      </div>
-      {leader && chosen.length > 1 ? (
-        <Field label={t('channel.lead')} hint={t('channel.leadHint')}>
-          <Select
-            value={leader.id}
-            onValueChange={setLead}
-            options={chosen.map(({ id, name }) => ({ value: id, label: name }))}
+      <div ref={fields} className="flex flex-col gap-4">
+        <Field label={t('channel.name')}>
+          <Input
+            autoFocus
+            value={title}
+            maxLength={TITLE_MAX}
+            onChange={(event) => setTitle(event.target.value)}
+            placeholder={t('channel.placeholder')}
+            leading={<Hash strokeWidth={1.75} className="size-3.5" />}
           />
         </Field>
-      ) : null}
+        <div role="group" aria-labelledby={listId} className="flex flex-col gap-1.5">
+          <span id={listId} className="text-sm font-medium">
+            {t('channel.members')}
+          </span>
+          {agents.status === 'loading' ? <Skeleton lines={3} /> : null}
+          {agents.status === 'ready' && agents.data.length === 0 ? (
+            <p className="text-sm text-fg-muted">{t('channel.noAgents')}</p>
+          ) : null}
+          <ul className="flex max-h-56 flex-col gap-1 overflow-y-auto">
+            {(agents.data ?? []).map((agent) => {
+              const checked = members.includes(agent.id);
+              return (
+                <li key={agent.id} className="flex items-center gap-2 rounded-md px-1 py-1">
+                  <AgentAvatar agent={agent} size="sm" label={null} />
+                  <Checkbox
+                    label={agent.name}
+                    checked={checked}
+                    disabled={!checked && members.length >= MEMBERS_MAX}
+                    onCheckedChange={(next) =>
+                      setMembers((now) =>
+                        next === true ? [...now, agent.id] : now.filter((id) => id !== agent.id),
+                      )
+                    }
+                  />
+                </li>
+              );
+            })}
+          </ul>
+          {members.length >= MEMBERS_MAX ? (
+            <p className="text-xs text-fg-muted">{t('channel.full', { max: MEMBERS_MAX })}</p>
+          ) : null}
+        </div>
+        {leader && chosen.length > 1 ? (
+          <Field label={t('channel.lead')} hint={t('channel.leadHint')}>
+            <Select
+              value={leader.id}
+              onValueChange={setLead}
+              options={chosen.map(({ id, name }) => ({ value: id, label: name }))}
+            />
+          </Field>
+        ) : null}
+      </div>
       <div className="flex justify-end gap-2">
         <Button variant="ghost" onClick={onDone}>
           {t('common:actions.cancel')}

@@ -1,4 +1,4 @@
-import { KodaError } from '../../kernel';
+import { isKodaError, KodaError } from '../../kernel';
 import { zoneOf, type Zone } from './zone';
 
 /**
@@ -156,6 +156,16 @@ export function nextOccurrence(cron: string, tz: string, after: number): Occurre
 /** Fails for a schedule that is malformed, too frequent or can never fire (30 February). */
 export function assertSchedule(cron: string, tz: string, now: number): void {
   if (!nextOccurrence(cron, tz, now)) throw invalid('day');
+}
+
+/** What a stored schedule answers. A damaged one has no times, and hides nothing else (§6). */
+export function ifReadable<T>(read: () => T, otherwise: T): T {
+  try {
+    return read();
+  } catch (error) {
+    if (isKodaError(error)) return otherwise;
+    throw error;
+  }
 }
 
 /** At most `count` occurrences in `(after, until]`, soonest first. */

@@ -96,7 +96,20 @@ export interface WorkFacts {
   lastWords(runId: string): string | undefined;
 }
 
-export interface InboxSources extends WorkFacts, NoticeFacts {
+/** What the upkeep and pull request items read (R4722, R4723). */
+export interface UpkeepFacts {
+  repoName(repoId: string): string | undefined;
+  /** A pull request that is still open, as Koda saw it last. */
+  openPull(repoId: string, number: number): { author: string } | undefined;
+  /** `knowledge_items.status`. */
+  knowledgeStatus(itemId: string): string | undefined;
+  /** The rebuild of the vectors still waits for the user. */
+  embeddingPaused(spaceId: string): boolean;
+}
+
+export interface InboxSources extends WorkFacts, NoticeFacts, UpkeepFacts {
+  /** The login that Koda uses on the forge of a project. */
+  forgeLogin?: ((repoId: string) => string | undefined) | undefined;
   /** Absent until L17's two-way sync offers it: no push is held, so no row and no item exists. */
   heldPushes?: HeldPushSource | undefined;
   /** A focused window shows this route (L25 §5.10). */

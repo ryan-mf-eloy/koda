@@ -108,6 +108,7 @@ export function ProfileDialog({
       title={t(editingId ? 'profiles.dialog.editTitle' : 'profiles.dialog.addTitle')}
       description={t('profiles.dialog.description')}
       closeLabel={t('common:actions.close')}
+      busy={busy}
       footer={
         <>
           <Button variant="ghost" disabled={busy} onClick={() => onOpenChange(false)}>

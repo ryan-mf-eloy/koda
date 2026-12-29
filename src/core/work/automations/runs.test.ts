@@ -370,3 +370,20 @@ it('L18 AC 75: every end has one event of its own, and a cancelled run has none'
     expect.objectContaining({ code: 'automation.run_not_active' }),
   );
 });
+
+it('L18 §5.4: a run that waits for its busy conversation runs its precheck once', async () => {
+  const h = harness();
+  await h.schedule(h.addAgent(), '0 * * * *', {
+    precheck: { argv: ['probe'] },
+    prompt: 'Read {{precheck}}',
+  });
+  h.state.precheck = { kind: 'exit', code: 0, stdout: 'three new mails' };
+  h.state.refuse = { status: 'refused', code: 'conversation.busy' } as never;
+  h.clock.advance(HOUR);
+  await h.flush();
+  expect(h.state.prechecks).toBe(1);
+  expect(h.starts).toHaveLength(0);
+  await h.pass(MINUTE);
+  expect(h.starts).toMatchObject([{ text: expect.stringContaining('three new mails') as string }]);
+  expect(h.state.prechecks).toBe(1);
+});

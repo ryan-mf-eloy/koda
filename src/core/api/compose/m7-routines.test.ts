@@ -117,8 +117,15 @@ it('L18 AC 33, 34, 65: a webhook an agent writes has no address until the person
   });
   d.t.dialogs.confirmed = true;
   const { value: secret } = await client.automations.revealWebhookSecret({ id });
+  // The same bytes in the same second are a repeat, also under another id.
   const post = (delivery: string) =>
-    d.deliver(port, confirmed.webhook_token!, secret.secret, '{"n":1}', delivery);
+    d.deliver(
+      port,
+      confirmed.webhook_token!,
+      secret.secret,
+      JSON.stringify({ delivery }),
+      delivery,
+    );
   await d.t.load([done]);
   expect(await post('one')).toBe(202);
   const first = await d.ran(id);

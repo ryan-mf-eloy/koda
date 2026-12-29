@@ -1,4 +1,4 @@
-import { act, render } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/design-system/primitives';
@@ -19,19 +19,24 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('R4666: tells a Core that started again what the window shows', async () => {
+async function bar(path: string) {
   const harness = createHarness({ target: 'web', params: 'live=off' });
   setDataLayerForTests(harness.layer);
   render(
     <TooltipProvider>
       <DataLayerProvider layer={harness.layer}>
-        <MemoryRouter initialEntries={['/chat/dm-nova']}>
+        <MemoryRouter initialEntries={[path]}>
           <StatusBar />
         </MemoryRouter>
       </DataLayerProvider>
     </TooltipProvider>,
   );
   await advance(1_500);
+  return harness;
+}
+
+it('R4666: tells a Core that started again what the window shows', async () => {
+  const harness = await bar('/chat/dm-nova');
   const focusBefore = harness.callsTo('status.setFocus');
   expect(focusBefore.length).toBe(1);
   expect(focusBefore[0]?.input).toMatchObject({ conversationId: expect.stringMatching(/^cnv_/) });
@@ -48,4 +53,33 @@ it('R4666: tells a Core that started again what the window shows', async () => {
   const focusAfter = harness.calls.slice(last).filter((call) => call.path === 'status.setFocus');
   const { clientId, conversationId } = focusBefore[0]?.input as Record<string, unknown>;
   expect(focusAfter).toMatchObject([{ input: { clientId, conversationId } }]);
+});
+
+it('R4730: a stream opened again on a live connection says what the window shows', async () => {
+  const harness = await bar('/chat/dm-nova');
+  const { conversationId } = harness.callsTo('status.setFocus')[0]?.input as Record<string, string>;
+  const watches = () => harness.callsTo('status.watch').map((call) => call.input);
+  expect(watches()).toMatchObject([{ focus: { conversationId } }]);
+
+  // After a `resync` of the change feed.
+  harness.layer.streams.reopenAll();
+  await advance(3_000);
+  expect(watches()).toHaveLength(2);
+  // No frame for 45 seconds: the window is quiet or hidden.
+  await advance(50_000);
+  expect(watches().length).toBeGreaterThan(2);
+  expect(harness.layer.connection.current.state).toBe('ready');
+  for (const input of watches()) expect(input).toMatchObject({ focus: { conversationId } });
+});
+
+it('R4730: a stream opened again says that the memory popover is open', async () => {
+  const harness = await bar('/chat/dm-nova');
+  fireEvent.click(screen.getByRole('button', { name: /Memory|RAM/ }));
+  await advance(500);
+  const told = () => harness.callsTo('status.setVisibility').length;
+  const before = told();
+  harness.layer.streams.reopenAll();
+  await advance(3_000);
+  expect(told()).toBe(before + 1);
+  expect(harness.callsTo('status.setVisibility').at(-1)?.input).toMatchObject({ detail: 'memory' });
 });

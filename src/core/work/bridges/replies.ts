@@ -17,6 +17,12 @@ export interface ReplyRow {
   created_at: number;
 }
 
+/**
+ * A held reply counts one more than the parts that are done, once a template was sent for it: then
+ * the person has something, and only their next message lets the rest out.
+ */
+export const HELD = 1;
+
 const BlocksSchema = z.array(z.looseObject({ type: z.string(), markdown: z.string().optional() }));
 
 /** The words of the message. Reasoning and tool calls are never said in a chat. */

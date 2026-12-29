@@ -55,18 +55,23 @@ export function LabelsTab() {
   };
 
   // Refused: the editor stays open with what was typed; the reason is in a toast.
-  const save = async (label: TaskLabel | null, draft: LabelDraft & { name: string }) => {
-    const values = {
-      name: draft.name,
-      hue: draft.hue,
-      group: draft.group.trim(),
-      description: draft.description.trim(),
-    };
+  const save = async (
+    label: TaskLabel | null,
+    draft: LabelDraft & { name: string },
+    opened: LabelDraft,
+  ) => {
+    const group = draft.group.trim();
+    const description = draft.description.trim();
     if (!label) {
-      const next = await changeWorkflow('workflow.addLabel', values);
+      const next = await changeWorkflow('workflow.addLabel', {
+        name: draft.name,
+        hue: draft.hue,
+        group,
+        description,
+      });
       if (!next) return;
       const created = next.labels.find((item) => !labels.some((known) => known.id === item.id));
-      toast({ title: t('workflow.labels.added', { name: values.name }), tone: 'success' });
+      toast({ title: t('workflow.labels.added', { name: draft.name }), tone: 'success' });
       // The new label may be hidden by the search; clear it so the user sees what they made.
       if (created && !matches(created, query)) setQuery('');
       close(created?.id ?? NEW);
@@ -74,7 +79,11 @@ export function LabelsTab() {
     }
     const next = await changeWorkflow('workflow.updateLabel', {
       id: label.id as LabelId,
-      ...values,
+      // Only what was changed here; the rest is as it is now, maybe from another window.
+      name: draft.name === opened.name ? label.name : draft.name,
+      hue: draft.hue === opened.hue ? label.hue : draft.hue,
+      ...(group === opened.group ? {} : { group }),
+      ...(description === opened.description ? {} : { description }),
     });
     if (next) close(label.id);
   };
@@ -89,7 +98,7 @@ export function LabelsTab() {
       }}
       groups={groups}
       check={(name) => checkLabelName(labels, name, label?.id)}
-      onSave={(draft) => void save(label, draft)}
+      onSave={(draft, opened) => save(label, draft, opened)}
       onCancel={() => close(label?.id ?? NEW)}
     />
   );

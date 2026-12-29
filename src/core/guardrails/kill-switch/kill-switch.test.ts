@@ -3,7 +3,7 @@ import { createEventStore } from '../../db';
 import { migratedTestDb, type MigratedTestDb } from '../../db/testing';
 import { isKodaError } from '../../kernel';
 import { DEVICE, TEST_LIMITS, fakeVault } from '../approvals/testing';
-import { createKillSwitchHost, toAccelerator } from './host';
+import { createKillSwitchHost } from './host';
 import { createKillSwitch, type KillSwitchService } from './service';
 import {
   fakeApprovalCanceller,
@@ -242,24 +242,5 @@ describe('host', () => {
     expect(bridge.calls.some((c) => c.method === 'tray.setState')).toBe(true);
     expect(host.handle({ type: 'tray.action', action: 'engage-kill-switch' })).toBe(true);
     host.stop();
-  });
-
-  it('registers the catalogue shortcut with main', async () => {
-    const bridge = fakeBridge();
-    const host = createKillSwitchHost({
-      killSwitch: kill,
-      bridge,
-      logger: t.logger,
-      activity: undefined,
-    });
-    expect(toAccelerator(['ctrl', 'alt', 'shift', 'K'])).toBe('Control+Alt+Shift+K');
-    await expect(host.register(['ctrl', 'alt', 'shift', 'K'])).resolves.toBe(true);
-    expect(bridge.calls).toEqual([
-      {
-        method: 'os.globalShortcut.register',
-        params: { accelerator: 'Control+Alt+Shift+K', id: 'kill-switch' },
-      },
-    ]);
-    await expect(host.register([])).resolves.toBe(false);
   });
 });

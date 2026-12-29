@@ -214,7 +214,7 @@ describe('reconnect and resync (L30 §5.5)', () => {
 
 describe('the window state a status.watch stream opens with (adv-m3 #20)', () => {
   it('is the real visibility and focus, only for status.watch', async () => {
-    const { windowStateOf } = await import('./data-layer');
+    const { windowStateOf } = await import('./window-state');
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
     const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(false);
     expect(windowStateOf('status.watch', { clientId: 'w', visible: true, focused: true })).toEqual({

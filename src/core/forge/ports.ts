@@ -56,6 +56,8 @@ export interface ForgeTarget {
   userId?: string;
   format: 'sha1' | 'sha256';
   expired?: boolean;
+  /** Only a new sign-in helps. An account that expired by the clock or is out of reach may recover. */
+  lost?: boolean;
 }
 export interface ForgeRun {
   repoId: string;

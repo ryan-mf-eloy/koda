@@ -18,7 +18,7 @@ import { useElementWidth } from '../hooks/use-element-width';
 import { useInbox } from '../hooks/use-inbox';
 import { useInboxKeys } from '../hooks/use-inbox-keys';
 import { answer, markAllRead, setRead, snooze, unsnooze } from '../lib/commands';
-import { FILTERS, stepSelection, type InboxEntry } from '../lib/inbox-view';
+import { FILTERS, canMarkAllRead, stepSelection, type InboxEntry } from '../lib/inbox-view';
 import { useInboxStore } from '../store';
 import { CaughtUp } from './CaughtUp';
 import { InboxList } from './InboxList';
@@ -112,7 +112,7 @@ export function InboxPage() {
             variant="ghost"
             size="sm"
             icon={<CheckCheck strokeWidth={1.75} />}
-            disabled={!counts?.[filter]}
+            disabled={!canMarkAllRead(rows, list.hasMore)}
             onClick={() => void markAllRead()}
           >
             {t('markAllRead')}

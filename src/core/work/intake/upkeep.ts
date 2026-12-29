@@ -7,6 +7,7 @@ import type { OtherReceivers } from './receivers';
 import type { States } from './states';
 import type { Subscriptions } from './subscriptions';
 import type { VendorHooks } from './hooks';
+import type { Leftovers } from './leftovers';
 
 /** What changes a subscription without a delivery (L18 §4.5): time, the address and its account. */
 
@@ -21,6 +22,7 @@ export function createUpkeep(
     hooks: VendorHooks;
     subscriptions: Pick<Subscriptions, 'discard'>;
     others: OtherReceivers;
+    leftovers: Pick<Leftovers, 'follow'>;
   },
 ) {
   const { db, clock, states, notes, hooks, interests } = deps;
@@ -95,7 +97,8 @@ export function createUpkeep(
       age(row);
     }
     deps.others.follow(call);
-    if (rows.length > 0) cancel = clock.setTimer(MINUTE, run);
+    const left = deps.leftovers.follow(call);
+    if (rows.length > 0 || left) cancel = clock.setTimer(MINUTE, run);
   }
 
   return {

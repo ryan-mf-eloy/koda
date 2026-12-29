@@ -72,9 +72,13 @@ export function runHooks(deps: TaskRunDeps): Pick<TaskRunHooks, 'changed' | 'com
     return true;
   }
 
-  /** An archived agent does not keep a person from moving the task or writing on it (AC 32). */
+  /**
+   * An archived agent does not keep a person from moving the task or writing on it (AC 32), and
+   * neither does the kill switch (R4641).
+   */
   function ready(task: TaskRow): task is TaskRow & { assignee_agent_id: string } {
-    return task.assignee_agent_id !== null && deps.agents.works(task.assignee_agent_id);
+    const { assignee_agent_id: agentId } = task;
+    return agentId !== null && deps.agents.works(agentId) && !deps.killSwitch.isEngaged();
   }
 
   function moved(tx: WriteTx, change: TaskChanged): boolean {

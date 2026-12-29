@@ -500,7 +500,7 @@ self-target rule (§5.7), not asked.
   them. A headed window also gets the mark `[Koda · <agent>]` from the `--window-name` switch, where
   the browser honours it. Koda never writes it into the page title, which a page can read (R4454).
 - Stop hotkey: the global shortcut `stop-computer-use` (default macOS `Control+Option+Command+K`,
-  others `Control+Alt+Shift+S`; L26 §5.4), registered by main whenever desktop use is enabled. If
+  others `Control+Alt+Shift+S`; L26 §5.4), registered by main whenever desktop use is enabled. The settings hold it like every global key (R4732). If
   registration fails, `hotkeyRegistered=false` and **desktop sessions refuse to start**
   (`computer.hotkey_unavailable`) until the user picks a free accelerator.
 - Stop path (hotkey and indicator Stop), owned by main so it works while the Core is busy:

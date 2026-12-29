@@ -28,6 +28,11 @@ interface Verdict {
   step?: number;
   matched: boolean;
 }
+/** One delivery under both of its names: the one its sender gave it and the one its signature proves. */
+interface Signed {
+  deliveryId: string;
+  content?: string;
+}
 
 const json = (status: number, body: object): HookResponse => ({
   status,
@@ -54,39 +59,30 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
       headers['koda-delivery'] ?? headers['webhook-id'] ?? headers['x-github-delivery'] ?? '',
     );
 
-  const seen = (automationId: string, deliveryId: string) =>
-    conn
-      .prepare(
-        `select 1 from webhook_deliveries
-          where automation_id = ? and delivery_id = ? and expires_at > ?`,
-      )
-      .get(automationId, deliveryId, ctx.clock.now()) !== undefined;
+  const known = conn.prepare(
+    `select 1 from webhook_deliveries
+      where automation_id = ? and delivery_id in (?, ?) and expires_at > ?`,
+  );
+  const seen = (automationId: string, { deliveryId, content = deliveryId }: Signed) =>
+    known.get(automationId, deliveryId, content, ctx.clock.now()) !== undefined;
 
-  /** False when the id was taken in the meantime. */
   function reserve(
     tx: WriteTx,
     automation: AutomationRow,
-    { deliveryId, size }: { deliveryId: string; size: number },
+    { deliveryId, content = deliveryId }: Signed,
+    size: number,
     outcome: 'accepted' | 'filtered',
-  ): boolean {
+  ): void {
     const now = ctx.clock.now();
     tx.conn.prepare('delete from webhook_deliveries where expires_at <= ?').run(now);
-    return (
-      tx.conn
-        .prepare(
-          `insert into webhook_deliveries
-             (automation_id, delivery_id, received_at, outcome, status_code, size, expires_at)
-           values (?, ?, ?, ?, 202, ?, ?) on conflict do nothing`,
-        )
-        .run(
-          automation.id,
-          deliveryId,
-          now,
-          outcome,
-          size,
-          now + DELIVERIES_KEPT[automation.webhook_scheme],
-        ).changes > 0
+    const add = tx.conn.prepare(
+      `insert into webhook_deliveries
+         (automation_id, delivery_id, received_at, outcome, status_code, size, expires_at)
+       values (?, ?, ?, ?, 202, ?, ?) on conflict do nothing`,
     );
+    const until = now + DELIVERIES_KEPT[automation.webhook_scheme];
+    for (const id of new Set([deliveryId, content]))
+      add.run(automation.id, id, now, outcome, size, until);
   }
 
   function secretOf(automation: AutomationRow): string | HookResponse {
@@ -106,7 +102,7 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
   async function take(
     automation: AutomationRow,
     body: Uint8Array,
-    deliveryId: string,
+    signed: Signed,
     sample: Verdict | undefined,
   ): Promise<HookResponse> {
     const refuse = (step: number, response: HookResponse) => {
@@ -119,9 +115,9 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
     }
     const parsed = parseBody(body);
     if (!parsed) return refuse(9, { status: 400 });
-    const delivery = { deliveryId, size: body.length };
+    const { deliveryId } = signed;
     if (!matches(parseFilter(automation.filter), { payload: parsed.value })) {
-      if (!sample) ctx.db.write((tx) => reserve(tx, automation, delivery, 'filtered'));
+      if (!sample) ctx.db.write((tx) => reserve(tx, automation, signed, body.length, 'filtered'));
       return refuse(10, json(202, { accepted: false }));
     }
     if (sample) {
@@ -134,7 +130,7 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
     await ctx.payloads.put(runId, JSON.stringify(payload), (tx, payloadBlob) => {
       const current = readAutomation(tx.conn, automation.id);
       if (!current || !listens(current)) return ctx.payloads.drop(tx, payloadBlob, runId);
-      if (seen(automation.id, deliveryId)) {
+      if (seen(automation.id, signed)) {
         ctx.payloads.drop(tx, payloadBlob, runId);
         response = duplicate();
         return;
@@ -153,7 +149,7 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
         response = { status: 503, headers: RETRY_AFTER };
         return;
       }
-      reserve(tx, current, delivery, 'accepted');
+      reserve(tx, current, signed, body.length, 'accepted');
       ctx.emit(tx, 'webhook.received', `webhook:${automation.id}`, {
         automationId: automation.id as `aut_${string}`,
         deliveryId,
@@ -176,11 +172,11 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
       if (sample) sample.step = step;
       return { status: response.status, headers: response.headers ?? {} };
     };
-    const known = byToken(token);
-    if (!known) return refuse(1, { status: 404 });
+    const asked = byToken(token);
+    if (!asked) return refuse(1, { status: 404 });
     const read = await intake.body(request, { token, perMinute: RATE, bodyLimit: BODY_LIMIT });
     if ('status' in read) {
-      ctx.logger.info('webhook refused', { automationId: known.id, status: read.status });
+      ctx.logger.info('webhook refused', { automationId: asked.id, status: read.status });
       return refuse(read.step, read);
     }
     // It can be deleted, turned off or edited while the body arrives.
@@ -203,11 +199,12 @@ export function createHooks(ctx: AutomationsCtx, intake: Intake) {
       });
       return refuse(verdict.step, { status: verdict.status });
     }
-    if (seen(automation.id, verdict.deliveryId)) {
+    // A test sends a payload again, also in the second in which it came.
+    if (seen(automation.id, sample ? { deliveryId: verdict.deliveryId } : verdict)) {
       if (sample) sample.step = 7;
       return duplicate();
     }
-    return take(automation, body, verdict.deliveryId, sample);
+    return take(automation, body, verdict, sample);
   };
 
   return {

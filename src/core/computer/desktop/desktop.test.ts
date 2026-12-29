@@ -3,7 +3,6 @@ import type { BridgeParams, CoreToMainMethod } from '@koda/contracts/host-bridge
 import { FakeClock, KodaError } from '../../kernel';
 import { createDesktopHost, LOST_GRACE_MS, type MainBridge } from './host';
 import { createDesktopPlatform, supportOf } from './platform';
-import { createStopHotkey } from './stop-hotkey';
 import { fakeDriverPort } from './testing';
 
 const FAILED = { code: 'computer.driver_failed' };
@@ -155,55 +154,6 @@ describe('the driver of the Core', () => {
     expect(late.state.closed).toBe(true);
     t.clock.advance(60_000);
     expect(t.lost).not.toHaveBeenCalled();
-  });
-});
-
-describe('the stop hotkey', () => {
-  const logger = { warn: vi.fn() } as never;
-  function hotkey(register: (accelerator: string) => boolean) {
-    const state = { wanted: null as string | null };
-    const { bridge, calls } = bridgeOf({
-      'os.globalShortcut.register': ({ accelerator }: { accelerator: string }) => ({
-        ok: register(accelerator),
-      }),
-      'os.globalShortcut.unregister': () => ({ ok: true }),
-    });
-    const changed = vi.fn();
-    const key = createStopHotkey({ bridge, logger, wanted: async () => state.wanted, changed });
-    return { state, key, calls, changed };
-  }
-
-  it('L23 AC 4: counts only when the system took it', async () => {
-    const taken = new Set(['A']);
-    const t = hotkey((accelerator) => !taken.has(accelerator));
-    await t.key.refresh();
-    expect(t.calls).toEqual([]);
-    t.state.wanted = 'A';
-    await t.key.refresh();
-    expect(t.key.registered()).toBe(false);
-    t.state.wanted = 'B';
-    await t.key.refresh();
-    expect(t.key.registered()).toBe(true);
-    // A change to refused keys: the settings show them, and they do not work.
-    t.state.wanted = 'A';
-    await t.key.refresh();
-    expect(t.key.registered()).toBe(false);
-    expect(t.changed).toHaveBeenCalledTimes(2);
-  });
-
-  it('is given back when desktop use goes off, and a dead bridge registers nothing', async () => {
-    const t = hotkey(() => true);
-    t.state.wanted = 'B';
-    await t.key.refresh();
-    t.state.wanted = null;
-    await t.key.refresh();
-    expect(t.calls.at(-1)?.method).toBe('os.globalShortcut.unregister');
-    const broken = hotkey(() => {
-      throw new Error('gone');
-    });
-    broken.state.wanted = 'B';
-    await broken.key.refresh();
-    expect(broken.key.registered()).toBe(false);
   });
 });
 

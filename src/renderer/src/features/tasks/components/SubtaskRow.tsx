@@ -26,9 +26,17 @@ export function SubtaskRow(props: SubtaskRowProps) {
   const { t } = useTranslation('tasks');
   const [draft, setDraft] = useState<string | null>(null);
 
+  const [saving, setSaving] = useState(false);
+
+  // Enter saves and then the field loses the focus, which saves as well: one of them is enough.
   const save = async () => {
+    if (saving) return;
     const title = draft?.trim();
-    if (!title || title === subtask.title || (await onRename(title))) setDraft(null);
+    if (!title || title === subtask.title) return setDraft(null);
+    setSaving(true);
+    const done = await onRename(title);
+    setSaving(false);
+    if (done) setDraft(null);
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'Enter') {
@@ -60,6 +68,7 @@ export function SubtaskRow(props: SubtaskRowProps) {
           size="sm"
           value={draft}
           maxLength={200}
+          readOnly={saving}
           onChange={(event) => setDraft(event.target.value)}
           onBlur={() => void save()}
           onKeyDown={onKeyDown}

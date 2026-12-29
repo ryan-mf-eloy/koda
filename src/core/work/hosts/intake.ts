@@ -51,7 +51,7 @@ export function seedOf(
 /** Times of the host on this clock. What is too old, or cannot have happened, is left out. */
 export function readIntake(
   intake: AutomationIntakeV1 | undefined,
-  { now, clockAhead, fallback }: { now: number; clockAhead: number; fallback: number },
+  { now, clockAhead, fallback }: { now: number; clockAhead: number; fallback: number | null },
 ) {
   const here = (at: number) => at - clockAhead;
   const handled: HandledEvent[] = [];
@@ -67,13 +67,14 @@ export function readIntake(
       handled.push({ ...rest, digest: digestOf(toValue), at });
     }
   }
-  const through = intake?.firedThrough ?? null;
+  const said = intake?.firedThrough ?? null;
+  const through = said === null ? fallback : here(said);
   return {
     handled,
     deliveries,
     cursors: intake?.cursors ?? [],
     lastScheduledAt: occurrence(intake?.lastScheduledAt ?? null, now),
-    through: Math.min(now, through === null ? fallback : here(through)),
+    through: through === null ? null : Math.min(now, through),
   };
 }
 

@@ -62,6 +62,7 @@ export function AddSourceDialog({ accounts, open, onOpenChange }: AddSourceDialo
       open={open}
       onOpenChange={onOpenChange}
       size={found ? 'lg' : 'md'}
+      busy={create.state === 'pending'}
       title={t('taskSources.dialog.addTitle')}
       closeLabel={t('common:actions.close')}
       footer={

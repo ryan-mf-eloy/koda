@@ -5,7 +5,7 @@ import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { WriteTx } from '../../db';
 import { prune, recordSkips } from './accept';
 import type { AutomationsCtx } from './context';
-import { nextOccurrence, occurrencesUntil } from './cron';
+import { ifReadable, nextOccurrence, occurrencesUntil } from './cron';
 import { fromNow } from './enable';
 import { placeOf, summaryOf } from './finish';
 import { DELIVERIES_KEPT } from './hooks';
@@ -193,7 +193,10 @@ export function createHandOver(ctx: AutomationsCtx): HandOver {
       if (!row) return;
       const last = Math.max(row.last_scheduled_at ?? 0, theirs ?? 0);
       patchAutomation(tx.conn, id, { last_scheduled_at: last === 0 ? null : last });
-      if (row.trigger_kind === 'schedule') scan(ctx, tx, id);
+      if (row.trigger_kind === 'schedule')
+        ifReadable(() => {
+          scan(ctx, tx, id);
+        }, undefined);
       ctx.touch(tx, id);
       tx.afterCommit(ctx.reschedule);
     },
@@ -201,12 +204,16 @@ export function createHandOver(ctx: AutomationsCtx): HandOver {
       const row = readAutomation(tx.conn, id);
       if (!row) return;
       const now = ctx.clock.now();
-      const next = fromNow(row, now);
+      const next = ifReadable(() => fromNow(row, now), {
+        last_scheduled_at: now,
+        next_run_at: null,
+      });
       patchAutomation(tx.conn, id, row.enabled === 1 ? next : { ...next, next_run_at: null });
+      const { cron, tz } = row;
       const count =
-        row.cron === null || row.tz === null
+        cron === null || tz === null
           ? 1
-          : occurrencesUntil(row.cron, row.tz, { after: from, until: now }).length;
+          : ifReadable(() => occurrencesUntil(cron, tz, { after: from, until: now }).length, 0);
       if (count > 0)
         recordSkips(ctx, tx, row, {
           reason: 'missed',

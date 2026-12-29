@@ -20,11 +20,11 @@ export function channelDeps(
     const value = k.settings.get(key);
     return typeof value === 'number' ? value : undefined;
   };
-  // Only a person's own words name a target (§5.4); an agent writes the prompt of a routine.
+  // Only a person's own words name a target (§5.4); an agent can write the prompt of a routine.
   const prompt = k.db.conn
     .prepare(
       `select a.prompt from automation_runs r join automations a on a.id = r.automation_id
-        where r.id = ? and a.owner_kind = 'workspace' and a.author_kind = 'user'`,
+        where r.id = ? and a.author_kind = 'user'`,
     )
     .pluck();
   return {

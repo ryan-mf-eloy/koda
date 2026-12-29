@@ -32,6 +32,7 @@ import type { ModelPolicyModule } from '../model-policy';
 import type { ProviderNet } from '../provider-net';
 import type { Providers } from '../providers';
 import { triggerSession, type ConversationsModule, type EngineRuns } from '../engine';
+import type { InboxService } from '../inbox';
 import type { SearchService } from '../search';
 import {
   createRedactor,
@@ -57,6 +58,7 @@ import { buildChannels, channelDeps } from './compose/m7-channels';
 import { consentHolds, createCoveredSigning, verifiedModelRefs } from './compose/covered';
 import { killJobsOnArchive } from './compose/tools';
 import { buildLive } from './compose/live';
+import { KILL_SWITCH_SHORTCUT_ID } from '../guardrails';
 import { buildM3, messageFitsOf } from './compose/m3';
 import { createRunActivity } from '../status';
 import { createSpend } from '../usage';
@@ -252,6 +254,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const agentsLate = late<Agents>('agents');
   const engineLate = late<ConversationsModule>('conversations');
   const searchLate = late<SearchService>('search');
+  const inboxLate = late<InboxService>('inbox');
   // M2 (breakdown §2.5): providers is read late by the catalogue, the ledger, provider-net and
   // storage's import sanitizer; provider-net by the catalogue; model-policy by providers' hooks.
   const providersLate = late<Providers>('providers');
@@ -287,6 +290,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     content: contentLate,
     secrets,
     search: searchLate,
+    inbox: inboxLate,
     providers: providersLate,
     signing,
     runs: engineRunsLate,
@@ -381,6 +385,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     spend,
     activity: runActivity,
   });
+  // L09 §5.16: the global shortcut of the kill switch (not in safe mode, and headless has no main).
+  const killKeys =
+    k.ports.hostBridge && !k.config.safeMode
+      ? settings.holdShortcut(KILL_SWITCH_SHORTCUT_ID)
+      : undefined;
 
   const models = mediaPolicy({
     db: k.db,
@@ -582,7 +591,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   browserLate.set(browser);
   // M9 (L23 §4.1): the sessions, which are the only way to a page or to the screen.
-  const desktop = buildDesktop(k, settings.settings);
+  const desktop = buildDesktop(k, settings);
   const computer = buildSessions(k, {
     m3,
     engine: engineRuns.runs,
@@ -602,6 +611,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     messages: engineRuns.runs.messageSearch,
   });
   searchLate.set(search);
+  inboxLate.set(inbox);
   const cli = buildRuntimes(k, {
     inbox,
     code,
@@ -662,6 +672,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     approvals: m3.safety.approvals,
     viewing: notifications.viewing,
     heldPushes: heldPushes(k.db),
+    forgeLogin: (repoId) => code.forgeTarget(repoId)?.handle,
   });
   // M7 (L17): the board and its rules. They only move rows, so safe mode keeps them too.
   const tasks = buildTasks(k, {
@@ -669,6 +680,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     tools: m3.tools,
     conversations: engine.service,
     runs: engineRuns.runs,
+    killSwitch: m3.safety.killSwitch,
     untrusted: content.untrusted,
     vault: secrets.vault,
     external: () => (taskSyncLate.isSet() ? taskSyncLate.get().facets : undefined),
@@ -937,6 +949,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       void content.close();
       void k.readers.close();
       catalogue.stop();
+      killKeys?.release();
       m3.close();
       providerNet.close();
       secrets.close();

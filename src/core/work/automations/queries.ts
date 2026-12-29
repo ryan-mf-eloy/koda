@@ -3,7 +3,7 @@ import { AUTOMATION_RPC_LIMITS } from '@koda/contracts/rpc/automations';
 import type { KodaInputs, KodaOutputs } from '@koda/contracts/rpc';
 import { isKodaError, KodaError, toIso } from '../../kernel';
 import type { AutomationsCtx } from './context';
-import { assertSchedule, occurrences, parseCron } from './cron';
+import { assertSchedule, ifReadable, occurrences, parseCron } from './cron';
 import { automationView, detailView, preview, routineView, runView } from './view';
 import { requireAutomation, type AutomationRow, type RunRow } from './rows';
 
@@ -113,11 +113,18 @@ export function createQueries(ctx: AutomationsCtx) {
             where owner_kind = 'workspace' and enabled = 1 and next_run_at is not null`,
         )
         .all();
-      const next = rows.map((row) => ({
-        id: row.id as Automation['id'],
-        at: row.next_run_at ?? 0,
-        later: occurrences(parseCron(row.cron ?? ''), row.tz ?? '', row.next_run_at ?? 0),
-      }));
+      const next = rows.flatMap((row) =>
+        ifReadable(
+          () => [
+            {
+              id: row.id as Automation['id'],
+              at: row.next_run_at ?? 0,
+              later: occurrences(parseCron(row.cron ?? ''), row.tz ?? '', row.next_run_at ?? 0),
+            },
+          ],
+          [],
+        ),
+      );
       const found: Out<'upcoming'> = [];
       while (found.length < Math.min(count, AUTOMATION_RPC_LIMITS.upcomingMax)) {
         const soonest = next.reduce<(typeof next)[number] | undefined>(

@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { CoreInboxItem } from '@/services';
 import { initI18n } from '@/shared/i18n';
-import { stepSelection, toEntry } from './inbox-view';
+import { canMarkAllRead, stepSelection, toEntry } from './inbox-view';
+import { entry } from './test-entry';
 
 beforeAll(() => initI18n({}, 'en'));
 
@@ -35,11 +36,27 @@ describe('toEntry (L25 §9)', () => {
     expect(waiting({ decision: { ...decision, options: [] } })).toBe(true);
     expect(waiting({ decision: { ...decision, resolvedOptionId: 'deny' } })).toBe(false);
     expect(waiting({ title: { key: 'inbox.form', params: { agent: 'Nova' } } })).toBe(true);
+    expect(waiting({ title: { key: 'mcp.auth_required', params: {} } })).toBe(true);
     const sendAll = { id: 'send-all' as const, labelKey: 'inbox.action.send_all' };
     expect(waiting({ variant: 'task-push', actions: [sendAll] })).toBe(true);
     // A request that expired or was withdrawn only opens.
     expect(waiting({})).toBe(false);
     expect(waiting({ kind: 'failed' })).toBe(false);
+  });
+});
+
+describe('canMarkAllRead (L25 §4.1)', () => {
+  const asks = entry({ kind: 'decision', waiting: true });
+
+  it('needs an unread item that is no pending decision', () => {
+    expect(canMarkAllRead([], false)).toBe(false);
+    expect(canMarkAllRead([asks, entry({ read: true })], false)).toBe(false);
+    expect(canMarkAllRead([asks, entry()], false)).toBe(true);
+  });
+
+  it('counts on the next page only while no read item was reached', () => {
+    expect(canMarkAllRead([asks], true)).toBe(true);
+    expect(canMarkAllRead([asks, entry({ read: true })], true)).toBe(false);
   });
 });
 
