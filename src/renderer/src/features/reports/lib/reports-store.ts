@@ -1,50 +1,41 @@
 import { create } from 'zustand';
-import type { ReportRange } from '@/domain';
-import type { ReportFilters, UsageMetric } from './report-utils';
-
-export interface AlertRule {
-  enabled: boolean;
-  /** 0–1. */
-  threshold: number;
-}
+import type { MoneyBasis, ReportFilters, ReportRange, UsageMetric } from './report-utils';
 
 interface ReportsState {
   range: ReportRange;
+  /** Ids of the Core. */
   filters: ReportFilters;
   metric: UsageMetric;
-  /** Overrides the budget from the report once the user sets one. */
-  budgetUsd?: number;
-  alerts: Record<string, AlertRule>;
+  /** The kind of money in the cost charts, once the reader chose one. */
+  basis?: MoneyBasis;
   budgetDialogOpen: boolean;
   setBudgetDialogOpen: (open: boolean) => void;
   setRange: (range: ReportRange) => void;
-  setFilter: (key: keyof ReportFilters, value: string | undefined) => void;
+  setFilter: <K extends keyof ReportFilters>(key: K, value: ReportFilters[K]) => void;
   clearFilters: () => void;
   setMetric: (metric: UsageMetric) => void;
-  setBudget: (usd: number) => void;
-  setAlert: (providerId: string, rule: Partial<AlertRule>) => void;
+  setBasis: (basis: MoneyBasis) => void;
 }
 
-export const defaultAlert: AlertRule = { enabled: true, threshold: 0.8 };
-
-/** View state of the Reports page; survives navigating away and back. */
+/**
+ * View state of the Reports page (L30 §5.9 row 19); survives navigating away and back. The budget
+ * and the alert rules live in the Core.
+ */
 export const useReportsStore = create<ReportsState>((set) => ({
   range: '30d',
   filters: {},
   metric: 'tokens',
-  alerts: {},
   budgetDialogOpen: false,
   setBudgetDialogOpen: (budgetDialogOpen) => set({ budgetDialogOpen }),
   setRange: (range) => set({ range }),
-  setFilter: (key, value) => set((state) => ({ filters: { ...state.filters, [key]: value } })),
+  setFilter: (key, value) =>
+    set((state) => {
+      const filters = { ...state.filters };
+      if (value === undefined) delete filters[key];
+      else filters[key] = value;
+      return { filters };
+    }),
   clearFilters: () => set({ filters: {} }),
   setMetric: (metric) => set({ metric }),
-  setBudget: (budgetUsd) => set({ budgetUsd }),
-  setAlert: (providerId, rule) =>
-    set((state) => ({
-      alerts: {
-        ...state.alerts,
-        [providerId]: { ...(state.alerts[providerId] ?? defaultAlert), ...rule },
-      },
-    })),
+  setBasis: (basis) => set({ basis }),
 }));

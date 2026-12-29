@@ -41,7 +41,9 @@ export function BarChart({
   const totals = labels.map((_, i) =>
     series.reduce((sum, s) => sum + Math.max(0, s.values[i] ?? 0), 0),
   );
-  const max = stacked ? Math.max(0, ...totals) : Math.max(0, ...series.flatMap((s) => s.values));
+  const max = stacked
+    ? Math.max(0, ...totals)
+    : Math.max(0, ...series.flatMap((s) => s.values.map((v) => v ?? 0)));
 
   return (
     <CartesianFrame
@@ -57,7 +59,7 @@ export function BarChart({
       tooltipRows={(i) => {
         const rows = series.map((s, k) => ({
           name: s.name,
-          value: formatValue(s.values[i] ?? 0),
+          value: s.values[i] === null ? '—' : formatValue(s.values[i] ?? 0),
           color: colors[k]!,
           detail: stacked ? formatShare(s.values[i] ?? 0, totals[i] ?? 0) : undefined,
         }));

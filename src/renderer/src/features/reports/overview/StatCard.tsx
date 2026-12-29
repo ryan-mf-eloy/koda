@@ -6,7 +6,8 @@ export interface StatCardProps {
   label: ReactNode;
   value: number;
   format: (value: number) => string;
-  trend?: number;
+  /** Null: nothing to compare with. */
+  trend?: number | null;
   invertTrend?: boolean;
   hint?: ReactNode;
   spark: number[];
@@ -33,7 +34,7 @@ export function StatCard({
       <Stat
         label={label}
         value={<AnimatedNumber value={value} format={format} />}
-        trend={trend}
+        trend={trend ?? undefined}
         invertTrend={invertTrend}
         hint={hint}
       />
