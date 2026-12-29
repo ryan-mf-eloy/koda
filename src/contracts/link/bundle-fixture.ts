@@ -15,9 +15,14 @@ export function runBundle(patch: Partial<RunBundleV1> = {}): RunBundleV1 {
       principal: 'local-desktop',
       instructionSource: 'owner',
       unattended: false,
-      input: { text: 'Hello', attachmentBlobIds: [] },
+      input: {
+        messageId: `msg_${ULID}`,
+        author: 'user',
+        blocks: [{ type: 'text', markdown: 'Hello' }],
+        attachments: [],
+      },
     },
-    session: { conversationId: `cnv_${ULID}`, hostSessionId: null, seed: 'none' },
+    session: { conversationId: `cnv_${ULID}`, hostSessionId: null, seed: 'none', nextOrd: 1 },
     agent: {
       id: `agt_${ULID}`,
       name: 'Rune',

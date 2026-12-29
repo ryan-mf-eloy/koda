@@ -3,7 +3,12 @@ import { idSchema } from '../schemas/ids';
 import { SkillIdSchema } from './skills';
 import { BlobIdSchema } from './storage';
 import { MessageBlockSchema } from './message-blocks';
-import { ConversationNoticeSchema, MessageAuthorSchema, SessionCursorSchema } from './message';
+import {
+  ConversationNoticeSchema,
+  MessageAuthorSchema,
+  MessageSchema,
+  SessionCursorSchema,
+} from './message';
 import { COMPUTER_EVENT_PAYLOADS } from './computer-events';
 import {
   ApprovalIdSchema,
@@ -300,12 +305,25 @@ export const SessionSwitchedItemSchema = z.object({
   reason: SessionReasonSchema,
 });
 
+/**
+ * What waits for the host of the conversation (L24b §5.24, §5.25): every message it has not shown
+ * so far, and the messages that are gone here and still to be deleted there. The whole of both, so
+ * a client replaces what it had. Ephemeral: the log of such a session is the host's.
+ */
+export const SessionPendingItemSchema = z.object({
+  kind: z.literal('session.pending'),
+  sessionId: SessionIdSchema,
+  messages: z.array(MessageSchema).max(100),
+  hidden: z.array(MessageIdSchema).max(1_000),
+});
+
 export const SessionStreamItemSchema = z.discriminatedUnion('kind', [
   SessionEventItemSchema,
   SessionDeltaItemSchema,
   SessionToolOutputItemSchema,
   LiveSnapshotItemSchema,
   SessionSwitchedItemSchema,
+  SessionPendingItemSchema,
   z.object({ kind: z.literal('lagged'), resumeAfter: SessionCursorSchema }),
   z.object({ kind: z.literal('heartbeat'), at: IsoTime }),
   z.object({ kind: z.literal('resync'), head: SessionCursorSchema }),

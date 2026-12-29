@@ -438,6 +438,8 @@ export interface Message {
   versionOf?: ID;
   /** M3: `rewound` rows stay readable after a rewind (L06 §5.13). Absent means `current`. */
   branch?: 'current' | 'rewound';
+  /** M10: the host of the conversation has not shown the message so far (L24b §5.25). */
+  pending?: { state: 'sending' | 'waiting' | 'failed'; hostId: ID; runId: ID; code?: string };
 }
 
 /** A file or image attached to a message. */

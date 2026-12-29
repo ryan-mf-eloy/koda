@@ -10,10 +10,11 @@ import { AccountIdSchema } from '../entities/integrations';
 import { KnowledgeIdSchema } from '../entities/knowledge';
 import { McpLaunchSchema, McpServerIdSchema } from '../entities/mcp';
 import { MemoryIdSchema } from '../entities/memory';
+import { MessageBlockSchema } from '../entities/message-blocks';
 import { ModelIdSchema, ModelProfileSchema } from '../entities/model';
 import { PriceRuleIdSchema, PriceRuleSchema } from '../entities/price';
 import { CliRuntimeSchema, ConnectionKindSchema, CredentialIdSchema } from '../entities/provider';
-import { InstructionSourceSchema, RunTriggerSchema } from '../entities/session';
+import { InstructionSourceSchema, MessageIdSchema, RunTriggerSchema } from '../entities/session';
 import { SkillIdSchema } from '../entities/skills';
 import { TaskIdSchema } from '../entities/tasks';
 import { ConversationIdSchema } from '../entities/conversation';
@@ -25,6 +26,8 @@ import {
   CredentialKindSchema,
   CredentialRefSchema,
   Label,
+  LinkFileSchema,
+  MESSAGE_FILES,
   Micro,
   RunRef,
   SessionRef,
@@ -52,6 +55,19 @@ const RelativePath = z
   .max(1_024)
   .refine((value) => !/^[/\\]|^[A-Za-z]:|\0/.test(value))
   .refine((value) => !value.split(/[/\\]/).includes('..'));
+
+/**
+ * What a person or a run says to the host. The desktop names the message, and the host keeps the
+ * name, so the message that waits and the one that comes back are the same one (R4879).
+ */
+export const LinkInputSchema = z.strictObject({
+  messageId: MessageIdSchema,
+  /** `system` for the words of an automation or a task. */
+  author: z.enum(['user', 'system']),
+  blocks: z.array(MessageBlockSchema).max(200),
+  attachments: z.array(LinkFileSchema).max(MESSAGE_FILES),
+  replyToId: MessageIdSchema.optional(),
+});
 
 export const BundleModelSchema = z.strictObject({
   role: z.enum(['primary', 'fallback', 'title', 'compaction', 'tool']),
@@ -196,16 +212,15 @@ export const RunBundleV1Schema = z
       principal: PrincipalSchema,
       instructionSource: InstructionSourceSchema,
       unattended: z.boolean(),
-      input: z.strictObject({
-        text: Text(1_048_576),
-        attachmentBlobIds: z.array(BlobIdSchema).max(64),
-      }),
+      input: LinkInputSchema,
     }),
     session: z.strictObject({
       conversationId: ConversationIdSchema,
       /** Null for the first run of a session there. */
       hostSessionId: SessionRef.nullable(),
       seed: z.union([z.literal('none'), z.strictObject({ historyBlobId: BlobIdSchema })]),
+      /** The place of the next message, so that a new session there goes on behind the old ones. */
+      nextOrd: z.int().min(1),
     }),
     /** The folder the run works in. */
     cwd: RemotePath.optional(),
@@ -218,5 +233,6 @@ export const RunTemplateV1Schema = z
   .refine((bundle) => undeclaredRefs(bundle).length === 0, declared);
 
 export type RunBundleV1 = z.infer<typeof RunBundleV1Schema>;
+export type LinkInput = z.infer<typeof LinkInputSchema>;
 export type RunTemplateV1 = z.infer<typeof RunTemplateV1Schema>;
 export type HomeGrants = z.infer<typeof HomeGrantsSchema>;

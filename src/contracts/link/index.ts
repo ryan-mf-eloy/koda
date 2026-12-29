@@ -11,10 +11,16 @@ export const desktopServesContract = { home: homeContract };
 
 export * from './automations';
 export * from './challenge';
+export * from './history';
 export * from './meta';
 export * from './policy';
 export * from './run-bundle';
 export * from './shared';
 export * from './usage';
-export { RunHeaderSchema, type RunHeader } from './hostlink-runs';
+export {
+  MirroredEventSchema,
+  RunHeaderSchema,
+  type MirroredEvent,
+  type RunHeader,
+} from './hostlink-runs';
 export { homeContract, hostlinkContract };

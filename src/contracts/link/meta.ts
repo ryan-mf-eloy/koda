@@ -47,6 +47,7 @@ export const linkMeta = {
   'hostlink.sessions.close': owed,
   'hostlink.sessions.rewind': { ...refused, sensitive: true },
   'hostlink.messages.delete': owed,
+  'hostlink.messages.react': refused,
   'hostlink.queue.continue': refused,
   'hostlink.usage.after': read,
   'hostlink.approvals.answer': owed,
