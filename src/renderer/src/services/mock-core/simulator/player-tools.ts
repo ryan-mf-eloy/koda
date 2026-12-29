@@ -10,6 +10,12 @@ import {
   documentText,
   type DocumentRead,
 } from '../connections/document-read';
+import {
+  ComputerCall,
+  computerClasses,
+  isComputerTool,
+  type StartQuestion,
+} from './computer-tools';
 import { memoryDecision } from './directives';
 import { explain, recordDecision } from '../decisions';
 import type { MessageDraft } from './draft';
@@ -40,6 +46,9 @@ export class ToolPlayback {
   private approval: Approval | undefined;
   private closed = false;
   private queued: 'allow' | 'deny' | undefined;
+  private computer: ComputerCall | undefined;
+  /** The page went to the person and the call has not gone on yet. */
+  private pageAway = false;
 
   constructor(
     private readonly ctx: Context,
@@ -50,11 +59,18 @@ export class ToolPlayback {
   memoryReasons: DecisionExplain['reasons'] = [];
 
   get waiting(): boolean {
-    return this.approval !== undefined || this.queued !== undefined;
+    return this.approval !== undefined || this.queued !== undefined || this.pageAway;
+  }
+
+  /** The person has the page (L23 §5.8). */
+  get takingOver(): boolean {
+    return this.computer?.takingOver === true;
   }
 
   private classes(): ToolClass[] {
-    return this.read ? ['read'] : this.ctx.deps.state.tools.classes(this.action.name);
+    if (this.read) return ['read'];
+    const { name } = this.action;
+    return computerClasses(name) ?? this.ctx.deps.state.tools.classes(name);
   }
 
   private policy(run: RunView): DecisionExplain {
@@ -64,7 +80,9 @@ export class ToolPlayback {
       if (!this.read || !currentRead(this.ctx.deps, this.read))
         return { decision: 'deny', reasons: ['not_exposed'], alwaysOffered: false };
     }
-    return explain(state, { ...this.action, agentId: run.agentId }, this.ctx.runs.killSwitch);
+    const base = explain(state, { ...this.action, agentId: run.agentId }, this.ctx.runs.killSwitch);
+    this.computer ??= ComputerCall.of(state.computer, run, this.action.name, this.action.args);
+    return this.computer?.decide(base) ?? base;
   }
 
   request(granted: boolean): Advance {
@@ -73,6 +91,7 @@ export class ToolPlayback {
     const { action, step } = this;
     const run = deps.sessions.run(runId).run;
     const base = this.policy(run);
+    const refused = this.computer?.refused();
     const check = this.ctx.memoryDirective ? memoryDecision(state, run, base) : base;
     // A Retry grant only replaces an ask. A fresh denial always wins.
     const decision: DecisionExplain =
@@ -80,6 +99,10 @@ export class ToolPlayback {
     const ids = { stepId: step.id, runId };
     const classes = this.classes();
     event('tool.requested', { ...ids, toolName: action.name, classes });
+    if (refused) {
+      recordDecision(state, run, step, action, decision, null, classes);
+      return this.fail(refused);
+    }
     if (decision.decision !== 'ask' || this.ctx.memoryDirective) {
       // The pending memory owns the nonblocking approval, even for a tool ask rule.
       if (decision.decision === 'ask') this.memoryReasons = decision.reasons;
@@ -87,11 +110,12 @@ export class ToolPlayback {
       event('tool.decided', { ...ids, decision: decision.decision, reasonCodes: decision.reasons });
       return decision.decision === 'deny' ? this.deny() : this.start();
     }
-    this.ask(run, decision);
+    this.ask(run, decision, this.computer?.startQuestion());
+    this.computer?.asked();
     return 'wait';
   }
 
-  private ask(run: RunView, decision: DecisionExplain): Approval {
+  private ask(run: RunView, decision: DecisionExplain, startRows?: StartQuestion): Approval {
     const { deps, runs, log, runId, draft, event, live } = this.ctx;
     const { action, step } = this;
     const classes = this.classes();
@@ -104,6 +128,7 @@ export class ToolPlayback {
         stepId: step.id,
         toolName: action.name,
         target: toolTarget(action.args) ?? null,
+        ...(startRows ? { startRows } : { sessionOffered: isComputerTool(action.name) }),
       },
       (expired) => this.expire(expired),
     );
@@ -176,8 +201,14 @@ export class ToolPlayback {
     const queued = this.queued;
     this.queued = undefined;
     if (queued) return queued === 'allow' ? this.ctx.replay() : 'skip-finish';
+    if (this.takingOver) return 'wait';
+    if (this.pageAway) {
+      this.pageAway = false;
+      return 'next';
+    }
     const approval = this.approval;
     if (!approval?.answer) return 'wait';
+    this.computer?.answered(approval.answer !== 'deny');
     this.approval = undefined;
     event('approval.resolved', { approvalId: approval.id });
     runs.transition(log, deps.sessions.run(runId).run, 'running');
@@ -212,6 +243,13 @@ export class ToolPlayback {
       activityKey: activity.key,
     });
     live('working', activity);
+    this.computer?.begin();
+    if (this.takingOver) {
+      this.pageAway = true;
+      runs.transition(log, deps.sessions.run(runId).run, 'waiting_input');
+      live('waiting', { key: 'agent.activity.waiting', params: { title: action.name } });
+      return 'wait';
+    }
     if (this.read && !currentRead(deps, this.read)) return this.fail('mcp.not_running');
     const card = this.read
       ? runs.documents.ask(this.read)
@@ -257,8 +295,21 @@ export class ToolPlayback {
       resultBytes: deps.state.tools.call(this.step.id).resultBytes ?? 0,
       truncated: false,
     });
-    draft.setRow('done');
+    draft.setRow('done', this.computer?.finish());
     if (read) draft.addBlock(this.ctx.runs.apps.mount(read));
+  }
+
+  /** The session ended under a call that waits for the person: the call fails, the run goes on. */
+  computerEnded(): Advance | undefined {
+    if (this.closed || !this.computer?.ended) return undefined;
+    if (!this.waiting) return undefined;
+    const { deps, runs, log, runId } = this.ctx;
+    this.approval = undefined;
+    this.pageAway = false;
+    deps.approvals.cancelFor(runId);
+    const { run } = deps.sessions.run(runId);
+    if (run.state.startsWith('waiting_')) runs.transition(log, run, 'running');
+    return this.fail('computer.ended');
   }
 
   cancel(): void {

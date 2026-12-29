@@ -10,10 +10,9 @@ import { LEGS } from './transport';
 /** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
 const DESKTOP = /^computer\.permissions\..+$/;
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
-  mock: (_path, since) => since === '0.10',
   real: (path) => DESKTOP.test(path),
 };
-const SERVED: Record<string, number> = { mock: 556, real: 571 };
+const SERVED: Record<string, number> = { mock: 573, real: 571 };
 
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {

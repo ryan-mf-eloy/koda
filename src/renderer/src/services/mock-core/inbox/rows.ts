@@ -4,7 +4,11 @@ import type { RunView } from '@koda/contracts/entities/session';
 import type { MockContext } from '../handlers/types';
 import { fixtureId } from '../kernel';
 import type { TaskRow } from '../work/rows';
+import { computerRows } from './computer-rows';
+import { agentName } from './names';
 import { heldPushes, heldSince } from './pushes';
+
+export { agentName };
 
 /** An item with the needs-you row it stands for (`run:`, `apr:` or `push:`, L25 §5.13). */
 export interface InboxRow {
@@ -29,9 +33,6 @@ const ACTION = {
   sendAll: { id: 'send-all', labelKey: 'inbox.action.send_all' },
   discardAll: { id: 'discard-all', labelKey: 'inbox.action.discard_all' },
 } as const satisfies Record<string, InboxAction>;
-
-export const agentName = (ctx: MockContext, id: string | null) =>
-  ctx.state.agents.find((agent) => agent.id === id)?.name ?? '';
 
 export const approvalKey = (row: Approval) =>
   row.blocking && row.runId ? `run:${row.runId}` : `apr:${row.id}`;
@@ -186,6 +187,7 @@ export function inboxRows(ctx: MockContext): InboxRow[] {
     ...approvalRows(ctx),
     ...pushRows(ctx),
     ...failedRows(ctx),
+    ...computerRows(ctx),
     ...inbox.items.map((item) => ({ item })),
   ];
   return rows.map((row) => {

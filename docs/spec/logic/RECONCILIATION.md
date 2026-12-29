@@ -2972,6 +2972,12 @@ separately in the M3 exit gate.
 | R4593 | Which secrets a page can get           | A `login` entry, or a secret that this agent asked for. The reference of any other secret is refused with `secret.wrong_agent`, so no text of a page can send a provider key to a site.                                  |
 | R4825 | Fields for the screens of L23 §9       | `ToolCall` gains `actionClass?` and `frame?`, and `ComputerSessionView` gains `url?`. The table of §9 asks for the class, the picture and the page, and the frozen shapes had no place for them.                         |
 
+### M9 client
+
+| #     | Topic                        | Decision                                                                                                                                                                                                                                                              |
+| ----- | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4604 | Computer use in the web demo | The mock Core has the states and refusals of L23 §4.1 and plays them with scripted runs. Its pictures are drawings that say in both languages that they are samples. A web page has no browser of its own and no screen, so a picture that looks real would be a lie. |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

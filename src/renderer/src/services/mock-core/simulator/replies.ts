@@ -1,5 +1,6 @@
 import type { Agent } from '@koda/contracts/entities/agent';
 import type { Conversation } from '@koda/contracts/entities/conversation';
+import { computerScript } from './computer-scripts';
 import type { Directive } from './directives';
 import { MOCK_RUN_SCRIPTS, isScriptName, type RunScript } from './scripts';
 
@@ -110,6 +111,8 @@ export function replyFor(
   const trimmed = message.trim();
   const fixture = /^fixture:(\w+)$/.exec(trimmed)?.[1];
   if (fixture && isScriptName(fixture)) return { agentId, script: MOCK_RUN_SCRIPTS[fixture] };
+  const computer = fixture ? computerScript(fixture) : undefined;
+  if (computer) return { agentId, script: computer };
   const plan = /^\/plan\s+\S/u.test(trimmed);
   const pick = hash(message);
   if (conversation.kind === 'session')

@@ -389,6 +389,7 @@
       "outcome_unknown": "{{agent}} precisa que você confira o que aconteceu: {{title}}"
     },
     "approval_expired": "O pedido de {{agent}} expirou antes de alguém responder",
+    "computer_permission": "O Koda não consegue usar a tela: este computador ainda não permitiu",
     "form": "{{agent}} está esperando a sua resposta",
     "account_expired": "Reconecte a conta {{account}} em {{integration}}",
     "revoke_failed": "O Koda não conseguiu confirmar a revogação em {{integration}}",
