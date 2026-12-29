@@ -60,6 +60,9 @@ export function usageLimit(seconds?: unknown): Extract<RuntimeEvent, { type: 'ru
   const options = resetAt === null ? {} : { params: { resetAt } };
   return { type: 'runtime.error', error: new KodaError('provider.usage_limit', options).toJSON() };
 }
+export function signedOut(): Extract<RuntimeEvent, { type: 'runtime.error' }> {
+  return { type: 'runtime.error', error: new KodaError('provider.cli_signed_out').toJSON() };
+}
 const measurement = z.object({
   key: z.string().regex(/^[a-zA-Z0-9_-]{1,32}$/),
   used: z.number().min(0).max(100),

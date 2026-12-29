@@ -2,6 +2,7 @@ import {
   ClientApp,
   ndJsonStream,
   PROTOCOL_VERSION,
+  RequestError,
   type McpServer,
   type SessionConfigOption,
   type InitializeResponse,
@@ -13,7 +14,7 @@ import * as z from 'zod';
 import { KodaError } from '../../kernel';
 import { acpValues } from '../acp-options';
 import { helper } from './config';
-import { decode } from './events';
+import { decode, signedOut } from './events';
 import { MAX_FRAME } from './lines';
 import type { Channel, Protocol } from './protocol';
 import { record } from './usage';
@@ -66,6 +67,9 @@ async function configure(
       throw new KodaError('runtime.blocked_by_policy');
   }
 }
+
+/** ACP reserves this code for "Authentication required". The message is vendor text. */
+const isAuthRequired = (error: unknown) => error instanceof RequestError && error.code === -32000;
 
 function connect(c: Channel) {
   const source = c.proc.output[Symbol.asyncIterator]();
@@ -164,9 +168,13 @@ export async function acp(c: Channel): Promise<Protocol> {
   if (init.protocolVersion !== PROTOCOL_VERSION || (c.id && !init.agentCapabilities?.loadSession))
     throw new KodaError('runtime.version_unsupported');
   const args = { cwd: c.start.cwd, mcpServers: servers(c) };
-  const session = c.id
-    ? await agent.request<LoadSessionResponse>('session/load', { ...args, sessionId: c.id })
-    : await agent.request<NewSessionResponse>('session/new', args);
+  const session = await (
+    c.id
+      ? agent.request<LoadSessionResponse>('session/load', { ...args, sessionId: c.id })
+      : agent.request<NewSessionResponse>('session/new', args)
+  ).catch((error: unknown) => {
+    throw isAuthRequired(error) ? new KodaError('provider.cli_signed_out') : error;
+  });
   const sessionId = z
     .string()
     .min(1)
@@ -195,7 +203,11 @@ export async function acp(c: Channel): Promise<Protocol> {
                   : 'max-steps',
           );
         })
-        .catch(c.fail);
+        .catch((error: unknown) => {
+          if (!isAuthRequired(error)) return c.fail();
+          c.emit(signedOut());
+          c.complete('error');
+        });
     },
     async interrupt() {
       await agent.notify('session/cancel', { sessionId });

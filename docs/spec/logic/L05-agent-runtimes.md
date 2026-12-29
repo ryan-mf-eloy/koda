@@ -596,6 +596,12 @@ session still has access to the stored bytes. The text result keeps its untruste
 - Report `provider.cli_signed_out` when Claude’s last main assistant response carries
   `authentication_failed` and the terminal result confirms failure. Ignore subagent errors,
   free text and attempts that subsequently succeed (R3944).
+- The other runtimes report it from these structured codes and never from message text (R4065).
+  Codex: a failed turn whose terminal error is `unauthorized`, under the same rules as
+  `usageLimitExceeded` (§3.2). Copilot: a main `session.error` with `errorType` `authentication`.
+  ACP: error `-32000` ("Authentication required") from `session/new`, `session/load` or
+  `session/prompt`. The Copilot and ACP codes are declared in the pinned SDKs. The Codex code has
+  not been observed against a real app-server. An unknown code stays `runtime.protocol_error`.
 - An auth failure during a real session moves the credential to `signed-out` (L04 §4.1), raises an
   inbox item "Sign in to {CLI} again", and triggers fallback (L04 §5.9); with no fallback the run is
   `held(runtime-unavailable)` (L06 §4.2).

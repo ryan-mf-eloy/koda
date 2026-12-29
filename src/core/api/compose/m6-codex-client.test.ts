@@ -108,3 +108,20 @@ posix.each([
     await noNative();
   },
 );
+
+posix.each(['codex', 'copilot'] as const)(
+  'L05 §5.4 R4065: a %s login that ends during a session holds the run and is signed out',
+  async (kind) => {
+    const { app, complete, send } = await connectSubscription(kind, server);
+    await complete('Check the café', 1);
+    writeFileSync(join(app.home, 'sign-out'), '');
+    const runId = await send('Continue with résumé');
+    await app.waitForRun(runId, 'held');
+    expect(app.db.prepare('select hold_reason,error_code from runs where id=?').get(runId)).toEqual(
+      { hold_reason: 'runtime-unavailable', error_code: 'provider.cli_signed_out' },
+    );
+    expect(
+      app.db.prepare("select status,last_error from provider_credentials where kind='cli'").all(),
+    ).toEqual([{ status: 'signed-out', last_error: 'provider.cli_signed_out' }]);
+  },
+);
