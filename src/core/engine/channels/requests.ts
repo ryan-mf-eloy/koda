@@ -36,6 +36,9 @@ export function inherited(caller: RunRow): RunProvenance {
 }
 
 export function createRequests(ctx: EngineCtx, work: WorkRuns) {
+  const open = ctx.db.conn
+    .prepare("select id from channel_requests where state = 'open' order by created_at")
+    .pluck();
   const terminal = (tx: WriteTx, runId: string | null): boolean => {
     if (runId === null) return true;
     const run = readRun(tx, runId);
@@ -167,11 +170,7 @@ export function createRequests(ctx: EngineCtx, work: WorkRuns) {
           root: request.root_run_id,
           followup: request.followup_run_id,
         }) as string[],
-    openRequests: (tx: Pick<WriteTx, 'conn'>): string[] =>
-      tx.conn
-        .prepare("select id from channel_requests where state = 'open' order by created_at")
-        .pluck()
-        .all() as string[],
+    openRequests: () => open.all() as string[],
   };
 }
 

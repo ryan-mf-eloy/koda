@@ -24,8 +24,14 @@ export function createUpkeep(d: {
       .prepare(`select * from workers where state not in ${FINAL_SQL}`)
       .all() as WorkerRow[];
 
+  // Asked every 5 s for as long as Koda runs, so they are compiled once and read their own index.
+  const late = ctx.db.conn.prepare(
+    `select w.* from workers w join runs r on r.id = w.run_id
+      where w.state = 'queued' and r.queued_at < ? and w.origin <> 'mention'`,
+  );
+
   const settle = () => {
-    for (const id of requests.openRequests(ctx.db)) ctx.db.write((tx) => requests.evaluate(tx, id));
+    for (const id of requests.openRequests()) ctx.db.write((tx) => requests.evaluate(tx, id));
   };
 
   return {
@@ -43,13 +49,7 @@ export function createUpkeep(d: {
     /** With the scheduler's 5 s pass: a full day in the queue, and follow-ups refused for now. */
     tick(): void {
       const before = ctx.clock.now() - QUEUED_MAX_MS;
-      const old = ctx.db.conn
-        .prepare(
-          `select w.* from workers w join runs r on r.id = w.run_id
-            where w.state = 'queued' and r.queued_at < ? and w.origin <> 'mention'`,
-        )
-        .all(before) as WorkerRow[];
-      for (const worker of old)
+      for (const worker of late.all(before) as WorkerRow[])
         ctx.db.write((tx) => d.controls.cancelTree(tx, worker, 'system' satisfies Principal));
       if (ctx.killSwitch.isEngaged()) return;
       settle();
