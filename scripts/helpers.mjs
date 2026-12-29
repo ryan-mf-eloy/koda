@@ -31,13 +31,22 @@ const TARGETS = {
     compiler: () => (process.platform === 'win32' ? 'gcc' : 'x86_64-w64-mingw32-gcc'),
     system: 'win32',
     flags: [
-      ...['-D_WIN32_WINNT=0x0A00', '-DUNICODE', '-D_UNICODE', '-municode', '-static'],
+      ...[
+        '-D_WIN32_WINNT=0x0A00',
+        '-DNTDDI_VERSION=0x0A000006',
+        '-DUNICODE',
+        '-D_UNICODE',
+        '-municode',
+        '-static',
+      ],
       // A linker of an older release leaves these off, and it writes the time into the file.
       '-Wl,--dynamicbase,--high-entropy-va,--nxcompat,--no-insert-timestamp',
     ],
     libraries: ['-lws2_32', '-lbcrypt'],
+    // What only one program needs.
+    more: { 'koda-winsup': ['-lole32', '-loleaut32', '-lwbemuuid', '-liphlpapi', '-ladvapi32'] },
     suffix: '.exe',
-    programs: { 'koda-hook': ['hook'], 'koda-git-credential': ['git'] },
+    programs: { 'koda-hook': ['hook'], 'koda-git-credential': ['git'], 'koda-winsup': ['winsup'] },
   },
 };
 
@@ -58,7 +67,8 @@ function build(name) {
     const file = join(out, program + target.suffix);
     const code = ['common', target.system, ...dirs].flatMap(sources);
     const own = sanitize ? ['-D_GNU_SOURCE', ...SANE] : [...HARD, ...target.flags, ...SAME];
-    const line = [...STRICT, ...own, ...code, ...target.libraries, '-o', file];
+    const libraries = [...target.libraries, ...(target.more?.[program] ?? [])];
+    const line = [...STRICT, ...own, ...code, ...libraries, '-o', file];
     const done = spawnSync(target.compiler(), line, { cwd: root, stdio: 'inherit' });
     if (done.status !== 0) {
       console.error(`${target.compiler()} did not build ${program} for ${name}`);

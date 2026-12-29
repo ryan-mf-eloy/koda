@@ -74,7 +74,7 @@ static bool ask(HANDLE pipe) {
 
 int helper(int count, char **args) {
   char name[NAME + 16];
-  if (count == 2 && strcmp(args[1], "selftest") == 0) return selftest("koda-git-credential");
+  if (count == 2 && strcmp(args[1], "selftest") == 0) return selftest("koda-git-credential", "");
   if (count != 3) return 1;
   /* Git also says what to store and to erase. Nothing is kept here. */
   if (strcmp(args[2], "get") != 0) return 0;

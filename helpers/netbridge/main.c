@@ -105,7 +105,7 @@ int helper(int count, char **args) {
   sigset_t child_ended;
   sigset_t before;
   uint16_t port;
-  if (count == 2 && strcmp(args[1], "selftest") == 0) return selftest("koda-netbridge");
+  if (count == 2 && strcmp(args[1], "selftest") == 0) return selftest("koda-netbridge", "");
   if (count < 5 || !port_number(args[1], &port) || !absolute_path(args[2]) ||
       strlen(args[2]) >= sizeof room.sun_path || strcmp(args[3], "--") != 0 || !platform_start())
     return NO_WAY_OUT;

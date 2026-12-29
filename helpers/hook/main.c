@@ -51,7 +51,7 @@ int helper(int count, char **args) {
   memset(&b, 0, sizeof b);
   count--;
   args++;
-  if (count == 1 && strcmp(args[0], "selftest") == 0) return selftest("koda-hook");
+  if (count == 1 && strcmp(args[0], "selftest") == 0) return selftest("koda-hook", "");
 #ifndef _WIN32
   if (count > 0 && strcmp(args[0], "supervise") == 0)
     return platform_start() ? supervise(count - 1, args + 1) : 125;

@@ -22,13 +22,12 @@ static bool digests(void) {
   return strcmp(shown, "W9zBRr9gdU5qBCQmCJV1x1oAPwidJzmDnexYuWTsOEM") == 0;
 }
 
-int selftest(const char *name) {
+int selftest(const char *name, const char *more) {
   unsigned char one[SHA256_SIZE] = {0};
   unsigned char two[SHA256_SIZE] = {0};
   if (!digests() || !random_bytes(one, sizeof one) || !random_bytes(two, sizeof two) ||
       same_bytes(one, two, sizeof one))
     return 1;
-  return printf("{\"helper\":\"%s\",\"protocol\":%d}\n", name, PROTOCOL) > 0 && fflush(stdout) == 0
-             ? 0
-             : 1;
+  int put = printf("{\"helper\":\"%s\",\"protocol\":%d%s}\n", name, PROTOCOL, more);
+  return put > 0 && fflush(stdout) == 0 ? 0 : 1;
 }
