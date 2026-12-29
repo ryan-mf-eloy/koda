@@ -67,10 +67,10 @@ export function createBudgetsContext(deps: BudgetsDeps): BudgetsContext {
         return subject.rootRunId ? { scope: 'run', rootRunId: subject.rootRunId } : null;
       case 'agent-day': {
         const agentId = row.agentId ?? subject.agentId;
-        return agentId ? { scope: 'agent-day', agentId, day: localDay(now, zone) } : null;
+        return agentId ? { scope: 'agent-day', agentId, day: localDay(now, zone), zone } : null;
       }
       case 'workspace-month':
-        return { scope: 'workspace-month', month: localMonth(now, zone) };
+        return { scope: 'workspace-month', month: localMonth(now, zone), zone };
     }
   };
   return {

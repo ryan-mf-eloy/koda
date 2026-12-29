@@ -399,7 +399,11 @@ Components are never added.
   of the machine changes (R4402). On a difference, a background job moves the raw rows in batches. In
   one transaction for each batch it writes the two derived columns, takes the contribution of each
   row out of its old bucket and adds it to the new one. The projection equals the raw rows after
-  every batch, so reports and budgets stay right while it runs. New rows use the target zone. The
+  every batch, so no row is lost or counted twice. The newest rows move last. Until the move ends,
+  and also before it was noticed, budgets and `usage.today` do not read the stored buckets of a day or
+  a month. They read the ledger rows between its first and its last instant in the current zone, so
+  they never show less than was spent (R4665). A report can place a row in its old hour until the move
+  ends, and is then read again. New rows use the target zone. The
   job resumes from `cursor` after a restart (R4401). Frozen rows (§5.7) keep their zone, and a row
   that would move into a frozen bucket stays where it is.
 - A DST fall-back hour maps both clock hours to one bucket; spring-forward has no bucket for the
