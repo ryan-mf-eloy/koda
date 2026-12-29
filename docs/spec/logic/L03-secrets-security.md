@@ -1036,6 +1036,11 @@ consumer.
 | `model-download`                 | L11, L13 | 443, `https` only   | 3         | 10 s / 120 s               | exact manifest length ≤ 128 MiB per file           | `Koda-Models/1`    | after consent only. Initial host `huggingface.co` or `raw.githubusercontent.com`, redirect only to these or `us.aws.cdn.hf.co`. Verify SHA-256 before use.                                                                                                                                                                                                                                         |
 | `catalogue` (models.dev refresh) | L04      | 443, `https` only   | 0         | 5 s / 15 s                 | 25 MB; JSON, gzip accepted                         | `Koda-Catalogue/1` | the L04 §5.3 refresh of `https://models.dev/api.json` with `If-None-Match`; host fixed at compile time (`providers/brands.ts`); in M2 served by provider-net's HTTP funnel with these rules until `net.guardedFetch` lands (R100)                                                                                                                                                                  |
 
+**Unsent requests (R4070)**: the connection transport marks a failure that happened before the
+socket could carry the request: a blocked address, DNS, a refused connection or a failed TLS
+handshake. A caller may treat only a marked failure as proof that nothing was sent. A reset has the
+same error code and is not marked.
+
 **Loopback for `web_fetch`**: a coding agent may fetch its own dev server. `web-fetch` may reach
 `127.0.0.1`, `::1` or `localhost` only on a port that `Workspace.listListeningPorts` (L08) reports
 as held by a process owned by the same session (its shell jobs or terminals), only on the local

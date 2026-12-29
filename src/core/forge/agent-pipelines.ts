@@ -2,8 +2,10 @@ import type { PipelineView } from '@koda/contracts/entities/forge';
 import type { ForgeAction, ForgeToolResult } from './agent-ports';
 import type { Client } from './client';
 import { logTail } from './logs';
-import { cancel, dispatch, pipeline, pipelines, retry } from './pipelines';
-import { fail, id, oid, row, segment } from './protocol';
+import { pipeline, pipelines } from './pipelines';
+import { cancel, dispatch, retry } from './pipeline-actions';
+import { all } from './pages';
+import { fail, id, oid, row, segment, stamp } from './protocol';
 
 function card({ repoId, id }: PipelineView) {
   return { type: 'ci' as const, repoId, pipelineId: id };
@@ -55,7 +57,19 @@ async function retryGitLab(c: Client, p: PipelineView, failedOnly: boolean) {
     fail('forge.action_unsupported');
   if (!jobs.some((j) => j.status === 'failure' || j.status === 'cancelled'))
     fail('forge.action_unsupported');
-  const v = row(await c.write('/pipelines/' + segment(p.id) + '/retry'));
+  const path = '/pipelines/' + segment(p.id);
+  const write = { path: path + '/retry', method: 'POST' };
+  const repeated = await c.receipts.settle(
+    write,
+    async (since) => {
+      const latest = await all(c, path + '/jobs');
+      const again = latest.some((v) => v.created_at && Date.parse(stamp(v.created_at)) >= since);
+      return again ? 'done' : 'absent';
+    },
+    'event',
+  );
+  if (repeated) return;
+  const v = row(await c.write(write.path));
   if (id(v.id) !== p.id || oid(c.t, v.sha) !== p.commitSha) fail();
 }
 export async function ciAction(c: Client, a: ForgeAction): Promise<ForgeToolResult> {

@@ -2428,6 +2428,12 @@ separately in the M3 exit gate.
 | R4050 | Idle skill check | Compare verified file metadata in the two-second check without reading the session, policy or database. Resolve the authority only before a refresh, and once per synchronous dispatch decision. Refines R4002, which repeated three full reads on every tick. | L12 §5.6, L27 §5          |
 | R4051 | Git LFS content  | Rewind, discard, stash, branch switch and new worktrees return the LFS content stored in the repository. An absent object keeps its pointer without a download. Leave pointers when the repository sets its own LFS transfer. Refines R2403.                   | L03 §5.5, L20 §§5.6, 5.22 |
 
+### M6 forge and database corrections
+
+| #     | Topic             | Decision                                                                                                                                                                                                                                                                     | Documents                |
+| ----- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| R4070 | Lost forge writes | A refused or never sent write leaves no receipt. After a lost answer, the next attempt reads the provider first. It confirms an effect that exists, sends again only when the state proves the effect is absent, and otherwise returns `run.outcome_unknown`. Refines R3039. | L20 §§5.7-5.9, L03 §5.11 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

@@ -2,6 +2,7 @@ import type { KodaInputs } from '@koda/contracts/rpc';
 import { cachedPull, savePull, attribution } from './cache';
 import type { Client } from './client';
 import { fail, row, text, wait, type Row } from './protocol';
+import type { Write } from './receipts';
 import { removable, removeMerged } from './branches';
 import { rawPull, project, present } from './pulls';
 
@@ -51,11 +52,40 @@ async function queued(c: Client, path: string, body: unknown, location?: string)
   }
   fail();
 }
+function request(c: Client, n: number, i: Pick<Merge, 'method'>, sha: string, remove: boolean) {
+  const { method } = i;
+  if (c.bb) {
+    const body = { merge_strategy: strategy(method), close_source_branch: remove };
+    return { path: c.pulls + '/' + n + '/merge', method: 'POST', body };
+  }
+  const body = c.gh
+    ? { sha, merge_method: method }
+    : { sha, squash: method === 'squash', should_remove_source_branch: remove };
+  return { path: c.pulls + '/' + n + '/merge', method: 'PUT', body };
+}
+/** An earlier merge of this head whose answer was lost, whatever its method (L20 §5.8, R4070). */
+function settle(c: Client, n: number, sha: string, state: string) {
+  const earlier = (['squash', 'merge', 'rebase'] as const).flatMap((method) =>
+    [false, true].map((remove) => request(c, n, { method }, sha, remove)),
+  );
+  return c.receipts.settle(earlier, () => (state === 'merged' ? 'done' : 'absent'));
+}
+async function confirm(c: Client, n: number, sha: string, branch: string, remove: boolean) {
+  const merged = await rawPull(c, n);
+  const confirmed = present(c, merged);
+  if (confirmed.state !== 'merged' || confirmed.headSha !== sha) fail();
+  savePull(c, confirmed);
+  if (c.gh && remove) await removeMerged(c, merged, branch, sha);
+  return confirmed;
+}
 export async function merge(c: Client, input: Merge) {
   const { number: n, expectedHeadSha: sha, method } = input;
   const v = await rawPull(c, n),
     p = present(c, v);
   if (p.headSha !== sha) fail('forge.head_changed');
+  const deletes = input.deleteBranch ?? !!attribution(c, n);
+  if (await settle(c, n, sha, p.state))
+    return confirm(c, n, sha, p.sourceBranch, deletes && removable(c, await project(c), v));
   if (p.state !== 'open') fail('forge.not_mergeable');
   if (c.bb && !input.acceptNonAtomicHead) fail('forge.head_changed');
   const config = await project(c);
@@ -65,8 +95,8 @@ export async function merge(c: Client, input: Merge) {
     config.merge_strategies = target.merge_strategies;
   }
   if (!methodAllowed(c, config, v, method)) fail('forge.method_not_allowed');
-  const remove = (input.deleteBranch ?? !!attribution(c, n)) && removable(c, config, v);
-  const path = c.pulls + '/' + n + '/merge';
+  const remove = deletes && removable(c, config, v);
+  const { path, ...call } = request(c, n, input, sha, remove);
   if (c.bb) {
     const next = await rawPull(c, n);
     const latest = present(c, next);
@@ -78,29 +108,33 @@ export async function merge(c: Client, input: Merge) {
       (remove && !removable(c, config, next))
     )
       fail('forge.head_changed');
-    const result = await c.request(path, {
-      method: 'POST',
-      body: { merge_strategy: strategy(method), close_source_branch: remove },
-    });
+    const result = await c.request(path, call);
     if (result.status === 202) await queued(c, path, result.data, result.location);
   } else {
-    const result = row(
-      await c.write(
-        path,
-        c.gh
-          ? { sha, merge_method: method }
-          : { sha, squash: method === 'squash', should_remove_source_branch: remove },
-        'PUT',
-      ),
-    );
+    const result = row(await c.get(path, call));
     if (c.gh && result.merged !== true) fail('forge.not_mergeable');
   }
-  const merged = await rawPull(c, n);
-  const confirmed = present(c, merged);
-  if (confirmed.state !== 'merged' || confirmed.headSha !== sha) fail();
-  savePull(c, confirmed);
-  if (c.gh && remove) await removeMerged(c, merged, p.sourceBranch, sha);
-  return confirmed;
+  return confirm(c, n, sha, p.sourceBranch, remove);
+}
+function autoRequest(c: Client, i: Auto, node: unknown, sha: string) {
+  if (!c.gh) {
+    const path = c.pulls + '/' + i.number;
+    if (!i.enabled) return { path: path + '/cancel_merge_when_pipeline_succeeds', method: 'POST' };
+    const body = { sha, auto_merge: true, squash: i.method === 'squash' };
+    return { path: path + '/merge', method: 'PUT', body };
+  }
+  const verb = i.enabled ? 'enable' : 'disable';
+  const query =
+    'mutation($input:' +
+    (i.enabled ? 'Enable' : 'Disable') +
+    'PullRequestAutoMergeInput!){' +
+    verb +
+    'PullRequestAutoMerge(input:$input){pullRequest{autoMergeRequest{enabledAt}}}}';
+  const input = {
+    pullRequestId: text(node),
+    ...(i.enabled ? { expectedHeadOid: sha, mergeMethod: i.method.toUpperCase() } : {}),
+  };
+  return { path: '@graphql', method: 'POST', body: { query, variables: { input } } };
 }
 export async function auto(c: Client, i: Auto) {
   if (c.bb) fail('forge.auto_merge_unavailable');
@@ -110,38 +144,28 @@ export async function auto(c: Client, i: Auto) {
   if (p.headSha !== prev.headSha) fail('forge.head_changed');
   const config = await project(c);
   if (i.enabled && !methodAllowed(c, config, v, i.method)) fail('forge.method_not_allowed');
-  if (c.gh) {
-    if (i.enabled && config.allow_auto_merge !== true) fail('forge.auto_merge_disabled');
-    const verb = i.enabled ? 'enable' : 'disable';
-    const data = await c.graph(
-      'mutation($input:' +
-        (i.enabled ? 'Enable' : 'Disable') +
-        'PullRequestAutoMergeInput!){' +
-        verb +
-        'PullRequestAutoMerge(input:$input){pullRequest{autoMergeRequest{enabledAt}}}}',
-      {
-        input: {
-          pullRequestId: text(v.node_id),
-          ...(i.enabled ? { expectedHeadOid: p.headSha, mergeMethod: i.method.toUpperCase() } : {}),
-        },
-      },
-    );
-    if (!!row(row(data[verb + 'PullRequestAutoMerge']).pullRequest).autoMergeRequest !== i.enabled)
-      fail();
-  } else {
-    const path = c.pulls + '/' + i.number;
-    if (i.enabled)
-      await c.write(
-        path + '/merge',
-        { sha: p.headSha, auto_merge: true, squash: i.method === 'squash' },
-        'PUT',
-      );
-    else await c.write(path + '/cancel_merge_when_pipeline_succeeds');
-  }
+  if (c.gh && i.enabled && config.allow_auto_merge !== true) fail('forge.auto_merge_disabled');
+  const write = autoRequest(c, i, v.node_id, p.headSha);
+  const active = !!(v.auto_merge ?? v.merge_when_pipeline_succeeds);
+  const repeated = await c.receipts.settle(
+    write,
+    () => (active === i.enabled ? 'done' : 'absent'),
+    'set',
+  );
+  if (!repeated) await setAuto(c, i.enabled, write);
   const actual = await rawPull(c, i.number);
   const result = present(c, actual);
   if (c.gl && (result.autoMerge ?? !!actual.merge_when_pipeline_succeeds) !== i.enabled) fail();
   result.autoMerge = i.enabled;
   savePull(c, result);
   return result;
+}
+async function setAuto(c: Client, enabled: boolean, { path, ...call }: Write) {
+  const data = await c.get(path, call);
+  if (!c.gh) return;
+  const answer = row(data);
+  if (answer.errors) fail();
+  const verb = enabled ? 'enable' : 'disable';
+  const pull = row(row(row(answer.data)[verb + 'PullRequestAutoMerge']).pullRequest);
+  if (!!pull.autoMergeRequest !== enabled) fail();
 }

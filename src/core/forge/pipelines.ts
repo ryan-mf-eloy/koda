@@ -43,7 +43,7 @@ function grouped(c: Client, jobs: Row[], pipelineId: string) {
   }
   return [...map.values()];
 }
-function runs(c: Client) {
+export function runs(c: Client) {
   return c.gh ? '/actions/runs' : '/pipelines';
 }
 async function view(c: Client, v: Row, full: boolean) {
@@ -103,66 +103,4 @@ export async function pipelines(c: Client, branch?: string) {
     if (!branch || branch === p.branch) result.push(p);
   }
   return result;
-}
-export async function dispatch(
-  c: Client,
-  workflow: string,
-  ref: string,
-  inputs: Record<string, unknown> = {},
-) {
-  if (c.gh)
-    return c.write('/actions/workflows/' + segment(workflow) + '/dispatches', { ref, inputs });
-  if (c.gl) {
-    if (workflow !== '.gitlab-ci.yml' && workflow !== 'default') fail('forge.action_unsupported');
-    return c.write('/pipeline', {
-      ref,
-      variables: Object.entries(inputs).map(([key, v]) => ({ key, value: String(v) })),
-    });
-  }
-  return c.write('/pipelines/', {
-    target: {
-      type: 'pipeline_ref_target',
-      ref_type: 'branch',
-      ref_name: ref,
-      ...(workflow === 'default' ? {} : { selector: { type: 'custom', pattern: workflow } }),
-    },
-    variables: Object.entries(inputs).map(([key, v]) => ({ key, value: String(v) })),
-  });
-}
-export async function cancel(c: Client, n: string) {
-  return c.write(runs(c) + '/' + segment(n) + (c.bb ? '/stopPipeline' : '/cancel'));
-}
-type RetryTarget = Pick<PipelineView, 'id' | 'commitSha'>;
-async function stillFailed(c: Client, path: string, n: string, expected?: RetryTarget) {
-  const job = row(await c.get(path));
-  const failed = status(job) === 'failure';
-  if (!expected) {
-    if (id(job.id) !== n) fail();
-    return failed;
-  }
-  // The panel may skip resolved jobs. An agent must account for each approved effect.
-  if (!failed || id(job.id) !== n || !matchesGitLabPipeline(job, expected.id, expected.commitSha))
-    fail('forge.head_changed');
-  return true;
-}
-/** Where one retry goes. Only `run:<id>` names a workflow run; a bare number is a job (R4049). */
-function retryTarget(c: Client, raw: string, n: string) {
-  if (c.gl) return { path: '/jobs/' + n, action: '/retry' };
-  if (raw.startsWith('check:')) return { path: '/check-runs/' + n, action: '/rerequest' };
-  return { path: '/actions/jobs/' + n, action: '/rerun' };
-}
-export async function retry(c: Client, ids: string[], failedOnly = false, expected?: RetryTarget) {
-  if (c.bb) fail('forge.action_unsupported');
-  for (const raw of new Set(ids)) {
-    const n = segment(raw.replace(/^(check|run):/, ''));
-    if (!/^\d+$/.test(n)) fail('forge.action_unsupported');
-    if (c.gl && n !== raw) fail('forge.action_unsupported');
-    if (raw.startsWith('run:')) {
-      await c.write('/actions/runs/' + n + (failedOnly ? '/rerun-failed-jobs' : '/rerun'));
-      continue;
-    }
-    const { path, action } = retryTarget(c, raw, n);
-    if (failedOnly && !(await stillFailed(c, path, n, expected))) continue;
-    await c.write(path + action);
-  }
 }

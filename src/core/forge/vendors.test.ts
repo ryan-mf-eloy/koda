@@ -164,6 +164,8 @@ it('L20 AC 1, 12: GitLab SHA-256 negotiation and selected inline notes survive p
     if (path.endsWith('/diffs'))
       return Response.json([{ old_path: 'a', new_path: 'a', diff: '@@ -1 +1,2 @@\n a\n+b' }]);
     if (path.endsWith('/discussions')) {
+      // The provider lists nothing new, so the unanswered note stays uncertain.
+      if (r.method === 'GET') return Response.json([]);
       const input = row(await r.json());
       writes.push(input);
       return writes.length === 1
@@ -199,9 +201,9 @@ it('L20 AC 1, 12: GitLab SHA-256 negotiation and selected inline notes survive p
   expect(
     f.db.conn.prepare('select body from review_notes where sent_at is not null').pluck().all(),
   ).toEqual(['first']);
-  await expect(f.service.submitReview(selected, caller)).rejects.toMatchObject({
-    code: 'forge.unavailable',
-  });
+  await expect(
+    f.service.submitReview({ ...selected, notes: notes.slice(1, 2) }, caller),
+  ).rejects.toMatchObject({ code: 'run.outcome_unknown' });
   expect(writes).toHaveLength(2);
 });
 

@@ -1025,8 +1025,8 @@ prevents publishing unrelated remote draft notes.
 Use the same write receipts as the Code panel. A missing acknowledgement,
 a partial multi-request write or an issue creation with
 [discarded labels](https://docs.github.com/en/rest/issues/issues#create-an-issue)
-leaves the effect uncertain. Retry can reconcile a unique create or inline
-comment. It cannot silently repeat an unconfirmed write. Normalize the
+leaves the effect uncertain. A retry follows the receipt rules of §5.8. An
+issue creation is never repeated. Normalize the
 order of workflow inputs and label sets before recording an agent request
 so equivalent arguments still match a pending receipt (R3039). GitLab
 [pipeline retry](https://docs.gitlab.com/api/pipelines/) includes cancelled
@@ -1053,8 +1053,23 @@ ambiguous tips with `git.not_pushed`.
 Code stores account-bound projection keys and conditional GET representations in
 `forge_objects`. A cursor names a position in one representation. If the account or page
 changes, restart pagination. A pending write stores only its fingerprint and dispatch time.
-An unconfirmed write is never automatically replayed. Reconcile a lost create or inline
-comment only against one matching current provider object. For GitLab, use individual
+An unconfirmed write is never automatically replayed.
+
+**Write receipts (R4070).** Record a receipt before each write.
+
+- Remove it when the provider refuses the write (any 4xx except 408), or when the transport proves
+  that the request never left this machine (L03 §5.11). A closed connection proves nothing.
+- Otherwise keep it. The first call returns its own error. When the user tries again, read the
+  current state of the object before anything is sent.
+- If the write took effect, finish the command and do not send it again.
+- If it did not take effect, wait until 120 s have passed since the lost request, because a
+  provider can still be working on it. Until then return `run.outcome_unknown`. A write that sets
+  one absolute state (close, assign, resolve, approve, cancel, auto-merge) needs no wait.
+- If several objects match, or the state cannot answer, return `run.outcome_unknown`.
+- One hour after a lost comment, review, run or retry, an equal request is a new one.
+- A lost merge covers every merge method of the same head commit.
+
+Match a lost create, comment or run by account, content and time. For GitLab, use individual
 discussions and separate approval. To request changes require the documented
 [selective publication](https://docs.gitlab.com/api/draft_notes/#publish-all-pending-draft-notes)
 support in 19.7 or later, send an empty draft ID list and verify the returned state.
@@ -1132,7 +1147,8 @@ A response that only marks a review as read cannot establish a change request.
   before deleting it. [GitHub](https://docs.github.com/en/rest/git/refs),
   GitLab and [Bitbucket](https://developer.atlassian.com/cloud/bitbucket/rest/api-group-refs/)
   document deletion by name with HTTP 204. Never report a missing branch or
-  pending response as a confirmed deletion. Block repeats of an uncertain write.
+  pending response as a confirmed deletion. Repeat an uncertain deletion only by the
+  receipt rules above, after the exact branch and object id were read again.
 
 #### 5.8.1 Cached pull history (R2371)
 
@@ -1162,6 +1178,11 @@ is downloaded without account headers or cookies. The log cursor counts source b
 Use `other` for triggers outside the four named categories. GitLab dispatch uses the
 authenticated project pipeline endpoint with variables. Unsupported Bitbucket retries
 cannot be converted to a fresh dispatch.
+
+A lost retry took effect when the run is active or started later, or when the provider replaced
+the job or check with a newer one. A lost dispatch took effect when exactly one manual run of the
+same branch and account started since. Inputs are not reported, so two such runs stay unknown
+(R4070).
 
 - PR checks (GitHub): check runs + commit statuses for the head SHA, mapped to `Check.status`
   (`queued`, `in_progress` → `running`, conclusions `success`, `failure`/`timed_out`/

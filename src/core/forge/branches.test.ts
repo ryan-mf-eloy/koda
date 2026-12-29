@@ -139,7 +139,7 @@ it('L20 §5.8: never reports an accepted, missing or lost response as deletion o
       code: flags.status === 404 ? 'forge.not_found' : 'forge.unavailable',
     });
     if (flags.status !== 404)
-      await expect(run()).rejects.toMatchObject({ code: 'forge.unavailable' });
+      await expect(run()).rejects.toMatchObject({ code: 'run.outcome_unknown' });
     expect(sent).toHaveLength(1);
   }
 });

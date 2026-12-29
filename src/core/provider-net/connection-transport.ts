@@ -11,6 +11,15 @@ export type ConnectionPolicy =
   | { kind: 'registry' }
   | { kind: 'runtime'; origins: readonly string[]; maxBytes: number };
 
+const unsent = new WeakSet<Error>();
+/** Marks a failure that happened before any byte of the request could leave this machine. */
+export function markUnsent<E extends Error>(error: E): E {
+  unsent.add(error);
+  return error;
+}
+/** A connection reset has the same code as a refused one. Only this mark proves that nothing left. */
+export const neverSent = (error: unknown) => error instanceof Error && unsent.has(error);
+
 export interface ConnectionTransport {
   /** Guard a new physical request, without implicit redirect, cookie jar or automatic replay. */
   send(request: Request, policy: ConnectionPolicy): Promise<Response>;

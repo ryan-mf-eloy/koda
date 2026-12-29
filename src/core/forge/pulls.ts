@@ -158,19 +158,22 @@ export async function rawPull(c: Client, n: number) {
   if (num(v.number ?? v.iid ?? v.id) !== n) fail();
   return v;
 }
+function everyState(c: Client) {
+  return c.bb ? '?state=OPEN&state=MERGED&state=DECLINED&state=SUPERSEDED' : '?state=all';
+}
 export async function pulls(c: Client, stateFilter: PullRequestView['state'] | 'all') {
   if (c.gl) await project(c);
-  const values = await all(
-    c,
-    c.pulls + (c.bb ? '?state=OPEN&state=MERGED&state=DECLINED&state=SUPERSEDED' : '?state=all'),
-    undefined,
-    true,
-  );
+  const values = await all(c, c.pulls + everyState(c), undefined, true);
   const items = values.map((v) => present(c, v));
   return items
     .map((p) => savePull(c, p))
     .filter((p) => stateFilter === 'all' || p.state === stateFilter)
     .map(pullSummary);
+}
+/** Pulls in every state opened at or after `since`, to find one whose create answer was lost. */
+export async function created(c: Client, since: number) {
+  const values = await all(c, c.pulls + everyState(c));
+  return values.filter((v) => Date.parse(stamp(v.created_at ?? v.created_on)) >= since);
 }
 export async function detail(c: Client, n: number) {
   return (await checkedPull(c, n)).pull;
