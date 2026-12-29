@@ -8,6 +8,7 @@ import type {
   RunFacts,
   TaskFacets,
   TaskRunHooks,
+  TaskSyncHooks,
   TriggerLinks,
   Writer,
 } from './ports';
@@ -30,6 +31,8 @@ export interface TaskBoardDeps extends EventPublisher {
 export interface BoardCtx extends TaskBoardDeps {
   /** Absent until the module that starts task runs attaches itself. */
   runHooks: TaskRunHooks | undefined;
+  /** Absent until the module of the external sources attaches itself. */
+  syncHooks?: TaskSyncHooks;
 }
 
 /** One transaction per command, so the API's idempotency row commits with it (L01 §5.10). */

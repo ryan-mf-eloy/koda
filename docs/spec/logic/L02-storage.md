@@ -508,8 +508,9 @@ or boot recovery would treat it as its own and repeat side effects the source ne
    `event_cursors` moved to the newest event and `kernel_meta` `intake.waiting` removed, so a stored
    event that no automation had seen starts none (R4326); every open `automation_runs` row =
    `cancelled`; every `pending`
-   `task_sync_outbox` row = `sending`, so each open push counts as a lost answer and the marker or
-   the upstream value is read before any write (L17 §4.6, R4130); every `sync_jobs` row deleted
+   `task_sync_outbox` row = `sending` with at least one attempt (not the newer of two values of one
+   field), so each open push counts as a lost answer and the marker or
+   the upstream value is read before any write (L17 §4.6, R4130, R4289); every `sync_jobs` row deleted
    (L22 §2.1); `automations.runs_on_host` and `host_installs` are kept and reconciled with each
    host at its next link (L24b §4.8);
 5. `processes` rows are closed (`ended_at` set) so boot reaps nothing that belongs to the source;
@@ -1143,7 +1144,7 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
     them, L18 §2.3), the latter reported as `storage.import.subscription_removed`;
   - pause every `task_source_links` row (reason `import`), set its `two_way = 0` and set its open
     `task_sync_outbox` rows to `dropped`. The report lists each link, so two installs never push the
-    same issue (L17 §4.5, R4130);
+    same issue (L17 §4.5, R4130), with `storage.import.task_source_paused`;
   - **hosts carry no trust** (hosts-a #8, storage-secrets #24; L24b §5.3 item 7): for every `hosts`
     row of kind `ssh`, `host_key_confirmed_at = NULL` (the fingerprint is kept only to show
     "previously trusted" in the trust dialog), `proxy_command_sha256 = NULL`,

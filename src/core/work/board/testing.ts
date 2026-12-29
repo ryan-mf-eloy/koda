@@ -74,6 +74,8 @@ export function boardFixture(t: BoardParts, overrides: Partial<TaskBoardDeps> = 
 
   return {
     board,
+    agents,
+    publisher: { events: deps.events, domainBus },
     tasks: tasks as Required<typeof tasks>,
     workflow: workflow as Required<typeof workflow>,
     events,

@@ -52,14 +52,27 @@ export function publishLinked(
   ctx: BoardCtx,
   tx: WriteTx,
   taskId: string,
-  { source, ref }: { source: 'github' | 'gitlab' | 'linear' | 'jira'; ref: string },
+  {
+    source,
+    ref,
+    linkId,
+  }: {
+    source: 'github' | 'gitlab' | 'linear' | 'jira';
+    ref: string;
+    linkId?: string | null | undefined;
+  },
 ): void {
   publishEvent(
     ctx,
     tx,
     'task.external_linked',
     'system',
-    { taskId: taskId as `tsk_${string}`, source, externalRef: ref },
+    {
+      taskId: taskId as `tsk_${string}`,
+      source,
+      externalRef: ref,
+      ...(linkId ? { linkId: linkId as `tsl_${string}` } : {}),
+    },
     { entityKind: 'task', entityId: taskId },
   );
 }

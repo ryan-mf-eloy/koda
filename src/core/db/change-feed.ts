@@ -2,7 +2,7 @@ import type { Clock, EventBus, KernelEvents } from '../kernel';
 import { KodaError } from '../kernel';
 import type { ChangeEntry, ChangeFeed, ChangeRow, Db, FeedRead } from './ports';
 
-const TOPIC = /^[a-z][a-z0-9-]*$/;
+const TOPIC = /^[a-z][a-zA-Z0-9-]*$/;
 const MAX_FRAME_ITEMS = 500;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const KEEP_NEWEST = 50_000;

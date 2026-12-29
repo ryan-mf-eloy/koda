@@ -79,7 +79,7 @@ export function createInterests(deps: Deps) {
     for (const link of deps.links.interests()) {
       const interest = at(link);
       for (const event of link.events) interest.events.add(event);
-      interest.taskLinkIds.push(link.linkId);
+      if (link.linkId !== null) interest.taskLinkIds.push(link.linkId);
     }
     return found;
   }
