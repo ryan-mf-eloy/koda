@@ -7,7 +7,7 @@ export { context as reviewContext } from './diff';
 export { eligibleAgent } from './target';
 export type * from './agent-ports';
 import { agentTools } from './agent';
-import type { ForgeDeps, ForgeService, ProjectForge } from './ports';
+import type { ForgeDeps, ForgeService, IssueSource, ProjectForge } from './ports';
 import { Pool } from './quota';
 import { Client } from './client';
 import { Sync } from './sync';
@@ -61,6 +61,9 @@ export function createForge(d: ForgeDeps) {
     pullSource: (id, n, s) => source(new Client(pool, id, s), n),
     issueTitle: async (id, n, s) => (await issue(new Client(pool, id, s), n)).item.title,
     refresh: (id) => pool.background(events.poll(id)),
+  };
+  const issueSource: IssueSource = {
+    read: async (id, n, s) => (await issue(new Client(pool, id, s), n)).item,
   };
   const service: ForgeService = {
     forgeStatus: (i) => projects.status(i.repoId),
@@ -246,6 +249,7 @@ export function createForge(d: ForgeDeps) {
     service,
     agentTools: agentTools(pool),
     projects,
+    issues: issueSource,
     sendNotes(
       repoId: string,
       number: number,

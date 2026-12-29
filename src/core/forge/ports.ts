@@ -1,4 +1,5 @@
 import type { ForgeStatus } from '@koda/contracts/entities/code';
+import type { IssueView } from '@koda/contracts/entities/forge';
 import type { CodeService } from '@koda/contracts/rpc/connection-service';
 import type { forgeContract } from '@koda/contracts/rpc/forge';
 
@@ -18,6 +19,10 @@ export interface ProjectForge {
   pullSource(repoId: string, number: number, signal: AbortSignal): Promise<PullSource>;
   issueTitle(repoId: string, number: number, signal: AbortSignal): Promise<string>;
   refresh(repoId: string): void;
+}
+/** One issue as the vendor has it now, for its import as a task (L17 §5.10.2). Its text is not trusted. */
+export interface IssueSource {
+  read(repoId: string, number: number, signal: AbortSignal): Promise<IssueView>;
 }
 export interface IssueAssignment {
   repoId: string;
