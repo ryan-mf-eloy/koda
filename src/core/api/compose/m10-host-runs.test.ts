@@ -1,0 +1,242 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
+import { tableForm } from '../../../../test/fixtures/agent-validation-table';
+import { gone } from '../../../../test/fixtures/processes';
+import { desktopFixture, POLL, turn } from './m4-fixture';
+import { hostsOf } from './m10-hosts-fixture';
+
+/** Runs of an agent on an SSH host in the composed Core (L24b §5.7). */
+
+const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
+const call = (name: string, args: object) => ({ toolCall: { name, args } });
+const shell = (command: string) => turn([call('shell', { command })]);
+const done = turn([{ text: 'Done.' }]);
+
+async function open() {
+  const t = await desktop();
+  const hosts = hostsOf(t);
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'koda-host-')));
+  const fake = await hosts.server({ home });
+  const id = await hosts.add('studio', fake);
+  onTestFinished(() => {
+    for (const run of t.db.prepare('select id from runs').pluck().all() as string[])
+      rmSync(join(tmpdir(), `koda-${run}`), { recursive: true, force: true });
+    rmSync(home, { recursive: true, force: true });
+  });
+  await hosts.trust(id, fake);
+  await t.client.guardrails.setAllowUnsandboxed({ hostId: id, value: true, acknowledge: true });
+  const form = tableForm(t.model.providerId, {
+    name: 'Rune',
+    modelId: t.model.modelId,
+    permissions: {
+      mode: 'full-access',
+      canSendMessages: false,
+      canSpendMoney: false,
+      canDeleteFiles: true,
+      canPublish: false,
+      audience: 'only-me',
+    },
+  });
+  const { value: agent } = await t.client.agents.create({ form });
+  const folder = join(home, 'koda', 'agents', `rune-${agent.id.slice(-6).toLowerCase()}`);
+  const session = async () =>
+    (
+      await t.client.conversations.create({
+        kind: 'session',
+        title: 'Work there',
+        agentIds: [agent.id],
+        hostId: id,
+      })
+    ).value.id;
+  const send = async (conversationId: `cnv_${string}`, text: string) =>
+    (await t.client.sessions.send({ conversationId, text, uploadIds: [], delivery: 'queue' }))
+      .value;
+  const run = (runId: string) =>
+    t.db.prepare('select status, hold_reason from runs where id = ?').get(runId);
+  /** The clock of the desktop goes on while the test waits. */
+  const becomes = (runId: string, wanted: object) =>
+    expect
+      .poll(() => {
+        t.clock.advance(0);
+        return run(runId);
+      }, POLL)
+      .toMatchObject(wanted);
+  /** A link that was lost is tried again after a while. */
+  const reconnects = (runId: string) =>
+    expect
+      .poll(async () => {
+        if ((await hosts.state(id)) === 'backoff') t.clock.advance(5_000);
+        t.clock.advance(0);
+        return run(runId);
+      }, POLL)
+      .toMatchObject({ status: 'completed' });
+  const calls = (runId: string) =>
+    t.db
+      .prepare(
+        `select tool_name, status, error_code from tool_calls where run_id = ? order by rowid`,
+      )
+      .all(runId);
+  const results = () => t.calls().then((made) => JSON.stringify(made).replaceAll('\\n', '\n'));
+  const audit = () =>
+    (
+      t.db
+        .prepare("select principal, payload from events where name = 'host.exec' order by rowid")
+        .all() as { principal: string; payload: string }[]
+    ).map(({ principal, payload }) => ({ principal, ...(JSON.parse(payload) as object) }));
+  return {
+    t,
+    folder,
+    reconnects,
+    hosts,
+    home,
+    fake,
+    id,
+    agent,
+    session,
+    send,
+    run,
+    becomes,
+    calls,
+    results,
+    audit,
+  };
+}
+
+describe.skipIf(process.platform === 'win32')('a run on an SSH host', () => {
+  it('L24b AC 15: works in its folder of the host, and only its commands are in the log', async () => {
+    const { t, folder, id, agent, session, send, calls, results, audit } = await open();
+    await t.load([
+      turn([call('write_file', { path: 'note.md', content: 'from the host' })]),
+      shell('pwd; cat note.md; echo "[$SSH_AUTH_SOCK]"; echo $TMPDIR'),
+      turn([call('read_file', { path: 'note.md' })]),
+      done,
+    ]);
+    const { runId } = await send(await session(), 'Write a note');
+    await t.waitForRun(runId);
+    expect(calls(runId)).toEqual(
+      ['write_file', 'shell', 'read_file'].map((tool_name) => ({
+        tool_name,
+        status: 'done',
+        error_code: null,
+      })),
+    );
+    expect(readFileSync(join(folder, 'note.md'), 'utf8')).toBe('from the host');
+    expect(await results()).toContain(`${folder}\nfrom the host[]\n/tmp/koda-${runId}`);
+    expect(audit()).toEqual([
+      expect.objectContaining({ principal: `agent:${agent.id}`, hostId: id, runId, exitCode: 0 }),
+    ]);
+  });
+
+  it('L24b AC 10: waits offline while the link is gone and goes on when it is back', async () => {
+    const { t, fake, session, send, becomes, calls, reconnects } = await open();
+    const later = { ...call('shell', { command: 'touch two' }), delayMs: 5_000 };
+    await t.load([turn([call('list_dir', { path: '.' })]), turn([later]), done]);
+    const { runId } = await send(await session(), 'Look around, then touch');
+    await expect
+      .poll(() => {
+        t.clock.advance(0);
+        return calls(runId);
+      }, POLL)
+      .toMatchObject([{ status: 'done' }]);
+    // The link goes between two calls of the run.
+    fake.link.cut({ refuse: true });
+    t.clock.advance(5_000);
+    await becomes(runId, { status: 'held', hold_reason: 'offline' });
+    fake.link.restore();
+    await reconnects(runId);
+    expect(calls(runId)).toMatchObject([{ status: 'done' }, { status: 'done' }]);
+  });
+
+  it('L24b AC 11: collects a command that ended while the link was gone', async () => {
+    const { t, fake, folder, session, send, becomes, calls, reconnects } = await open();
+    await t.load([shell('touch begun; sleep 1; touch y'), done]);
+    const { runId } = await send(await session(), 'Touch y');
+    await expect
+      .poll(() => {
+        t.clock.advance(0);
+        return existsSync(join(folder, 'begun'));
+      }, POLL)
+      .toBe(true);
+    fake.link.cut({ refuse: true });
+    await becomes(runId, { status: 'held', hold_reason: 'offline' });
+    await expect.poll(() => existsSync(join(folder, 'y')), POLL).toBe(true);
+    fake.link.restore();
+    await reconnects(runId);
+    expect(calls(runId)).toMatchObject([{ status: 'done', error_code: null }]);
+    expect(t.db.prepare('select count(*) from approvals').pluck().get()).toBe(0);
+  });
+
+  it('L24b AC 11: ends a command that still goes on, before the call is settled', async () => {
+    const { t, fake, folder, session, send, becomes, calls, reconnects, results } = await open();
+    await t.load([shell('echo $$ > begun; echo so far; sleep 30; touch x'), done]);
+    const { runId } = await send(await session(), 'Touch x');
+    const pid = () =>
+      existsSync(join(folder, 'begun')) ? readFileSync(join(folder, 'begun'), 'utf8').trim() : '';
+    await expect
+      .poll(() => {
+        t.clock.advance(0);
+        return pid();
+      }, POLL)
+      .not.toBe('');
+    fake.link.cut({ refuse: true });
+    await becomes(runId, { status: 'held', hold_reason: 'offline' });
+    expect(gone(Number(pid()))).toBe(false);
+    fake.link.restore();
+    await reconnects(runId);
+    expect(gone(Number(pid()))).toBe(true);
+    expect(calls(runId)).toMatchObject([{ status: 'cancelled', error_code: 'tool.terminated' }]);
+    expect(await results()).toContain('so far');
+    expect(existsSync(join(folder, 'x'))).toBe(false);
+    expect(t.db.prepare('select count(*) from approvals').pluck().get()).toBe(0);
+  });
+
+  it('L24b AC 16: a second run waits while the host has its one run', async () => {
+    const { t, folder, id, session, send, becomes, run } = await open();
+    await t.client.hosts.update({ id, patch: { concurrency: 1 } });
+    const gate = join(folder, 'gate');
+    mkdirSync(folder, { recursive: true });
+    execFileSync('mkfifo', [gate]);
+    await t.load([shell('cat gate'), done, done]);
+    const first = await send(await session(), 'Wait for the gate');
+    await becomes(first.runId, { status: 'running' });
+    const second = await send(await session(), 'And you');
+    expect(run(second.runId)).toMatchObject({ status: 'held', hold_reason: 'task-limit' });
+    // Opens when the command has the other end.
+    await writeFile(gate, '');
+    await t.waitForRun(first.runId);
+    await t.waitForRun(second.runId);
+  });
+
+  it('L06 §5.13: a rewind puts the files of the host back as they were', async () => {
+    const { t, folder, session, send } = await open();
+    const file = (name: string) => join(folder, name);
+    await t.load([
+      shell('echo -n old > a.md'),
+      done,
+      turn([call('read_file', { path: 'a.md' })]),
+      turn([
+        call('write_file', { path: 'a.md', content: 'new' }),
+        call('write_file', { path: 'b.md', content: 'made' }),
+      ]),
+      done,
+    ]);
+    const conversationId = await session();
+    await t.waitForRun((await send(conversationId, 'Prepare')).runId);
+    const { runId, messageId } = await send(conversationId, 'Change both');
+    await t.waitForRun(runId);
+    expect(readFileSync(file('a.md'), 'utf8')).toBe('new');
+    const { value } = await t.client.sessions.rewind({
+      conversationId,
+      toMessageId: messageId,
+      files: 'restore',
+    });
+    expect(value.restoredPaths.toSorted()).toEqual([file('a.md'), file('b.md')]);
+    expect(readFileSync(file('a.md'), 'utf8')).toBe('old');
+    expect(existsSync(file('b.md'))).toBe(false);
+  });
+});

@@ -72,7 +72,7 @@ async function prepare(deps: ShellDeps, input: Input, ctx: ToolCtx) {
     env,
     cwd,
     sandboxed: sandbox === 'active',
-    argv: [deps.shellPath, ...flags, input.command],
+    argv: ctx.scope.shell?.argv(input.command) ?? [deps.shellPath, ...flags, input.command],
   };
 }
 
@@ -168,7 +168,8 @@ export function shellTool(deps: ShellDeps) {
     description:
       'Run a shell command (bash -c) in the working directory. Output is stdout and stderr merged; stdin is empty unless given. Set background: true for long-running processes (dev servers, watchers) and read them with job_output. timeout_ms limits foreground execution (120 s by default, 600 s maximum) or background lifetime (8 h by default, 24 h maximum).',
     input: ShellInput,
-    classes: (input) => Promise.resolve(deps.guardrails.shellClasses(input.command)),
+    classes: (input, { scope }) =>
+      Promise.resolve(deps.guardrails.shellClasses(input.command, scope.shell?.platform)),
     listedClasses: ['read', 'execute', 'network', 'write'] as readonly ToolClass[],
     taints: false,
     timeout: GROUP_TIMEOUTS.shell,

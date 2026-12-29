@@ -189,7 +189,7 @@ export interface ToolGuardrails {
   decide(input: DecisionInput): Decision;
   recordDecision: GuardrailsService['recordDecision'];
   /** Classes of one shell line (`read` or `execute`, `network`, `write` for redirects). */
-  shellClasses(command: string): readonly ToolClass[];
+  shellClasses(command: string, platform?: 'posix' | 'win32'): readonly ToolClass[];
 }
 
 /** G: session taint (L09 §5.15) as the pipeline updates it (requested of G in T's report). */
@@ -304,9 +304,17 @@ export interface ToolScope {
   tempDir: string;
   hostId: string | null;
   workspace: Workspace;
+  /** The shell of another computer. Without it, that of this one. */
+  shell?: { platform: 'posix' | 'win32'; argv(command: string): string[] };
   resolvePath(path: string, access: 'read' | 'write'): Promise<ResolvedPath>;
 }
 
 export interface ToolScopes {
-  forRun(runId: string, sessionId: string, agentId: string): Promise<ToolScope>;
+  /** The signal ends the wait for a host that is away. */
+  forRun(
+    runId: string,
+    sessionId: string,
+    agentId: string,
+    signal?: AbortSignal,
+  ): Promise<ToolScope>;
 }

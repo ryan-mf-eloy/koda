@@ -238,9 +238,11 @@ export interface TaintSeed {
   seed(fromSessionId: string, toSessionId: string, tx: WriteTx): void;
 }
 
-/** L04 `max_concurrent_runs` per provider connection (§5.4; default 4, CLI 2). */
+/** L04 `max_concurrent_runs` per provider connection (§5.4; default 4, CLI 2), and hosts. */
 export interface ConnectionLimits {
   maxConcurrentRuns(connectionId: string): number;
+  /** Runs at once on an SSH host (L24b §2.1). */
+  maxOnHost?(hostId: string): number;
 }
 
 /** Settings the run side reads (L26 `runs.globalLimit`). */

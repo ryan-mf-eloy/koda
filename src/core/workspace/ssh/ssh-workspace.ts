@@ -23,6 +23,8 @@ export interface SshWorkspaceDeps {
   /** A name that no other file has. */
   token(): string;
   processes: HostProcessEnv;
+  /** Runs something that only reads. It may run it again, since that changes nothing. */
+  reading?<T>(read: () => Promise<T>): Promise<T>;
   /** What the last look at the host said. */
   facts(): { watch: 'native' | 'polling'; darwin: boolean };
   sandbox: SandboxStatus;
@@ -40,6 +42,7 @@ export function createSshWorkspace(deps: SshWorkspaceDeps): Workspace {
     token: () => deps.token(),
     now: () => clock.now(),
   };
+  const reading = deps.reading ?? (<T>(read: () => Promise<T>) => read());
   const files = async () => (await processes.driver()).files;
   const listeners = async () => hostListeners(await processes.driver());
 
@@ -56,7 +59,7 @@ export function createSshWorkspace(deps: SshWorkspaceDeps): Workspace {
         sandbox: deps.sandbox,
       };
     },
-    read: (path) => readOrNull(env, path),
+    read: (path) => reading(() => readOrNull(env, path)),
     async write(path, bytes, mode) {
       await writeFile(env, path, bytes, mode === undefined ? {} : { mode });
       return sha256Hex(bytes);
@@ -74,24 +77,25 @@ export function createSshWorkspace(deps: SshWorkspaceDeps): Workspace {
     async listeningSockets(pids) {
       return ownedBy(await listeners(), hostId, pids).map(({ socket }) => socket);
     },
-    realpath: async (path) => realpathOf(await files(), path),
-    async lstat(path) {
-      const stat = await (await files()).lstat(path).catch((error: unknown) => {
-        throw hostFailure(error, path);
-      });
-      return stat ? toStat(stat) : null;
-    },
-    readFile: async (path, range) => (await readFile(env, path, range)).bytes,
-    listDir: (path, opts) => listFolder(env, path, opts),
-    readNames: (path) => namesOf(env, path),
-    readLink: (path) => linkText(env, path),
+    realpath: (path) => reading(async () => realpathOf(await files(), path)),
+    lstat: (path) =>
+      reading(async () => {
+        const stat = await (await files()).lstat(path).catch((error: unknown) => {
+          throw hostFailure(error, path);
+        });
+        return stat ? toStat(stat) : null;
+      }),
+    readFile: (path, range) => reading(async () => (await readFile(env, path, range)).bytes),
+    listDir: (path, opts) => reading(() => listFolder(env, path, opts)),
+    readNames: (path) => reading(() => namesOf(env, path)),
+    readLink: (path) => reading(() => linkText(env, path)),
     search: (opts) => searchHost(env, opts),
     writeFileAtomic: (path, data, opts) => writeFile(env, path, data, opts),
     mkdir: (path) => makeFolders(env, path),
     move: (from, to, opts) => move(env, from, to, opts?.overwrite ?? false),
     copy: (from, to, opts) => copy(env, from, to, opts),
     symlink: (target, linkPath) => symlink(env, target, linkPath),
-    measureTree: (path, signal) => measureTree(env, path, signal),
+    measureTree: (path, signal) => reading(() => measureTree(env, path, signal)),
     moveToTrash: (path, runId) => moveToTrash(env, path, runId),
     exec: (file, args, opts) => spawnOnHost(processes, [file, ...args], opts),
     spawn: (argv, opts) => spawnOnHost(processes, argv, opts),

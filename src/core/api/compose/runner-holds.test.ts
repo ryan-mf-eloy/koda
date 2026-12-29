@@ -41,7 +41,7 @@ function setup(reachable = () => Promise.resolve(true)) {
   const poke = vi.fn();
   const cleared: string[] = [];
   let probe: HoldProbe | undefined;
-  const condition = { critical: false, ready: true };
+  const condition = { critical: false, ready: true, away: false };
   holds = wireRunHolds(db, {
     m3: {
       safety: {
@@ -63,6 +63,7 @@ function setup(reachable = () => Promise.resolve(true)) {
       scheduler: { poke },
     } as unknown as EngineRuns,
     vaultLocked: () => false,
+    hostAway: () => condition.away,
     activeCredential: () => (condition.ready ? 'active' : null),
     storage: { diskGuard: { state: () => (condition.critical ? 'critical' : 'ok') } },
     providers: late<Providers>('providers'),
@@ -75,7 +76,9 @@ function setup(reachable = () => Promise.resolve(true)) {
       listener({ budgetId: 'bud_1', scope: 'agent-day', affectsHold: () => true });
     }
   };
-  return { db: db.db, clock: db.clock, condition, budget, blocking, changed, cleared, poke };
+  const heldByHost = () => holds?.heldByHost(RUN);
+  const seen = { blocking, changed, cleared, poke, heldByHost };
+  return { db: db.db, clock: db.clock, condition, budget, ...seen };
 }
 
 describe('held(budget) re-evaluation (L06 row 29, adv-m3 r2 N5)', () => {
@@ -124,6 +127,22 @@ it.each(['credentials', 'storage'])(
 );
 
 describe('offline probes (L06 §4.2, adv-m3 r2 N4)', () => {
+  it.each([true, false])(
+    'L24b AC 10: only the return of its host ends the hold of a run (seen by a pass first: %s)',
+    (seen) => {
+      const reach = vi.fn<() => Promise<boolean>>().mockResolvedValue(true);
+      const s = setup(reach);
+      s.db.conn.prepare("update runs set hold_reason = 'offline' where id = ?").run(RUN);
+      s.condition.away = true;
+      // The call that needed the host held the run, before any pass looked at it.
+      if (!seen) s.heldByHost();
+      else expect(s.blocking()).toBe('offline');
+      s.condition.away = false;
+      expect(s.blocking()).toBeNull();
+      expect(reach).not.toHaveBeenCalled();
+    },
+  );
+
   it('a rejected probe doubles the dwell and never dispatches before a successful reply', async () => {
     const reach = vi
       .fn<() => Promise<boolean>>()

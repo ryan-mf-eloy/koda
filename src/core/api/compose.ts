@@ -95,6 +95,7 @@ import { buildReports } from './compose/m8-reports';
 import { createFocusedCode } from './compose/m8-focus';
 import { buildStatusParts } from './compose/m8-status';
 import { buildBrowser } from './compose/m9-browser';
+import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
 import { buildHostLinks } from './compose/m10-hosts';
 import { buildUsageUpkeep } from './compose/m8-usage';
 import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
@@ -359,9 +360,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   const sessionTarget = (id: string) => codeLate.get().projects.access.sessionTarget(id);
   const cliLate = late<ReturnType<typeof buildRuntimes>>('runtimes');
+  const hostRunsLate = late<HostRunsService>('host runs');
   const m3 = buildM3(k, {
     runtimeEnforcement: (...args) => cliLate.get().enforcement(...args),
     sessionTarget,
+    hosts: () => hostRunsLate.get().ground,
     dynamic: lateTools(() => connectionsLate.get().dynamic),
     onResolved: (tx, id) => librariesLate.get().resolveApproval(tx, id),
     secrets,
@@ -524,6 +527,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         searchLate.get().messageMatches(conversationId, q, limit),
     },
     storage,
+    hostFiles: (id) => hostRunsLate.get().rewindFiles(id),
     channels: channelDeps(k, { policy: modelPolicy.policy, redactor }),
   });
   engineRunsLate.set(engineRuns.runs);
@@ -547,6 +551,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     modelPolicy,
     m3,
     engineRuns: engineRuns.runs,
+    hosts: hostRunsLate.get,
     vendorWrites: {
       wrote: (stepId) => eventsLate.get().writes.wrote(stepId),
       record: (tx, stepId) => eventsLate.get().writes.record(tx, stepId),
@@ -560,6 +565,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     procs: m3.procs,
     listeners: () => (codeLate.isSet() ? codeLate.get().terminals.listeners() : null),
   });
+  const hostRuns = buildHostRuns(k, {
+    ...{ hosts: hostLinks, m3, secrets, storage, runner },
+    engine: engineRuns.runs,
+  });
+  hostRunsLate.set(hostRuns);
   const code = buildCode(k, {
     hosts: hostLinks,
     issues: issueAssignments(k, {
@@ -765,6 +775,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       reports.start();
     }
     hostLinks.start();
+    hostRuns.start();
     storage.start({ safeMode: k.config.safeMode });
     providers.start({ safeMode: k.config.safeMode });
     notifications.start();
@@ -886,6 +897,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
       hosts?.stop();
+      hostRuns.stop();
       hostLinks.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
@@ -903,6 +915,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // killed process writes nothing more (crash tests).
     closeModules: (mode) => {
       hosts?.stop();
+      hostRuns.stop();
       hostLinks.stop();
       void intake.stop();
       void bridges.close();
@@ -939,6 +952,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     },
     async abort() {
       hosts?.stop();
+      hostRuns.stop();
       hostLinks.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
       await browser.close();

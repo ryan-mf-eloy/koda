@@ -20,6 +20,8 @@ export interface Driving {
   stepCtl: AbortController | null;
   messageId: string | null;
   steered: boolean;
+  /** The run was started once more while this drive was still there. */
+  again: boolean;
   done: Promise<void>;
 }
 

@@ -78,6 +78,7 @@ function move(
       id: run.runId,
       agent_id: run.agentId,
       provider_connection_id: to.connectionId,
+      host_id: requireRun(tx, run.runId).host_id,
     });
     if (full) {
       d.transitions.apply(run.runId, 'condition', 'system', { holdReason: full }, tx);

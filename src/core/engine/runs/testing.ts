@@ -59,6 +59,7 @@ export function engineHarness(
   let globalLimit = options.globalLimit ?? 6;
   let autoResume: 'off' | 'safe' = 'safe';
   const connectionLimits = new Map<string, number>();
+  let hostLimit = 2;
   const holds = new Map<string, HoldReason>();
   const taintSeeds: [string, string][] = [];
   const driverCalls: DriverCall[] = [];
@@ -82,6 +83,7 @@ export function engineHarness(
     taint: { seed: (from, to) => void taintSeeds.push([from, to]) },
     limits: {
       maxConcurrentRuns: (id) => connectionLimits.get(id) ?? options.connectionLimit ?? 4,
+      maxOnHost: () => hostLimit,
     },
     settings: { globalLimit: () => globalLimit, autoResume: () => autoResume },
     holds: { blocking: (run) => holds.get(run.agentId) ?? null },
@@ -210,6 +212,9 @@ export function engineHarness(
     },
     setGlobalLimit(n: number) {
       globalLimit = n;
+    },
+    setHostLimit(n: number) {
+      hostLimit = n;
     },
     setConnectionLimit(id: string, n: number) {
       connectionLimits.set(id, n);

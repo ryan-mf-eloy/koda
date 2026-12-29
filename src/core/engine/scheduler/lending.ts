@@ -12,6 +12,7 @@ interface Link {
   caller: string | null;
   caller_agent: string | null;
   caller_connection: string | null;
+  caller_host: string | null;
   origin: 'channel_assign' | 'delegate';
   detached: number;
   conversation_id: string;
@@ -22,6 +23,7 @@ export interface Holder {
   id: string;
   agent_id: string;
   provider_connection_id: string;
+  host_id: string | null;
 }
 
 /** One limit: what is in use per key, with callers left out while something below them holds. */
@@ -58,7 +60,7 @@ export class Lending {
     const rows = tx.conn
       .prepare(
         `select w.run_id, w.parent_run_id as caller, p.agent_id as caller_agent,
-                p.provider_connection_id as caller_connection, w.origin, w.detached,
+                p.provider_connection_id as caller_connection, p.host_id as caller_host, w.origin, w.detached,
                 w.conversation_id, w.state
            from workers w join runs r on r.id = w.run_id left join runs p on p.id = w.parent_run_id
           where w.state in ('queued', 'running', 'waiting', 'stopped') and w.origin <> 'mention'
@@ -90,6 +92,9 @@ export class Lending {
   }
   callersOnConnection(row: Holder): string[] {
     return this.waiting(row.id, (link) => link.caller_connection === row.provider_connection_id);
+  }
+  callersOnHost(row: Holder): string[] {
+    return this.waiting(row.id, (link) => link.caller_host === row.host_id);
   }
   /** Only callers that are workers count in the limit of a conversation. */
   callersAtWork(id: string): string[] {

@@ -130,6 +130,9 @@ export function buildHostLinks(
     drivers: use.drivers,
     forwards: use.forwards,
     forwardAccess: use.forwardAccess,
+    /** What the host has and where its folders are. It connects for that. */
+    probe: (id: string) =>
+      registry.service.probe({ id: id as `hst_${string}` }, { principal: 'system', clientId: '' }),
     /** A new session may work there. A hidden host is only a step on the way to another one. */
     requireTarget(id: string) {
       const row = rows.find(id);

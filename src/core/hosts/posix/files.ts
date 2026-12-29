@@ -16,6 +16,12 @@ export const SFTP_IDLE_MS = 30_000;
 /** The status codes of version 3 of the protocol. Everything else is 4, "failure". */
 const NAMES: Readonly<Record<number, string>> = { 2: 'ENOENT', 3: 'EACCES', 4: 'EIO', 8: 'ENOSYS' };
 
+/** A session, and who still waits for an answer of it. Its end leaves them without one. */
+interface Session {
+  sftp: SftpSession;
+  waiting: Set<() => void>;
+}
+
 const KIND = 0o170000;
 function kindOf(mode: number): HostStat['kind'] {
   switch (mode & KIND) {
@@ -56,17 +62,21 @@ export function createHostFiles(
   help: FileHelp,
   clock: Clock,
 ): PosixFiles {
-  let opening: Promise<SftpSession> | undefined;
+  let opening: Promise<Session> | undefined;
   /** Requests without an answer, and files that are open on the host. */
   let busy = 0;
   let cancelIdle: (() => void) | undefined;
 
-  function session(): Promise<SftpSession> {
+  function session(): Promise<Session> {
     if (opening) return opening;
     const mine = link.sftp().then(
       (sftp) => {
-        sftp.once('close', () => forget(mine));
-        return sftp;
+        const waiting: Session['waiting'] = new Set();
+        sftp.once('close', () => {
+          forget(mine);
+          for (const gone of waiting) gone();
+        });
+        return { sftp, waiting };
       },
       (error: unknown) => {
         forget(mine);
@@ -75,7 +85,7 @@ export function createHostFiles(
     );
     return (opening = mine);
   }
-  function forget(session: Promise<SftpSession>): void {
+  function forget(session: Promise<Session>): void {
     if (opening === session) opening = undefined;
   }
   function begin(): void {
@@ -90,7 +100,7 @@ export function createHostFiles(
       const last = opening;
       // The next request opens a new one, also while this one ends.
       opening = undefined;
-      last?.then((sftp) => sftp.end()).catch(() => undefined);
+      last?.then(({ sftp }) => sftp.end()).catch(() => undefined);
     });
   }
 
@@ -108,12 +118,12 @@ export function createHostFiles(
   async function send<T>(
     start: (sftp: SftpSession, done: (error: unknown, value?: T) => void) => void,
   ): Promise<T> {
-    const sftp = await session();
+    const { sftp, waiting } = await session();
     return new Promise<T>((resolve, reject) => {
       const gone = () => reject(new KodaError('host.offline'));
-      sftp.once('close', gone);
+      waiting.add(gone);
       const done = (error: unknown, value?: T) => {
-        sftp.off('close', gone);
+        waiting.delete(gone);
         if (!error) return resolve(value as T);
         const { code } = error as { code?: unknown };
         const name = typeof code === 'number' ? (NAMES[code] ?? 'EIO') : 'EIO';

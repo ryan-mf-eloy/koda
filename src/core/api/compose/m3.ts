@@ -21,7 +21,7 @@ import type { Storage } from '../../storage';
 import { renderTargets, type ToolsModule } from '../../tools';
 import type { CoveredSigning } from './covered';
 import { createApprovalBlocks, type ApprovalBlocks } from './approval-blocks';
-import { buildGuardrails, machineDenylist } from './guardrails';
+import { buildGuardrails, machineDenylist, type GuardrailsDeps } from './guardrails';
 import { storageQuotaOf } from './guardrails-storage';
 import { buildSafety, killSwitchKeys, type SafetyArea, type SafetyDeps } from './guardrails-safety';
 import { interimCalls } from './safety-adapters';
@@ -74,6 +74,7 @@ export function buildM3(
   deps: {
     dynamic?: Parameters<typeof createTools>[1]['dynamic'];
     sessionTarget?: ProjectAccess['sessionTarget'];
+    hosts?: GuardrailsDeps['hosts'];
     runtimeEnforcement?: NonNullable<PolicyEnvironment['runtimeEnforcement']>;
     secrets: Secrets;
     signing: CoveredSigning;
@@ -199,6 +200,7 @@ export function buildM3(
   // 6. guardrails (G): kill switch (A), sandbox (P) and integrity (M) read late.
   const guardrails = buildGuardrails(k, {
     ...(deps.sessionTarget ? { sessionTarget: deps.sessionTarget } : {}),
+    ...(deps.hosts ? { hosts: deps.hosts } : {}),
     secrets,
     signing,
     denylist,

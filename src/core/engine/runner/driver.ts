@@ -412,8 +412,13 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
     },
     start(runId: string): Promise<void> {
       const current = runs.get(runId);
-      if (current) return current.done;
+      if (current) {
+        // A hold that ended while this drive still stops would leave the run with no driver.
+        current.again = true;
+        return current.done;
+      }
       const st: Driving = {
+        again: false,
         ctl: new AbortController(),
         stepCtl: null,
         messageId: null,
@@ -423,7 +428,10 @@ export function createRunDriver(deps: DriverDeps): RunDriver & {
       runs.set(runId, st);
       st.done = drive(runId, st).finally(() => {
         if (runs.get(runId) === st) runs.delete(runId);
-        if (ctx.db.conn.open) ctx.cli?.drained(runId);
+        if (!ctx.db.conn.open) return undefined;
+        ctx.cli?.drained(runId);
+        const stopped = st.ctl.signal.aborted || statusOf(runId) !== 'running';
+        return st.again && !stopped ? driver.start(runId) : undefined;
       });
       return st.done;
     },

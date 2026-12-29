@@ -43,6 +43,7 @@ import { egressCollector } from './runner-egress';
 import { webTools } from './runner-web';
 import { agentFormRunsOf } from './runner-inputs';
 import { nativeRoutingOf, resumeOnTest } from './runner-routing';
+import type { HostRunsService } from './m10-host-runs';
 import { wireRunHolds } from './runner-holds';
 import { trackFileChanges } from './taint-writes';
 import { userUrlsOf } from './runner-urls';
@@ -73,6 +74,8 @@ export interface RunnerArea {
   waits: ReturnType<typeof createCallApprovals>['tool'];
   /** Graceful quit (L06 row 32): cut in-flight calls, `running` → `interrupted`. */
   quit(): Promise<void>;
+  /** The hold of a run whose SSH host went away while a call of it needed it. */
+  heldByHost: ReturnType<typeof wireRunHolds>['heldByHost'];
   close(): void;
 }
 
@@ -102,6 +105,8 @@ export function buildRunner(
     m3: M3Area;
     engineRuns: EngineRuns;
     vendorWrites?: Pick<VendorWrites, 'wrote' | 'record'>;
+    /** Runs that work on an SSH host. */
+    hosts?: () => HostRunsService;
   },
 ): RunnerArea {
   const { m3, engineRuns } = deps;
@@ -229,6 +234,7 @@ export function buildRunner(
   const holds = wireRunHolds(k, {
     activeCredential: routing.activeCredential,
     vaultLocked: () => deps.secrets.vault.state() !== 'unlocked',
+    hostAway: (runId) => deps.hosts?.().away(runId) ?? false,
     m3,
     engineRuns,
     storage: deps.storage,
@@ -417,6 +423,7 @@ export function buildRunner(
     accounting: deps.storage.accounting,
     artifacts: content.artifacts,
     checkpoints: { store: engineRuns.checkpoints, storage: deps.storage },
+    ...(deps.hosts ? { hosts: deps.hosts } : {}),
   });
   pipelineRef.current = m3.tools.pipeline({
     log: {
@@ -552,6 +559,7 @@ export function buildRunner(
     driver,
     pipeline,
     waits: callApprovals.tool,
+    heldByHost: holds.heldByHost,
     async quit() {
       await Promise.all([driver.quit(), compactions.close()]);
     },

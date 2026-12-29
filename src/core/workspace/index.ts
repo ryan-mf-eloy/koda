@@ -1,6 +1,6 @@
 /**
- * Workspace (L08 §5.7): the file system and processes seen by tools and rewind. `LocalWorkspace`
- * at M3; `SshWorkspace` and the remote-Core relay arrive with L24b (M10).
+ * Workspace (L08 §5.7): the file system and processes seen by tools and rewind, of this computer
+ * and of a host over SSH. The remote-Core relay arrives with phase 2 of L24b.
  */
 export type * from './ports';
 export { createLocalWorkspace, type LocalWorkspaceDeps } from './local/local-workspace';
@@ -22,5 +22,8 @@ export {
 } from './local/verified';
 export { checkVersion } from './local/review';
 export { parseGitignore, type IgnoreMatcher } from './local/gitignore';
+export { realpathOf as realpathOnHost } from './ssh/paths';
+export { createSshWorkspace, type SshWorkspaceDeps } from './ssh/ssh-workspace';
+export type { HostProcessEnv } from './ssh/process-env';
 export { POSIX_STREAM_SUPERVISOR } from './streaming/posix';
 export { superviseRuntime } from './streaming/pipe';

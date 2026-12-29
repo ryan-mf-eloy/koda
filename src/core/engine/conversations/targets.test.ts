@@ -56,6 +56,28 @@ it('gives the session and its runs the host that was asked for', () => {
   expect(work(h.send(made.id, 'and again').runId)).toEqual(first);
 });
 
+it('L24b AC 16: with concurrency=1 a second run targeting the host is held task-limit', () => {
+  const { h, create } = setup();
+  h.setHostLimit(1);
+  const send = (id: string) => h.send(id, 'work').runId;
+  const first = send(create({ hostId: HOST }).id);
+  const second = send(create({ hostId: HOST }).id);
+  const held = { status: 'held', hold_reason: 'task-limit' };
+  expect([h.status(first), h.run(second)]).toEqual(['running', expect.objectContaining(held)]);
+
+  // Work on this computer and a run that waits take nothing from the host.
+  const { conversationId } = h.addAgent('Bob');
+  expect(h.status(send(conversationId))).toBe('running');
+  h.core.transitions.apply(first, 'approval_requested', 'system');
+  h.core.scheduler.pass();
+  expect(h.status(second)).toBe('running');
+  h.core.transitions.apply(first, 'answered', 'local-desktop');
+  expect(h.run(first)).toMatchObject(held);
+  h.core.transitions.apply(second, 'final', 'system');
+  h.core.scheduler.pass();
+  expect(h.status(first)).toBe('running');
+});
+
 it('takes the host of the checkout and refuses another one', () => {
   const { create, checkout, worktreeId } = setup();
   expect(create({ worktreeId })).not.toHaveProperty('hostId');

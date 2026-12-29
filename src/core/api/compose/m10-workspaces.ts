@@ -1,0 +1,130 @@
+import { createHash, randomBytes } from 'node:crypto';
+import type { Principal } from '@koda/contracts/principal';
+import { publishEvent } from '../../db';
+import type { HostDriver } from '../../hosts';
+import { KodaError } from '../../kernel';
+import type { Secrets } from '../../secrets';
+import {
+  createSshWorkspace,
+  type HostProcessEnv,
+  type ScopeGuard,
+  type SshWorkspaceDeps,
+  type Workspace,
+} from '../../workspace';
+import type { M3Area } from './m3';
+import type { HostLinks } from './m10-hosts';
+import { servesWork } from './m10-host-use';
+import type { Kernel } from './types';
+
+/** Files and commands of SSH hosts for the rest of the Core (L08 §5.7, L24b §5.5, §5.6). */
+
+type RunId = `run_${string}`;
+type HostId = `hst_${string}`;
+
+export interface HostWorkspaceOptions {
+  guard: ScopeGuard;
+  /**
+   * Whose commands these are. Each writes a row in the log. Null for the work of Koda itself,
+   * which writes none (L24b §5.9).
+   */
+  principal: Principal | null;
+  /** Where the commands put their temporary files. */
+  tempDir?: string;
+  /** Who gives the driver for each use of the host. */
+  driver?: (signal?: AbortSignal) => Promise<HostDriver>;
+  /** How something that only reads goes on after the link was lost. */
+  reading?: SshWorkspaceDeps['reading'];
+  /** A command began and the host went away. The command waits for it. */
+  lost?: () => void;
+}
+
+export function buildHostWorkspaces(
+  k: Kernel,
+  deps: {
+    hosts: Pick<HostLinks, 'rows' | 'drivers' | 'forwards'>;
+    targets: Pick<M3Area['procs']['targets'], 'admitExecute'>;
+    secrets: Pick<Secrets['store'], 'resolve'>;
+  },
+) {
+  const { rows, drivers, forwards } = deps.hosts;
+  let n = 0;
+  const token = () => `${randomBytes(4).toString('hex')}${(n += 1).toString(16)}`;
+  const pollMs = () => Number(k.settings.get('hosts.watchPollSeconds')) * 1_000;
+
+  function rowOf(hostId: string) {
+    const row = rows.find(hostId);
+    if (!row || !servesWork(row)) throw new KodaError('host.not_found');
+    return row;
+  }
+
+  function auditOf(hostId: HostId, principal: Principal): NonNullable<HostProcessEnv['audit']> {
+    return ({ runId, argv, cwd, exitCode, durationMs }) => {
+      // The arguments may hold a secret, so only their digest is kept (L24b §7).
+      const argvSha256 = createHash('sha256').update(JSON.stringify(argv)).digest('hex');
+      const argv0 = (argv[0] ?? '').slice(0, 4_096);
+      const what = { hostId, principal, argv0, argvSha256, cwd: cwd.slice(0, 4_096) };
+      const payload = { ...what, exitCode, durationMs: Math.round(durationMs) };
+      const entity = { entityKind: 'host', entityId: hostId };
+      k.db.write((tx) => {
+        if (runId === null) publishEvent(k, tx, 'host.exec', principal, payload, entity);
+        else {
+          const ofRun = { ...payload, runId: runId as RunId };
+          publishEvent(k, tx, 'host.exec', principal, ofRun, { ...entity, runId });
+        }
+      });
+    };
+  }
+
+  return function workspaceOf(id: string, options: HostWorkspaceOptions): Workspace {
+    const { id: hostId } = rowOf(id);
+    const { guard, principal, tempDir } = options;
+    const source = drivers.of(hostId);
+    const processes: HostProcessEnv = {
+      ...source,
+      clock: k.clock,
+      driver: async (signal) => {
+        rowOf(hostId);
+        return (options.driver ?? source.driver)(signal);
+      },
+      next(lost, signal) {
+        options.lost?.();
+        return source.next(lost, signal);
+      },
+      variables: () => {
+        const env: Record<string, string> = tempDir === undefined ? {} : { TMPDIR: tempDir };
+        for (const entry of rowOf(hostId).env)
+          env[entry.key] =
+            'value' in entry
+              ? entry.value
+              : deps.secrets.resolve(entry.secretRef as `secret://${string}`);
+        return Promise.resolve(env);
+      },
+      ...(principal === null ? {} : { audit: auditOf(hostId, principal) }),
+    };
+    const admission = deps.targets.admitExecute(hostId);
+    return createSshWorkspace({
+      hostId,
+      guard,
+      token,
+      processes,
+      ...(options.reading ? { reading: options.reading } : {}),
+      facts() {
+        const caps = rowOf(hostId).capabilities;
+        return {
+          watch: caps?.watch ?? 'polling',
+          darwin: caps?.os.startsWith('Darwin') ?? false,
+        };
+      },
+      sandbox:
+        admission.kind === 'sandboxed'
+          ? 'active'
+          : admission.kind === 'unsandboxed'
+            ? 'unsandboxed'
+            : 'unavailable',
+      pollMs,
+      forward: (remotePort, remoteHost) =>
+        forwards.lend({ hostId, remotePort, remoteHost, owner: 'work' }),
+    });
+  };
+}
+export type HostWorkspaces = ReturnType<typeof buildHostWorkspaces>;

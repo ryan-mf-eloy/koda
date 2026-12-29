@@ -12,7 +12,7 @@ import { countSlots, limitFull, take, type Slots } from './slots';
  * per-connection limits all have a slot, or holds it with the reason of the limit that is full.
  * A held head whose blocking reason has gone is cleared (row 4) or re-held (row 5). A pass runs
  * after every run state change (`poke`) and every 5 s; nothing is dispatched while the kill switch
- * is engaged. Per-host limits (L24b) arrive with remote hosts; until then a host is the local one.
+ * is engaged. An SSH host has a limit of its own (L24b §2.1).
  */
 
 export const PASS_INTERVAL_MS = 5_000;

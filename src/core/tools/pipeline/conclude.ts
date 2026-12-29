@@ -174,10 +174,23 @@ export async function conclude(
   // Partial output is shown as the tool printed it, without terminal escapes (L08 §5.4).
   const partial = stripAnsi(outcome.partial);
   const untrusted = partialMark(prepared, partial, outcome.untrusted);
+  const seconds = Math.round(outcome.elapsedMs / 1000);
+  const endTerminated = () =>
+    finishCall(deps, {
+      ...base,
+      untrusted,
+      status: 'cancelled',
+      errorCode: 'tool.terminated',
+      text: `${partial}\n${terminatedNotice(seconds)}`,
+      event: { type: 'tool.cancelled', payload: { reason: 'terminated' } },
+    });
   if (outcome.kind === 'error') {
     const code = outcome.error.code;
-    if (prepared.unknownSet === 'remote-effect' && code === 'run.outcome_unknown')
+    // A host was away and its command was ended when it came back (L24b §4.2, R52).
+    const terminated = code === 'tool.terminated';
+    if (prepared.unknownSet === 'remote-effect' && (terminated || code === 'run.outcome_unknown'))
       return markUnknown(deps, call, 'koda');
+    if (prepared.unknownSet === 'process' && terminated) return endTerminated();
     const detail = outcome.error.detail ? `: ${outcome.error.detail}` : '';
     return finishCall(deps, {
       ...base,
@@ -188,18 +201,8 @@ export async function conclude(
       event: { type: 'tool.failed', payload: { errorCode: code } },
     });
   }
-  const seconds = Math.round(outcome.elapsedMs / 1000);
   if (prepared.unknownSet === 'remote-effect') return markUnknown(deps, call, 'koda');
-  if (prepared.unknownSet === 'process') {
-    return finishCall(deps, {
-      ...base,
-      untrusted,
-      status: 'cancelled',
-      errorCode: 'tool.terminated',
-      text: `${partial}\n${terminatedNotice(seconds)}`,
-      event: { type: 'tool.cancelled', payload: { reason: 'terminated' } },
-    });
-  }
+  if (prepared.unknownSet === 'process') return endTerminated();
   if (outcome.cause === 'timeout') {
     const notice = prepared.classes.includes('execute') ? `\n${REMOTE_NOTICE}` : '';
     return finishCall(deps, {

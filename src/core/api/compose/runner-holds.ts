@@ -55,6 +55,8 @@ const MAX_TRACKED = 1_024;
 export interface RunHolds {
   usageReset: { resetAt(runId: string): number | null };
   credentialTested(runId: string, heldSince: number): void;
+  /** The host of the run is away. Only its return ends this hold, so no provider is asked. */
+  heldByHost(runId: string): void;
   close(): void;
 }
 
@@ -69,6 +71,8 @@ export function wireRunHolds(
     reachable(runId: string): Promise<boolean>;
     activeCredential(runId: string): string | null;
     vaultLocked(): boolean;
+    /** The SSH host that the run works on cannot be reached now. */
+    hostAway(runId: string): boolean;
   },
 ): RunHolds {
   const held = k.db.conn.prepare('select status, hold_reason, held_since from runs where id = ?');
@@ -140,8 +144,13 @@ export function wireRunHolds(
 
   function visibleCondition(runId: string): HoldReason | null {
     if (deps.storage.diskGuard.state() === 'critical') return 'storage';
-    return deps.activeCredential(runId) === null ? 'credentials' : null;
+    if (deps.activeCredential(runId) === null) return 'credentials';
+    return deps.hostAway(runId) ? 'offline' : null;
   }
+  const byHost = (entry: Backoff) => {
+    entry.nextAt = 0;
+    entry.probe = 'answered';
+  };
 
   // A local model may need no vault, yet a tool on this same turn did.
   const lockedCall = k.db.conn.prepare(
@@ -164,7 +173,9 @@ export function wireRunHolds(
       const observed = visibleCondition(run.id);
       if (observed) {
         // A positive probe gives us a real recovery signal. Dwell is for unobservable failures.
-        track(run.id, observed, row?.held_since ?? k.clock.now()).nextAt = 0;
+        const entry = track(run.id, observed, row?.held_since ?? k.clock.now());
+        if (observed === 'offline') byHost(entry);
+        else entry.nextAt = 0;
         return observed;
       }
       if (row?.status !== 'held' || row.held_since === null || !(reason in HOLD_DWELL_MS)) {
@@ -230,6 +241,10 @@ export function wireRunHolds(
     credentialTested(runId, heldSince) {
       track(runId, 'credentials', heldSince).nextAt = k.clock.now();
       deps.engineRuns.scheduler.poke();
+    },
+    heldByHost(runId) {
+      const row = held.get(runId) as { held_since: number | null } | undefined;
+      if (row?.held_since) byHost(track(runId, 'offline', row.held_since));
     },
     close() {
       backoff.clear();

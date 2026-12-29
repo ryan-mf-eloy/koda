@@ -62,6 +62,8 @@ export interface EngineRunsDeps {
   bootId: string;
   exportTarget?: ExportTarget;
   rewindFiles?: RewindFiles;
+  /** The same for a session on an SSH host. */
+  hostFiles?: (hostId: string) => RewindFiles;
   /** L25's index for `messages.search` (S2); absent = the scan. */
   messageIndex?: MessageIndex;
   attachments?: Pick<Attachments, 'copy' | 'import'> &

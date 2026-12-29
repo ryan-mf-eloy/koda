@@ -1,4 +1,9 @@
-import { blockTarget, type BlockTarget, type ArtifactsModule } from '../../artifacts';
+import {
+  blockTarget,
+  type ArtifactsModule,
+  type BlockOwner,
+  type BlockTarget,
+} from '../../artifacts';
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
@@ -24,8 +29,9 @@ import type { BlockHandle } from '../../tools';
 /** U's call context (`tools/ui/spec.ts`), shadowed by T's `ToolCtx` in the module index. */
 type UiToolCtx = Parameters<NativeToolSpec<unknown, unknown>['execute']>[1];
 import { KodaError } from '../../kernel';
-import { createLocalWorkspace, isWithin, rootsGuard } from '../../workspace';
+import { createLocalWorkspace, isWithin, rootsGuard, type Workspace } from '../../workspace';
 import type { M3Area } from './m3';
+import { hostToolScope, type HostRuns } from './m10-tool-scope';
 import { sessionLogSink } from './m3-wiring';
 import type { Late } from './late';
 import type { EngineRuns } from '../../engine';
@@ -85,11 +91,44 @@ export function toolScopesOf(
     artifacts: Pick<ArtifactsModule, 'blockSource'>;
     /** S's preimage checkpoints and L02's blobs (absent: no checkpoints are recorded). */
     checkpoints?: { store: EngineRuns['checkpoints']; storage: Pick<Storage, 'blobs'> };
+    /** The hosts of the user, for a run that works on one. */
+    hosts?: (() => HostRuns) | undefined;
   },
 ): ToolScopes {
   let n = 0;
+  const hostOf = k.db.conn.prepare('select host_id from runs where id = ?').pluck();
+
+  /** What a scope has on every computer. */
+  function common(owner: BlockOwner, workspace: Workspace) {
+    const cp = deps.checkpoints;
+    const chosen = new Map<string, BlockTarget>();
+    return {
+      ...(cp ? { checkpoints: toolCheckpointsOf(k, { ...cp, workspace }) } : {}),
+      renderArtifact: {
+        select(id: string) {
+          const target = blockTarget(k.db, owner, id);
+          if (target) chosen.set(id, target);
+          return target?.path;
+        },
+        async read(id: string, limit?: number) {
+          const target = chosen.get(id);
+          if (!target) throw new KodaError('tool.invalid_block');
+          return deps.artifacts.blockSource(owner, target, limit);
+        },
+      },
+    };
+  }
+
   return {
-    async forRun(runId, sessionId, agentId) {
+    async forRun(runId, sessionId, agentId, signal) {
+      const run = { runId, agentId, sessionId };
+      const hostId = hostOf.get(runId) as string | null | undefined;
+      if (hostId) {
+        if (!deps.hosts) throw new KodaError('host.not_found');
+        const { guardrails } = deps.m3;
+        const place = await hostToolScope(deps.hosts(), guardrails, { ...run, hostId }, signal);
+        return { ...place, ...common({ ...run, outputDir: '' }, place.workspace) };
+      }
       // A missing projection denies output growth. A failed recount must still permit reads.
       await deps.accounting.ensureMeasured(agentId).catch(() => undefined);
       const scope = deps.m3.guardrails.scope(runId, sessionId, agentId);
@@ -133,23 +172,8 @@ export function toolScopesOf(
         review: deps.m3.procs.files.review,
         spawner,
       });
-      const cp = deps.checkpoints;
-      const owner = { runId, agentId, sessionId, outputDir: scope.cwd };
-      const chosen = new Map<string, BlockTarget>();
-      return Promise.resolve({
-        ...(cp ? { checkpoints: toolCheckpointsOf(k, { ...cp, workspace }) } : {}),
-        renderArtifact: {
-          select(id) {
-            const target = blockTarget(k.db, owner, id);
-            if (target) chosen.set(id, target);
-            return target?.path;
-          },
-          async read(id, limit) {
-            const target = chosen.get(id);
-            if (!target) throw new KodaError('tool.invalid_block');
-            return deps.artifacts.blockSource(owner, target, limit);
-          },
-        },
+      return {
+        ...common({ ...run, outputDir: scope.cwd }, workspace),
         workingRoot: root,
         tempDir,
         hostId: null,
@@ -161,7 +185,7 @@ export function toolScopesOf(
             inRoots: readRoots.some((dir) => isWithin(real, dir, scope.caseInsensitive)),
           };
         },
-      });
+      };
     },
   };
 }

@@ -35,6 +35,8 @@ export interface RunRow {
   runtime: string;
   model_id: string;
   provider_connection_id: string;
+  /** The SSH host it works on. Null is this computer. */
+  host_id: string | null;
   effort: string;
   permission_mode: string;
   mode_cap: string | null;

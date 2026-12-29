@@ -56,6 +56,7 @@ export function buildEngineRuns(
     messageIndex?: MessageIndex;
     /** L02 blobs: the preimages a rewind restores (S2). */
     storage?: Storage;
+    hostFiles?: EngineRunsDeps['hostFiles'];
     /** L19: settings, model policy and automations behind channels and workers. */
     channels?: ChannelsDeps;
   },
@@ -67,6 +68,7 @@ export function buildEngineRuns(
   const connectionRow = k.db.conn
     .prepare('select max_concurrent_runs from provider_connections where id = ?')
     .pluck();
+  const hostRow = k.db.conn.prepare('select concurrency from hosts where id = ?').pluck();
   const agent = (id: string): RunAgent | undefined => {
     const ref = deps.agents.directory.get(id);
     if (!ref) return undefined;
@@ -126,6 +128,7 @@ export function buildEngineRuns(
     limits: {
       maxConcurrentRuns: (id) =>
         (connectionRow.get(id) as number | null | undefined) ?? DEFAULT_CONNECTION_LIMIT,
+      maxOnHost: (id) => (hostRow.get(id) as number | undefined) ?? 1,
     },
     settings: {
       globalLimit: () => globalLimit,
@@ -142,6 +145,7 @@ export function buildEngineRuns(
     ...(deps.channels ? { channels: deps.channels } : {}),
     ...(deps.modelCheck ? { models: deps.modelCheck } : {}),
     ...(deps.storage ? { rewindFiles: rewindFilesOf(k, deps.storage) } : {}),
+    ...(deps.hostFiles ? { hostFiles: deps.hostFiles } : {}),
     readConversation: (id) => deps.engine.service.get(id),
   });
   deps.engine.attachRuns(runs.conversationRuns);
@@ -160,13 +164,18 @@ function rewindFilesOf(k: Kernel, storage: Storage) {
     trashDir: join(k.opened.layout.root, 'trash'),
     denylist: machineDenylist(k),
     caseInsensitive: process.platform !== 'linux',
-    async readBlob(blobId) {
-      if (!storage.blobs.info(blobId)) return null;
-      try {
-        return await readFile(storage.blobs.pathOf(blobId));
-      } catch {
-        return null;
-      }
-    },
+    readBlob: blobReader(storage),
   });
+}
+
+/** The bytes of a stored preimage, or null when they are gone. */
+export function blobReader({ blobs }: Pick<Storage, 'blobs'>) {
+  return async (blobId: string): Promise<Uint8Array | null> => {
+    if (!blobs.info(blobId)) return null;
+    try {
+      return await readFile(blobs.pathOf(blobId));
+    } catch {
+      return null;
+    }
+  };
 }

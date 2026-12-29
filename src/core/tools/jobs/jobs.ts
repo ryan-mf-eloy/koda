@@ -212,6 +212,7 @@ export function createJobManager(deps: JobDeps): JobManager {
           timeoutMs: 0,
           signal: job.controller.signal,
           sandboxed: s.sandboxed,
+          background: true,
           owner: 'tool',
           runId: s.runId,
           stepId: s.stepId,

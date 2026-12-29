@@ -15,6 +15,7 @@ export interface Slots {
   global: SlotUse;
   agent: SlotUse;
   connection: SlotUse;
+  host: SlotUse;
   /** Workers at work, by the conversation they count in (L19 §5.3). */
   conversation: SlotUse;
   lending: Lending;
@@ -22,7 +23,7 @@ export interface Slots {
   writers: Map<string, string>;
 }
 
-type Candidate = Pick<RunRow, 'id' | 'agent_id' | 'provider_connection_id'>;
+type Candidate = Pick<RunRow, 'id' | 'agent_id' | 'provider_connection_id' | 'host_id'>;
 type Occupant = Candidate &
   Pick<RunRow, 'status' | 'started_at' | 'interrupted_at' | 'hold_reason'> & {
     target: string | null;
@@ -46,12 +47,14 @@ function keepsWriter(row: Occupant): boolean {
 }
 
 const ALL = 'all';
+/** `hosts.concurrency` of a new host (L24b §2.1). */
+const DEFAULT_ON_HOST = 2;
 
 export function countSlots(tx: Pick<WriteTx, 'conn'>, excludeRunId?: string): Slots {
   const rows = tx.conn
     .prepare(
-      `select r.id, r.agent_id, r.provider_connection_id, r.status, r.started_at, r.interrupted_at,
-              r.hold_reason, case when r.permission_mode <> 'plan' then c.worktree_id end as target,
+      `select r.id, r.agent_id, r.provider_connection_id, r.host_id, r.status, r.started_at,
+              r.interrupted_at, r.hold_reason, case when r.permission_mode <> 'plan' then c.worktree_id end as target,
               r.status = 'running' or
               (r.runtime <> 'native' and r.status in ('waiting_approval', 'waiting_input')) as has_slot
          from runs r join conversations c on c.id = r.conversation_id
@@ -62,6 +65,7 @@ export function countSlots(tx: Pick<WriteTx, 'conn'>, excludeRunId?: string): Sl
     global: new SlotUse(),
     agent: new SlotUse(),
     connection: new SlotUse(),
+    host: new SlotUse(),
     conversation: new SlotUse(),
     lending: new Lending(tx),
     writeTarget: new Map(),
@@ -85,6 +89,7 @@ export function take(slots: Slots, row: Candidate) {
   slots.global.take(row.id, ALL, lending.callers(row.id));
   slots.agent.take(row.id, row.agent_id, lending.callersOfAgent(row));
   slots.connection.take(row.id, row.provider_connection_id, lending.callersOnConnection(row));
+  if (row.host_id) slots.host.take(row.id, row.host_id, lending.callersOnHost(row));
   takeConversation(slots, row.id);
 }
 
@@ -111,6 +116,10 @@ export function limitFull(
   const conn = row.provider_connection_id;
   const most = ctx.limits.maxConcurrentRuns(conn);
   if (slots.connection.full(row.id, conn, most, lending.callersOnConnection(row)))
+    return 'task-limit';
+  const host = row.host_id;
+  const onHost = host ? (ctx.limits.maxOnHost?.(host) ?? DEFAULT_ON_HOST) : 0;
+  if (host && slots.host.full(row.id, host, onHost, lending.callersOnHost(row)))
     return 'task-limit';
   const place = lending.conversationOf(row.id);
   const { activePerConversation } = ctx.limitsOfChannels();

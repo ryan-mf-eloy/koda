@@ -534,6 +534,27 @@ describe('run driver (L06 §5 with L05 §5.2)', () => {
     await until(() => s.h.status(sent.runId) === 'completed', 'resumed run');
   });
 
+  it('L24b AC 10: a hold that ends while the drive still stops gives the run a new drive', async () => {
+    const s = setup([{ calls: [{ name: 'shell', args: {} }] }, { text: ['end'] }], {
+      holdTools: true,
+    });
+    const { runId } = s.h.send(s.conversationId, 'work there');
+    const done = s.driver.start(runId);
+    await until(() => s.gate.calls.length === 1, 'tool call');
+    s.h.core.transitions.apply(runId, 'condition', 'system', { holdReason: 'offline' });
+    const statuses: string[] = [];
+    s.ports.limits.leaveRunning = () => {
+      statuses.push(s.h.status(runId));
+      s.h.core.scheduler.pass();
+      statuses.push(s.h.status(runId));
+    };
+    s.gate.release?.();
+    await done;
+    expect(statuses.slice(0, 2)).toEqual(['held', 'running']);
+    expect(s.h.status(runId)).toBe('completed');
+    expect(s.messages(runId).at(-1)?.text).toBe('end');
+  });
+
   it('L06 AC 9: stop cuts the tool step (its signal aborts) and leaves the run `cancelled` with partial text kept', async () => {
     const s = setup([{ text: ['so far'], calls: [{ name: 'shell', args: { command: 'x' } }] }], {
       holdTools: true,

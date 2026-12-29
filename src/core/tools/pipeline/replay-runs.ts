@@ -74,7 +74,7 @@ export function createReplayRuns(r: ReplayRunDeps) {
       throw new KodaError(exact.code, { params: { reason: 'call_args' } });
     }
     const again = { ...call, args: exact.args };
-    const scope = await deps.scopes.forRun(call.runId, call.sessionId, call.agentId);
+    const scope = await deps.scopes.forRun(call.runId, call.sessionId, call.agentId, signal);
     const prepared = await prepareCall(deps, again, ctxFor(again, scope, signal));
     if (prepared.kind !== 'ok') throw new KodaError(prepared.errorCode);
     const row = readCall(deps.db, again.stepId);

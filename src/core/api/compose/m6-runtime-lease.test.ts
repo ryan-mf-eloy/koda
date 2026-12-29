@@ -61,7 +61,15 @@ it.each(['win32', 'linux'] as const)(
       sandbox: 'unsandboxed',
       trashDir: tempDir,
     });
-    const policy = { read: write, write, denylist: [], cwd: workingRoot, caseInsensitive: windows };
+    const policy = {
+      read: write,
+      write,
+      denylist: [],
+      cwd: workingRoot,
+      hostId: null,
+      tempDir: null,
+      caseInsensitive: windows,
+    };
     const file = vi.fn<typeof deps.files.lease>((input) => ({
       cwd: input.cwd,
       outputDir: output,

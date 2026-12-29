@@ -7,11 +7,14 @@ import { parseCommandLine, type CommandLine } from '../../guardrails';
  * plus `write` for an output redirection to anything but `/dev/null`: a class is only ever added,
  * so a line never gets a wider decision than plain `execute`. An unparsable line stays `execute`.
  */
-export function shellLineClasses(command: string): ToolClass[] {
+export function shellLineClasses(
+  command: string,
+  platform: 'posix' | 'win32' = process.platform === 'win32' ? 'win32' : 'posix',
+): ToolClass[] {
   const classes: ToolClass[] = ['execute'];
   let line: CommandLine;
   try {
-    line = parseCommandLine(command, process.platform === 'win32' ? 'win32' : 'posix');
+    line = parseCommandLine(command, platform);
   } catch {
     return classes;
   }

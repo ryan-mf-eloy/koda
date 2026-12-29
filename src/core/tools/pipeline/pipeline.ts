@@ -404,7 +404,7 @@ export function createToolPipeline(deps: PipelineDeps): Pipeline {
   ): Promise<ToolCallOutcome> {
     const existing = readCall(deps.db, call.stepId);
     if (existing) return resume(existing, call, signal, admitted);
-    const scope = await deps.scopes.forRun(call.runId, call.sessionId, call.agentId);
+    const scope = await deps.scopes.forRun(call.runId, call.sessionId, call.agentId, signal);
     const prepared = await prepareCall(deps, call, ctxFor(call, scope, signal));
     const now = deps.clock.now();
     const fail = (errorCode: string, text: string): ToolCallOutcome => {

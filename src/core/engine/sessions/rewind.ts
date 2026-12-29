@@ -164,7 +164,11 @@ async function restoreAndCommit(
           where r.input_message_id = ? and c.status = 'skipped' limit 1`,
       )
       .get(target.id);
-    const files = ctx.rewindFiles;
+    const host = ctx.db.conn
+      .prepare('select host_id from sessions where id = ?')
+      .pluck()
+      .get(target.session_id) as string | null;
+    const files = host === null ? ctx.rewindFiles : ctx.hostFiles?.(host);
     if (!checkpointed || skipped || !files) {
       throw new KodaError('rewind.no_checkpoint', { params: { messageId: target.id } });
     }
