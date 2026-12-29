@@ -2586,6 +2586,13 @@ separately in the M3 exit gate.
 | R4202 | Refusal for a stranger         | Answer `worker.target_not_allowed` from the executor for a target that is no member. L09 calls the same refusal `audience`. The executor decides it in the transaction that would start the worker, so a member removed in between is refused too.                                                                                                                           | L19 §5.4, L09 AC 24            |
 | R4203 | Search for a channel           | Index the names of all members as keywords and read a conversation again when one of them is renamed. Before, only the lead's name found it.                                                                                                                                                                                                                                 | L06 §5.19, L25 §2.1            |
 
+### M7 task runs and development links
+
+| #     | Topic                      | Decision                                                                                                                                                                                                                                                              | Documents                    |
+| ----- | -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| R4220 | The conversation of a task | Create it as a `dm` with `task_id`, and never answer it when somebody asks for the DM of the agent. Both are `dm` rows of the same agent, so `openDm`, reminders and routine deliveries could have written into a task.                                               | L06 §5.10, L17 §5.3          |
+| R4221 | Number of a wait           | Count `waitSeq` from the log of the run, from 1, and write it in `run.waiting` and `run.resumed`. It was in the contract but nobody wrote it, so the second question of a run had the key of the first and neither moved the task nor showed a new form in the inbox. | L06 §3.4, L17 §4.1, L25 §3.1 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"
