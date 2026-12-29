@@ -40,6 +40,9 @@ const SINCE_M7: Record<string, 'kept' | 'emptied'> = {
   channel_requests: 'kept',
   workers: 'kept',
   notification_log: 'emptied',
+  usage_alert_rules: 'kept',
+  usage_alert_state: 'kept',
+  usage_projection_state: 'kept',
 };
 
 it('L02 §5.10: every table since M7 says whether an export keeps or empties it', () => {

@@ -39,6 +39,7 @@ export interface HostApi {
   removeLoginItem(): { ok: boolean; method: string };
   setThemeSource(source: 'system' | 'light' | 'dark'): void;
   environment(): { systemLanguages: string[]; reducedMotion: boolean };
+  appMetrics(): BridgeResult<'os.appMetrics'>;
 }
 
 type Handlers = {
@@ -152,9 +153,9 @@ export function createBridgeHandlers(deps: {
     // L03 §5.14: the Keychain anchor on macOS when the `koda-keychain` addon is given (it does
     // not exist yet, m3-verify); otherwise `unsupported` and the Core keeps it in kernel_meta.
     ...createVaultAnchorHandlers(deps.anchorKeychain),
-    // M3 freeze: declared in the contract, built by their packages (L: app metrics; A: tray and
-    // the kill-switch shortcut). Until then they refuse honestly.
-    'os.appMetrics': () => notYet('os.appMetrics'),
+    'os.appMetrics': () => Promise.resolve(host.appMetrics()),
+    // M3 freeze: declared in the contract, built by their packages (A: tray and the kill-switch
+    // shortcut). Until then they refuse honestly.
     'os.globalShortcut.register': () => notYet('os.globalShortcut.register'),
     'os.globalShortcut.unregister': () => notYet('os.globalShortcut.unregister'),
     'tray.setState': () => notYet('tray.setState'),

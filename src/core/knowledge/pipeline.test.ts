@@ -207,6 +207,26 @@ it('L13 AC 13, L13 AC 21: the guarded link denial fails without indexing and emi
   expect(events.mock.calls.length).toBeGreaterThanOrEqual(3);
   expect(h.conn.prepare('SELECT count(*) FROM knowledge_chunks').pluck().get()).toBe(0);
 });
+it.each([
+  [new KodaError('net.unreachable', { detail: 'dns lookup failed' }), 1],
+  [new KodaError('net.timeout', { detail: 'connect' }), 1],
+  [new KodaError('net.timeout', { detail: 'total' }), 0],
+  [new KodaError('net.unreachable', { detail: 'status 503' }), 0],
+  [new KodaError('knowledge.location_missing'), 0],
+])('L22 §2.1: a source that fails with %s has network_error %i', async (error, expected) => {
+  const h = setup();
+  h.link.mockRejectedValue(error);
+  const id = await h.linkId();
+  for (let i = 0; i < 5; i += 1) {
+    await h.drain();
+    h.t.clock.advance(3_600_000);
+  }
+  const row = () =>
+    h.conn
+      .prepare('SELECT state, last_error, network_error FROM sync_jobs WHERE id=?')
+      .get('knowledge:' + id);
+  expect(row()).toEqual({ state: 'failing', last_error: error.code, network_error: expected });
+});
 it('L13 AC 15: recovers a lease after restart and retries a worker crash without duplicating rows', async () => {
   const h = setup();
   const id = await h.add();

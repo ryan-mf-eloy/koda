@@ -8,6 +8,7 @@ import { localBucket, nextLocalDayAt, resolveZone } from './buckets';
  * the top three models by tokens, read from `usage_hourly`. A money component is `null` when the
  * day holds rows of that source (`api` for billed, `subscription` for equivalent) and none of them
  * is priced, and 0 when it holds no row of that source (§5.3). Nothing is added across sources.
+ * Tokens written to a cache are input (R4400).
  */
 
 export interface TodaySource {
@@ -51,8 +52,8 @@ export function createToday(deps: {
   const groups = deps.db.conn.prepare(
     `select model_id, max(model_label) as label, source,
             sum(rows) as rows, sum(unpriced) as unpriced, sum(requests) as requests,
-            sum(cli_turns) as cli_turns, sum(input_tokens) as input,
-            sum(cache_read_tokens + cache_write_tokens) as cache, sum(output_tokens) as output,
+            sum(cli_turns) as cli_turns, sum(input_tokens + cache_write_tokens) as input,
+            sum(cache_read_tokens) as cache, sum(output_tokens) as output,
             sum(tokens_total) as tokens, sum(billed_micro) as billed,
             sum(equivalent_micro) as equivalent, sum(estimated) as estimated
        from usage_hourly where substr(local_bucket, 1, 10) = ?

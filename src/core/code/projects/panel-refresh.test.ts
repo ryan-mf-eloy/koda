@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { rename, writeFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
@@ -75,6 +76,34 @@ describe.each(['sha1', 'sha256'] as const)('L20 §5.5, §8 / AC 1: live %s panel
     expect(t.feed.head()).toBe(initial);
     expect(totals()).toEqual(before);
     expect((await refresh()).changes).toMatchObject([{ path: 'a.md', added: 2, removed: 1 }]);
+  });
+
+  it('R4429: reads again when the head moved before anybody watched it', async ({
+    onTestFinished,
+  }) => {
+    const { git, root, refresh, deps, t } = await checkout(format, onTestFinished);
+    const before = await git('rev-parse', 'HEAD');
+    await git('commit', '--allow-empty', '-m', 'outside');
+    const head = await git('rev-parse', 'HEAD');
+    await git('reset', '--hard', before);
+    const heads: string[] = [];
+    deps.domainBus.on('worktree.head_changed', (event) => heads.push(event.head));
+    const { watch } = deps.workspace;
+    let moved = false;
+    deps.workspace.watch = (...input) => {
+      if (!moved) {
+        moved = true;
+        execFileSync('git', ['-C', root, 'switch', '--detach', head], { stdio: 'ignore' });
+      }
+      return watch(...input);
+    };
+    expect((await refresh()).recentCommits[0]?.sha).toBe(before);
+    await expect
+      .poll(() => {
+        t.clock.advance(300);
+        return heads;
+      })
+      .toEqual([head]);
   });
 
   it('publishes no partial counts on cancellation', async ({ onTestFinished }) => {

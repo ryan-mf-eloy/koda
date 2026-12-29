@@ -29,6 +29,8 @@ import { log } from './logs';
 import { fail, parse } from './protocol';
 import { eventsFor } from './events';
 import { createEventSource } from './event-source';
+import { branchChecks } from './branch-checks';
+import { runNow } from './run-now';
 function iter<T>(open: (s: AbortSignal) => AsyncGenerator<T, void, unknown>, signal?: AbortSignal) {
   const cancel = new AbortController();
   const reader = open(signal ? AbortSignal.any([cancel.signal, signal]) : cancel.signal);
@@ -268,6 +270,8 @@ export function createForge(d: ForgeDeps) {
     },
     search: search(d),
     events: { ...events, ...createEventSource(pool, events.refresh) },
+    sync: { kind: 'forge' as const, runNow: runNow(pool, projects.refresh) },
+    branchChecks: branchChecks(pool),
     start: events.start,
     visible: events.visible,
     close: () => pool.close(),

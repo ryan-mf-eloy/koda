@@ -317,7 +317,8 @@
     "invalid": "Uma configuração protegida falhou na verificação de integridade e foi redefinida."
   },
   "status": {
-    "too_many_subscribers": "Há janelas demais acompanhando o status. Feche uma e tente de novo."
+    "too_many_subscribers": "Há janelas demais acompanhando o status. Feche uma e tente de novo.",
+    "port_not_listed": "Esta porta não está mais aberta."
   },
   "data": {
     "replaced": "Esta execução foi cancelada porque os dados do Koda foram restaurados ou importados."
@@ -638,5 +639,10 @@
     "state_limit": "Você atingiu o limite de estados.",
     "state_reserved": "Este estado é obrigatório e não pode ser alterado assim.",
     "unknown_trigger": "Esta regra não está disponível nesta versão do Koda."
+  },
+  "usage": {
+    "invalid_filter": "Este filtro cita algo que não existe mais.",
+    "not_found": "Este registro de uso não existe mais.",
+    "report_timeout": "O relatório demorou demais. Tente de novo ou escolha um período menor."
   }
 }

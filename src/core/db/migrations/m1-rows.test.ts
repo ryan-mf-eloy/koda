@@ -53,6 +53,10 @@ const ROWS: Record<string, string> = {
   usage_events: `insert into usage_events (id, at, started_at, idempotency_key, purpose, runtime, source, provider_brand, provider_label, model_id, model_slug, model_label, cost_source, status, local_bucket, local_weekday) values ('use_1', 0, 0, 'k', 'connection-test', 'native', 'api', 'anthropic', 'Anthropic', 'prv_1:m', 'm', 'M', 'none', 'ok', '2026-01-01T00', 3)`,
   usage_hourly: `insert into usage_hourly (local_bucket, source, purpose, local_weekday) values ('2026-01-01T00', 'api', 'connection-test', 3)`,
   usage_cumulative: `insert into usage_cumulative values ('codex', 't', 'm', '{}', 0)`,
+  // M8 (L21 §2.4, §5.6).
+  usage_alert_rules: `insert into usage_alert_rules (provider_id, updated_at) values ('prv_1', 0)`,
+  usage_alert_state: `insert into usage_alert_state values ('prv_1', 'crd_1', '5h', 'open', 0)`,
+  usage_projection_state: `insert into usage_projection_state (id, zone) values (1, 'UTC')`,
   // M3 (L06 §2, L07 §2, L08 §2, L09 §2, L03 §2, L25 §2.4).
   sessions: `insert into sessions (id, conversation_id, opened_reason, seed, created_at) values ('ses_1', 'cnv_1', 'new', 'empty', 0)`,
   runs: `insert into runs (id, session_id, conversation_id, agent_id, trigger, initiating_principal, queue_ord, runtime, model_id, provider_connection_id, effort, permission_mode, root_run_id, queued_at, updated_at) values ('run_1', 'ses_1', 'cnv_1', 'agt_1', 'user', 'local-desktop', 1, 'native', 'prv_1:m', 'prv_1', 'medium', 'ask', 'run_1', 0, 0)`,
@@ -163,7 +167,7 @@ const ROWS: Record<string, string> = {
 let t: MigratedTestDb | undefined;
 afterEach(() => t?.close());
 
-describe('M1 through M7 schema with foreign_keys = ON (R98)', () => {
+describe('M1 through M8 schema with foreign_keys = ON (R98)', () => {
   it('takes a minimal row in every table', () => {
     t = migratedTestDb();
     const conn = t.db.conn;

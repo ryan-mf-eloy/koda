@@ -799,8 +799,9 @@ polling before closing the account manager and storage (R3238).
   trailing read. Stop it when the watch expires or is replaced (R3252). A source-control query renews a 60-second
   watch. The focused, visible client refreshes every 30 seconds and when
   opening the worktree. An active run extends the watch at expiry. A
-  hidden client stops renewing it (R2445). `.git` internals other than `HEAD`, `index`
-  and refs are ignored. The watcher does not descend into directories git ignores (read once with
+  hidden client stops renewing it (R2445). The status bar of a visible window also keeps it (L22 §5.2).
+  `.git` internals other than `HEAD`, `index` and refs are ignored. The Git directory of the worktree
+  has a watch of its own (R4429). The watcher does not descend into directories git ignores (read once with
   `git status --ignored=matching --porcelain=v2 -z` at attach, refreshed when `.gitignore` changes)
   nor into `node_modules`, `dist`, `build`, `target`, `.venv`, `venv`. If the platform refuses a
   watch (`ENOSPC` from the inotify limit, `EMFILE`), that worktree falls back to 5 s status polling
@@ -1336,13 +1337,14 @@ foreground demand. Start the timer only after Core composition. Verified deliver
 trigger a canonical reread to populate the cache. Search
 documents use `pull`, topic `pulls`, key `<repoId>#<number>` and the repo as parent.
 
-| Resource                                                    | Interval when visible | Background                                             |
-| ----------------------------------------------------------- | --------------------- | ------------------------------------------------------ |
-| Checks / pipeline of the shown PR or pipeline while running | 10 s                  | 60 s while a session's worktree has a running pipeline |
-| PR list, issue list, pipeline list of the shown repo        | 60 s                  | 5 min for repos with open Koda PRs, else none          |
-| Single PR detail / timeline                                 | 30 s                  | none                                                   |
-| `git fetch`                                                 | —                     | setting `git.autoFetch` (L26)                          |
-| Resources an enabled L18 trigger needs (incl. releases)     | —                     | 60 s (L18 §5.7 owns the interval rules)                |
+| Resource                                                             | Interval when visible           | Background                                             |
+| -------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------ |
+| Checks / pipeline of the shown PR or pipeline while running          | 10 s                            | 60 s while a session's worktree has a running pipeline |
+| PR list, issue list, pipeline list of the shown repo                 | 60 s                            | 5 min for repos with open Koda PRs, else none          |
+| Open pull and pipeline list for the branch in the status bar (R4426) | 60 s, and 5 min for the PR list | none                                                   |
+| Single PR detail / timeline                                          | 30 s                            | none                                                   |
+| `git fetch`                                                          | —                               | setting `git.autoFetch` (L26)                          |
+| Resources an enabled L18 trigger needs (incl. releases)              | —                               | 60 s (L18 §5.7 owns the interval rules)                |
 
 - **List windows (R4071).** A list of pulls, issues or pipelines never needs the whole history. Ask
   the provider for the wanted state, with the latest update first (pipelines: newest first), and read

@@ -7,6 +7,7 @@ import * as toolsComposer from './tools';
 import * as guardrailsComposer from './guardrails';
 import * as covered from './covered';
 import type { CreationForm } from '@koda/contracts/entities/agent';
+import { CONTRACT_VERSION } from '@koda/contracts/version';
 import {
   defaultRoutes,
   startFakeProviderServer,
@@ -336,7 +337,7 @@ describe('M3 wave-1 wiring (composed Core)', () => {
     const state = await client.guardrails.state({});
     expect(state.sandbox.map((row) => row.target)).toContain('local');
     const hello = await client.system.hello({
-      contractVersion: '0.8.0',
+      contractVersion: CONTRACT_VERSION,
       client: { kind: 'dev', version: '1' },
     });
     for (const path of [

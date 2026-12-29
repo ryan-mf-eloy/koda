@@ -413,6 +413,7 @@ export const CORE_TO_MAIN_CALLS = {
             pid: z.number().int().min(0),
             type: z.string().min(1).max(64),
             memoryBytes: z.number().int().min(0).nullable(),
+            /** Share of the whole machine: 100 is every core busy (R4427). */
             cpuPercent: z.number().min(0).nullable(),
           }),
         )

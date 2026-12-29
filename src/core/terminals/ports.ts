@@ -56,6 +56,8 @@ export interface TerminalSessions {
   /** Sampled from process ownership. Null means the sampler is unavailable. */
   ports(): readonly number[] | null;
   activeCount(): number;
+  /** The running shells on this machine. */
+  pids(): readonly number[];
   listeners(): readonly DomainEvents['ports.changed'][] | null;
   onPortsChanged(fn: () => void): () => void;
   close(): Promise<void>;

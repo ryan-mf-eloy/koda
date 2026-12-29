@@ -2,6 +2,7 @@ import { describe, expect, expectTypeOf, it } from 'vitest';
 import type * as views from '../views';
 import {
   AgentStatsSchema,
+  type AgentStats,
   AutomationDraftSchema,
   AutomationPatchSchema,
   AutomationRunSchema,
@@ -20,7 +21,6 @@ import {
   TaskWorkflowSchema,
   TriggerInputSchema,
   WorkerSchema,
-  type AgentStats,
   type Automation,
   type AutomationRun,
   type Routine,
@@ -104,7 +104,9 @@ describe('unknown amounts (L21 §5.3, L10 §3.1)', () => {
       messages: null,
       tasksDone: 2,
       tokensThisWeek: null,
-      costThisWeekUsd: null,
+      billedThisWeekUsd: null,
+      equivalentThisWeekUsd: null,
+      costPartial: false,
       tokensByDay: null,
     };
     expect(AgentStatsSchema.parse(stats)).toEqual(stats);

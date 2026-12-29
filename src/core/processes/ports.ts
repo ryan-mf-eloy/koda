@@ -86,7 +86,13 @@ export interface ProbeResult {
 }
 
 export interface ProbeRunner {
-  run(command: string, args: readonly string[], timeoutMs: number): Promise<ProbeResult>;
+  /** An answer longer than `maxBytes` (default 64 KiB) counts as a failure. */
+  run(
+    command: string,
+    args: readonly string[],
+    timeoutMs: number,
+    maxBytes?: number,
+  ): Promise<ProbeResult>;
 }
 
 // ---------------------------------------------------------------------------------------------

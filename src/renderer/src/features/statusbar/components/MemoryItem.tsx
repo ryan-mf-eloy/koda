@@ -1,72 +1,43 @@
 import { MemoryStick } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import type { StatusSnapshotEntity } from '@/services';
-import { formatBytes, formatPercent } from '@/shared/lib/format';
-import { PopoverSection } from './PopoverSection';
+import { formatBytes, formatTime } from '@/shared/lib/format';
+import { sampleAt, type MachineSample } from '../lib/sample';
+import { MemoryPopover } from './MemoryPopover';
 import { Hidden, StatusItem } from './StatusItem';
 
 export interface MemoryItemProps {
-  /** `null` when the Core does not measure it (L22 §5.1): "—". */
-  bytes: number | null;
-  /** Bytes per process group, when measured. */
-  processes: StatusSnapshotEntity['processes'];
+  sample: MachineSample;
+  now: number;
+  open?: boolean;
+  /** The Core samples more often while the popover is open. */
+  onOpenChange: (open: boolean) => void;
   measure?: boolean;
 }
 
-/** `1.2 GB` of memory in use, broken down per process in the popover when the Core measures it. */
-export function MemoryItem({ bytes, processes, measure }: MemoryItemProps) {
-  const { t } = useTranslation('statusbar');
-  const value = bytes === null ? '—' : formatBytes(bytes);
-  const total = bytes ?? 0;
-  const rows = (processes ?? []).filter((row) => row.bytes > 0);
+/** `1.2 GB` in use by Koda and what it started; "—" when it is not measured or the sample is old. */
+export function MemoryItem({ sample, now, open = false, onOpenChange, measure }: MemoryItemProps) {
+  const { t, i18n } = useTranslation('statusbar');
+  const current = sampleAt(sample, now, open);
+  const note =
+    current.memoryBytes !== null
+      ? undefined
+      : current.sampledAt
+        ? t('memory.staleAt', { time: formatTime(current.sampledAt, i18n.language) })
+        : t('memory.unavailable');
 
   return (
     <StatusItem
       measure={measure}
       align="end"
-      popover={
-        <PopoverSection
-          title={t('memory.title')}
-          meta={<span className="text-sm font-medium text-fg tabular">{value}</span>}
-          className="flex flex-col gap-2"
-        >
-          {rows.length === 0 ? (
-            <p className="text-xs text-fg-muted">{t('memory.unknown')}</p>
-          ) : (
-            <>
-              <div className="flex h-1.5 overflow-hidden rounded-full bg-active">
-                {rows.map((row, index) => (
-                  <span
-                    key={row.category}
-                    className="h-full border-r border-overlay bg-fg-muted last:border-r-0"
-                    style={{
-                      width: formatPercent(total > 0 ? row.bytes / total : 0),
-                      opacity: 1 - index * 0.17,
-                    }}
-                  />
-                ))}
-              </div>
-              {rows.map((row, index) => (
-                <div key={row.category} className="flex items-center gap-2 text-xs">
-                  <span
-                    aria-hidden
-                    className="size-2 rounded-xs bg-fg-muted"
-                    style={{ opacity: 1 - index * 0.17 }}
-                  />
-                  <span className="min-w-0 flex-1 truncate text-fg-secondary">
-                    {t(`memory.process.${row.category}`)}
-                  </span>
-                  <span className="text-fg-muted tabular">{formatBytes(row.bytes)}</span>
-                </div>
-              ))}
-            </>
-          )}
-        </PopoverSection>
-      }
+      description={note}
+      tooltip={note}
+      popover={<MemoryPopover sample={current} note={note} onOpenChange={onOpenChange} />}
     >
       <MemoryStick strokeWidth={1.75} />
       {measure ? null : <Hidden space="after">{t('memory.title')}</Hidden>}
-      <span className="tabular">{value}</span>
+      <span className="tabular">
+        {current.memoryBytes === null ? '—' : formatBytes(current.memoryBytes)}
+      </span>
     </StatusItem>
   );
 }

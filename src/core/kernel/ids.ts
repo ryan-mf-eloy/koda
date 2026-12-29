@@ -1,4 +1,4 @@
-import { monotonicFactory } from 'ulid';
+import { decodeTime, monotonicFactory } from 'ulid';
 import type { Id, IdPrefix } from '@koda/contracts/ids';
 import type { Clock } from './clock';
 
@@ -20,6 +20,15 @@ export function createIdGenerator(clock: Clock, random?: RandomSource): IdGenera
     ulid,
     next: (prefix) => `${prefix}_${ulid()}` as const,
   };
+}
+
+/** When an id was made (UTC ms), or null for text that is no id. */
+export function idTime(id: string): number | null {
+  try {
+    return decodeTime(id.slice(id.indexOf('_') + 1));
+  } catch {
+    return null;
+  }
 }
 
 /** Deterministic random source (mulberry32) for tests. */

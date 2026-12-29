@@ -44,6 +44,7 @@ function fakeHost() {
     removeLoginItem: () => ({ ok: true, method: 'login-item' }),
     setThemeSource: () => undefined,
     environment: () => ({ systemLanguages: ['pt-BR', 'en'], reducedMotion: true }),
+    appMetrics: () => ({ processes: [], online: false }),
   };
   const clock = new FakeMainClock();
   const call = createBridgeHandlers({ host, clock, strings: mainStrings('en') });

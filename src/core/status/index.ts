@@ -11,3 +11,5 @@ export {
 } from './service';
 export { assembleSnapshot, forPrincipal, type SnapshotSources } from './snapshot';
 export { createRunActivity } from './activity';
+export { createSampler, BACKGROUND_MS, type Sampler } from './sampler';
+export { createSyncStatus, type SyncStatus } from './sync';

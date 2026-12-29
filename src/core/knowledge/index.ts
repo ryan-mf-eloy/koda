@@ -11,6 +11,7 @@ import { acceptQuote, type ReadingMode } from './consent';
 import { enqueue } from './states';
 import { releaseAttempt, interruptedMedia } from './media';
 import { jobs } from './jobs';
+import { runNow } from './run-now';
 import type { KnowledgeDeps, KnowledgeModule } from './ports';
 export type * from './ports';
 export type { KnowledgeCopy, LocalSearch } from './copy';
@@ -128,6 +129,7 @@ export function createKnowledge(deps: KnowledgeDeps) {
     importLink,
     copyItems,
     deleteForAgent: lifecycle.deleteForAgent,
+    sync: { kind: 'knowledge' as const, runNow: runNow(d) },
     start: lifecycle.start,
     close: lifecycle.close,
     snapshot: (agentId: string) => copyForHost(d.db, agentId),

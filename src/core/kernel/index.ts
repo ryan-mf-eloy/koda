@@ -11,6 +11,7 @@ export {
 export {
   createIdGenerator,
   createTestIdGenerator,
+  idTime,
   seededRandom,
   type IdGenerator,
   type RandomSource,
@@ -39,9 +40,11 @@ export {
 export {
   EXIT_CODES,
   KodaError,
+  answered,
   asKodaError,
   exitCodeFor,
   isKodaError,
+  isOffline,
   kodaError,
   type KodaErrorCode,
   type KodaErrorOptions,

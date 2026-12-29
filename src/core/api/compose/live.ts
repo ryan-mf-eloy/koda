@@ -15,6 +15,7 @@ import { createStatus, type Status, type SnapshotSources, type VisibleProject } 
 import { createToday, type TodaySource } from '../../usage';
 import type { LiveFacade } from '../routes/live';
 import type { Late } from './late';
+import type { StatusParts } from './m8-status';
 import type { Kernel } from './types';
 
 /**
@@ -47,6 +48,8 @@ export function buildLive(
     sandboxStatus: () => string;
     terminals?: SnapshotSources['terminals'];
     visibleProject?: VisibleProject;
+    /** The machine, sync, focus and limits (`m8-status.ts`). */
+    parts?: Pick<StatusParts, 'sources' | 'onChanged'>;
     /** L01 §5.5 counts from the run table (`core/status`). */
     activity: () => Activity;
     /** L21 §5.9.9: both the budget timer and status readers observe the same boundary. */
@@ -114,6 +117,7 @@ export function buildLive(
     },
   });
   const status = createStatus({
+    ...deps.parts?.sources,
     visibleProject: deps.visibleProject,
     clock: k.clock,
     feed: k.feed,
@@ -157,6 +161,7 @@ export function buildLive(
       },
     },
   });
+  deps.parts?.onChanged(() => status.changed());
   const consumer = createActivityConsumer({
     db: k.db,
     cursors: createEventCursors(k),
@@ -169,7 +174,7 @@ export function buildLive(
   const facade: LiveFacade = {
     agentsLive: (signal, principal) => agentLive.watch(signal, principal),
     usageToday: () => today.today(),
-    statusSnapshot: (principal) => status.view(principal),
+    statusSnapshot: (principal, focus) => status.view(principal, focus),
     statusWatch: (options) => status.watch(options),
     statusSetFocus: (clientId, focus, principal) => status.setFocus(clientId, focus, principal),
     statusSetVisibility: (clientId, principal, state) =>

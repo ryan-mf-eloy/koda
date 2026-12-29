@@ -1,12 +1,16 @@
 import * as z from 'zod';
 import type { ForgeDeps } from './ports';
+import { openPull } from './branch-checks';
 import { parse, scope } from './protocol';
 interface Subject {
   number?: number;
   pipelineId?: string;
+  /** Only the checks of this worktree are on screen (L22 §5.2), not the lists of the project. */
+  checksOf?: string;
 }
 export function visibility(d: ForgeDeps) {
   const watchers = new Map<string, Map<string, Subject>>();
+  const pullOf = openPull(d.db);
   function visible(repoId: string, subject: Subject = {}) {
     const key = d.ids.ulid();
     const set = watchers.get(repoId) ?? new Map<string, Subject>();
@@ -16,6 +20,12 @@ export function visibility(d: ForgeDeps) {
       set.delete(key);
       if (!set.size && watchers.get(repoId) === set) watchers.delete(repoId);
     };
+  }
+  /** A list is current only while its own page is on screen. */
+  function listed(repoId: string) {
+    return [...(watchers.get(repoId)?.values() ?? [])].some(
+      (subject) => subject.checksOf === undefined,
+    );
   }
   function due() {
     const current = new Map<string, { repo: string; resource: string; interval: number }>();
@@ -45,8 +55,16 @@ export function visibility(d: ForgeDeps) {
       if (t && key.startsWith(scope(t) + ':')) watch(repo_id, 'pipeline:' + key.slice(65), 60000);
     }
     for (const [repo, set] of watchers) {
-      lists(repo, 60000);
+      if (listed(repo)) lists(repo, 60000);
       for (const s of set.values()) {
+        if (s.checksOf !== undefined) {
+          watch(repo, 'pipelines', 60000);
+          // How a pull that somebody opened outside Koda becomes known.
+          watch(repo, 'pulls', 300000);
+          const t = d.resolve(repo);
+          const number = t && pullOf(s.checksOf, scope(t));
+          if (number) watch(repo, 'pull:' + number, 60000);
+        }
         if (s.number) watch(repo, 'pull:' + s.number, 30000);
         if (s.pipelineId) watch(repo, 'pipeline:' + s.pipelineId, 10000);
       }
@@ -59,5 +77,5 @@ export function visibility(d: ForgeDeps) {
       return typeof next !== 'number' || next <= d.clock.now();
     });
   }
-  return { due, visible, watching: (id: string) => watchers.has(id) };
+  return { due, visible, watching: listed };
 }

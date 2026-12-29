@@ -1,5 +1,10 @@
-import type { Provider } from '@/domain';
-import { knownWindows, type KnownUsageWindow } from '@/shared/models';
+import type { StatusSnapshotEntity } from '@/services';
+
+/** The limits of one connection, as `status.watch` sends them (L22 §5.5). */
+export type UsageLimits = StatusSnapshotEntity['usage'][number];
+type UsageLimitWindow = UsageLimits['windows'][number];
+/** A window the provider gave a figure for. */
+export type KnownLimit = UsageLimitWindow & { used: number };
 
 export type UsageTone = 'neutral' | 'warning' | 'danger';
 
@@ -23,13 +28,18 @@ export function worstTone(tones: UsageTone[]): UsageTone {
   );
 }
 
-/** Windows sorted tightest (most used) first; ties reset sooner first. */
-export function byTightest(windows: KnownUsageWindow[]): KnownUsageWindow[] {
-  return [...windows].sort((a, b) => b.used - a.used || a.resetsInSeconds - b.resetsInSeconds);
+/** Seconds until a window starts again; `null` when the provider gives no time. */
+export function secondsLeft(window: Pick<UsageLimitWindow, 'resetsAt'>, now: number) {
+  return window.resetsAt === null ? null : (Date.parse(window.resetsAt) - now) / 1_000;
 }
 
-export function tightestWindow(windows: KnownUsageWindow[]): KnownUsageWindow | undefined {
-  return byTightest(windows)[0];
+/** The windows with a figure, tightest first; ties reset sooner first. */
+export function knownLimits(limits: Pick<UsageLimits, 'windows'>): KnownLimit[] {
+  const reset = (window: KnownLimit) =>
+    window.resetsAt === null ? Number.POSITIVE_INFINITY : Date.parse(window.resetsAt);
+  return limits.windows
+    .filter((window): window is KnownLimit => window.used !== null)
+    .sort((a, b) => b.used - a.used || Math.sign(reset(a) - reset(b)) || 0);
 }
 
 /** The ratio to print: used, or what is left. */
@@ -38,51 +48,29 @@ export function displayRatio(used: number, mode: 'used' | 'remaining'): number {
   return mode === 'used' ? clamped : 1 - clamped;
 }
 
-/** Connected providers that report usage windows, most constrained first. */
-export function usageProviders(providers: Provider[]): Provider[] {
-  return providers
-    .filter(
-      (provider) => provider.status === 'connected' && knownWindows(provider.usage).length > 0,
-    )
-    .sort(
-      (a, b) =>
-        (tightestWindow(knownWindows(b.usage))?.used ?? 0) -
-        (tightestWindow(knownWindows(a.usage))?.used ?? 0),
-    );
+/** When the oldest figure of a chip was read, for "as of {time}". */
+export function observedAt(limits: Pick<UsageLimits, 'windows'>): string | null {
+  return (
+    knownLimits(limits)
+      .flatMap((window) => window.observedAt ?? [])
+      .sort()[0] ?? null
+  );
 }
 
 /**
- * Reset timers counted down by the seconds since the providers were read (L22 §9: the countdown
- * derives from the reset time, nothing is added to what was used). A window past its reset is
- * unknown (never "0% used") until the Core reports the new figure: `knownWindows` leaves it out.
+ * The chips at this moment, most constrained first and unknown ones last. A window past its reset
+ * is unknown (never "0% used") until the Core sends the new figure; nothing else changes with time.
  */
-export function withCountdown(providers: Provider[], elapsedSeconds: number): Provider[] {
-  if (elapsedSeconds <= 0) return providers;
-  return providers.map((provider) =>
-    provider.usage.length === 0
-      ? provider
-      : {
-          ...provider,
-          usage: provider.usage.map((window) => {
-            if (window.used === null || window.resetsInSeconds === null) return window;
-            const left = window.resetsInSeconds - elapsedSeconds;
-            return left <= 0
-              ? { ...window, used: null, resetsInSeconds: null }
-              : { ...window, resetsInSeconds: left };
-          }),
-        },
-  );
-}
-
-/** True when a window that had a reset time has run past it: time to read the usage again. */
-export function hasPassedReset(providers: Provider[], elapsedSeconds: number): boolean {
-  if (elapsedSeconds <= 0) return false;
-  return providers.some((provider) =>
-    provider.usage.some(
-      (window) =>
-        window.used !== null &&
-        window.resetsInSeconds !== null &&
-        window.resetsInSeconds - elapsedSeconds <= 0,
-    ),
-  );
+export function chipsAt(usage: readonly UsageLimits[], now: number): UsageLimits[] {
+  const tightest = (chip: UsageLimits) => knownLimits(chip)[0]?.used ?? -1;
+  return usage
+    .map((chip): UsageLimits => {
+      const windows = chip.windows.map((window) => {
+        const left = secondsLeft(window, now);
+        return left !== null && left <= 0 ? { ...window, used: null, resetsAt: null } : window;
+      });
+      const known = windows.some((window) => window.used !== null);
+      return { ...chip, windows, state: known ? chip.state : 'unknown' };
+    })
+    .sort((a, b) => tightest(b) - tightest(a));
 }

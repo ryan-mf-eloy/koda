@@ -15,6 +15,8 @@ it('L21 AC 6: a subscription fixture reports the equivalent at each call, never 
   const { client } = core;
   const conversationId = fixtureId('cnv', 'dm-nova');
   const modelId = seededModelId('anthropic', 'claude-opus-5-5');
+  // The demo already has the calls of this day.
+  const before = await client.usage.today({});
   const send = async (input: number) => {
     await client.providers.setPriceOverride({
       catalogueKey: 'anthropic/claude-opus-5-5',
@@ -30,7 +32,15 @@ it('L21 AC 6: a subscription fixture reports the equivalent at each call, never 
     });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(await client.runs.get({ id: runId })).toMatchObject({ state: 'completed', modelId });
-    return client.usage.today({});
+    const after = await client.usage.today({});
+    return {
+      requests: after.requests - before.requests,
+      cliTurns: after.cliTurns - before.cliTurns,
+      tokens: after.tokens - before.tokens,
+      equivalentMicro: (after.equivalentMicro ?? NaN) - (before.equivalentMicro ?? NaN),
+      billedMicro: (after.billedMicro ?? NaN) - (before.billedMicro ?? NaN),
+      unpricedRequests: after.unpricedRequests - before.unpricedRequests,
+    };
   };
   // The text fixture reports 120 input and 8 output tokens per call.
   expect.soft(await send(1_000_000)).toMatchObject({
@@ -40,7 +50,6 @@ it('L21 AC 6: a subscription fixture reports the equivalent at each call, never 
     equivalentMicro: 160,
     billedMicro: 0,
     unpricedRequests: 0,
-    topModels: [{ modelId, equivalentMicro: 160, billedMicro: 0 }],
   });
   expect(await send(2_000_000)).toMatchObject({
     requests: 2,
@@ -49,7 +58,6 @@ it('L21 AC 6: a subscription fixture reports the equivalent at each call, never 
     equivalentMicro: 440,
     billedMicro: 0,
     unpricedRequests: 0,
-    topModels: [{ modelId, equivalentMicro: 440, billedMicro: 0 }],
   });
 });
 

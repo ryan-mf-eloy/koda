@@ -69,6 +69,15 @@ export function createProcessRows(db: Db) {
         .all(bootId) as OpenProcessRow[];
       return rows;
     },
+    /** The children of this boot that have not ended, on this machine. */
+    running(bootId: string): { pid: number; owner: ProcessOwner }[] {
+      return db.conn
+        .prepare(
+          `SELECT pid, owner FROM processes
+           WHERE ended_at IS NULL AND boot_id = ? AND host_id IS NULL`,
+        )
+        .all(bootId) as { pid: number; owner: ProcessOwner }[];
+    },
   };
 }
 

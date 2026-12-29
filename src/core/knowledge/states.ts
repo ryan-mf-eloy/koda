@@ -1,6 +1,6 @@
 import { clearConsent, forced, rememberMode, rememberPause, type ReadingMode } from './consent';
 import { publishEvent, type WriteTx } from '../db';
-import { KodaError } from '../kernel';
+import { isOffline, KodaError } from '../kernel';
 import type { JobContext } from '../storage';
 import type { KnowledgeDeps } from './ports';
 import { invalidate, type Item } from './records';
@@ -15,10 +15,11 @@ function sync(
   i: Item,
   state: 'running' | 'idle' | 'failing',
   due: number | null,
-  error?: string,
+  error?: KodaError | 'knowledge.budget_paused',
 ) {
   const id = key(i.id);
   const now = d.clock.now();
+  const failure = error instanceof KodaError ? error : undefined;
   tx.conn
     .prepare(
       `INSERT INTO sync_jobs(id,kind,target_id,state,next_due_at,last_error,last_started_at,last_success_at,network_error)
@@ -30,10 +31,10 @@ function sync(
       i.id,
       state,
       due,
-      error ?? null,
+      failure?.code ?? error ?? null,
       state === 'running' ? now : null,
       state === 'idle' && !error ? now : null,
-      Number(!!error && error.startsWith('network.')),
+      Number(failure !== undefined && isOffline(failure)),
     );
   publishEvent(d, tx, 'sync_job.changed', 'system', { id });
   invalidate(d, tx, i.agent_id);
@@ -170,7 +171,7 @@ export function fail(d: KnowledgeDeps, tx: WriteTx, i: Item, error: KodaError | 
       d.clock.now(),
       i.id,
     );
-  sync(d, tx, i, 'failing', due, error.code);
+  sync(d, tx, i, 'failing', due, error);
   publishEvent(d, tx, 'knowledge.index_failed', 'system', { ...payload(i), code: error.code });
 }
 export function detach(d: KnowledgeDeps, tx: WriteTx, i: Item) {
