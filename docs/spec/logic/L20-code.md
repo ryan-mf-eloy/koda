@@ -1808,6 +1808,10 @@ or Commit and push. The stash menu uses Core indexes for Apply and drop. Chat, t
 worktree panel and the branch popover read the same checkout and source control as
 Changes (R2885–R2886).
 
+Offer Discard only on an unstaged row. The command acts on working tree changes, so on a
+staged row it could only fail or remove other edits of the same file. A staged change can be
+unstaged first (R4093).
+
 Unstage a renamed file by resetting both literal paths in one command.
 Bulk unstage keeps the pair together at a batch boundary. A single-row
 action preserves unrelated index entries (R3985).

@@ -66,7 +66,6 @@ export function FileList({ actions, changes, selected, onSelect }: FileListProps
           onBulk={() => void actions.apply('unstage', changes.staged)}
           onSelect={(path) => onSelect({ path, staged: true })}
           onToggleStage={toggle}
-          onDiscard={setDiscarding}
         />
         <FileSection
           title={t('changes.unstaged')}
