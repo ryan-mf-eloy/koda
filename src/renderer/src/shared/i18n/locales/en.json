@@ -681,5 +681,11 @@
     "send_refused": "The chat did not accept the reply of {{agent}}.",
     "message_lost": "A chat message did not reach {{agent}}. Ask the person to send it again.",
     "send_uncertain": "Check whether the reply of {{agent}} reached the chat. Koda did not send it again."
+  },
+  "computer": {
+    "desktop": {
+      "start_warning": "Full control of this computer, without a sandbox: the agent can open a terminal or a browser and do anything your account can, which includes reading ~/.ssh and Koda's data and using every site where you are signed in",
+      "start_asks_every_action": "This task already read content from elsewhere, so every click and key asks first"
+    }
   }
 }

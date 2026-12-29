@@ -681,5 +681,11 @@
     "send_refused": "A conversa não aceitou a resposta de {{agent}}.",
     "message_lost": "Uma mensagem de uma conversa não chegou a {{agent}}. Peça à pessoa para enviar de novo.",
     "send_uncertain": "Verifique se a resposta de {{agent}} chegou à conversa. O Koda não a enviou de novo."
+  },
+  "computer": {
+    "desktop": {
+      "start_warning": "Controle total deste computador, sem sandbox: o agente pode abrir um terminal ou um navegador e fazer tudo o que sua conta pode, o que inclui ler ~/.ssh e os dados do Koda e usar todo site em que você está conectado",
+      "start_asks_every_action": "Esta tarefa já leu conteúdo de fora, então cada clique e cada tecla pede permissão antes"
+    }
   }
 }
