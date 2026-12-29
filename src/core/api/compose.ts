@@ -13,6 +13,7 @@ import { buildCode } from './compose/m6-code';
 import { buildRuntimes } from './compose/m6-runtimes';
 import { buildConnections } from './compose/m5-connections';
 import { buildAutomations } from './compose/m7-automations';
+import { bridgeServices, buildBridges } from './compose/m7-bridges';
 import { buildEvents, buildEventSources, eventServices } from './compose/m7-events';
 import { lateTools } from './compose/m5-dispatch';
 import { accessRows } from './compose/m5-checks';
@@ -261,6 +262,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const librariesLate = late<ReturnType<typeof buildLibraries>>('libraries');
   const connectionsLate = late<ReturnType<typeof buildConnections>>('connections');
   const eventsLate = late<ReturnType<typeof buildEvents>>('events');
+  const bridgesLate = late<ReturnType<typeof buildBridges>>('bridges');
   const automationsLate = late<ReturnType<typeof buildAutomations>>('automations');
   const storage = buildStorage(k, {
     m5: {
@@ -411,6 +413,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       accountRemoving(tx, accountId) {
         automationsLate.get().accountRemoving(tx, accountId);
         eventsLate.get().accountRemoving(tx, accountId);
+        bridgesLate.get().accountRemoving(tx, accountId);
       },
     },
     git: () => codeLate.get().nativeGit,
@@ -662,7 +665,20 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   automationsLate.set(automations);
   registerRoutineTools(k, { tools: m3.tools, automations, tasks });
-  const intake = buildEvents(k, parts, eventParts, automations);
+  // M7 (B3, L18 §5.14): WhatsApp reaches its bridge through the intake.
+  const bridges = buildBridges(k, {
+    signing,
+    inbox,
+    m3,
+    content,
+    connections,
+    automations,
+    runs: engineRuns.runs,
+    outsiders: outside,
+    voice: models.voice,
+  });
+  bridgesLate.set(bridges);
+  const intake = buildEvents(k, parts, eventParts, automations, bridges.receivers);
   eventsLate.set(intake);
   const usageUpkeep = buildUsageUpkeep(k, { settings, providers });
   const reports = buildReports(k, {
@@ -688,6 +704,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       engineRuns.runs.scheduler.start();
       automations.start();
       intake.start();
+      bridges.start();
       m3.safety.approvals.start();
       catalogue.start();
       usageUpkeep.start();
@@ -704,7 +721,8 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const fakeHost = __KODA_TEST_HOOKS__ ? (ports.fakeModel ?? providerNet.scripted) : undefined;
   const api = buildApi(k, {
     facades: {
-      automations: f.automations ?? eventServices(automations.service, intake),
+      automations:
+        f.automations ?? bridgeServices(eventServices(automations.service, intake), bridges),
       reports: f.reports ?? { ...reports.services, status: statusParts.services },
       code: f.code ?? code.service,
       runtimes: f.runtimes ?? cli.service,
@@ -807,7 +825,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         : content.host.call(method, params),
     // L01 §5.5 drain (V): runs in flight are interrupted (row 32) and checkpointed in the budget.
     async drainWork(budgetMs) {
-      await Promise.all([intake.stop(), automations.close()]);
+      await Promise.all([intake.stop(), automations.close(), bridges.close()]);
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
       await cli.close();
       await code.close();
@@ -822,6 +840,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     // killed process writes nothing more (crash tests).
     closeModules: (mode) => {
       void intake.stop();
+      void bridges.close();
       void automations.close();
       engineRuns.runs.scheduler.stop();
       channels.stop();
@@ -852,7 +871,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await libraries.recover();
     },
     async abort() {
-      await Promise.all([intake.stop(), automations.close()]);
+      await Promise.all([intake.stop(), automations.close(), bridges.close()]);
       await cli.close();
       await code.close();
       await connections.close();

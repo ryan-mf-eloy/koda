@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { AutomationServices } from '@koda/contracts/rpc/connection-service';
-import type { LinkInterest, SourceDefinition } from '../../work/intake';
+import type { EventIntakeDeps, LinkInterest, SourceDefinition } from '../../work/intake';
 import { createEventIntake, eventNames, KeySetSchema } from '../../work/intake';
 import { fetchGoogleKeys } from '../../integrations';
 import type { Secrets } from '../../secrets';
@@ -48,6 +48,7 @@ export function buildEvents(
   parts: EventParts,
   { accounts, sources }: ReturnType<typeof buildEventSources>,
   automations: ReturnType<typeof buildAutomations>,
+  receivers: NonNullable<EventIntakeDeps['receivers']>,
 ) {
   const runs = eventRuns(k);
   const intake = createEventIntake({
@@ -60,6 +61,7 @@ export function buildEvents(
     meta: k.meta,
     settings: intakeSettings(k),
     sources,
+    receivers,
     accounts,
     automations: automations.external,
     links: { interests: () => parts.links?.() ?? [] },

@@ -2,7 +2,7 @@ import type { Duplex } from 'node:stream';
 import { WebSocket, type RawData } from 'ws';
 import { bareHost } from '@koda/contracts/security/ip';
 import { KodaError, isKodaError, type Clock } from '../../kernel';
-import type { HostResolver } from '../egress';
+import { systemResolver, type HostResolver } from '../egress';
 import { blocked } from '../guarded/address';
 import type { ProxyConfig } from '../transport';
 import { secureSocket } from '../transport';
@@ -38,8 +38,8 @@ export interface SocketTransport {
 
 export interface SocketDeps {
   clock: Clock;
-  resolver: HostResolver;
-  proxy: ProxyConfig;
+  resolver?: HostResolver | undefined;
+  proxy?: ProxyConfig | undefined;
   testCa?: string | undefined;
 }
 
@@ -188,11 +188,11 @@ export function createSocketTransport(deps: SocketDeps, closed: AbortSignal): So
           const target = await pin(
             new URL(origin),
             { kind: 'integration', origins: [origin] },
-            deps.resolver,
+            deps.resolver ?? systemResolver,
           );
           signal.throwIfAborted();
           socket = await secureSocket(
-            deps.proxy,
+            deps.proxy ?? {},
             { host: bareHost(url.hostname), address: target.address, port: target.port },
             deps.testCa,
             signal,

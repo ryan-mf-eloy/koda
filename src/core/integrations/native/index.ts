@@ -18,6 +18,7 @@ import { identity, probe } from './identity';
 import type { NativeConnectors, NativeContext, NativeDeps } from './ports';
 import { guarded } from './request';
 export { authorize as authorizeNative } from './auth';
+export { WHATSAPP_API } from './chat';
 export type * from './ports';
 export { nativeRequestTimeoutMs, fileLimit as nativeFileLimit } from './request';
 function implementationsFor(deps: NativeDeps) {
