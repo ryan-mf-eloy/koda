@@ -362,8 +362,9 @@ for a room (§5.8).
    and runs the handshake (§5.5) with the Core key from the QR — a man in the middle that
    substituted its own key fails here.
 3. The device calls `remote.pairing.claim`. The Core verifies the token hash, stores the
-   handshake's static key as `claimed_public_key` and computes `sas = 6 digits of
-HKDF-SHA256(handshake hash, "koda-sas")`.
+   handshake's static key as `claimed_public_key` and computes the digits:
+   the first 8 bytes of HKDF-SHA256 (handshake hash, no salt, info `koda-sas`) as a big-endian
+   number modulo 1 000 000, with leading zeros. `packages/noise` has the one function for both.
    Optionally, while the SAS is shown, the PWA offers "Use Face ID / fingerprint to confirm
    actions" and registers a platform credential with `remote.pairing.registerWebauthn` (§5.9); it
    is stored on the pairing row and becomes the device's only when the desktop approves.
