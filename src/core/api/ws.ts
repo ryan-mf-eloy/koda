@@ -1,8 +1,16 @@
 import { RPCHandler } from '@orpc/server/ws';
-import type { WebSocket } from 'ws';
 import type { ClientInfo, Core } from './compose';
 import type { RpcContext } from './context';
 import { createCallInterceptor } from './interceptor';
+
+type HandledSocket = Parameters<RPCHandler<RpcContext>['upgrade']>[0];
+/** A socket of `ws`, or the plain text of an encrypted channel (L24 §5.5). */
+export interface ServedSocket {
+  send(data: string | Uint8Array): void;
+  addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void;
+  addEventListener(type: 'close', listener: () => void): void;
+  once(type: 'close', listener: () => void): unknown;
+}
 
 /**
  * Serves the router over `ws` sockets (dev attach, L01 §5.13; remote clients arrive with L24).
@@ -20,8 +28,8 @@ export function createWsServer(
     ],
   });
   return {
-    attach(ws: WebSocket, context: RpcContext): void {
-      void handler.upgrade(ws, { context });
+    attach(ws: ServedSocket, context: RpcContext): void {
+      void handler.upgrade(ws as HandledSocket, { context });
       const client: ClientInfo = { clientId: context.clientId, principal: context.principal, kind };
       core.recordClient('connected', client);
       ws.once('close', () => {

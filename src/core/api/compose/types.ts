@@ -39,6 +39,7 @@ import type {
   SocketTransport,
   OAuthListener,
 } from '../../provider-net';
+import type { RemoteDeps } from '../../remote';
 import type { SecretRedactor } from '../../secrets';
 import type { StorageDeps } from '../../storage';
 import type { Lifecycle } from '../lifecycle';
@@ -167,6 +168,10 @@ export interface CoreOverrides {
   /** The owner of hosts (L24b). M10 composes the real one; until then a test brings its own. */
   hosts?: HostsOwner;
   guards?: Partial<RpcGuards>;
+  /** What remote access takes from this computer (L24): a test keeps every socket on it. */
+  remote?: Partial<
+    Pick<RemoteDeps, 'hostname' | 'shell' | 'tailnet' | 'relay' | 'bindTo' | 'aliveMs'>
+  >;
   recovery?: BootRecovery;
   storage?: Partial<
     Pick<
