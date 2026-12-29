@@ -129,11 +129,11 @@ export function createHostRegistry(deps: RegistryDeps) {
      * dials nothing by itself (L01 §5.3).
      */
     start({ dial }: { dial: boolean }): void {
+      // No client is here yet, so the feed says nothing about it.
       if (!rows.find(LOCAL_HOST))
         command(deps, (tx) => {
           const name = deps.localName.trim().slice(0, 40) || 'localhost';
           rows.insert(tx, LOCAL_HOST, { ...DEFAULTS, name: rows.freeName(name) });
-          hostChanged(deps, tx, LOCAL_HOST);
         });
       if (!dial) return;
       leaving.resume();
