@@ -131,6 +131,17 @@ export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginStat
     }
   }
   const cache = new Map<string, Awaited<ReturnType<typeof inspect>>>();
+  /** A verified result covers one executable. Forget it once that executable is replaced or gone. */
+  function dropReplaced(kind: InstallKind, host: string | null) {
+    const id = key(kind, host),
+      current = cache.get(id);
+    try {
+      if (current && digest(locate(kind, host).executable) === digest(current.executable)) return;
+    } catch {
+      /* A path that cannot be resolved or is no longer accepted verifies nothing. */
+    }
+    cache.delete(id);
+  }
   function verified(kind: InstallKind, host: string | null) {
     active(kind);
     const location = locate(kind, host);
@@ -157,9 +168,12 @@ export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginStat
   async function detect(kind: InstallKind, host: string | null, override?: string) {
     const m = machine(host),
       id = key(kind, host);
-    if (!override) cache.delete(id);
     const preferred = override ?? selected(kind, host);
-    const result = await candidate(m, kind, host, override);
+    // The last verified result keeps serving running turns until this one is stored (R4060).
+    const result = await candidate(m, kind, host, override).catch((error: unknown) => {
+      dropReplaced(kind, host);
+      throw error;
+    });
     const features = result
       ? {
           installed: true,
@@ -169,6 +183,8 @@ export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginStat
         }
       : { installed: false };
     const save = (tx: WriteTx) => {
+      // Registered first: the commit hooks that follow check the authority of running turns.
+      tx.afterCommit(() => (result ? cache.set(id, result) : cache.delete(id)));
       tx.conn
         .prepare(
           'insert or replace into runtime_installs (host_id,kind,path,path_source,version,supported,features_json,platform,detected_at) values(?,?,?,?,?,?,?,?,?)',
@@ -196,7 +212,6 @@ export function discovery(d: InstallDeps, local: Machine, uninstalled: LoginStat
       override && result
         ? await sign(d, id, digest(result.executable.path), save)
         : d.db.write(save);
-    if (result) cache.set(id, result);
     return { value: view(kind, host), changeSeq };
   }
   async function ensure(kind: InstallKind, host: string | null) {

@@ -541,6 +541,9 @@ session still has access to the stored bytes. The text result keeps its untruste
   login shell, registry or vendor directories (R3248).
 - When: 5 s after boot (background), when Providers or Labs opens, on `runtimes.detect`, and after
   a runtime process fails with ENOENT. Results cached in `runtime_installs`.
+- A detection pass does not affect running turns while the installation is unchanged. The last
+  verified result stays in force until the new one is stored. It lapses only when the executable is
+  replaced or missing, or when its path or version is no longer accepted (R4060).
 - **Installing and updating.** The CLI must be the vendor's own, unmodified, installed and owned by
   the user (ADR 0003 rule 1 and the Anthropic row: Koda drives "the user's installed official
   binary"). So Koda does not download, bundle or patch a CLI itself; instead
