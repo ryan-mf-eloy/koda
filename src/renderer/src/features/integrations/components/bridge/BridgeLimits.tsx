@@ -32,18 +32,28 @@ function LimitField(props: {
   const { settings, name, min, max } = props;
   const { t } = useTranslation('integrations');
   const id = useId();
-  const [invalid, setInvalid] = useState(false);
   const value = settings[name];
-  const save = (input: HTMLInputElement) => {
-    const next = input.valueAsNumber;
+  /** What was typed over `over`; a new stored value replaces it. What was refused stays. */
+  const [draft, setDraft] = useState<{ text: string; over: number; sent?: boolean }>();
+  const [invalid, setInvalid] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const text = draft?.over === value ? draft.text : String(value);
+  const save = async () => {
+    // Enter saves and then the field loses the focus, which saves as well: one of them is enough.
+    if (saving || draft?.sent) return;
+    const next = text.trim() === '' ? Number.NaN : Number(text);
     const wrong = !Number.isInteger(next) || next < min || next > max;
     setInvalid(wrong);
     if (wrong || next === value) return;
-    void runCommand('bridge.setSettings', { accountId: settings.accountId, [name]: next }).catch(
-      () => {
-        input.value = String(value);
-      },
-    );
+    setSaving(true);
+    try {
+      await runCommand('bridge.setSettings', { accountId: settings.accountId, [name]: next });
+      setDraft({ text, over: value, sent: true });
+    } catch {
+      // The data layer said why.
+    } finally {
+      setSaving(false);
+    }
   };
   return (
     <Field
@@ -53,14 +63,15 @@ function LimitField(props: {
     >
       <Input
         id={id}
-        key={value}
         type="number"
         min={min}
         max={max}
         step={1}
-        defaultValue={value}
-        onKeyDown={(event) => event.key === 'Enter' && save(event.currentTarget)}
-        onBlur={(event) => save(event.currentTarget)}
+        value={text}
+        readOnly={saving}
+        onChange={(event) => setDraft({ text: event.target.value, over: value })}
+        onKeyDown={(event) => event.key === 'Enter' && void save()}
+        onBlur={() => void save()}
       />
     </Field>
   );

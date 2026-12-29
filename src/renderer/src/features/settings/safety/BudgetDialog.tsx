@@ -63,6 +63,7 @@ export function BudgetDialog(props: BudgetDialogProps) {
       open={open}
       onOpenChange={onOpenChange}
       title={title}
+      busy={save.state === 'pending'}
       closeLabel={t('common:actions.close')}
       footer={
         <DialogActions

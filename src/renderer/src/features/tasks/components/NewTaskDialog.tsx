@@ -88,6 +88,7 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
       setTouched(true);
       return;
     }
+    if (busy) return;
     setBusy(true);
     try {
       const task = await runCommand('tasks.create', {
@@ -136,6 +137,7 @@ export function NewTaskDialog({ agents }: NewTaskDialogProps) {
       title={t('newTask.title')}
       description={t('newTask.description')}
       size="md"
+      busy={busy}
       closeLabel={t('common:actions.close')}
       footer={
         <>

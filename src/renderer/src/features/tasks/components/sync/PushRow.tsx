@@ -73,6 +73,7 @@ export function PushRow({ taskId, push, value, source }: PushRowProps) {
         <Textarea
           autoFocus
           value={draft}
+          readOnly={busy}
           onChange={(event) => setDraft(event.target.value)}
           aria-label={t(`sync.field.${push.field}`)}
           autoGrow

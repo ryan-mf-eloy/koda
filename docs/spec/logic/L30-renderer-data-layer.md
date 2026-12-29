@@ -558,6 +558,10 @@ Every write from every feature goes through `runCommand` (state machine §4.2). 
    tick for 1.5 s, `error` rolls back with a toast (L26 §4.2).
 8. Commands are never retried after `confirmed` or after a non-retryable error. Queries retry
    retryable errors 3 times with 0.5 / 1 / 2 s delays, then show the error state with Retry.
+9. A form that stays open keeps what was typed while its command was on the way. A form that closes
+   when the command succeeds takes no input until then (`useHold`, `busy` of `Dialog`) and gives the
+   focus back after a refusal. Enter twice, or Enter and the blur that follows, sends one command.
+   A form that edits a row sends the fields that the person changed (R4729).
 
 ### 5.5 Reconnect and resync
 
