@@ -56,6 +56,8 @@ import { buildM3, messageFitsOf } from './compose/m3';
 import { createRunActivity } from '../status';
 import { createSpend } from '../usage';
 import { buildTasks } from './compose/m7-tasks';
+import { searchServices } from './compose/m7-search';
+import { buildNotifications } from './compose/m7-notifications';
 import { buildNeedsYou } from './compose/needs-you';
 import { buildRecovery } from './compose/recovery';
 import { buildRunner, fakeModelFacade } from './compose/runner';
@@ -554,7 +556,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   agentLiveLate.set(live.agentLive);
   live.start();
   // M3 step 10 (A, wave 2): the inbox producers and the needs-you projection (R106).
-  const needsYou = buildNeedsYou(k, { inbox });
+  // M7 (L25 §5.8): the producers ask what is on screen, and the badge counts what they keep.
+  const notifications = buildNotifications(k, { inbox, needsYou: () => needsYou.count().count });
+  const needsYou = buildNeedsYou(k, { inbox, viewing: notifications.viewing });
   // M7 (L17): the board and its rules. They only move rows, so safe mode keeps them too.
   const tasks = buildTasks(k, { policy: m3.guardrails.policy, tools: m3.tools });
   tasks.start();
@@ -587,6 +591,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     }
     storage.start({ safeMode: k.config.safeMode });
     providers.start({ safeMode: k.config.safeMode });
+    notifications.start();
     return core;
   }
 
@@ -628,6 +633,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       live: f.live ?? live.facade,
       needsYou: f.needsYou ?? needsYou,
       work: f.work ?? tasks.board.services,
+      team: f.team ?? {
+        notifications: notifications.service,
+        search: searchServices(k.db, { search, needsYou }),
+      },
       // M3 (N): `test.fakeModel.*` over the host's fake model (test builds only).
       recovery: f.recovery ?? recovery.facade,
       // R125: the host's fake model, else the Core's own scripted player (test builds only).
@@ -675,9 +684,10 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     lifecycle,
     info: identity.info,
     hello: identity.hello,
-    hostMessage: (message) => m3.hostMessage(message),
+    hostMessage: (message) => m3.hostMessage(message) || notifications.handle(message),
     clientChanged(change, client) {
       content.host.recordClient(change, client);
+      if (change === 'disconnected') notifications.release(client.clientId);
       if (change === 'disconnected') void connections.cancelClient(client.clientId);
     },
     hostCall: (method, params) =>
