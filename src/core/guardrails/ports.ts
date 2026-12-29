@@ -199,6 +199,8 @@ export interface IntegrationDecision {
   classes: readonly ToolClass[];
   externalRead?: boolean;
   replyInPlace?: boolean;
+  /** An agent behind the run has no grant of its own for the account (step 24, L19 §5.4). */
+  borrowed?: boolean;
   recipient?: CallFacts['recipient'];
   urls?: readonly string[];
 }

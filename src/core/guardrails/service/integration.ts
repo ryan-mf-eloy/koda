@@ -28,6 +28,7 @@ export function integrationCall(
     decision.replyInPlace === true &&
     call.classes.includes('send') &&
     call.classes.every((c) => ['read', 'write', 'send', 'network'].includes(c));
+  call.grantBorrowed = decision.borrowed === true;
   call.externalRead = external && read;
   call.replyInPlace = reply;
   call.preauthorisedSend = reply;
