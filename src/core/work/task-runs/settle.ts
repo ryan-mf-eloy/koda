@@ -65,14 +65,8 @@ function takeOver(deps: TaskRunDeps, tx: WriteTx, taskId: string): void {
 /** Tries again for every task whose new agent has not begun after the one before ended. */
 export function retryTakeOvers(deps: TaskRunDeps): void {
   deps.db.write((tx) => {
-    const waiting = tx.conn
-      .prepare(
-        `select id from tasks t where status not in ('done', 'cancelled')
-          and assignee_agent_id <> (select agent_id from task_runs r where r.task_id = t.id
-            order by started_at desc, rowid desc limit 1)`,
-      )
-      .pluck();
-    for (const taskId of waiting.all() as string[]) takeOver(deps, tx, taskId);
+    for (const taskId of deps.board.reads.openAssigned())
+      if (lastRun(tx, taskId)) takeOver(deps, tx, taskId);
   });
 }
 
@@ -101,10 +95,7 @@ export function consumeRunEnds(deps: TaskRunDeps, events: WorkEvents): void {
     rebuild(tx) {
       const open = tx.conn.prepare('select run_id from task_runs where ended_at is null').pluck();
       for (const runId of open.all() as string[]) settle(deps, tx, runId);
-      const asked = tx.conn
-        .prepare('select id from tasks where routing_principal is not null')
-        .pluck();
-      for (const taskId of asked.all() as string[]) {
+      for (const taskId of deps.board.reads.routing()) {
         const run = deps.engine.lastRouting(taskId);
         if (run && isOver(run)) routingFailed(deps, tx, run);
       }

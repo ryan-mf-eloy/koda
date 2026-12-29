@@ -64,6 +64,10 @@ export interface TaskReads {
   imported(source: TaskSource, ref: string): TaskRow | undefined;
   /** Tasks whose newest agent write came from the tree of this run (L09 §5.6.3). */
   ofOriginRoot(rootRunId: string): string[];
+  /** Open tasks that an agent has. */
+  openAssigned(): string[];
+  /** Tasks whose agent the lead is asked to choose. */
+  routing(): string[];
 }
 
 export function taskReads(db: Db): TaskReads {
@@ -71,12 +75,23 @@ export function taskReads(db: Db): TaskReads {
     db.conn.prepare(`select ${TASK_COLUMNS} from tasks t where ${where}`);
   const byNumber = by('t.key_n = ?');
   const imported = by('t.source = ? and t.external_ref = ?');
+  const assigned = db.conn
+    .prepare(
+      `select id from tasks
+        where status not in ('done', 'cancelled') and assignee_agent_id is not null`,
+    )
+    .pluck();
+  const routing = db.conn
+    .prepare('select id from tasks where routing_principal is not null')
+    .pluck();
   const ofRoot = db.conn.prepare('select id from tasks where origin_root_run_id = ?').pluck();
   return {
     find: (id) => findTask(db, id),
     byNumber: (n) => byNumber.get(n) as TaskRow | undefined,
     imported: (source, ref) => imported.get(source, ref) as TaskRow | undefined,
     ofOriginRoot: (id) => ofRoot.all(id) as string[],
+    openAssigned: () => assigned.all() as string[],
+    routing: () => routing.all() as string[],
   };
 }
 

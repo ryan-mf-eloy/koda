@@ -48,13 +48,6 @@ export function issueAssignments(
           and c.status <> 'archived'`,
     )
     .pluck();
-  const assignee = conn
-    .prepare(
-      `select t.assignee_agent_id from issue_links i join tasks t on t.id = i.task_id
-        where i.repo_id = ? and i.number = ?`,
-    )
-    .pluck();
-
   function requireAgent(id: string): void {
     const state = agent.get(id);
     if (state === undefined || state === 'deleting') throw new KodaError('agent.not_found');
@@ -137,7 +130,7 @@ export function issueAssignments(
       },
     },
     assignee: (repoId, number) =>
-      (assignee.get(repoId, number) as string | null | undefined) ?? undefined,
+      parts.tasks().development.issues.find(repoId, number)?.assignee_agent_id ?? undefined,
     linked(repoId, number) {
       const { board, development } = parts.tasks();
       return development.tasksOfPull(repoId, number).flatMap((id) => {
