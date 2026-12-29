@@ -23,6 +23,8 @@ interface Member {
   limit: number;
   open: number;
   long: number;
+  /** Open sessions that do not count as use. */
+  passing: number;
 }
 /** One session that is counted on a connection until it is given back. */
 interface Place {
@@ -31,18 +33,23 @@ interface Place {
 }
 interface Waiter {
   kind: ChannelClass;
+  passing: boolean;
   grant(place: Place): void;
   fail(error: KodaError): void;
 }
 
 export interface ChannelPool {
-  /** Runs `start` where there is room. It calls `ended` when its channel is closed. */
+  /**
+   * Runs `start` where there is room. It calls `ended` when its channel is closed. A `passing`
+   * session takes its place like any other and does not count as use.
+   */
   open<T>(
     kind: ChannelClass,
     start: (connection: SshConnection, ended: () => void) => Promise<T>,
     signal?: AbortSignal,
+    passing?: boolean,
   ): Promise<T>;
-  /** Sessions that are open now, and those that wait for room. */
+  /** Sessions that are in use now, and those that wait for room. */
   used(): number;
   /** Ends every connection. */
   end(): void;
@@ -69,7 +76,8 @@ export function createChannelPool(deps: {
   let ended = false;
 
   function join(connection: SshConnection): Member {
-    const member: Member = { connection, limit: CHANNEL_LIMITS.perConnection, open: 0, long: 0 };
+    const limit = CHANNEL_LIMITS.perConnection;
+    const member: Member = { connection, limit, open: 0, long: 0, passing: 0 };
     members.push(member);
     void connection.closed.then(() => {
       members.splice(members.indexOf(member), 1);
@@ -81,7 +89,7 @@ export function createChannelPool(deps: {
   }
   const first = join(deps.first);
 
-  function take(kind: ChannelClass): Place | undefined {
+  function take(kind: ChannelClass, passing: boolean): Place | undefined {
     const member = members.find((one) => {
       // With `MaxSessions 1` nothing can be kept free.
       const kept =
@@ -93,6 +101,7 @@ export function createChannelPool(deps: {
     const long = kind === 'long' ? 1 : 0;
     member.open += 1;
     member.long += long;
+    if (passing) member.passing += 1;
     let held = true;
     return {
       member,
@@ -101,15 +110,16 @@ export function createChannelPool(deps: {
         held = false;
         member.open -= 1;
         member.long -= long;
+        if (passing) member.passing -= 1;
         serve();
-        onUse();
+        if (!passing) onUse();
       },
     };
   }
 
   function serve(): void {
     for (const waiter of [...waiting]) {
-      const place = take(waiter.kind);
+      const place = take(waiter.kind, waiter.passing);
       if (place) waiter.grant(place);
     }
     // Short work waits for the others, except where the server allows less than usual.
@@ -133,10 +143,10 @@ export function createChannelPool(deps: {
     );
   }
 
-  function acquire(kind: ChannelClass, signal?: AbortSignal): Promise<Place> {
+  function acquire(kind: ChannelClass, passing: boolean, signal?: AbortSignal): Promise<Place> {
     if (signal?.aborted) return Promise.reject(new KodaError('rpc.cancelled'));
     if (ended || members.length === 0) return Promise.reject(new KodaError('host.offline'));
-    const place = take(kind);
+    const place = take(kind, passing);
     if (place) return Promise.resolve(place);
     if (waiting.length >= CHANNEL_LIMITS.queue) return Promise.reject(new KodaError('host.busy'));
     return new Promise((resolve, reject) => {
@@ -147,6 +157,7 @@ export function createChannelPool(deps: {
       };
       const waiter: Waiter = {
         kind,
+        passing,
         grant(given) {
           leave();
           resolve(given);
@@ -173,10 +184,10 @@ export function createChannelPool(deps: {
   }
 
   return {
-    async open(kind, start, signal) {
+    async open(kind, start, signal, passing = false) {
       for (;;) {
-        const { member, release } = await acquire(kind, signal);
-        onUse();
+        const { member, release } = await acquire(kind, passing, signal);
+        if (!passing) onUse();
         try {
           return await start(member.connection, release);
         } catch (error) {
@@ -193,7 +204,9 @@ export function createChannelPool(deps: {
         }
       }
     },
-    used: () => members.reduce((sum, { open }) => sum + open, waiting.length),
+    used: () =>
+      members.reduce((sum, { open, passing }) => sum + open - passing, 0) +
+      waiting.filter(({ passing }) => !passing).length,
     end,
   };
 }

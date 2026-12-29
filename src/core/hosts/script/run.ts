@@ -17,6 +17,7 @@ export interface ScriptOptions {
   timeoutMs: number;
   signal?: AbortSignal | undefined;
   class?: ExecOptions['class'];
+  passing?: boolean;
   /** For an answer that grows with the host. */
   maxBytes?: number;
 }
@@ -50,6 +51,7 @@ export async function runScript(
   const { signal } = options;
   const channel = await exec(command, {
     class: options.class ?? 'short',
+    ...(options.passing ? { passing: true } : {}),
     ...(signal ? { signal } : {}),
   });
   const stdout = collect(channel.stdout, options.maxBytes);

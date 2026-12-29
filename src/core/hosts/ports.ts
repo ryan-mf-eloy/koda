@@ -1,4 +1,7 @@
 import type { Duplex, Readable, Writable } from 'node:stream';
+import type * as z from 'zod';
+import type { ForwardViewSchema } from '@koda/contracts/entities/hosts';
+import type { Principal } from '@koda/contracts/principal';
 import type { KodaErrorCode } from '../kernel';
 import type { HostLinkState } from '@koda/contracts/views/hosts';
 import type { InstallHost } from './install';
@@ -21,6 +24,8 @@ export interface ExecOptions {
   pty?: { cols: number; rows: number; term: string };
   /** Only for Koda's own Git calls, with the host's switch on (L24b §5.2). */
   forwardAgent?: boolean;
+  /** Only looks at the host. It does not keep a link open that nobody else uses (L24b §4.1). */
+  passing?: boolean;
 }
 
 /** One command on the host. Its streams end with the connection. */
@@ -237,4 +242,41 @@ export interface HostDriver extends Omit<InstallHost, 'target'> {
     pty: { cols: number; rows: number; term: string },
     signal?: AbortSignal,
   ): Promise<HostTerminal>;
+}
+
+/** A port of a host that somebody on this computer can reach now, and who opened it. */
+export interface OpenForward {
+  hostId: string;
+  remoteHost: string;
+  remotePort: number;
+  localPort: number;
+  owner: 'user' | ForwardLoan['owner'];
+}
+/** A port for one piece of work. It ends with the work and with the connection. */
+export interface ForwardLoan {
+  hostId: string;
+  remotePort: number;
+  remoteHost?: string | undefined;
+  /** The same number here or nothing: `host.local_port_unavailable`. */
+  exact?: boolean;
+  owner: 'sign-in' | 'work';
+  signal?: AbortSignal | undefined;
+}
+
+/** Ports of the hosts on this computer, on 127.0.0.1 only (L24b §5.9). */
+export interface HostForwards {
+  /** A person opened it. It comes back with the connection until that person closes it. */
+  open(input: {
+    hostId: string;
+    remotePort: number;
+    remoteHost?: string | undefined;
+    by: Principal;
+    signal?: AbortSignal | undefined;
+  }): Promise<z.infer<typeof ForwardViewSchema>>;
+  close(id: string, by: Principal): void;
+  /** What a person opened. */
+  list(hostId?: string): z.infer<typeof ForwardViewSchema>[];
+  lend(loan: ForwardLoan): Promise<{ localPort: number; close(): void }>;
+  /** All that are open now. */
+  all(): OpenForward[];
 }

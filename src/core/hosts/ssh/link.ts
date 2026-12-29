@@ -131,6 +131,7 @@ export function createHostLink(deps: {
         options.class,
         (connection, ended) => startCommand(connection, command, options, ended),
         options.signal,
+        options.passing,
       ),
     sftp: (signal) =>
       pool.open(

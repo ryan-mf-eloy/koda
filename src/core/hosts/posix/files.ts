@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import type { Readable } from 'node:stream';
-import { KodaError } from '../../kernel';
+import { KodaError, type Clock } from '../../kernel';
 import type { HostEntry, HostFiles, HostLink, HostStat } from '../ports';
 import type { SftpSession } from '../ssh';
 
@@ -11,6 +11,8 @@ import type { SftpSession } from '../ssh';
 
 const CHUNK = 64 * 1024;
 const IN_FLIGHT = 8;
+/** A session without work goes, so that it takes no channel and lets an unused link end. */
+export const SFTP_IDLE_MS = 30_000;
 /** The status codes of version 3 of the protocol. Everything else is 4, "failure". */
 const NAMES: Readonly<Record<number, string>> = { 2: 'ENOENT', 3: 'EACCES', 4: 'EIO', 8: 'ENOSYS' };
 
@@ -49,25 +51,61 @@ export interface PosixFiles extends HostFiles {
   upload(path: string, body: Readable, mode: number, signal: AbortSignal): Promise<void>;
 }
 
-export function createHostFiles(link: Pick<HostLink, 'sftp'>, help: FileHelp): PosixFiles {
+export function createHostFiles(
+  link: Pick<HostLink, 'sftp'>,
+  help: FileHelp,
+  clock: Clock,
+): PosixFiles {
   let opening: Promise<SftpSession> | undefined;
+  /** Requests without an answer, and files that are open on the host. */
+  let busy = 0;
+  let cancelIdle: (() => void) | undefined;
 
   function session(): Promise<SftpSession> {
-    opening ??= link.sftp().then(
+    if (opening) return opening;
+    const mine = link.sftp().then(
       (sftp) => {
-        sftp.once('close', () => (opening = undefined));
+        sftp.once('close', () => forget(mine));
         return sftp;
       },
       (error: unknown) => {
-        opening = undefined;
+        forget(mine);
         throw error;
       },
     );
-    return opening;
+    return (opening = mine);
+  }
+  function forget(session: Promise<SftpSession>): void {
+    if (opening === session) opening = undefined;
+  }
+  function begin(): void {
+    busy += 1;
+    cancelIdle?.();
+    cancelIdle = undefined;
+  }
+  function done(): void {
+    busy -= 1;
+    if (busy > 0) return;
+    cancelIdle = clock.setTimer(SFTP_IDLE_MS, () => {
+      const last = opening;
+      // The next request opens a new one, also while this one ends.
+      opening = undefined;
+      last?.then((sftp) => sftp.end()).catch(() => undefined);
+    });
   }
 
   /** One request. A session that ends leaves its requests without an answer, so its end answers. */
   async function ask<T>(
+    start: (sftp: SftpSession, done: (error: unknown, value?: T) => void) => void,
+  ): Promise<T> {
+    begin();
+    try {
+      return await send(start);
+    } finally {
+      done();
+    }
+  }
+  async function send<T>(
     start: (sftp: SftpSession, done: (error: unknown, value?: T) => void) => void,
   ): Promise<T> {
     const sftp = await session();
@@ -94,15 +132,20 @@ export function createHostFiles(link: Pick<HostLink, 'sftp'>, help: FileHelp): P
       throw error;
     });
 
-  const open = (path: string, flags: 'r' | 'wx', mode?: number) =>
-    ask<Buffer>((sftp, done) => {
+  async function open(path: string, flags: 'r' | 'wx', mode?: number): Promise<Buffer> {
+    const handle = await ask<Buffer>((sftp, done) => {
       if (mode === undefined) sftp.open(path, flags, done);
       else sftp.open(path, flags, mode, done);
     });
-  const close = (handle: Buffer) =>
-    ask<undefined>((sftp, done) => sftp.close(handle, done)).catch(() => undefined);
+    begin();
+    return handle;
+  }
+  async function close(handle: Buffer): Promise<void> {
+    await ask<undefined>((sftp, done) => sftp.close(handle, done)).catch(() => undefined);
+    done();
+  }
 
-  /** Runs \`work\` for each block, some at a time. The first failure ends it. */
+  /** Runs `work` for each block, some at a time. The first failure ends it. */
   async function blocks(total: number, work: (at: number, length: number) => Promise<void>) {
     let next = 0;
     const runner = async () => {

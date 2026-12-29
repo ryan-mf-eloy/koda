@@ -2,6 +2,7 @@
 export type {
   ChannelClass,
   ExecOptions,
+  ForwardLoan,
   HostChannel,
   HostCommand,
   HostConnections,
@@ -10,12 +11,14 @@ export type {
   HostEntry,
   HostFiles,
   HostFollow,
+  HostForwards,
   HostHold,
   HostIdentity,
   HostJob,
   HostLink,
   HostStat,
   LinkStatus,
+  OpenForward,
 } from './ports';
 export {
   createHostDrivers,
@@ -23,6 +26,9 @@ export {
   type HostProcess,
   type HostWorkSource,
 } from './drivers';
+export { browseHost } from './browse';
+export { createHostForwards, type HostForwardService } from './forwards';
+export { createHostMetrics, type HostMetricsSampler } from './metrics';
 export { openPosixDriver, type PosixDriverDeps } from './posix/driver';
 export { openHostBuilds, type HostBuilds } from './install';
 export { probeHost } from './probe';

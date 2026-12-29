@@ -104,21 +104,25 @@ export async function openPosixDriver(
   const place: jobs.PosixPlace = { os, path: path?.startsWith('/') ? path : null, run };
   const target = targetOf(system, said('arch') ?? '', said('libc') !== '');
 
-  const files = createHostFiles(link, {
-    async replace(from, to) {
-      const [answer] = await ask(
-        (mark) => `mv -f -- ${q(from)} ${q(to)} < /dev/null && printf '%s ok\\n' ${q(mark)}\n`,
-      );
-      if (answer !== 'ok') throw Object.assign(new Error('EIO'), { code: 'EIO' });
+  const files = createHostFiles(
+    link,
+    {
+      async replace(from, to) {
+        const [answer] = await ask(
+          (mark) => `mv -f -- ${q(from)} ${q(to)} < /dev/null && printf '%s ok\\n' ${q(mark)}\n`,
+        );
+        if (answer !== 'ok') throw Object.assign(new Error('EIO'), { code: 'EIO' });
+      },
+      async isFull(folder, bytes) {
+        const [free] = await ask(
+          (mark) =>
+            `printf '%s %s\\n' ${q(mark)} "$(df -Pk -- ${q(folder)} | awk 'NR == 2 { print $4 }')"\n`,
+        );
+        return /^\d+$/.test(free ?? '') && Number(free) * 1_024 < bytes;
+      },
     },
-    async isFull(folder, bytes) {
-      const [free] = await ask(
-        (mark) =>
-          `printf '%s %s\\n' ${q(mark)} "$(df -Pk -- ${q(folder)} | awk 'NR == 2 { print $4 }')"\n`,
-      );
-      return /^\d+$/.test(free ?? '') && Number(free) * 1_024 < bytes;
-    },
-  });
+    clock,
+  );
   const script: InstallHost['script'] = (text, use) =>
     runScript(link.exec, POSIX_COMMAND, text, use, clock);
   const upload: InstallHost['upload'] = (to, body, use) =>

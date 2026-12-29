@@ -56,7 +56,7 @@ function setup(sessions = 10, extra = 4) {
     onUse: () => undefined,
   });
   const results: (string | (() => void))[] = [];
-  const open = (kind: ChannelClass, signal?: AbortSignal) => {
+  const open = (kind: ChannelClass, signal?: AbortSignal, passing = false) => {
     const at = results.push('waiting') - 1;
     void pool
       .open(
@@ -69,6 +69,7 @@ function setup(sessions = 10, extra = 4) {
           });
         },
         signal,
+        passing,
       )
       .then(
         (close) => (results[at] = close),
@@ -167,5 +168,25 @@ describe('the channels of a host', () => {
     await settle();
     expect(state(only)).toBe('host.busy');
     expect(fakes[0]?.refusals()).toBe(1);
+  });
+
+  it('counts no session that only looks at the host, and gives it a place like any other', async () => {
+    const { pool, open, close, state } = setup(3, 0);
+    const looks = open('short', undefined, true);
+    await settle();
+    expect([state(looks), pool.used()]).toEqual(['open', 0]);
+    const work = open('control');
+    const more = open('control');
+    const waits = open('short', undefined, true);
+    await settle();
+    expect([state(work), state(more), state(waits), pool.used()]).toEqual([
+      'open',
+      'open',
+      'waiting',
+      2,
+    ]);
+    [looks, work, more].forEach(close);
+    await settle();
+    expect([state(waits), pool.used()]).toEqual(['open', 0]);
   });
 });
