@@ -1,8 +1,8 @@
 # 06b — Task workflow settings
 
 How a team shapes its tasks: the states they move through, the labels they carry and the events
-that move them by themselves. Owner: `features/tasks/workflow`. Data: `useWorkflowStore`
-(states, labels, rules), seeded by `useTaskData()`; task counts come from `useTasksStore`.
+that move them by themselves. Owner: `features/tasks/workflow`. Data: `workflow.get`
+and the workflow commands (L17 §3.3); task counts come from `tasks.counts`.
 
 ## Page (`/tasks/workflow`)
 
@@ -32,8 +32,8 @@ that move them by themselves. Owner: `features/tasks/workflow`. Data: `useWorkfl
   slot; Esc cancels), arrow keys on the focused handle, or Move up / down in the menu. Moves are
   announced to screen readers. No animation besides the pointer itself.
 - **Delete**: disabled for the last state of a kind (the menu says why). Otherwise a dialog names
-  the state, says how many tasks are in it and lets the user pick the state of the same kind they
-  move to. Rules that pointed at it are switched off. A toast confirms.
+  the state, says how many tasks are in it and always asks which state of the same kind they move
+  to, also when it is empty, because a task can arrive while the dialog is open. Rules that pointed at it are switched off. A toast confirms.
 
 ## Labels
 
@@ -49,7 +49,7 @@ that move them by themselves. Owner: `features/tasks/workflow`. Data: `useWorkfl
 ## Automations
 
 - "When this happens → move the task to". Rules save as soon as they change (a "Saved" tick
-  shows for a moment); there is no Save button.
+  shows for a moment once the Core stored it); there is no Save button.
 - **At a glance**: every state in board order as a chain of glyph + name with thin arrows, and
   under each one the triggers that lead to it. Wraps onto more lines in narrow columns.
 - **Agent updates** (Koda mascot): agent starts working · needs your answer · finishes the work ·
@@ -64,6 +64,6 @@ that move them by themselves. Owner: `features/tasks/workflow`. Data: `useWorkfl
 ## Acceptance
 
 - `/tasks/workflow` is not captured by `/tasks/:taskId`.
-- Editing a state or label updates the board, pickers and drawer (same stores).
+- Editing a state or label updates the board, pickers and drawer (same data).
 - Deleting a state moves its tasks to the chosen state; deleting a label removes it from tasks.
 - Every control is keyboard reachable; axe passes on all three tabs in both themes.

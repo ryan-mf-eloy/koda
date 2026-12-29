@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Task, TaskWorkflow } from '@/domain';
-import { branchName, nextAutomation, simulateDevelopment, upcomingTriggers } from './development';
+import type { Task, TaskDevelopment, TaskWorkflow } from '@/domain';
+import { nextAutomation, upcomingTriggers } from './development';
 
 const workflow: Pick<TaskWorkflow, 'states' | 'rules'> = {
   states: [
@@ -17,16 +17,24 @@ const workflow: Pick<TaskWorkflow, 'states' | 'rules'> = {
   ],
 };
 
+const pull = (
+  stage: NonNullable<TaskDevelopment['pull']>['stage'],
+): Pick<TaskDevelopment, 'pull'> => ({
+  pull: {
+    repo: 'acme/web',
+    number: 412,
+    title: 'Fix the pay button',
+    stage,
+    checks: 'passing',
+    additions: 10,
+    deletions: 2,
+    href: '/code/acme-web/pulls/412',
+  },
+});
+
 const base = { key: 'KODA-41', title: 'Pay button ignores first tap on Safari' };
 
 describe('development helpers', () => {
-  it('names branches <owner>/<key>-<slug> within 48 characters', () => {
-    const name = branchName(base, 'rune');
-    expect(name.startsWith('rune/koda-41-pay-button')).toBe(true);
-    expect(name.length).toBeLessThanOrEqual(48);
-    expect(name.endsWith('-')).toBe(false);
-  });
-
   it('tells the next automatic move from where the work stands', () => {
     const planned = { status: 'planned' } as Task;
     expect(nextAutomation(planned, workflow)).toMatchObject({
@@ -36,7 +44,7 @@ describe('development helpers', () => {
     const inReview = {
       ...base,
       status: 'in-review',
-      development: simulateDevelopment({ ...base }, 'pr-opened'),
+      development: pull('open'),
     } as Task;
     // Review requested would not move it (already in review), so the merge is next.
     expect(nextAutomation(inReview, workflow)).toMatchObject({
@@ -45,27 +53,13 @@ describe('development helpers', () => {
     });
     const merged = {
       ...inReview,
-      development: simulateDevelopment(inReview, 'pr-merged'),
+      development: pull('merged'),
     } as Task;
     expect(nextAutomation(merged, workflow)).toBeNull();
   });
 
-  it('simulates Git events on the pull request', () => {
-    const opened = simulateDevelopment(base, 'pr-opened');
-    expect(opened.branch?.name).toContain('koda-41');
-    expect(opened.pull?.stage).toBe('open');
-    const failing = simulateDevelopment({ ...base, development: opened }, 'checks-failed');
-    expect(failing.pull).toMatchObject({ stage: 'open', checks: 'failing' });
-    expect(simulateDevelopment({ ...base, development: failing }, 'pr-merged').pull?.stage).toBe(
-      'merged',
-    );
-  });
-
-  it('marks the pull request approved and lists approval before merging', () => {
-    const approved = simulateDevelopment({ ...base, development: undefined }, 'pr-approved');
-    expect(approved.pull).toMatchObject({ stage: 'approved', checks: 'passing' });
-    expect(upcomingTriggers(approved)).toEqual(['pr-merged']);
-    const waiting = simulateDevelopment({ ...base, development: undefined }, 'review-requested');
-    expect(upcomingTriggers(waiting)).toEqual(['pr-approved', 'pr-merged']);
+  it('lists approval before merging', () => {
+    expect(upcomingTriggers(pull('approved'))).toEqual(['pr-merged']);
+    expect(upcomingTriggers(pull('review-requested'))).toEqual(['pr-approved', 'pr-merged']);
   });
 });

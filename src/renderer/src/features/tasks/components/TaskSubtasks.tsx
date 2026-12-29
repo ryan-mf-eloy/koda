@@ -1,30 +1,52 @@
 import { Plus } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Task } from '@/domain';
-import { Checkbox, Progress } from '@/design-system/primitives';
-import { cn } from '@/shared/lib/cn';
+import { Progress } from '@/design-system/primitives';
+import type { InputOf, TaskView } from '@/services';
 import { subtaskProgress } from '../lib/meta';
-import { useTasksStore } from '../store/tasks-store';
+import { onTask } from '../store/task-commands';
+import { SubtaskRow, type Subtask } from './SubtaskRow';
 
 export interface TaskSubtasksProps {
-  task: Task;
+  task: TaskView;
 }
+
+type SubtaskId = InputOf<'tasks.toggleSubtask'>['subtaskId'];
 
 /** Checklist with a progress bar and an inline "add" row. */
 export function TaskSubtasks({ task }: TaskSubtasksProps) {
   const { t } = useTranslation('tasks');
-  const toggle = useTasksStore((state) => state.toggleSubtask);
-  const add = useTasksStore((state) => state.addSubtask);
   const [draft, setDraft] = useState('');
   const progress = subtaskProgress(task);
+  const { subtasks } = task;
+  const show = (next: Subtask[]) =>
+    ({ kind: 'patch', taskId: task.id, patch: { subtasks: next } }) as const;
 
-  const submit = (event: FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     const title = draft.trim();
     if (!title) return;
-    add(task.id, title);
-    setDraft('');
+    const added = await onTask(task.id, 'tasks.addSubtask', { title });
+    // Refused: the text stays in the field.
+    if (added) setDraft((now) => (now.trim() === title ? '' : now));
+  };
+  const toggle = ({ id }: Subtask) =>
+    void onTask(
+      task.id,
+      'tasks.toggleSubtask',
+      { subtaskId: id as SubtaskId },
+      show(subtasks.map((item) => (item.id === id ? { ...item, done: !item.done } : item))),
+    );
+  const move = (index: number, step: -1 | 1) => {
+    const others = subtasks.filter((_, at) => at !== index);
+    const moved = subtasks[index]!;
+    const before = others[index + step];
+    void onTask(
+      task.id,
+      'tasks.reorderSubtask',
+      { subtaskId: moved.id as SubtaskId, beforeId: (before?.id ?? null) as SubtaskId | null },
+      show([...others.slice(0, index + step), moved, ...others.slice(index + step)]),
+    );
   };
 
   return (
@@ -44,26 +66,36 @@ export function TaskSubtasks({ task }: TaskSubtasksProps) {
         </div>
       ) : null}
       <ul className="flex flex-col">
-        {task.subtasks.map((subtask) => (
-          <li key={subtask.id} className="flex min-h-8 items-center rounded-md px-1 hover:bg-hover">
-            <Checkbox
-              checked={subtask.done}
-              onCheckedChange={() => toggle(task.id, subtask.id)}
-              label={
-                <span
-                  className={cn(subtask.done && 'text-fg-muted line-through decoration-fg-faint')}
-                >
-                  {subtask.title}
-                </span>
-              }
-            />
-          </li>
+        {subtasks.map((subtask, index) => (
+          <SubtaskRow
+            key={subtask.id}
+            subtask={subtask}
+            canMoveUp={index > 0}
+            canMoveDown={index < subtasks.length - 1}
+            onToggle={() => toggle(subtask)}
+            onRename={async (title) =>
+              (await onTask(task.id, 'tasks.renameSubtask', {
+                subtaskId: subtask.id as SubtaskId,
+                title,
+              })) !== undefined
+            }
+            onMove={(step) => move(index, step)}
+            onRemove={() =>
+              void onTask(
+                task.id,
+                'tasks.removeSubtask',
+                { subtaskId: subtask.id as SubtaskId },
+                show(subtasks.filter((item) => item.id !== subtask.id)),
+              )
+            }
+          />
         ))}
       </ul>
-      <form onSubmit={submit} className="flex items-center gap-2 px-1">
+      <form onSubmit={(event) => void submit(event)} className="flex items-center gap-2 px-1">
         <Plus strokeWidth={1.75} className="size-4 text-fg-faint" aria-hidden />
         <input
           value={draft}
+          maxLength={200}
           onChange={(event) => setDraft(event.target.value)}
           placeholder={t('subtasks.add')}
           aria-label={t('subtasks.add')}

@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next';
-import type { Agent, Task } from '@/domain';
-import { collectLabels, UNASSIGNED, type FilterKey } from '../lib/filters';
-import { priorities, sources, statesOrBuiltin } from '../lib/meta';
+import type { Agent } from '@/domain';
+import { UNASSIGNED, type FilterKey } from '../lib/filters';
+import { priorities, sources } from '../lib/meta';
 import { useStateName } from '../lib/use-state-name';
 import { groupLabels, orderedStates } from '../lib/workflow';
-import { useWorkflowStore } from '../store/workflow-store';
+import { useLabels, useStates } from '../store/use-team-workflow';
 import { StateGlyph } from './StateGlyph';
 import { LabelDot } from './LabelDot';
 import { AssigneeAvatar } from './AssigneeAvatar';
@@ -15,13 +15,14 @@ import type { FilterOption } from './FilterMenu';
 
 /** Options for each filter menu: the workflow's states and labels, the agents, priorities. */
 export function useFilterOptions(
-  tasks: Task[],
+  /** Labels in use (`tasks.counts`): an imported task can carry one the team did not define. */
+  used: string[],
   agents: Agent[],
 ): Record<FilterKey, FilterOption[]> {
   const { t } = useTranslation('tasks');
   const nameOf = useStateName();
-  const states = orderedStates(statesOrBuiltin(useWorkflowStore((state) => state.states)));
-  const catalogue = useWorkflowStore((state) => state.labels);
+  const states = orderedStates(useStates());
+  const catalogue = useLabels();
   const known = new Set(catalogue.map((label) => label.name));
   return {
     states: states.map((state) => ({
@@ -55,7 +56,8 @@ export function useFilterOptions(
         })),
       ),
       // Labels on imported tasks that the catalogue doesn't know yet.
-      ...collectLabels(tasks)
+      ...[...used]
+        .sort((a, b) => a.localeCompare(b))
         .filter((name) => !known.has(name))
         .map((name) => ({ value: name, label: name, icon: <LabelDot label={name} /> })),
     ],

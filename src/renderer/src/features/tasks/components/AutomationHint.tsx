@@ -3,9 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import type { Task } from '@/domain';
 import { nextAutomation } from '../lib/development';
-import { statesOrBuiltin } from '../lib/meta';
 import { useStateName } from '../lib/use-state-name';
-import { useWorkflowStore } from '../store/workflow-store';
+import { useRules, useStates } from '../store/use-team-workflow';
 import { StateGlyph } from './StateGlyph';
 
 export interface AutomationHintProps {
@@ -16,9 +15,9 @@ export interface AutomationHintProps {
 export function AutomationHint({ task }: AutomationHintProps) {
   const { t } = useTranslation('tasks');
   const nameOf = useStateName();
-  const states = useWorkflowStore((state) => state.states);
-  const rules = useWorkflowStore((state) => state.rules);
-  const next = nextAutomation(task, { states: statesOrBuiltin(states), rules });
+  const states = useStates();
+  const rules = useRules();
+  const next = nextAutomation(task, { states, rules });
   return (
     <p className="flex min-h-6 items-center gap-1.5 text-xs text-fg-muted">
       <Zap strokeWidth={1.75} className="size-3.5 shrink-0" aria-hidden />

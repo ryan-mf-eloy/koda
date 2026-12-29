@@ -1,33 +1,25 @@
 import { Check, Undo2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/design-system/primitives';
-import type { DecisionChoice } from '../store';
-
-const UNDO_MS = 5000;
+import type { DecisionOption } from '../lib/inbox-view';
 
 export interface DecisionAnsweredProps {
-  choice: DecisionChoice;
-  /** Absent when the answer is final. */
-  onUndo?: () => void;
+  option: DecisionOption;
+  /** Present while the answer is held: once it went to the Core it is final (L06 §5.11.1). */
+  onUndo?: (() => void) | undefined;
 }
 
-/** One line after answering: "✓ You chose Approve", with Undo for five seconds. */
-export function DecisionAnswered({ choice, onUndo }: DecisionAnsweredProps) {
+/** One line after answering: "✓ You chose Allow once", with Undo while the answer is held. */
+export function DecisionAnswered({ option, onUndo }: DecisionAnsweredProps) {
   const { t } = useTranslation('inbox');
-  const [canUndo, setCanUndo] = useState(true);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setCanUndo(false), UNDO_MS);
-    return () => window.clearTimeout(timer);
-  }, []);
   return (
     <div className="flex h-11 animate-fade-in items-center gap-2 rounded-lg border border-line bg-surface px-4 text-sm">
       <Check strokeWidth={1.75} className="size-4 text-success" />
-      <span className="text-fg-secondary">
+      <span role="status" className="text-fg-secondary">
         {t('decision.youChose')}{' '}
-        <strong className="font-medium text-fg">{t(`common:actions.${choice}`)}</strong>
+        <strong className="font-medium text-fg">{t(`decision.option.${option}`)}</strong>
       </span>
-      {canUndo && onUndo ? (
+      {onUndo ? (
         <Button
           variant="ghost"
           size="sm"

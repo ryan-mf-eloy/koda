@@ -1,13 +1,5 @@
 import type { Task, TaskPriority, WorkflowState } from '@/domain';
-import {
-  builtinStates,
-  closedStatuses,
-  priorities,
-  priorityRank,
-  stateIdOf,
-  statesOrBuiltin,
-  type TaskSource,
-} from './meta';
+import { builtinStates, priorities, stateIdOf, statesOrBuiltin, type TaskSource } from './meta';
 import { orderedStates } from './workflow';
 
 /** Sentinel used in the assignee filter for tasks with nobody on them. */
@@ -53,56 +45,6 @@ export function toggleFilter<K extends FilterKey>(
   return { ...filters, [key]: next };
 }
 
-export interface FilterOptions {
-  filters: TaskFilters;
-  query: string;
-  /** When false, done and cancelled tasks are left out. */
-  showClosed: boolean;
-  /** The team's states, to resolve the state filter. */
-  states?: WorkflowState[];
-}
-
-function matchesQuery(task: Task, query: string): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  return (
-    task.title.toLowerCase().includes(q) ||
-    task.key.toLowerCase().includes(q) ||
-    task.labels.some((label) => label.toLowerCase().includes(q))
-  );
-}
-
-/** Applies search, filter chips and the "show closed" toggle, keeping the input order. */
-export function filterTasks(
-  tasks: Task[],
-  { filters, query, showClosed, states = builtinStates }: FilterOptions,
-): Task[] {
-  return tasks.filter((task) => {
-    // A state picked in the filter shows its tasks even when they are closed.
-    const state = stateIdOf(task, states);
-    if (filters.states.length > 0 && !filters.states.includes(state)) return false;
-    if (!showClosed && closedStatuses.has(task.status) && !filters.states.includes(state))
-      return false;
-    if (!matchesQuery(task, query)) return false;
-    if (
-      filters.assignees.length > 0 &&
-      !filters.assignees.includes(task.assigneeAgentId ?? UNASSIGNED)
-    )
-      return false;
-    if (filters.priorities.length > 0 && !filters.priorities.includes(task.priority)) return false;
-    if (filters.labels.length > 0 && !task.labels.some((label) => filters.labels.includes(label)))
-      return false;
-    if (filters.sources.length > 0 && !filters.sources.includes(task.source ?? 'koda'))
-      return false;
-    return true;
-  });
-}
-
-/** Every label in use, alphabetically. */
-export function collectLabels(tasks: Task[]): string[] {
-  return [...new Set(tasks.flatMap((task) => task.labels))].sort((a, b) => a.localeCompare(b));
-}
-
 export type GroupBy = 'status' | 'assignee' | 'priority';
 
 export interface TaskGroup {
@@ -146,8 +88,4 @@ export function columnTasks(
   states: WorkflowState[] = builtinStates,
 ): Task[] {
   return tasks.filter((task) => stateIdOf(task, states) === stateId);
-}
-
-export function byPriority(a: Task, b: Task): number {
-  return priorityRank[a.priority] - priorityRank[b.priority];
 }

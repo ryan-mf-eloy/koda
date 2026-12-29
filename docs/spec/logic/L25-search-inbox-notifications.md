@@ -467,7 +467,7 @@ Details at M7 (R4266–R4269):
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `approval-expired` | Retry (`approvals.retry`, L09; shown only when L06 §4.1 offers it — not for a run on an external runtime, core3#3), Continue without it (`approvals.continueWithout`, L09), Stop (`runs.stop`, L06)            |
 | `budget`           | Open budgets (route `/reports`), Stop (`runs.stop`, L06); the hold clears per L09 §5.13                                                                                                                        |
-| `run-failed`       | Retry (`runs.retry { messageId }`, L06, with the item's `message_id`), Open                                                                                                                                    |
+| `run-failed`       | Retry (`runs.retry { runId }`, L06 §3; the item's `message_id` is the message that started the run, which no retry takes, R4367), Open                                                                         |
 | `interrupted`      | Resume (`runs.resume`, L06), Stop (`runs.stop`)                                                                                                                                                                |
 | `held`             | Open (the conversation, where the hold's own fix is offered: sign in, install the runtime, free storage, raise the budget), Stop (`runs.stop`, L06); for `usage-limit` also Retry (`runs.resume`, L06 row 30a) |
 | `external-runtime` | Review (opens the agent's `audience = anyone` dialog at its runtime rows, L10 §5.5.1; writing the acknowledgement is local-only, so on a paired device the action only opens the agent), Open                  |
@@ -558,7 +558,10 @@ Main reports presence to the Core: window focus, visible route, and `powerMonito
 every 15 s while focused. The user is **active** when a Koda window is focused and system idle time
 < setting `notifications.idleSeconds`; the same definition drives escalation
 (§5.11). While active, OS notifications are suppressed and the renderer shows the same item as a
-toast (L00 key, tone by kind). An item whose `href` route is visible in a focused window is
+toast (L00 key, tone by kind). The window reads new items from the `inbox` topic (`inbox.latest`)
+and applies the rules of the Core: a kind that is switched off, a `notice`, an item whose route is in
+view and any item while the inbox is open get no toast, nor does an item that was there when the
+window opened (R4368). An item whose `href` route is visible in a focused window is
 suppressed and, for non-decision kinds, created read.
 
 Main also reports at every focus, blur, show, hide and change of route, and when a window closes. A
@@ -692,7 +695,7 @@ search results. An indexed query failure offers Retry while local commands remai
 | --------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `features/search` (`use-search-data`, `build-index`, `results`) | `search.query`, `search.home`; commands/settings ranked locally | stop loading every list; call `search.query`; add the Artifacts group; conversation rows can show a message snippet and link with `?message=`                                                                     |
 | `features/search/lib/fuzzy.ts`                                  | moved to `contracts/lib/fuzzy.ts`                               | import path only                                                                                                                                                                                                  |
-| `useInboxStore`, `inbox-logic.ts`                               | `inbox.list/counts`, commands, topic `inbox`                    | `snoozed` and `read` live in the Core; `decide` calls `approvals.answer`; **Undo of a decision is removed** (an answer is acted on at once and may have had effects)                                              |
+| `useInboxStore`, `inbox-logic.ts`                               | `inbox.list/counts`, commands, topic `inbox`                    | `snoozed` and `read` live in the Core; `decide` calls `approvals.answer`; the answer is held for the undo window of L06 §5.11.1 and Undo cancels it only while it is held (R4363)                                 |
 | `InboxRow`, `InboxPreview`                                      | `InboxItem`                                                     | translate `title`/`body` from keys; decision preview renders the approval's real options; action buttons from §5.2.1 (Retry calls `runs.retry`); a `notice` row style                                             |
 | Status bar bell and needs-you item                              | `inbox.latest`, `inbox.counts`, `needsYou.list/count`           | needs-you popover lists `needsYou.list`                                                                                                                                                                           |
 | Conversation unread (sidebar, rail)                             | L06 `unread_count`, `conversations.markRead`                    | renderer reports read position to L06                                                                                                                                                                             |
@@ -746,7 +749,7 @@ Domain changes: `InboxItem.title` and `body` become `Text` (`{ key, params } | {
     `runtime-unavailable`, `storage` and `budget`.
 22. An `approval-expired` item offers Retry, Continue without it and Stop; Retry calls
     `approvals.retry` and the run returns to `waiting_approval`; a `run-failed` item's Retry calls
-    `runs.retry` with the stored `message_id`.
+    `runs.retry` with the `run_id` of the item.
 23. Deleting the needs-you consumer cursor and restarting rebuilds the same rows from runs and
     approvals.
 24. With a paired device and the user idle: `notifications.escalateAfterMinutes = 0` pushes as soon

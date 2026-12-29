@@ -2,7 +2,6 @@ import { ListChecks } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import type { Task } from '@/domain';
 import type { AgentView } from '@/services';
 import { BrandIcon, brandLabel } from '@/design-system/brands';
 import { ComingSoon, EmptyState, Tooltip } from '@/design-system/primitives';
@@ -12,27 +11,22 @@ import { TriggerIcon } from '../common/TriggerIcon';
 import { hasAgentCollection } from '../lib/counts';
 import { groupTasks, taskGroups } from '../lib/tasks';
 import { formatFromNow } from '../lib/time';
+import type { AgentTasks } from '../store/use-agent-tasks';
+import { AgentTasksState } from './AgentTasksState';
 import { HomeTaskGroup } from './HomeTaskGroup';
 import { HomeStorageLine } from './HomeStorageLine';
 import { PanelSection } from './PanelSection';
 
 export interface HomeOverviewTabProps {
   agent: AgentView;
-  tasks: Task[];
-  /** The Core does not serve tasks yet (desktop): "Coming soon" in place of the list. */
-  tasksUnavailable?: boolean;
+  tasks: AgentTasks;
   /** Context usage of the open conversation, rendered by the host. */
   contextUsage?: ReactNode;
 }
 
-export function HomeOverviewTab({
-  agent,
-  tasks,
-  tasksUnavailable,
-  contextUsage,
-}: HomeOverviewTabProps) {
+export function HomeOverviewTab({ agent, tasks, contextUsage }: HomeOverviewTabProps) {
   const { t, i18n } = useTranslation('agents');
-  const groups = groupTasks(tasks, agent.id);
+  const groups = groupTasks([...tasks.open, ...tasks.closed]);
   const routines = agent.routines.filter((routine) => routine.enabled);
   const tools = agent.tools.filter((tool) => tool.access !== 'off');
   const triggerLabel = useTriggerLabel();
@@ -42,29 +36,29 @@ export function HomeOverviewTab({
       <AgentIdentityHeader agent={agent} />
 
       <PanelSection title={t('home.work')}>
-        {tasksUnavailable ? (
-          <ComingSoon />
-        ) : tasks.length === 0 ? (
-          <EmptyState
-            size="sm"
-            className="rounded-lg border border-dashed border-line py-5"
-            icon={<ListChecks strokeWidth={1.75} className="size-5" />}
-            title={t('home.noTasks')}
-            description={t('home.noTasksHint', { name: agent.name })}
-          />
-        ) : (
-          <div className="flex flex-col gap-3">
-            {taskGroups.map((group) => (
-              <HomeTaskGroup
-                key={group}
-                group={group}
-                tasks={groups[group]}
-                limit={group === 'closed' ? 2 : 5}
-                agentId={agent.id}
-              />
-            ))}
-          </div>
-        )}
+        <AgentTasksState tasks={tasks}>
+          {tasks.open.length + tasks.closed.length === 0 ? (
+            <EmptyState
+              size="sm"
+              className="rounded-lg border border-dashed border-line py-5"
+              icon={<ListChecks strokeWidth={1.75} className="size-5" />}
+              title={t('home.noTasks')}
+              description={t('home.noTasksHint', { name: agent.name })}
+            />
+          ) : (
+            <div className="flex flex-col gap-3">
+              {taskGroups.map((group) => (
+                <HomeTaskGroup
+                  key={group}
+                  group={group}
+                  tasks={groups[group]}
+                  partial={group === 'closed' && tasks.closedList?.hasMore}
+                  limit={group === 'closed' ? 2 : 5}
+                />
+              ))}
+            </div>
+          )}
+        </AgentTasksState>
       </PanelSection>
 
       <PanelSection

@@ -1,6 +1,7 @@
 import type { StatusSnapshotEntity } from '@koda/contracts/entities/status';
 import type { MockKernel } from '../kernel';
 import type { MockState } from '../state';
+import { heldTasks } from '../inbox/pushes';
 import type { MockAmbient } from './ambient';
 import type { MockApprovals } from './approvals';
 import type { MockMachine } from './machine';
@@ -129,7 +130,7 @@ export class MockStatus {
     return {
       runningAgents: new Set(running.map((row) => row.agentId)).size,
       running,
-      needsYou: visible + ambient.needsYou().length,
+      needsYou: visible + heldTasks(state.work).length,
       todayTokens: today.tokens,
       todayCostUsd: usd(today.billedMicro),
       todayEquivalentUsd: usd(today.equivalentMicro),

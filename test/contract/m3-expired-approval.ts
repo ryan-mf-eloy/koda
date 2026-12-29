@@ -32,7 +32,8 @@ export async function resolveExpired(
     expect(fresh.id).not.toBe(approvalId);
     expect(fresh).toMatchObject({ runId, stepId, state: 'pending' });
     expect((await client.approvals.retry(original)).value).toEqual(fresh);
-    expect((await client.approvals.list({ state: 'pending' })).items).toEqual([fresh]);
+    const { items } = await client.approvals.list({ state: 'pending' });
+    expect(items.filter((row) => row.runId === runId)).toEqual([fresh]);
     expect((await read()).state).toBe('waiting_approval');
     await expect(client.approvals.continueWithout(original)).rejects.toMatchObject({
       code: 'approval.not_expired',

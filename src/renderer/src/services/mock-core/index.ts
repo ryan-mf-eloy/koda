@@ -1,4 +1,3 @@
-import { tasks } from '../../mocks/tasks';
 import { codeHandlers } from './code';
 import { connectionHandlers } from './connections';
 import type { KodaClient } from '@koda/contracts/rpc';
@@ -55,11 +54,14 @@ import { catalogueHandlers } from './handlers/catalogue';
 import { toolHandlers } from './handlers/tools';
 import { usageHandlers } from './handlers/usage';
 import type { MockHandlers } from './handlers/types';
-import { MockKernel } from './kernel';
+import { fixtureId, MockKernel } from './kernel';
 import { parseMockParams, type MockParams } from './params';
 import { buildSeed } from './seed';
 import { MockSimulator } from './simulator';
 import { MockState } from './state';
+import { watchTaskRuns } from './work/runs';
+import { taskHandlers } from './work/tasks';
+import { workflowHandlers } from './work/workflow';
 
 export { MOCK_IMPLEMENTED, MOCK_PATHS, mockCapabilities, type MockPath } from './implemented';
 export { fixtureId, mockUlid, MockKernel, type MockChange } from './kernel';
@@ -115,6 +117,10 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
   const timers = options.timers ?? realTimers;
   const kernel = new MockKernel(timers, params.live);
   const state = new MockState(kernel, buildSeed(params.seed));
+  // The demo team has a lead, so "let the lead decide" and its routing can be tried.
+  const lead = fixtureId('agt', 'nova');
+  if (state.agents.some((agent) => agent.id === lead))
+    state.settings.set('workspace.leadAgentId', lead);
   if (params.theme) state.settings.set('theme', params.theme);
   if (params.locale) state.settings.set('locale', params.locale);
   if (params.vault) state.vault = { state: params.vault, method: null };
@@ -168,8 +174,11 @@ export function createMockCore(options: MockCoreOptions = {}): MockCore {
     ...contextHandlers,
     ...connectionHandlers,
     ...codeHandlers,
+    ...taskHandlers,
+    ...workflowHandlers,
     ...(__KODA_TEST_HOOKS__ ? fixtureHandlers : {}),
   };
+  watchTaskRuns({ kernel, state, feed, sim, clientId: 'core' });
   let nextWindow = 0;
   const connect = () =>
     createMockClient({
@@ -218,11 +227,6 @@ export function createMockTransport(options: MockCoreOptions = {}): Transport & 
     kind: 'mock',
     client: core.client,
     core,
-    readMockTasks: async () =>
-      structuredClone([
-        ...Array.from(core.state.code.assignments.values(), (row) => row.task),
-        ...(core.params.seed === 'empty' ? [] : tasks),
-      ]),
     onLink: (listener) => {
       const off = events.on(listener);
       // `?fail=core`: report the link as down, so the connection sits in `reconnecting`.
