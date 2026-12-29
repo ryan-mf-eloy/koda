@@ -661,7 +661,9 @@ for another site pauses the links with `scope_missing` and nothing is written th
   existing `taskId` (dedup on `(source, external_ref)`; for a forge `external_ref` is
   `<repoId>#<number>` and `external_key` is `#<number>`, R4228). When the issue's team or project has a link,
   the task joins it (`external_link_id`); otherwise it is a one-off import that still refreshes one
-  way through its account.
+  way through its account. A task whose link or account is gone (§5.10.7) counts as not imported:
+  importing its issue again gives the same task back to the issue, with the values of the tracker
+  (R4706).
 - **Linked team or project.** `taskSources.create` links one Linear team or Jira project, which the user
   picks from `taskSources.scopes` or types as an id or key (the list is empty over an MCP server that
   lists none). With
@@ -716,7 +718,10 @@ transaction:
    link one-way → **upstream wins**: the field is replaced, `external_hashes[field]` and
    `external_field_times[field]` updated, and any `task_field_holds` row of the field deleted (the
    held text is gone from Koda). Both changed → the field's non-final outbox row decides by §4.6;
-   with no such row (a two-way field changed in Koda while the link was paused), §5.10.6 decides.
+   with no such row (a two-way field changed in Koda while the link was paused, a push that expired
+   after 30 days, an edit on a one-way link), §5.10.6 decides for a title or a description: the
+   upstream value is applied and Koda's text stays in the history (`::external:conflict:<field>`,
+   R4704).
    Per-field change times come from the vendor (Linear issue history, Jira `changelog`, both
    fetched by the intake with the issue; L18 §5.7.1); when a time is missing the field's time is
    taken as the issue's `updatedAt`.
@@ -730,7 +735,8 @@ transaction:
    Jira: comment property `koda.outbox` names a row), is not imported: it is linked to the Koda
    comment instead (`external_id` and `remote_id` set). `@Name` in it is plain text (§5.11).
 5. An issue deleted or archived upstream moves the task to the first `cancelled` state
-   (`::external:deleted`) unless it is `done`; the task keeps its data. Jira does not list a deleted or
+   (`::external:deleted`) unless it is `done`; the task keeps its data and its `external_updated_at`,
+   so an issue that is readable again, unchanged, opens the task again (R4705). Jira does not list a deleted or
    moved issue as changed, so the next read of the whole issue finds it (R4288).
 6. Applying upstream values never creates an outbox row: inbound changes are not echoed back.
 
@@ -796,6 +802,10 @@ account's own user — written by any run on its own task are pushed without ask
 tainted run: they carry no text and reach no other issue. User writes, workflow-rule moves and
 undos are pushed as the user chose when turning two-way on.
 
+The holds of a title and a description are also made while nothing is sent: on a one-way link and
+on a task imported without a link. The words are still in the text when the user turns two-way on
+later (R4702). Such a hold ends when the text of the tracker is back in the field.
+
 While a field is held, every later Koda write to it is held as well, whoever makes it (a user's
 one-word fix from a phone keeps the agent's text around it): its value may contain the held text,
 so the replacement is not an untainted value. The hold ends only when the user sends at the task
@@ -814,6 +824,12 @@ the link knowingly; turning it on shows the statement (`settings:taskSources.ris
 agent wrote after reading untrusted content, including an injected issue, will be posted to
 <team or project> as <account user> without review. It does not lift `other_issue` or
 `agent_comment`.
+
+Turning `push_agent_text` or `push_agent_comments` off also counts for what is already waiting: a
+`pending` row that the switch allowed becomes `awaiting-user` with its reason (R4703).
+
+A field with nothing to send any more (the task was unassigned) ends its waiting row (`dropped`,
+`replaced`). A hold ends with a push only when no newer value of the field waits behind it.
 
 #### 5.10.6 Conflicts
 
@@ -850,6 +866,13 @@ resolves ends `dropped` after 30 days with an inbox notice.
   `external_url` (so the history and the link to the issue remain) but lose `external_link_id` and
   sync; outbox rows are dropped. **`tasks.unlinkExternal`** does the same for one task and sets
   `source = 'koda'`.
+- **A link made again** for the same team or project of the same workspace or site takes back the
+  tasks that an earlier link, also of a removed account, left behind, and reads them whole (R4706).
+  Tasks that the user unlinked are Koda's and stay so. A task that an MCP server named by its key
+  alone names no site: it comes back when the user imports its issue again.
+- **Another credential** of the same account can be of another person. The sync asks again who the
+  account is when the credential changed, and what waits to be assigned to the account goes to who it
+  is now (R4707).
 - The account removal never deletes tasks (§5.9).
 
 #### 5.10.8 The MCP transport
