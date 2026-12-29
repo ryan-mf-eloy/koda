@@ -2430,10 +2430,11 @@ separately in the M3 exit gate.
 
 ### M6 forge and database corrections
 
-| #     | Topic               | Decision                                                                                                                                                                                                                                                                     | Documents                |
-| ----- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| R4070 | Lost forge writes   | A refused or never sent write leaves no receipt. After a lost answer, the next attempt reads the provider first. It confirms an effect that exists, sends again only when the state proves the effect is absent, and otherwise returns `run.outcome_unknown`. Refines R3039. | L20 §§5.7-5.9, L03 §5.11 |
-| R4071 | Bounded forge lists | Ask the provider for the wanted state and read only the pages a list needs. Keep `nextCursor` while older entries exist. A poll reads one page of changes and the open entries. The cache answers a visible list only when it is complete. Agent lists return `more`.        | L20 §5.12, L08 §5.10     |
+| #     | Topic                  | Decision                                                                                                                                                                                                                                                                     | Documents                |
+| ----- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| R4070 | Lost forge writes      | A refused or never sent write leaves no receipt. After a lost answer, the next attempt reads the provider first. It confirms an effect that exists, sends again only when the state proves the effect is absent, and otherwise returns `run.outcome_unknown`. Refines R3039. | L20 §§5.7-5.9, L03 §5.11 |
+| R4071 | Bounded forge lists    | Ask the provider for the wanted state and read only the pages a list needs. Keep `nextCursor` while older entries exist. A poll reads one page of changes and the open entries. The cache answers a visible list only when it is complete. Agent lists return `more`.        | L20 §5.12, L08 §5.10     |
+| R4072 | PostgreSQL row batches | Fetch 8 to 512 rows for each round trip and stop a read at the row or byte cap. Report `more: true` and an unknown total when rows remain. Read a write to the end. The caps and the read-only transaction do not change.                                                    | L16 §5, ADR 0147         |
 
 ## How to apply
 
