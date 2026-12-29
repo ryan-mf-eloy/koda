@@ -73,11 +73,15 @@ export function createVendorWrites(
       );
   }
 
-  /** The vendor named no item, so the echo is known by who wrote it and when. */
-  function insertActor(conn: Conn, call: Open): void {
-    const actorId = deps.accounts.actorOf(call.accountId);
-    if (actorId !== null) insert(conn, call, `actor:${call.runId}`, actorId);
-  }
+  /**
+   * An item the vendor never named is known by who wrote it and when. The row is there from before
+   * the request, so a call that a crash cut off leaves its trace too.
+   */
+  const unnamed = (stepId: string) => `actor:${stepId}`;
+  const drop = ({ source, accountId, stepId }: Open, conn: Conn) =>
+    conn
+      .prepare('delete from vendor_writes where source = ? and account_id = ? and vendor_id = ?')
+      .run(source, accountId, unnamed(stepId));
 
   const causeOf = (row: VendorWriteRow): Cause => ({
     runId: row.run_id,
@@ -87,34 +91,41 @@ export function createVendorWrites(
 
   return {
     /** Before the request leaves: its echo can arrive before its answer does. */
-    started(call: VendorCall): void {
-      settle(call.stepId);
-      open.set(call.stepId, {
-        ...call,
+    started(input: VendorCall): void {
+      settle(input.stepId);
+      const call: Open = {
+        ...input,
         startedAt: clock.now(),
-        cancel: clock.setTimer(call.timeoutMs, () => settle(call.stepId)),
-      });
+        cancel: clock.setTimer(input.timeoutMs, () => settle(input.stepId)),
+      };
+      open.set(input.stepId, call);
+      const actorId = deps.accounts.actorOf(input.accountId);
+      if (actorId !== null) db.write((tx) => insert(tx.conn, call, unnamed(input.stepId), actorId));
     },
     /** The vendor made something. Null when its answer does not say what. */
     created(stepId: string, vendorItemId: string | null): void {
       const call = open.get(stepId);
       if (call) call.vendorItemId = vendorItemId;
     },
-    /** In the transaction that keeps the tool result. Nothing for a call that wrote nothing. */
+    /** Whether the call made something that its result has to be stored with. */
+    wrote: (stepId: string): boolean => open.get(stepId)?.vendorItemId !== undefined,
+    /** In the transaction that keeps the tool result. */
     record(tx: WriteTx, stepId: string): void {
       const call = open.get(stepId);
       if (!call) return;
-      if (typeof call.vendorItemId === 'string') insert(tx.conn, call, call.vendorItemId, null);
-      else if (call.vendorItemId === null) insertActor(tx.conn, call);
+      if (typeof call.vendorItemId === 'string') {
+        insert(tx.conn, call, call.vendorItemId, null);
+        drop(call, tx.conn);
+      }
       tx.afterCommit(() => settle(stepId));
     },
     /**
-     * The answer was lost or an error. The vendor may have done it all the same, so an answer that
-     * says nothing (`unknown`) leaves the same trace as one without an id.
+     * The answer was an error, or none came. The vendor may have done it all the same (`unknown`),
+     * and then the trace stays as for an answer without an id.
      */
     failed(stepId: string, unknown: boolean): void {
       const call = open.get(stepId);
-      if (call && unknown) db.write((tx) => insertActor(tx.conn, call));
+      if (call && !unknown) db.write((tx) => drop(call, tx.conn));
       settle(stepId);
     },
     /** Whether a run of an automation is writing there right now. */
@@ -144,7 +155,10 @@ export function createVendorWrites(
           chainDepth: run.chainDepth + 1,
         };
       if (item.actorId === null) return null;
+      const inFlight = new Set([...open.keys()].map(unnamed));
       for (const row of byActor.all(source, accountId, item.actorId, item.occurredAt)) {
+        // Its answer will say more, and the match waits for it.
+        if (inFlight.has(row.vendor_id)) continue;
         const endedAt = deps.runs.get(row.run_id)?.endedAt;
         if (endedAt === null || (endedAt !== undefined && item.occurredAt <= endedAt + AFTER_RUN))
           return causeOf(row);

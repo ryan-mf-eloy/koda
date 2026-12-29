@@ -105,6 +105,53 @@ it('L18 AC 68: a call whose answer was lost leaves the same trace', async () => 
   expect(statuses(s, a)).toEqual(['started', 'loop']);
 });
 
+it('L18 AC 68: a call cut off by a crash leaves the same trace, and one that made nothing leaves none', async () => {
+  const s = setup();
+  const { x, accountId } = s;
+  const a = await x.watch('linear', 'comment.created', scope);
+  await comment(s, 'c1');
+  const call = {
+    stepId: 'stp_x',
+    runId: x.h.starts[0]?.runId ?? '',
+    source: 'linear',
+    accountId,
+    timeoutMs: MINUTE,
+  };
+  const rows = () =>
+    x.h.db.conn.prepare('select vendor_id from vendor_writes order by vendor_id').pluck().all();
+  x.intake.writes.started(call);
+  expect(rows()).toEqual(['actor:stp_x']);
+  x.intake.writes.failed('stp_x', false);
+  expect(rows()).toEqual([]);
+  // An answer with the id says more than the author does.
+  x.intake.writes.started(call);
+  x.intake.writes.created('stp_x', 'c7');
+  expect(x.intake.writes.wrote('stp_x')).toBe(true);
+  x.h.db.write((tx) => x.intake.writes.record(tx, 'stp_x'));
+  expect(rows()).toEqual(['c7']);
+  x.intake.writes.started({ ...call, stepId: 'stp_y' });
+  expect(x.intake.writes.wrote('stp_y')).toBe(false);
+  await x.down();
+  await x.up();
+  await comment(s, 'c8', 'koda-user');
+  expect(statuses(s, a)).toEqual(['started', 'loop']);
+});
+
+it('L18 §5.12: a source that knows the run itself needs no row', async () => {
+  const s = setup();
+  const { x } = s;
+  const a = await x.watch('linear', 'comment.created', scope);
+  await comment(s, 'c1');
+  s.vendor.polls = [
+    {
+      events: [occurrence('comment.created', 'c2', { causedByRunId: x.h.starts[0]?.runId ?? '' })],
+    },
+  ];
+  await x.pass(MINUTE);
+  expect(statuses(s, a)).toEqual(['started', 'loop']);
+  expect(x.received().at(-1)).toMatchObject({ causedByAutomationId: a });
+});
+
 it('L18 §5.12: a chain of automations ends at the third level', async () => {
   const s = setup();
   const { x, accountId } = s;
