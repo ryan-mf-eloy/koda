@@ -1,8 +1,7 @@
-import { Copy, Ellipsis, Pencil, Play, Trash2 } from 'lucide-react';
+import { Copy, Ellipsis, FlaskConical, Pencil, Play, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
-import type { Automation } from '@/domain';
 import {
   ConfirmDialog,
   IconButton,
@@ -11,10 +10,12 @@ import {
   MenuSeparator,
   toast,
 } from '@/design-system/primitives';
-import { useAutomationsStore } from '../store/automations-store';
+import type { CoreAutomation } from '@/services';
+import { useAutomationCommands } from '../data/use-automation-commands';
+import { isActive } from '../lib/stats';
 
 export interface AutomationMenuProps {
-  automation: Automation;
+  automation: CoreAutomation;
   /** Leave out "Edit" on the detail page. */
   showEdit?: boolean;
   className?: string;
@@ -22,38 +23,25 @@ export interface AutomationMenuProps {
 
 const icon = { strokeWidth: 1.75 } as const;
 
-/** `⋯`: Run now, Edit, Duplicate, Delete (with confirmation). */
+/** `⋯`: Run now, Test, Edit, Duplicate, Delete (with confirmation). */
 export function AutomationMenu({ automation, showEdit = true, className }: AutomationMenuProps) {
   const { t } = useTranslation('automations');
   const navigate = useNavigate();
-  const runNow = useAutomationsStore((state) => state.runNow);
-  const duplicate = useAutomationsStore((state) => state.duplicate);
-  const remove = useAutomationsStore((state) => state.remove);
+  const { runNow, test, duplicate, remove } = useAutomationCommands();
   const [confirming, setConfirming] = useState(false);
-  const running = automation.runs.some((run) => run.status === 'running');
+  const running = automation.runs.some(isActive);
 
-  const run = () => {
-    if (runNow(automation.id)) toast({ title: t('toast.runStarted', { name: automation.name }) });
-  };
-
-  const copy = () => {
-    const created = duplicate(automation.id, t('toast.copyName', { name: automation.name }));
-    if (created) {
-      toast({
-        title: t('toast.duplicated', { name: created.name }),
-        tone: 'success',
-        action: {
-          label: t('common:actions.open'),
-          onClick: () => navigate(`/automations/${created.id}`),
-        },
-      });
-    }
-  };
-
-  const destroy = () => {
-    remove(automation.id);
-    toast({ title: t('toast.deleted', { name: automation.name }) });
-    navigate('/automations');
+  const copy = async () => {
+    const created = await duplicate(automation);
+    if (!created) return;
+    toast({
+      title: t('toast.duplicated', { name: created.name }),
+      tone: 'success',
+      action: {
+        label: t('common:actions.open'),
+        onClick: () => navigate(`/automations/${created.id}`),
+      },
+    });
   };
 
   return (
@@ -70,8 +58,19 @@ export function AutomationMenu({ automation, showEdit = true, className }: Autom
           </IconButton>
         }
       >
-        <MenuItem icon={<Play {...icon} />} onSelect={run} disabled={running}>
+        <MenuItem
+          icon={<Play {...icon} />}
+          onSelect={() => void runNow(automation)}
+          disabled={running}
+        >
           {t('menu.runNow')}
+        </MenuItem>
+        <MenuItem
+          icon={<FlaskConical {...icon} />}
+          onSelect={() => void test(automation)}
+          disabled={running}
+        >
+          {t('menu.test')}
         </MenuItem>
         {showEdit ? (
           <MenuItem
@@ -81,7 +80,7 @@ export function AutomationMenu({ automation, showEdit = true, className }: Autom
             {t('menu.edit')}
           </MenuItem>
         ) : null}
-        <MenuItem icon={<Copy {...icon} />} onSelect={copy}>
+        <MenuItem icon={<Copy {...icon} />} onSelect={() => void copy()}>
           {t('menu.duplicate')}
         </MenuItem>
         <MenuSeparator />
@@ -97,7 +96,11 @@ export function AutomationMenu({ automation, showEdit = true, className }: Autom
         confirmLabel={t('confirmDelete.confirm')}
         cancelLabel={t('common:actions.cancel')}
         tone="danger"
-        onConfirm={destroy}
+        onConfirm={() =>
+          remove(automation).then((gone) => {
+            if (gone) navigate('/automations');
+          })
+        }
       />
     </>
   );

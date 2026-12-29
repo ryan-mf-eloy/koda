@@ -5,8 +5,8 @@ import type { Agent } from '@/domain';
 import { Button } from '@/design-system/primitives';
 import { AgentAvatar } from '@/design-system/mascots';
 import { useAgentLive, useAgentWorkingCount } from '@/shared/agents';
+import { coreEntityId, useQuery } from '@/services';
 import { cn } from '@/shared/lib/cn';
-import { hasAgentCollection } from '../lib/counts';
 import type { EditorSection } from '../lib/sections';
 
 export interface CurrentActivityProps {
@@ -18,6 +18,7 @@ export interface CurrentActivityProps {
 export function CurrentActivity({ agent, onSelectSection }: CurrentActivityProps) {
   const { t } = useTranslation('agents');
   const { mood, activity } = useAgentLive(agent);
+  const routines = useQuery('routines.list', { agentId: coreEntityId('agt', agent.id) }).data;
   const working = useAgentWorkingCount(agent);
   const tone =
     mood === 'waiting'
@@ -46,9 +47,9 @@ export function CurrentActivity({ agent, onSelectSection }: CurrentActivityProps
         </Button>
       ) : (
         <Button size="sm" variant="ghost" onClick={() => onSelectSection('routines')}>
-          {hasAgentCollection(agent.routines)
+          {routines
             ? t('overview.routines', {
-                count: agent.routines.filter((routine) => routine.enabled).length,
+                count: routines.filter((routine) => routine.enabled).length,
               })
             : t('sections.routines')}
         </Button>

@@ -14,10 +14,12 @@ Centred dialog, 640px wide, top at 18% of the window, `rounded-xl shadow-lg bg-o
 
 ## Content
 
-- **Empty query**: "Needs you" (pending decisions), "Recent" (last 6 conversations/pages), "Suggested
+- **Empty query**: "Needs you" (from the Core, `search.home`), "Recent" (last 6 conversations/pages), "Suggested
   actions" (New chat, New agent, New task, Toggle theme).
-- **Typing**: fuzzy match across groups, in this order: Agents · Conversations · Tasks · Automations ·
-  Projects & pull requests · Commands · Settings. Max 5 per group with "Show all".
+- **Typing**: `search.query` ranks agents, conversations, messages, artifacts, tasks and automations.
+  A request that nobody waits for any more is cancelled. A message opens at its place in the
+  conversation. Projects and pull requests, commands and settings are matched in the window, so they
+  work while the Core does not answer. Max 5 per group with "Show all".
 - **Scopes**: typing `@` limits to agents, `#` to channels, `>` to commands, `/` to settings. `Tab`
   on a group header scopes to that group; Backspace on an empty input clears the scope.
 
@@ -36,7 +38,8 @@ language, toggle sidebar, toggle right panel, open settings sections.
 - Opens with scale-in 180ms; results cross-fade as the query changes (no layout jump: the list
   height animates).
 - Enter navigates the active tab; `mod+Enter` opens a new tab; the dialog closes.
-- No results: small mascot (`waiting`) and "Nothing found for “query”" with "Ask Nova instead".
+- No results: small mascot (`waiting`) and "Nothing found for “query”" with "Ask <lead> instead",
+  which opens the direct chat of the lead agent (R4371). Without a lead it opens the choice of an agent.
 
 ## Acceptance
 

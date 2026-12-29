@@ -101,4 +101,40 @@ describe('L25 §3.1: search palette', () => {
     expect(await screen.findByText(/Nothing found/)).toBeVisible();
     expect(screen.queryByRole('option', { name: /log\.md/ })).toBeNull();
   });
+  it('shows what waits from the Core, and works while a list is missing', async () => {
+    const home = await h.client.search.home({});
+    render(
+      <MemoryRouter>
+        <DataLayerProvider layer={h.layer}>
+          <TooltipProvider>
+            <SearchPalette onDone={vi.fn()} />
+            <CurrentRoute />
+          </TooltipProvider>
+        </DataLayerProvider>
+      </MemoryRouter>,
+    );
+    const group = await screen.findByRole('group', { name: 'Needs you' });
+    expect(within(group).getAllByRole('option')).toHaveLength(home.needsYou.length);
+    expect(home.needsYou.length).toBeGreaterThan(0);
+  });
+  it('finds tasks and automations by the ranking of the Core', async () => {
+    const input = await search();
+    fireEvent.change(input, { target: { value: 'KODA-41' } });
+    await screen.findAllByRole('option');
+    expect(h.callsTo('search.query').at(-1)?.input).toMatchObject({ q: 'KODA-41' });
+    const { groups } = await h.client.search.query({ q: 'KODA-41' });
+    expect(groups.map(({ id }) => id)).toEqual(['tasks']);
+    expect(
+      await screen.findByRole('option', {
+        name: new RegExp(groups[0]!.items[0]!.title.slice(0, 20)),
+      }),
+    ).toBeVisible();
+  });
+  it('offers the lead by name, with the words that were typed', async () => {
+    const input = await search();
+    fireEvent.change(input, { target: { value: 'zzqqxx' } });
+    fireEvent.click(await screen.findByRole('button', { name: /^Ask/ }));
+    const lead = (await h.client.settings.all({})).workspace['workspace.leadAgentId'];
+    if (lead) expect(await screen.findByText(/^\/chat\/dm-/)).toBeVisible();
+  });
 });

@@ -1,17 +1,21 @@
 import { ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router';
 import { ModelIcon } from '@/design-system/brands';
+import { legacyEntityId } from '@/services/legacy/fixture-ids';
 import { formatTime } from '@/shared/lib/format';
 import { cn } from '@/shared/lib/cn';
 import { BlockCard } from '../BlockCard';
 import { BrandMark, isProviderBrand } from '../shared/BrandMark';
 import { Markdown } from '../text/Markdown';
-import type { BlockOf } from '../types';
+import type { BlockContext, BlockOf } from '../types';
 import { useBlocksT } from '../use-blocks-t';
+import { WorkerMenu } from './WorkerMenu';
 import { WorkerState } from './WorkerState';
 
 export interface WorkerBlockProps {
   block: BlockOf<'worker'>;
+  /** Absent outside a conversation, such as in the gallery: the card has no menu there. */
+  context?: BlockContext;
 }
 
 /**
@@ -19,8 +23,10 @@ export interface WorkerBlockProps {
  * and time, and its latest summary. Started workers shimmer "Working"; finished and failed ones
  * get one coloured mark.
  */
-export function WorkerBlock({ block }: WorkerBlockProps) {
+export function WorkerBlock({ block, context }: WorkerBlockProps) {
   const { t, i18n } = useBlocksT();
+  // The worker's own record; an older card has only the conversation of its agent.
+  const target = block.workerConversationId ?? block.conversationId;
   const failed = block.event === 'failed';
   const time = formatTime(block.at, i18n.language);
   const name = <span className="truncate text-sm font-medium text-fg">{block.name}</span>;
@@ -36,9 +42,9 @@ export function WorkerBlock({ block }: WorkerBlockProps) {
       </span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="flex min-w-0 items-center gap-2">
-          {block.conversationId ? (
+          {target ? (
             <Link
-              to={`/chat/${block.conversationId}`}
+              to={`/chat/${legacyEntityId(target)}`}
               aria-label={t('worker.open', { name: block.name })}
               className="group flex min-w-0 items-center gap-1 rounded-xs hover:underline"
             >
@@ -54,6 +60,13 @@ export function WorkerBlock({ block }: WorkerBlockProps) {
           )}
           <span className="ml-auto flex shrink-0 items-center gap-1.5 text-xs">
             <WorkerState event={block.event} />
+            {block.workerId && context?.answers ? (
+              <WorkerMenu
+                block={block}
+                workerId={block.workerId}
+                conversationId={context.conversationId}
+              />
+            ) : null}
           </span>
         </div>
         <p className="truncate text-xs text-fg-muted">

@@ -138,6 +138,7 @@
     "about": "Sobre",
     "labs": "Labs",
     "tasks": "Tarefas",
+    "automations": "Automações",
     "safety": "Permissões e segurança",
     "agents": "Agentes"
   },
@@ -156,6 +157,7 @@
     "about": "Versão, atualizações e quem faz o Koda.",
     "labs": "Conecte CLIs de agentes e gerencie os limites de processos.",
     "tasks": "De onde vêm as tarefas, além do Koda.",
+    "automations": "Limites, como o Koda procura eventos e o endereço dos seus webhooks.",
     "safety": "O que os agentes podem fazer sozinhos e o que os faz parar.",
     "agents": "Quantos agentes trabalham ao mesmo tempo e como dividem o trabalho."
   },
@@ -189,6 +191,10 @@
     "backups": "Backups",
     "agentRuntimes": "Runtimes de CLI",
     "taskSources": "Fontes",
+    "automationLimits": "Limites e agenda",
+    "automationEvents": "Eventos dos apps conectados",
+    "automationWebhooks": "Webhooks",
+    "escalation": "Dispositivos pareados",
     "killSwitch": "Interruptor de emergência",
     "integrity": "Integridade",
     "guardrailRules": "Regras",
@@ -473,6 +479,50 @@
       "label": "Fontes",
       "description": "Times do Linear e projetos do Jira cujas issues são tarefas aqui."
     },
+    "maxRunsPerHour": {
+      "label": "Execuções por hora",
+      "description": "Para todas as automações juntas. As seguintes esperam ou são puladas."
+    },
+    "autoPauseAfter": {
+      "label": "Pausar após falhas",
+      "description": "Uma automação é pausada quando falha esse número de vezes seguidas."
+    },
+    "wakeToRun": {
+      "label": "Acordar este computador para executar",
+      "description": "Um despertador para o próximo horário das próximas 24 horas."
+    },
+    "eventPollSeconds": {
+      "label": "Verificar integrações a cada",
+      "description": "Usado quando um app não consegue enviar eventos ao Koda. O Jira nunca é verificado com menos de 120 segundos de intervalo."
+    },
+    "reconcileMinutes": {
+      "label": "Procurar eventos perdidos a cada",
+      "description": "Enquanto um app envia eventos, o Koda ainda procura os que faltaram."
+    },
+    "webhookBaseUrl": {
+      "label": "Endereço dos webhooks",
+      "description": "O endereço público de um túnel até este computador, como Tailscale Funnel ou Cloudflare Tunnel."
+    },
+    "webhookPort": {
+      "label": "Porta dos webhooks",
+      "description": "Fica aberta neste computador só enquanto uma automação tem um webhook."
+    },
+    "relayWebhooks": {
+      "label": "Receber webhooks pelo relay",
+      "description": "Para computadores sem túnel."
+    },
+    "escalateAfterMinutes": {
+      "label": "Avisar meus dispositivos após",
+      "description": "Quando algo precisa de você e você está longe. Ainda não dá para parear dispositivos; a escolha fica guardada."
+    },
+    "idleSeconds": {
+      "label": "Considerar que estou longe após",
+      "description": "Tempo sem mouse ou teclado. Enquanto você está aqui, as notificações aparecem dentro do Koda."
+    },
+    "subscriptions": {
+      "label": "Webhooks dos apps conectados",
+      "description": "O que os serviços enviam a este endereço e se chega."
+    },
     "killSwitch": {
       "label": "Parar todos os agentes",
       "description": "Pausa todos os agentes de uma vez e não inicia nada novo. Nada se perde."
@@ -660,36 +710,22 @@
       "performance": "Tempo de abertura e de carregamento das telas",
       "features": "Quais recursos são usados, só como contagem",
       "never": "Nunca suas mensagens, código, arquivos ou chaves."
-    }
+    },
+    "escalateNever": "Nunca",
+    "escalateNow": "Na hora",
+    "escalateAfter_one": "{{count}} minuto",
+    "escalateAfter_other": "{{count}} minutos",
+    "dndAllDay": "O mesmo horário duas vezes significa o dia todo."
   },
   "preview": {
     "used": "{{value}} usado",
     "left": "{{value}} restante",
     "running_one": "{{count}} trabalhando",
     "running_other": "{{count}} trabalhando",
-    "toast": {
-      "needsYou": {
-        "title": "Rune precisa de você",
-        "description": "Aprovar a execução dos testes de checkout em acme/web?"
-      },
-      "finished": {
-        "title": "Juno terminou a revisão",
-        "description": "PR #412 — Read pricing plans from config"
-      },
-      "failed": {
-        "title": "Pipeline falhou no e2e",
-        "description": "O Bolt já está investigando."
-      },
-      "mentions": {
-        "title": "Nova mencionou você em #launch",
-        "description": "“Maya, can you confirm the EU promo copy?”"
-      },
-      "sounds": {
-        "title": "É assim que o Koda soa",
-        "description": "Um aviso suave, no máximo uma vez por minuto."
-      }
-    },
-    "resets": "renova em {{time}}"
+    "resets": "renova em {{time}}",
+    "sent": "Enviado ao sistema. Se nada aparecer, permita as notificações do Koda nas configurações do sistema.",
+    "noSystem": "As notificações do sistema precisam do app do Koda no computador.",
+    "failed": "A notificação não foi enviada."
   },
   "actions": {
     "change": "Alterar",
@@ -702,7 +738,8 @@
     "removeHost": "Remover {{host}}",
     "backup": "Fazer backup agora",
     "restore": "Restaurar",
-    "deleteBackup": "Excluir backup"
+    "deleteBackup": "Excluir backup",
+    "previewOf": "Prévia: {{name}}"
   },
   "toasts": {
     "folderChanged": "Pasta do espaço de trabalho alterada para {{path}}",
@@ -828,6 +865,7 @@
       "about": "Configurações: Sobre",
       "labs": "Configurações de Labs",
       "tasks": "Configurações: Tarefas",
+      "automations": "Configurações: Automações",
       "safety": "Configurações: Permissões e segurança",
       "agents": "Configurações: Agentes"
     },
@@ -1073,13 +1111,35 @@
     },
     "keyRequired": "O Koda precisa de uma chave de API para ler esta conta. Ela pode ter vários sites, ou a sua escolha exige uma chave."
   },
-  "localOnly": "Mude estes ajustes no computador que roda o Koda.",
+  "units": {
+    "runs_one": "execução",
+    "runs_other": "execuções",
+    "failures_one": "falha",
+    "failures_other": "falhas",
+    "seconds_one": "segundo",
+    "seconds_other": "segundos",
+    "minutes_one": "minuto",
+    "minutes_other": "minutos",
+    "port": "porta"
+  },
   "number": {
     "range": "Digite um número de {{min}} a {{max}}.",
     "minutes": "minutos",
     "days": "dias",
     "tokens": "tokens"
   },
+  "automations": {
+    "addressPlaceholder": "https://hooks.example.com",
+    "saveAddress": "Salvar endereço",
+    "addressInvalid": "Digite um endereço que comece com https:// e não tenha caminho.",
+    "addressSet": "O Koda mostra as URLs de webhook com este endereço. Ele não verifica se o túnel está no ar.",
+    "addressMissing": "Sem um endereço, só programas deste computador alcançam seus webhooks.",
+    "thisComputerOnly": "Altere isto no computador em que o Koda executa.",
+    "relayLater": "Ainda não disponível.",
+    "relay_webhooks_risk": "Quem opera o relay consegue ler o conteúdo dos seus webhooks no caminho. Com este computador desligado, os remetentes são avisados para tentar de novo.",
+    "wake_to_run_note": "A tampa fechada, a economia de bateria e as regras do sistema continuam valendo. Ainda não funciona no macOS e no Linux."
+  },
+  "localOnly": "Mude estes ajustes no computador que roda o Koda.",
   "list": {
     "add": "Adicionar",
     "remove": "Remover {{item}}",

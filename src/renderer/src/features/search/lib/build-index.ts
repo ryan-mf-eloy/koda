@@ -10,15 +10,15 @@ import {
 import type { AgentStatus } from '@/design-system/primitives';
 import type {
   Agent,
-  Automation,
   Conversation,
-  InboxItem,
   Provider,
   PullRequest,
   Repo,
+  SearchHit,
   Task,
   TaskStatus,
 } from '@/domain';
+import { legacyEntityId, type CoreAutomation } from '@/services';
 import type { RegisteredCommand } from '../store';
 import { SETTINGS_SECTIONS } from './built-in-commands';
 import type { SearchItem } from './results';
@@ -28,7 +28,7 @@ export interface SearchData {
   agents: Agent[];
   conversations: Conversation[];
   tasks: Task[];
-  automations: Automation[];
+  automations: CoreAutomation[];
   repos: (Pick<Repo, 'id' | 'name' | 'owner'> & {
     worktrees: Pick<Repo['worktrees'][number], 'name' | 'branch'>[];
   })[];
@@ -37,7 +37,10 @@ export interface SearchData {
     'repoId' | 'number' | 'title' | 'sourceBranch' | 'state' | 'author'
   >[];
   providers: Provider[];
-  inbox: InboxItem[];
+  /** `search.home`: what waits for the person, most urgent first. */
+  needsYou: SearchHit[];
+  /** The lead of the team; none when nobody was chosen or it stopped working. */
+  lead?: Agent | undefined;
 }
 
 const taskStatus: Record<TaskStatus, AgentStatus> = {
@@ -147,9 +150,7 @@ export function buildIndex(
       id: `automation:${automation.id}`,
       group: 'automations',
       title: automation.name,
-      subtitle: [agentById.get(automation.agentId ?? '')?.name, automation.trigger.label]
-        .filter(Boolean)
-        .join(' · '),
+      subtitle: agentById.get(legacyEntityId(automation.agentId ?? ''))?.name,
       keywords: [automation.description],
       leading: { kind: 'icon', icon: Workflow },
       href: `/automations/${automation.id}`,
@@ -222,39 +223,6 @@ export function buildIndex(
   }
 
   return items;
-}
-
-/** "Needs you": unread decisions from the inbox, then tasks waiting on the user. */
-export function needsYouItems(data: SearchData, t: TFunction): SearchItem[] {
-  const agentById = new Map(data.agents.map((agent) => [agent.id, agent]));
-  const decisions: SearchItem[] = data.inbox
-    .filter((item) => item.kind === 'decision' && !item.read)
-    .map((item) => {
-      const agent = item.agentId ? agentById.get(item.agentId) : undefined;
-      return {
-        id: `inbox:${item.id}`,
-        group: 'tasks',
-        title: item.title,
-        subtitle: agent ? t('needsYouFrom', { ns: 'search', name: agent.name }) : item.body,
-        meta: { kind: 'time', at: item.at },
-        leading: agent
-          ? { kind: 'agent', agent: { ...agent, mood: 'waiting' } }
-          : { kind: 'status', status: 'needs-you' },
-        href: item.href,
-      };
-    });
-  const tasks: SearchItem[] = data.tasks
-    .filter((task) => task.status === 'needs-you')
-    .map((task) => ({
-      id: `task:${task.id}`,
-      group: 'tasks',
-      title: task.title,
-      subtitle: [task.key, task.waitingReason].filter(Boolean).join(' · '),
-      meta: { kind: 'time', at: task.updatedAt },
-      leading: { kind: 'status', status: 'needs-you' },
-      href: `/tasks/${task.id}`,
-    }));
-  return [...decisions, ...tasks].slice(0, 4);
 }
 
 /** Resolves remembered paths to items; falls back to the latest conversations to fill up. */

@@ -151,7 +151,7 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
         <WorkBlock block={block} mascot={context.mascot} warning={<Warning context={context} />} />
       );
     case 'worker':
-      return <WorkerBlock block={block} />;
+      return <WorkerBlock block={block} context={context} />;
     case 'mcp-app':
       return <McpAppBlock block={block} />;
     case 'plan':

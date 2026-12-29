@@ -20,6 +20,7 @@ import { useIntegrations } from '../store';
 import { AccountsSection } from './AccountsSection';
 import { ActivitySection } from './ActivitySection';
 import { AgentAccessSection } from './AgentAccessSection';
+import { BridgePanel, isBridge } from './bridge/BridgePanel';
 import { BrandTile } from './BrandTile';
 import { PermissionsSection } from './PermissionsSection';
 
@@ -156,6 +157,16 @@ function IntegrationSections({
           highlightedId={focusAccountId}
         />
       )}
+      {isBridge(integration.id) && agents.status === 'ready'
+        ? integration.accounts.map((account) => (
+            <BridgePanel
+              key={account.id}
+              integration={integration}
+              account={account}
+              agents={agents.data}
+            />
+          ))
+        : null}
       {integration.accounts.length === 0 ? null : agents.status === 'ready' ? (
         <>
           {details.data ? (

@@ -8,15 +8,14 @@ import { LEGS, type ContractBackend } from './transport';
  * M10 brings remote hosts. Both commands exist and say so, and the automation stays where it was.
  */
 for (const leg of LEGS) {
-  // The mock serves nothing of contract 0.8 (P4).
-  describe.skipIf(!leg.enabled || leg.name === 'mock')(`hosts on the ${leg.name} Core`, () => {
+  describe.skipIf(!leg.enabled)(`hosts on the ${leg.name} Core`, () => {
     let backend: ContractBackend | undefined;
     const client = (): KodaClient => {
       if (!backend) throw new Error(`the ${leg.name} backend did not start`);
       return backend.client;
     };
     beforeAll(async () => {
-      backend = await leg.factory('team');
+      backend = await leg.factory(leg.name === 'mock' ? 'fresh' : 'team');
     }, 60_000);
     afterAll(async () => {
       await backend?.close();

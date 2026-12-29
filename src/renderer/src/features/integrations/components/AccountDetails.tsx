@@ -1,13 +1,12 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { toKodaError } from '@/services/integrations';
 import { useQuery } from '@/services/data/hooks';
 import type { CatalogueItem, AccountView } from '@/services/integrations';
 import { KODA_TARGET } from '@/services/target';
-import { Button, Field, Input } from '@/design-system/primitives';
+import { Button } from '@/design-system/primitives';
 import { translateMessage } from '@/shared/i18n/translate-message';
-import { changeIntegration, refreshIntegrations } from '../lib/commands';
-import { saveEventKey, httpsLink } from '../lib/connection';
+import { changeIntegration } from '../lib/commands';
+import { httpsLink } from '../lib/connection';
+import { EventKeyForm } from './EventKeyForm';
 import { PostgresStatus } from './PostgresStatus';
 import { HostGrants } from './HostGrants';
 
@@ -18,22 +17,8 @@ interface Props {
 export function AccountDetails({ integration, account }: Props) {
   const { t } = useTranslation('integrations');
   const { id } = integration;
-  const [error, setError] = useState<string>();
-  const [pending, setPending] = useState(false);
   const { data } = useQuery('integrations.get', { id });
   const guide = httpsLink(data?.methods.find((method) => method.type === 'token')?.guideUrl);
-  const save = async (form: HTMLFormElement | null) => {
-    setPending(true);
-    setError(undefined);
-    try {
-      await saveEventKey(id, account.id, form);
-      refreshIntegrations(id);
-    } catch (caught) {
-      setError(translateMessage(toKodaError(caught).messageRef));
-    } finally {
-      setPending(false);
-    }
-  };
   const eventKey =
     account.apiCredentialSet ||
     integration.kind === 'remote-mcp' ||
@@ -60,43 +45,7 @@ export function AccountDetails({ integration, account }: Props) {
         </p>
       ) : null}
       {eventKey && KODA_TARGET !== 'pwa' ? (
-        <details
-          onToggle={(event) => {
-            if (!event.currentTarget.open) event.currentTarget.querySelector('form')?.reset();
-          }}
-        >
-          <summary className="cursor-pointer">{t('core.events')}</summary>
-          <form
-            className="flex flex-col gap-2 py-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void save(event.currentTarget);
-            }}
-          >
-            <Field label={t('core.events')}>
-              <Input type="password" name="token" required autoComplete="off" spellCheck={false} />
-            </Field>
-            {account.apiScopes.length ? <p>{account.apiScopes.join(', ')}</p> : null}
-            <div className="flex flex-wrap gap-2">
-              {guide ? (
-                <Button size="sm" asChild>
-                  <a href={guide.href} target="_blank" rel="noreferrer">
-                    {t('core.guide')}
-                  </a>
-                </Button>
-              ) : null}
-              <Button type="submit" size="sm" loading={pending}>
-                {t('common:actions.save')}
-              </Button>
-              {account.apiCredentialSet ? (
-                <Button size="sm" disabled={pending} onClick={() => void save(null)}>
-                  {t('core.clear')}
-                </Button>
-              ) : null}
-            </div>
-            {error ? <p role="alert">{error}</p> : null}
-          </form>
-        </details>
+        <EventKeyForm id={id} account={account} guide={guide} />
       ) : null}
       <HostGrants id={id} account={account} />
     </div>

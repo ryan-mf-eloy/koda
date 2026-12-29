@@ -9,7 +9,7 @@ import { useResultsCrossfade } from '../hooks/use-results-crossfade';
 import { useSearchData } from '../hooks/use-search-data';
 import type { SearchItem } from '../lib/results';
 import { parseScope, type Scope } from '../lib/scope';
-import { directChatHref, useSearchStore } from '../store';
+import { directChatHref, openQuickSearch, useSearchStore } from '../store';
 import { LoadingRows } from './LoadingRows';
 import { NoResults } from './NoResults';
 import { ResultSections } from './ResultSections';
@@ -31,7 +31,7 @@ export function SearchPalette({ onDone }: SearchPaletteProps) {
   const [input, setInput] = useState('');
   const [scope, setScope] = useState<Scope | null>(() => useSearchStore.getState().initialScope);
   const [active, setActive] = useState('');
-  const { sections, loading, failed, retry } = usePaletteSections(data.data, input, scope);
+  const { sections, loading, failed, retry } = usePaletteSections(data, input, scope);
   const results = useResultsCrossfade<HTMLDivElement>(input.trim(), scope);
 
   const { rows, sectionOf, first } = useMemo(() => {
@@ -89,7 +89,7 @@ export function SearchPalette({ onDone }: SearchPaletteProps) {
   };
 
   const searching = input.trim() !== '' || scope !== null;
-  const empty = data.status === 'ready' && sections.length === 0 && searching;
+  const empty = sections.length === 0 && searching;
 
   return (
     <Command
@@ -121,15 +121,22 @@ export function SearchPalette({ onDone }: SearchPaletteProps) {
               </button>
             </p>
           ) : null}
-          {data.status !== 'ready' || (loading && empty) ? (
+          {loading && empty ? (
             <LoadingRows />
-          ) : empty && failed ? null : empty ? (
+          ) : empty && failed ? null : empty && !input.trim() ? (
+            <p className="px-5 py-6 text-center text-sm text-fg-muted">
+              {t('typeToSearch', { scope: t(`scopes.${scope ?? 'commands'}`) })}
+            </p>
+          ) : empty ? (
             <NoResults
-              query={input.trim() || t(`scopes.${scope ?? 'commands'}`)}
-              nova={data.data.agents.find((agent) => agent.id === 'nova')}
-              onAskNova={() => {
+              query={input.trim()}
+              lead={data.lead}
+              onAsk={() => {
+                if (!data.lead) return openQuickSearch('new-chat');
                 onDone();
-                void navigate('/chat/dm-nova', { state: { draft: input } });
+                void navigate(directChatHref(`agent:${data.lead.id}`) ?? '/', {
+                  state: { draft: input },
+                });
               }}
             />
           ) : (
@@ -140,7 +147,7 @@ export function SearchPalette({ onDone }: SearchPaletteProps) {
               onScope={changeScope}
             />
           )}
-          {data.status === 'ready' && !searching ? <SearchHints /> : null}
+          {!searching ? <SearchHints /> : null}
         </div>
       </Command.List>
       <SearchFooter />

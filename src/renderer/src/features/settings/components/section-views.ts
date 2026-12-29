@@ -3,6 +3,7 @@ import type { SettingsSectionId } from '../lib/settings-index';
 import { AboutSection } from '../sections/AboutSection';
 import { AgentsSection } from '../sections/AgentsSection';
 import { AppearanceSection } from '../sections/AppearanceSection';
+import { AutomationsSection } from '../sections/AutomationsSection';
 import { GeneralSection } from '../sections/GeneralSection';
 import { GitSection } from '../sections/GitSection';
 import { IntegrationsSection } from '../sections/IntegrationsSection';
@@ -28,6 +29,7 @@ export const sectionViews: Record<SettingsSectionId, ComponentType> = {
   integrations: IntegrationsSection,
   agents: AgentsSection,
   tasks: TaskSourcesGroup,
+  automations: AutomationsSection,
   memory: MemorySection,
   safety: SafetySection,
   git: GitSection,

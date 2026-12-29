@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import type { Agent } from '@/domain';
 import { Button, EmptyState } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
+import type { AgentView } from '@/services';
 import { templateIds, type TemplateId } from '../lib/templates';
 
 export interface AutomationsEmptyProps {
-  lead?: Agent;
+  lead?: AgentView | undefined;
   onTemplate: (id: TemplateId) => void;
 }
 

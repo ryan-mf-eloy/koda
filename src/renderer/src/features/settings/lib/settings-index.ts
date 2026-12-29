@@ -11,6 +11,7 @@ export type SettingsSectionId =
   | 'integrations'
   | 'agents'
   | 'tasks'
+  | 'automations'
   | 'memory'
   | 'safety'
   | 'git'
@@ -29,6 +30,7 @@ export const settingsSections: SettingsSectionId[] = [
   'integrations',
   'agents',
   'tasks',
+  'automations',
   'memory',
   'safety',
   'git',
@@ -66,6 +68,7 @@ export const settingsIndex: SettingEntry[] = [
   ...rows('language', 'formats', ['dateFormat', 'timeFormat', 'timezone']),
   ...rows('notifications', 'events', ['needsYou', 'finished', 'failed', 'mentions']),
   ...rows('notifications', 'delivery', ['sounds', 'doNotDisturb', 'badge']),
+  ...rows('notifications', 'escalation', ['escalateAfterMinutes', 'idleSeconds']),
   ...rows('providers', 'providers', ['providersList']),
   ...rows('integrations', 'integrations', ['integrationsList', 'mcpApps']),
   ...rows('agents', 'lead', ['workspaceLead']),
@@ -79,6 +82,14 @@ export const settingsIndex: SettingEntry[] = [
   ]),
   ...rows('agents', 'archivedAgents', ['archivedAgents']),
   ...rows('tasks', 'taskSources', ['taskSources']),
+  ...rows('automations', 'automationLimits', ['maxRunsPerHour', 'autoPauseAfter', 'wakeToRun']),
+  ...rows('automations', 'automationEvents', ['eventPollSeconds', 'reconcileMinutes']),
+  ...rows('automations', 'automationWebhooks', [
+    'webhookBaseUrl',
+    'webhookPort',
+    'relayWebhooks',
+    'subscriptions',
+  ]),
   ...rows('memory', 'memorySearch', ['searchMode', 'localSearch', 'providerSearch']),
   ...rows('memory', 'reading', ['ocr', 'consolidate']),
   ...rows('safety', 'killSwitch', ['killSwitch']),

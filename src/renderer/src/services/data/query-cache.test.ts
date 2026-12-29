@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureId } from '../mock-core';
 import { CACHE_LIMITS } from './query-cache';
-import { createHarness, withoutCapabilities } from './test-harness';
+import { createHarness, withoutCapabilities, wrapClient } from './test-harness';
 
 const nova = fixtureId('agt', 'nova');
 const rune = fixtureId('agt', 'rune');
@@ -18,6 +18,27 @@ afterEach(() => {
 });
 
 describe('query cache (L30 §5.6)', () => {
+  it('stops a search that nobody waits for, and asks again when it is typed once more', async () => {
+    const signals: (AbortSignal | undefined)[] = [];
+    const h = createHarness({
+      params: 'latency=50',
+      client: (core) =>
+        wrapClient(core.client, (path, call) => (input, options) => {
+          if (path === 'search.query') signals.push(options?.signal);
+          return call(input, options);
+        }),
+    });
+    await vi.advanceTimersByTimeAsync(500);
+    const off = h.layer.cache.subscribe('search.query', { q: 'n' }, noop);
+    await vi.advanceTimersByTimeAsync(0);
+    off();
+    expect(signals.map((signal) => signal?.aborted)).toEqual([true]);
+    h.layer.cache.subscribe('search.query', { q: 'n' }, noop);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(signals).toHaveLength(2);
+    expect(h.layer.cache.entry('search.query', { q: 'n' }).snapshot.status).toBe('ready');
+  });
+
   it('L30 AC 6: two subscribers share one request; a remount within 5 min shows the cache and refetches when stale', async () => {
     const h = createHarness();
     await vi.advanceTimersByTimeAsync(0);

@@ -967,7 +967,8 @@ automation id, never with its prompt.
 off shows the one-time prompt of L26 §5.7. During an active run main holds
 `powerSaveBlocker('prevent-app-suspension')` (L01). The Upcoming strip shows the key
 `automations.needs_running` under the list when the app was not running at some time in the last
-7 days that had a scheduled occurrence.
+7 days that had a scheduled occurrence. No procedure tells the window this yet, so the strip has no
+such note (it needs a field of `automations.overview`).
 
 ### 5.5 Webhook listener
 

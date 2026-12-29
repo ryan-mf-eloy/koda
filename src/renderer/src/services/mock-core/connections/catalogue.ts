@@ -16,6 +16,9 @@ const bundled = new Map(__KODA_MOCK_CONNECTIONS__.map((row) => [row.id, row]));
 export function metadata(id: string) {
   return bundled.get(id) ?? fail('integrations.not_found');
 }
+/** Entries that are connected before the milestone of their row, as `READY_CONNECTORS` of the Core. */
+const READY: ReadonlySet<string> = new Set(['discord', 'telegram', 'whatsapp']);
+
 export type Entry = {
   view: IntegrationView;
   grants: IntegrationGrantView[];
@@ -42,7 +45,7 @@ export function seedCatalogue(demo: boolean) {
     const { id, name, brand, category, description } = row;
     const { kind, auth, regions, multiAccount, delivery: stage } = metadata(id);
     const delivery = stage === 'm5' ? 'M5' : stage === 'm6' ? 'M6' : 'M7';
-    const available = delivery !== 'M7';
+    const available = delivery !== 'M7' || READY.has(id);
     const accounts: IntegrationAccountView[] = !demo
       ? []
       : row.accounts.map((a) => ({
