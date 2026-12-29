@@ -638,5 +638,43 @@
     "state_limit": "You reached the limit of statuses.",
     "state_reserved": "This status is required and cannot be changed this way.",
     "unknown_trigger": "This rule is not available in this version of Koda."
+  },
+  "browser": {
+    "crashed": "The browser stopped working. The next step opens it again.",
+    "credential_origin_mismatch": "This sign-in belongs to another site, so nothing was filled in.",
+    "download_failed": "The file could not be downloaded.",
+    "download_too_large": "The file is larger than Koda accepts.",
+    "filled_page_copy": "This page holds a saved password, so its content cannot be copied.",
+    "page_failed": "The page did not respond. Try again.",
+    "profile_builtin": "This profile comes with Koda and cannot be changed.",
+    "profile_in_use": "An agent is using this profile. Wait until it finishes.",
+    "profile_locked": "Another browser is using this profile. Close it and try again.",
+    "profile_name_taken": "Another profile already has this name.",
+    "profile_not_found": "This profile no longer exists.",
+    "stale_ref": "The page changed. Read it again before acting.",
+    "too_many_pages": "Too many pages are open. Close one first.",
+    "url_blocked": "Koda blocked this address."
+  },
+  "computer": {
+    "busy": "The browser or the screen is in use. Try again when it is free.",
+    "capture_timeout": "Koda could not capture the screen in time. Try again.",
+    "disabled": "Computer use is off. Turn it on in Settings.",
+    "driver_failed": "Computer control stopped working. Try again.",
+    "ended": "This computer session has ended.",
+    "hotkey_unavailable": "Another app uses the stop shortcut. Choose a different one in Settings.",
+    "install_failed": "The browser could not be installed. Try again.",
+    "not_found": "This computer session no longer exists.",
+    "not_paused": "This session is not paused.",
+    "not_taken_over": "You are not in control of this session.",
+    "out_of_bounds": "That point is outside the screen.",
+    "paused": "This session is paused.",
+    "permission_missing": "Koda needs your permission to see and control the screen.",
+    "permission_stale": "The screen permission must be renewed. Remove Koda from the list and add it again.",
+    "secret_not_on_host": "This sign-in is not stored on the host. Take control to enter it.",
+    "self_target": "Koda does not act on its own windows.",
+    "taken_over": "You are in control of this session now.",
+    "target_elevated": "This window belongs to an app with administrator rights, so Koda cannot control it.",
+    "unattended_denied": "Koda does not control the screen when nobody is present.",
+    "unsupported": "Computer use is not available on this system."
   }
 }
