@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import {
   bob,
   linearAgent,
@@ -10,7 +10,7 @@ import {
 } from './m7-linear-fixture';
 import { MINUTE } from './m7-events-fixture';
 import { defaultRoutes, startFakeProviderServer } from '../../../../test/fake-provider-http';
-import { desktopFixture } from './m4-fixture';
+import { POLL, desktopFixture } from './m4-fixture';
 import { done } from './m4-proposal-fixture';
 
 const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
@@ -30,6 +30,21 @@ it('L18 AC 48: the catalogue says what Linear lacks until its API credential is 
   const known = new Set((await catalog()).map(({ source }) => source));
   for (const id of ['github', 'gitlab', 'bitbucket', 'jira', 'slack', 'gmail', 'sentry', 'stripe'])
     expect(known).toContain(id);
+});
+
+it('L22 §5.6: the status bar shows the events of an app as a job, and "Sync now" reads them', async () => {
+  const x = await linearDesktop(desktop);
+  const agent = await linearAgent(x);
+  await x.watch(agent.id, trigger(x.accountId));
+  // Away from the last poll and from the next one.
+  await x.pass(45_000, 5_000);
+  const vendor = () => x.requests.filter((line) => line.startsWith('POST api.linear.app')).length;
+  const before = vendor();
+  const now = () => x.t.client.status.syncNow({ kinds: ['integration-events'] });
+  await expect(now()).resolves.toMatchObject({ value: { started: 1 } });
+  await vi.waitFor(() => expect(vendor()).toBeGreaterThan(before), POLL);
+  // It started less than 30 s ago.
+  await expect(now()).resolves.toMatchObject({ value: { started: 0 } });
 });
 
 it('L16 AC 40, L18 AC 68: an automation that answers in the thread runs once, and wakes a second one', async () => {

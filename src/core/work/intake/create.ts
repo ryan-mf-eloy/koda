@@ -138,6 +138,8 @@ export function createEventIntake(
     /** For the calls of integration tools (§5.12). */
     writes,
     refresh,
+    /** The `integration-events` jobs of the status bar (L22 §5.6). */
+    sync: { kind: 'integration-events' as const, runNow: poller.pollNow },
     start(): void {
       open = true;
       abort = new AbortController();

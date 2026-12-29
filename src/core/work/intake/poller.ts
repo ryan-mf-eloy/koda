@@ -5,6 +5,7 @@ import type { Jobs } from './jobs';
 import type { AccountQueue } from './queue';
 import type { EventIntakeDeps, EventResource, PollResult } from './ports';
 import type { Recorder, Staged } from './record';
+import { createPollNow } from './poll-now';
 import { resourceKey, resourceOf, type PollRow } from './rows';
 
 /** Polling (L18 §5.7.2): one row, one timer and one pace per watched resource. */
@@ -222,6 +223,13 @@ export function createPoller(deps: PollerDeps) {
     if (Number.isFinite(next)) cancel = clock.setTimer(Math.min(next - now, MAX_BACKOFF), arm);
   }
 
+  const pollNow = createPollNow({
+    ...deps,
+    rows: () => (open ? rows().filter(pollable) : []),
+    busy: (poll) => inFlight.has(resourceKey(resourceOf(poll))),
+    arm,
+  });
+
   const refresh = () => {
     if (!open) return;
     reconcileRows();
@@ -237,6 +245,8 @@ export function createPoller(deps: PollerDeps) {
     },
     /** Triggers, links, accounts, settings or a subscription changed. */
     refresh,
+    /** "Sync now" (L22 §5.6). */
+    pollNow,
     cursorOf: (resource: EventResource) => row(resource)?.cursor ?? null,
     async idle() {
       while (inFlight.size > 0) await Promise.all(inFlight.values());

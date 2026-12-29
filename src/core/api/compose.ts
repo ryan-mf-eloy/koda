@@ -582,7 +582,12 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     ports: code.status,
     code: createFocusedCode(k, code),
     providers,
-    sync: [catalogue.sync, code.forge.sync, libraries.resources.knowledge.sync],
+    sync: [
+      catalogue.sync,
+      code.forge.sync,
+      libraries.resources.knowledge.sync,
+      { kind: 'integration-events', runNow: (ids) => eventsLate.get().sync.runNow(ids) },
+    ],
   });
   // M3 step 10 (L): live facts, the status stream, `usage.today`; the activity consumer catches up.
   const live = buildLive(k, {
