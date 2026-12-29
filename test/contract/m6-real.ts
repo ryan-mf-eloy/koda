@@ -107,10 +107,7 @@ async function noAccount({ code }: KodaClient, repoId: string, worktreeId: strin
   await unavailable(code.explainFailure(pipeline));
   await unavailable(first(code.jobLog({ repoId, jobId: '1' })));
   await refusal(first(code.explanation({ explanationId: 'pxp_' + unknown })), 'forge.not_found');
-  await refusal(
-    code.assignIssue({ ...subject, agentId: 'agt_' + unknown }),
-    'forge.action_unsupported',
-  );
+  await unavailable(code.assignIssue({ ...subject, agentId: 'agt_' + unknown }));
 }
 async function noVendor({ providers, runtimes }: KodaClient) {
   const credential = { credentialId: 'crd_' + unknown };

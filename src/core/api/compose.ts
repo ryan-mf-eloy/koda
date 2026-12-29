@@ -57,8 +57,9 @@ import { buildLive } from './compose/live';
 import { buildM3, messageFitsOf } from './compose/m3';
 import { createRunActivity } from '../status';
 import { createSpend } from '../usage';
+import { issueAssignments } from './compose/m7-task-issues';
 import { withTaskStats } from './compose/m7-task-stats';
-import { buildTasks } from './compose/m7-tasks';
+import { buildTasks, type Tasks } from './compose/m7-tasks';
 import { buildNeedsYou } from './compose/needs-you';
 import { buildRecovery } from './compose/recovery';
 import { buildRunner, fakeModelFacade } from './compose/runner';
@@ -503,7 +504,13 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     m3,
     engineRuns: engineRuns.runs,
   });
+  const tasksLate = late<Tasks>('tasks');
   const code = buildCode(k, {
+    issues: issueAssignments(k, {
+      tasks: tasksLate.get,
+      code: codeLate.get,
+      conversations: engine.service,
+    }),
     engine,
     runs: engineRuns.runs,
     runner,
@@ -575,6 +582,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       resolve: code.nativeGit.resolve,
     }),
   });
+  tasksLate.set(tasks);
   tasks.start();
   // --- M3 step 11 (V): L06 §6.1 boot recovery, before the RPC server accepts commands; the
   // scheduler now starts runs through the wrapper that finishes calls a dead Core left waiting. ---

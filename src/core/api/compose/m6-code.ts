@@ -36,6 +36,8 @@ interface Deps {
   runs: EngineRuns;
   engine: ConversationsModule;
   runner: RunnerArea;
+  /** Tasks behind issues and pull requests (L17, M7). */
+  issues: Pick<ForgeDeps, 'issues' | 'linked' | 'assignee'>;
 }
 function userSettings(k: Kernel) {
   const profile = createProfileStore(k);
@@ -106,6 +108,7 @@ export function buildCode(k: Kernel, d: Deps) {
     draftPrs: () => k.settings.get('git.draftPrs') !== false,
     run: feedback.run,
     activeAgent: feedback.activeAgent,
+    ...d.issues,
   });
   remote.set(forge);
   const user = userSettings(k);
