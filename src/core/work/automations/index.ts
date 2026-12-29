@@ -5,3 +5,5 @@ export type { EventStart, EventTrigger, ExternalStarts } from './external';
 export { matches, parseFilter, type Filter } from './filter';
 export type * from './ports';
 export type { AgentRoutines } from './agent-routines';
+export type { ForeignRun, HandOver, KnownDelivery } from './hand-over';
+export type { AutomationRow } from './rows';

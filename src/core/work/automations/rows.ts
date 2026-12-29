@@ -88,6 +88,9 @@ export interface RunRow {
   origin: 'local' | 'host';
   host_id: string | null;
   delivered_at: number | null;
+  /** What fired it, equal on every computer. */
+  occurrence_key: string | null;
+  dup_of_run_id: string | null;
 }
 
 export type Conn = Pick<WriteTx['conn'], 'prepare'>;

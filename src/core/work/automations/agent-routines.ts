@@ -80,6 +80,9 @@ export function createAgentRoutines(
     runNow(tx, id, { agentId, ...caller }) {
       const routine = own(tx, id, agentId);
       assertReviewed(routine);
+      // It runs in this transaction or not at all, and only this computer can promise that.
+      if (ctx.elsewhere?.fires(id))
+        throw new KodaError('guardrail.denied', { params: { reason: 'routine_on_host' } });
       assertRunnable(ctx, tx.conn, routine, 'manual');
       const runId = ctx.ids.next('arn');
       const result = accept(ctx, tx, routine, {
