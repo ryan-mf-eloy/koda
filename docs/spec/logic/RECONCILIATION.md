@@ -2602,6 +2602,7 @@ separately in the M3 exit gate.
 | R4495 | Live picture and status             | `computer.live` sends small JPEG bytes that nobody stores. A blob for each of two frames a second would fill the store while someone only watches. The status says which browser is used, whether this build can install one and which channels exist.                                                         |
 | R4496 | Secret of the portal                | The one secret the driver receives is the restore token of the Wayland portal, which only the portal understands. R4456 stands for everything else.                                                                                                                                                            |
 | R4497 | Local addresses in a shared context | The proxy cannot tell which run opened a connection. An address of this computer or of the local network is open only while every run with a page in the context may reach it.                                                                                                                                 |
+| R4498 | Code of a busy screen or profile    | `computer.busy` joins the M9 catalogue, retryable, 34 codes. `ComputerSessions.open` rejects with it and the engine holds the run `computer-busy`, so it never reaches a tool result.                                                                                                                          |
 
 ### M9 browser
 

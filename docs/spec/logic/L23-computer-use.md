@@ -255,7 +255,8 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
 - One persistent context per profile at a time (Chromium's own profile lock). Runs that share a
   profile share the context and get their own pages; each run may hold ≤ 4 pages.
 - ≤ 3 contexts open at once across the app. A fourth run needing a different profile is held with
-  reason `computer-busy` until one closes.
+  reason `computer-busy` until one closes. Inside the Core this is the error `computer.busy`, which
+  the engine turns into the hold and no model or client reads (R4498).
 - A context closes after setting `computer.browser.contextIdleMinutes` with no action from any run,
   and on app quit. A context with a session in `taken_over` or `awaiting_approval` is not idle (the
   person is using it or deciding), so the timer starts only after that session leaves those states.
@@ -900,7 +901,7 @@ desktop session; L24b §3.2 `hostlink.computer.screencast` carries JPEG chunks o
 
 ### Contracts (coordinator, at the owning milestone)
 
-- Frozen with contract 0.10: the procedures of §3.1, the views and the block of §9, 33 error codes,
+- Frozen with contract 0.10: the procedures of §3.1, the views and the block of §9, 34 error codes,
   the seven events of §3.3, the bodies of the bridge messages, the messages of the driver process
   (`src/contracts/computer-driver.ts`) and `browserBuilds` (`src/contracts/browser-builds.ts`).
   `secrets.setAllowOnHosts` follows with the hosts in M10.

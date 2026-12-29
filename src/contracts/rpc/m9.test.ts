@@ -190,7 +190,7 @@ describe('the M9 contract (contract 0.10)', () => {
   });
 
   it('adds 33 errors and 7 events, and keeps the approval error of M3', () => {
-    expect(Object.keys(M9_ERROR_CATALOGUE)).toHaveLength(33);
+    expect(Object.keys(M9_ERROR_CATALOGUE)).toHaveLength(34);
     expect(Object.keys(M9_EVENT_CATALOGUE)).toHaveLength(7);
     expect(ERROR_CATALOGUE).toHaveProperty(['approval.injected_input']);
     expect(
