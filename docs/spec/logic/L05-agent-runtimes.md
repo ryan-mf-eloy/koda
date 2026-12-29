@@ -628,6 +628,10 @@ session still has access to the stored bytes. The text result keeps its untruste
   user's own CLI config (including MCP servers the user configured there), and the UI says so ("Your
   CLI settings, hooks and MCP servers also apply").
 - Removing a credential deletes its config dir after confirmation (the vendor session in it is lost).
+  Removing the credential or its connection holds the runs that use it and stops every session
+  process signed in to it. The directory is deleted once those processes exit, or after 5 s if one
+  does not. A login that becomes `signed-out` also stops its idle processes, so the next sign-in
+  never reuses a process that holds the ended login (R4063).
 
 ### 5.6 External runtime adapters
 

@@ -10,6 +10,8 @@ import type { LoginState } from './login-state';
 import { builtins } from './registry';
 import { acp } from './acp';
 
+const STOP_BOUND_MS = 5000;
+
 export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
   const { tested, interactive, pending, epoch, invalidate, save } = state;
   let closed = false;
@@ -119,6 +121,21 @@ export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
     }
     return { ...saved, changeSeq: d.feed.head() };
   }
+  /** A process writes to its config directory until it exits. A stuck one cannot keep it (R4063). */
+  function cleanAfter(stopping: Promise<void>, clean: () => void) {
+    const bound = new Promise<void>((resolve) => {
+      const cancel = d.clock.setTimer(STOP_BOUND_MS, resolve);
+      void stopping.finally(() => {
+        cancel();
+        resolve();
+      });
+    });
+    // Windows refuses to delete files that are still open, so try again after the actual exit.
+    void bound
+      .then(clean)
+      .catch(() => stopping.then(clean))
+      .catch(() => {});
+  }
   const providers: CliAccess = {
     bind(fn) {
       publish = fn;
@@ -173,7 +190,11 @@ export function accounts(d: InstallDeps, s: Discovery, state: LoginState) {
       d.rowMac.revoke(tx, 'runtime_authorizations', id, 'system');
       tx.afterCommit(() => {
         invalidate(id);
-        if (row && cleanup) cleanup.remove(id, row.runtime);
+        const stopping = d.loginEnded?.(id, true);
+        if (!row || !cleanup) return;
+        const clean = () => cleanup.remove(id, row.runtime);
+        if (stopping) cleanAfter(stopping, clean);
+        else clean();
       });
     },
   };

@@ -139,9 +139,22 @@ export function control(host: CliHost, pool: Processes) {
       });
     }
   }
+  /**
+   * Stop the processes signed in to a login that was removed or signed out (R4063). A removal also
+   * holds their runs. A sign-out leaves a running turn to report its own failure.
+   */
+  function loginEnded(credentialId: string, removed: boolean): Promise<void> | null {
+    const own = [...pool.sessions.values()].filter(
+      (s) => s.target.credentialId === credentialId && (removed || !s.live),
+    );
+    if (!own.length) return null;
+    for (const s of own) if (s.live) hold(s);
+    return Promise.allSettled(own.map((s) => pool.dispose(s))).then(() => {});
+  }
   return {
     active,
     revoked,
+    loginEnded,
     canSteer,
     steer,
     draining(row: RunRow) {
