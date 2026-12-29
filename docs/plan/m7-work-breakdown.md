@@ -356,8 +356,8 @@ and 2340, by the line numbers in the log.
 - Telegram, Discord and WhatsApp rules are confirmed. B3 treats a Telegram 409 as "in use
   elsewhere", never reconnects Discord after 4004 or 4010–4014, and sends a WhatsApp template by
   name and language.
-- Open for the coordinator: whether a new GitLab hook uses the `standard` scheme with a signing
-  token (19.1 or later), and the body limit for WhatsApp, whose batches can reach 3 MB.
+- Decided from these checks: GitLab keeps the shared token (R4137) and WhatsApp may send 3 MiB
+  (R4138).
 - Confirm that `Intl.DateTimeFormat` gives the L18 AC 5 instants on the three CI systems.
 - Measure `automations.list` with 200 rows and their runs against the frame limit (R4109).
 - Check `pmset schedule` and Task Scheduler wake entries on owner machines. CI proves the bridge

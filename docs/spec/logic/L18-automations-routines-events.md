@@ -1004,7 +1004,10 @@ plus the `hub.challenge` verification), and the Asana, Notion, ClickUp, PagerDut
 HubSpot and Airtable presets. A preset with no recorded vector is not offered for new subscriptions;
 that source then polls. A vector is the vendor's own published example or a delivery recorded from
 an owner account. A signature that Koda computed with a made-up key proves the algorithm only and is
-marked synthetic (R4111).
+marked synthetic (R4111). `gitlab` and `google-channel` compare a token and have no vector, so their
+record names the published headers. Koda registers a GitLab hook with the shared token, because
+GitLab versions before 19.1 have no signing token. An owner who set one up can give a webhook
+trigger the `standard` scheme (R4137).
 
 `stripe`, `linear`, `slack`, `sentry` and `jira` use HMAC-SHA256 with the signing secret the vendor
 generates, entered with `eventSubscriptions.setSecret` or returned by the vendor API when Koda
@@ -1014,7 +1017,8 @@ subscriptions and existing ones fall back to polling (§4.5 `failing`). `koda`, 
 `github` webhook triggers use HMAC-SHA256 with the vault secret (32 random bytes by default). Including the signed
 timestamp in a derived id means two legitimate identical payloads sent at different times are both
 accepted, while a replay of one request is caught by the window or the id (work#29). Body limit
-256 KiB (1 KiB–1 MiB). Headers limit 16 KiB, request timeout 10 s, 64 concurrent connections.
+256 KiB (1 KiB–1 MiB). The `whatsapp` preset accepts 3 MiB, because one vendor batch can have that
+size and this source has no poll path to recover a refused one (R4138). Headers limit 16 KiB, request timeout 10 s, 64 concurrent connections.
 Responses carry no Koda version or detail.
 
 ### 5.6 Filters
@@ -1071,27 +1075,30 @@ Other catalogue integrations with a vendor event mechanism get event triggers th
 intake, with the events their vendor names (the picker lists the vendor's own event types, validated
 against the m5-verify record):
 
-| Source                                                       | Webhook path (scheme preset)                                                                                       | Poll path                                                                         | Credential                      |
-| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- | ------------------------------- |
-| `notion`                                                     | integration webhooks of a BYO internal integration (vendor signature preset)                                       | `search` sorted by `last_edited_time`                                             | API credential (internal token) |
-| `asana`                                                      | webhooks with the `X-Hook-Secret` handshake (preset)                                                               | events API with its sync token as the cursor                                      | the BYO OAuth token             |
-| `clickup`                                                    | team webhooks (preset)                                                                                             | tasks with `date_updated_gt = cursor`                                             | API credential                  |
-| `pagerduty`                                                  | v3 webhook subscriptions (preset)                                                                                  | incidents `since = cursor`                                                        | the account's API token         |
-| `intercom`, `hubspot`                                        | app webhooks of the user's BYO app (presets)                                                                       | search APIs by last-modified time                                                 | the BYO OAuth token             |
-| `airtable`                                                   | base webhooks, notification ping then payload fetch by cursor (preset)                                             | the same payload list by cursor                                                   | the account's personal token    |
-| `bitbucket`                                                  | repository webhook (`bitbucket` preset: HMAC `X-Hub-Signature`), through L20 `EventSource` like GitHub             | L20 `EventSource.poll` on `updated_on`                                            | the native account (L16)        |
-| `google-calendar`                                            | `events.watch` channel to a reachable address (`google-channel` preset: channel token)                             | `events.list` with `syncToken`                                                    | the Google grant (L16)          |
-| `google-drive`                                               | `changes.watch` channel (`google-channel` preset)                                                                  | `changes.list` with the page token                                                | the Google grant (L16)          |
-| `youtube`                                                    | —                                                                                                                  | the channel's uploads playlist, newest `publishedAt`                              | the Google grant or key         |
-| `trello`                                                     | board webhook (`trello` preset; needs the BYO key's secret)                                                        | board actions `since` the last action id                                          | the token (L16)                 |
-| `dropbox`                                                    | app webhook (BYO app only, `dropbox` preset) as a ping, then `list_folder/continue`                                | `list_folder/longpoll` + `continue` (no address needed; latency ≤ 5 s)            | the Dropbox grant               |
-| `zoom`                                                       | app webhook with its URL-validation challenge (`zoom` preset)                                                      | recordings and meetings by date                                                   | the Zoom grant or S2S           |
-| `shopify`                                                    | `webhookSubscriptionCreate` (`shopify` preset: HMAC with the app secret)                                           | `updated_at` queries                                                              | the Admin token                 |
-| `vercel`                                                     | account webhook (`vercel` preset)                                                                                  | deployments `since`                                                               | the access token                |
-| `whatsapp`                                                   | webhook only (vendor; `whatsapp` preset with the app secret); shared with the chat bridge                          | —                                                                                 | the system-user token           |
-| `discord`                                                    | — (stream: Gateway WebSocket, §5.7.2)                                                                              | REST channel messages `after` the last id, to catch up after a Gateway gap        | the bot token                   |
-| `postgres`                                                   | — (stream: `LISTEN` on channels the user names, §5.7.2)                                                            | — (Postgres keeps no notifications; the picker also offers the precheck schedule) | the connection string           |
-| `datadog`, `cloudflare`, `huggingface`, `supabase`, `zapier` | the vendor's outgoing webhook with a custom secret header, `standard` or `koda` scheme set up by the user (manual) | none (these vendors have no change list)                                          | — (signature only)              |
+| Source                | Webhook path (scheme preset)                                                                           | Poll path                                                                         | Credential                      |
+| --------------------- | ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- | ------------------------------- |
+| `notion`              | integration webhooks of a BYO internal integration (vendor signature preset)                           | `search` sorted by `last_edited_time`                                             | API credential (internal token) |
+| `asana`               | webhooks with the `X-Hook-Secret` handshake (preset)                                                   | events API with its sync token as the cursor                                      | the BYO OAuth token             |
+| `clickup`             | team webhooks (preset)                                                                                 | tasks with `date_updated_gt = cursor`                                             | API credential                  |
+| `pagerduty`           | v3 webhook subscriptions (preset)                                                                      | incidents `since = cursor`                                                        | the account's API token         |
+| `intercom`, `hubspot` | app webhooks of the user's BYO app (presets)                                                           | search APIs by last-modified time                                                 | the BYO OAuth token             |
+| `airtable`            | base webhooks, notification ping then payload fetch by cursor (preset)                                 | the same payload list by cursor                                                   | the account's personal token    |
+| `bitbucket`           | repository webhook (`bitbucket` preset: HMAC `X-Hub-Signature`), through L20 `EventSource` like GitHub | L20 `EventSource.poll` on `updated_on`                                            | the native account (L16)        |
+| `google-calendar`     | `events.watch` channel to a reachable address (`google-channel` preset: channel token)                 | `events.list` with `syncToken`                                                    | the Google grant (L16)          |
+| `google-drive`        | `changes.watch` channel (`google-channel` preset)                                                      | `changes.list` with the page token                                                | the Google grant (L16)          |
+| `youtube`             | —                                                                                                      | the channel's uploads playlist, newest `publishedAt`                              | the Google grant or key         |
+| `trello`              | board webhook (`trello` preset; needs the BYO key's secret)                                            | board actions `since` the last action id                                          | the token (L16)                 |
+| `dropbox`             | app webhook (BYO app only, `dropbox` preset) as a ping, then `list_folder/continue`                    | `list_folder/longpoll` + `continue` (no address needed; latency ≤ 5 s)            | the Dropbox grant               |
+| `zoom`                | app webhook with its URL-validation challenge (`zoom` preset)                                          | recordings and meetings by date                                                   | the Zoom grant or S2S           |
+| `shopify`             | `webhookSubscriptionCreate` (`shopify` preset: HMAC with the app secret)                               | `updated_at` queries                                                              | the Admin token                 |
+| `vercel`              | account webhook (`vercel` preset)                                                                      | deployments `since`                                                               | the access token                |
+| `whatsapp`            | webhook only (vendor; `whatsapp` preset with the app secret); shared with the chat bridge              | —                                                                                 | the system-user token           |
+| `discord`             | — (stream: Gateway WebSocket, §5.7.2)                                                                  | REST channel messages `after` the last id, to catch up after a Gateway gap        | the bot token                   |
+| `postgres`            | — (stream: `LISTEN` on channels the user names, §5.7.2)                                                | — (Postgres keeps no notifications; the picker also offers the precheck schedule) | the connection string           |
+
+Datadog, Cloudflare, Hugging Face, Supabase and Zapier send a fixed header with each webhook. A
+fixed header is no signature, and these vendors have no change list to poll, so the picker does not
+offer them as event sources (R4137).
 
 L16 §5.13 lists, per integration, the credential and the m5-verify facts (signature header, test
 vector, retry window, retention, cursor field, version field); every vendor detail above is gated by
