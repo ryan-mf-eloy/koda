@@ -122,6 +122,11 @@ export const GuardrailRuleSchema = z.object({
 /** Writable fields of `guardrails.createRule` / `updateRule`. */
 export const RuleFieldsSchema = z.object({
   agentId: idSchema('agt').nullable().optional(),
+  /** Only runs of this automation follow the rule (L09 §5.14). It cannot change later. */
+  automationId: z
+    .union([idSchema('aut'), idSchema('rtn')])
+    .nullable()
+    .optional(),
   effect: RuleEffectSchema,
   matcher: RuleMatcherSchema,
   toolName: z.string().max(128).nullable().optional(),

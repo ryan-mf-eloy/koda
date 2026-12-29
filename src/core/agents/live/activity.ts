@@ -10,7 +10,8 @@ import type { ConversationTitles, FinishedTools } from './ports';
  * `<evt>:<step>` for tool rows) and is inserted `OR IGNORE`, so a replay writes nothing twice.
  *
  * M3 covers the run events (`run.completed` with an assistant message, `run.failed`, and the
- * send/publish/spend/delete tool calls of ended runs). M4 adds memory and agent-authored skills.
+ * send/publish/spend/delete tool calls of ended runs). M4 adds memory and agent-authored skills,
+ * M7 the routines an agent wrote and their finished runs.
  */
 
 export const ACTIVITY_CONSUMER = 'activity';
@@ -25,6 +26,9 @@ const NAMES = [
   'memory.written',
   'skill.created',
   'skill.revised',
+  'automation.created',
+  'automation.updated',
+  'automation.run_finished',
 ] as const;
 const NOTABLE = new Set(['send', 'publish', 'spend', 'delete']);
 const PAGE = 500;
@@ -67,6 +71,9 @@ export function createActivityConsumer(deps: ActivityDeps): ActivityConsumer {
       order by seq limit ?`,
   );
   const runOf = conn.prepare('select agent_id, conversation_id from runs where id = ?');
+  const routineOf = conn.prepare<[string], { agent_id: string | null; name: string }>(
+    "select agent_id, name from automations where id = ? and owner_kind = 'agent'",
+  );
   const agentExists = conn.prepare('select 1 from agents where id = ?').pluck();
   const replied = conn
     .prepare("select 1 from messages where run_id = ? and author_kind = 'agent' limit 1")
@@ -79,6 +86,29 @@ export function createActivityConsumer(deps: ActivityDeps): ActivityConsumer {
     `delete from agent_activity where agent_id = @agent and (at < @floor or id not in (
        select id from agent_activity where agent_id = @agent order by at desc, id desc limit @keep))`,
   );
+
+  /** A routine that is gone by now has no name to show, and its row would lead nowhere. */
+  function routine(
+    event: EventRow,
+    payload: EventPayload<'automation.created' | 'automation.run_finished'>,
+    touched: Set<string>,
+  ) {
+    if ('author' in payload && payload.author !== 'agent') return 0;
+    const row = routineOf.get(payload.automationId);
+    if (!row?.agent_id || !agentExists.get(row.agent_id)) return 0;
+    touched.add(row.agent_id);
+    const ran = 'status' in payload;
+    return insert.run(
+      event.id,
+      row.agent_id,
+      event.at,
+      'routine',
+      ran ? 'agent.feed.routine_ran' : 'agent.feed.routine_written',
+      JSON.stringify({ routine: row.name, ...(ran ? { outcome: payload.status } : {}) }),
+      'routine',
+      payload.automationId,
+    ).changes;
+  }
 
   function content(event: EventRow, payload: EventPayload<EventRow['name']>, touched: Set<string>) {
     if (!('agentId' in payload) || !payload.agentId || !agentExists.get(payload.agentId)) return 0;
@@ -116,6 +146,7 @@ export function createActivityConsumer(deps: ActivityDeps): ActivityConsumer {
   function rows(event: EventRow, touched: Set<string>): number {
     const parsed = parseEventPayload(event.name, JSON.parse(event.payload) as unknown);
     if (!parsed.success) return 0;
+    if ('automationId' in parsed.data) return routine(event, parsed.data, touched);
     if (!('runId' in parsed.data)) return content(event, parsed.data, touched);
     const payload = parsed.data;
     const run = runOf.get(payload.runId) as RunRow | undefined;

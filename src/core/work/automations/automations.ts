@@ -3,7 +3,10 @@ import type { EventPayload } from '@koda/contracts/events';
 import type { WorkEvents, WriteTx } from '../../db';
 import { asKodaError } from '../../kernel';
 import { createIntake } from '../listener';
+import type { Principal } from '@koda/contracts/principal';
+import { copyRoutines } from './copy';
 import { adoptImported, type ImportedRoutines } from './adopt';
+import { createAgentRoutines } from './agent-routines';
 import { createContext } from './context';
 import { createDefinitions } from './definitions';
 import { createDispatcher } from './dispatch';
@@ -131,6 +134,8 @@ export function createAutomations(
     service,
     /** How an event of a connected app starts a run (§5.7.3). */
     external: createExternal(ctx),
+    /** What the routine tools of an agent write (§5.15). */
+    agentRoutines: createAgentRoutines(ctx, definitions),
     /** What `automations.setEnabled` is allowed by (`accessFor`, §3.2). */
     accessRow(id: string) {
       const stored = readAutomation(ctx.db.conn, id);
@@ -138,7 +143,7 @@ export function createAutomations(
     },
     start() {
       open = true;
-      adoptImported(ctx, deps.imports);
+      ctx.db.write((tx) => adoptImported(ctx, deps.imports, tx));
       lifecycle.reconcile();
       ctx.engine.sweep();
       watcher.start();
@@ -147,7 +152,11 @@ export function createAutomations(
       syncListener();
     },
     /** An agent was imported while the Core runs. */
-    adopt: () => adoptImported(ctx, deps.imports),
+    adopt: (tx: WriteTx) => adoptImported(ctx, deps.imports, tx),
+    /** For the duplicate of an agent, in its transaction (L10 §5.4). */
+    copyRoutines: (tx: WriteTx, from: string, to: string, principal: Principal) => {
+      copyRoutines(ctx, tx, from, to, principal);
+    },
     accountRemoving: lifecycle.accountRemoving,
     listenerFailed(tx: WriteTx, payload: EventPayload<'automation.listener_failed'>) {
       ctx.emit(tx, 'automation.listener_failed', 'system', payload);

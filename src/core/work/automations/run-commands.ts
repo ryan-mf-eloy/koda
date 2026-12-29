@@ -14,7 +14,7 @@ import { readRunRow, requireAutomation, type AutomationRow } from './rows';
 const SAMPLE: Payload = { value: { type: 'koda.test' } };
 
 /** Written elsewhere or by an agent, and not reviewed by a person yet (§4.1, §5.15). */
-function assertReviewed(automation: AutomationRow): void {
+export function assertReviewed(automation: AutomationRow): void {
   if (automation.paused_reason === 'import' || unconfirmed(automation))
     throw new KodaError('automation.needs_confirmation');
 }

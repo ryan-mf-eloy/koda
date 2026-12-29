@@ -203,8 +203,9 @@ retains only `{agentId, routines}` in its manifest, with each routine `enabled: 
 `pausedReason: 'import'`. The client binding, job, path and review text are cleared. Only portable
 trigger fields survive. No scheduler reads these rows. Duplicating an agent copies these definitions
 disabled. Deletion removes them in the final transaction. M7 adopts them into L18 with fresh ids and
-requires local review before activation (R277). The automations module does it at its start, in one
-transaction, because a migration is SQL only (ADR 0004) and cannot parse a schedule or take an id.
+requires local review before activation (R277). The automations module does it in
+the transaction of the import, and at its start for what an earlier version left, because a migration
+is SQL only (ADR 0004) and cannot parse a schedule or take an id.
 It parses each committed manifest with Zod and the cron parser and inserts paused `rtn_` rows (L18
 §5.15 "Adopted imports"). It then deletes the manifest it consumed, so a second start finds nothing.
 A trigger it cannot use stays in the import report. From then on import and duplicate write routine
@@ -478,7 +479,7 @@ Copies identity (name `"<name> copy"`, then `copy 2`… until unique; mascot wit
 share blobs; each copy keeps the source version's `scripts_trusted`, `author` and `tainted`, and a
 duplicate made by a principal other than `local-desktop` leaves every copy's scripts untrusted, L12
 §4.2), knowledge items (L13's copy port, called in the same operation: new rows that reuse
-chunks and embeddings by content hash, L13 §5.3), routines (copied **disabled**), storage settings
+chunks and embeddings by content hash, L13 §5.3), routines (copied **disabled**, each with its author and limits, R4327), storage settings
 with a new default output folder. The agent's own agent-day budget row is copied by L09's
 `Budgets.copyAgentDay` port (L09 §3.2, ADR 0015) in the same transaction. When locked,
 a permitted copy uses only the effective daily limit, capped at the compiled default and
@@ -675,7 +676,9 @@ events, and rows already there are not inserted twice. M3 writes the run rows (`
 an assistant message, `run.failed`, the send/publish/spend/delete tool rows of ended runs). M4 adds
 active agent memory and agent-authored skills. An activity row stores the memory ID only. The title
 is resolved at read time and the entry disappears when the note is hidden or removed. A skill entry
-names the writing tool. Tasks and routines join with their producers.
+names the writing tool. M7 adds the routines: a row that an agent wrote or changed
+one, and one for each finished run with the status of the run as `outcome`. Tasks join with their
+producer.
 
 | Event                                                                                                                                                                                                             | `kind`    | key                                              |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- | ------------------------------------------------ |

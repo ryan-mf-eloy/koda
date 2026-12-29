@@ -63,6 +63,21 @@ describe('M6 to M7 schema', () => {
     expect(t.db.conn.pragma('foreign_key_check')).toEqual([]);
   });
 
+  it('L18 AC 33: only a webhook routine of an agent that is off may have no token', () => {
+    const { upgrade, exec, scalar } = schemaFixture();
+    upgrade();
+    const webhook = (id: string, author: string, enabled: number) =>
+      `insert into automations(id,owner_kind,name,prompt,trigger_kind,webhook_token,overlap,
+         author_kind,enabled,created_at,updated_at)
+       values('${id}','agent','N','P','webhook',null,'queue','${author}',${enabled.toString()},1,1)`;
+    exec(webhook('rtn_1', 'agent', 0));
+    expect(() => exec(webhook('rtn_2', 'agent', 1))).toThrow(/CHECK/);
+    expect(() => exec(webhook('rtn_3', 'user', 0))).toThrow(/CHECK/);
+    expect(() => exec("update automations set author_kind='user'")).toThrow(/CHECK/);
+    exec("update automations set author_kind='user', webhook_token='t', enabled=1");
+    expect(scalar('select count(*) from automations')).toBe(1);
+  });
+
   it('R4136: a run keeps its ledger purpose, and both parts of a mode cap go together', () => {
     const { t, upgrade, exec, scalar } = schemaFixture();
     seedToolRun(t);

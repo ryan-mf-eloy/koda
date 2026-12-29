@@ -39,6 +39,8 @@ export function buildAgents(
     catalog: ModelCatalog | undefined;
     /** M3: S's run control (late) and M's covered writes of `perm_mac`. */
     budgets: AgentBudgets;
+    /** M7: the routines of an agent (late: built after agents). */
+    routines?: NonNullable<AgentsDeps['routines']>;
     grants?: AgentsDeps['grants'];
     runs?: RunControl;
     covered?: AgentCoveredWrites;
@@ -85,6 +87,7 @@ export function buildAgents(
     trust: deps.secrets.folders,
     ...deps.owners,
     grants: deps.grants ?? noGrants,
+    ...(deps.routines ? { routines: deps.routines } : {}),
     ...(deps.covered ? { covered: deps.covered } : {}),
     ...(deps.live ? { live: deps.live } : {}),
   });

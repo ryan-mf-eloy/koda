@@ -272,7 +272,16 @@ export interface AgentKnowledge {
 }
 
 /** Transactional participants and recoverable file cleanup (L10 §§5.2–5.4). */
+/** L18: the routines of an agent, in the transaction that writes the agent. */
+export interface AgentRoutines {
+  /** Turns the definitions that an import kept into paused routines. */
+  adopt(tx: WriteTx): void;
+  /** Copies them, off, for the duplicate of an agent. */
+  copy(tx: WriteTx, fromAgentId: string, toAgentId: string, principal: Principal): void;
+}
+
 export interface AgentContent {
+  routines?: AgentRoutines;
   knowledge?: AgentKnowledge;
   memory?: Pick<MemoryModule, 'importNotes' | 'deleteForAgent'>;
   accounting?: Pick<AgentAccounting, 'summary' | 'invalidate' | 'onLimitChanged'>;

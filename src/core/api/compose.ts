@@ -60,6 +60,7 @@ import { createRunActivity } from '../status';
 import { createSpend } from '../usage';
 import { issueAssignments } from './compose/m7-task-issues';
 import { withTaskStats } from './compose/m7-task-stats';
+import { registerRoutineTools } from './compose/m7-routines';
 import { buildTasks, type Tasks } from './compose/m7-tasks';
 import { searchServices } from './compose/m7-search';
 import { buildNotifications } from './compose/m7-notifications';
@@ -430,6 +431,12 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   librariesLate.set(libraries);
   const agents = buildAgents(k, {
+    routines: {
+      adopt: (tx) => void automationsLate.get().adopt(tx),
+      copy: (...copied) => {
+        automationsLate.get().copyRoutines(...copied);
+      },
+    },
     grants: connections.policy.agentGrants,
     owners: {
       removeAgentServers: connections.removeAgentServers,
@@ -632,6 +639,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     untrusted: content.untrusted,
   });
   automationsLate.set(automations);
+  registerRoutineTools(k, { tools: m3.tools, automations, tasks });
   const intake = buildEvents(k, parts, eventParts, automations);
   eventsLate.set(intake);
   function start() {

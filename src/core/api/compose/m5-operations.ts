@@ -33,7 +33,7 @@ export interface DefinitionDeps {
     args: Readonly<Record<string, unknown>>;
     recipientArgs: readonly string[];
     replyTool: boolean;
-  }): Pick<IntegrationDecision, 'recipient' | 'replyInPlace' | 'urls'>;
+  }): Pick<IntegrationDecision, 'recipient' | 'replyInPlace' | 'urls' | 'plain'>;
 }
 
 export interface Operation {

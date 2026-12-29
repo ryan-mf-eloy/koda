@@ -50,6 +50,9 @@ export interface Tasks {
   services: Pick<WorkServices, 'tasks' | 'workflow'>;
   /** Gives the task to an agent for this person and makes sure that it works on it. */
   assign(taskId: string, agentId: string, by: Writer): void;
+  /** The run behind a tool call, for every tool that starts work (L09 §5.6.3). */
+  facts(runId: string): RunFacts | undefined;
+  maxChainDepth(): number;
   /** The durable consumers of tasks and what follows them (L18 §2.5). */
   events: WorkEvents;
   /** Catches up with the stored events; every consumer has to be registered by then. */
@@ -226,6 +229,8 @@ export function buildTasks(
         if (before?.assignee_agent_id === agentId) runs.ensure(tx, taskId, by.principal);
       });
     },
+    facts,
+    maxChainDepth: () => limit(DEPTH),
     events,
     start: () => events.start(),
   };

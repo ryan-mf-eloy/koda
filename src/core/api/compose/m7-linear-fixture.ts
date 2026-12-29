@@ -27,33 +27,37 @@ export async function linearDesktop(desktop: () => Promise<Desktop>, { credentia
   const linear = linearVendor();
   const { t, requests } = await vendorDesktop(desktop, linear.vendors);
   linear.state.now = () => t.clock.now();
-  const { integrations } = t.client;
   const id = 'linear';
-  const { value: flow } = await integrations.startConnect({
-    id,
-    method: 'token',
-    mode: { kind: 'new' },
-    input: { secretFormId: await tokenForm(t, 'integrations.connect', id, linear.state.mcpToken) },
-  });
-  let accountId = '';
-  for await (const frame of await integrations.connectFlow(flow)) {
-    if (frame.type !== 'items') continue;
-    for (const event of frame.items) {
-      if (event.state === 'needs-name')
-        await integrations.nameAccount({ ...flow, name: 'Studio', handle: 'studio' });
-      if (event.state === 'failed') throw new Error(event.error.code);
-      if (event.state === 'completed') accountId = event.accountId;
+  /** Connects the account. With an id, the same account again. */
+  async function connect(existing?: string): Promise<string> {
+    const { client } = t;
+    const secretFormId = await tokenForm(t, 'integrations.connect', id, linear.state.mcpToken);
+    const { value: flow } = await client.integrations.startConnect({
+      id,
+      method: 'token',
+      mode: existing ? { kind: 'reconnect', accountId: existing } : { kind: 'new' },
+      input: { secretFormId },
+    });
+    for await (const frame of await client.integrations.connectFlow(flow)) {
+      if (frame.type !== 'items') continue;
+      for (const event of frame.items) {
+        if (event.state === 'needs-name')
+          await client.integrations.nameAccount({ ...flow, name: 'Studio', handle: 'studio' });
+        if (event.state === 'failed') throw new Error(event.error.code);
+        if (event.state === 'completed') return event.accountId;
+      }
     }
-    if (accountId) break;
+    throw new Error('not connected');
   }
+  const accountId = await connect();
   const account = { id, accountId };
   const addCredential = async (value = linear.state.apiToken) =>
-    integrations.setApiCredential({
+    t.client.integrations.setApiCredential({
       ...account,
       secretFormId: await tokenForm(t, 'integrations.apiCredential', accountId, value),
     } as never);
   if (credential) await addCredential();
-  return { t, requests, linear, accountId, account, addCredential, ...eventDesk(t) };
+  return { t, requests, linear, accountId, account, connect, addCredential, ...eventDesk(t) };
 }
 
 /** Accepts the tools of the account as they are now. */

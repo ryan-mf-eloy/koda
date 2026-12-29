@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import * as z from 'zod';
+import { PermissionModeSchema } from '@koda/contracts/entities/common';
 import type { InstructionSource } from '@koda/contracts/entities/session';
 import type { Principal } from '@koda/contracts/principal';
 import { PrincipalSchema } from '@koda/contracts/schemas/principal';
-import type { RunRequest } from './ports';
+import { minMode } from '../../guardrails';
+import type { RoutineCaller, RunRequest } from './ports';
 import { readPointer } from './filter';
 import type { AutomationRow, RunRow } from './rows';
 
@@ -61,7 +63,24 @@ export type Identity = Pick<
 /** `manual:<arn>:<principal>`: the caller has to survive a restart, and no column holds it. */
 export const callerRef = (runId: string, principal: Principal) => `manual:${runId}:${principal}`;
 
+/** `called:<arn>:<run>:<mode>:<0|1>`: what a routine started by a run takes over from it. */
+export const calledRef = (runId: string, caller: Omit<RoutineCaller, 'chainDepth'>) =>
+  `called:${runId}:${caller.runId}:${caller.mode}:${caller.tainted ? '1' : '0'}`;
+
+function callerOf(run: RunRow): Omit<RoutineCaller, 'chainDepth'> | null {
+  if (run.cause !== 'manual' || !run.trigger_ref?.startsWith('called:')) return null;
+  const [, , runId = '', mode, tainted] = run.trigger_ref.split(':');
+  // A line that cannot be read keeps the strictest answer.
+  return {
+    runId,
+    mode: PermissionModeSchema.safeParse(mode).data ?? 'plan',
+    tainted: tainted !== '0',
+  };
+}
+
 function principalOf(automation: AutomationRow, run: RunRow): Principal {
+  if (callerOf(run))
+    return automation.agent_id === null ? 'system' : `agent:${automation.agent_id}`;
   switch (run.cause) {
     case 'webhook':
       return `webhook:${automation.id}`;
@@ -107,17 +126,25 @@ export function identityOf(
 ): Identity {
   const external = automation.payload_is_request === 1 && payload !== null;
   const byAgent = automation.author_kind === 'agent';
-  const instructionSource: InstructionSource = external ? 'external' : byAgent ? 'agent' : 'owner';
+  const caller = callerOf(run);
+  const instructionSource: InstructionSource = external
+    ? 'external'
+    : byAgent || caller
+      ? 'agent'
+      : 'owner';
   const taint = [
     ...(payload ? [`payload:${run.id}`] : []),
     ...(byAgent ? [`routine:${automation.id}`] : []),
+    ...(caller?.tainted ? [`caller:${caller.runId}`] : []),
     ...(handoffTainted ? [`handoff:${automation.id}`] : []),
   ];
   return {
     trigger: automation.owner_kind === 'agent' ? 'routine' : 'automation',
     principal: principalOf(automation, run),
     instructionSource,
-    modeCap: automation.origin_mode_cap,
+    modeCap: caller
+      ? minMode(caller.mode, automation.origin_mode_cap ?? caller.mode)
+      : automation.origin_mode_cap,
     chainDepth: run.chain_depth,
     taint,
     threadId: external ? threadOf(automation, run, payload) : null,

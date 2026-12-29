@@ -1669,6 +1669,17 @@ present in the automation's own instruction text, attachments only files this ru
 `suppressPreview`); otherwise it asks `tainted_sensitive` with the offending URL on the card
 (core4#12). Unattended posting of clean content to the fixed channel is unchanged.
 
+The instruction text is the one that the run got, without what its variables brought in: the
+message that started the run, minus every untrusted envelope. An edit of the automation changes
+nothing for a run that has started, and a routine that an agent wrote brings no URL of its own
+(R4323). The rule names a recipient and allows nothing but the marked send: another tool of the same
+server, or a class other than `send`, asks as if the rule were not there (R4324). The automation
+comes from the stored run, never from a tool input or a payload. A rule for an automation that does
+not exist is refused `rpc.not_found`, a card cannot create one (`ruleEdit` with an `automationId` is
+`approval.invalid_answer`), and a rule cannot move to another automation. Deleting the automation
+deletes its rules; while the vault is locked they wait for the unlock and allow nothing, because no
+run has that automation any more (R4322).
+
 ### 5.15 Taint and persistent prompt-injection controls
 
 For a local CLI, detection of an edited checkout and the `skill_external_edit`

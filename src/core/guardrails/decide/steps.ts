@@ -144,7 +144,9 @@ function askSteps(
       matchingAllowRule(call, a, ctx, true) !== null;
     if (!exempt) reasons.push('unattended_sensitive'); // 22
   }
-  if (tainted && call.urls.some((url) => !ctx.urlFree(url))) reasons.push('tainted_new_url'); // 23
+  // The mark has checked every URL of a message already.
+  if (tainted && !marked && call.urls.some((url) => !ctx.urlFree(url)))
+    reasons.push('tainted_new_url'); // 23
   if (call.grantBorrowed) reasons.push('grant_borrowed'); // 24
   if (call.externalRead) reasons.push('external_read');
   return { reasons, ruleId: askRule?.id ?? null };

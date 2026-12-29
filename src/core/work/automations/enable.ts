@@ -27,8 +27,10 @@ function standing(
   if (kind === 'event' && account !== null && !ctx.accounts.connected(account))
     return { reason: 'integration', code: 'integrations.account_expired' };
   const secret = automation.webhook_secret_ref;
-  if (kind === 'webhook' && (secret === null || ctx.secrets.health(secret) === 'missing'))
-    return { reason: 'secret', code: 'secret.not_found' };
+  // One that an agent wrote gets its secret with the confirmation.
+  const lost =
+    secret === null ? !unconfirmed(automation) : ctx.secrets.health(secret) === 'missing';
+  if (kind === 'webhook' && lost) return { reason: 'secret', code: 'secret.not_found' };
   if (unconfirmed(automation))
     return { reason: 'needs-confirmation', code: 'automation.needs_confirmation' };
   return null;
@@ -42,7 +44,10 @@ export function fromNow(
   return { last_scheduled_at: now, next_run_at: nextRun(automation, now) };
 }
 
-/** The first cause that still holds becomes the recorded one. The caller reports its error. */
+/**
+ * The first cause that still holds becomes the recorded one. The caller reports its error. An archived
+ * agent leaves the earlier reason (R4331): only what the archive itself paused comes back with it.
+ */
 export function enable(
   ctx: AutomationsCtx,
   tx: WriteTx,
@@ -51,7 +56,7 @@ export function enable(
 ): KodaErrorCode | null {
   const cause = standing(ctx, automation);
   if (cause) {
-    ctx.pause(tx, automation, cause.reason, principal);
+    if (cause.reason !== 'agent-archived') ctx.pause(tx, automation, cause.reason, principal);
     return cause.code;
   }
   if (automation.enabled === 1) return null;

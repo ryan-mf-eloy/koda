@@ -1,0 +1,78 @@
+import type Database from 'better-sqlite3';
+import type { ImportReport } from '@koda/contracts/entities/storage';
+
+/**
+ * Sealing step 4 of L02 §4.4 and the automation rows of `import.sanitize` (§5.10; L18 §5.2 "Restore
+ * and import"): a replaced database fires nothing for the time it was elsewhere. In SQL here because
+ * storage never imports the automations. Each statement runs only when its table exists.
+ */
+
+type Item = ImportReport['disabled'][number];
+
+/** The `kernel_meta` key of the intake: stored events that still wait for their automations. */
+const WAITING_EVENTS = 'intake.waiting';
+
+export function sealTriggers(
+  conn: Database.Database,
+  has: (table: string) => boolean,
+  { source, now }: { source: 'restore' | 'import'; now: number },
+): Item[] {
+  const items: Item[] = [];
+  const ids = (sql: string, ...values: unknown[]) =>
+    conn
+      .prepare(sql)
+      .pluck()
+      .all(...values) as string[];
+  const add = (kind: string, labelKey: string, rows: readonly string[]) => {
+    for (const id of rows) items.push({ kind, id, labelKey });
+  };
+
+  if (has('automations')) {
+    // Without a next occurrence, the first scan after the boot computes it from the watermark.
+    conn.prepare('update automations set last_scheduled_at = ?, next_run_at = null').run(now);
+    if (source === 'import')
+      add(
+        'automations',
+        'storage.import.automation_paused',
+        ids(
+          `update automations set enabled = 0, paused_reason = 'import', paused_on = null,
+             runs_on_host = 0 returning id`,
+        ),
+      );
+  }
+  if (has('automation_runs'))
+    add(
+      'automation_runs',
+      'storage.import.work_cancelled',
+      ids(
+        `update automation_runs set status = 'cancelled', ended_at = ?
+          where status in ('queued', 'prechecking', 'running') returning id`,
+        now,
+      ),
+    );
+  if (has('event_polls'))
+    // The first poll after the boot stores a new position and fires nothing (§5.7.2).
+    conn.exec(
+      'update event_polls set etag = null, last_modified = null, watermark = null, cursor = null',
+    );
+  if (has('event_subscriptions')) {
+    if (source === 'import')
+      add(
+        'event_subscriptions',
+        'storage.import.subscription_removed',
+        ids('delete from event_subscriptions returning id'),
+      );
+    else conn.exec("update event_subscriptions set state = 'pending'");
+  }
+  if (has('sync_jobs')) conn.exec('delete from sync_jobs');
+  // Events that no automation has seen yet are over as well.
+  conn.prepare('delete from kernel_meta where key = ?').run(WAITING_EVENTS);
+  if (has('event_cursors'))
+    conn
+      .prepare(
+        `update event_cursors set last_seq = (select coalesce(max(seq), 0) from events),
+           updated_at = ? where consumer = 'triggers'`,
+      )
+      .run(now);
+  return items;
+}

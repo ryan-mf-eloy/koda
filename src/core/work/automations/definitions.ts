@@ -1,4 +1,3 @@
-import { AUTOMATION_LIMITS } from '@koda/contracts/entities/automations';
 import type { Principal } from '@koda/contracts/principal';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
@@ -11,60 +10,39 @@ import {
   type DraftInput,
   type PatchInput,
 } from './draft';
+import { insertCopy } from './copy';
 import type { Dispatcher } from './dispatch';
-import { enable, fromNow } from './enable';
+import { enable, unconfirmed } from './enable';
 import {
-  insertRow,
   OPEN_SQL,
   patchAutomation,
   requireAutomation,
   type AutomationRow,
   type RunRow,
 } from './rows';
+import { announce, assertRoom, confirms, edit, insert, type Owner } from './write';
 
 /** Creating, editing, turning on and off, copying and deleting (L18 §3.2, §4.1). */
-
-type Owner = AutomationRow['owner_kind'];
-
-export function announce(
-  ctx: AutomationsCtx,
-  tx: WriteTx,
-  automation: AutomationRow,
-  name: 'automation.created' | 'automation.updated',
-  principal: Principal,
-): void {
-  ctx.emit(tx, name, principal, { ...baseOf(automation), author: automation.author_kind });
-  ctx.touch(tx, automation.id);
-  tx.afterCommit(ctx.reschedule);
-}
 
 const PREFIX = { workspace: 'aut', agent: 'rtn' } as const;
 
 export function createDefinitions(ctx: AutomationsCtx, dispatcher: Pick<Dispatcher, 'cancel'>) {
   const { db, clock } = ctx;
 
-  function assertRoom(tx: WriteTx, owner: Owner, agentId: string | null | undefined): void {
-    const [where, limit, value] =
-      owner === 'workspace'
-        ? (["owner_kind = 'workspace' and ? is null", AUTOMATION_LIMITS.automations, null] as const)
-        : ([
-            "owner_kind = 'agent' and agent_id = ?",
-            AUTOMATION_LIMITS.routinesPerAgent,
-            agentId,
-          ] as const);
-    const count = tx.conn
-      .prepare(`select count(*) from automations where ${where}`)
-      .pluck()
-      .get(value ?? null) as number;
-    if (count >= limit) throw new KodaError('automation.limit_reached', { params: { limit } });
+  /** The address and the secret of a webhook. The vault writes on its own, before the row. */
+  async function hook(id: string, principal: Principal, token?: string | null) {
+    return {
+      webhook_token: token ?? ctx.token(),
+      webhook_secret_ref: await ctx.secrets.create(id, principal),
+    } satisfies Definition;
   }
 
-  /** The address and the secret of a webhook. The vault writes on its own, before the row. */
-  async function hook(id: string, principal: Principal): Promise<Definition> {
-    return {
-      webhook_token: ctx.token(),
-      webhook_secret_ref: await ctx.secrets.create(id, principal),
-    };
+  /** The text of an agent gets no address before a person confirms it (§5.15). */
+  function needsHook(row: AutomationRow, patch: PatchInput, principal: Principal): boolean {
+    if ((patch.trigger?.kind ?? row.trigger_kind) !== 'webhook') return false;
+    if (confirms(row, patch, principal))
+      return row.webhook_token === null || row.webhook_secret_ref === null;
+    return row.webhook_token === null && row.author_kind === 'user';
   }
 
   /** Removes a secret that no row came to hold. */
@@ -80,77 +58,24 @@ export function createDefinitions(ctx: AutomationsCtx, dispatcher: Pick<Dispatch
   return {
     async create(owner: Owner, draft: DraftInput, principal: Principal): Promise<string> {
       const id = ctx.ids.next(PREFIX[owner]);
-      const columns = columnsOf(ctx, owner, draft);
+      // Checked before the vault is asked for a secret, and again with the write.
+      columnsOf(ctx, owner, draft);
       db.write((tx) => assertRoom(tx, owner, draft.agentId));
       const webhook = draft.trigger.kind === 'webhook' ? await hook(id, principal) : {};
-      return holding(id, principal, () =>
-        db.write((tx) => {
-          assertRoom(tx, owner, draft.agentId);
-          const now = clock.now();
-          const on = draft.enabled !== false;
-          const schedule = { trigger_kind: draft.trigger.kind, cron: null, tz: null, ...columns };
-          insertRow(tx.conn, 'automations', {
-            id,
-            owner_kind: owner,
-            ...columns,
-            ...webhook,
-            enabled: on ? 1 : 0,
-            paused_reason: on ? null : 'user',
-            ...fromNow(schedule, now),
-            ...(on ? {} : { next_run_at: null }),
-            created_at: now,
-            updated_at: now,
-          });
-          announce(ctx, tx, requireAutomation(tx.conn, id), 'automation.created', principal);
-          return id;
-        }),
+      return holding(
+        id,
+        principal,
+        () => db.write((tx) => insert(ctx, tx, owner, draft, { id, webhook, principal })).id,
       );
     },
 
     async update(id: string, patch: PatchInput, principal: Principal): Promise<void> {
       const stored = requireAutomation(db.conn, id);
-      const needsHook = patch.trigger?.kind === 'webhook' && stored.webhook_token === null;
       columnsOf(ctx, stored.owner_kind, patch, stored);
-      const webhook = needsHook ? await hook(id, principal) : {};
-      const write = () =>
-        db.write((tx) => {
-          const before = requireAutomation(tx.conn, id);
-          const columns = { ...columnsOf(ctx, before.owner_kind, patch, before), ...webhook };
-          const now = clock.now();
-          const after = { ...before, ...columns };
-          const moved =
-            after.cron !== before.cron ||
-            after.tz !== before.tz ||
-            after.trigger_kind !== before.trigger_kind;
-          const leaves = before.trigger_kind === 'webhook' && after.trigger_kind !== 'webhook';
-          if (leaves) ctx.secrets.remove(tx, id, principal);
-          // A conversation belongs to the agent that answers in it.
-          const moves = after.agent_id !== before.agent_id;
-          if (moves) ctx.engine.releaseThreads(tx, id);
-          const confirmed = patch.confirmAuthor === true && before.author_kind === 'agent';
-          patchAutomation(tx.conn, id, {
-            ...columns,
-            ...(leaves ? { webhook_token: null, webhook_secret_ref: null } : {}),
-            ...(moved ? fromNow(after, now) : {}),
-            ...(moved && before.enabled === 0 ? { next_run_at: null } : {}),
-            ...(patch.precheck === undefined ? {} : { last_fingerprint: null }),
-            ...(moves ? { run_conversation_id: null } : {}),
-            ...(patch.resetHandoff || confirmed ? { handoff_after: now } : {}),
-            ...(confirmed
-              ? { author_kind: 'user', author_run_id: null, origin_mode_cap: null, chain_depth: 0 }
-              : {}),
-            rev: before.rev + 1,
-            updated_at: now,
-          });
-          const row = requireAutomation(tx.conn, id);
-          const refused =
-            confirmed && row.paused_reason === 'needs-confirmation'
-              ? enable(ctx, tx, row, principal)
-              : null;
-          announce(ctx, tx, requireAutomation(tx.conn, id), 'automation.updated', principal);
-          return refused;
-        });
-      const refused = needsHook ? await holding(id, principal, write) : write();
+      const needs = needsHook(stored, patch, principal);
+      const webhook = needs ? await hook(id, principal, stored.webhook_token) : {};
+      const write = () => db.write((tx) => edit(ctx, tx, id, patch, { webhook, principal }));
+      const refused = needs ? await holding(id, principal, write) : write();
       // The edit is saved. Only turning it on was refused.
       if (refused) throw new KodaError(refused);
     },
@@ -165,7 +90,7 @@ export function createDefinitions(ctx: AutomationsCtx, dispatcher: Pick<Dispatch
         }
         const refused = enable(ctx, tx, automation, principal);
         if (!refused)
-          announce(ctx, tx, requireAutomation(tx.conn, id), 'automation.updated', principal);
+          announce(ctx, tx, requireAutomation(tx.conn, id), 'automation.updated', { principal });
         return refused;
       });
       // Thrown after the commit: the cause that was found is recorded.
@@ -176,35 +101,14 @@ export function createDefinitions(ctx: AutomationsCtx, dispatcher: Pick<Dispatch
       const source = requireAutomation(db.conn, id);
       const copyId = ctx.ids.next(PREFIX[source.owner_kind]);
       const webhook =
-        source.trigger_kind === 'webhook'
+        source.trigger_kind === 'webhook' && !unconfirmed(source)
           ? await hook(copyId, principal)
           : { webhook_token: null, webhook_secret_ref: null };
       return holding(copyId, principal, () =>
         db.write((tx) => {
           const row = requireAutomation(tx.conn, id);
           assertRoom(tx, row.owner_kind, row.agent_id);
-          const now = clock.now();
-          insertRow(tx.conn, 'automations', {
-            ...row,
-            ...webhook,
-            id: copyId,
-            name,
-            enabled: 0,
-            // What came with an import still has to be reviewed on this computer.
-            paused_reason: row.paused_reason === 'import' ? 'import' : 'user',
-            paused_on: null,
-            runs_on_host: 0,
-            rev: 1,
-            run_conversation_id: null,
-            handoff_after: null,
-            consecutive_failures: 0,
-            last_scheduled_at: now,
-            next_run_at: null,
-            last_fingerprint: null,
-            created_at: now,
-            updated_at: now,
-          });
-          announce(ctx, tx, requireAutomation(tx.conn, copyId), 'automation.created', principal);
+          insertCopy(ctx, tx, row, { ...webhook, id: copyId, name }, principal);
           return copyId;
         }),
       );
@@ -249,7 +153,7 @@ export function createDefinitions(ctx: AutomationsCtx, dispatcher: Pick<Dispatch
           rev: row.rev + 1,
           updated_at: clock.now(),
         });
-        announce(ctx, tx, row, 'automation.updated', principal);
+        announce(ctx, tx, row, 'automation.updated', { principal });
       });
     },
   };

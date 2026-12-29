@@ -42,6 +42,22 @@ describe('L18 §2.6 transaction delivery', () => {
       expect(subscriber).toHaveBeenCalledTimes(1);
     },
   );
+  it('L18 AC 21: a stored event names the run that caused it, and nobody else', () => {
+    t.db.conn.pragma('foreign_keys = OFF');
+    const runId = t.ids.next('run');
+    t.db.write((tx) => {
+      publishEvent(t.deps, tx, 'skill.created', 'system', t.authored, {
+        entityKind: 'skill',
+        entityId: t.authored.skillId,
+        runId,
+      });
+      publishEvent(t.deps, tx, 'skill.revised', 'system', t.authored);
+    });
+    expect(t.db.conn.prepare('select run_id from events order by id').pluck().all()).toEqual([
+      runId,
+      null,
+    ]);
+  });
   it('rolls back both paths on an unexpected payload without disclosing the field value', () => {
     const subscriber = vi.fn();
     t.deps.domainBus.on('skill.created', subscriber);
