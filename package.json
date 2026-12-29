@@ -20,7 +20,7 @@
     "build:web": "vite build --config vite.web.config.ts",
     "preview:web": "vite preview --config vite.web.config.ts --port 4173 --strictPort",
     "package": "electron-vite build && node --experimental-strip-types scripts/release-bundle.ts && electron-builder",
-    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json && node --max-old-space-size=3072 ./node_modules/typescript/bin/tsc --noEmit -p tsconfig.core.json",
+    "typecheck": "node scripts/typecheck.mjs",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -157,6 +157,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.75.0",
+    "typescript-native": "npm:typescript@7.0.2",
     "vite": "^8.4.2",
     "vitest": "^5.1.2"
   },
