@@ -57,6 +57,8 @@ it('L20 AC 10 / L20 AC 21: attaches only compatible Bitbucket accounts, restores
   ).value;
   expect(() => identity(deps, first.id, 'github')).toThrow('git.profile_incompatible');
   expect(identity(deps, second.id, 'github')?.id).toBe(second.id);
+  expect(identity(deps, null, 'github')).toBeUndefined();
+  expect(identity(deps, null, 'bitbucket')?.id).toBe(first.id);
   const id = copy.repoId;
   t.db.write(({ conn }) =>
     conn

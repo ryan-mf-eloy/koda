@@ -32,14 +32,14 @@ function view(ctx: MockContext, p: GitProfileView): GitProfileView {
   };
 }
 export function assigned(ctx: MockContext, repo: RepoView) {
-  const { profile } = resolveRepoProfile(ctx.state.code.profiles, repo.gitProfileId);
+  const { profile } = resolveRepoProfile(ctx.state.code.profiles, repo.gitProfileId, repo.host);
   if (!profile) return;
   if (!isCompatible(profile.provider, repo.host)) fail('git.profile_incompatible');
   return profile;
 }
 export function forgeStatus(ctx: MockContext, r: RepoView): ForgeStatus {
   if (r.host === 'local') return { state: 'no-account' };
-  const { profile } = resolveRepoProfile(ctx.state.code.profiles, r.gitProfileId);
+  const { profile } = resolveRepoProfile(ctx.state.code.profiles, r.gitProfileId, r.host);
   const accounts = ctx.state.connections.catalogue.get(r.host)?.view.accounts ?? [];
   const acc = profile?.accountId
     ? accounts.find((a) => a.id === profile.accountId)

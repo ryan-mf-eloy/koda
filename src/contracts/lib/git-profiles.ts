@@ -13,15 +13,20 @@ export interface RepoProfile {
   inherited: boolean;
 }
 
-/** The profile a project works under: its own choice when it still exists, else the default. */
+/**
+ * The profile a project works under: its own choice when it still exists, else the default. A
+ * default of another service does not apply to a project on `host`, which then has no profile.
+ */
 export function resolveRepoProfile(
   profiles: GitProfile[],
   assigned: ID | null | undefined,
+  host: GitHost = 'local',
 ): RepoProfile {
   const own = assigned ? profiles.find((profile) => profile.id === assigned) : undefined;
-  return own
-    ? { profile: own, inherited: false }
-    : { profile: defaultProfile(profiles), inherited: true };
+  if (own) return { profile: own, inherited: false };
+  const fallback = defaultProfile(profiles);
+  const usable = fallback && isCompatible(fallback.provider, host);
+  return { profile: usable ? fallback : undefined, inherited: true };
 }
 
 /**
@@ -43,12 +48,12 @@ export function profilesForHost(profiles: GitProfile[], host: GitHost): GitProfi
 /** How many projects work under each profile, counting the ones that follow the default. */
 export function profileUsage(
   profiles: GitProfile[],
-  repos: Pick<Repo, 'id'>[],
+  repos: Pick<Repo, 'id' | 'host'>[],
   byRepo: Record<ID, ID | null | undefined>,
 ): Record<ID, number> {
   const usage: Record<ID, number> = Object.fromEntries(profiles.map((profile) => [profile.id, 0]));
   for (const repo of repos) {
-    const { profile } = resolveRepoProfile(profiles, byRepo[repo.id]);
+    const { profile } = resolveRepoProfile(profiles, byRepo[repo.id], repo.host);
     if (profile) usage[profile.id] = (usage[profile.id] ?? 0) + 1;
   }
   return usage;

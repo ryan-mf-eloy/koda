@@ -17,7 +17,7 @@ const quiet =
 export function GitProfileButton({ repo }: GitProfileButtonProps) {
   const { t } = useTranslation('code');
   const navigate = useNavigate();
-  const { profile, inherited, status, refetch } = useRepoGitProfile(repo);
+  const { profile, inherited, empty, status, refetch } = useRepoGitProfile(repo);
   if (status === 'error')
     return (
       <button type="button" className={quiet} onClick={() => void refetch()}>
@@ -31,7 +31,7 @@ export function GitProfileButton({ repo }: GitProfileButtonProps) {
       </span>
     );
 
-  if (!profile) {
+  if (empty) {
     return (
       <button type="button" className={quiet} onClick={() => navigate('/settings/git')}>
         <UserRoundPlus aria-hidden strokeWidth={1.75} className="size-3.5 shrink-0" />
@@ -40,6 +40,8 @@ export function GitProfileButton({ repo }: GitProfileButtonProps) {
     );
   }
 
+  const label = profile?.label ?? t('profile.none');
+  const followsDefault = profile && inherited;
   return (
     <GitProfileMenu
       repo={repo}
@@ -47,13 +49,17 @@ export function GitProfileButton({ repo }: GitProfileButtonProps) {
         <button
           type="button"
           aria-label={t('profile.changeLabel', {
-            current: inherited ? `${profile.label} ${t('profile.default')}` : profile.label,
+            current: followsDefault ? `${label} ${t('profile.default')}` : label,
           })}
           className={quiet}
         >
-          <GitProviderMark provider={profile.provider} className="shrink-0 text-fg-muted" />
-          <span className="max-w-24 truncate @4xl/code:max-w-40">{profile.label}</span>
-          {inherited ? (
+          {profile ? (
+            <GitProviderMark provider={profile.provider} className="shrink-0 text-fg-muted" />
+          ) : (
+            <UserRoundPlus aria-hidden strokeWidth={1.75} className="size-3.5 shrink-0" />
+          )}
+          <span className="max-w-24 truncate @4xl/code:max-w-40">{label}</span>
+          {followsDefault ? (
             <>
               {' '}
               <span className="sr-only text-xs text-fg-muted @4xl/code:not-sr-only">

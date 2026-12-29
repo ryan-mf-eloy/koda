@@ -32,6 +32,8 @@
     "title": "Agents in this project work as",
     "default": "Default",
     "add": "Add a Git profile",
+    "none": "No Git profile",
+    "repositoryIdentity": "Committing with this repository's own Git identity",
     "useDefault": "Use the default profile",
     "manage": "Manage profiles",
     "blocked": "{{service}} account — this project is on {{host}}",

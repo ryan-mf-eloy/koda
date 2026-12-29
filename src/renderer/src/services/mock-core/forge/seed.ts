@@ -28,7 +28,8 @@ function comment({ replies, author: writer, ...row }: Comment): ReviewCommentVie
 function seedPipelines(state: MockCode) {
   for (const { failureSummary, ...item } of structuredClone(pipelines)) {
     const repoId = fixtureId('rep', item.repoId);
-    const { profile } = resolveRepoProfile(state.profiles, state.repo(repoId).gitProfileId);
+    const { gitProfileId, host } = state.repo(repoId);
+    const { profile } = resolveRepoProfile(state.profiles, gitProfileId, host);
     const summaries = new Map<string, string>();
     if (profile?.accountId && failureSummary) summaries.set(profile.accountId, failureSummary);
     state.pipelines.set(item.id, {

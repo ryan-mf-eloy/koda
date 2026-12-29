@@ -17,7 +17,7 @@ const row =
 export function CommitIdentity({ repo }: CommitIdentityProps) {
   const { t } = useTranslation('code');
   const navigate = useNavigate();
-  const { profile, status, refetch } = useRepoGitProfile(repo);
+  const { profile, empty, status, refetch } = useRepoGitProfile(repo);
   if (status === 'error')
     return (
       <button type="button" className={row} onClick={() => void refetch()}>
@@ -27,12 +27,37 @@ export function CommitIdentity({ repo }: CommitIdentityProps) {
   if (status !== 'ready')
     return <span className={row}>{status === 'unavailable' ? t('common:coming_soon') : '…'}</span>;
 
-  if (!profile) {
+  if (empty) {
     return (
       <button type="button" className={row} onClick={() => navigate('/settings/git')}>
         <UserRoundPlus aria-hidden strokeWidth={1.75} className="size-3.5 shrink-0" />
         <span className="truncate">{t('profile.add')}</span>
       </button>
+    );
+  }
+
+  if (!profile) {
+    return (
+      <GitProfileMenu
+        repo={repo}
+        side="top"
+        align="start"
+        trigger={
+          <button
+            type="button"
+            aria-label={t('profile.changeLabel', { current: t('profile.repositoryIdentity') })}
+            className={row}
+          >
+            <UserRoundPlus aria-hidden strokeWidth={1.75} className="size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{t('profile.repositoryIdentity')}</span>
+            <ChevronsUpDown
+              aria-hidden
+              strokeWidth={1.75}
+              className="size-3.5 shrink-0 text-fg-muted"
+            />
+          </button>
+        }
+      />
     );
   }
 

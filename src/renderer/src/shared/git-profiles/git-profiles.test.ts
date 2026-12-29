@@ -42,6 +42,15 @@ describe('git profile rules', () => {
     expect(resolveRepoProfile([], 'work').profile).toBeUndefined();
   });
 
+  it('R4052: does not lend the default to a project on another service', () => {
+    expect(resolveRepoProfile(all, null, 'gitlab')).toEqual({
+      profile: undefined,
+      inherited: true,
+    });
+    expect(resolveRepoProfile(all, null, 'local').profile).toBe(work);
+    expect(resolveRepoProfile(all, 'work', 'gitlab')).toEqual({ profile: work, inherited: false });
+  });
+
   it('matches profiles to hosts and lists usable ones first', () => {
     expect(isCompatible('github', 'github')).toBe(true);
     expect(isCompatible('gitlab', 'github')).toBe(false);
@@ -55,7 +64,12 @@ describe('git profile rules', () => {
   });
 
   it('counts projects per profile, including the ones on the default', () => {
-    const repos = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    const repos = [
+      { id: 'a', host: 'gitlab' as const },
+      { id: 'b', host: 'github' as const },
+      { id: 'c', host: 'local' as const },
+      { id: 'd', host: 'bitbucket' as const },
+    ];
     expect(profileUsage(all, repos, { a: 'client', b: null })).toEqual({
       work: 2,
       personal: 0,

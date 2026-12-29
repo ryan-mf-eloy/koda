@@ -80,9 +80,14 @@ export function useGitProfiles() {
   return { ...query, profiles: data?.profiles ?? [], usage };
 }
 
-export function useRepoGitProfile(repo: Pick<Repo, 'gitProfileId'> | undefined) {
+export function useRepoGitProfile(repo: Pick<Repo, 'gitProfileId' | 'host'> | undefined) {
   const { profiles, status, refetch } = useGitProfiles();
-  return { ...resolveRepoProfile(profiles, repo?.gitProfileId ?? null), status, refetch };
+  return {
+    ...resolveRepoProfile(profiles, repo?.gitProfileId ?? null, repo?.host),
+    empty: profiles.length === 0,
+    status,
+    refetch,
+  };
 }
 
 /** Keep draft requests distinct, even when a host also includes them in the open feed. */

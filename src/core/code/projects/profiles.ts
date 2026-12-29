@@ -24,10 +24,10 @@ type Methods =
   | 'setDefaultGitProfile'
   | 'removeGitProfile'
   | 'restoreGitProfiles';
-type Assignment = { id: RepoView['id']; forge: RepoView['host']; profile: string | null };
+type Assignment = { id: RepoView['id']; host: RepoView['host']; profile: string | null };
 function assignments(d: ProjectsDeps) {
   return d.db.conn
-    .prepare('select id,forge,git_profile_id as profile from repos order by id')
+    .prepare('select id,forge as host,git_profile_id as profile from repos order by id')
     .all() as Assignment[];
 }
 function list(d: ProjectsDeps) {
@@ -73,17 +73,11 @@ function requireProfile(all: GitProfileView[], id: string) {
   if (!p) throw new KodaError('profile.invalid');
   return p;
 }
-export function identity(
-  d: ProjectsDeps,
-  id: string | null,
-  host: RepoView['host'],
-  purpose: 'git' | 'forge' = 'git',
-) {
+export function identity(d: ProjectsDeps, id: string | null, host: RepoView['host']) {
   const all = list(d);
-  const pick = id ?? resolveRepoProfile(all.map(model), null).profile?.id;
+  const pick = id ?? resolveRepoProfile(all.map(model), null, host).profile?.id;
   if (!pick) return;
   const p = requireProfile(all, pick);
-  if (purpose === 'forge' && id === null && p.provider !== host) return;
   if (!isCompatible(p.provider, host)) throw new KodaError('git.profile_incompatible');
   return p;
 }
@@ -96,7 +90,7 @@ function save(d: ProjectsDeps, p: GitProfileView) {
     issues.push('account');
   if (issues.length)
     throw new KodaError('profile.invalid', { params: { issues: issues.join(',') } });
-  if (assignments(d).some((a) => a.profile === p.id && !isCompatible(p.provider, a.forge)))
+  if (assignments(d).some((a) => a.profile === p.id && !isCompatible(p.provider, a.host)))
     throw new KodaError('git.profile_incompatible');
   const now = d.clock.now();
   d.db.conn
@@ -203,7 +197,7 @@ export function profiles(d: ProjectsDeps): Pick<ProjectService, Methods> {
         const moved = assignments(d).filter((a) => a.profile === id);
         if (moveTo) {
           const target = requireProfile(all, moveTo);
-          if (moved.some((a) => !isCompatible(target.provider, a.forge)))
+          if (moved.some((a) => !isCompatible(target.provider, a.host)))
             throw new KodaError('git.profile_incompatible');
         }
         tx.conn

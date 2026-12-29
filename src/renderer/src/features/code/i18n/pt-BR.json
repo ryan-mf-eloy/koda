@@ -32,6 +32,8 @@
     "title": "Os agentes neste projeto trabalham como",
     "default": "Padrão",
     "add": "Adicionar perfil de Git",
+    "none": "Sem perfil de Git",
+    "repositoryIdentity": "Commit com a identidade Git do próprio repositório",
     "useDefault": "Usar o perfil padrão",
     "manage": "Gerenciar perfis",
     "blocked": "Conta do {{service}} — este projeto está no {{host}}",

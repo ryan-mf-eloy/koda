@@ -371,7 +371,8 @@ Its caller also supplies the reviewed configuration digest (R2358).
 Change-feed topics: `repos`, `repo:<id>`, `worktrees`, `worktree:<id>`, `git-profiles`,
 `terminal:<id>`, `pulls`, `issues`, `pipelines`. The last three are collections. A changed
 forge record carries the repository id and object key, separated by `#`. Each query watches
-its collection as well as the repository and its account selection (R3250).
+its collection as well as the repository and its account selection (R3250). The project list
+also watches `integrations`, which decide the pull and checks of each worktree (R4053).
 
 **Persisted** domain events use the names of the L18 §2.6 catalogue (the single list of names and
 of what is stored, R44). Payload: `{ repoId, number?, branch?, headSha?, state?, draft?,
@@ -817,7 +818,7 @@ polling before closing the account manager and storage (R3238).
   `git.identity_missing` if that is empty.
 - Compatibility: `isCompatible(provider, forge)` (`local` profiles fit every repo; `local` repos
   accept every profile). An incompatible pick is refused by `updateProject`
-  (`git.profile_incompatible`).
+  (`git.profile_incompatible`). An incompatible default counts as no profile (R4052).
 - Identity: `GIT_AUTHOR_NAME`/`GIT_AUTHOR_EMAIL`/`GIT_COMMITTER_NAME`/`GIT_COMMITTER_EMAIL` from
   the profile on every commit (the L03 git consumer list), never written to the repo config.
 - Signing: SSH → `-c gpg.format=ssh -c user.signingkey=<key> -c commit.gpgsign=true` (uses the
@@ -987,10 +988,12 @@ for reflected credential material before returning or caching it.
   selection visible and fail the operation. A removed profile account
   requires a new selection. Never infer an enterprise provider when
   multiple forge brands share a host (R2386).
-  If an inherited Git profile belongs to another provider, ignore its account
-  for forge reads. Resolve the integration default for the project host or
-  report `no-account`. Project settings remain readable. An explicit
-  incompatible choice still fails at `updateProject` (R3980).
+  An inherited Git profile of another provider does not apply to the project,
+  for forge reads or for Git commands. Resolve the integration default for the
+  project host or report `no-account`. Commits use the repository's own Git
+  identity, and the screens say so instead of naming the default profile.
+  Usage counts leave the project out. An explicit incompatible choice still
+  fails at `updateProject` (R3980, R4052).
 - Auth paths (device flow, `gh`/`glab` reuse, PAT, enterprise) are owned by L16 §5.2.
 - Mapping GitHub → views: PR `draft` → `state 'draft'`; `reviewDecision` from GraphQL
   (`REVIEW_REQUIRED` → `review-required`); `mergeable` from `mergeable_state` (`clean`,

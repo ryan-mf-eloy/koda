@@ -21,7 +21,7 @@ export function GitProfileMenuItems({ repo }: GitProfileMenuItemsProps) {
   const { t } = useTranslation('code');
   const navigate = useNavigate();
   const { options, value, inherited, choose, status } = useGitProfilePicker(repo);
-  const fallback = options.find((option) => option.profile.isDefault)?.profile;
+  const fallback = options.find((option) => option.profile.isDefault && !option.blocked)?.profile;
 
   if (status !== 'ready')
     return <MenuItem onSelect={() => navigate('/settings/git')}>{t('profile.manage')}</MenuItem>;
