@@ -46,6 +46,7 @@ export const ComputerSessionViewSchema = z.strictObject({
   conversationId: ConversationIdSchema,
   profileId: BrowserProfileIdSchema.optional(),
   hostId: idSchema('hst').optional(),
+  url: PageUrl.optional(),
   askEveryAction: z.boolean(),
   actionCount: Count,
   startedAt: IsoTime,

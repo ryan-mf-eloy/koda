@@ -32,10 +32,13 @@ const failed = () => new KodaError('computer.driver_failed');
 const Nothing = z.unknown().transform(() => undefined);
 const Cursor = DriverPointSchema.nullable();
 
+/** The device, and what a portal gives with it. */
+export type OpenedDriver = z.infer<typeof DriverOpenedSchema> & { driver: InputDriver };
+
 /** An `InputDriver` whose device is in another process (L23 §5.4). */
 export interface DriverConnection {
   readonly epoch: number;
-  open(backend: InputBackend): Promise<InputDriver>;
+  open(backend: InputBackend, restoreToken?: string): Promise<OpenedDriver>;
   close(): void;
 }
 
@@ -114,9 +117,13 @@ export function connectDriver(deps: {
 
   return {
     epoch: deps.epoch,
-    async open(backend) {
-      await ask({ op: 'open', backend }, DriverOpenedSchema, OPEN_MS);
-      return {
+    async open(backend, restoreToken) {
+      const opened = await ask(
+        { op: 'open', backend, ...(restoreToken ? { restoreToken } : {}) },
+        DriverOpenedSchema,
+        OPEN_MS,
+      );
+      const driver: InputDriver = {
         backend,
         cursor: () => ask({ op: 'cursor' }, Cursor),
         move: (to) => act({ op: 'move', to }),
@@ -131,6 +138,7 @@ export function connectDriver(deps: {
         releaseAll: () => act({ op: 'releaseAll' }),
         activity: () => ask({ op: 'activity' }, DriverActivitySchema),
       };
+      return { ...opened, driver };
     },
     close: () => void drop(),
   };

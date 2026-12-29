@@ -26,6 +26,7 @@ const Grants = z.array(
 export type Grant = z.infer<typeof Grants>[number];
 const Takeover = z.strictObject({
   reasonKey: z.string(),
+  reason: z.string().optional(),
   url: z.string().optional(),
   requestedAt: z.string(),
   expiresAt: z.string(),

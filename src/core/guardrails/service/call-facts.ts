@@ -1,7 +1,7 @@
 import * as z from 'zod';
 import type { ToolClass } from '@koda/contracts/entities/tool';
 import type { ShellTarget } from '../argv/types';
-import type { CallFacts, PathTarget, Persistence } from '../decide/types';
+import type { CallFacts, ComputerFacts, PathTarget, Persistence } from '../decide/types';
 import { resolvePath } from '../paths/resolve';
 import type { DecisionFacts, ToolFacts } from '../ports';
 
@@ -91,6 +91,14 @@ function gitRetry({ toolName, args }: DeriveOptions): Pick<CallFacts, 'git'> {
     },
   };
 }
+/** Without the facts of the action nothing says what it touches: the person looks each time. */
+const UNKNOWN_ACTION: ComputerFacts & { ownObservationOnly: boolean } = {
+  askAlways: true,
+  granted: false,
+  grantOffered: false,
+  ownObservationOnly: false,
+};
+
 export function deriveCallFacts(o: DeriveOptions): CallFacts {
   const parsed = ArgsSchema.safeParse(o.args);
   const args = parsed.success ? parsed.data : {};
@@ -128,10 +136,12 @@ export function deriveCallFacts(o: DeriveOptions): CallFacts {
           ...(inexactLine ? { inexact: true as const } : {}),
         }
       : null);
+  const computer = f.computer?.() ?? (o.tool?.computer ? UNKNOWN_ACTION : undefined);
   const inexact = inexactLine || (o.facts === undefined && looksRedacted(o.args));
   return {
     ...(f.unconfinedRuntime ? { unconfinedRuntime: true } : {}),
     ...(f.git ? { git: f.git } : gitRetry(o)),
+    ...(computer ? { computer } : {}),
     toolName: o.toolName,
     classes: o.classes,
     persistence: f.persistence ?? persistenceOf(o.tool?.persistence),
@@ -149,7 +159,8 @@ export function deriveCallFacts(o: DeriveOptions): CallFacts {
     replyInPlace: f.replyInPlace ?? false,
     grantBorrowed: f.grantBorrowed ?? false,
     externalRead: f.externalRead ?? false,
-    computerOwnObservationOnly: f.computerOwnObservationOnly ?? false,
+    computerOwnObservationOnly:
+      computer?.ownObservationOnly ?? f.computerOwnObservationOnly ?? false,
     skillFolderWrite: f.skillFolderWrite ?? false,
     inexact,
   };

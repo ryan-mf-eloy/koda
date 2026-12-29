@@ -1,6 +1,7 @@
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
 import {
+  COMPUTER_ACTION_CLASSES,
   COMPUTER_END_REASONS,
   COMPUTER_KINDS,
   COMPUTER_PAUSES,
@@ -218,6 +219,9 @@ const ToolCallRow = z.object({
   added: Count.optional(),
   removed: Count.optional(),
   output: z.string().max(2_000).optional(),
+  /** Of an action in the browser or on the screen: what it does there, and the picture after it. */
+  actionClass: z.enum(COMPUTER_ACTION_CLASSES).optional(),
+  frame: BlobIdSchema.optional(),
 });
 
 const t = <T extends string>(type: T) => z.literal(type);

@@ -8,7 +8,7 @@ import { LEGS } from './transport';
 // L28 §5.4. Both test builds include the three test hooks.
 
 /** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
-const DESKTOP = /^computer\.(permissions|takeover)\..+$/;
+const DESKTOP = /^computer\.permissions\..+$/;
 /** B1 and B2 of M10 serve the hosts, their links and what goes over them. */
 const LINKS =
   /^hosts\.(archive|browse|confirmProxyCommand|connect|create|disconnect|forget|forwards\.(close|list|open)|get|list|metrics|probe|sshConfigAliases|test|trustKey|update)$/;
@@ -20,7 +20,7 @@ const MISSING: Record<string, (path: string, since: string) => boolean> = {
   real: (path, since) =>
     (since === '0.11' && !LINKS.test(path) && !WAY_IN.test(path)) || DESKTOP.test(path),
 };
-const SERVED: Record<string, number> = { mock: 556, real: 599 };
+const SERVED: Record<string, number> = { mock: 556, real: 602 };
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
   const missing = MISSING[leg.name];

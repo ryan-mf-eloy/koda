@@ -3,6 +3,7 @@ import type { UploadFlags } from '../entities/uploads';
 import type { ID, ISODate, Tone } from './common';
 import type { PermissionMode, ReasoningEffort } from './agent';
 import type {
+  ComputerActionClass,
   ComputerEndReason,
   ComputerKind,
   ComputerPause,
@@ -51,6 +52,10 @@ export interface ToolCall {
   added?: number;
   removed?: number;
   output?: string;
+  /** Of an action in the browser or on the screen (L23 §9). */
+  actionClass?: ComputerActionClass;
+  /** Blob of the picture after the action. */
+  frame?: ID;
 }
 
 export interface FormField {

@@ -111,6 +111,28 @@ was measured on X11. Note for each step what was seen, never what was typed.
 - **M8, buttons.** Press the stop shortcut over the desktop. The release of the right button opens no
   menu.
 
+- **M9, Wayland, first start.** On GNOME and on KDE Plasma, each with a screen at 125 %, turn desktop
+  use on and start a session. The desktop asks once. Choose the main screen. A click lands where the
+  picture shows it in each corner. The vault lists one entry "wayland-portal" that cannot be shown.
+- **M9, Wayland, next start.** End the session and start another, then restart Koda and start a third.
+  The desktop asks no more. Delete the entry in the vault: it asks again.
+- **M9, Wayland, no.** Refuse the dialog, then give the screen without the input, then with two screens
+  give the other one. Each time the agent gets `computer.permission_missing` and nothing moves.
+- **M9, Wayland, end.** Take the screen back in the indicator of the desktop while the agent works.
+  The session ends as failed within two seconds. Repeat with `systemctl --user restart
+xdg-desktop-portal` and with a changed scale. The next start works.
+- **M9, Wayland, stop.** Let the agent drag, press the stop shortcut, then look: the indicator of the
+  desktop is gone and no button or modifier stays down (`wev` or `libinput debug-events`). Note
+  whether the shortcut works at all, and whether the sign stays on top.
+- **M9, Wayland, input.** Scroll one notch down and one to the right, double-click a word, type
+  `ação ~ 日本 😀` with a US and an ABNT2 layout. Click on an answer of Koda while the agent clicks.
+  Note whether an injected event sets the idle time to zero.
+- **M9, `uinput`.** On Sway without a RemoteDesktop portal, start a session: it is not available. Turn
+  the opt-in on, read the question and refuse: the setting stays off. Accept. Without access to
+  `/dev/uinput` the start is refused. Give your account access with a udev rule of your own, log in
+  again and start. `libinput list-devices` shows "Koda virtual input" only during the session. Repeat
+  the steps for the stop and for the input, with the layout of the first and of the second place.
+
 ## Context checks on reference devices
 
 These checks extend M17 and M18 above. Record the exact build, OS, device and

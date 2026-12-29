@@ -7,7 +7,7 @@ import type { Actor } from './act';
 import { createPersonWatch } from './person';
 import type { DesktopPermissions, DesktopPlatform, SessionDeps } from './ports';
 import type { SessionRow } from './rows';
-import { screenWindows } from './screen';
+import { canUseScreen, screenWindows } from './screen';
 import type { Taints } from './taint';
 
 type Opening = Parameters<ComputerSessions['open']>[0];
@@ -136,12 +136,8 @@ export function createStarter(
   }: Opening): Promise<{ platform: DesktopPlatform; display: Display }> {
     const platform = deps.desktop;
     if (!settings.desktopEnabled() || needsRelaunch()) throw new KodaError('computer.disabled');
-    const support = platform?.support() ?? 'unavailable';
-    const usable =
-      support === 'native' ||
-      support === 'wayland-portal' ||
-      (support === 'wayland-no-portal' && platform?.backend() === 'uinput');
-    if (!platform || !usable || actor.hostId !== null) throw new KodaError('computer.unsupported');
+    if (!platform || !canUseScreen(platform) || actor.hostId !== null)
+      throw new KodaError('computer.unsupported');
     if (!platform.hotkeyRegistered()) throw new KodaError('computer.hotkey_unavailable');
     const permissions = await platform.permissions({ test: true });
     for (const permission of ['screen', 'accessibility'] as const) {
@@ -158,7 +154,7 @@ export function createStarter(
 
   async function connect(live: LiveSession, platform: DesktopPlatform, display: Display) {
     const { host } = platform;
-    const driver = await host.driver(platform.backend());
+    const driver = await host.driver(platform.backend(), display);
     const desktop: Desktop = {
       display,
       driver,

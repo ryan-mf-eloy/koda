@@ -218,6 +218,8 @@ export function createSecrets(deps: SecretsDeps): Secrets {
   const storePort: SecretStore = {
     resolve: store.resolve,
     resolveForSpawn: store.resolveForSpawn,
+    computerToken: store.computerToken,
+    setComputerToken: store.setComputerToken,
     deleteOwned: store.deleteOwned,
     claimForm: forms.claim,
     authorizeForm: forms.authorizeForm,

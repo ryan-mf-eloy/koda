@@ -1,7 +1,9 @@
+import type * as z from 'zod';
 import {
   DriverRequestSchema,
   MainToDriverSchema,
   type DriverActivity,
+  type DriverOpenedSchema,
   type DriverReply,
   type DriverRequest,
   type DriverToMain,
@@ -17,9 +19,20 @@ export interface CorePort {
   post(reply: DriverReply): void;
 }
 
+/** A device, and what a portal gives with it. */
+export type Opened = z.infer<typeof DriverOpenedSchema> & { device: Device };
+
 export interface DriverDeps {
-  /** Opens a backend. Rejects with a `DriverRefusal` when this system has none. */
-  open(backend: InputBackend): Promise<Device>;
+  /**
+   * Opens a backend. Rejects with a `DriverRefusal` when this system has none. Null: the person
+   * was asked and said no.
+   */
+  open(backend: InputBackend, restoreToken?: string): Promise<Opened | null>;
+  /**
+   * Wayland. A device lives as long as the process that opened it, so a fresh one has nothing to
+   * let go, and nothing here may open the X server beside it. `works` answers the self-test.
+   */
+  wayland?: { works(): Promise<boolean> };
   now(): number;
   platform: string;
   wait(ms: number): Promise<void>;
@@ -46,25 +59,36 @@ export function createDriver(deps: DriverDeps): Driver {
   const journal = new Journal(deps.now);
   const windows = new OwnWindows();
   let backend: InputBackend = 'robotjs';
-  let device: Promise<Device> | undefined;
+  let device: Promise<Opened | null> | undefined;
   let actions: ReturnType<typeof createActions> | undefined;
   /** Grows with each stop. A request of an older time ends at its next event. */
   let time = 0;
   let queue: Promise<unknown> = Promise.resolve();
 
-  const opened = (): Promise<Device> => {
-    device ??= deps.open(backend).then((ready) => {
-      actions = createActions({ ...deps, device: ready, journal, windows });
-      return ready;
-    });
+  const opened = (restoreToken?: string): Promise<Opened | null> => {
+    device ??= deps.open(backend, restoreToken).then(
+      (ready) => {
+        if (ready) actions = createActions({ ...deps, device: ready.device, journal, windows });
+        else device = undefined;
+        return ready;
+      },
+      (error: unknown) => {
+        // A portal can be there the next time.
+        device = undefined;
+        throw error;
+      },
+    );
     return device;
   };
 
   async function releaseAll(): Promise<void> {
     time += 1;
-    const ready = await opened();
+    if (deps.wayland && !device) return;
+    const ready = (await opened())?.device;
+    if (!ready) return;
     journal.record('button');
     ready.releaseAll();
+    await ready.settled?.();
     journal.record('button');
     actions?.forget();
   }
@@ -73,12 +97,17 @@ export function createDriver(deps: DriverDeps): Driver {
     if (request.op === 'open') {
       if (device && request.backend !== backend) device = undefined;
       backend = request.backend;
-      await opened();
-      return {};
+      const ready = await opened(request.restoreToken);
+      if (!ready) return {};
+      const { restoreToken, stream } = ready;
+      // The next session needs it once, and this process never again.
+      delete ready.restoreToken;
+      return { ...(restoreToken ? { restoreToken } : {}), ...(stream ? { stream } : {}) };
     }
     if (request.op === 'releaseAll') return releaseAll();
     if (!device) throw new DriverRefusal('computer.driver_failed');
-    const ready = await device;
+    const ready = (await device)?.device;
+    if (!ready) throw new DriverRefusal('computer.driver_failed');
     if (request.op === 'cursor') return ready.position();
     if (request.op === 'activity') {
       const activity: DriverActivity = {
@@ -88,13 +117,18 @@ export function createDriver(deps: DriverDeps): Driver {
       return activity;
     }
     if (received !== time) throw new DriverRefusal('computer.driver_failed');
-    await actions?.run(request, () => received !== time);
+    try {
+      await actions?.run(request, () => received !== time);
+    } finally {
+      await ready.settled?.();
+    }
   }
 
   async function selfTest(): Promise<boolean> {
-    const ready = await opened();
-    const start = ready.position();
-    if (!start) return false;
+    if (deps.wayland) return deps.wayland.works();
+    const ready = (await opened())?.device;
+    const start = ready?.position();
+    if (!ready || !start) return false;
     for (const step of [TEST_STEP, -TEST_STEP]) {
       journal.record('other');
       ready.move({ x: start.x + step, y: start.y });

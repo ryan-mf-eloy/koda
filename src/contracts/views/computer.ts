@@ -96,6 +96,8 @@ export interface ComputerSessionView {
   profileId?: ID;
   /** The machine whose browser or screen it is. Absent: this one. */
   hostId?: ID;
+  /** The page that a live browser shows, without what the log may not keep either. */
+  url?: string;
   /** The run read something from elsewhere, so each click and key asks (L23 §5.5). */
   askEveryAction: boolean;
   actionCount: number;

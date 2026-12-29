@@ -14,6 +14,8 @@ export {
   type Secrets,
   type SecretsDeps,
 } from './create-secrets';
+export { parseLoginValue } from './login-value';
+export { originAllowed } from './secret-cipher';
 export { AGENT_FORM_FIELD, AGENT_FORM_PURPOSE } from './agent-forms';
 export { bridgeKeyWrapper } from './bridge-key-wrapper';
 export { createEmitter as createSecurityEmitter } from './emit';

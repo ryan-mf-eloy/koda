@@ -9,9 +9,9 @@ import {
   sessionBrowser,
   type MaskOf,
   type ActionFacts,
-  type ComputerSessions,
   type DesktopPlatform,
   type SessionDeps,
+  type SessionService,
   type SessionRecords,
 } from '../../computer';
 import { MAIN_TO_CORE_CALLS } from '@koda/contracts/host-bridge';
@@ -37,7 +37,7 @@ const DAY_MS = 24 * 3_600_000;
 
 /** The computer sessions with their pictures (L23 §4.1, §5.3 to §5.8, §5.10). */
 export interface SessionsArea {
-  sessions: ComputerSessions;
+  sessions: SessionService;
   /** What L09 reads before a call of a computer tool. */
   facts: ActionFacts;
   queue: ComputerQueue;

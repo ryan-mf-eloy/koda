@@ -50,8 +50,12 @@ async function failure(call: () => Promise<unknown>) {
 
 describe('tools facade', () => {
   it('L08 AC 1: every wave-1 native is registered at boot with a schema, classes and group', async () => {
-    const { items, nextCursor } = await client.tools.list({ limit: 100 });
-    expect(nextCursor).toBeNull();
+    const items: Awaited<ReturnType<typeof client.tools.list>>['items'] = [];
+    for (let cursor: string | null | undefined; cursor !== null;) {
+      const page = await client.tools.list({ limit: 100, ...(cursor ? { cursor } : {}) });
+      items.push(...page.items);
+      cursor = page.nextCursor;
+    }
     const byName = new Map(items.map((item) => [item.name, item]));
     for (const [name, group] of Object.entries(WAVE_1)) {
       const view = byName.get(name);

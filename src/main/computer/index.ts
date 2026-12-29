@@ -31,7 +31,10 @@ export { nativeDialog } from './native-dialogs';
 const MARK = 24;
 
 /** A window on Wayland does not know where it is (L23 §5.4). */
-const located = !(process.platform === 'linux' && process.env['WAYLAND_DISPLAY']);
+const located = !(
+  process.platform === 'linux' &&
+  (process.env['WAYLAND_DISPLAY'] || process.env['XDG_SESSION_TYPE'] === 'wayland')
+);
 
 const permissions: ComputerDeps<MessagePortMain>['permissions'] = {
   platform: process.platform,

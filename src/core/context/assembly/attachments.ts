@@ -1,5 +1,5 @@
 import type { ModelProfile } from '@koda/contracts/entities/model';
-import type { AttachmentPart, Attachments } from '../../uploads';
+import { isPictureTool, type AttachmentPart, type Attachments } from '../../uploads';
 import type { ContextRun, HistoryEntry } from '../ports';
 import type { ContextResources } from './resources';
 import { attachmentRef } from '../compaction/layout';
@@ -46,7 +46,7 @@ export async function withFiles(
     for (let n = toolCalls.length - 1; n >= 0 && imageSlots > 0; n--) {
       const c = toolCalls[n]!;
       if (
-        c.toolName !== 'read_file' ||
+        !isPictureTool(c.toolName) ||
         c.status !== 'done' ||
         c.resolution ||
         pruned?.has(c.stepId)

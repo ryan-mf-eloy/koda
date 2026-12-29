@@ -5,5 +5,6 @@ export { createLiveView, type LiveEvent } from './live-view';
 export type * from './ports';
 export { recoverSessions } from './recover';
 export { SESSION_PAGE, sessionRows, toView, type StoredSession } from './rows';
+export { canUseScreen } from './screen';
 export { createSessions, type ApprovalNews, type SessionService } from './service';
 export { OWN_SOURCE } from './taint';

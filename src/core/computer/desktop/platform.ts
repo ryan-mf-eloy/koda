@@ -1,15 +1,16 @@
 import type { DesktopSupport } from '@koda/contracts/views';
 import type { DesktopHost } from '../ports';
 import type { DesktopPermissions, DesktopPlatform } from '../session';
+import type { WaylandChoice } from './wayland';
 
-/** Wayland gives no other program the pointer. The portal and `uinput` have their own driver. */
+/** Wayland gives no other program the pointer, so `wayland.ts` says what there is. */
 export function supportOf(
   platform: string,
   env: Readonly<Record<string, string | undefined>>,
 ): DesktopSupport {
   if (platform === 'darwin' || platform === 'win32') return 'native';
   if (platform !== 'linux') return 'unavailable';
-  if (env['WAYLAND_DISPLAY']) return 'wayland-no-portal';
+  if (env['WAYLAND_DISPLAY'] || env['XDG_SESSION_TYPE'] === 'wayland') return 'wayland-no-portal';
   return env['DISPLAY'] ? 'native' : 'unavailable';
 }
 
@@ -19,6 +20,8 @@ const TESTS = { screen: 'capture', accessibility: 'input' } as const;
 export function createDesktopPlatform(deps: {
   platform: string;
   support: DesktopSupport;
+  /** Absent: this is no Wayland session. */
+  wayland?: WaylandChoice | undefined;
   host: DesktopHost;
   hotkeyRegistered(): boolean;
 }): DesktopPlatform {
@@ -27,8 +30,8 @@ export function createDesktopPlatform(deps: {
 
   return {
     platform: deps.platform,
-    support: () => deps.support,
-    backend: () => 'robotjs',
+    support: () => deps.wayland?.support() ?? deps.support,
+    backend: () => deps.wayland?.backend() ?? 'robotjs',
     hotkeyRegistered: deps.hotkeyRegistered,
     host: deps.host,
     async permissions({ test }) {

@@ -25,6 +25,15 @@ export interface PathTarget {
 /** Persistence of a tool that writes Koda records the agent owns (L08 §2.1). */
 export type Persistence = 'memory' | 'skill' | 'routine' | 'record';
 
+/** L23 §5.5. Read again for each decision and right before the action, so a taint takes a grant away. */
+export interface ComputerFacts {
+  /** The action asks each time, and no grant covers it. */
+  askAlways: boolean;
+  /** "Allow for this session" already covers it. */
+  granted: boolean;
+  grantOffered: boolean;
+}
+
 export interface CallFacts {
   /** The CLI itself performs this operation outside Koda's native process sandbox. */
   unconfinedRuntime?: true;
@@ -83,6 +92,11 @@ export interface CallFacts {
   /** Step 24. */
   grantBorrowed: boolean;
   externalRead: boolean;
+  /**
+   * An action in a browser or on the screen, judged by L23 §5.5. It has no rule and no first use:
+   * both are wider than one site.
+   */
+  computer?: ComputerFacts;
   /** Step 14 exception: every taint source is this computer session's own observation. */
   computerOwnObservationOnly: boolean;
   /** A write into a materialised skill folder (an instruction file, §5.15 effect 2). */
@@ -154,6 +168,8 @@ export interface Evaluation {
   ruleId: string | null;
   alwaysOffered: boolean;
   proposedRule: RuleFields | null;
+  /** "Allow for this session" is a possible answer (L23 §5.5). */
+  sessionOffered: boolean;
   /** The classes after read-only classification and the additions of §5.7.4 and §5.15. */
   classes: ToolClass[];
   /** Exact targets for policy evaluation. The card builder redacts each before clipping. */
