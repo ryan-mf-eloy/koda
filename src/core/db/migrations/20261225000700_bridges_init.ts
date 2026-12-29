@@ -59,11 +59,12 @@ CREATE TABLE bridge_settings (
   account_id          TEXT    NOT NULL PRIMARY KEY REFERENCES integration_accounts (id) ON DELETE CASCADE,
   transcribe_voice    INTEGER NOT NULL DEFAULT 0 CHECK (transcribe_voice IN (0, 1)),
   transcribe_ack_at   INTEGER,
+  transcribe_model    TEXT,
   sender_hourly_limit INTEGER NOT NULL DEFAULT 30 CHECK (sender_hourly_limit BETWEEN 1 AND 300),
   sender_queue_limit  INTEGER NOT NULL DEFAULT 5 CHECK (sender_queue_limit BETWEEN 1 AND 20),
   template_name       TEXT CHECK (length(template_name) BETWEEN 1 AND 512),
   template_language   TEXT CHECK (length(template_language) BETWEEN 2 AND 6),
-  CHECK (transcribe_voice = 0 OR transcribe_ack_at IS NOT NULL),
+  CHECK (transcribe_voice = 0 OR (transcribe_ack_at IS NOT NULL AND transcribe_model IS NOT NULL)),
   CHECK ((template_name IS NULL) = (template_language IS NULL))
 ) STRICT;
 

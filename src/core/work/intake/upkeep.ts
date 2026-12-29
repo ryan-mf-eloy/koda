@@ -13,7 +13,7 @@ const MINUTE = 60_000;
 const UNUSED = 7 * 24 * 60 * MINUTE;
 
 export function createUpkeep(
-  deps: Pick<EventIntakeDeps, 'db' | 'clock' | 'accounts' | 'logger'> & {
+  deps: Pick<EventIntakeDeps, 'db' | 'clock' | 'accounts' | 'logger' | 'receivers'> & {
     interests: Interests;
     states: States;
     notes: Notes;
@@ -68,7 +68,10 @@ export function createUpkeep(
       db.write((tx) =>
         states.move(tx, row, 'failing', { code: 'automation.subscription_unverified' }),
       );
-    const used = row.receiver !== 'desktop' || interests.of(resourceOf(row)) !== undefined;
+    const used =
+      row.receiver !== 'desktop' ||
+      deps.receivers?.[row.source] !== undefined ||
+      interests.of(resourceOf(row)) !== undefined;
     if (used && note.unusedSince !== undefined)
       db.write((tx) => notes.patch(tx, row.id, { unusedSince: undefined }));
     if (!used && note.unusedSince === undefined)

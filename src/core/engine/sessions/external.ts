@@ -158,8 +158,8 @@ export function createExternalDelivery(ctx: EngineCtx) {
    * The answer `deliver` would give now, with the thread written, so that a bridge downloads or
    * transcribes nothing for a message that starts no run. `deliver` decides again with the files.
    */
-  const open = (raw: ExternalDelivery, authority: ExternalAuthority) =>
-    decide(raw, authority, undefined, (tx, input, agent, owner): OpenResult => {
+  const open = (raw: ExternalDelivery, authority: ExternalAuthority, outer?: WriteTx) =>
+    decide(raw, authority, outer, (tx, input, agent, owner): OpenResult => {
       const checked = check(tx, input, agent, owner);
       if (checked.status !== 'accepted') return checked;
       checked.create();

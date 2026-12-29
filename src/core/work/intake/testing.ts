@@ -10,6 +10,7 @@ import { createEventIntake } from './create';
 import type { KeySet } from './google-jwt';
 import type {
   AccountFacts,
+  DeliveryReceiver,
   EventInterest,
   KodaFacts,
   LinkInterest,
@@ -168,6 +169,7 @@ export function intakeHarness(t: TestBase, sources: readonly SourceDefinition[])
     /** How many reads of a Koda event fail first. */
     kodaFailures: 0,
   };
+  const receivers: Record<string, DeliveryReceiver> = {};
   let serial = 0;
 
   function boot() {
@@ -184,6 +186,7 @@ export function intakeHarness(t: TestBase, sources: readonly SourceDefinition[])
         reconcileMinutes: () => settings.reconcileMinutes,
       },
       sources,
+      receivers,
       accounts: {
         get: (id) => accounts.get(id),
         list: () => [...accounts.values()],
@@ -289,6 +292,8 @@ export function intakeHarness(t: TestBase, sources: readonly SourceDefinition[])
 
   const x = {
     h,
+    /** Set before a restart: what takes whole deliveries, by source. */
+    receivers,
     accounts,
     blobs,
     links,
