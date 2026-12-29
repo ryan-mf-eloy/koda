@@ -624,6 +624,25 @@ describe('the server', () => {
     expect(await ask(port, 'GET / HTTP/1.1\r\n\r\n')).toBe('');
   });
 
+  it('ends at once and writes nothing more when the Core closes without a drain', async () => {
+    const { remote, port, phone, pair, origin } = await start();
+    pair(testKey(5));
+    const device = await connected(phone(testKey(5)));
+    device.say('x');
+    await device.hear();
+    const stranger = openSocket({ port, origin });
+    await stranger.opened;
+    remote.abandon();
+    const head = t.feed.head();
+    const written = t.db.conn.prepare('select count(*) from events').pluck();
+    const before = written.get();
+    expect(await device.ended).toMatchObject({ code: 1012 });
+    await stranger.ended;
+    expect(await ask(port, 'GET / HTTP/1.1\r\n\r\n')).toBe('');
+    expect([t.feed.head(), written.get()]).toEqual([head, before]);
+    expect(t.clock.nextDueIn()).toBeUndefined();
+  });
+
   it('leaves nothing behind when it is off', async () => {
     const { remote, port, values, phone, pair } = await start();
     pair(testKey(5));

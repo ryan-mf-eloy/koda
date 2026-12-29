@@ -36,6 +36,8 @@ export function createServer(deps: ServerDeps) {
   let error: KodaError | undefined;
   let cancelDaily: CancelTimer | undefined;
   let queue: Promise<unknown> = Promise.resolve();
+  /** The database is closed or will be at once. Nothing is written or opened any more. */
+  let dead = false;
 
   function run<T>(work: () => Promise<T>): Promise<T> {
     const result = queue.then(work);
@@ -43,6 +45,7 @@ export function createServer(deps: ServerDeps) {
     return result;
   }
   function step(event: ServerEvent, why?: KodaError): boolean {
+    if (dead) return false;
     const next = serverStep(state, event);
     if (!next) return false;
     state = next;
@@ -51,6 +54,7 @@ export function createServer(deps: ServerDeps) {
     return true;
   }
   function tell(reach: RemoteReach, stopped?: StopReason): void {
+    if (dead) return;
     deps.db.write((tx) => {
       if (stopped)
         publishEvent(deps, tx, 'remote.server_stopped', 'system', { reach, reason: stopped });
@@ -97,6 +101,7 @@ export function createServer(deps: ServerDeps) {
   }
   /** From `starting` to `listening` or `error`. */
   async function open(next: ReachConfig): Promise<void> {
+    if (dead) throw new KodaError('core.shutting_down');
     config = next;
     try {
       checkReach(next);
@@ -118,6 +123,10 @@ export function createServer(deps: ServerDeps) {
       const failure = asKodaError(problem);
       step('failed', failure);
       throw failure;
+    }
+    if (dead) {
+      await front.close();
+      throw new KodaError('core.shutting_down');
     }
     tell(next.reach);
     everyDay();
@@ -155,6 +164,15 @@ export function createServer(deps: ServerDeps) {
         step('network');
         await open(current);
       }).catch(() => undefined),
+    /** For a Core that closes without a drain: the sockets end, and nothing is written. */
+    abandon(): void {
+      dead = true;
+      cancelDaily?.();
+      cancelDaily = undefined;
+      const old = front;
+      front = undefined;
+      void old?.close().catch(() => undefined);
+    },
     /** Waits for the changes that were asked for. */
     settled: () => run(() => Promise.resolve()),
     get state() {

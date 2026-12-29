@@ -46,7 +46,9 @@ export interface RemoteDeps
 export function createRemote(deps: RemoteDeps) {
   const { db, clock, settings } = deps;
   const limits = createLimits(deps);
+  let dead = false;
   const changed = () => {
+    if (dead) return;
     db.whenIdle(() =>
       db.write((tx) =>
         deps.feed.append(tx, [{ topic: 'remote', entityId: null, op: 'invalidate' }]),
@@ -57,7 +59,7 @@ export function createRemote(deps: RemoteDeps) {
   const listeners = new Set<() => void>();
 
   function failed(source: string | null, reason: string): void {
-    if (!limits.handshakeFailed(source)) return;
+    if (dead || !limits.handshakeFailed(source)) return;
     db.whenIdle(() =>
       db.write((tx) =>
         publishEvent(deps, tx, 'remote.handshake_failed', 'system', { source, reason }),
@@ -194,6 +196,12 @@ export function createRemote(deps: RemoteDeps) {
     networkChanged: () => oneByOne(() => server.network()),
     resumed: () => connections.checkExpiry(),
     shutdown: () => oneByOne(() => server.stop('shutdown')),
+    /** At once, for a Core that ends without a drain. */
+    abandon(): void {
+      connections.closeAll();
+      dead = true;
+      server.abandon();
+    },
 
     enable: (by: Principal) =>
       oneByOne(async () => {

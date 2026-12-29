@@ -11,7 +11,7 @@ export interface RemoteValues extends ReachConfig {
 }
 export interface RemoteSettings {
   read(): RemoteValues;
-  /** Writes what is named, in one step for the reader. */
+  /** Writes what is named: all of it or nothing. */
   write(change: Partial<RemoteValues>, by: Principal): Promise<void>;
 }
 

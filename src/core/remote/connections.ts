@@ -186,6 +186,8 @@ export function createConnections(deps: ConnectionsDeps) {
     /** A device got more time, or the computer woke up. */
     checkExpiry: arm,
     count: () => devices().length,
+    /** One device can have more than one connection. */
+    connectedDevices: () => new Set(devices().map(({ deviceId }) => deviceId)).size,
   };
 }
 export type Connections = ReturnType<typeof createConnections>;

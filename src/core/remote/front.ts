@@ -100,6 +100,8 @@ export async function openFront(
       address = fronted(await tailnet.up(config.port));
     } catch (error) {
       await listener.close();
+      // It can have done half of it. The first problem is the one to tell.
+      await tailnet.down().catch(() => undefined);
       throw error;
     }
   }

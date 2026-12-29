@@ -19,4 +19,5 @@ export type {
 export { restoreSeal } from './restore';
 export { remoteApi } from './rpc';
 export { createRemote, type Remote, type RemoteDeps } from './service';
+export { createTailnet } from './tailscale';
 export { SETTING_KEYS, type RemoteSettings, type RemoteValues } from './settings';
