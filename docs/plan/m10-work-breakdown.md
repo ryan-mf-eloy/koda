@@ -328,37 +328,37 @@ local pages. Where a row names two levels, both must pass.
 
 **B3, agents without a Core on the host**
 
-| Criterion  | Level              | Evidence                                                                                                           |
-| ---------- | ------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| L24b AC 21 | container          | A write outside the root, a direct connection, an allowed and a refused domain, and the image without `bwrap`      |
-| L24b AC 22 | container          | A CLI turn through the stream-local forward, through TCP and with both refused, with a watch on the token file     |
-| L24b AC 23 | fake SSH           | Refused URLs and an empty process log                                                                              |
-| L24b AC 24 | container          | A real push that asks for two hosts, and the job folder after it                                                   |
-| L24b AC 61 | container          | The contract suite over the OpenSSH client with a user certificate, and an unchanged `known_hosts`                 |
-| L24b AC 67 | container          | The sign-in of a fake CLI on port 1455, and the same port taken on the desktop                                     |
-| L24b AC 80 | container          | Fifty bad requests each second from another user, the audit rows and the next good call                            |
-| L24b AC 89 | fake SSH           | A bridge without the key and an answer with a wrong MAC                                                            |
-| L09 AC 48  | container          | The profile that `bwrap` receives, a mechanism that fails to start and a host with none                            |
-| L09 AC 81  | container          | A read under `~/.koda/`, the network namespace and one call with `--share-net`. The macOS forward is manual in M15 |
-| L20 AC 35  | container          | The two-step request of `git push` and the folder after it                                                         |
-| L28 AC 20  | container          | The modes offered for each CLI with both forwards refused and with one refused                                     |
-| L23 AC 29  | fake SSH, Chromium | A page on port 3000 of the host opened through the forward                                                         |
+| Criterion  | Level               | Evidence                                                                                                                                                                                                                                                           |
+| ---------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| L24b AC 21 | container, composed | A write outside the root, a direct connection, an allowed and a refused domain, the files of Koda and the host without `bwrap` (`compose/m10-host-sandbox.ssh.ts`). The launcher in `hosts/agentless/launch.test.ts`, the profile of a Mac in `mac-script.test.ts` |
+| L24b AC 22 | container           | A CLI turn through the stream-local forward, through TCP and with both refused, with a watch on the token file                                                                                                                                                     |
+| L24b AC 23 | fake SSH            | Refused URLs and an empty process log                                                                                                                                                                                                                              |
+| L24b AC 24 | container           | A real push that asks for two hosts, and the job folder after it                                                                                                                                                                                                   |
+| L24b AC 61 | container           | The contract suite over the OpenSSH client with a user certificate, and an unchanged `known_hosts`                                                                                                                                                                 |
+| L24b AC 67 | container           | The sign-in of a fake CLI on port 1455, and the same port taken on the desktop                                                                                                                                                                                     |
+| L24b AC 80 | container           | Fifty bad requests each second from another user, the audit rows and the next good call                                                                                                                                                                            |
+| L24b AC 89 | fake SSH            | A bridge without the key and an answer with a wrong MAC                                                                                                                                                                                                            |
+| L09 AC 48  | container, composed | The profile in `sandbox/host-fence.test.ts`, a mechanism that stops working and a host with none (`compose/m10-host-sandbox.ssh.ts`), the network of the host after a yes (`compose/m10-host-sandbox.test.ts`)                                                     |
+| L09 AC 81  | container, composed | A read under `~/.koda/`, the network namespace and one call with `--share-net`. The macOS forward is manual in M15                                                                                                                                                 |
+| L20 AC 35  | container           | The two-step request of `git push` and the folder after it                                                                                                                                                                                                         |
+| L28 AC 20  | container           | The modes offered for each CLI with both forwards refused and with one refused                                                                                                                                                                                     |
+| L23 AC 29  | fake SSH, Chromium  | A page on port 3000 of the host opened through the forward                                                                                                                                                                                                         |
 
 **H, helpers, bundle and Windows**
 
-| Criterion   | Level               | Evidence                                                                                        |
-| ----------- | ------------------- | ----------------------------------------------------------------------------------------------- |
-| L24b AC 27  | fake SSH, container | The real bundle, one changed byte, a bad signature under a test key and the track without a key |
-| L24b AC 47  | container           | A stdio server over the channel, a cut link and a supervisor that was killed first              |
-| L24b AC 50  | Windows             | The two arguments, a batch file, the recorded requests and the contract suite                   |
-| L24b AC 51  | Windows             | `ping` across a cut, the Job Object, a child process and a terminal                             |
-| L24b AC 66  | container           | The probe with two configurations of `sshd`, with and without stream-local forwarding           |
-| L24b AC 79  | container           | Both supervisors, a `noexec` home, a silent link loss and a resize, with the process list       |
-| L24b AC 81  | Windows             | The helper blocked by policy, the contract suite on tier 2 and a scan for the canary            |
-| L24b AC 100 | fake SSH, container | A folder without the marker, one with a wrong marker and a second namespace                     |
-| L08 AC 33   | Windows             | The contract suite once for each tier, with the flags of tier 2 asserted                        |
-| L08 AC 40   | fake SSH            | A host without a helper build, then without `/bin/sh` supervision                               |
-| L20 AC 41   | fake SSH            | A tier 2 host that records argv and files during a push to two hosts                            |
+| Criterion   | Level               | Evidence                                                                                                                   |
+| ----------- | ------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| L24b AC 27  | fake SSH, container | The real bundle, one changed byte, a bad signature under a test key and the track without a key                            |
+| L24b AC 47  | container           | A stdio server over the channel, a cut link and a supervisor that was killed first                                         |
+| L24b AC 50  | Windows             | The two arguments, a batch file, the recorded requests and the contract suite                                              |
+| L24b AC 51  | Windows             | `ping` across a cut, the Job Object, a child process and a terminal                                                        |
+| L24b AC 66  | container           | The probe with and without stream-local forwarding (`compose/m10-host-sandbox.ssh.ts`), and in `hosts/probe/probe.test.ts` |
+| L24b AC 79  | container           | Both supervisors, a `noexec` home, a silent link loss and a resize, with the process list                                  |
+| L24b AC 81  | Windows             | The helper blocked by policy, the contract suite on tier 2 and a scan for the canary                                       |
+| L24b AC 100 | fake SSH, container | A folder without the marker, one with a wrong marker and a second namespace                                                |
+| L08 AC 33   | Windows             | The contract suite once for each tier, with the flags of tier 2 asserted                                                   |
+| L08 AC 40   | fake SSH            | A host without a helper build, then without `/bin/sh` supervision                                                          |
+| L20 AC 41   | fake SSH            | A tier 2 host that records argv and files during a push to two hosts                                                       |
 
 **C1, link and mirror**
 
