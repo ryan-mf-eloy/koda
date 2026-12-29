@@ -8,6 +8,7 @@ export { minMode } from './modes/effective';
 export { createGuardrailsPolicy, type GuardrailsPolicy, type GuardrailsPolicyDeps } from './module';
 export type { GuardrailsService } from './service/guardrails';
 export { scopeOf, type MachineFacts } from './service/policy-context';
+export { hostMachine, type HostGround } from './service/host-machine';
 export { sweepAutomationRules } from './rules/automation-scope';
 export type { RuleStore } from './rules/store';
 export type { RuleSource } from './rules/view';

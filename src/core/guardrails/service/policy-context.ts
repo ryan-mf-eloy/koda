@@ -33,6 +33,9 @@ export interface MachineFacts {
   flavour?: PathFlavour;
   /** The host's realpath unless given; injected for tests of other platforms. */
   realpath?: (path: string) => string;
+  /** The disk of this computer unless given. */
+  countEntries?: PolicyContext['countEntries'];
+  sensitiveUnder?: PolicyContext['sensitiveUnder'];
 }
 
 /** How this machine realpaths a path (§5.9 step 2): the scope roots and the path arguments alike. */
@@ -52,10 +55,19 @@ export function matchEnvOf(machine: MachineFacts): PolicyContext['matchEnv'] {
 
 export interface ContextDeps {
   machine: MachineFacts;
+  /** A remote host. Refuses one that never said where its folders are. */
+  hostMachine?(hostId: string): MachineFacts;
   env: PolicyEnvironment;
   rules: RuleStore;
   taint: TaintStore;
   firstUse: FirstUseStore;
+}
+
+/** The computer that the calls of a run act on. */
+export function machineOf(deps: Pick<ContextDeps, 'machine' | 'hostMachine'>, host: string | null) {
+  if (host === null) return deps.machine;
+  if (!deps.hostMachine) throw new KodaError('host.not_found');
+  return deps.hostMachine(host);
 }
 
 export function modeOf(
@@ -171,7 +183,8 @@ export function policyContextFor(
   const { mode, caps } = modeOf(facts, deps);
   // An app supplies external instructions within the original run's filesystem scope.
   const scopeFacts = extra.scopeFacts ?? facts;
-  const scope = scopeOf(scopeFacts, deps.machine);
+  const machine = machineOf(deps, facts.hostId);
+  const scope = scopeOf(scopeFacts, machine);
   const rootRunId = facts.rootRunId;
   const ctx: PolicyContext = {
     killEngaged: deps.env.killEngaged(),
@@ -181,22 +194,23 @@ export function policyContextFor(
     flags: facts.flags,
     restrictToOutputDir: facts.instructionSource === 'external' || facts.restrictToOutputDir,
     scope,
-    matchEnv: matchEnvOf(deps.machine),
+    matchEnv: matchEnvOf(machine),
     outputDir:
       scopeFacts.instructionSource === 'external'
         ? scope.cwd
-        : (realpathAll([facts.outputDir], realpathOptions(deps.machine))[0] ?? facts.outputDir),
-    storageFull: deps.env.storageFull(facts.agentId, facts.outputDir),
+        : (realpathAll([facts.outputDir], realpathOptions(machine))[0] ?? facts.outputDir),
+    // The limit is one of this computer's disk.
+    storageFull: facts.hostId === null && deps.env.storageFull(facts.agentId, facts.outputDir),
     sandbox: deps.env.sandbox(facts.hostId),
     grant: extra.grant,
     rules: deps.rules.compiled(facts.agentId, facts.automation?.id),
     firstUseRecorded: (tool, cls) => deps.firstUse.recorded(facts.agentId, tool, cls),
     recipientKnown: (r) => deps.firstUse.recipientKnown(facts.agentId, r),
     urlFree: (url) => rootRunId !== null && deps.taint.urlFree(rootRunId, url),
-    countEntries,
-    sensitiveUnder: scanSensitive,
+    countEntries: machine.countEntries ?? countEntries,
+    sensitiveUnder: machine.sensitiveUnder ?? scanSensitive,
     // Shell operands are realpathed like file-tool paths (§5.9 step 2; adv-m3 #8).
-    realpath: (abs) => realpathAll([abs], realpathOptions(deps.machine))[0] ?? abs,
+    realpath: (abs) => realpathAll([abs], realpathOptions(machine))[0] ?? abs,
   };
   return { ctx, caps };
 }

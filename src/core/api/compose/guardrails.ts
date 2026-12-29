@@ -24,6 +24,7 @@ import type { GuardrailsPolicyFacade } from '../routes/guardrails';
 import { agentStorage } from './agent-scope';
 import { runtimeParticipant } from './m6-runtime-member';
 import type { CoveredSigning } from './covered';
+import type { HostGroundService } from './m10-host-ground';
 import type { Kernel } from './types';
 
 /**
@@ -130,6 +131,7 @@ export function runFactsOverDb(
    */
   agentCovered?: (agentId: string) => Record<string, string | number | null> | null | undefined,
   sessionTarget?: ProjectAccess['sessionTarget'],
+  hosts?: () => Pick<HostGroundService, 'folders'>,
 ) {
   const extraDirs = (agentId: string) =>
     k.db.conn
@@ -138,6 +140,13 @@ export function runFactsOverDb(
       path: string;
       access: 'read' | 'write';
     }[];
+  /** A folder of this computer means nothing on a host, so its own take their place (R4683). */
+  function onHost(row: FactsRow, outputDir: string) {
+    if (row.host_id === null) return {};
+    if (!hosts) throw new KodaError('host.not_found');
+    const agent = { id: row.agent_id, outputDir };
+    return { ...hosts().folders(row.host_id, agent, row.run_id), extraDirs: [] };
+  }
   const toFacts = (row: FactsRow): RunPolicyFacts => {
     // An agent row that does not verify now (adv-m3 tools #2) grants no flag: the narrower of
     // found and the L10 defaults (every flag 0); its mode is capped at `ask` by `agent_verified`.
@@ -153,6 +162,13 @@ export function runFactsOverDb(
       !agentCovered ? row[column] : (covered?.[column] ?? null);
     const flag = (column: keyof FactsRow) => valid && value(column) === 1;
     const agentMode = asMode(value('perm_mode'), 'ask');
+    const storage = agentCovered
+      ? agentStorage(k, row.agent_id, covered)
+      : {
+          restrictToOutputDir: row.restrict_to_output_dir !== 0,
+          outputDir: row.output_dir,
+          extraDirs: extraDirs(row.agent_id),
+        };
     return {
       conversationId: row.conversation_id,
       runId: row.run_id,
@@ -185,18 +201,13 @@ export function runFactsOverDb(
         delete: flag('perm_delete'),
         publish: flag('perm_publish'),
       },
-      ...(agentCovered
-        ? agentStorage(k, row.agent_id, covered)
-        : {
-            restrictToOutputDir: row.restrict_to_output_dir !== 0,
-            outputDir: row.output_dir,
-            extraDirs: extraDirs(row.agent_id),
-          }),
+      ...storage,
       worktree: checkout?.root ?? null,
       repoRoot: checkout?.mainRoot ?? null,
       ...(checkout ? { worktreeId: checkout.worktreeId } : {}),
       ...(row.automation_id ? { automation: { id: row.automation_id, urls: ownUrls(row) } } : {}),
       tempDir: row.run_id === null ? null : join(k.config.dataDir, 'tmp', 'runs', row.run_id),
+      ...onHost(row, storage.outputDir),
     };
   };
   return {
@@ -260,12 +271,16 @@ const platformOf = (): DenyPlatform =>
  * P's sandbox profile read the same list (security rule 1, "the denylist applies … inside the
  * sandbox profile").
  */
+/** The entries that a person added, as they wrote them. */
+export const addedDenyEntries = (k: Pick<Kernel, 'settings'>) => (): string[] =>
+  stringList(k.settings.get('guardrails.denylistExtra'));
+
 export function machineDenylist(k: Kernel): () => string[] {
   return denylistOf({
     home: k.ports.osUser.homeDir ?? homedir(),
     platform: platformOf(),
     dataDir: k.config.dataDir,
-    extra: () => stringList(k.settings.get('guardrails.denylistExtra')),
+    extra: addedDenyEntries(k),
     // Redirected configuration roots (adv-m3 guardrails #25).
     env: {
       XDG_CONFIG_HOME: process.env['XDG_CONFIG_HOME'],
@@ -299,6 +314,8 @@ export function denylistOf(input: {
 }
 
 export interface GuardrailsDeps {
+  /** What is known of the hosts. They are built later. */
+  hosts?: () => Pick<HostGroundService, 'folders' | 'machine'>;
   sessionTarget?: ProjectAccess['sessionTarget'];
   secrets: Secrets;
   signing: CoveredSigning;
@@ -318,12 +335,17 @@ export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
     denylist: deps.denylist,
     vaultUnlocked: () => deps.secrets.vault.state() === 'unlocked',
   };
+  function hostMachine(id: string) {
+    if (!deps.hosts) throw new KodaError('host.not_found');
+    return deps.hosts().machine(id);
+  }
   const readAgent = (id: string) => deps.signing.effective('agents', id);
   const runs = runFactsOverDb(
     k,
     (id) => deps.signing.verifyStored('agents', id),
     readAgent,
     deps.sessionTarget,
+    deps.hosts,
   );
   const policy: GuardrailsPolicy = createGuardrailsPolicy({
     redactor: deps.secrets.redactor,
@@ -334,6 +356,7 @@ export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
     ids: k.ids,
     covered: coveredRowsOf(deps.secrets.vault, deps.signing),
     machine,
+    hostMachine,
     env: deps.env,
     runs,
     tools: deps.tools,
@@ -353,9 +376,12 @@ export function buildGuardrails(k: Kernel, deps: GuardrailsDeps) {
     scope(runId: string, sessionId: string, agentId: string) {
       const facts = runs.forRun(runId);
       if (!facts || facts.agentId !== agentId || facts.sessionId !== sessionId) return null;
-      const scope = scopeOf(facts, machine);
+      const { hostId } = facts;
+      const scope = scopeOf(facts, hostId === null ? machine : hostMachine(hostId));
       return {
         ...scope,
+        hostId,
+        tempDir: facts.tempDir,
         ...(facts.instructionSource !== 'external' && facts.worktreeId
           ? { worktreeId: facts.worktreeId }
           : {}),

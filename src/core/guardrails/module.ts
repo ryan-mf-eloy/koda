@@ -21,6 +21,7 @@ const DEFAULT_RETENTION_DAYS = 90;
 
 export interface GuardrailsPolicyDeps extends StoreContext {
   machine: MachineFacts;
+  hostMachine?(hostId: string): MachineFacts;
   redactor: SecretRedactor;
   env: PolicyEnvironment;
   runs: RunFactsSource;
@@ -45,6 +46,7 @@ export function createGuardrailsPolicy(deps: GuardrailsPolicyDeps) {
   const firstUse = createFirstUseStore(deps.db);
   const guardrails = createGuardrailsService({
     machine: deps.machine,
+    ...(deps.hostMachine ? { hostMachine: deps.hostMachine } : {}),
     redactor: deps.redactor,
     env: deps.env,
     rules,

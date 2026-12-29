@@ -24,7 +24,7 @@ import type {
 } from '../ports';
 import { protectRecord, integrationCall } from './integration';
 import { deriveCallFacts } from './call-facts';
-import { modeOf, policyContextFor, type ContextDeps } from './policy-context';
+import { machineOf, modeOf, policyContextFor, type ContextDeps } from './policy-context';
 import { approvalDetails, enforcementView, explainView, displayEvaluation } from './views';
 
 /**
@@ -112,6 +112,7 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
       ? deps.tools.lookup(input.toolName, facts, input.appServerId)
       : deps.tools.lookup(input.toolName, facts);
     const decision = tool?.integration?.(input.args, facts, input.stepId);
+    const machine = machineOf(deps, facts.hostId);
     const { ctx } = policyContextFor(facts, deps, {
       grant: decision?.grant ?? null,
       scopeFacts: runFacts,
@@ -126,8 +127,8 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
       facts: input.facts,
       tool,
       cwd: ctx.scope.cwd,
-      shellTarget: deps.shellTarget,
-      ...(deps.machine.realpath ? { realpath: deps.machine.realpath } : {}),
+      shellTarget: machine.flavour ?? deps.shellTarget,
+      ...(machine.realpath ? { realpath: machine.realpath } : {}),
     });
     if (tool?.integration) integrationCall(call, decision ?? null, facts, ctx);
     else protectRecord(call, facts, input.args);
