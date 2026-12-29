@@ -648,9 +648,12 @@ of L21 §5.3; no field carries their sum), `summary` from the run or the skip re
 shows `billedUsd`; the run detail adds "≈ $x at API prices" from `equivalentUsd` (work3#2).
 `Automation` and `Routine` carry `author: 'user' | 'agent'` and, for an agent-written routine,
 `authorRunId` (§5.15). `webhook` = `{ url, reachability: 'local'·'tunnel'·'relay'·'host', scheme }`;
-the secret is not included. `Automation` also carries `eventDelivery: { mode, active:
-'poll'·'webhook', latencyKey }` (the path in use now and the key of its expected latency, §5.7.1)
-and, when `hostId` is set, `hostInstall: { state, revInstalled, revWanted, desktopFires,
+the secret is not included. An event `Automation` also carries `eventDelivery: { mode, active:
+'poll'·'webhook'·'stream', latencyKey, pollSeconds? }` (the path in use now, the key of its usual
+delay, and the pace of the polls, §5.7.1). It is absent while nothing brings the events, such as
+without a connected account or without the API key a source needs; `pollSeconds` is absent for the
+other paths and where a host polls at its own pace. The `automations` topic of the change feed tells
+when the path changes (R4290). When `hostId` is set it carries `hostInstall: { state, revInstalled, revWanted, desktopFires,
 lastHostRunAt, desired: 'installed'·'paused'·'removed', desiredReason?, observed?, controlOwed,
 leaseEndsAt? }` (`leaseEndsAt` from L24b's `leaseUntil`) (from L24b's `host_installs` row, the last
 reconcile and the newest synced run; `controlOwed` = the desktop's desired state has not reached the

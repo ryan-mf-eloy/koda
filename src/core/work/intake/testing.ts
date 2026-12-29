@@ -153,7 +153,8 @@ type TestBase = Parameters<typeof automationHarness>[0];
 
 export function intakeHarness(t: TestBase, sources: readonly SourceDefinition[]) {
   const accounts = new Map<string, AccountFacts & { actor: string | null }>();
-  const h = automationHarness(t, eventNames(sources));
+  const names = eventNames(sources);
+  const h = automationHarness(t, names);
   const blobs = new Map<string, { json: string; owners: Set<string> }>();
   const values = new Map<string, string>();
   const links: LinkInterest[] = [];
@@ -279,6 +280,7 @@ export function intakeHarness(t: TestBase, sources: readonly SourceDefinition[])
       workEvents: h.automations.workEvents,
       googleKeys: () => Promise.resolve(state.googleKeys),
     });
+    names.path = intake.pathOf;
     intake.start();
     return intake;
   }

@@ -7,6 +7,7 @@ import type { Principal } from '@koda/contracts/principal';
 import type { ChangeFeed, Db, EventPublisher, WriteTx } from '../../db';
 import type { Clock, IdGenerator, Logger } from '../../kernel';
 import type { ListenerRoutes } from '../listener';
+import type { EventPath, EventTrigger } from './external';
 
 /** What the automations need from the rest of the Core (L18). `core/api/compose` supplies it. */
 
@@ -218,6 +219,8 @@ export interface AutomationsDeps {
     knows(source: string, event: string): boolean;
     /** The names its filter can use, as `automations.eventCatalog` lists them. */
     fields?(source: string, event: string): readonly string[];
+    /** How the events of a trigger reach `receiver` now. Undefined while nothing brings them. */
+    path?(trigger: EventTrigger, receiver: string): EventPath | undefined;
   };
   killSwitch: { isEngaged(): boolean };
   engine: AutomationEngine;
