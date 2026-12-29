@@ -2,11 +2,19 @@ import type { ChangeFeed, Db, EventStore } from '../db';
 import { KodaError, asKodaError, type Clock, type Logger } from '../kernel';
 import type { BlobMaintenance } from './blob-gc';
 import type { Backups } from './backups';
+import { diskStateOf } from './disk';
 import { emitEvent } from './emit';
 import { runExport, type ExportDeps } from './export';
 import { runImport, type ArchiveRegistry, type ImportDeps } from './imports';
 import { checkIntegrity, pruneFeed, pruneKernelTables } from './maintenance';
-import type { JobRow, JobRunner, Jobs, ProjectionRebuilders, StorageSettings } from './ports';
+import type {
+  DiskMonitor,
+  JobRow,
+  JobRunner,
+  Jobs,
+  ProjectionRebuilders,
+  StorageSettings,
+} from './ports';
 import { scheduleNext, type RecurringKind } from './schedule';
 
 const DAY = 86_400_000;
@@ -27,6 +35,7 @@ export interface HandlerDeps {
   events: EventStore;
   backups: Backups;
   maint: BlobMaintenance;
+  disk: Pick<DiskMonitor, 'freeBytes'>;
   registry: ArchiveRegistry;
   importDeps: ImportDeps;
   exportDeps: ExportDeps;
@@ -62,6 +71,15 @@ export function registerHandlers(deps: HandlerDeps): void {
 
   recurring('storage.dailyRecount', () => deps.projections['agent-storage']?.());
   recurring('feed.prune', () => pruneFeed(deps.feed));
+  recurring('storage.disk', () => {
+    const freeBytes = deps.disk.freeBytes();
+    if (freeBytes === undefined || diskStateOf(freeBytes) === 'ok') return;
+    const told = db.conn.prepare(
+      "select 1 from events where name = 'storage.disk_low' and at > ? limit 1",
+    );
+    if (told.get(clock.now() - DAY) !== undefined) return;
+    db.write((tx) => emitEvent(events, tx, 'storage.disk_low', { freeBytes }));
+  });
   recurring('storage.retention', async () => {
     await deps.content?.retain();
     pruneKernelTables(db, clock.now());

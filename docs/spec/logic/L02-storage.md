@@ -370,8 +370,8 @@ of rows left out>', ok: true }`).
 L10 §3.4 owns the domain events `agent.storage_status_changed` and `agent.output_dir_unavailable`
 (L18 §2.6, R27). A quota warning is an inbox projection of an upward storage status change.
 A refused write carries the corresponding error code (§3.1). The M3 agent store persists the
-limit and output directory. Enforcement on writes is due with M4 storage and ingestion, and
-delivery of the two events to the inbox is due with M7.
+limit and output directory, writes enforce them since M4, and the inbox tells both events since M7
+(L25 §5.2).
 
 Topics: `settings` (storage settings), `agents` / `agent:<id>` (storage breakdown changes).
 
@@ -1285,11 +1285,12 @@ row and byte limits apply (R2187, ADR 0120).
 | Free disk on the data-dir volume | State    | Effect                                                                                          |
 | -------------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
 | ≥ 2 GiB                          | ok       | —                                                                                               |
-| < 2 GiB                          | low      | inbox `storage.disk_low` once per day; status bar warning                                       |
+| < 2 GiB                          | low      | inbox `storage.disk_low` once per day (R4724)                                                   |
 | < 500 MiB                        | full     | new blobs, ingestion, backups, exports and imports fail with `storage.disk_full`; runs continue |
 | < 100 MiB                        | critical | DB read-only: commands fail with `db.readonly` except the commands that stop or narrow (below)  |
 
-Checked every 60 s while runs are active, every 10 min otherwise, and before any write > 10 MiB.
+Checked every 60 s while runs are active, every 10 min otherwise (the recurring job `storage.disk`,
+which also writes `storage.disk_low`), and before any write > 10 MiB.
 Leaving `critical` emits the event L06 uses to release runs held for `storage` (L00 §5.1).
 
 At `critical` the exempt set is "commands that stop or narrow" (storage-secrets #17): run stop and

@@ -207,6 +207,7 @@ export function createStorage(deps: StorageDeps): Storage {
     events,
     backups,
     maint,
+    disk,
     registry,
     importDeps,
     settings: deps.settings,
