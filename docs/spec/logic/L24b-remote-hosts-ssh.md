@@ -253,7 +253,7 @@ L05, L15, L20 and L23 link here.
   runtime/<kind>-<version>/    managed Node / uv (§5.34, R66); shared, read-only, checksum-verified
   n/<namespace>/               0700, one per (desktop, host) pair
     run/                       0700: <prc_id>.pid .status .out .err .in .hb ; <id>.cred.d/ (L20 §5.6) ;
-                               core.sock (0600) or core.port (Windows fallback, §5.30) ;
+                               core.sock (0600) or core.port (port fallback, §5.13, §5.30) ;
                                desk.sock (0600, macOS hosts with computer use, L23 §5.11) ;
                                <prc_id>.box/ (§5.7) ; provider-<run_id>.sock (§5.15) ;
                                rts/<prc_id>/ (0700) per CLI process, named by its L06 `processes` id
@@ -274,7 +274,7 @@ L05, L15, L20 and L23 link here.
 | `d/<prc>/s`                          | sshd (stream-local forward, §5.7)                                                                                                            | as above                                                                                                                       | —                                                                                                                                                                       | with the process                                                                                               |
 | `run/<prc_id>.*`, `run/<id>.cred.d/` | the durable wrapper (§5.6) / the L20 §5.6 helper                                                                                             | `umask 077`                                                                                                                    | —                                                                                                                                                                       | after collection; files older than 7 days at each connect                                                      |
 | `run/core.sock`, `run/core.pid`      | the host Core (§5.13); `core.pid` holds `<pid> <start time>` (R4654)                                                                         | 0600 in the 0700 `run/`                                                                                                        | §5.14 challenge                                                                                                                                                         | the host Core on exit; `hosts.forget`                                                                          |
-| `run/core.port`                      | the host Core on Windows without stream-local forwarding (§5.30): `<port> <pid> <creationTime>`                                              | user-only DACL                                                                                                                 | pid and creation time checked before connecting (§5.14)                                                                                                                 | as `core.sock`                                                                                                 |
+| `run/core.port`                      | the host Core without stream-local forwarding (§5.13, §5.30): `<port> <pid> <start time>`                                                    | user-only DACL                                                                                                                 | pid and creation time checked before connecting (§5.14)                                                                                                                 | as `core.sock`                                                                                                 |
 | `data/link.key`                      | `hosts.installCore` (§5.13): SHA-256 of the link token                                                                                       | 0600                                                                                                                           | —                                                                                                                                                                       | `hosts.forget`, `resetNamespace`                                                                               |
 | `vault.key`, `vault.key.next`        | the host Core (L03 §5.1.1)                                                                                                                   | 0600, checked at every load                                                                                                    | L03 §5.1.1                                                                                                                                                              | turning autonomy off, the orphan timer (§5.33.8), `hosts.forget`                                               |
 | `cli/<crd_id>/`                      | the CLI's own login in a sign-in terminal (§5.31)                                                                                            | the CLI's own                                                                                                                  | —                                                                                                                                                                       | `runtimes.removeLogin` (L05), `hosts.forget`                                                                   |
@@ -1511,12 +1511,20 @@ Availability while a host run executes:
   link to another disk when what it leads to belongs to the user (R4652).
 - **Start:** `ulimit -c 0; ~/.koda/core/<v>/bin/koda-core serve --data-dir
 ~/.koda/n/<ns>/data --socket ~/.koda/n/<ns>/run/core.sock --detach` (socket 0600 in a 0700
-  directory, pid file next to it). It survives SSH disconnects. Windows hosts start it through the
+  directory, pid file next to it). `--detach` starts the same program again in a session of its own
+  and returns its exit code once it listens, so it survives SSH disconnects. The Core reads its
+  namespace from the path of its data folder and refuses another socket (R4873).
+- **Port instead of the socket (R4874).** `--loopback` makes the Core listen on `127.0.0.1` and write
+  the port to `run/core.port`. The desktop asks for it when the probe says that
+  the host forwards no sockets, or when the socket does not answer right after a start that said it
+  listens, and the Core does it by itself when the name of the socket is longer than a
+  socket name may be there (107 bytes, on macOS 103). It is the way of a Windows host too: Windows hosts start it through the
   supervisor's detach (§5.30). By default no service is installed and after a host reboot the host
   Core starts again when the desktop reconnects; with "Run on its own" the user may add a user-level
   boot service per OS (§5.33.5).
 - **Link token:** 32 random bytes generated at install; the host Core stores `K = SHA-256(token)` in
-  `data/link.key` (0600, §2.6), the desktop keeps the token in the vault (`core_link_token_secret`)
+  `data/link.key` (0600, §2.6, the 32 bytes as they are; the Core refuses a file that others may
+  read), the desktop keeps the token in the vault (`core_link_token_secret`)
   and derives the same `K`. Neither side ever sends the token or `K`; the link proves knowledge of
   `K` in both directions (§5.14).
 - **Idle exit:** the host Core exits after setting `hosts.coreIdleExitHours` (sent in
@@ -1536,7 +1544,9 @@ Availability while a host run executes:
    protocol: the CLI bridge's TCP fallback uses it unchanged under its own key and label (§5.31
    item 4). With key `K`, label `L` (`"koda-link-v1"` here) and context `ctx` (the namespace here):
    - client → server: `{ v: 1, role: 'client', nonceC (32 bytes), meta }`, where `meta` is
-     `{ contractMajor, schemaVersion }` for the link (the desktop's values);
+     `{ contractMajor, schemaVersion }` for the link (the desktop's values). `contractMajor` is the
+     number that has to be equal: the minor of the contract before 1.0 and a thousand times its major
+     from then on. `schemaVersion` is the id of the newest migration, which sorts by its date (R4872);
    - server → client: `{ nonceS, meta, proofS = HMAC-SHA256(K, L ‖ ctx ‖ nonceC ‖ nonceS ‖ M ‖ "server") }`
      (`meta` = the host's `{ contractMajor, schemaVersion }`), where `M` = the client's `meta` then
      the server's `meta`, each in canonical JSON and length-prefixed (an absent `meta`, as on the
@@ -2160,6 +2170,9 @@ Approvals of host runs are answered through L09 as usual and forwarded (§4.7, �
 - **Autonomous hosts.** The kill switch reaches them like any host. While it is engaged the host
   fires no installed automation; an engaged state the host learned stays engaged across host
   restarts (`link_state.killSwitch`) until the desktop releases it.
+- **No signature on the host (R4875).** The vault of a host signs nothing, so its Core keeps the
+  engaged state as the overlay of L03 §5.14 and lifts it when the desktop says so over the link, which
+  has proved who it is. A desktop never does this: there a release needs the unlocked vault (L09).
 
 ### 5.27 Namespace check on mirrored data (phase 2)
 
