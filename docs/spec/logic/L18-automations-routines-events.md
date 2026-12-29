@@ -763,7 +763,7 @@ desktop row above, owed to the host like a pause.
 | `running`                        | L06 run `failed`                                                                                                                                                                                                           | `failed`                                                                                                                                                         |
 | `running`                        | `active_seconds` exceeds the effective max run time (§1.1)                                                                                                                                                                 | `failed` (`automation.timeout`); the L06 run is cancelled                                                                                                        |
 | `running`                        | L06 run enters `waiting_*`, `held` or `paused`                                                                                                                                                                             | `running`; the max-time clock stops; the hold or wait is shown in the run row                                                                                    |
-| `running`                        | L06 run `held` for 30 min with reason `approval-expired`, or `held`/`paused` for 24 h with any other reason                                                                                                                | `failed` (`automation.stalled`); the L06 run is cancelled; counts toward auto-pause                                                                              |
+| `running`                        | L06 run `held` for 30 min with reason `approval-expired`, or `held`/`paused` for 24 h with any other reason, or `interrupted` for 24 h (R4169)                                                                             | `failed` (`automation.stalled`); the L06 run is cancelled; counts toward auto-pause                                                                              |
 | `queued`·`prechecking`·`running` | cancel by user                                                                                                                                                                                                             | `cancelled`                                                                                                                                                      |
 | `queued`·`running`               | Core restart                                                                                                                                                                                                               | resumed per L06 recovery; `prechecking` restarts the precheck                                                                                                    |
 
@@ -773,7 +773,8 @@ is set to the run's `fingerprint` in the transaction that ends the run `success`
 (`no-update`), never at the precheck, so a run that fails, times out or is cancelled leaves it
 unchanged and the next occurrence processes the same change again. Success resets `consecutive_failures`;
 `failed` (including `timeout` and `stalled`) increments it; skips and cancels leave it. Because a
-stalled run ends, a held run cannot keep an `overlap: skip` automation skipping forever.
+stalled run ends, a held run cannot keep an `overlap: skip` automation skipping forever, and neither can one that
+recovery leaves `interrupted`.
 
 ### 4.3 Webhook delivery
 
@@ -1403,8 +1404,8 @@ capped at `origin_mode_cap` (§5.15).
 The max-time clock (`active_seconds`) counts only time the L06 run spends in `running`; waiting,
 held and paused time do not count, and §4.2 bounds them separately. Precheck commands are
 user-authored (local-only command), run under the L09 sandbox with the scrubbed env, 60 s, no
-network unless the agent's egress list allows it. While the kill switch is engaged nothing fires
-(§4.2, §4.3).
+network (R4161). A run whose model cannot be reached yet stays `queued` (R4162). While the kill
+switch is engaged nothing fires (§4.2, §4.3).
 
 ### 5.10 Limits
 

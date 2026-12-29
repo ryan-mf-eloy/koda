@@ -40,7 +40,8 @@ Evidence: `docs/research/2026-12-tech-stack.md`, spikes `docs/research/spikes/S1
    protection: the app says so and asks before storing.
 9. **Terminals:** `@lydell/node-pty` (prebuilt, N-API, no toolchain in CI).
 10. **Renderer served from `app://`** with the CSP sent as a response header.
-11. **Scheduling:** `croner` plus our own durable queue in SQLite.
+11. **Scheduling:** `croner` plus our own durable queue in SQLite. ADR 0188 replaces `croner` with
+    our own parser.
 12. **TypeScript stays on 6** until `typescript-eslint` supports 7.
 
 ## Consequences
