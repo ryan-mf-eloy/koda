@@ -25,6 +25,11 @@ export interface EventTrigger {
   filter: string;
 }
 
+export interface EventPath {
+  active: 'poll' | 'webhook' | 'stream';
+  pollSeconds?: number;
+}
+
 export interface EventStart {
   /** `ie:<source>:<dedup key>`: one event starts an automation once. */
   ref: string;
@@ -63,6 +68,21 @@ type Row = Pick<
   | 'filter'
 >;
 
+/** Undefined for a row that names no event. */
+export const eventTriggerOf = (row: Row): EventTrigger | undefined =>
+  row.event_source === null || row.event_name === null
+    ? undefined
+    : {
+        automationId: row.id,
+        source: row.event_source,
+        accountId: row.event_account_id,
+        event: row.event_name,
+        scope:
+          row.event_scope === null ? null : EventScopeSchema.parse(JSON.parse(row.event_scope)),
+        delivery: row.event_delivery,
+        filter: row.filter,
+      };
+
 export function createExternal(ctx: AutomationsCtx): ExternalStarts {
   const enabled = ctx.db.conn.prepare<[], Row>(
     `select id, event_source, event_account_id, event_name, event_scope, event_delivery, filter
@@ -76,24 +96,10 @@ export function createExternal(ctx: AutomationsCtx): ExternalStarts {
 
   return {
     triggers: (seq) =>
-      enabled.all().flatMap((row) =>
-        row.event_source === null || row.event_name === null || ctx.elsewhere?.fires(row.id, seq)
-          ? []
-          : [
-              {
-                automationId: row.id,
-                source: row.event_source,
-                accountId: row.event_account_id,
-                event: row.event_name,
-                scope:
-                  row.event_scope === null
-                    ? null
-                    : EventScopeSchema.parse(JSON.parse(row.event_scope)),
-                delivery: row.event_delivery,
-                filter: row.filter,
-              },
-            ],
-      ),
+      enabled.all().flatMap((row) => {
+        const trigger = ctx.elsewhere?.fires(row.id, seq) ? undefined : eventTriggerOf(row);
+        return trigger ? [trigger] : [];
+      }),
     fire(tx, automationId, { ref, key, payloadBlob, chainDepth, seq }) {
       const automation = active(tx, automationId, seq);
       if (!automation) return { status: 'refused' };

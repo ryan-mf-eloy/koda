@@ -51,7 +51,7 @@ export function buildEventSources(
 export function buildEvents(
   k: Kernel,
   parts: EventParts,
-  { accounts, sources }: ReturnType<typeof buildEventSources>,
+  { accounts, sources, names }: ReturnType<typeof buildEventSources>,
   automations: ReturnType<typeof buildAutomations>,
 ) {
   const runs = eventRuns(k);
@@ -84,6 +84,7 @@ export function buildEvents(
         }),
       ),
   });
+  names.path = intake.pathOf;
   // What is wanted follows from triggers, accounts and settings. All of them say so in the feed.
   const changed = k.db.conn.prepare(
     `select 1 from change_feed where change_seq > ?

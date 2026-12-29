@@ -163,12 +163,17 @@ const definition = {
   hostId: HostIdSchema.optional(),
   runsOnHost: z.boolean(),
   hostInstall: HostInstallSchema.optional(),
-  /** Event triggers: the path in use now and the message key of its usual delay (§5.7.1). */
+  /**
+   * Event triggers: the path in use now and the message key of its usual delay (§5.7.1). Absent
+   * while no path brings the events, such as without a connected account.
+   */
   eventDelivery: z
     .strictObject({
       mode: z.enum(['auto', 'poll', 'webhook', 'stream']),
       active: z.enum(['poll', 'webhook', 'stream']),
       latencyKey: z.string().max(200),
+      /** The pace of the polls. Absent for the other paths and where another place polls. */
+      pollSeconds: z.int().min(1).optional(),
     })
     .optional(),
   nextRunAt: IsoTime.optional(),

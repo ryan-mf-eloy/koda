@@ -89,6 +89,18 @@ export function createInterests(deps: Deps) {
     sourceOf: (source: string) => sources.get(source),
     triggers,
     all,
+    /** What one trigger watches, also while it is off. Undefined without an account. */
+    targetsOf(trigger: EventTrigger): EventResource[] | undefined {
+      const definition = sources.get(trigger.source);
+      const account = accountOf(trigger);
+      if (!definition || !account) return undefined;
+      const resolved = { ...trigger, accountId: account.id };
+      return resourcesOf(definition, resolved).map((resource) => ({
+        source: trigger.source,
+        accountId: account.id,
+        resource,
+      }));
+    },
     /** The resources that one automation watches. `eventSeq` as above. */
     watchedBy(automationId: string, eventSeq?: number): (EventResource & { events: string[] })[] {
       return triggers(eventSeq)

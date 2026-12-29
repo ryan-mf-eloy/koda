@@ -3,6 +3,7 @@ import type { EventPayload } from '@koda/contracts/events';
 import type { KodaErrorCode } from '@koda/contracts/errors';
 import type { Principal } from '@koda/contracts/principal';
 import { publishEvent, type WriteTx } from '../../db';
+import type { Interests } from './interest';
 import type { Jobs } from './jobs';
 import type { Notes } from './notes';
 import type { EventIntakeDeps, EventResource } from './ports';
@@ -19,7 +20,8 @@ const MISSES = 2;
 type Payload = EventPayload<'event_subscription.changed'>;
 
 export function createStates(
-  deps: Pick<EventIntakeDeps, 'db' | 'clock' | 'publisher'> & {
+  deps: Pick<EventIntakeDeps, 'db' | 'clock' | 'feed' | 'publisher'> & {
+    interests: Interests;
     jobs: Jobs;
     notes: Notes;
     /** After the commit: the pace of a poll or the need of the listener may have changed. */
@@ -37,13 +39,13 @@ export function createStates(
     db.conn
       .prepare<[], SubscriptionRow>('select * from event_subscriptions order by created_at, id')
       .all();
-  const of = ({ source, accountId, resource }: EventResource) =>
+  const of = ({ source, accountId, resource }: EventResource, receiver = 'desktop') =>
     db.conn
-      .prepare<[string, string, string], SubscriptionRow>(
+      .prepare<[string, string, string, string], SubscriptionRow>(
         `select * from event_subscriptions
-          where source = ? and account_id = ? and resource = ? and receiver = 'desktop'`,
+          where source = ? and account_id = ? and resource = ? and receiver = ?`,
       )
-      .get(source, accountId, resource);
+      .get(source, accountId, resource, receiver);
 
   function move(
     tx: WriteTx,
@@ -82,6 +84,12 @@ export function createStates(
     if (to === 'failing' && code !== undefined)
       deps.jobs.failing(tx, resourceOf(current), 'webhook', code);
     if (to === 'verified') deps.jobs.recovered(tx, resourceOf(current), 'webhook');
+    // The delay that an automation shows follows the path (§3.1).
+    const watching = deps.interests.of(resourceOf(current))?.automationIds ?? [];
+    deps.feed.append(
+      tx,
+      [...new Set(watching)].map((id) => ({ topic: 'automations', entityId: id, op: 'upsert' })),
+    );
     tx.afterCommit(deps.changed);
   }
 

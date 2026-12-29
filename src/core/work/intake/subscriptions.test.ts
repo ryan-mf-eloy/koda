@@ -228,3 +228,53 @@ it('L18 §4.5: removing an account takes everything of it and nothing of another
   ).toThrow('stop');
   expect(x.polls()).toMatchObject([{ account_id: other }]);
 });
+
+it('L18 §3.1: an event automation names the path in use now and the pace of its polls', async () => {
+  const { x, accountId } = setup();
+  const id = await x.watch('linear', 'comment.created', scope);
+  const polled = await x.watch('linear', 'comment.created', { ...scope, delivery: 'poll' });
+  const shown = async (of: string) => (await x.h.service.get({ id: of })).eventDelivery;
+  const every = (pollSeconds: number) => ({
+    active: 'poll',
+    latencyKey: 'automations.latency.poll',
+    pollSeconds,
+  });
+  expect(await shown(id)).toEqual({ mode: 'auto', ...every(60) });
+  x.settings.pollSeconds = 300;
+  expect(await shown(id)).toEqual({ mode: 'auto', ...every(300) });
+
+  const sub = await x.subscribe('linear', accountId);
+  expect(await shown(id)).toEqual({ mode: 'auto', ...every(300) });
+  const head = x.h.feed.head();
+  expect((await x.deliver(sub.token, 'd1')).status).toBe(202);
+  await x.flush();
+  expect(await shown(id)).toEqual({
+    mode: 'auto',
+    active: 'webhook',
+    latencyKey: 'automations.latency.instant',
+  });
+  // Clients that show the old delay hear of it.
+  expect(
+    x.h.db.conn
+      .prepare(
+        "select 1 from change_feed where topic = 'automations' and entity_id = ? and change_seq > ?",
+      )
+      .get(id, head),
+  ).toBeDefined();
+  // This one asked for polls, and polls of the same resource go on at the full pace for it.
+  expect(await shown(polled)).toEqual({ mode: 'poll', ...every(300) });
+});
+
+it('L18 §3.1: nothing is said about the delay while nothing brings the events', async () => {
+  const { x, accountId } = setup();
+  const id = await x.watch('linear', 'comment.created', scope);
+  const account = x.accounts.get(accountId);
+  if (account) account.status = 'expired';
+  expect((await x.h.service.get({ id })).eventDelivery).toBeUndefined();
+  const koda = await x.watch('koda', 'task.created');
+  expect((await x.h.service.get({ id: koda })).eventDelivery).toEqual({
+    mode: 'auto',
+    active: 'stream',
+    latencyKey: 'automations.latency.instant',
+  });
+});

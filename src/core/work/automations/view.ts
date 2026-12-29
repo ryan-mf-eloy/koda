@@ -4,6 +4,7 @@ import type { RoutineTrigger } from '@koda/contracts/entities/automation-trigger
 import { toIso } from '../../kernel';
 import type { AutomationsCtx } from './context';
 import { occurrencesUntil } from './cron';
+import { eventTriggerOf } from './external';
 import type { AutomationRow, RunRow } from './rows';
 import { nextRun } from './schedule';
 
@@ -50,6 +51,24 @@ export function triggerOf(row: AutomationRow): RoutineTrigger {
   }
 }
 
+/** The path in use now (L18 §3.1). A host that fires it polls at a pace of its own. */
+function deliveryOf(ctx: AutomationsCtx, row: AutomationRow): Pick<Automation, 'eventDelivery'> {
+  const trigger = row.trigger_kind === 'event' ? eventTriggerOf(row) : undefined;
+  const host = ctx.elsewhere?.fires(row.id) ? row.host_id : null;
+  const path = trigger && ctx.events.path?.(trigger, host === null ? 'desktop' : `host:${host}`);
+  if (!path) return {};
+  const { active, pollSeconds } = path;
+  const known = pollSeconds !== undefined && host === null;
+  return {
+    eventDelivery: {
+      mode: row.event_delivery,
+      active,
+      latencyKey: `automations.latency.${active === 'poll' ? 'poll' : 'instant'}`,
+      ...(known ? { pollSeconds } : {}),
+    },
+  };
+}
+
 function definition(ctx: AutomationsCtx, row: AutomationRow) {
   // The column is empty while another place fires it.
   const next =
@@ -80,6 +99,7 @@ function definition(ctx: AutomationsCtx, row: AutomationRow) {
     ...(row.host_id === null ? {} : { hostId: row.host_id }),
     runsOnHost: row.runs_on_host === 1,
     ...ctx.elsewhere?.view(row.id),
+    ...deliveryOf(ctx, row),
     ...(next === null ? {} : { nextRunAt: toIso(next) }),
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
