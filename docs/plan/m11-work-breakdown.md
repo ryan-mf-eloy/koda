@@ -64,8 +64,8 @@ At most three owners work at the same time as the coordinator.
 | ---- | -------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
 | 1    | P1 package     | `electron-builder.config.ts`, `scripts/`, `src/main/smoke/`, PTY host on Windows, job `package-smoke` | L29 AC 2, 3, 4, 21 and 22. L03 AC 12.                    |
 | 1    | H1 helpers     | `helpers/`, `core/host`, Core bundles, pins of managed runtimes and browsers                          | L29 AC 13, 17, 18 and 25. L01 AC 18.                     |
-| 1    | D1 diagnostics | `core/app` crash and export, `src/main/crash/`, removal                                               | L29 AC 15, 16 and 20. L01 AC 29. L02 AC 30.              |
-| 2    | U1 updates     | `src/main/updates/`, `core/app/updates`, the About screen, guided recovery                            | L29 AC 5 to 10 and 14. L01 AC 8.                         |
+| 1    | D1 diagnostics | `src/core/diagnostics/`, `src/main/crash/`, removal                                                   | L29 AC 15, 16 and 20. L01 AC 29. L02 AC 30.              |
+| 2    | U1 updates     | `src/main/updates/`, `src/core/updates/`, the About screen, guided recovery                           | L29 AC 5 to 10 and 14. L01 AC 8.                         |
 | 2    | R1 release     | `.github/workflows/release.yml` and `rollout.yml`, feed merge, checksums, dry run                     | L29 AC 11, 12, 19 and 23.                                |
 | 2    | F1 speed       | `perf/`, the reader pool users, slow writers, renderer virtualization and idle                        | L27 AC 1 to 9, 13 and 14. L01 AC 19. L02 AC 2. L25 AC 5. |
 | 3    | Q1 quality     | `test/`, `@core-flow` suite, property tests, fixtures, Keychain and restore                           | L28 AC 3, 4, 6, 8, 10, 14, 15 and 21. L03 AC 39.         |
