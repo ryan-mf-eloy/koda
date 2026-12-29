@@ -3,6 +3,8 @@ import type { SecretRef } from '@koda/contracts/entities/vault';
 import type { DeviceScope } from '@koda/contracts/procedure-meta';
 import type { Principal } from '@koda/contracts/principal';
 import type { DevicePlatform } from '@koda/contracts/views/remote';
+import type { UserVerification } from '@koda/contracts/entities/remote';
+import type { MessageParams } from '@koda/contracts/errors';
 import type { WriteTx } from '../db';
 
 /**
@@ -108,9 +110,67 @@ export interface DeviceParticipant {
   ended?(deviceId: string, reason: 'revoked' | 'expired'): void;
 }
 
+/** L24 §5.10. L25 decides what is worth a push and when. */
+export interface PushMessage {
+  readonly itemId: string;
+  readonly titleKey: string;
+  /** The name of the agent at most. The rest is not sent. */
+  readonly titleParams: MessageParams;
+  /** A route of the app. */
+  readonly href: string;
+}
+export interface RemotePush {
+  /**
+   * To every active device that wants notifications and has a subscription. A device that got one in
+   * the last two minutes gets this one when they are over, unless a later one takes its place.
+   * `delivered` counts what a push service took now. `wanted` is asked before one that waited goes.
+   */
+  push(message: PushMessage, wanted?: () => boolean): Promise<{ delivered: number }>;
+}
+
+/** L24 §5.9. */
+export interface RemoteVerify {
+  /** Uses the challenge up, whatever the answer is. */
+  check(deviceId: string, approvalId: string, proof: UserVerification): boolean;
+}
+
+/** The grants of the terminals (L24 §3.4), which live with the terminals (L20). */
+export interface RemoteInput {
+  grantFor(deviceId: string, terminalId: string): { until: string } | null;
+  listForTerminal(terminalId: string): { deviceId: string; deviceName: string; until: string }[];
+}
+
+/** A call of a device that waits for the person (L24 §3.4). */
+export interface ParkedCall {
+  readonly principal: Principal;
+  readonly path: string;
+  /** Rows of the card. Nothing secret is in them. */
+  readonly rows: readonly { labelKey: string; value: string }[];
+  /** Says which call it is, so that a challenge is good for this one only. */
+  readonly digest: string;
+  /** Nobody waits any more: the connection ended, or the thing that the call is about did. */
+  readonly signal: AbortSignal | undefined;
+}
+export type CallAnswer =
+  | { answer: 'allow-once'; by: Principal }
+  | { answer: 'deny'; by: Principal }
+  /** `gone`: the device, the caller, the Core or the kill switch ended it. */
+  | { answer: 'expired' | 'gone' };
+
+/** What L09 does for a parked call. It owns the approval; this module owns the call. */
+export interface CallApprovals {
+  raise(call: { deviceId: string; path: string; rows: ParkedCall['rows'] }): { approvalId: string };
+  /** The call is over before anybody answered. */
+  withdraw(approvalId: string): void;
+  /** At the start: calls of the Core before this one. */
+  withdrawAll(): void;
+  /** Its view has something new to say. */
+  touch(approvalId: string): void;
+}
+
 // --- Needed --------------------------------------------------------------------------------------
 
-export type RemoteSecretName = 'core_static_key' | 'tls_key';
+export type RemoteSecretName = 'core_static_key' | 'tls_key' | 'vapid_private_key';
 
 /** The keys of the Core, each in the vault under its own name (L24 §2.5). */
 export interface RemoteSecrets {
@@ -120,6 +180,16 @@ export interface RemoteSecrets {
   read(name: RemoteSecretName): string | undefined;
   /** Replaces the old value. */
   write(name: RemoteSecretName, value: string): Promise<SecretRef>;
+}
+
+/** The guarded way out to a push service (L03 §5.11, consumer `push`). */
+export interface PushTransport {
+  /** Refuses an address that `post` would refuse, and connects to nothing. */
+  check(url: string): Promise<void>;
+  post(
+    url: string,
+    request: { headers: Record<string, string>; body: Uint8Array },
+  ): Promise<{ status: number }>;
 }
 
 /** The part of a `ws` socket that the RPC server uses. */
