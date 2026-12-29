@@ -1,6 +1,5 @@
-import { lstatSync, readlinkSync } from 'node:fs';
+import { lstatSync } from 'node:fs';
 import { chmod, lstat, mkdir, readdir, rename, rm } from 'node:fs/promises';
-import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { isId } from '@koda/contracts/ids';
 import { KodaError } from '../../kernel';
@@ -79,21 +78,4 @@ export function createProfileFolders(root: string): ProfileFolders {
         if (name.endsWith(DELETED)) await rm(join(root, name), REMOVE);
     },
   };
-}
-
-/**
- * Whether a browser that Koda did not start has the profile. On POSIX, Chromium leaves the link
- * `SingletonLock` to `<host>-<pid>`. A lock of a dead process is not in the way: Chromium replaces it.
- */
-export function heldByOther(dir: string, pidAlive: (pid: number) => boolean): boolean {
-  let target: string;
-  try {
-    target = readlinkSync(join(dir, 'SingletonLock'));
-  } catch {
-    return false;
-  }
-  const cut = target.lastIndexOf('-');
-  const pid = Number(target.slice(cut + 1));
-  if (target.slice(0, cut) !== hostname()) return true;
-  return Number.isSafeInteger(pid) && pid > 0 && pidAlive(pid);
 }

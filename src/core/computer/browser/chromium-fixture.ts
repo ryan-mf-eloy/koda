@@ -14,6 +14,7 @@ import { buildChildEnv } from '../../secrets';
 import type { ComputerActor } from '../ports';
 import { createBrowserEngine, type Browser, type EngineDeps } from './engine';
 import { createProfileFolders } from './profile-folder';
+import { programOf } from './profile-lock';
 import { loadChromium } from './vendor';
 
 /** The engine with a real Chromium, a real listener and local sites. Not exported from `index.ts`. */
@@ -129,7 +130,7 @@ export function chromiumWorld(
       reports.push({ pid, running });
       return Promise.resolve();
     },
-    pidAlive: () => false,
+    programOf: programOf(process.platform, processes.probe),
     // The tests run as root in a container, where Chromium cannot start its sandbox.
     chromiumSandbox: false,
     ...over,
@@ -138,6 +139,7 @@ export function chromiumWorld(
     dir: t.dir,
     db: t.db,
     engine,
+    programOf: programOf(process.platform, processes.probe),
     folders,
     processes,
     blocked,

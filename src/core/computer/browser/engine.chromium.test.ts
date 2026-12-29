@@ -1,5 +1,5 @@
 import { createSocket } from 'node:dgram';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, readlinkSync, symlinkSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { networkInterfaces } from 'node:os';
@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
 import { actor, chromiumWorld, installedChromium, profile } from './chromium-fixture';
 import type { EngineDeps } from './engine';
+import { lockedByBrowser } from './profile-lock';
 
 interface Site {
   port: number;
@@ -336,6 +337,22 @@ describe.skipIf(executable === null)(
       });
       expect(pages.list(RUN).some((p) => p.id === id)).toBe(true);
     });
+
+    it.skipIf(process.platform === 'win32')(
+      'R4526: the lock that a dead browser left under another host name does not block its profile',
+      async () => {
+        const { engine } = await page();
+        await engine.closeAll();
+        const dir = world.folders.path(profile(1));
+        symlinkSync('old-name.local-4242424', join(dir, 'SingletonLock'));
+        const again = { actor: actor(1), profileId: profile(1), signal };
+        await expect(engine.acquire(again)).resolves.toMatchObject({ profileId: profile(1) });
+        // While a browser runs, its own lock keeps the profile.
+        const pid = world.reports.at(-1)?.pid ?? 0;
+        expect(await lockedByBrowser(dir, world.programOf)).toBe(true);
+        expect(readlinkSync(join(dir, 'SingletonLock'))).toMatch(new RegExp(`-${pid}$`));
+      },
+    );
 
     it('a page with an endless script gives its answer, and its browser becomes idle again', async () => {
       const settings = () => ({ enabled: true, headless: true, idleMinutes: 0.02 });

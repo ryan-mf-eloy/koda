@@ -13,7 +13,8 @@ import { openContext, type OpenContext } from './open-context';
 import type { BrowserPages, RunPage } from './ports';
 import { writeWebrtcPreference } from './preferences';
 import { registerBrowser } from './process';
-import { heldByOther, type ProfileFolders } from './profile-folder';
+import type { ProfileFolders } from './profile-folder';
+import { lockedByBrowser, type ProgramOf } from './profile-lock';
 import { createSlots } from './slots';
 
 export interface EngineDeps {
@@ -38,7 +39,7 @@ export interface EngineDeps {
   /** After a browser ended: the size and the last use of its profile. */
   onProfileUsed(profileId: string): Promise<void>;
   report: Parameters<typeof registerBrowser>[1]['report'];
-  pidAlive(pid: number): boolean;
+  programOf: ProgramOf;
   /** Tests only: the sandbox of Chromium needs what a container may not have. */
   chromiumSandbox?: boolean;
 }
@@ -82,7 +83,8 @@ export function createBrowserEngine(deps: EngineDeps): Browser {
     const { executablePath } = await deps.installer.ready();
     const id = deps.ids.ulid();
     const profileDir = await deps.folders.prepare(profileId);
-    if (heldByOther(profileDir, deps.pidAlive)) throw new KodaError('browser.profile_locked');
+    if (await lockedByBrowser(profileDir, deps.programOf))
+      throw new KodaError('browser.profile_locked');
     await writeWebrtcPreference(profileDir);
     const downloadsPath = join(deps.downloadsRoot, id);
     await mkdir(downloadsPath, { recursive: true, mode: 0o700 });

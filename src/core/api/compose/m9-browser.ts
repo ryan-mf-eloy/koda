@@ -14,6 +14,7 @@ import {
   findChannel,
   loadChromium,
   pinnedRevision,
+  programOf,
   startsOnce,
   type Browser,
   type EngineDeps,
@@ -157,7 +158,7 @@ export function buildBrowser(
     },
     onProfileUsed: (profileId) => profiles.used(profileId),
     report,
-    pidAlive: (pid) => alive(pid),
+    programOf: programOf(platform, processes.probe),
     ...sandbox,
   });
   const profiles: Profiles = createProfiles({
@@ -254,16 +255,6 @@ function blockedEvents(k: Pick<Kernel, 'db' | 'events'>): BrowserEgressEvents {
       );
     },
   };
-}
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    // The process of another person is alive too.
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
-  }
 }
 
 /** The pinned archives. A build of a developer has none and offers Chrome and Edge only. */

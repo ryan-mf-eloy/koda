@@ -3,19 +3,21 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tempDir } from '../../kernel/testing';
 import { chromiumExecutable, findChannel } from './channels';
 import { allowedDocument, endpointOf } from './document-guard';
 import { launchOptions, windowName } from './launch-args';
 import { writeWebrtcPreference } from './preferences';
-import { createProfileFolders, heldByOther } from './profile-folder';
+import { createProfileFolders } from './profile-folder';
+import { lockedByBrowser, programOf } from './profile-lock';
 
 const ID = 'bpr_01JM0CK0000000000000000001';
 const posix = process.platform !== 'win32';
@@ -77,18 +79,74 @@ describe('the folder of a profile (L23 §2.1, R4492)', () => {
     expect(readdirSync(root)).toEqual([]);
   });
 
-  it.skipIf(!posix)('knows a browser of someone else by its lock', () => {
+  const lock = (target: string) => {
+    mkdirSync(root, { recursive: true });
+    for (const name of ['SingletonLock', 'SingletonCookie', 'SingletonSocket'])
+      symlinkSync(target, join(root, name));
+    writeFileSync(join(root, 'Local State'), '{}');
+  };
+
+  it
+    .skipIf(!posix)
+    .each([
+      '/opt/google/chrome/chrome',
+      '/data/ms-playwright/chromium-1243/chrome-linux64/chrome',
+      '/usr/lib/chromium/chromium (deleted)',
+      '/opt/microsoft/msedge/msedge',
+      '/data/chrome-headless-shell-linux64/chrome-headless-shell',
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      '/data/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing',
+    ])('R4526: a lock counts while %s runs with its number, whatever its host', async (program) => {
+    lock('another-name-4242');
+    const programOf = vi.fn(() => Promise.resolve(program));
+    expect(await lockedByBrowser(root, programOf)).toBe(true);
+    expect(programOf).toHaveBeenCalledWith(4242);
+    expect(readdirSync(root)).toHaveLength(4);
+  });
+
+  it.skipIf(!posix).each([
+    ['a dead process', `${hostname()}-4242`, null],
+    ['a dead process of another host name', 'old-name.local-4242', null],
+    ['a number that another program got', `${hostname()}-4242`, '/usr/bin/vim'],
+    ['a program in a folder of that name', `${hostname()}-4242`, '/home/chrome/bin/node'],
+    ['no number', 'nonsense', '/opt/google/chrome/chrome'],
+    ['a number that is no process', `${hostname()}-0`, '/opt/google/chrome/chrome'],
+  ])('R4526: the lock of %s goes away, and nothing else', async (_title, target, program) => {
+    lock(target);
+    expect(await lockedByBrowser(root, () => Promise.resolve(program))).toBe(false);
+    expect(readdirSync(root)).toEqual(['Local State']);
+  });
+
+  it('a profile without a lock is free', async () => {
     mkdirSync(root);
-    const held = (target: string, alive: boolean) => {
-      const dir = join(root, target);
-      mkdirSync(dir);
-      symlinkSync(target, join(dir, 'SingletonLock'));
-      return heldByOther(dir, () => alive);
+    const programOf = vi.fn(() => Promise.resolve('/opt/google/chrome/chrome'));
+    expect(await lockedByBrowser(root, programOf)).toBe(false);
+    expect(programOf).not.toHaveBeenCalled();
+  });
+
+  it.skipIf(process.platform !== 'linux')('reads the program of a process of Linux', async () => {
+    const run = vi.fn();
+    const ask = programOf('linux', { run });
+    expect(await ask(process.pid)).toBe(realpathSync(process.execPath));
+    expect(await ask(2 ** 30)).toBeNull();
+    expect(await programOf('win32', { run })(process.pid)).toBeNull();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('asks ps on macOS, with the number as an argument', async () => {
+    const answer = {
+      exitCode: 0,
+      stdout: '/Applications/Google Chrome\n',
+      stderr: '',
+      notFound: false,
     };
-    expect(heldByOther(root, () => true)).toBe(false);
-    expect(held(`${hostname()}-4242`, true)).toBe(true);
-    expect(held(`${hostname()}-4243`, false)).toBe(false);
-    expect(held('another-computer-4242', false)).toBe(true);
+    const run = vi.fn(() => Promise.resolve(answer));
+    const ask = programOf('darwin', { run });
+    expect(await ask(4242)).toBe('/Applications/Google Chrome');
+    expect(run).toHaveBeenCalledWith('/bin/ps', ['-o', 'comm=', '-p', '4242'], 2_000);
+    run.mockResolvedValue({ exitCode: 1, stdout: '', stderr: '', notFound: false });
+    expect(await ask(4242)).toBeNull();
   });
 });
 
