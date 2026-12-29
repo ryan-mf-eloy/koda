@@ -184,6 +184,8 @@ export interface RunPolicyFacts {
   worktreeId?: string;
   repoRoot: string | null;
   tempDir: string | null;
+  /** The automation this run belongs to, with the URLs a person wrote in its instruction. */
+  automation?: { id: string; urls: readonly string[] };
 }
 
 export interface RunFactsSource {
@@ -203,6 +205,8 @@ export interface IntegrationDecision {
   borrowed?: boolean;
   recipient?: CallFacts['recipient'];
   urls?: readonly string[];
+  /** A payload this version knows whole: no hidden link, and only files that the run wrote. */
+  plain?: boolean;
 }
 export interface ToolFacts {
   integration?(

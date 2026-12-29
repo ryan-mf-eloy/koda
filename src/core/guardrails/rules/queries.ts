@@ -87,5 +87,6 @@ export function compiledRules(
       matcher: JSON.parse(row.matcher) as RuleMatcher,
       toolName: row.tool_name,
       appliesUnattended: row.applies_unattended === 1,
+      ofAutomation: row.automation_id !== null,
     }));
 }

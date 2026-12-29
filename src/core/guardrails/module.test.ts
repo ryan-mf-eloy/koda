@@ -287,6 +287,37 @@ describe('guardrails policy over the database (L09)', () => {
     });
   });
 
+  it('L09 AC 39: neither an agent nor a device writes or changes the rule of an automation', async () => {
+    const automationId = t.ids.next('aut');
+    t.db.conn
+      .prepare(
+        `insert into automations (id, owner_kind, author_kind, name, prompt, trigger_kind, cron, tz,
+           overlap, created_at, updated_at)
+         values (?, 'workspace', 'user', 'Notes', 'Post it', 'schedule', '0 9 * * *', 'UTC', 'skip', 0, 0)`,
+      )
+      .run(automationId);
+    const rule = {
+      automationId,
+      effect: 'allow',
+      matcher: { kind: 'recipient', integrationId: 'slack', accountId: 'acc_1', target: 'C0ENG' },
+      appliesUnattended: true,
+    } as Parameters<typeof g.rules.create>[0];
+    const others = [
+      'agent:agt_01JF0000000000000000000000',
+      'device:dev_01JF0000000000000000000000',
+      'system',
+    ] as const;
+    const forbidden = { code: 'rpc.forbidden' };
+    for (const by of others)
+      await expect(g.rules.create(rule, by)).rejects.toMatchObject(forbidden);
+    const { value } = await g.rules.create(rule, 'local-desktop');
+    for (const by of others)
+      await expect(g.rules.update(value.id, { enabled: false }, by)).rejects.toMatchObject(
+        forbidden,
+      );
+    expect(g.rules.list({}).items).toMatchObject([{ id: value.id, enabled: true }]);
+  });
+
   it('rule validation and the 500-row limit go through createRule', async () => {
     await expect(
       g.rules.create({ effect: 'allow', matcher: { kind: 'host', host: '*' } }, 'local-desktop'),

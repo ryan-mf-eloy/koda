@@ -189,7 +189,7 @@ export function policyContextFor(
     storageFull: deps.env.storageFull(facts.agentId, facts.outputDir),
     sandbox: deps.env.sandbox(facts.hostId),
     grant: extra.grant,
-    rules: deps.rules.compiled(facts.agentId),
+    rules: deps.rules.compiled(facts.agentId, facts.automation?.id),
     firstUseRecorded: (tool, cls) => deps.firstUse.recorded(facts.agentId, tool, cls),
     recipientKnown: (r) => deps.firstUse.recipientKnown(facts.agentId, r),
     urlFree: (url) => rootRunId !== null && deps.taint.urlFree(rootRunId, url),
