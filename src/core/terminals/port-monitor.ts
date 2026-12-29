@@ -202,6 +202,8 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
       };
     },
     ports: () => current,
+    /** The shells on this machine. They are not children of the Core. */
+    pids: () => [...active.values()].filter((o) => !o.scope.hostId).map((o) => o.pid),
     listeners: () => (current === null ? null : [...samples.values()]),
     activityChanged: notify,
     onPortsChanged(fn: () => void) {
