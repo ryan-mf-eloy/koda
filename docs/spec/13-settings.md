@@ -6,19 +6,21 @@ Layout: section nav left (220px, with a search field that filters settings and h
 content right (max 680px). Each section is a list of **setting rows** — label + description on the
 left, control on the right, min height 44px, hairline between rows — grouped in titled cards.
 
-| Section               | Rows                                                                                                                                                                                                                                                                                                                                |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **General**           | Launch at login (switch) · Default landing page (select) · Send messages with (Enter / mod+Enter) · Confirm before closing with running agents · Default permission mode · Workspace folder (path + Change).                                                                                                                        |
-| **Appearance**        | Theme (three preview cards: Dark, Light, System — live) · Density (Comfortable / Compact) · Interface font size (slider 12–15) · Chat width (Narrow / Comfortable / Wide) · Animate agents (switch) · Reduce motion (switch) · Usage shown as (used / remaining) · Status bar detail (compact / detailed) with a mini live preview. |
-| **Language & region** | Language (English / Português (Brasil) — applies immediately) · Date format · Time format (12h / 24h) · Timezone.                                                                                                                                                                                                                   |
-| **Notifications**     | Needs you · Agent finished · Agent failed · Mentions · Sounds · Do not disturb schedule · Badge the app icon. Each with a "Preview" action that fires a toast.                                                                                                                                                                      |
-| **Shortcuts**         | Search field; grouped list (General, Navigation, Chat, Code) of action → `Kbd` keys, click to rebind (recording state: "Press keys…"), conflict warning, Reset all.                                                                                                                                                                 |
-| **Providers**         | Summary of connected providers with status, link to the Models page.                                                                                                                                                                                                                                                                |
-| **Integrations**      | Summary of connected integrations, link to Integrations. Accounts that Git profiles act through add a quiet line: "Acme: used by Acme — work".                                                                                                                                                                                      |
-| **Git**               | Profiles (see below) · Default branch prefix · Auto-fetch interval · Create worktrees in (path) · Co-author agent commits · Open PRs as draft.                                                                                                                                                                                      |
-| **Privacy & data**    | Telemetry (switch, off by default, with what is collected) · Store conversations locally (path, size) · Export all data · Clear memory for all agents (danger) · Delete all data (danger, ConfirmDialog).                                                                                                                           |
-| **Tasks**             | Sources: the Linear teams and Jira projects whose issues are tasks (L17 §9). Add one from the list of the account, or by its id or key; see how its people and states map, choose what comes in and what Koda may write back.                                                                                                       |
-| **About**             | Logo/mascot, version, "Check for updates" (simulated: checking → up to date), changelog link, licenses, GitHub repo, "Made open source".                                                                                                                                                                                            |
+| Section                  | Rows                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **General**              | Launch at login (switch) · Default landing page (select) · Send messages with (Enter / mod+Enter) · Confirm before closing with running agents · Default permission mode · Workspace folder (path + Change).                                                                                                                                    |
+| **Appearance**           | Theme (three preview cards: Dark, Light, System — live) · Density (Comfortable / Compact) · Interface font size (slider 12–15) · Chat width (Narrow / Comfortable / Wide) · Animate agents (switch) · Reduce motion (switch) · Usage shown as (used / remaining) · Status bar detail (compact / detailed) with a mini live preview.             |
+| **Language & region**    | Language (English / Português (Brasil) — applies immediately) · Date format · Time format (12h / 24h) · Timezone.                                                                                                                                                                                                                               |
+| **Notifications**        | Needs you · Agent finished · Agent failed · Mentions · Sounds · Do not disturb schedule · Badge the app icon. Each with a "Preview" action that fires a toast.                                                                                                                                                                                  |
+| **Shortcuts**            | Search field; grouped list (General, Navigation, Chat, Code) of action → `Kbd` keys, click to rebind (recording state: "Press keys…"), conflict warning, Reset all.                                                                                                                                                                             |
+| **Providers**            | Summary of connected providers with status, link to the Models page.                                                                                                                                                                                                                                                                            |
+| **Integrations**         | Summary of connected integrations, link to Integrations. Accounts that Git profiles act through add a quiet line: "Acme: used by Acme — work".                                                                                                                                                                                                  |
+| **Git**                  | Profiles (see below) · Default branch prefix · Auto-fetch interval · Create worktrees in (path) · Co-author agent commits · Open PRs as draft.                                                                                                                                                                                                  |
+| **Privacy & data**       | Telemetry (switch, off by default, with what is collected) · Store conversations locally (path, size) · Export all data · Clear memory for all agents (danger) · Delete all data (danger, ConfirmDialog).                                                                                                                                       |
+| **Tasks**                | Sources: the Linear teams and Jira projects whose issues are tasks (L17 §9). Add one from the list of the account, or by its id or key; see how its people and states map, choose what comes in and what Koda may write back.                                                                                                                   |
+| **Agents**               | Workspace lead (any agent that is not archived; a paused lead is named as paused) · Runs at the same time · Resume interrupted runs · Load tools on demand above · Keep deleted files for · Channel limits (assignments per request, agents working in one channel, levels of delegation, helpers per run) · Archived agents with "Bring back". |
+| **Permissions & safety** | See below.                                                                                                                                                                                                                                                                                                                                      |
+| **About**                | Logo/mascot, version, "Check for updates" (simulated: checking → up to date), changelog link, licenses, GitHub repo, "Made open source".                                                                                                                                                                                                        |
 
 Changes apply immediately (no Save button), with a subtle "Saved" tick next to the changed row.
 Theme, language, density, reduce motion and mascot animation are wired to `usePreferences` for real.
@@ -64,9 +66,41 @@ profile says projects will have none. After removing, a toast offers Undo; "Make
 agent commits, draft pull requests. The former global "Commit author" and "Sign commits" rows are
 gone; they live in profiles.
 
+## Permissions & safety
+
+What holds for every agent (L09 §9). Every row reads the Core and changes only after the Core has
+stored the change. A refusal keeps what was typed and says why.
+
+- **Kill switch** — "Stop all" acts at once. "Release" asks first and names the agents that stay
+  paused, because releasing resumes nothing.
+- **Integrity** — "Nothing changed outside Koda.", or the rows that Koda reset, each with what it is
+  and what had happened to it, and "I have reviewed these". A signature that could not be read has
+  a row of its own with "Confirm these settings".
+- **Rules** — a rule in words, whose it is, whether further arguments count, whether it also holds
+  when nobody is there, and how often it was used. A switch turns it on and off; `⋯` has Edit and
+  Delete, and Delete asks. Rules from another device come first, with "Waiting for you", Confirm and
+  Discard, and have no switch until they are confirmed. The editor covers commands, a pattern of
+  files, one file or folder, a host and a tool. A rule about who may receive a message keeps its
+  recipient: that is chosen on an approval or in an automation.
+- **Hosts** — each host with its class ("Download only", "Can receive data") and its agent if it
+  has one; add and remove.
+- **Budgets** — a run and an agent's day, then the budgets of single agents. The monthly budget of
+  the workspace stays in Reports, and this group links to it.
+- **How long approvals stay open** and **Limits** — numbers with their unit. Enter or leaving the
+  field saves, Escape puts the stored number back, and a number outside the range is explained.
+- **Sandbox** — one entry per computer with its state and the reason. "Run commands without a
+  sandbox" states the risk before the first time. Then the extra folders that commands may read and
+  the extra protected paths.
+- **Decision log** — opens the newest decisions with their reasons; how many days Koda keeps them.
+
+A paired device sees the section, but only the computer that runs Koda changes it. The kill switch
+can be pulled from anywhere.
+
 ## Acceptance
 
 - Switching theme and language updates the whole app instantly.
 - Settings search filters rows across sections and shows an empty state.
 - Settings → Git lists the Git profiles; adding, editing, making default, duplicating and removing
   (with Undo) work, and removing a used or default profile asks where its projects go.
+- Settings → Permissions & safety confirms or discards a rule that another device made, and the rule
+  allows nothing before that.
