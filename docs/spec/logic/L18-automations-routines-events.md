@@ -1855,8 +1855,9 @@ message.
    connected or has no agent. `conflict`: another program reads the same Telegram bot (409).
    `no-address`: WhatsApp cannot reach this computer, so the bridge only sends. `failed`: the vendor
    refused the bot, and only a change of the account starts it again.
-   **Waits (R4304, R4308, R4310)**: a reply whose answer was lost is never sent again; one inbox
-   item asks the person to look. An account that was told to wait sends nothing before that time,
+   **Waits (R4304, R4308, R4310, R4737)**: a reply whose answer was lost is never sent again; one inbox
+   item asks the person to look. An account that was told to wait sends nothing before that time and
+   goes on by itself after it, also when the wall clock is a little behind the timer or was set back,
    also no notice of rules 5 to 7: a notice of that time is left out, not kept for later. A
    received message is stored before it is confirmed and waits until its run is queued: at most 500
    for an account, 24 hours and three tries, where a locked vault or an agent without a model uses
