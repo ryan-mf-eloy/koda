@@ -3,6 +3,7 @@ import { asKodaError } from '../../kernel';
 import { createCatalog } from './catalog';
 import { createDeliveries } from './delivery';
 import { createDispatch } from './dispatch';
+import { createEventHandOver } from './hand-over';
 import { createHooksAtVendor } from './hooks';
 import { createInterests } from './interest';
 import { createJobs } from './jobs';
@@ -11,6 +12,7 @@ import { createNotes } from './notes';
 import { createPoller } from './poller';
 import type { EventIntakeDeps } from './ports';
 import { createAccountQueue } from './queue';
+import { createOtherReceivers } from './receivers';
 import { createRecorder } from './record';
 import type { KeySet } from './google-jwt';
 import { createSchemes } from './schemes';
@@ -83,7 +85,16 @@ export function createEventIntake(
         waiters.add(end);
       }),
   });
-  const upkeep = createUpkeep({ ...deps, interests, states, notes, hooks, subscriptions });
+  const others = createOtherReceivers({ ...deps, interests, states, subscriptions });
+  const upkeep = createUpkeep({
+    ...deps,
+    interests,
+    states,
+    notes,
+    hooks,
+    subscriptions,
+    others,
+  });
   const streams = createStreams({ ...deps, interests, recorder, queue });
   const deliveries = createDeliveries({
     ...deps,
@@ -135,6 +146,8 @@ export function createEventIntake(
   return {
     service: subscriptions.service,
     catalog: createCatalog(deps),
+    /** For a place that fires event automations instead of this computer (§5.13.3). */
+    handOver: createEventHandOver({ ...deps, interests, matcher, load: dispatch.load }),
     /** For the calls of integration tools (§5.12). */
     writes,
     refresh,

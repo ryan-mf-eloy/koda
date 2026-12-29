@@ -3,6 +3,7 @@ import type { Interests } from './interest';
 import type { Notes } from './notes';
 import type { EventIntakeDeps } from './ports';
 import { resourceOf, type SubscriptionRow } from './rows';
+import type { OtherReceivers } from './receivers';
 import type { States } from './states';
 import type { Subscriptions } from './subscriptions';
 import type { VendorHooks } from './hooks';
@@ -19,6 +20,7 @@ export function createUpkeep(
     notes: Notes;
     hooks: VendorHooks;
     subscriptions: Pick<Subscriptions, 'discard'>;
+    others: OtherReceivers;
   },
 ) {
   const { db, clock, states, notes, hooks, interests } = deps;
@@ -49,17 +51,21 @@ export function createUpkeep(
 
   /** The vendor keeps the address and the events it was given last. */
   function vendorCopy(row: SubscriptionRow): void {
-    const base = hooks.base();
+    const base = hooks.base(row.receiver);
     const note = notes.get(row.id);
     if (base === null || note.events === undefined) return;
     const moved = note.base !== base;
     if (moved && row.state === 'verified') db.write((tx) => states.move(tx, row, 'pending'));
-    const events = hooks.eventsFor(resourceOf(row));
-    const others = interests.of(resourceOf(row)) && events.join('\n') !== note.events.join('\n');
+    const events = hooks.eventsOf(row);
+    const others = used(row) && events.join('\n') !== note.events.join('\n');
     if (row.registration === 'koda' && (moved || others)) call(row.id, () => hooks.update(row));
     // Only a person can change a pasted one. It stays pending until a delivery proves it.
     else if (moved) hooks.pasted(row);
   }
+
+  /** The other receivers follow what is wanted at once (`receivers.ts`). */
+  const used = (row: SubscriptionRow) =>
+    row.receiver !== 'desktop' || interests.of(resourceOf(row)) !== undefined;
 
   function age(row: SubscriptionRow): void {
     const now = clock.now();
@@ -68,12 +74,12 @@ export function createUpkeep(
       db.write((tx) =>
         states.move(tx, row, 'failing', { code: 'automation.subscription_unverified' }),
       );
-    const used = row.receiver !== 'desktop' || interests.of(resourceOf(row)) !== undefined;
-    if (used && note.unusedSince !== undefined)
+    const wanted = used(row);
+    if (wanted && note.unusedSince !== undefined)
       db.write((tx) => notes.patch(tx, row.id, { unusedSince: undefined }));
-    if (!used && note.unusedSince === undefined)
+    if (!wanted && note.unusedSince === undefined)
       db.write((tx) => notes.patch(tx, row.id, { unusedSince: now }));
-    if (!used && note.unusedSince !== undefined && now - note.unusedSince >= UNUSED)
+    if (!wanted && note.unusedSince !== undefined && now - note.unusedSince >= UNUSED)
       call(row.id, () => deps.subscriptions.discard(row, 'system'));
   }
 
@@ -86,6 +92,7 @@ export function createUpkeep(
       if (account(row)) vendorCopy(row);
       age(row);
     }
+    deps.others.follow(call);
     if (rows.length > 0) cancel = clock.setTimer(MINUTE, run);
   }
 

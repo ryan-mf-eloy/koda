@@ -4,7 +4,7 @@ import { asKodaError, KodaError } from '../../kernel';
 import type { Interests } from './interest';
 import type { Notes } from './notes';
 import type { EventIntakeDeps, EventResource } from './ports';
-import { resourceOf, type SubscriptionRow } from './rows';
+import { resourceKey, resourceOf, type SubscriptionRow } from './rows';
 
 /** The webhooks at the vendor that belong to our subscriptions (L18 §5.16). */
 
@@ -13,7 +13,7 @@ const CALL_MS = 30_000;
 const WIPE_MS = 5_000;
 
 export function createHooksAtVendor(
-  deps: Pick<EventIntakeDeps, 'db' | 'clock' | 'secrets' | 'listener' | 'logger'> & {
+  deps: Pick<EventIntakeDeps, 'db' | 'clock' | 'secrets' | 'listener' | 'logger' | 'receivers'> & {
     interests: Interests;
     notes: Notes;
   },
@@ -22,13 +22,14 @@ export function createHooksAtVendor(
   const adapterOf = (row: SubscriptionRow) => interests.sourceOf(row.source)?.adapter;
 
   /** The public address, or null while nobody outside can reach this computer. */
-  function base(): string | null {
+  function base(receiver = 'desktop'): string | null {
+    if (receiver !== 'desktop') return deps.receivers?.base(receiver) ?? null;
     const address = deps.listener.address();
     return address.reachability === 'tunnel' ? address.base : null;
   }
   const urlOf = (row: SubscriptionRow) => {
-    const address = base();
-    return address === null || row.receiver !== 'desktop' ? null : `${address}/events/${row.token}`;
+    const address = base(row.receiver);
+    return address === null ? null : `${address}/events/${row.token}`;
   };
 
   /** Rejects at the time limit too when the adapter does not watch the signal. */
@@ -55,15 +56,27 @@ export function createHooksAtVendor(
     return (interests.sourceOf(resource.source)?.events ?? []).map(({ name }) => name).sort();
   }
 
+  const eventsOf = (row: SubscriptionRow): string[] =>
+    row.receiver === 'desktop'
+      ? eventsFor(resourceOf(row))
+      : (deps.receivers?.wanted() ?? [])
+          .filter(
+            (one) =>
+              one.receiver === row.receiver && resourceKey(one) === resourceKey(resourceOf(row)),
+          )
+          .flatMap(({ events }) => events)
+          .filter((name, i, all) => all.indexOf(name) === i)
+          .sort();
+
   function request(row: SubscriptionRow) {
     const url = urlOf(row);
     if (url === null) throw new KodaError('automation.no_reachable_address');
     if (row.secret_ref === null) throw new KodaError('secret.not_found');
-    return { url, secretRef: row.secret_ref, events: eventsFor(resourceOf(row)) };
+    return { url, secretRef: row.secret_ref, events: eventsOf(row) };
   }
 
   const remember = (row: SubscriptionRow, events: string[]) => {
-    const address = base();
+    const address = base(row.receiver);
     db.write((tx) =>
       notes.patch(tx, row.id, { events, base: address === null ? undefined : address }),
     );
@@ -91,9 +104,9 @@ export function createHooksAtVendor(
   return {
     base,
     urlOf,
-    eventsFor,
+    eventsOf,
     remove,
-    pasted: (row: SubscriptionRow) => remember(row, eventsFor(resourceOf(row))),
+    pasted: (row: SubscriptionRow) => remember(row, eventsOf(row)),
     async register(row: SubscriptionRow, principal: Principal): Promise<void> {
       const adapter = adapterOf(row);
       const hook = request(row);
@@ -118,7 +131,8 @@ export function createHooksAtVendor(
     async update(row: SubscriptionRow): Promise<boolean> {
       const adapter = adapterOf(row);
       const { vendor_hook_id: vendorHookId } = row;
-      if (!adapter?.updateHook || vendorHookId === null || base() === null) return false;
+      if (!adapter?.updateHook || vendorHookId === null || base(row.receiver) === null)
+        return false;
       const hook = request(row);
       try {
         await limited(
