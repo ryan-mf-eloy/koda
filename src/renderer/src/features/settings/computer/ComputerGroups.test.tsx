@@ -1,7 +1,9 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { KodaError } from '@koda/contracts/errors';
 import { expect, it, vi } from 'vitest';
+import { TooltipProvider } from '@/design-system/primitives';
 import { startComputer } from '@/services/data/test-harness';
+import { ShortcutsSection } from '../sections/ShortcutsSection';
 import { setupSection } from '../sections/settings-test';
 import { ComputerGroups } from './ComputerGroups';
 import { UINPUT_RULE } from './UinputRow';
@@ -170,4 +172,14 @@ it('L26 §7: a paired device sees the settings and changes nothing', async () =>
   h.show(<ComputerGroups />);
   expect(await screen.findByRole('note')).toHaveTextContent('on the computer that runs Koda');
   expect(screen.getByRole('switch', { name: 'Let agents control this computer' })).toBeDisabled();
+});
+
+it('L23 §9: Shortcuts has the row that stops computer use from everywhere', async () => {
+  const h = await setupSection();
+  h.show(
+    <TooltipProvider>
+      <ShortcutsSection />
+    </TooltipProvider>,
+  );
+  expect(await screen.findByText('Stop computer use')).toBeVisible();
 });
