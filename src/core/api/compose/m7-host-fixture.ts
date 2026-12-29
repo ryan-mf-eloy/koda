@@ -71,8 +71,10 @@ export async function hostDesktop<D extends Pick<ChannelDesktop, 't' | 'runs' | 
   } satisfies HostCapabilities;
   t.db
     .prepare(
-      `insert into hosts (id, name, kind, address, namespace, capabilities, created_at, updated_at)
-        values (?, 'studio', 'ssh', 'studio.test', '01J0000000000000000000HOST', ?, 0, 0)`,
+      `insert into hosts
+         (id, name, kind, mode, address, namespace, capabilities, created_at, updated_at)
+         values (?, 'studio', 'ssh', 'remote-core', 'studio.test', '01J0000000000000000000HOST', ?,
+           0, 0)`,
     )
     .run(made().id, JSON.stringify(capabilities));
   const desk = eventDesk(t);
