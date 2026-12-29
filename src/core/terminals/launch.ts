@@ -6,10 +6,11 @@ import { buildChildEnv } from '../secrets';
 import type { TerminalDeps, ScriptCommand, SignInCommand } from './ports';
 import type { Workspace } from '../workspace';
 import type { KodaInputs } from '@koda/contracts/rpc';
+import type { Principal } from '@koda/contracts/principal';
 
 type User = KodaInputs['code']['createTerminal'];
 export type Intent =
-  | { user: User; restart?: TerminalView; signal?: AbortSignal }
+  | { user: User; by?: Principal; restart?: TerminalView; signal?: AbortSignal }
   | { login: SignInCommand }
   | { script: ScriptCommand };
 const invalid = () => new KodaError('rpc.invalid_input');
@@ -63,11 +64,16 @@ export function launchSignal(
     detach: () => request?.removeEventListener('abort', cancel),
   };
 }
+/** Without a value the link of a tab that comes back starts nothing that is new. */
+function starter(intent: Intent): Principal | undefined {
+  if ('user' in intent) return intent.by;
+  return 'login' in intent ? 'local-desktop' : 'system';
+}
 function workspace(d: TerminalDeps, hostId: string | undefined, intent: Intent) {
   if (hostId !== undefined && !remoteHost(hostId)) throw new KodaError('core.no_host');
   const { linked, callbacks, signal } = lifetime(intent);
   const link = linked && hostId ? requireLink(d, hostId) : undefined;
-  const ws = d.workspace(hostId);
+  const ws = d.workspace(hostId, starter(intent));
   checkTarget(ws, hostId);
   return { link, ws, callbacks, signal };
 }
@@ -85,6 +91,9 @@ export async function launchPlan(d: TerminalDeps, intent: Intent) {
       restart.repoId !== tree?.repoId)
   )
     throw new KodaError('code.path_denied');
+  // A person waits for the host. A tab that comes back has its link already.
+  if (remoteHost(hostId) && 'user' in intent && intent.by && d.hosts?.ready)
+    await d.hosts.ready(hostId, intent.signal);
   const { link, ws, callbacks, signal } = workspace(d, hostId, intent);
   const windows = ws.platform === 'win32';
   const path = windows ? win32 : posix;
@@ -120,7 +129,7 @@ export async function launchPlan(d: TerminalDeps, intent: Intent) {
     ? hostId
       ? 'powershell.exe'
       : (d.windowsShell?.() ?? 'powershell.exe')
-    : env['SHELL'] || '/bin/sh';
+    : (user && link?.shell) || env['SHELL'] || '/bin/sh';
   const argv =
     __KODA_TEST_HOOKS__ && d.testEcho && user && !hostId
       ? [

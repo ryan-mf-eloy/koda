@@ -1,5 +1,6 @@
 import { terminalAuthorization } from './authorization';
 import { monitorPorts } from './port-monitor';
+import { monitorHostPorts } from './host-ports';
 import { AsyncIteratorClass } from '@orpc/contract';
 import {
   TerminalSignInNoticeSchema,
@@ -18,7 +19,8 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
   const rows = terminalRows(d);
   const monitor = monitorPorts(d);
   const access = terminalAuthorization(d);
-  const runtime = terminalRuntime(d, rows, monitor, access);
+  const hostPorts = monitorHostPorts(d, monitor.activityChanged);
+  const runtime = terminalRuntime(d, rows, monitor, hostPorts, access);
   const { running, pending, launch } = runtime;
   function changeNotice(id: string, port: number, notice?: TerminalSignInNotice) {
     const active = running.get(id);
@@ -77,7 +79,7 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
     const user = get(id, caller);
     if (user.state !== 'exited' || runtime.busy(id)) throw new KodaError('rpc.invalid_input');
     return access.run(caller, { path: 'code.restartTerminal', id }, async (check) =>
-      started(await runtime.restart(user, { check, request: caller.signal })),
+      started(await runtime.restart(user, { check, request: caller.signal, by: caller.principal })),
     );
   }
   async function terminate(
@@ -122,6 +124,7 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
     ports: monitor.ports,
     pids: monitor.pids,
     listeners: monitor.listeners,
+    hostListeners: hostPorts.listeners,
     onPortsChanged: monitor.onPortsChanged,
     activeCount: runtime.activeCount,
     close: runtime.shutdown,
@@ -137,7 +140,12 @@ export function createTerminals(d: TerminalDeps): TerminalSessions {
           caller,
           { path: 'code.createTerminal', target: d.redactor.redactValue(target) },
           async (check) =>
-            started(await launch({ user: target }, { check, request: caller.signal })),
+            started(
+              await launch(
+                { user: target, by: caller.principal },
+                { check, request: caller.signal },
+              ),
+            ),
         );
       },
       restartTerminal: ({ id }, caller) => restart(id, caller),

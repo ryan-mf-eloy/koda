@@ -226,15 +226,25 @@ describe('the popovers of the machine', () => {
     const { harness } = await mountFixedBar({
       ports: [
         { port: 3_000, label: 'web', pid: null, hostId: null },
+        { port: 3_000, label: 'studio · web', pid: null, hostId: 'hst_1' },
         { port: 4_999, label: 'gone', pid: null, hostId: null },
       ],
     });
     const run = vi.spyOn(harness.layer, 'runCommand');
-    await open(/^2 ports/);
-    fireEvent.click(screen.getByRole('button', { name: 'Open port 3000' }));
+    await open(/^3 ports/);
+    const [here, there] = screen.getAllByRole('button', { name: 'Open port 3000' });
+    if (!here || !there) throw new Error('both ports are in the list');
+    fireEvent.click(here);
     await advance(300);
     expect(run).toHaveBeenCalledWith('status.openPort', { port: 3_000 }, expect.anything());
     expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(there);
+    await advance(300);
+    expect(run).toHaveBeenLastCalledWith(
+      'status.openPort',
+      { port: 3_000, hostId: 'hst_1' },
+      expect.anything(),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Open port 4999' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('This port is no longer open.');
   });

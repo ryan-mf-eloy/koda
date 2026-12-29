@@ -59,6 +59,8 @@ export interface TerminalSessions {
   /** The running shells on this machine. */
   pids(): readonly number[];
   listeners(): readonly DomainEvents['ports.changed'][] | null;
+  /** The same for each host that is there, with its id (L24b §5.9). */
+  hostListeners(): readonly DomainEvents['ports.changed'][];
   onPortsChanged(fn: () => void): () => void;
   close(): Promise<void>;
 }
@@ -89,6 +91,7 @@ import type { ProjectAccess, WorkingCopy } from '../code';
 import type { Blobs } from '../storage';
 import type { SecretRedactor } from '../secrets';
 import type { Workspace } from '../workspace';
+import type { Principal } from '@koda/contracts/principal';
 export type TerminalProjects = Pick<ProjectAccess, 'resolve' | 'primary'> & {
   scriptTarget?(id: string): WorkingCopy;
 };
@@ -124,8 +127,18 @@ export interface TerminalRemote {
   bind(input: TerminalRemoteInput): () => void;
 }
 export interface TerminalHosts {
-  /** The signal identifies one authenticated connection. Abort it when that connection ends. */
-  connection(hostId: string): { tmux: boolean; signal: AbortSignal } | undefined;
+  /**
+   * Connects the host for a person who wants a terminal there, and learns what it has. Rejects with
+   * the reason why it does not come.
+   */
+  ready?(hostId: string, signal?: AbortSignal): Promise<void>;
+  /**
+   * The signal identifies one authenticated connection. Abort it when that connection ends. `shell`
+   * is the login shell of its user.
+   */
+  connection(
+    hostId: string,
+  ): { tmux: boolean; signal: AbortSignal; shell?: string | undefined } | undefined;
   onConnected(recover: (hostId: string) => Promise<void>): () => void;
 }
 export interface TerminalDeps {
@@ -145,7 +158,11 @@ export interface TerminalDeps {
   excluded?: () => Promise<readonly number[]>;
   testEcho?: boolean;
   windowsShell?(): string;
-  workspace(hostId?: string): Workspace;
+  /**
+   * `by` starts a program on a host: its log names them and the program gets the variables of the
+   * host's settings. Koda's own commands there have nobody and get none (R4685).
+   */
+  workspace(hostId?: string, by?: Principal): Workspace;
   projects(): TerminalProjects;
   pty: PtyBridge;
 }

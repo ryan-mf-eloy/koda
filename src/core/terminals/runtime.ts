@@ -1,8 +1,10 @@
 import type { TerminalView, TerminalSignInNotice } from '@koda/contracts/entities/terminals';
+import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../kernel';
 import type { TerminalDeps } from './ports';
 import type { terminalRows } from './rows';
 import type { monitorPorts } from './port-monitor';
+import type { monitorHostPorts } from './host-ports';
 import type { terminalAuthorization } from './authorization';
 import { checkTarget, launchPlan, launchSignal, type Intent } from './launch';
 import { deferred } from './bridge';
@@ -16,11 +18,17 @@ type Live = ReturnType<typeof runPty> & {
   notices?: Map<number, TerminalSignInNotice>;
 };
 type Plan = Awaited<ReturnType<typeof launchPlan>>;
-type Start = { check?: () => void; request?: AbortSignal | undefined; recovery?: HostLink };
+type Start = {
+  check?: () => void;
+  request?: AbortSignal | undefined;
+  recovery?: HostLink;
+  by?: Principal;
+};
 export function terminalRuntime(
   d: TerminalDeps,
   rows: ReturnType<typeof terminalRows>,
   monitor: ReturnType<typeof monitorPorts>,
+  hostPorts: ReturnType<typeof monitorHostPorts>,
   access: ReturnType<typeof terminalAuthorization>,
 ) {
   const running = new Map<string, Live>();
@@ -34,10 +42,9 @@ export function terminalRuntime(
     const {
       view: { id, cwd, cols, rows: height },
       link,
-      ws,
     } = plan;
     if (!link?.tmux || plan.view.kind !== 'user') return;
-    const session = tmuxSession(d, link, ws, id);
+    const session = tmuxSession(d, link, d.workspace(link.hostId), id);
     if (recover) {
       if (!(await session.exists(signal))) {
         rows.transition(id, 'exited');
@@ -73,7 +80,11 @@ export function terminalRuntime(
     access.invalidate(id);
     const changeSeq = rows.transition(id, 'running');
     const listener =
-      view.kind === 'signin' && view.hostId ? undefined : monitor.add(id, proc.pid, view);
+      view.kind === 'signin' && view.hostId
+        ? undefined
+        : view.hostId
+          ? hostPorts.add(id, proc.pid, view, !!tmux)
+          : monitor.add(id, proc.pid, view);
     const item: Live = runPty(d, rows, view, proc, proc.pty, listener?.hint, link, tmux);
     if (plan.callbacks && link) watchSignIn(d, plan.ws, link, id, proc, item.input, plan.callbacks);
     if (plan.callbacks) item.notices = new Map();
@@ -174,7 +185,8 @@ export function terminalRuntime(
     preparing.set(id, controller);
     try {
       if (start.recovery) rows.connectionState(id, 'reattaching');
-      return await launch({ user, restart: user, signal: controller.signal }, start);
+      const by = start.by ? { by: start.by } : {};
+      return await launch({ user, restart: user, signal: controller.signal, ...by }, start);
     } finally {
       preparing.delete(id);
     }
@@ -233,6 +245,7 @@ export function terminalRuntime(
     for (const controller of preparing.values()) controller.abort();
     for (const { controller } of pending.values()) controller.abort();
     for (const item of running.values()) item.disconnect();
+    hostPorts.close();
     try {
       await Promise.all([
         recovery,

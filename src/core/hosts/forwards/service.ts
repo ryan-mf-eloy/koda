@@ -44,8 +44,13 @@ export function createHostForwards(deps: ForwardDeps) {
     if (links.current(link.hostId) !== link || stopped) throw new KodaError('host.offline');
   });
 
-  const changed = (tx: WriteTx) =>
+  const listeners = new Set<() => void>();
+  const changed = (tx: WriteTx) => {
     deps.feed.append(tx, [{ topic: 'hosts', entityId: null, op: 'invalidate' }]);
+    tx.afterCommit(() => {
+      for (const listener of listeners) listener();
+    });
+  };
   const entity = (hostId: string) => ({ entityKind: 'host', entityId: hostId });
 
   /** It is wanted from now on, so a lost link comes back for it. */
@@ -234,6 +239,11 @@ export function createHostForwards(deps: ForwardDeps) {
   };
   return {
     ...forwards,
+    /** After each port that opened, closed or failed. */
+    onChange(listener: () => void): () => void {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
     /** The host is no longer one of the user's, or everything of Koda on it is gone. */
     drop(hostId: string, by: Principal): void {
       away(hostId);

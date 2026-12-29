@@ -2,8 +2,9 @@ import * as z from 'zod';
 import type { TerminalView } from '@koda/contracts/entities/terminals';
 import { KodaError, type DomainEvents, type CancelTimer } from '../kernel';
 import type { OwnedListener, Workspace } from '../workspace';
+import { onJobs } from './jobs-feed';
 import type { TerminalDeps } from './ports';
-type Scope = Pick<TerminalView, 'worktreeId' | 'hostId'>;
+type Scope = Pick<TerminalView, 'worktreeId'>;
 type Group = { scope: Scope; pids: number[] };
 type Sample = DomainEvents['ports.changed'];
 type Deps = Pick<TerminalDeps, 'db' | 'bus' | 'clock' | 'domainBus' | 'workspace' | 'redactor'> & {
@@ -96,11 +97,11 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
       ));
   }
   async function excludeLocal(next: Map<string, Sample>) {
-    if (!d.excluded || ![...next.values()].some((s) => !s.hostId && s.ports.length)) return true;
+    if (!d.excluded || ![...next.values()].some((s) => s.ports.length)) return true;
     try {
       const own = new Set(await d.excluded());
       for (const sample of next.values())
-        if (!sample.hostId) sample.ports = sample.ports.filter((p) => !own.has(p.port));
+        sample.ports = sample.ports.filter((p) => !own.has(p.port));
       return true;
     } catch {
       next.clear();
@@ -114,7 +115,7 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
     let available = true;
     for (const [key, group] of groups) {
       try {
-        next.set(key, await collect(d.workspace(group.scope.hostId), group, d));
+        next.set(key, await collect(d.workspace(), group, d));
       } catch {
         available = false;
       }
@@ -166,19 +167,11 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
     background = values;
     request(true);
   }
-  const changes = d.db.conn.prepare(
-    "select 1 from change_feed where change_seq>? and topic='jobs' limit 1",
-  );
-  let last = Number(d.db.conn.prepare('select max(change_seq) from change_feed').pluck().get());
-  const off = d.bus.on('feed.appended', ({ head }) => {
-    const previous = last;
-    last = head;
-    if (changes.get(previous)) refreshJobs();
-  });
+  const off = onJobs(d, refreshJobs);
   refreshJobs();
   return {
-    add(id: string, pid: number, { worktreeId, hostId }: Scope) {
-      const scope = { ...(worktreeId ? { worktreeId } : {}), ...(hostId ? { hostId } : {}) };
+    add(id: string, pid: number, { worktreeId }: Scope) {
+      const scope = worktreeId ? { worktreeId } : {};
       const owner = { scope, pid };
       active.set(id, owner);
       request(true);
@@ -203,7 +196,7 @@ where j.host_id is null and j.status='running' and p.owner='tool' and p.ended_at
     },
     ports: () => current,
     /** The shells on this machine. They are not children of the Core. */
-    pids: () => [...active.values()].filter((o) => !o.scope.hostId).map((o) => o.pid),
+    pids: () => [...active.values()].map((o) => o.pid),
     listeners: () => (current === null ? null : [...samples.values()]),
     activityChanged: notify,
     onPortsChanged(fn: () => void) {

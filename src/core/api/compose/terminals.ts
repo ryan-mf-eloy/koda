@@ -5,6 +5,7 @@ import type { ProcessSpawner } from '../../processes';
 import { buildChildEnv, type SecretRedactor } from '../../secrets';
 import type { Blobs } from '../../storage';
 import { createNodePtyBridge, createTerminals, type TerminalProjects } from '../../terminals';
+import type { HostTerminals } from './m10-terminals';
 import { createLocalWorkspace } from '../../workspace';
 import { streamingSpawnerOf } from './streaming-spawner';
 import { kodaPorts } from './runner-web';
@@ -17,6 +18,7 @@ export function composeTerminals(
   blobs: Blobs,
   redactor: SecretRedactor,
   projects: () => TerminalProjects,
+  remote?: Pick<HostTerminals, 'hosts' | 'workspace' | 'projects'>,
 ) {
   const home = k.ports.osUser.homeDir ?? process.env['HOME'] ?? process.env['USERPROFILE'] ?? '';
   const env = buildChildEnv({
@@ -42,15 +44,17 @@ export function composeTerminals(
     redactor,
     env,
     home,
-    projects,
+    projects: () => (remote ? remote.projects(projects()) : projects()),
     excluded: kodaPorts.list,
     testEcho: __KODA_TEST_HOOKS__ && !!k.ports.testCodeHome,
     pty,
     windowsShell: () =>
       localShell('win32', env, (file) => isAbsolute(file) && existsSync(file)).shellPath,
-    workspace(hostId) {
-      if (hostId) throw new KodaError('core.no_host');
-      return workspace;
+    ...(remote ? { hosts: remote.hosts } : {}),
+    workspace(hostId, by) {
+      if (!hostId) return workspace;
+      if (!remote) throw new KodaError('core.no_host');
+      return remote.workspace(hostId, by);
     },
   });
 }

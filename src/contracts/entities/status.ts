@@ -98,6 +98,8 @@ export const StatusSnapshotSchema = z.object({
         label: z.string().max(80),
         pid: z.number().int().min(0).nullable(),
         hostId: z.string().max(64).nullable(),
+        /** Where this computer reaches a port of a host that a person opened (L24b §5.9). */
+        localUrl: z.string().max(256).optional(),
       }),
     )
     .max(200)

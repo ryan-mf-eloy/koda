@@ -110,7 +110,8 @@ export const statusHandlers: MockHandlers = {
       );
     }),
   'status.openPort': (input, ctx) => {
-    ctx.sim.machine.openPort((input as InputOf<'status.openPort'>).port);
+    const { port, hostId } = input as InputOf<'status.openPort'>;
+    ctx.sim.machine.openPort(port, hostId ?? null);
     return result(ok, ctx.kernel.head);
   },
   'status.processes': (_input, ctx) => ctx.sim.machine.processes().slice(0, 50),

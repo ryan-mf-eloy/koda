@@ -24,7 +24,7 @@ import type { Kernel } from './types';
 export interface HostUseDeps {
   procs: Pick<M3Area['procs'], 'processes' | 'egress'>;
   /** Ports that the terminals saw. They are built after the hosts. */
-  listeners(): ReturnType<TerminalSessions['listeners']>;
+  listeners(): ReturnType<TerminalSessions['hostListeners']>;
 }
 type Served = Required<Pick<NonNullable<HostServices['hosts']>, 'metrics' | 'browse' | 'forwards'>>;
 
@@ -75,7 +75,7 @@ export function buildHostUse(
     logger,
   });
   const detected = (hostId: string) =>
-    (deps.listeners() ?? []).flatMap((one) => (one.hostId === hostId ? one.ports : []));
+    deps.listeners().flatMap((one) => (one.hostId === hostId ? one.ports : []));
   const forwards = createHostForwards({ ...k, links, logger, check, serves, detected });
   const metrics = createHostMetrics({ links, clock: k.clock, logger });
 

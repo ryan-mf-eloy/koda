@@ -1334,8 +1334,10 @@ signed in comes from L05's `runtimes.list { hostId }` (§5.31). Koda never copie
 
 ### 5.9 Port forwarding and metrics
 
-- Remote listening ports are detected every 5 s while a coding session on the host is active, with
-  `listListeningPorts`, and published to L20's port list with the host name. Forwarding happens
+- Remote listening ports are detected every 5 s while a terminal or a background job of Koda runs on
+  the host, with `listListeningPorts`, and published to L20's port list with the host name. Only
+  ports of those processes are listed, never an SSH server or a database that was there before
+  (R4687). Forwarding happens
   only on `hosts.forwards.open` ("Open" in the Ports popover): a local listener on `127.0.0.1`,
   preferring the same port number, else a free one. ≤ 32 forwards per host. Forwards close with the
   link and reopen on reconnect if they were open.

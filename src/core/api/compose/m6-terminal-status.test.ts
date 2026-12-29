@@ -18,7 +18,6 @@ it('L20 AC 18 / L22 §5.4: list local listening ports once, retain worktree cont
       listeners: () => [
         { worktreeId, ports: rows },
         { ports: [...rows, { port: 123, label: 'stale', state: 'unavailable' }] },
-        { hostId: ids.next('hst'), ports: [{ port: 512, state: 'listening', label: 'remote' }] },
       ],
     },
     (id) => (id === worktreeId ? 'fix' : undefined),
@@ -48,4 +47,44 @@ it('L22 AC 11: names the worktree of a port and lists IPv4 and IPv6 once, withou
   expect(listeners).not.toHaveBeenCalled();
   expect(view.ports()).toEqual([{ port: 5173, label: 'vite · login-fix', pid: 7, hostId: null }]);
   expect(listeners).toHaveBeenCalledOnce();
+});
+
+it('L20 §5.14: the ports of a host are in the same list, with its name and where they are open here', () => {
+  const { ids } = testKernel();
+  const hostId = ids.next('hst');
+  const worktreeId = ids.next('wtr');
+  const listening = (port: number, label: string) => ({ port, label, state: 'listening' as const });
+  const open = (
+    remotePort: number,
+    remoteHost = '127.0.0.1',
+    state: 'open' | 'closed' = 'open',
+  ) => ({
+    hostId,
+    remoteHost,
+    remotePort,
+    state,
+    localUrl: `http://127.0.0.1:${(remotePort + 10_000).toString()}`,
+  });
+  const view = terminalStatus(
+    {
+      activeCount: () => 1,
+      onPortsChanged: vi.fn(),
+      // Windows and macOS answer null while they cannot look.
+      listeners: () => null,
+      hostListeners: () => [
+        { hostId, worktreeId, ports: [listening(5173, 'vite'), listening(5174, 'node')] },
+      ],
+    },
+    (id) => (id === worktreeId ? 'fix' : undefined),
+    {
+      nameOf: (id) => (id === hostId ? 'studio' : undefined),
+      forwards: () => [open(5173), open(8080), open(5174, '::1', 'closed'), open(80, '10.0.0.7')],
+    },
+  );
+  const seen = { pid: null, hostId };
+  expect(view.ports()).toEqual([
+    { ...seen, port: 5173, label: 'studio · vite · fix', localUrl: 'http://127.0.0.1:15173' },
+    { ...seen, port: 5174, label: 'studio · node · fix' },
+    { ...seen, port: 8080, label: 'studio', localUrl: 'http://127.0.0.1:18080' },
+  ]);
 });

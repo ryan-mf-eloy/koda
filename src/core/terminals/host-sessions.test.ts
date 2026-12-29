@@ -2,7 +2,7 @@ import { it, expect, vi } from 'vitest';
 import { migratedTestDb, projectFixture } from '../db/testing';
 import { hostFixture } from '../../../test/fixtures/m6-terminal-host';
 import { owner } from '../../../test/fixtures/m6-terminal-session';
-import { deviceId, tablet, denied, yes } from '../../../test/fixtures/m6-terminal-remote';
+import { deviceId, tablet, denied, size, yes } from '../../../test/fixtures/m6-terminal-remote';
 
 function fixture(capability: boolean | 'unbound' = true) {
   const t = migratedTestDb();
@@ -22,14 +22,17 @@ it('L20 AC 20: a simulated tmux server keeps one session across a lost PTY and a
   expect(f.server).toEqual(new Set([name]));
   expect(f.exec).toHaveBeenCalledWith(
     'tmux',
-    ['new-session', '-d', '-s', name, '-x', '80', '-y', '24'],
+    [
+      ...['new-session', '-d', '-s', name, '-x', '80', '-y', '24'],
+      ...[';', 'set-option', '-t', '=' + name + ':', 'status', 'off'],
+    ],
     expect.objectContaining({
       cwd: f.tree.root,
       env: { TERM: 'xterm-256color' },
       owner: 'terminal',
     }),
   );
-  expect(f.spawn.mock.calls[0]?.[0]).toEqual(['tmux', 'attach-session', '-t', '=' + name]);
+  expect(f.spawn.mock.calls[0]?.[0]).toEqual(['tmux', '-u', 'attach-session', '-t', '=' + name]);
   const reader = await f.service.attachTerminal({ id }, owner);
   expect((await reader.next()).value).toMatchObject({ type: 'snapshot' });
   const write = f.send(id);
@@ -49,7 +52,7 @@ it('L20 AC 20: a simulated tmux server keeps one session across a lost PTY and a
   await Promise.all([f.replace(), f.notify(), f.notify()]);
   expect(f.command('new-session')).toHaveLength(1);
   expect(f.spawn).toHaveBeenCalledTimes(2);
-  expect(f.spawn.mock.calls[1]?.[0]).toEqual(['tmux', 'attach-session', '-t', '=' + name]);
+  expect(f.spawn.mock.calls[1]?.[0]).toEqual(['tmux', '-u', 'attach-session', '-t', '=' + name]);
   expect(f.sessions.current(id)).toMatchObject({
     id,
     state: 'running',
@@ -106,4 +109,18 @@ it('L20 AC 20: an unexpected simulated tmux status leaves the tab recoverable', 
   await f.notify();
   expect(f.sessions.current(id)?.state).toBe('running');
   expect(f.spawn).toHaveBeenCalledTimes(2);
+});
+
+it('L22 AC 27: counts the live terminals of this computer and of its hosts', async () => {
+  const f = fixture();
+  const local = () => f.service.createTerminal(size, owner);
+  await local();
+  await local();
+  await f.start();
+  expect(f.sessions.activeCount()).toBe(3);
+  const exited = vi.fn();
+  f.domainBus.on('terminal.exited', exited);
+  f.children[0]?.finish(0);
+  await expect.poll(() => exited.mock.calls.length).toBe(1);
+  expect(f.sessions.activeCount()).toBe(2);
 });

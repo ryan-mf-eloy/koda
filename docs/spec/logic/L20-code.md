@@ -1503,6 +1503,17 @@ checks the host, worktree and cwd again and sends a fresh screen. If
 the session is gone, report an exit with unknown status. Never recreate it
 on reconnect. A failed probe leaves the terminal lost for a later attempt.
 
+An open tab holds the connection to its host, so a lost link comes back by
+itself. A new Core asks once for the host of each tab that it finds, and the
+tab attaches to its session again (R4688). When the host does not answer, the
+tab stays `lost` until the person connects the host.
+
+The tmux server keeps the environment of the program that started it, and
+gives it to every session that the person opens there later. Give the variables
+of the host (L24b §2.2) to no command of tmux, because some of them are secrets. A
+terminal without tmux, a sign-in and a script get them (R4685). Turn the status
+line of the session off, because the tab has its own title.
+
 An offline close publishes deletion without waiting for the host. Keep the private
 cleanup record specified by ADR 0172. It cannot count toward the tab
 limits, appear in history or be restarted. Retry on the original host and
@@ -1548,6 +1559,10 @@ See [ADR 0180](../../adr/0180-host-sign-in-callbacks.md).
 - `label` = process name (`node`, `vite`, `python`). Results feed `StatusSnapshot.ports` (L22) and
   emit `ports.changed`. Ports on hosts come from L24b's detection and are merged into the same list
   with `hostId` and, when L24b has an open forward, its `localUrl` (L22 reads this one list).
+- On a host the same rule holds: only what a terminal of Koda or a background job of an agent there
+  listens on (R4687). A terminal in tmux counts from the panes of its session, because its program
+  belongs to the server of tmux. Every host is asked on its own, every 5 s, over the link that is
+  up. A slow host holds up no other, and nothing connects a host for this.
 
 A terminal sample carries a process label and PID when available. Port
 observations never grant network access. Return null on probe failure, and

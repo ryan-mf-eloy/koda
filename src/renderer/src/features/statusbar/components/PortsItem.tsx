@@ -28,9 +28,9 @@ export function PortsItem({ ports, measure }: PortsItemProps) {
       popover={
         <PopoverSection title={t('ports.title')} className="flex flex-col gap-0.5 px-1.5 pb-1.5">
           {note ? <p className="px-1.5 pb-1 text-xs text-fg-muted">{note}</p> : null}
-          {(ports ?? []).map(({ port, label }) => (
+          {(ports ?? []).map(({ port, label, hostId }) => (
             <div
-              key={port}
+              key={`${hostId ?? ''}:${label}:${port}`}
               className="flex items-center gap-2 rounded-md px-1.5 py-1 text-xs hover:bg-hover"
             >
               <span className="w-12 font-mono text-fg tabular">:{port}</span>
@@ -40,7 +40,7 @@ export function PortsItem({ ports, measure }: PortsItemProps) {
                 variant="ghost"
                 aria-label={t('ports.openPort', { port })}
                 icon={<ExternalLink strokeWidth={1.75} />}
-                onClick={() => void open.run({ port })}
+                onClick={() => void open.run({ port, ...(hostId ? { hostId } : {}) })}
               >
                 {t('ports.open')}
               </Button>

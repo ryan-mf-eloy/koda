@@ -8,6 +8,7 @@ import { blobReader } from './engine-runs';
 import { addedDenyEntries } from './guardrails';
 import type { M3Area } from './m3';
 import { createHostGround } from './m10-host-ground';
+import { keepHosts } from './m10-host-keep';
 import { servesWork } from './m10-host-use';
 import type { HostLinks } from './m10-hosts';
 import type { HostRuns } from './m10-tool-scope';
@@ -98,49 +99,24 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
     });
   }
 
-  const held = new Map<string, () => void>();
-  let looking: (() => void) | undefined;
   let stopped = false;
   const poke = () => {
     if (!stopped) engine.scheduler.poke();
   };
-  /** While runs work on a host, its link comes back on its own. */
-  function look(): void {
-    looking = undefined;
-    if (stopped || !conn.open) return;
-    const now = new Set(wanted.all() as string[]);
-    for (const [id, release] of held) {
-      if (now.has(id)) continue;
-      held.delete(id);
-      release();
-    }
-    for (const id of now) {
-      if (held.has(id) || !servesWork(rows.find(id))) continue;
-      const hold = links.hold(id);
-      held.set(id, () => {
-        hold.release();
-      });
-    }
-    for (const id of asked) if (hostOf.get(id) === undefined || ended(id)) asked.delete(id);
-  }
   const ended = (id: string) =>
     ['completed', 'failed', 'cancelled'].includes(statusOf.get(id) as string);
-
-  const offs = [
-    k.bus.on('feed.appended', () => {
-      looking ??= k.clock.setTimer(0, look);
-    }),
-    links.onStatus((_id, now, before) => {
-      if (now.state !== before.state && now.state === 'online') poke();
-    }),
-  ];
+  const keep = keepHosts(k, hosts, () => {
+    for (const id of asked) if (hostOf.get(id) === undefined || ended(id)) asked.delete(id);
+    return wanted.all() as string[];
+  });
+  const unlisten = links.onStatus((_id, now, before) => {
+    if (now.state !== before.state && now.state === 'online') poke();
+  });
   k.bus.on('core.stopping', stop);
   function stop(): void {
     stopped = true;
-    looking?.();
-    for (const off of offs.splice(0)) off();
-    for (const release of held.values()) release();
-    held.clear();
+    unlisten();
+    keep.stop();
   }
 
   /** The files of a rewind on a host (L06 §5.13). */
@@ -186,6 +162,8 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
     reach,
     holdRun,
     rewindFiles,
+    /** Connects a host, and learns what it has when nobody looked yet. */
+    meet,
     /** Whether the host of a run is away. It is asked for once, for each run. */
     away(runId: string): boolean {
       const hostId = hostOf.get(runId) as string | null | undefined;
@@ -194,7 +172,7 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
       return true;
     },
     /** Runs that the last Core left want their hosts back. */
-    start: look,
+    start: keep.look,
     stop,
   };
 }

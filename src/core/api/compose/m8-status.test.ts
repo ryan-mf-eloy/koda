@@ -30,11 +30,19 @@ function parts() {
     bus,
     ports: { hostBridge, runtime: { platform: process.platform, node: process.versions.node } },
   };
+  const hostId = t.ids.next('hst');
+  const forward = vi.fn(() => Promise.resolve({ localUrl: 'http://127.0.0.1:4000' } as never));
   const runNow = vi.fn((ids: readonly string[] = []) => ({ started: ids.length }));
   const built = buildStatusParts(kernel as Kernel, {
     processes: { owners: { running: () => [] }, probe: { run: vi.fn() } },
     terminals: { pids: () => [] },
-    ports: { ports: () => [{ port: 5_173, label: 'vite', pid: 1, hostId: null }] },
+    ports: {
+      ports: () => [
+        { port: 5_173, label: 'vite', pid: 1, hostId: null },
+        { port: 3_000, label: 'studio · node', pid: 1, hostId },
+        { port: 3_001, label: 'studio · api', pid: 1, hostId, localUrl: 'http://127.0.0.1:4001' },
+      ],
+    },
     code: {
       ofConversation: () => null,
       follow: () => () => undefined,
@@ -42,12 +50,16 @@ function parts() {
       onChanged: () => () => undefined,
     },
     providers: { chips: { chips: () => [] } },
-    hosts: { counts: () => ({ online: 1, total: 1 }), onStatus: () => () => undefined },
+    hosts: {
+      counts: () => ({ online: 1, total: 1 }),
+      onStatus: () => () => undefined,
+      forwards: { open: forward, onChange: () => () => undefined },
+    },
     sync: [{ kind: 'catalogue', runNow }],
   });
   const changed = vi.fn();
   built.onChanged(changed);
-  return { ...built, bus, hostBridge, runNow, changed };
+  return { ...built, bus, hostBridge, runNow, changed, hostId, forward };
 }
 const context = { principal: 'local-desktop', clientId: 'test' } as const;
 
@@ -66,6 +78,26 @@ it('L22 AC 12: opens only a port of the list, and never an address of the caller
       params: { url: 'http://localhost:5173/', source: 'server' },
     },
   ]);
+});
+
+it('L22 §5.4: a port of a host is brought here first, and only once', async () => {
+  const { services, hostBridge, hostId, forward } = parts();
+  const opened = () => hostBridge.calls.map(({ params }) => (params as { url: string }).url);
+  await expect(services.openPort?.({ port: 3_000 }, context)).rejects.toMatchObject({
+    code: 'status.port_not_listed',
+  });
+  await expect(services.openPort?.({ port: 5_173, hostId }, context)).rejects.toMatchObject({
+    code: 'status.port_not_listed',
+  });
+  await services.openPort?.({ port: 3_000, hostId }, context);
+  expect(forward).toHaveBeenCalledExactlyOnceWith({
+    hostId,
+    remotePort: 3_000,
+    by: 'local-desktop',
+  });
+  await services.openPort?.({ port: 3_001, hostId }, context);
+  expect(forward).toHaveBeenCalledOnce();
+  expect(opened()).toEqual(['http://127.0.0.1:4000', 'http://127.0.0.1:4001']);
 });
 
 it('L22 §4.2: main tells when the computer goes offline, and only a change is news', () => {

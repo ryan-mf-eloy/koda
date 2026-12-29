@@ -105,7 +105,10 @@ interface StatusSnapshot {
   ci?: 'passing' | 'failing' | 'pending' | 'unknown'; // absent: no checks for HEAD
   worktreeId?: ID;
   terminals: number | null; // null = no source (no PTY registry yet)
-  ports: { port: number; label: string; pid: number | null; hostId: ID | null }[] | null; // null = unknown
+  // null = unknown. `localUrl`: where a port of a host is open on this computer (L24b §5.9).
+  ports:
+    | { port: number; label: string; pid: number | null; hostId: ID | null; localUrl?: string }[]
+    | null;
   memoryBytes: number | null; // null = unknown
   cpuPercent: number | null; // 0–100 of the whole machine
   processes:
@@ -170,15 +173,15 @@ L24 `remote.status`. L22 copies them and defines no values of its own.
 
 ### 3.2 Procedures
 
-| Name                   | Kind    | Input                                                       | Output                                                                     | Principal      | Errors                        |
-| ---------------------- | ------- | ----------------------------------------------------------- | -------------------------------------------------------------------------- | -------------- | ----------------------------- |
-| `status.snapshot`      | query   | `{ focus? }`                                                | `StatusSnapshot`                                                           | remote-allowed | —                             |
-| `status.watch`         | stream  | `{ clientId, focus?, visible, focused, after?: seq }`       | `{ seq, full: StatusSnapshot } \| { seq, patch: Partial<StatusSnapshot> }` | remote-allowed | `status.too_many_subscribers` |
-| `status.setFocus`      | command | `{ clientId, conversationId?, worktreeId?, project? }`      | `{ ok }`                                                                   | remote-allowed | —                             |
-| `status.setVisibility` | command | `{ clientId, visible, focused, detail?: 'memory' \| null }` | `{ ok }`                                                                   | remote-allowed | —                             |
-| `status.syncNow`       | command | `{ kinds? }`                                                | `{ started: number }`                                                      | remote-allowed | —                             |
-| `status.openPort`      | command | `{ port }`                                                  | `{ ok }`                                                                   | local-only     | `status.port_not_listed`      |
-| `status.processes`     | query   | —                                                           | per-process list `{ pid, name, category, bytes }[]` (top 50 by memory)     | local-only     | —                             |
+| Name                   | Kind    | Input                                                       | Output                                                                     | Principal      | Errors                                                   |
+| ---------------------- | ------- | ----------------------------------------------------------- | -------------------------------------------------------------------------- | -------------- | -------------------------------------------------------- |
+| `status.snapshot`      | query   | `{ focus? }`                                                | `StatusSnapshot`                                                           | remote-allowed | —                                                        |
+| `status.watch`         | stream  | `{ clientId, focus?, visible, focused, after?: seq }`       | `{ seq, full: StatusSnapshot } \| { seq, patch: Partial<StatusSnapshot> }` | remote-allowed | `status.too_many_subscribers`                            |
+| `status.setFocus`      | command | `{ clientId, conversationId?, worktreeId?, project? }`      | `{ ok }`                                                                   | remote-allowed | —                                                        |
+| `status.setVisibility` | command | `{ clientId, visible, focused, detail?: 'memory' \| null }` | `{ ok }`                                                                   | remote-allowed | —                                                        |
+| `status.syncNow`       | command | `{ kinds? }`                                                | `{ started: number }`                                                      | remote-allowed | —                                                        |
+| `status.openPort`      | command | `{ port, hostId? }`                                         | `{ ok }`                                                                   | local-only     | `status.port_not_listed`, those of `hosts.forwards.open` |
+| `status.processes`     | query   | —                                                           | per-process list `{ pid, name, category, bytes }[]` (top 50 by memory)     | local-only     | —                                                        |
 
 `status.watch` sends `full` first (also after any `after` value: status keeps no history, a full
 snapshot is small), then `patch` messages that replace whole top-level fields. Remote principals
@@ -364,12 +367,15 @@ Detection is L20's (§5.14 there: ports owned by terminal process trees and agen
 processes, its own sampling cadence, `ports.changed`); forwarded ports from remote hosts are L24b's.
 L22 does not probe sockets. It:
 
-- merges L20's list and L24b's forwarded ports; IPv4 and IPv6 listeners on the same port are one
-  entry; sorted by port; at most 50;
+- merges L20's list of this computer, its list of each host and L24b's open forwards; IPv4 and IPv6
+  listeners on the same port are one entry, and so are a port of a host and its forward (`localUrl`);
+  sorted by port; at most 50. A forward to another machine behind the host is not in the list. While
+  the ports of this computer are unknown, those of hosts are still shown (R4687);
 - builds the display label from L20's `label`: suffixed with ` · <worktree name>` when the process
-  belongs to a known worktree, and prefixed with `<host name> · ` for forwarded ports;
-- serves "Open" (`status.openPort`): allowed only for a port in the current list; main opens
-  `http://localhost:<port>/` with `shell.openExternal`. It is `local-only`.
+  belongs to a known worktree, and prefixed with `<host name> · ` for a port of a host;
+- serves "Open" (`status.openPort { port, hostId? }`): allowed only for a port in the current list;
+  main opens `http://localhost:<port>/` with `shell.openExternal`. A port of a host is forwarded
+  first (L24b §5.9), and main opens its `localUrl`. It is `local-only`.
 
 Koda's own listeners (remote server, webhook listener, OAuth loopback, bridge MCP, CDP) are not in
 L20's trees and therefore never listed.

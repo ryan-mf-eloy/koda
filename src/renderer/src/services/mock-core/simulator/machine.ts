@@ -119,7 +119,8 @@ export class MockMachine {
     ];
   }
 
-  openPort(port: number): void {
-    if (!this.ports().some((row) => row.port === port)) fail('status.port_not_listed');
+  openPort(port: number, hostId: string | null): void {
+    if (!this.ports().some((row) => row.port === port && row.hostId === hostId))
+      fail('status.port_not_listed');
   }
 }

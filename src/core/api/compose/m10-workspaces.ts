@@ -30,6 +30,8 @@ export interface HostWorkspaceOptions {
   principal: Principal | null;
   /** Where the commands put their temporary files. */
   tempDir?: string;
+  /** Without the variables of the host's settings: what starts may outlive the call (R4685). */
+  bare?: boolean;
   /** Who gives the driver for each use of the host. */
   driver?: (signal?: AbortSignal) => Promise<HostDriver>;
   /** How something that only reads goes on after the link was lost. */
@@ -59,6 +61,8 @@ export function buildHostWorkspaces(
 
   function auditOf(hostId: HostId, principal: Principal): NonNullable<HostProcessEnv['audit']> {
     return ({ runId, argv, cwd, exitCode, durationMs }) => {
+      // The Core ended before the host answered.
+      if (!k.db.conn.open) return;
       // The arguments may hold a secret, so only their digest is kept (L24b §7).
       const argvSha256 = createHash('sha256').update(JSON.stringify(argv)).digest('hex');
       const argv0 = (argv[0] ?? '').slice(0, 4_096);
@@ -92,6 +96,7 @@ export function buildHostWorkspaces(
       },
       variables: () => {
         const env: Record<string, string> = tempDir === undefined ? {} : { TMPDIR: tempDir };
+        if (options.bare) return Promise.resolve(env);
         for (const entry of rowOf(hostId).env)
           env[entry.key] =
             'value' in entry

@@ -100,9 +100,17 @@ export const syncNow = oc
   .input(commandInput({ kinds: z.array(z.enum(SYNC_JOB_KINDS)).min(1).max(7).optional() }))
   .output(commandResult(z.strictObject({ started: z.int().min(0) })));
 
-/** `status.openPort` in the browser — errors: `status.port_not_listed`. */
+/**
+ * `status.openPort` in the browser. A port of a host is brought to this computer first (L24b §5.9)
+ * — errors: `status.port_not_listed`, and those of `hosts.forwards.open`.
+ */
 export const openPort = oc
-  .input(commandInput({ port: z.int().min(1).max(65_535) }))
+  .input(
+    commandInput({
+      port: z.int().min(1).max(65_535),
+      hostId: z.string().min(1).max(64).optional(),
+    }),
+  )
   .output(commandResult(OkSchema));
 
 /** `status.processes`, the 50 that use most memory — errors: none. */

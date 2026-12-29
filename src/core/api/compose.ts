@@ -96,6 +96,7 @@ import { createFocusedCode } from './compose/m8-focus';
 import { buildStatusParts } from './compose/m8-status';
 import { buildBrowser } from './compose/m9-browser';
 import { buildHostRuns, type HostRunsService } from './compose/m10-host-runs';
+import { hostTerminals } from './compose/m10-terminals';
 import { buildHostLinks } from './compose/m10-hosts';
 import { buildUsageUpkeep } from './compose/m8-usage';
 import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
@@ -120,6 +121,8 @@ export {
 
 const abandonHooks = new WeakMap<Core, () => void>();
 const vaults = new WeakMap<Core, Vault>();
+/** How long a quit waits for background jobs, inside the margin of the drain (L08 §5.6). */
+const JOBS_DRAIN_MS = 2_000;
 
 /**
  * `koda-core vault init|change-passphrase` (L01 §5.13, L03 §5.1) against an open Core's vault.
@@ -563,15 +566,17 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     secrets,
     signing,
     procs: m3.procs,
-    listeners: () => (codeLate.isSet() ? codeLate.get().terminals.listeners() : null),
+    listeners: () => (codeLate.isSet() ? codeLate.get().terminals.hostListeners() : []),
   });
   const hostRuns = buildHostRuns(k, {
     ...{ hosts: hostLinks, m3, secrets, storage, runner },
     engine: engineRuns.runs,
   });
   hostRunsLate.set(hostRuns);
+  const tabsOfHosts = hostTerminals(k, hostLinks, hostRuns);
   const code = buildCode(k, {
     hosts: hostLinks,
+    hostTerminals: tabsOfHosts,
     issues: issueAssignments(k, {
       tasks: tasksLate.get,
       code: codeLate.get,
@@ -776,6 +781,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     }
     hostLinks.start();
     hostRuns.start();
+    tabsOfHosts.start();
     storage.start({ safeMode: k.config.safeMode });
     providers.start({ safeMode: k.config.safeMode });
     notifications.start();
@@ -898,12 +904,15 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     async drainWork(budgetMs) {
       hosts?.stop();
       hostRuns.stop();
-      hostLinks.stop();
+      tabsOfHosts.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
+      await m3.tools.jobs.drain(JOBS_DRAIN_MS);
       await browser.close();
       await cli.close();
       await code.close();
+      // What Koda started on a host ends over this link.
+      hostLinks.stop();
       await connections.close();
       await transfer.close();
       await libraries.close();
@@ -916,6 +925,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     closeModules: (mode) => {
       hosts?.stop();
       hostRuns.stop();
+      tabsOfHosts.stop();
       hostLinks.stop();
       void intake.stop();
       void bridges.close();
@@ -953,6 +963,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     async abort() {
       hosts?.stop();
       hostRuns.stop();
+      tabsOfHosts.stop();
       hostLinks.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
       await browser.close();

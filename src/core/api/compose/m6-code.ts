@@ -17,6 +17,7 @@ import type { Storage } from '../../storage';
 import type { buildContent } from './content';
 import { late } from './late';
 import type { HostLinks } from './m10-hosts';
+import type { HostTerminals } from './m10-terminals';
 import type { M3Area } from './m3';
 import type { buildConnections } from './m5-connections';
 import { codeSessions } from './m6-code-sessions';
@@ -30,7 +31,8 @@ import { composeTerminals } from './terminals';
 import type { Kernel } from './types';
 
 interface Deps {
-  hosts: Pick<HostLinks, 'codeHosts'>;
+  hosts: Pick<HostLinks, 'codeHosts' | 'rows' | 'forwards'>;
+  hostTerminals: HostTerminals;
   m3: M3Area;
   connections: ReturnType<typeof buildConnections>;
   content: ReturnType<typeof buildContent>;
@@ -79,6 +81,7 @@ export function buildCode(k: Kernel, d: Deps) {
     d.storage.blobs,
     secrets.redactor,
     project,
+    d.hostTerminals,
   );
   const feedback = codeSessions({
     db: k.db,
@@ -172,7 +175,10 @@ export function buildCode(k: Kernel, d: Deps) {
     forge,
     forgeTarget: resolve,
     visibleProject,
-    status: terminalStatus(terminals, (id) => names.get(id)?.name),
+    status: terminalStatus(terminals, (id) => names.get(id)?.name, {
+      nameOf: (id) => d.hosts.rows.find(id)?.name,
+      forwards: () => d.hosts.forwards.list(),
+    }),
     search: { repos: projectSearch(k.db), pulls: forge.search },
     start() {
       projects.start();

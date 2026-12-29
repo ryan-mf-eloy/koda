@@ -36,7 +36,9 @@ export function buildStatusParts(
     code: FocusedCode;
     providers: Pick<Providers, 'chips'>;
     sync: readonly SyncOwner[];
-    hosts: Pick<HostLinks, 'counts' | 'onStatus'>;
+    hosts: Pick<HostLinks, 'counts' | 'onStatus'> & {
+      forwards: Pick<HostLinks['forwards'], 'open' | 'onChange'>;
+    };
   },
 ): StatusParts {
   const bridge = k.ports.hostBridge;
@@ -70,6 +72,7 @@ export function buildStatusParts(
   });
   k.bus.on('core.stopping', () => sampler.stop());
   deps.hosts.onStatus(() => changed());
+  deps.hosts.forwards.onChange(() => changed());
 
   return {
     sources: {
@@ -81,12 +84,18 @@ export function buildStatusParts(
     },
     services: {
       syncNow: ({ kinds }) => ({ value: sync.now(kinds), changeSeq: k.feed.head() }),
-      async openPort({ port }) {
+      async openPort({ port, hostId }, { principal: by, signal }) {
         // L20's list, never a number that the caller made up.
-        if (!deps.ports.ports()?.some((item) => item.port === port))
-          throw new KodaError('status.port_not_listed');
+        const row = deps.ports
+          .ports()
+          ?.find((item) => item.port === port && item.hostId === (hostId ?? null));
+        if (!row) throw new KodaError('status.port_not_listed');
         if (!bridge) throw new KodaError('core.no_host');
-        const url = `http://localhost:${port.toString()}/`;
+        const { forwards } = deps.hosts;
+        const url = hostId
+          ? (row.localUrl ??
+            (await forwards.open({ hostId, remotePort: port, by, signal })).localUrl)
+          : `http://localhost:${port.toString()}/`;
         await bridge.call('os.openExternal', { url, source: 'server' });
         return { value: { ok: true as const }, changeSeq: k.feed.head() };
       },
