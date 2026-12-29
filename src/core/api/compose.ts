@@ -50,6 +50,7 @@ import { buildApi } from './compose/api';
 import { buildCoreObject } from './compose/core-object';
 import { buildConversations, buildSearch } from './compose/engine';
 import { buildEngineRuns } from './compose/engine-runs';
+import { buildChannels, channelDeps } from './compose/m7-channels';
 import { consentHolds, createCoveredSigning, verifiedModelRefs } from './compose/covered';
 import { killJobsOnArchive } from './compose/tools';
 import { buildLive } from './compose/live';
@@ -477,8 +478,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
         searchLate.get().messageMatches(conversationId, q, limit),
     },
     storage,
+    channels: channelDeps(k, { policy: modelPolicy.policy, redactor }),
   });
   engineRunsLate.set(engineRuns.runs);
+  // M7 (C1): channels and workers (L19) over the engine's module.
+  const channels = buildChannels(k, { runs: engineRuns.runs, tools: m3.tools });
   recoverAgents(k, agents);
   m3.toolInputs.sessionLog.set(sessionLogSink(engineRunsLate));
   // --- M3 step 9 (N): the native runtime and the run driver over S, X, T, U, G and A. ---
@@ -586,7 +590,9 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     if (!overrides.recovery) {
       cli.recover();
       recovery.recover(k.facts);
+      channels.recover();
     }
+    channels.start();
     if (!k.config.safeMode) {
       cli.start();
       code.start();
@@ -641,6 +647,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       integrity: f.integrity ?? integrity,
       live: f.live ?? live.facade,
       needsYou: f.needsYou ?? needsYou,
+      team: f.team ?? channels.services,
       work: f.work ?? tasks.board.services,
       // M3 (N): `test.fakeModel.*` over the host's fake model (test builds only).
       recovery: f.recovery ?? recovery.facade,
@@ -717,6 +724,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     closeModules: (mode) => {
       void automations.close();
       engineRuns.runs.scheduler.stop();
+      channels.stop();
       live.stop();
       recovery.close();
       void cli.close();

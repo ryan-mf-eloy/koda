@@ -134,7 +134,7 @@ export function writeTransition(
     target.errorCode ??
     (terminal || holdReason === 'runtime-unavailable'
       ? (facts.errorCode ?? null)
-      : row.hold_reason === 'runtime-unavailable'
+      : row.hold_reason === 'runtime-unavailable' || row.error_code === 'run.user_stopped'
         ? null
         : row.error_code);
   const errorParams =
@@ -218,6 +218,8 @@ export function writeTransition(
   }
   invalidateProject(ctx.feed, tx, row.conversation_id);
   ctx.touch(tx, row.conversation_id, row.agent_id);
+  // The worker, its card and its request commit with the run (L19 §4).
+  if (target.state !== from) ctx.channels()?.moved(tx, row, target.state);
   if (terminal || (from === 'running' && target.state !== 'running'))
     tx.afterCommit(() =>
       ctx.compactions?.endRun(row.session_id, row.id, target.state === 'cancelled'),

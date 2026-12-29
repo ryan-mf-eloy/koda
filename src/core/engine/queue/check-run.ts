@@ -34,6 +34,8 @@ export interface EnqueueInput {
   provenance: RunProvenance;
   /** The run starts with a tainted session, before its taint row is written. */
   tainted?: boolean;
+  /** `sessionId` is new: its row is written with the run. */
+  opensSession?: boolean;
   startKey?: string;
   inputMessageId?: string;
   inputOrigin?: 'send' | 'rewind';
@@ -138,6 +140,7 @@ function intake(
         external: input.provenance.instructionSource === 'external',
         device: input.provenance.principal.startsWith('device:'),
         tainted: input.tainted === true,
+        ...(input.opensSession ? { opensSession: true } : {}),
       },
       input.delivery?.deny,
       command.requiresSkill,

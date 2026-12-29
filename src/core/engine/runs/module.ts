@@ -1,3 +1,6 @@
+import { createChannels } from '../channels';
+import { joinConversation } from '../channels/join';
+import { DEFAULT_CHANNEL_LIMITS, type ChannelHooks } from '../channels/ports';
 import { createExternalDelivery } from '../sessions/external';
 import { createDeliveries } from '../messages/deliver';
 import { createWorkRuns } from '../queue/work-run';
@@ -33,11 +36,12 @@ export function createEngineCore(deps: EngineRunsDeps) {
   const hub = createLiveHub(deps.clock);
   const log = createSessionLog({ db: deps.db, clock: deps.clock, hub, project: projectEvent });
   let driver: RunDriverPort | undefined;
-  const late: { scheduler?: Scheduler } = {};
+  const late: { scheduler?: Scheduler; channels?: ChannelHooks } = {};
   const ctx: EngineCtx = createEngineCtx(deps, {
     hub,
     log,
     driver: () => driver,
+    channels: () => late.channels,
     appendIn: (...args) => writer.appendIn(...args),
     poke: (tx) => {
       if (tx) tx.afterCommit(() => late.scheduler?.poke());
@@ -46,13 +50,13 @@ export function createEngineCore(deps: EngineRunsDeps) {
   });
   const external = createExternalDelivery(ctx);
   const work = createWorkRuns(ctx);
-  const deliveries = createDeliveries(ctx, deps.join);
+  const deliveries = createDeliveries(ctx, deps.join ?? joinConversation);
   ctx.onFinished = (runId) => {
     external.finish(runId);
     deps.onFinished?.(runId);
   };
   const transitions: RunTransitions = createRunTransitions(ctx);
-  const sched = createScheduler(ctx, transitions);
+  const sched = createScheduler(ctx, transitions, () => channels.tick());
   late.scheduler = sched;
   const writer = createMessageWriter(ctx);
   const registry = createRunRegistry(ctx);
@@ -61,6 +65,19 @@ export function createEngineCore(deps: EngineRunsDeps) {
     transitions,
     completeRun: (runId, status, tx) => writer.completeRun(runId, status, tx),
   });
+
+  const channels = createChannels(ctx, {
+    limits: () => DEFAULT_CHANNEL_LIMITS,
+    wrap: (_source, text) => text,
+    ...deps.channels,
+    work,
+    deliveries,
+    transitions,
+    updateIn: (...args) => writer.updateIn(...args),
+    completeRun: (runId, status, tx) => writer.completeRun(runId, status, tx),
+    commands: () => commands,
+  });
+  late.channels = channels.hooks;
 
   const store: RunStore = {
     view(runId) {
@@ -118,6 +135,7 @@ export function createEngineCore(deps: EngineRunsDeps) {
     writer,
     registry,
     commands,
+    channels,
     store,
     liveFacts,
     runControl,

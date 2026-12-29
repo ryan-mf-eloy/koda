@@ -40,6 +40,7 @@ import { toolScope } from './m5-scope';
 import { searchPeers } from './m5-search-peers';
 import { accountServers } from './m5-servers';
 import { createMcpSignIn, type McpSignInDeps } from './m5-sign-in';
+import { borrowedGrant } from './m7-borrowed-grant';
 import { cryptoRandom } from './runner-tools';
 import type { Kernel } from './types';
 
@@ -179,6 +180,7 @@ export function buildConnections(
     scope: toolScope(k.db, m3.guardrails.runs),
     tainted: (sessionId: string) => m3.guardrails.policy.taint.state(sessionId) === 'tainted',
     untrusted: content.untrusted,
+    borrowed: borrowedGrant(k.db, policy),
     reply: replyFacts.bind(null, k),
   };
   const { dynamic, dispatch } = dynamicTools({

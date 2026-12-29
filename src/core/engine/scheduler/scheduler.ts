@@ -55,7 +55,12 @@ export function orderHeads(rows: RunRow[], now: number): RunRow[] {
   return [...rows].sort((a, b) => rank(a) - rank(b) || a.queued_at - b.queued_at);
 }
 
-export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Scheduler {
+export function createScheduler(
+  ctx: EngineCtx,
+  transitions: RunTransitions,
+  /** Runs before the pass of every 5 s. */
+  upkeep?: () => void,
+): Scheduler {
   let timer: CancelTimer | undefined;
   let pending: CancelTimer | undefined;
   let running = false;
@@ -169,6 +174,7 @@ export function createScheduler(ctx: EngineCtx, transitions: RunTransitions): Sc
     timer = ctx.clock.setTimer(PASS_INTERVAL_MS, () => {
       timer = undefined;
       if (!ctx.db.conn.open) return;
+      upkeep?.();
       pass();
       tick();
     });

@@ -10,6 +10,7 @@ import {
   createEngineRuns,
   localRewindFiles,
   type ConversationsModule,
+  type ChannelsDeps,
   type EngineRuns,
   type EngineRunsDeps,
   type MessageIndex,
@@ -55,6 +56,8 @@ export function buildEngineRuns(
     messageIndex?: MessageIndex;
     /** L02 blobs: the preimages a rewind restores (S2). */
     storage?: Storage;
+    /** L19: settings, model policy and automations behind channels and workers. */
+    channels?: ChannelsDeps;
   },
 ): { runs: EngineRuns; facade: SessionsFacade } {
   const agentRow = k.db.conn.prepare('select task_limit, effort from agents where id = ?');
@@ -136,6 +139,7 @@ export function buildEngineRuns(
         return path;
       },
     },
+    ...(deps.channels ? { channels: deps.channels } : {}),
     ...(deps.modelCheck ? { models: deps.modelCheck } : {}),
     ...(deps.storage ? { rewindFiles: rewindFilesOf(k, deps.storage) } : {}),
     readConversation: (id) => deps.engine.service.get(id),

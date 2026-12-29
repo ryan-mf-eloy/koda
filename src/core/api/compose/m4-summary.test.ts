@@ -14,7 +14,7 @@ it('L07 AC 14, L07 AC 24: a shorter tail is covered through the last displaced t
   await send(marker + ' orange'.repeat(230));
   const latest = await send('retained-latest' + ' pear'.repeat(230));
   await t.client.conversations.update({ id: key.conversationId, autoCompact: 0.5 });
-  resize(12_800);
+  resize(13_300);
   expect(await compact()).toMatchObject({ status: 'applied', strategy: 'summary' });
   const row = t.db
     .prepare(
