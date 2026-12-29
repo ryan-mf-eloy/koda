@@ -21,8 +21,8 @@ async function sources(dir: string): Promise<string[]> {
   return out;
 }
 
-/** Test-only helpers of provider-net: never imported by production code. */
-const TEST_ONLY = new Set(['src/core/provider-net/testing.ts']);
+/** Helpers that only tests import. */
+const TEST_ONLY = new Set(['src/core/provider-net/testing.ts', 'src/core/usage/testing-ledger.ts']);
 
 describe('no fake model in production code (L28 §5.2)', () => {
   it('L28 AC 12: no production source imports the fake model or ai/test', async () => {
@@ -32,7 +32,7 @@ describe('no fake model in production code (L28 §5.2)', () => {
       if (TEST_ONLY.has(rel)) continue;
       const text = await readFile(file, 'utf8');
       if (/from\s+['"][^'"]*(test\/fake-model|ai\/test)['"]/.test(text)) offenders.push(rel);
-      if (/from\s+['"]\.\/testing['"]/.test(text)) offenders.push(rel);
+      if (/from\s+['"](\.\/testing|[./]+testing-ledger)['"]/.test(text)) offenders.push(rel);
       if (
         /\bFakeLanguageModel\b|\bMockLanguageModelV\d\b/.test(
           text.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''),

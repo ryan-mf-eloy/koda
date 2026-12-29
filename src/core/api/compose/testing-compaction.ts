@@ -40,7 +40,13 @@ export async function setup(valid = true, limit = 32000, reply?: (valid: string)
     server.requests
       .filter((r) => r.path.endsWith('/chat/completions') && r.body.includes('"stream":true'))
       .at(-1)?.body ?? '';
-  const resize = (size: number) => window(t.model.modelId, size);
+  /** About what the tool definitions of the last request take. Each milestone adds some. */
+  const toolTokens = () => {
+    const { tools } = JSON.parse(last()) as { tools: unknown[] };
+    return Math.ceil(JSON.stringify(tools).length / 4);
+  };
+  /** A window with `room` left beside the tool definitions. */
+  const resize = (room: number) => window(t.model.modelId, toolTokens() + room);
   const summaries = () =>
     server.requests
       .filter(
