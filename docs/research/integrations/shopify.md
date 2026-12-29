@@ -29,6 +29,10 @@ for 32 zero key bytes and UTF-8 `{}` gives `IvjuqQlACvmK3zaBqfMZI+9rf8ukq7VT2Sgj
 `X-Shopify-Webhook-Id` per delivery and `X-Shopify-Event-Id` across subscriptions. Failures retry
 eight times over four hours and can delete API-created subscriptions.
 
+**Published example, 2026-12-29.** The example in Shopify's own JavaScript library test reproduces.
+The documentation shows none. See the [M7
+check](verification.md#event-signatures-and-bridges-2026-12-29).
+
 **Not verified.** Actual store eligibility, installed API version, per-topic hook count, replay
 retention, effective limits and live delivery remain open. No account, installation or callback was
 exercised. This record alone cannot pass L16 AC 14.

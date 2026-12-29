@@ -33,6 +33,9 @@ for 32 zero key bytes and UTF-8 `{}` gives
 `22f8eea909400af98adf3681a9f31923ef6b7fcba4abb553d92823a3e9d5c25e`. Notifications identify accounts,
 so replay the cursor and deduplicate path/revision. Failed deliveries retry for about ten minutes.
 
+**Published example, 2026-12-29.** The documentation shows code and no value. Dropbox has no vector
+and polls (R4111). See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
+
 **Not verified.** Hosted MCP registration or REST reuse, sibling grant isolation, fixed cursor
 lifetime, second webhook URI, exact quotas and long-poll latency are unproven. No vendor vector was
 executed. No account, installation or callback was exercised. This record alone cannot pass L16

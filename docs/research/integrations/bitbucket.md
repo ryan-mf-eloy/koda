@@ -45,6 +45,9 @@ only.
 **Disconnect.** Use manual consumer review in Bitbucket settings and rotate copies in
 [Atlassian token settings](https://id.atlassian.com/manage-profile/security/api-tokens).
 
+**Published example, 2026-12-29.** The documented example reproduces. It is the same pair as Jira's.
+See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
+
 **Not verified.** Atlassian MCP registration, REST token reuse, complete coverage of forge
 operations, token expiry discovery, retry timing, history retention, same-client sibling grants and
 superseded refresh-token revocation need vendor evidence or controlled testing. No account,

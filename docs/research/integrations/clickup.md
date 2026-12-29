@@ -10,4 +10,6 @@ Public documentation reviewed 2026-12-16 for L16.
 
 **Host access (L16 §5.11).** Use manual revocation pending proof that two grants can coexist and that revoking the original refresh token after rotation invalidates only the host family.
 
-**Unverified.** No authenticated session or webhook delivery was used. The example was not executed. Retry timing, retention, multi-receiver capacity and granted scopes need confirmation.
+**Published example, 2026-12-29.** The documented example does not reproduce. Its value has 27 digits, a SHA-256 value has 64. ClickUp has no vector and polls (R4111). See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
+
+**Unverified.** No authenticated session or webhook delivery was used. Retry timing, retention, multi-receiver capacity and granted scopes need confirmation.

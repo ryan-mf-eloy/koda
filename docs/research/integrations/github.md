@@ -37,6 +37,9 @@ zero bytes as key and UTF-8 `{}` as body gives
 `sha256=22f8eea909400af98adf3681a9f31923ef6b7fcba4abb553d92823a3e9d5c25e`. This checks encoding
 only.
 
+**Published example, 2026-12-29.** GitHub's documented example reproduces.
+See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
+
 **Not verified.** App registration, GHES feature support, exact granted permissions and independent
 host revocation require controlled accounts. No account, installation or callback was exercised.
 This record alone cannot pass L16 AC 14.

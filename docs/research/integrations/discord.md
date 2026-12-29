@@ -25,6 +25,10 @@ and a [25 MiB total message request](https://docs.discord.com/developers/resourc
 including multipart overhead. M7 must check the effective bot and guild allowance
 and L14 intake limits separately.
 
+**Checked again, 2026-12-29.** Heartbeat, resume, close codes, identify limit and intents are
+recorded. Direct messages and mentions are readable without `MESSAGE_CONTENT`. See the [M7
+check](verification.md#event-signatures-and-bridges-2026-12-29).
+
 **Not verified.** Intent approval, actual guild permissions, token lifetime, replay horizon and
 simultaneous session availability depend on application state. History reconciliation cannot
 guarantee recovery of deleted content. No account, installation or callback was exercised. This

@@ -16,4 +16,6 @@ import, including pagination and the response fields needed for refresh.
 
 **Host access (L16 §5.11).** Keep OAuth host revocation manual until concurrent grants and revocation of only the rotated host family via its original token are proven. [Workspace administrators](https://linear.app/docs/api-and-webhooks) can revoke personal keys and restrict who can create them.
 
+**Published example, 2026-12-29.** The documentation shows a signature without key or body, and the SDK tests compute theirs. Linear has no vector and polls until an owner account delivers one (R4111). See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
+
 **Unverified.** No authenticated session or webhook delivery was used. Live issue search and fetch tool names, history IDs, comment deduplication, vendor signature vector, retention and per-resource hook capacity remain open.

@@ -28,6 +28,9 @@ concatenated with the exact callback URL. Deduplicate `action.id`. Retries wait 
 seconds. Local encoding vector with 32 zero key bytes and UTF-8 `{}https://localhost/` gives
 `ACnDkeyOULTbWSASqFDgaVmSKvI=`.
 
+**Published example, 2026-12-29.** The documentation shows code and no value. Trello has no vector
+and polls (R4111). See the [M7 check](verification.md#event-signatures-and-bridges-2026-12-29).
+
 **Not verified.** Exact hook count, action retention, permissions and signed delivery remain
 untested. The synthetic URL was never contacted. No account, installation or callback was exercised.
 This record alone cannot pass L16 AC 14.
