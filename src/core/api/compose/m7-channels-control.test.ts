@@ -179,3 +179,36 @@ it('a deleted lead leaves the channel to its next member', async () => {
     { agentId: agt(bob), role: 'lead', busy: false },
   ]);
 });
+
+it('L19 §5.5: an agent that delivers a result here joins after its message', async () => {
+  const d = await desktop();
+  const [ada, zoe] = [await d.agent('Ada'), await d.agent('Zoe')];
+  const team = await d.channel([ada]);
+  const own = await d.channel([zoe]);
+  await d.t.load([says('Hello', 'Hi.')]);
+  const { runId } = await d.send(own, 'Hello');
+  await d.settled();
+  const post = () =>
+    d.runs.ctx.db.write((tx) =>
+      d.runs.deliveries.post(tx, {
+        conversationId: team,
+        agentId: zoe,
+        runId,
+        taint: 'clean',
+        content: { blocks: [{ type: 'text', markdown: 'The tide table.' }] },
+      }),
+    );
+  expect([post().status, post().status]).toEqual(['posted', 'posted']);
+  const { items } = await d.t.client.messages.list({ conversationId: cnv(team) });
+  expect(items.map((m) => m.notice?.kind ?? m.author.kind)).toEqual([
+    'agent',
+    'agent-joined',
+    'agent',
+  ]);
+  expect(
+    d.rows('select agent_id, joined_via from conversation_members where conversation_id = ?', team),
+  ).toEqual([
+    { agent_id: ada, joined_via: 'created' },
+    { agent_id: zoe, joined_via: 'destination' },
+  ]);
+});
