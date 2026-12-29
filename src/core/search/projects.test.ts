@@ -150,3 +150,14 @@ it('L20 AC 36 / L25 §2.1: repository projections contain display names and curr
     updatedAt: 0,
   });
 });
+
+it('L25 AC 1: #412 finds its pull request first', () => {
+  const { query, publish, pulls, pullDoc, repo } = fixture();
+  pulls.set(`${repo}#41`, { ...pullDoc, title: '#412 follow-up', keywords: '#41' });
+  pulls.set(`${repo}#412`, { ...pullDoc, title: 'Fix the login', keywords: '#412' });
+  publish('pulls', `${repo}#41`);
+  publish('pulls', `${repo}#412`);
+  expect(query('#412').flatMap((group) => group.items)[0]).toMatchObject({
+    entityId: `${repo}#412`,
+  });
+});

@@ -405,6 +405,42 @@
       "storage": "{{agent}} está em espera: o armazenamento está cheio ou indisponível",
       "budget": "{{agent}} está em espera: um orçamento foi atingido",
       "usage-limit": "{{agent}} está em espera: o limite de uso do provedor foi atingido"
+    },
+    "task_push_pending": "Alterações em {{key}} esperam por você antes de o Koda enviá-las para {{source}}",
+    "task_push_dropped": "O Koda descartou alterações em {{key}} que esperaram 30 dias por {{source}}",
+    "task_sync_conflict": "{{key}} mudou no Koda e em {{source}}",
+    "task_handoff": "{{agent}} recebeu {{key}} e espera que você inicie",
+    "task_assigned_on_import": "{{key}} de {{source}} foi atribuída a {{agent}}",
+    "routing_failed": "O Koda não conseguiu escolher um agente para {{key}}",
+    "task_source_stopped": "A sincronização de tarefas com {{source}} parou para {{scope}}",
+    "mention": "{{agent}} mencionou você em {{place}}",
+    "rule_pending": "Confirme a regra para {{agent}} que um dispositivo pediu",
+    "run_finished": "{{agent}} terminou",
+    "detached_worker_finished": "Um worker em segundo plano de {{agent}} terminou",
+    "events_failing": "O Koda não consegue receber eventos de {{resource}} de {{integration}}",
+    "subscription_failing": "A assinatura de eventos de {{resource}} em {{integration}} está falhando",
+    "action": {
+      "open": "Abrir",
+      "open_budgets": "Abrir orçamentos",
+      "review": "Revisar",
+      "retry": "Tentar de novo",
+      "continue_without": "Continuar sem isso",
+      "resume": "Retomar",
+      "stop": "Parar",
+      "send_all": "Enviar tudo",
+      "discard_all": "Descartar tudo",
+      "apply": "Aplicar agora",
+      "discard": "Descartar",
+      "run_now": "Executar agora"
+    }
+  },
+  "notify": {
+    "many": "Mais atualizações na sua caixa de entrada: {{count}}",
+    "test": {
+      "needs_you": "Teste: um agente precisa de você",
+      "finished": "Teste: trabalho concluído",
+      "failed": "Teste: algo falhou",
+      "mentions": "Teste: você foi mencionado"
     }
   },
   "skills": {

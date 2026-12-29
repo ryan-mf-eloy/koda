@@ -177,7 +177,10 @@ it('L16 AC 24: native 401 waits for local adoption of the same identity without 
   expect(
     f.t.db.prepare('select status,error_code from tool_calls where run_id=?').get(f.runId),
   ).toMatchObject({ status: 'failed', error_code: 'integrations.account_expired' });
-  expect(f.items()).toHaveLength(0);
+  // The run itself leaves its own item: nobody was looking (L25 §5.2).
+  expect(
+    f.items().filter((item: { title: { key: string } }) => item.title.key !== 'inbox.run_finished'),
+  ).toEqual([]);
   expect(f.execute).toHaveBeenCalledOnce();
 });
 
@@ -232,7 +235,10 @@ it.each([
   await expect
     .poll(() => f.events().at(-1))
     .toMatchObject({ type: 'input.expired', principal: 'system' });
-  expect(f.items()).toHaveLength(0);
+  // The run itself leaves its own item: nobody was looking (L25 §5.2).
+  expect(
+    f.items().filter((item: { title: { key: string } }) => item.title.key !== 'inbox.run_finished'),
+  ).toEqual([]);
   expect(f.execute).toHaveBeenCalledOnce();
   if (reason === 'pause') {
     await f.connect(accountId);

@@ -17,12 +17,14 @@ import { MESSAGE_WEIGHT, messageHits, type FoldedHit } from './message-hits';
 import type { SearchDocKind, SearchQueryInput } from './ports';
 import {
   RENDERER_ONLY,
+  ftsString,
   prefixQuery,
   queryLength,
   readQuery,
   trigramQuery,
   type ReadQuery,
 } from './query-text';
+import { exactTaskKey } from './task-key';
 
 /**
  * `search.query` ranking (L25 §5.1) over the indexed kinds; message hits fold into the
@@ -44,6 +46,8 @@ const WEIGHT: Record<SearchDocKind, number> = {
   artifact: 0.9,
   repo: 0.9,
   pull: 0.9,
+  task: 1.1,
+  automation: 1.0,
 };
 
 type GroupKind = Exclude<SearchDocKind, 'message'>;
@@ -55,6 +59,8 @@ interface Group {
 const GROUPS: readonly Group[] = [
   { id: 'agents', kinds: ['agent'] },
   { id: 'conversations', kinds: ['conversation'] },
+  { id: 'tasks', kinds: ['task'] },
+  { id: 'automations', kinds: ['automation'] },
   { id: 'artifacts', kinds: ['artifact'] },
   { id: 'projects', kinds: ['repo', 'pull'] },
 ];
@@ -64,6 +70,8 @@ const HREF: Record<GroupKind, (id: string, parent: string | null) => string> = {
   pull: (id, parent) => '/code/' + parent + '/pulls/' + id.split('#')[1],
   artifact: (id, parent) => `/agents/${parent}?artifact=${id}`,
   agent: (id) => `/agents/${id}`,
+  task: (id) => `/tasks/${id}`,
+  automation: (id) => `/automations/${id}`,
   conversation: (id) => `/chat/${id}`,
 };
 
@@ -73,6 +81,7 @@ interface DocRow {
   title: string;
   updated_at: number;
   rank?: number;
+  keywords?: string;
 }
 
 interface Scored {
@@ -160,6 +169,14 @@ export function runQuery(
         .all('*' + read.text);
       for (const row of exact) scored.set(row.entity_id, { row, tier: 'exact', ranges: [] });
     }
+    const key = kind === 'task' ? exactTaskKey(read.text) : undefined;
+    if (key !== undefined) {
+      // The key is the first keyword of a task document, so a label that looks like one is not it.
+      const exact = select('search_fts', `{keywords} : ${ftsString(key)}`, kind, ', d.keywords');
+      for (const row of exact)
+        if (row.keywords?.split(' ', 1)[0] === key)
+          scored.set(row.entity_id, { row, tier: 'exact', ranges: [] });
+    }
     // Title tier (rule 3): prefix tokens, plus trigram infix for 3+ characters; fuzzy re-score.
     const titlePrefix = prefixQuery(read.text, ['title']);
     const trigram = trigramQuery(read.text);
@@ -187,7 +204,8 @@ export function runQuery(
 
 // Read bodies only for the visible page, after folding and ranking (L25 §8).
 function withSnippet(db: Db, { hit, messageId }: FoldedHit, query: string): SearchHit {
-  if (!messageId && hit.kind !== 'artifact' && hit.kind !== 'pull') return hit;
+  if (!messageId && (hit.kind === 'agent' || hit.kind === 'conversation' || hit.kind === 'repo'))
+    return hit;
   const body = db.conn
     .prepare('select body from search_docs where kind=? and entity_id=?')
     .pluck()
@@ -231,5 +249,9 @@ function toHit(
   if (kind === 'agent') {
     return isId('agt', id) ? { hit: { ...base, kind, entityId: id }, at: row.updated_at } : null;
   }
+  if (kind === 'task')
+    return isId('tsk', id) ? { hit: { ...base, kind, entityId: id }, at: row.updated_at } : null;
+  if (kind === 'automation')
+    return isId('aut', id) ? { hit: { ...base, kind, entityId: id }, at: row.updated_at } : null;
   return isId('cnv', id) ? { hit: { ...base, kind, entityId: id }, at: row.updated_at } : null;
 }

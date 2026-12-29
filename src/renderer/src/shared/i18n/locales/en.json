@@ -405,6 +405,42 @@
       "storage": "{{agent}} is on hold: storage is full or unavailable",
       "budget": "{{agent}} is on hold: a budget was reached",
       "usage-limit": "{{agent}} is on hold: the provider's usage limit was reached"
+    },
+    "task_push_pending": "Changes to {{key}} wait for you before Koda sends them to {{source}}",
+    "task_push_dropped": "Koda dropped changes to {{key}} that waited 30 days for {{source}}",
+    "task_sync_conflict": "{{key}} changed in Koda and in {{source}}",
+    "task_handoff": "{{agent}} was given {{key}} and waits for you to start it",
+    "task_assigned_on_import": "{{key}} from {{source}} was assigned to {{agent}}",
+    "routing_failed": "Koda could not choose an agent for {{key}}",
+    "task_source_stopped": "Task sync with {{source}} stopped for {{scope}}",
+    "mention": "{{agent}} mentioned you in {{place}}",
+    "rule_pending": "Confirm the rule for {{agent}} that a device asked for",
+    "run_finished": "{{agent}} finished",
+    "detached_worker_finished": "A background worker of {{agent}} finished",
+    "events_failing": "Koda cannot receive events of {{resource}} from {{integration}}",
+    "subscription_failing": "The event subscription of {{resource}} on {{integration}} is failing",
+    "action": {
+      "open": "Open",
+      "open_budgets": "Open budgets",
+      "review": "Review",
+      "retry": "Retry",
+      "continue_without": "Continue without it",
+      "resume": "Resume",
+      "stop": "Stop",
+      "send_all": "Send all",
+      "discard_all": "Discard all",
+      "apply": "Apply now",
+      "discard": "Discard",
+      "run_now": "Run it now"
+    }
+  },
+  "notify": {
+    "many": "More updates in your inbox: {{count}}",
+    "test": {
+      "needs_you": "Test: an agent needs you",
+      "finished": "Test: work finished",
+      "failed": "Test: something failed",
+      "mentions": "Test: you were mentioned"
     }
   },
   "skills": {

@@ -8,12 +8,13 @@ import {
   type MessagePortMain,
   type WebContents,
 } from 'electron';
-import type { Activity, MainToCoreMethod } from '@koda/contracts/host-bridge';
+import type { Activity, MainToCoreMessage, MainToCoreMethod } from '@koda/contracts/host-bridge';
 import type { CorePortMessage } from '@koda/contracts/desktop-ipc';
 import { createBridgeHandlers, type HostApi } from './bridge-handlers';
 import { desktopCoreEnvironment } from './child-env';
 import { LineRing, writeCrashFile } from './crash-file';
 import { realMainClock } from './crash-history';
+import type { DeskHandlers } from './desk-handlers';
 import { createPowerBlocker } from './power-blocker';
 import type { MainStrings } from './strings';
 import {
@@ -35,6 +36,8 @@ export interface SupervisorOptions {
   buildId?: string;
   host: HostApi;
   strings: MainStrings;
+  /** Notifications, the badge, idle time and wake timers. */
+  desk?: DeskHandlers | undefined;
   ui: SupervisorUi;
   log: (message: string) => void;
 }
@@ -60,6 +63,7 @@ export class CoreSupervisor {
         host: options.host,
         clock: realMainClock,
         strings: options.strings,
+        desk: options.desk,
       }),
       ui: options.ui,
       log: options.log,
@@ -110,6 +114,11 @@ export class CoreSupervisor {
 
   notify(type: 'suspend' | 'resume' | 'screen.locked' | 'screen.unlocked'): void {
     this.machine.notify({ type });
+  }
+
+  /** Presence and clicks (L25 §5.9, §5.10); dropped while no Core is serving. */
+  report(message: Extract<MainToCoreMessage, { type: 'presence' | 'notify.clicked' }>): void {
+    this.machine.notify(message);
   }
 
   clientForWindow(id: number): string | undefined {

@@ -66,6 +66,25 @@ export const MAIN_STRINGS_EN = {
   'settings.chooseFolder.workspace': 'Choose the workspace folder',
   'settings.chooseFolder.worktrees': 'Choose the folder for worktrees',
   'settings.chooseFolder.projects': 'Choose the projects folder',
+  // Notifications (`notify.show`, L25 §5.9); other inbox keys come from the renderer's files
+  'inbox.task_push_pending': 'Changes to {key} wait for you before Koda sends them to {source}',
+  'inbox.task_push_dropped': 'Koda dropped changes to {key} that waited 30 days for {source}',
+  'inbox.task_sync_conflict': '{key} changed in Koda and in {source}',
+  'inbox.task_handoff': '{agent} was given {key} and waits for you to start it',
+  'inbox.task_assigned_on_import': '{key} from {source} was assigned to {agent}',
+  'inbox.routing_failed': 'Koda could not choose an agent for {key}',
+  'inbox.task_source_stopped': 'Task sync with {source} stopped for {scope}',
+  'inbox.mention': '{agent} mentioned you in {place}',
+  'inbox.rule_pending': 'Confirm the rule for {agent} that a device asked for',
+  'inbox.run_finished': '{agent} finished',
+  'inbox.detached_worker_finished': 'A background worker of {agent} finished',
+  'inbox.events_failing': 'Koda cannot receive events of {resource} from {integration}',
+  'inbox.subscription_failing': 'The event subscription of {resource} on {integration} is failing',
+  'notify.many': 'More updates in your inbox: {count}',
+  'notify.test.needs_you': 'Test: an agent needs you',
+  'notify.test.finished': 'Test: work finished',
+  'notify.test.failed': 'Test: something failed',
+  'notify.test.mentions': 'Test: you were mentioned',
 } as const;
 
 export type MainStringKey = keyof typeof MAIN_STRINGS_EN;
@@ -135,4 +154,26 @@ export const MAIN_STRINGS_PT_BR: Record<MainStringKey, string> = {
   'settings.chooseFolder.workspace': 'Escolha a pasta do espaço de trabalho',
   'settings.chooseFolder.worktrees': 'Escolha a pasta dos worktrees',
   'settings.chooseFolder.projects': 'Escolha a pasta dos projetos',
+  // Notifications (`notify.show`, L25 §5.9); other inbox keys come from the renderer's files
+  'inbox.task_push_pending':
+    'Alterações em {key} esperam por você antes de o Koda enviá-las para {source}',
+  'inbox.task_push_dropped':
+    'O Koda descartou alterações em {key} que esperaram 30 dias por {source}',
+  'inbox.task_sync_conflict': '{key} mudou no Koda e em {source}',
+  'inbox.task_handoff': '{agent} recebeu {key} e espera que você inicie',
+  'inbox.task_assigned_on_import': '{key} de {source} foi atribuída a {agent}',
+  'inbox.routing_failed': 'O Koda não conseguiu escolher um agente para {key}',
+  'inbox.task_source_stopped': 'A sincronização de tarefas com {source} parou para {scope}',
+  'inbox.mention': '{agent} mencionou você em {place}',
+  'inbox.rule_pending': 'Confirme a regra para {agent} que um dispositivo pediu',
+  'inbox.run_finished': '{agent} terminou',
+  'inbox.detached_worker_finished': 'Um worker em segundo plano de {agent} terminou',
+  'inbox.events_failing': 'O Koda não consegue receber eventos de {resource} de {integration}',
+  'inbox.subscription_failing':
+    'A assinatura de eventos de {resource} em {integration} está falhando',
+  'notify.many': 'Mais atualizações na sua caixa de entrada: {count}',
+  'notify.test.needs_you': 'Teste: um agente precisa de você',
+  'notify.test.finished': 'Teste: trabalho concluído',
+  'notify.test.failed': 'Teste: algo falhou',
+  'notify.test.mentions': 'Teste: você foi mencionado',
 };

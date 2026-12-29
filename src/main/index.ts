@@ -9,6 +9,7 @@ import {
 } from '@koda/contracts/desktop-ipc';
 import { AnswerBarrier } from './answer-flush';
 import { CoreSupervisor } from './core-supervisor';
+import { createDesk } from './desk';
 import { askLeaveWithoutAnswers, askQuit, supervisorUi } from './dialogs';
 import { electronHost } from './electron-host';
 import { serveLocalFrames } from './local-frames';
@@ -25,6 +26,7 @@ const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER
 const BUILD_ID = /^[A-Za-z0-9._+-]{1,128}$/;
 
 let frames: FrameAccess | undefined;
+let watchWindow: ((window: BrowserWindow) => void) | undefined;
 let quitting = false;
 const answers = new AnswerBarrier(
   () => askLeaveWithoutAnswers(mainStrings(app.getLocale())),
@@ -34,6 +36,7 @@ const startDesktop = claimSingleInstance(
   (route) => {
     const window = createMainWindow(devServerUrl, route, frames);
     answers.watch(window);
+    watchWindow?.(window);
     return window;
   },
   (window, route) => navigateChat(window, devServerUrl, route),
@@ -86,12 +89,21 @@ if (!startDesktop) {
     return attempt;
   };
 
+  // L25 §5.9–§5.12 and L18 §5.4: what the Core shows, counts and schedules on this computer.
+  const desk = createDesk({
+    strings: live,
+    open: startDesktop.show,
+    post: (message) => supervisor.report(message),
+  });
+  watchWindow = desk.watch;
+
   const supervisor: CoreSupervisor = new CoreSupervisor({
     dataDir,
     appVersion: app.getVersion(),
     ...(buildId && BUILD_ID.test(buildId) ? { buildId } : {}),
     host: electronHost(),
     strings: live,
+    desk: desk.handlers,
     ui: supervisorUi(live, {
       dataDir,
       restart: () => supervisor.restart(),

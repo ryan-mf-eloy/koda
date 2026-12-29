@@ -1,5 +1,5 @@
 import type { WriteTx } from '../../db';
-import { approvalKey, chatHref, isStandalone } from '../producers/keys';
+import { approvalKey, chatHref, isStandalone, pushKey, taskHref } from '../producers/keys';
 import type { ConsumedEvent } from '../producers/events';
 import type { ApprovalSnapshot, InboxConsumerDeps } from '../producers/ports';
 import { runReason, runTitle, waitsForApproval } from './reason';
@@ -16,8 +16,8 @@ import {
 type Deps = Pick<InboxConsumerDeps, 'sources' | 'inbox'>;
 
 /**
- * The needs-you projection of runs and approvals (L25 §5.13). A row is derived from the current
- * state of the run (or approval), so replaying an event is harmless; `pending_since` is kept while
+ * The needs-you projection of runs, approvals and held pushes (L25 §5.13). A row is derived from
+ * the current state of its subject, so replaying an event is harmless; `pending_since` is kept while
  * a run moves between reasons and reset when it leaves the table. Every function returns whether
  * a row changed.
  */
@@ -89,6 +89,29 @@ export function createProjection(deps: Deps) {
     });
   }
 
+  /** One row per task with held pushes, from L17's outbox and never from the event (R4116). */
+  function recomputePush(tx: WriteTx, taskId: string): boolean {
+    const key = pushKey(taskId);
+    const held = sources.heldPushes?.forTask(taskId);
+    const task = held && sources.task(taskId);
+    if (!task) return remove(tx, key);
+    return put(tx, {
+      key,
+      reason: 'push',
+      runId: null,
+      approvalId: null,
+      agentId: null,
+      conversationId: null,
+      taskId,
+      inboxItemId: itemOfKey(tx, key),
+      titleKey: 'inbox.task_push_pending',
+      titleParams: { key: task.key, source: task.source ?? '' },
+      href: taskHref(taskId),
+      pendingSince: held.oldestAt,
+      expiresAt: null,
+    });
+  }
+
   return {
     apply(event: ConsumedEvent, tx: WriteTx): boolean {
       switch (event.name) {
@@ -107,23 +130,27 @@ export function createProjection(deps: Deps) {
             approval?.runId ?? ('runId' in event.payload ? event.payload.runId : undefined);
           return (runId ? recomputeRun(tx, runId, event.at) : false) || removed;
         }
+        case 'task.push_pending':
+        case 'task.push_resolved':
+          return recomputePush(tx, event.payload.taskId);
         case 'step.outcome_unknown':
           return recomputeRun(tx, event.payload.runId, event.at);
         default:
-          if (!('runId' in event.payload)) return false;
+          if (!('runId' in event.payload) || !event.payload.runId) return false;
           return recomputeRun(tx, event.payload.runId, event.at, {
             skipInterrupted: event.name === 'run.interrupted' && event.payload.autoResume === true,
           });
       }
     },
 
-    /** `needs-you.rebuild` (§2.4): the rows of runs and pending approvals from their stores. */
+    /** `needs-you.rebuild` (§2.4): the rows of runs, pending approvals and held pushes. */
     rebuild(tx: WriteTx): void {
       deleteProducedRows(tx);
       for (const run of sources.candidateRuns()) recomputeRun(tx, run.id, run.changedAt);
       for (const approval of sources.pendingStandalone()) {
         putStandalone(tx, approval, approval.requestedAt);
       }
+      for (const { taskId } of sources.heldPushes?.list() ?? []) recomputePush(tx, taskId);
     },
   };
 }

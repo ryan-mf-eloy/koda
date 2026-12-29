@@ -90,9 +90,13 @@ export function deleteRow(tx: WriteTx, key: string): boolean {
   return tx.conn.prepare('delete from needs_you where key = ?').run(key).changes > 0;
 }
 
-/** Rows of the families this projection produces at M3 (`run:` and `apr:`). */
+/** Rows of the families this projection produces (`run:`, `apr:` and `push:`). */
 export function deleteProducedRows(tx: WriteTx): void {
-  tx.conn.prepare("delete from needs_you where key glob 'run:*' or key glob 'apr:*'").run();
+  tx.conn
+    .prepare(
+      "delete from needs_you where key glob 'run:*' or key glob 'apr:*' or key glob 'push:*'",
+    )
+    .run();
 }
 
 export function countRows(tx: Pick<WriteTx, 'conn'>): number {

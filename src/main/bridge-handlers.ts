@@ -4,6 +4,7 @@ import { KodaError } from '@koda/contracts/errors';
 import { isOpenableExternalUrl } from '@koda/contracts/security/external-url';
 import { createVaultAnchorHandlers, type AnchorKeychain } from './bridge/vault-anchor';
 import type { MainClock } from './crash-history';
+import type { DeskHandlers } from './desk-handlers';
 import type { MainStrings } from './strings';
 
 /** What main's side of the bridge needs from Electron (`electron-host.ts` in production). */
@@ -54,6 +55,8 @@ export function createBridgeHandlers(deps: {
   host: HostApi;
   clock: MainClock;
   strings: MainStrings;
+  /** Notifications, the badge, idle time and wake timers (`desk.ts`). */
+  desk?: DeskHandlers | undefined;
   /** macOS only, with the `koda-keychain` addon loaded (L03 §5.14). */
   anchorKeychain?: AnchorKeychain;
 }): (method: CoreToMainMethod, params: unknown) => Promise<unknown> {
@@ -146,8 +149,6 @@ export function createBridgeHandlers(deps: {
       return Promise.resolve(OK);
     },
     'loginItem.remove': () => Promise.resolve(host.removeLoginItem()),
-    // Wake entries arrive with L18 (M3+): Koda has created none, so none are removed.
-    'power.cancelAllWakes': () => Promise.resolve({ ok: true, removed: 0 }),
     // L03 §5.14: the Keychain anchor on macOS when the `koda-keychain` addon is given (it does
     // not exist yet, m3-verify); otherwise `unsupported` and the Core keeps it in kernel_meta.
     ...createVaultAnchorHandlers(deps.anchorKeychain),
@@ -157,13 +158,7 @@ export function createBridgeHandlers(deps: {
     'os.globalShortcut.register': () => notYet('os.globalShortcut.register'),
     'os.globalShortcut.unregister': () => notYet('os.globalShortcut.unregister'),
     'tray.setState': () => notYet('tray.setState'),
-    // M7 freeze: declared in the contract, built by the notifications and wake packages.
-    'os.idleTime': () => notYet('os.idleTime'),
-    'os.setBadge': () => notYet('os.setBadge'),
-    'notify.show': () => notYet('notify.show'),
-    'notify.withdraw': () => notYet('notify.withdraw'),
-    'power.scheduleWake': () => notYet('power.scheduleWake'),
-    'power.cancelWake': () => notYet('power.cancelWake'),
+    ...(deps.desk ?? NO_DESK),
   };
 
   return (method, params) => {
@@ -171,6 +166,17 @@ export function createBridgeHandlers(deps: {
     return handler(params);
   };
 }
+
+/** A process that gave no desk has drawn nothing and armed nothing. */
+const NO_DESK: DeskHandlers = {
+  'os.idleTime': () => notYet('os.idleTime'),
+  'os.setBadge': () => notYet('os.setBadge'),
+  'notify.show': () => notYet('notify.show'),
+  'notify.withdraw': () => notYet('notify.withdraw'),
+  'power.scheduleWake': () => notYet('power.scheduleWake'),
+  'power.cancelWake': () => notYet('power.cancelWake'),
+  'power.cancelAllWakes': () => Promise.resolve({ ok: true, removed: 0 }),
+};
 
 // Electron includes local paths in both rejected promises and openPath's error string.
 function nativeFailure(): never {

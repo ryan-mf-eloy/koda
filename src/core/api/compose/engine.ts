@@ -9,6 +9,7 @@ import { createInbox } from '../../inbox';
 import { createSearch, type SearchSource } from '../../search';
 import type { Storage } from '../../storage';
 import { contentVisibility } from './content-access';
+import { automationSource, taskSource, workVisibility } from './m7-search';
 import type { Kernel } from './types';
 
 /** The engine's narrow `Jobs` port over the durable L02 queue and its runner. */
@@ -72,6 +73,7 @@ export function buildSearch(
   },
 ) {
   const visibility = contentVisibility(k.db);
+  const work = workVisibility(k.db);
   const owner = k.db.conn
     .prepare("select agent_id from artifacts where id=? and state='present'")
     .pluck();
@@ -81,7 +83,7 @@ export function buildSearch(
       if (kind === 'conversation') return visibility.conversation(principal, id);
       if (kind === 'repo' || kind === 'pull')
         return !!deps.projects && (principal === 'local-desktop' || principal === 'system');
-      if (kind !== 'artifact') return false;
+      if (kind !== 'artifact') return work(principal, kind, id);
       const agent = owner.get(id);
       return typeof agent === 'string' && visibility.agent(principal, agent);
     },
@@ -110,6 +112,8 @@ export function buildSearch(
     search.register(deps.projects.repos);
     search.register(deps.projects.pulls);
   }
+  search.register(taskSource(k.db));
+  search.register(automationSource(k.db));
   search.start();
   // L01 §5.3: search indexing runs in safe mode; the inbox wake timer is not armed.
   const inbox = createInbox({

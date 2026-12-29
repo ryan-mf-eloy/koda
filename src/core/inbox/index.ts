@@ -7,8 +7,11 @@ export type * from './ports';
 export { createNeedsYou, type NeedsYouFacade, type NeedsYouService } from './needs-you';
 export type {
   ApprovalSnapshot,
+  HeldPush,
+  HeldPushSource,
   InboxConsumerDeps,
   InboxConsumers,
   InboxSources,
   RunSnapshot,
+  WorkFacts,
 } from './producers/ports';
