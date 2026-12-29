@@ -13,3 +13,10 @@ it('L20 §5.9 / R4073: a partly completed command says how many jobs it restarte
   expect(unknown).not.toBe(stopped);
   expect(translateMessage({ key: 'forge.action_unsupported' })).not.toContain('jobs');
 });
+
+it('L18 §3: a refusal says its reason when the user can act on it', () => {
+  const refused = (key: string, reason: string) => translateMessage({ key, params: { reason } });
+  expect(refused('guardrail.denied', 'routine_owner')).toContain('own routines');
+  expect(refused('automation.not_installable', 'installed_elsewhere')).toContain('another host');
+  expect(refused('guardrail.denied', 'x')).toBe(translateMessage({ key: 'guardrail.denied' }));
+});

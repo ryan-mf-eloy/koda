@@ -413,7 +413,7 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
     });
     await advance(600);
     const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
-    await user.click(await screen.findByText('How can', { selector: 'mark' }));
+    await user.click(await screen.findByText('How', { selector: 'mark' }));
     await advance(500);
     const target = screen.getByText('Hello! How can I help?').closest('[data-message-id]');
     expect(harness.callsTo('messages.around').at(-1)?.input).toMatchObject({
@@ -550,7 +550,7 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
     expect(await screen.findByText('Hello! How can I help?')).toBeInTheDocument();
   });
 
-  it('the header search asks the Core (messages.search) and shows its hits, highlighted', async () => {
+  it('the header search asks the Core (search.inConversation) and shows its hits, highlighted', async () => {
     const box = await open();
     await type(box, 'fixture:textReply');
     await advance(20_000);
@@ -564,10 +564,10 @@ describe('chat on the Core (L06 §9, L30 §5.9 row 13)', { timeout: 30_000 }, ()
       target: { value: 'How can' },
     });
     await advance(600);
-    expect(harness.callsTo('messages.search').at(-1)?.input).toMatchObject({ q: 'How can' });
+    expect(harness.callsTo('search.inConversation').at(-1)?.input).toMatchObject({ q: 'How can' });
     // One call for the words, not one per key.
-    expect(harness.callsTo('messages.search').length).toBeLessThanOrEqual(2);
-    expect(await screen.findByText('How can', { selector: 'mark' })).toBeInTheDocument();
+    expect(harness.callsTo('search.inConversation').length).toBeLessThanOrEqual(2);
+    expect(await screen.findByText('How', { selector: 'mark' })).toBeInTheDocument();
   }, 20_000);
 
   it('a conversation the Core does not know is "not found"', async () => {

@@ -1,99 +1,117 @@
-import { CalendarClock, Webhook, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { AgentToolGrant, Routine, RoutineTrigger } from '@/domain';
-import { brandLabel } from '@/design-system/brands';
+import { Button, Dialog, Field, Input, Skeleton, Textarea } from '@/design-system/primitives';
 import {
-  Button,
-  Dialog,
-  Field,
-  Input,
-  SegmentedControl,
-  Textarea,
-} from '@/design-system/primitives';
-import { isValidCron } from '../lib/cron';
-import { eventKey, routineEvents } from '../lib/routine-events';
-import { useDescribeCron } from '../common/use-describe-cron';
-import { EventTriggerFields } from './EventTriggerFields';
-import { ScheduleTriggerFields } from './ScheduleTriggerFields';
-import { WebhookTriggerFields } from './WebhookTriggerFields';
+  WhenFields,
+  blankDraft,
+  draftFromAutomation,
+  storedTriggerLabel,
+  toCreate,
+  offerLaunchAtLogin,
+  toPatch,
+  useAutomation,
+  type AutomationDraft,
+} from '@/features/automations';
+import { newCommandKey, runCommand } from '@/services';
+import { translateMessage } from '@/shared/i18n/translate-message';
+
+type RoutineId = `rtn_${string}`;
+type Detail = NonNullable<ReturnType<typeof useAutomation>['data']>;
 
 export interface RoutineDialogProps {
   agentId: string;
-  tools: AgentToolGrant[];
-  routine: Routine | null;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onSave: (routine: Routine) => void;
+  /** `'new'`, the id of a routine, or null while it is closed. */
+  editing: string | null;
+  onEditingChange: (editing: string | null) => void;
 }
 
-export function RoutineDialog({ open, onOpenChange, routine, ...rest }: RoutineDialogProps) {
+export function RoutineDialog({ agentId, editing, onEditingChange }: RoutineDialogProps) {
   const { t } = useTranslation('agents');
+  const close = () => onEditingChange(null);
   return (
     <Dialog
-      open={open}
-      onOpenChange={onOpenChange}
+      open={editing !== null}
+      onOpenChange={(open) => (open ? undefined : close())}
       size="lg"
-      title={routine ? t('routines.editTitle') : t('routines.newTitle')}
+      title={editing === 'new' ? t('routines.newTitle') : t('routines.editTitle')}
       description={t('routines.dialogHint')}
       closeLabel={t('common:actions.close')}
     >
-      {open ? (
+      {editing === 'new' ? (
         <RoutineForm
-          key={routine?.id ?? 'new'}
-          routine={routine}
-          {...rest}
-          onCancel={() => onOpenChange(false)}
-          onSaved={() => onOpenChange(false)}
+          agentId={agentId}
+          routine={undefined}
+          onClose={close}
+          onCreated={onEditingChange}
         />
+      ) : editing ? (
+        <SavedRoutine key={editing} id={editing} agentId={agentId} onClose={close} />
       ) : null}
     </Dialog>
   );
 }
 
-interface RoutineFormProps extends Omit<RoutineDialogProps, 'open' | 'onOpenChange'> {
-  onCancel: () => void;
-  onSaved: () => void;
+function SavedRoutine({ id, ...form }: { id: string; agentId: string; onClose: () => void }) {
+  const { data, error } = useAutomation(id);
+  if (data) return <RoutineForm routine={data} {...form} />;
+  if (error) return <p role="alert">{translateMessage(error.messageRef)}</p>;
+  return <Skeleton className="h-60 w-full" />;
 }
 
-function RoutineForm({ agentId, tools, routine, onSave, onCancel, onSaved }: RoutineFormProps) {
+interface RoutineFormProps {
+  agentId: string;
+  routine: Detail | undefined;
+  onClose: () => void;
+  onCreated?: (id: string) => void;
+}
+
+function RoutineForm({ agentId, routine, onClose, onCreated }: RoutineFormProps) {
   const { t } = useTranslation('agents');
-  const describe = useDescribeCron();
-  const initial = routine?.trigger;
-  const integrations = Object.keys(routineEvents).filter(
-    (id) => tools.some((tool) => tool.integrationId === id) || id === 'github',
-  );
-  const [id] = useState(() => routine?.id ?? `${agentId}-r${Date.now().toString(36)}`);
-  const [name, setName] = useState(routine?.name ?? '');
-  const [instruction, setInstruction] = useState(routine?.instruction ?? '');
-  const [kind, setKind] = useState<RoutineTrigger['kind']>(initial?.kind ?? 'schedule');
-  const [cron, setCron] = useState(initial?.kind === 'schedule' ? initial.cron : '0 9 * * 1-5');
-  const [integrationId, setIntegrationId] = useState(
-    initial?.kind === 'event' ? initial.integrationId : integrations[0]!,
-  );
-  const [event, setEvent] = useState(
-    initial?.kind === 'event' ? initial.event : routineEvents[integrations[0]!]![0]!,
-  );
+  const [saved] = useState(() => (routine ? draftFromAutomation(routine) : blankDraft(agentId)));
+  const [draft, setDraft] = useState<AutomationDraft>(saved);
   const [touched, setTouched] = useState(false);
-
+  const [saving, setSaving] = useState(false);
+  const [key, setKey] = useState(newCommandKey);
+  const set = (patch: Partial<AutomationDraft>) => setDraft((now) => ({ ...now, ...patch }));
+  const { preset, days } = draft.schedule;
+  const noDays = draft.triggerKind === 'schedule' && preset === 'custom' && days.length === 0;
   const errors = {
-    name: name.trim() ? undefined : t('routines.errors.name'),
-    instruction: instruction.trim() ? undefined : t('routines.errors.instruction'),
-    cron: kind !== 'schedule' || isValidCron(cron) ? undefined : t('routines.errors.cron'),
+    name: draft.name.trim() ? undefined : t('routines.errors.name'),
+    instruction: draft.prompt.trim() ? undefined : t('routines.errors.instruction'),
   };
-  const valid = !errors.name && !errors.instruction && !errors.cron;
 
-  const trigger = (): RoutineTrigger => {
-    if (kind === 'schedule') return { kind, cron, label: describe(cron) };
-    if (kind === 'event') {
-      return {
-        kind,
-        integrationId,
-        event,
-        label: `${brandLabel(integrationId)} · ${t(`routines.events.${eventKey(event)}`)}`,
-      };
+  const save = async () => {
+    setTouched(true);
+    if (errors.name || errors.instruction || noDays || saving) return;
+    setSaving(true);
+    try {
+      const label = storedTriggerLabel(draft);
+      if (routine) {
+        const patch = toPatch(saved, draft, label);
+        if (Object.keys(patch).length > 0)
+          await runCommand('routines.update', { id: routine.id as RoutineId, patch });
+        onClose();
+        return;
+      }
+      // The rest of a routine is fixed (L18 §1.1): its results go to the agent's own chat.
+      const { name, prompt, trigger, agentId: owner } = toCreate(draft, label);
+      const row = await runCommand('routines.create', {
+        name,
+        prompt,
+        trigger,
+        agentId: owner,
+        idempotencyKey: key,
+      });
+      void offerLaunchAtLogin(row);
+      // A webhook has its address and secret only now, so the dialog stays open on them.
+      if (draft.triggerKind === 'webhook') onCreated?.(row.id);
+      else onClose();
+    } catch {
+      // The data layer said why. What was typed stays, and a changed draft is another command.
+      setKey(newCommandKey());
+    } finally {
+      setSaving(false);
     }
-    return { kind, label: t('routines.trigger.webhook') };
   };
 
   return (
@@ -101,85 +119,35 @@ function RoutineForm({ agentId, tools, routine, onSave, onCancel, onSaved }: Rou
       className="flex flex-col gap-5"
       onSubmit={(submit) => {
         submit.preventDefault();
-        setTouched(true);
-        if (!valid) return;
-        onSave({
-          ...(routine ?? { enabled: true }),
-          id,
-          name: name.trim(),
-          instruction: instruction.trim(),
-          trigger: trigger(),
-        });
-        onSaved();
+        // The secret of a webhook has a form of its own inside this dialog.
+        if (submit.target === submit.currentTarget) void save();
       }}
     >
       <Field label={t('routines.name')} error={touched ? errors.name : undefined}>
         <Input
-          value={name}
+          value={draft.name}
           placeholder={t('routines.namePlaceholder')}
-          onChange={(change) => setName(change.target.value)}
+          onChange={(change) => set({ name: change.target.value })}
         />
       </Field>
-      <div className="flex flex-col gap-3">
-        <span className="text-xs font-medium text-fg-secondary">{t('routines.when')}</span>
-        <SegmentedControl<RoutineTrigger['kind']>
-          value={kind}
-          onValueChange={setKind}
-          aria-label={t('routines.when')}
-          options={[
-            {
-              value: 'schedule',
-              label: t('routines.trigger.schedule'),
-              icon: <CalendarClock strokeWidth={1.75} />,
-            },
-            {
-              value: 'event',
-              label: t('routines.trigger.event'),
-              icon: <Zap strokeWidth={1.75} />,
-            },
-            {
-              value: 'webhook',
-              label: t('routines.trigger.webhook'),
-              icon: <Webhook strokeWidth={1.75} />,
-            },
-          ]}
-        />
-        <div className="rounded-lg border border-line bg-inset p-3">
-          {kind === 'schedule' ? (
-            <ScheduleTriggerFields
-              cron={cron}
-              onChange={setCron}
-              error={touched ? errors.cron : undefined}
-            />
-          ) : null}
-          {kind === 'event' ? (
-            <EventTriggerFields
-              integrations={integrations}
-              integrationId={integrationId}
-              event={event}
-              onChange={(next) => {
-                setIntegrationId(next.integrationId);
-                setEvent(next.event);
-              }}
-            />
-          ) : null}
-          {kind === 'webhook' ? <WebhookTriggerFields agentId={agentId} routineId={id} /> : null}
-        </div>
-      </div>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-2 text-xs font-medium text-fg-secondary">{t('routines.when')}</legend>
+        <WhenFields draft={draft} automation={routine} onChange={set} />
+      </fieldset>
       <Field label={t('routines.instruction')} error={touched ? errors.instruction : undefined}>
         <Textarea
           autoGrow
           minRows={3}
-          value={instruction}
+          value={draft.prompt}
           placeholder={t('routines.instructionPlaceholder')}
-          onChange={(change) => setInstruction(change.target.value)}
+          onChange={(change) => set({ prompt: change.target.value })}
         />
       </Field>
       <div className="-mx-5 flex justify-end gap-2 border-t border-line px-5 pt-3">
-        <Button variant="ghost" onClick={onCancel}>
+        <Button variant="ghost" onClick={onClose}>
           {t('common:actions.cancel')}
         </Button>
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant="primary" loading={saving}>
           {routine ? t('common:actions.save') : t('routines.create')}
         </Button>
       </div>

@@ -111,6 +111,35 @@ describe('title role call', () => {
       runId,
       rootRunId,
       agentId,
+      sessionId: 'ses_1',
+    });
+  });
+
+  it('L21 §5.1, R4672: counts in the task, the automation and the project of its run', async () => {
+    const { titles, runId, conversationId, calls, conn } = fixture();
+    conn
+      .prepare(
+        `insert into automation_runs (id, automation_id, cause, status, created_at)
+         values ('arn_1', 'aut_1', 'manual', 'running', 0)`,
+      )
+      .run();
+    conn
+      .prepare("update runs set task_id = 'tsk_1', automation_run_id = 'arn_1' where id = ?")
+      .run(runId);
+    conn
+      .prepare(
+        `insert into worktrees (id, repo_id, name, path, branch, base_branch, created_at, updated_at)
+         values ('wtr_1', 'rep_1', 'topic', '/w', 'topic', 'main', 0, 0)`,
+      )
+      .run();
+    conn.prepare("update conversations set worktree_id = 'wtr_1' where id = ?").run(conversationId);
+    await titles.afterFirstReply(runId);
+    expect(calls[0]?.attribution).toMatchObject({
+      sessionId: 'ses_1',
+      taskId: 'tsk_1',
+      automationId: 'aut_1',
+      automationRunId: 'arn_1',
+      projectId: 'rep_1',
     });
   });
 

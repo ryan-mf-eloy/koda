@@ -218,6 +218,8 @@ export const AutomationOverviewSchema = z.strictObject({
   active: Count,
   runsThisWeek: Count,
   successRate: z.number().min(0).max(1).optional(),
+  /** A scheduled time of the last seven days passed while Koda was not running (L18 §5.4). */
+  missedWhileOff: z.boolean(),
 });
 
 export type AutomationDraft = z.infer<typeof AutomationDraftSchema>;

@@ -88,7 +88,8 @@ export function toAgentView(
     ...collections(detailed ? row : undefined),
     tools: row.tools,
     disabledSkills: row.disabledSkills,
-    routines: extras.routines,
+    // The rows come from `routines.list` (L18 §3.1); no screen reads them from the agent.
+    routines: [],
     storage: {
       usedBytes: row.storage.usedBytes ?? 0,
       limitBytes: row.storage.limitBytes,
@@ -211,20 +212,12 @@ export function toCoreForm(form: FormLike): CoreForm {
   };
 }
 
-/** Keys of the view that live in `AgentExtras`, not in the Core (later milestones). */
-const EXTRA_KEYS = ['routines'] as const;
-
 /**
- * An `agents.update` patch (L10 §3.2) for the changed keys of an edited view, and the extras the
- * same edit changed. Keys the Core does not own yet are left to the extras; usage figures are
+ * An `agents.update` patch (L10 §3.2) for the changed keys of an edited view. Usage figures are
  * never sent (they are read-only).
  */
-export function agentPatch(
-  draft: AgentView,
-  changed: readonly string[],
-): { patch: AgentPatch; extras: Partial<AgentExtras> } {
+export function agentPatch(draft: AgentView, changed: readonly string[]): AgentPatch {
   const patch: AgentPatch = {};
-  const extras: Partial<AgentExtras> = {};
   const has = (key: string) => changed.includes(key);
   for (const key of [
     'name',
@@ -262,6 +255,5 @@ export function agentPatch(
   }
 
   if (has('autoCompact')) patch.autoCompact = draft.autoCompact ? 'auto' : 'off';
-  for (const key of EXTRA_KEYS) if (has(key)) Object.assign(extras, { [key]: draft[key] });
-  return { patch, extras };
+  return patch;
 }

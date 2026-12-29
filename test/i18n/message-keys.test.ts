@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ROLES } from '@koda/contracts/entities/model';
 import { SHORTCUT_CATALOGUE } from '@koda/contracts/shortcuts';
 import { MAIN_STRINGS_EN, MAIN_STRINGS_PT_BR } from '../../src/main/strings-table';
 
@@ -50,6 +51,11 @@ const HELD_ITEM_REASONS = [
 const TEMPLATES: Record<string, string[]> = {
   'inbox.decision.${approval.kind}': APPROVAL_KINDS.map((kind) => `inbox.decision.${kind}`),
   'inbox.run_held.${reason}': HELD_ITEM_REASONS.map((reason) => `inbox.run_held.${reason}`),
+  'inbox.budget_warned.${scope}': ['run', 'agent-day', 'workspace-month'].map(
+    (scope) => `inbox.budget_warned.${scope}`,
+  ),
+  'inbox.defaults_changed.${role}': ROLES.map((role) => `inbox.defaults_changed.${role}`),
+  'inbox.defaults_cleared.${role}': ROLES.map((role) => `inbox.defaults_cleared.${role}`),
   'settings.chooseFolder.${input.purpose}': ['workspace', 'worktrees', 'projects'].map(
     (purpose) => `settings.chooseFolder.${purpose}`,
   ),

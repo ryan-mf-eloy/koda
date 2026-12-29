@@ -89,10 +89,19 @@ export function createQueries(ctx: AutomationsCtx) {
             where a.owner_kind = 'workspace' and r.created_at >= ? and r.status != 'skipped'`,
         )
         .get(ctx.clock.now() - WEEK) as { runs: number; success: number; failed: number };
+      const missedWhileOff = conn
+        .prepare(
+          `select 1 from automation_runs r join automations a on a.id = r.automation_id
+            where a.owner_kind = 'workspace' and r.origin = 'local'
+              and (r.cause = 'catch-up' or (r.cause = 'schedule' and r.skip_reason = 'missed'))
+              and coalesce(r.missed_to, r.scheduled_at) >= ? limit 1`,
+        )
+        .get(ctx.clock.now() - WEEK);
       const finished = success + failed;
       return {
         active,
         runsThisWeek: runs,
+        missedWhileOff: missedWhileOff !== undefined,
         ...(finished > 0 ? { successRate: success / finished } : {}),
       };
     },

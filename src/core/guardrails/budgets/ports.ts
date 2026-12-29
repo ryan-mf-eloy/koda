@@ -13,11 +13,11 @@ export interface CompanionWrite {
  * (`kill-switch/covered.ts`).
  */
 
-/** L21 §3 `spend(q)` scopes (L21 §5.4). */
+/** L21 §3 `spend(q)` scopes (L21 §5.4). `zone` is the one that `day` or `month` was read in. */
 export type SpendQuery =
   | { scope: 'run'; rootRunId: string }
-  | { scope: 'agent-day'; agentId: string; day: string }
-  | { scope: 'workspace-month'; month: string };
+  | { scope: 'agent-day'; agentId: string; day: string; zone?: string }
+  | { scope: 'workspace-month'; month: string; zone?: string };
 
 /**
  * L21's answer. `tokens` is read here as the input + output tokens of **unpriced** rows (cost NULL,

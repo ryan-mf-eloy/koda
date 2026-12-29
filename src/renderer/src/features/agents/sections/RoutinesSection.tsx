@@ -1,27 +1,66 @@
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Routine } from '@/domain';
-import { Button, EmptyState } from '@/design-system/primitives';
+import { Button, ComingSoon, EmptyState, Skeleton } from '@/design-system/primitives';
 import { Mascot } from '@/design-system/mascots';
+import { useQuery } from '@/services';
+import { translateMessage } from '@/shared/i18n/translate-message';
 import { useDraft } from '../store/draft-context';
 import { RoutineCard } from './RoutineCard';
 import { RoutineDialog } from './RoutineDialog';
 import { SectionFrame } from './SectionFrame';
 
+/** The agent's routines (L18 §9). They are rows of their own: nothing here waits for Save. */
 export function RoutinesSection() {
   const { t } = useTranslation('agents');
   const draft = useDraft((state) => state.draft);
-  const set = useDraft((state) => state.set);
-  const [editing, setEditing] = useState<Routine | 'new' | null>(null);
+  const agentId = draft.coreId;
+  const routines = useQuery('routines.list', { agentId });
+  /** `'new'`, or the id of the routine that is open. */
+  const [editing, setEditing] = useState<string | null>(null);
+  const add = () => setEditing('new');
 
-  const upsert = (routine: Routine) =>
-    set(
-      'routines',
-      draft.routines.some((item) => item.id === routine.id)
-        ? draft.routines.map((item) => (item.id === routine.id ? routine : item))
-        : [...draft.routines, routine],
+  const body = () => {
+    if (routines.status === 'unavailable') return <ComingSoon />;
+    if (routines.data === undefined)
+      return routines.error ? (
+        <div role="alert">
+          <EmptyState
+            title={translateMessage(routines.error.messageRef)}
+            action={
+              <Button onClick={() => void routines.refetch()}>{t('common:actions.retry')}</Button>
+            }
+          />
+        </div>
+      ) : (
+        <Skeleton className="h-32 w-full" />
+      );
+    if (routines.data.length === 0)
+      return (
+        <EmptyState
+          icon={<Mascot spec={draft.mascot} mood="sleeping" size="xl" />}
+          title={t('routines.emptyTitle')}
+          description={t('routines.emptyHint', { name: draft.name })}
+          action={
+            <Button variant="primary" onClick={add}>
+              {t('routines.new')}
+            </Button>
+          }
+        />
+      );
+    return (
+      <div className="grid grid-cols-1 gap-3">
+        {routines.data.map((routine) => (
+          <RoutineCard
+            key={routine.id}
+            routine={routine}
+            agentName={draft.name}
+            onEdit={() => setEditing(routine.id)}
+          />
+        ))}
+      </div>
     );
+  };
 
   return (
     <SectionFrame
@@ -31,49 +70,15 @@ export function RoutinesSection() {
           size="sm"
           variant="secondary"
           icon={<Plus strokeWidth={1.75} />}
-          onClick={() => setEditing('new')}
+          onClick={add}
+          disabled={routines.status === 'unavailable'}
         >
           {t('routines.new')}
         </Button>
       }
     >
-      {draft.routines.length === 0 ? (
-        <EmptyState
-          icon={<Mascot spec={draft.mascot} mood="sleeping" size="xl" />}
-          title={t('routines.emptyTitle')}
-          description={t('routines.emptyHint', { name: draft.name })}
-          action={
-            <Button variant="primary" onClick={() => setEditing('new')}>
-              {t('routines.new')}
-            </Button>
-          }
-        />
-      ) : (
-        <div className="grid grid-cols-1 gap-3">
-          {draft.routines.map((routine) => (
-            <RoutineCard
-              key={routine.id}
-              routine={routine}
-              onChange={upsert}
-              onEdit={() => setEditing(routine)}
-              onDelete={() =>
-                set(
-                  'routines',
-                  draft.routines.filter((item) => item.id !== routine.id),
-                )
-              }
-            />
-          ))}
-        </div>
-      )}
-      <RoutineDialog
-        agentId={draft.id}
-        tools={draft.tools}
-        routine={editing === 'new' ? null : editing}
-        open={editing !== null}
-        onOpenChange={(open) => !open && setEditing(null)}
-        onSave={upsert}
-      />
+      {body()}
+      <RoutineDialog agentId={agentId} editing={editing} onEditingChange={setEditing} />
     </SectionFrame>
   );
 }

@@ -14,6 +14,11 @@ export interface Clock {
    * `local_bucket`; M2 breakdown §6 Q20). The `timezone` setting, when set, wins over it.
    */
   zone(): string;
+  /**
+   * Makes `zone` read the machine's zone again. The runtime keeps the first answer until this call,
+   * and no event says that the zone changed (L21 §5.6, R4673).
+   */
+  refreshZone?(): void;
 }
 
 /** The zone the host reports, `UTC` when it reports none. */
@@ -21,9 +26,17 @@ function hostZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
+/** A write to `TZ` is what makes Node ask the system again, also when it writes no new value. */
+function refreshHostZone(): void {
+  const fixed = process.env.TZ;
+  if (fixed === undefined) delete process.env.TZ;
+  else process.env.TZ = fixed;
+}
+
 export const realClock: Clock = {
   now: () => Date.now(),
   zone: hostZone,
+  refreshZone: refreshHostZone,
   setTimer(ms, fn) {
     const handle = setTimeout(fn, ms);
     return () => clearTimeout(handle);

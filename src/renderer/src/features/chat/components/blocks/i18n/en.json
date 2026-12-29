@@ -217,7 +217,22 @@
       "failed": "Failed",
       "stopped": "Stopped",
       "cancelled": "Cancelled"
-    }
+    },
+    "actions": "Actions for {{name}}",
+    "stop": "Stop",
+    "continue": "Continue",
+    "reassign": "Reassign",
+    "cancel": "Cancel this work",
+    "keep": "Keep working",
+    "cancelTitle": "Cancel the work of {{name}}?",
+    "cancelDescription": "It cannot continue later. What was written so far stays in its conversation.",
+    "continueTitle": "Continue {{name}}",
+    "note": "Note (optional)",
+    "noteHint": "Goes to the worker before it goes on.",
+    "reassignTitle": "Reassign the work of {{name}}",
+    "reassignDescription": "This worker ends. The other agent starts with a summary of what was done.",
+    "reassignTo": "Agent that takes over",
+    "nobodyElse": "Nobody else in this conversation can take the work."
   },
   "links": {
     "showPreview": "Show preview",

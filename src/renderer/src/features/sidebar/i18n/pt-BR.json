@@ -104,10 +104,6 @@
   },
   "dialog": {
     "channelTitle": "Novo canal",
-    "channelDescription": "Uma sala compartilhada onde vários agentes trabalham juntos, com um líder que distribui os pedidos.",
-    "channelName": "Nome do canal",
-    "channelPlaceholder": "lancamento-precos",
-    "channelCreated": "#{{name}} criado",
     "projectTitle": "Adicionar projeto",
     "projectDescription": "Aponte o Koda para um repositório git. Cada agente trabalha na própria worktree.",
     "projectSource": "URL do repositório ou caminho local",

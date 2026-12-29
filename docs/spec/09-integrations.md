@@ -20,7 +20,7 @@ One scrolling catalog, no tabs and no side rail.
   search shows "Results".
 - **Rows** (two columns at wide widths, no borders or cards): rounded-square light logo tile with the
   real brand colour, name, one-line description, exactly one action:
-  - not connected → "Connect";
+  - not connected → "Connect" ("Webhooks" opens a new automation with that trigger);
   - connected → "✓ Connected" or "✓ 2 accounts" (opens the detail drawer);
   - an account expired or errored → "Reconnect" (opens the connect dialog for that account).
 - MCP server rows use the same language: tile with a server glyph, name, transport · tools count,
@@ -48,6 +48,14 @@ working. Mock data: GitHub 2 accounts, Slack 2, Gmail 3 (default one expired), L
   acting".
 - **Permissions**: scopes as rows with switch, label and description (risky ones marked with a dot).
 - **Activity**: last 5 tool calls (agent, action, time, result glyph).
+- **API key for events**: a separate key where the service needs one. Jira has three fields (site,
+  e-mail, API token), because its key names the one site that Koda may use (R4662).
+- **Chat with your agent** (Telegram, Discord, WhatsApp; one block for each account): the state of the
+  connection with the way out when it needs one; the people paired with it, "Pair a user" (who it is,
+  then a code that works once for 10 minutes) and "Unpair"; how many messages were dropped and why;
+  the limits for one person; "Transcribe voice notes" with a confirmation that names the provider;
+  for WhatsApp the webhook at Meta and the template used after 24 hours. Pairing and voice notes
+  change only on the computer that runs Koda.
 - Footer: "Disconnect" (one account) or "Disconnect all" (several), with confirmation.
 
 ## Connect flow (dialog)

@@ -6,7 +6,7 @@ import { Badge, Button, IconButton, PopoverClose, Tooltip } from '@/design-syste
 import { useCommand } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { cn } from '@/shared/lib/cn';
-import { formatTime } from '@/shared/lib/format';
+import { formatMoment } from '@/shared/lib/format';
 import { usePreferences } from '@/shared/preferences';
 import { knownLimits, observedAt, usageTone, type UsageLimits } from '../lib/usage';
 import { PopoverSection } from './PopoverSection';
@@ -101,7 +101,7 @@ export function UsagePopover({ limits, now }: UsagePopoverProps) {
       )}
       {limits.state === 'stale' && readAt ? (
         <p className="text-xs text-fg-muted tabular">
-          {t('usage.asOf', { time: formatTime(readAt, i18n.language) })}
+          {t('usage.asOf', { time: formatMoment(readAt, new Date(now), i18n.language) })}
         </p>
       ) : null}
       {refresh.error ? (

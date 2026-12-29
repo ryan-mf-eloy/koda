@@ -53,6 +53,8 @@ export interface CacheEntry {
   stale: boolean;
   fetchedAt: number;
   expiresAt?: number;
+  /** Of a query that is dropped when nobody waits for it any more (`query-cache.ts`). */
+  controller?: AbortController | undefined;
   subscribers: number;
   releasedAt: number | null;
   pages: Page[];

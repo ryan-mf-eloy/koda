@@ -178,8 +178,16 @@ export function createReaderPool({ file, entry, clock, logger, size }: ReaderPoo
     } finally {
       clear();
       if (reader) {
-        if (reply) abandon(reader, id, reply);
-        else if (open) abandon(reader, id, reader.request({ type: 'end', id }));
+        const left = reader;
+        const end = () => left.request({ type: 'end', id });
+        // A page that was on its way can still arrive whole, with more to follow it.
+        if (reply)
+          abandon(
+            left,
+            id,
+            reply.then(({ done }) => (done ? undefined : end())),
+          );
+        else if (open) abandon(left, id, end());
         else release(reader);
       }
     }

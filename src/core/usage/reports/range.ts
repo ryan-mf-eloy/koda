@@ -14,7 +14,8 @@ export interface Period {
 }
 
 const HOUR = 3_600_000;
-const HALF_HOUR = HOUR / 2;
+/** A zone may move its clock by half an hour, or at a quarter to the hour (Pacific/Chatham). */
+const STEP = HOUR / 4;
 const DAY = 24 * HOUR;
 const DAYS = { '7d': 7, '30d': 30, '90d': 90 } as const;
 
@@ -34,15 +35,19 @@ function offsetAt(at: number, zone: string): number {
 }
 
 /**
- * The first instant of a local day or hour. A day can start at 01:00, and an hour can come twice.
- * Null for an hour that the clock skips.
+ * The first instant of a local day or hour. A day can start at 01:00, and an hour can come twice or
+ * be cut at either end. Null for a day or an hour that the clock skips.
  */
 export function startOf(bucket: string, zone: string): number | null {
   const wall = Date.parse(bucket.length === 10 ? `${bucket}T00:00:00Z` : `${bucket}:00:00Z`);
-  const starts = [wall - DAY, wall + DAY]
-    .map((near) => wall - offsetAt(near, zone))
-    .filter((at) => localBucket(at, zone).bucket.startsWith(bucket));
-  return starts.length > 0 ? Math.min(...starts) : null;
+  const inside = (at: number) => localBucket(at, zone).bucket.startsWith(bucket);
+  const starts = [wall - DAY, wall + DAY].map((near) => wall - offsetAt(near, zone));
+  const found = starts.filter(inside);
+  if (found.length > 0) return Math.min(...found);
+  // The clock jumped into the middle of the hour, so its first minute is the one of the jump.
+  for (let at = Math.min(...starts); at < Math.max(...starts) + HOUR; at += STEP)
+    if (inside(at)) return at;
+  return null;
 }
 
 /** `date` with the days added, as calendar dates. A day of 23 or 25 hours counts once. */
@@ -65,14 +70,19 @@ function period(buckets: string[]): Period {
     : { buckets, from: first, to: last };
 }
 
-/** Half steps, because a zone may move its clock by half an hour. */
-function hoursBack(at: number, zone: string, enough: (found: string[], at: number) => boolean) {
-  const found: string[] = [];
-  for (let t = at; !enough(found, t); t -= HALF_HOUR) {
+/** The hours from `at` back, each one once: two hours can alternate when the clock goes back. */
+function hoursBack(
+  at: number,
+  zone: string,
+  enough: (found: ReadonlySet<string>, at: number) => boolean,
+  before = '~',
+): string[] {
+  const found = new Set<string>();
+  for (let t = at; !enough(found, t); t -= STEP) {
     const { bucket } = localBucket(t, zone);
-    if (found[0] !== bucket) found.unshift(bucket);
+    if (bucket < before) found.add(bucket);
   }
-  return found;
+  return [...found].sort();
 }
 
 /** The buckets of a range and the same number before them. */
@@ -82,10 +92,11 @@ export function periodsOf(range: ReportRange, now: number, zone: string) {
     const first = now - 23 * HOUR;
     const buckets = hoursBack(now, zone, (_, t) => t < first);
     const [oldest = current] = buckets;
-    const before = hoursBack(first, zone, (found) => found.length > buckets.length).filter(
-      (bucket) => bucket < oldest,
-    );
-    return { current: period(buckets), previous: period(before.slice(-buckets.length)) };
+    const enough = (found: ReadonlySet<string>) => found.size === buckets.length;
+    return {
+      current: period(buckets),
+      previous: period(hoursBack(first, zone, enough, oldest)),
+    };
   }
   const days = DAYS[range];
   const today = current.slice(0, 10);

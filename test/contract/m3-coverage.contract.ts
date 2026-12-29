@@ -6,21 +6,20 @@ import { m6 } from './matrix';
 import { LEGS } from './transport';
 
 // L28 §5.4. Both test builds include the three test hooks.
-/** The families of M7 that the mock serves. Each client owner adds its own. */
-const M7_ON_MOCK = new Set(['tasks', 'workflow', 'taskSources']);
 
 /** Declared by a freeze and not served yet. A work package that serves one takes it out of here. */
 const DESKTOP = /^computer\.(permissions|takeover)\..+$/;
 const MISSING: Record<string, (path: string, since: string) => boolean> = {
-  mock: (path, since) =>
-    since === '0.10' || (since === '0.8' && !M7_ON_MOCK.has(path.split('.')[0] ?? '')),
+  mock: (_path, since) => since === '0.10',
   real: (path) => DESKTOP.test(path),
 };
-const SERVED: Record<string, number> = { mock: 507, real: 568 };
+const SERVED: Record<string, number> = { mock: 556, real: 568 };
+
 const connections = new Set(Object.keys(connectionMeta));
 for (const leg of LEGS) {
+  const missing = MISSING[leg.name];
   const expected = Object.entries(meta)
-    .filter(([path, { since }]) => !MISSING[leg.name]?.(path, since))
+    .filter(([path, { since }]) => !missing?.(path, since))
     .map(([path, { since }]) => `${path}@${since}`)
     .sort();
 

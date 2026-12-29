@@ -1,7 +1,9 @@
 import type { ComponentType } from 'react';
 import type { SettingsSectionId } from '../lib/settings-index';
 import { AboutSection } from '../sections/AboutSection';
+import { AgentsSection } from '../sections/AgentsSection';
 import { AppearanceSection } from '../sections/AppearanceSection';
+import { AutomationsSection } from '../sections/AutomationsSection';
 import { GeneralSection } from '../sections/GeneralSection';
 import { GitSection } from '../sections/GitSection';
 import { IntegrationsSection } from '../sections/IntegrationsSection';
@@ -12,6 +14,7 @@ import { NotificationsSection } from '../sections/NotificationsSection';
 import { ProfileSection } from '../sections/ProfileSection';
 import { PrivacySection } from '../sections/PrivacySection';
 import { ProvidersSection } from '../sections/ProvidersSection';
+import { SafetySection } from '../sections/SafetySection';
 import { TaskSourcesGroup } from '../task-sources/TaskSourcesGroup';
 import { ShortcutsSection } from '../sections/ShortcutsSection';
 
@@ -24,10 +27,13 @@ export const sectionViews: Record<SettingsSectionId, ComponentType> = {
   shortcuts: ShortcutsSection,
   providers: ProvidersSection,
   integrations: IntegrationsSection,
+  agents: AgentsSection,
   tasks: TaskSourcesGroup,
-  labs: LabsSection,
+  automations: AutomationsSection,
   memory: MemorySection,
+  safety: SafetySection,
   git: GitSection,
+  labs: LabsSection,
   privacy: PrivacySection,
   about: AboutSection,
 };

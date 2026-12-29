@@ -1,4 +1,4 @@
-import { Hash, MessageSquare, SquarePen } from 'lucide-react';
+import { MessageSquare, SquarePen } from 'lucide-react';
 import { openQuickSearch } from '@/features/search';
 import type { FeatureManifest } from '@/shared/feature';
 import en from './i18n/en.json';
@@ -16,6 +16,7 @@ export {
   type ContextState,
 } from './lib/context-usage';
 
+export { NewChannelForm } from './components/NewChannelForm';
 export { splitMentions, type MentionSegment, type MentionTarget } from './lib/mentions';
 
 export const chatFeature: FeatureManifest = {
@@ -28,16 +29,8 @@ export const chatFeature: FeatureManifest = {
       titleKey: 'commands.goToChat',
       group: 'navigation',
       icon: MessageSquare,
-      keywords: ['chat', 'nova', 'messages', 'dm'],
-      run: ({ navigate }) => navigate('/chat/dm-nova'),
-    },
-    {
-      id: 'chat.launch',
-      titleKey: 'commands.openLaunch',
-      group: 'navigation',
-      icon: Hash,
-      keywords: ['channel', 'launch'],
-      run: ({ navigate }) => navigate('/chat/launch'),
+      keywords: ['chat', 'messages', 'dm'],
+      run: () => openQuickSearch('navigate', 'conversations'),
     },
     {
       id: 'chat.new',

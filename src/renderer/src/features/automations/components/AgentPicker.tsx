@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next';
-import type { Agent } from '@/domain';
+import type { AgentView } from '@/services';
 import { AgentAvatar } from '@/design-system/mascots';
 import { cn } from '@/shared/lib/cn';
 import { roleLabel } from '@/shared/lib/role-label';
 
 export interface AgentPickerProps {
-  agents: Agent[];
+  agents: AgentView[];
   value: string;
   onChange: (agentId: string) => void;
   /** Columns of the grid. */
@@ -18,8 +18,8 @@ export function AgentPicker({ agents, value, onChange, columns = 3 }: AgentPicke
   const move = (index: number, step: number) => {
     const next = agents[(index + step + agents.length) % agents.length];
     if (!next) return;
-    onChange(next.id);
-    document.getElementById(`agent-pick-${next.id}`)?.focus();
+    onChange(next.coreId);
+    document.getElementById(`agent-pick-${next.coreId}`)?.focus();
   };
   return (
     <div
@@ -28,16 +28,18 @@ export function AgentPicker({ agents, value, onChange, columns = 3 }: AgentPicke
       className={cn('grid gap-2', columns === 4 ? 'grid-cols-4' : 'grid-cols-3')}
     >
       {agents.map((agent, index) => {
-        const selected = agent.id === value;
+        const selected = agent.coreId === value;
         return (
           <button
-            key={agent.id}
-            id={`agent-pick-${agent.id}`}
+            key={agent.coreId}
+            id={`agent-pick-${agent.coreId}`}
             type="button"
             role="radio"
             aria-checked={selected}
-            tabIndex={selected ? 0 : -1}
-            onClick={() => onChange(agent.id)}
+            tabIndex={
+              selected || (index === 0 && !agents.some((row) => row.coreId === value)) ? 0 : -1
+            }
+            onClick={() => onChange(agent.coreId)}
             onKeyDown={(event) => {
               if (event.key === 'ArrowRight' || event.key === 'ArrowDown') move(index, 1);
               else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') move(index, -1);

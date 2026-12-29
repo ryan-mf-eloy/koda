@@ -151,6 +151,9 @@ this card.
 `idle → pending (optimistic value shown) → saved (tick shown 1.5 s) → idle`;
 `pending → error (value rolled back, toast with message key) → idle`.
 
+The rows of `agents` and `safety` skip the optimistic value: they decide what agents may do, so the
+stored value stays on screen until the Core answers, and a refused one stays in its field (R4550).
+
 ## 5. Rules and limits
 
 ### 5.1 Registry of every setting
