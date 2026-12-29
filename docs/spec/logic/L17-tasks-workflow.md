@@ -406,6 +406,10 @@ again after a crash: the cancelled run names no successor, the task does. A comm
 such a run stays on the task. When the next run cannot start because no model is reachable (a
 locked vault at boot), it is tried again when the vault opens or a connection comes back (R4226).
 
+A restore or an import ends the runs of the backup without an event (L02 §4.4). The first boot
+closes their rows as `stopped`, and a task that waited for an answer of such a run returns to
+where it was (§5.4, R4709). Nothing starts by itself: the task shows Start.
+
 ### 4.4 `TaskDevelopment.run.state` mapping
 
 | L06 run state                             | `state`                   | `summary`                                                               |

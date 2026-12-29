@@ -235,14 +235,16 @@ doc). Notifications follow the rows of the inbox (R4260) and search follows the 
 This is the only place for consumer positions (R4104). The M7 migration moves the positions of
 `inbox`, `needs-you` and `activity` from `kernel_meta`. When a row is missing, as after an import,
 `triggers`, `task-rules`, `task-sync` and `inbox` start at the head of `events`, so
-nothing old fires or notifies again. `needs-you`, `task-dev` and `activity` rebuild their
-projection and then take the head. The lowest position is the floor of the event trim (L02 §5.7).
+nothing old fires or notifies again. `needs-you`, `task-dev`, `task-runs` and `activity` rebuild their
+projection and then take the head. A rebuild that fails leaves the row missing, so it is tried again
+with the next event and at the next start (R4713). The lowest position is the floor of the event trim (L02 §5.7).
 Every consumer therefore moves to the head when it starts, even past events it does not read
 (R4135).
 
 An event whose handler throws leaves nothing behind. Its consumer waits 1 s, whatever other events
 arrive meanwhile, and tries it again, three times in all. Then the consumer passes the event over
-and, when it has a projection, rebuilds it. The other consumers are not held back (R4104, R4579).
+and, when it has a projection, rebuilds it; a rebuild that fails here is tried again with the next
+event. The other consumers are not held back (R4104, R4579, R4713).
 
 An event that `triggers` keeps for later (the match waits for the answer of a call, or the facts of a
 Koda event are read) stands in a list in `kernel_meta`. When it fails it is tried again after one
@@ -786,7 +788,9 @@ desktop row above, owed to the host like a pause.
 precheck's stdout is the only input; `skip_if_unchanged` needs a precheck (§2.1). `last_fingerprint`
 is set to the run's `fingerprint` in the transaction that ends the run `success` or `skipped`
 (`no-update`), never at the precheck, so a run that fails, times out or is cancelled leaves it
-unchanged and the next occurrence processes the same change again. Success resets `consecutive_failures`;
+unchanged and the next occurrence processes the same change again. A run whose conversation is busy
+after its precheck passed keeps the output and tries every 30 s: the command runs once, unless the
+Core restarts meanwhile (R4712). Success resets `consecutive_failures`;
 `failed` (including `timeout` and `stalled`) increments it; skips and cancels leave it. Because a
 stalled run ends, a held run cannot keep an `overlap: skip` automation skipping forever, and neither can one that
 recovery leaves `interrupted`.
@@ -899,7 +903,8 @@ between commit and dispatch leaves a `queued` row that boot recovery dispatches;
 commit fires `T` again (still once, by the unique keys). An occurrence never fires when `T ≤
 last_scheduled_at`. Creating an automation, enabling it, and changing `cron` or `tz` set
 `last_scheduled_at = now` in the same transaction, so none of them produces catch-up runs (work#5).
-Cron: 5 fields, standard ranges, lists, ranges and steps; no seconds field; minimum interval 5
+A change of `cron` or `tz` also clears `local_occurrence` on the earlier rows: under other fields or
+in another zone the same local time is another occurrence (R4708). Cron: 5 fields, standard ranges, lists, ranges and steps; no seconds field; minimum interval 5
 minutes (`*/5`); presets are the UI's (`hourly`, `daily`, `weekdays`, `weekly`, `custom`). The
 desktop Core schedules, except automations installed on a host that runs on its own (§5.13, R62).
 
@@ -949,7 +954,11 @@ non-portable job kind to L02's list.
   `local_occurrence` and fire on each distinct UTC hour.
 - Clock jumps: every 60 s the Core compares wall-clock and monotonic elapsed time; a difference
   over 120 s is a jump. Forward: missed-run rules apply. Backward: `last_scheduled_at` blocks
-  refiring; `next_run_at` is recomputed from the new now. A zone change of the OS does not change
+  refiring; `next_run_at` is recomputed from the new now. A `last_scheduled_at` more than a day
+  ahead of the clock was written while the clock was wrong and would silence the schedule until
+  then: the scan goes on from now, and the unique instant keeps what already ran from running again
+  (R4710). When the clock comes to that mark after all, as on a computer that starts years behind
+  until it reaches a time server, nothing up to the mark is due. A zone change of the OS does not change
   any automation (each carries its own `tz`).
 
 ### 5.4 App closed, asleep, background
@@ -1987,7 +1996,7 @@ chat-bridge webhook L02 §5.11 step 2 names.
 
 | Failure                                                              | Behaviour                                                                                                                                                                                                                                                                                                                                                                                                                                                   | User sees                                                               |
 | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Invalid cron/tz on load (data damage)                                | automation paused (`user`), error logged                                                                                                                                                                                                                                                                                                                                                                                                                    | Paused tab                                                              |
+| Invalid cron/tz on load (data damage)                                | automation paused (`user`) by the first scan that meets it, error logged; it lists no next times and hides no other row; turning it on answers `automation.invalid_tz` or `automation.invalid_cron` until the schedule is edited (R4711)                                                                                                                                                                                                                    | Paused tab                                                              |
 | Agent's provider unavailable                                         | run `failed` `provider.*`; counts toward auto-pause                                                                                                                                                                                                                                                                                                                                                                                                         | run row error, inbox `failed`                                           |
 | Run exceeds max time                                                 | L06 cancel; `failed` `automation.timeout`                                                                                                                                                                                                                                                                                                                                                                                                                   | run row error                                                           |
 | Run held too long                                                    | L06 cancel; `failed` `automation.stalled`; counts toward auto-pause                                                                                                                                                                                                                                                                                                                                                                                         | run row error, inbox `failed`                                           |

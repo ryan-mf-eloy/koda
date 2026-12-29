@@ -41,6 +41,8 @@ export function createDispatcher(ctx: AutomationsCtx, follow: (runId: string) =>
   const working = new Map<string, Promise<void>>();
   const again = new Set<string>();
   const retries = new Map<string, () => void>();
+  /** By automation: what the precheck of a run said that waits for its busy conversation (§5.4). */
+  const passed = new Map<string, { runId: string; output: string }>();
   let stopped = true;
 
   const current = (run: RunRow) => {
@@ -170,9 +172,13 @@ export function createDispatcher(ctx: AutomationsCtx, follow: (runId: string) =>
         return false;
       }
       const payload = await payloadOf(run);
-      const output = await prechecks.run(automation, run);
+      const before = passed.get(automationId);
+      passed.delete(automationId);
+      const output =
+        before?.runId === run.id ? before.output : await prechecks.run(automation, run);
       if (output === null || !current(run)) return true;
       if (begin(run, { payload, precheck: output })) return true;
+      passed.set(automationId, { runId: run.id, output });
       retryLater(automationId);
       return false;
     } catch (error) {

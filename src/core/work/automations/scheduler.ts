@@ -1,5 +1,7 @@
+import type { KodaErrorCode } from '@koda/contracts/errors';
 import { asKodaError } from '../../kernel';
 import type { AutomationsCtx } from './context';
+import { readAutomation } from './rows';
 import { scan } from './schedule';
 
 /** The one timer of all schedules, the watch on the clock and the wake timer (L18 §5.1–5.4). */
@@ -9,6 +11,10 @@ const WATCH = 60_000;
 const JUMP = 120_000;
 const DAY = 24 * 3_600_000;
 const WAKE_EARLY = 60_000;
+const UNREADABLE: ReadonlySet<string> = new Set<KodaErrorCode>([
+  'automation.invalid_cron',
+  'automation.invalid_tz',
+]);
 
 interface Due {
   id: string;
@@ -22,6 +28,7 @@ export function createScheduler(ctx: AutomationsCtx) {
 
   /** Schedules whose last scan failed, with the occurrence that is due. An edit moves it. */
   const failed = new Map<string, { at: number | null; retry: number }>();
+  const aside = new Map<string, number>();
   const waits = ({ id, at }: Due) => {
     const failure = failed.get(id);
     return failure?.at === at && failure.retry > clock.now();
@@ -36,6 +43,14 @@ export function createScheduler(ctx: AutomationsCtx) {
       .all(failed.size + 1)
       .find((due) => !waits(due));
 
+  /** Nobody but a person can put a damaged schedule right (§6). */
+  function turnOff(id: string): void {
+    db.write((tx) => {
+      const automation = readAutomation(tx.conn, id);
+      if (automation) ctx.pause(tx, automation, 'user');
+    });
+  }
+
   function scanAll(where: string, ...values: number[]): void {
     const rows = db.conn
       .prepare<number[], Due>(
@@ -46,13 +61,12 @@ export function createScheduler(ctx: AutomationsCtx) {
       if (values.length > 0 && waits({ id, at })) continue;
       failed.delete(id);
       try {
-        db.write((tx) => scan(ctx, tx, id));
+        db.write((tx) => scan(ctx, tx, id, aside));
       } catch (error) {
-        failed.set(id, { at, retry: clock.now() + WATCH });
-        ctx.logger.warn('automation schedule could not be read', {
-          automationId: id,
-          code: asKodaError(error).code,
-        });
+        const { code } = asKodaError(error);
+        ctx.logger.warn('automation schedule could not be read', { automationId: id, code });
+        if (UNREADABLE.has(code)) turnOff(id);
+        else failed.set(id, { at, retry: clock.now() + WATCH });
       }
     }
   }

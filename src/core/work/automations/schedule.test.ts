@@ -1,4 +1,4 @@
-import { expect, it, onTestFinished } from 'vitest';
+import { expect, it, onTestFinished, vi } from 'vitest';
 import { migratedTestDb } from '../../db/testing';
 import { automationHarness, HOUR, MINUTE, OWNER } from './testing';
 
@@ -297,12 +297,16 @@ it('L18 AC 24: a paused agent skips each occurrence, and nothing is caught up wh
   expect(h.starts).toHaveLength(1);
 });
 
-it('L18 §5.1: a schedule that cannot be read is tried once a minute and delays no other', async () => {
+it('L18 §5.1: a schedule whose scan fails is tried once a minute and delays no other', async () => {
   const h = harness();
-  const agent = h.addAgent();
-  const broken = await h.schedule(agent, '1 * * * *');
-  const fine = await h.schedule(agent, '1 * * * *');
-  h.db.conn.prepare("update automations set tz = 'No/Where' where id = ?").run(broken);
+  const [one, other] = [h.addAgent(), h.addAgent('Hugo')];
+  const failing = await h.schedule(one, '1 * * * *');
+  const fine = await h.schedule(other, '1 * * * *');
+  const read = h.agents.get.bind(h.agents);
+  const spy = vi.spyOn(h.agents, 'get').mockImplementation((id) => {
+    if (id === one) throw new Error('database is locked');
+    return read(id);
+  });
   const lines = () =>
     h.sink.records.filter(({ msg }) => msg === 'automation schedule could not be read').length;
   h.clock.advance(MINUTE);
@@ -311,15 +315,9 @@ it('L18 §5.1: a schedule that cannot be read is tried once a minute and delays 
   expect(h.runs(fine)).toMatchObject([{ status: 'running', scheduled_at: h.now() }]);
   await h.pass(3 * MINUTE, 1_000);
   expect(lines()).toBe(4);
-  expect(h.runs(broken)).toEqual([]);
-  // An edit is tried at once.
-  await h.service.update(
-    {
-      id: broken,
-      patch: { trigger: { kind: 'schedule', cron: '5 * * * *', tz: 'UTC' } },
-    } as never,
-    OWNER,
-  );
+  expect(h.runs(failing)).toEqual([]);
+  expect(h.row(failing)).toMatchObject({ enabled: 1 });
+  spy.mockRestore();
   await h.pass(MINUTE, 1_000);
-  expect(h.runs(broken)).toHaveLength(1);
+  expect(h.runs(failing)).toHaveLength(1);
 });

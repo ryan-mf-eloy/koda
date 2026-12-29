@@ -3,7 +3,7 @@ import type { AutomationRun } from '@koda/contracts/entities/automation-runs';
 import type { RoutineTrigger } from '@koda/contracts/entities/automation-trigger';
 import { toIso } from '../../kernel';
 import type { AutomationsCtx } from './context';
-import { occurrencesUntil } from './cron';
+import { ifReadable, occurrencesUntil } from './cron';
 import { eventTriggerOf } from './external';
 import type { AutomationRow, RunRow } from './rows';
 import { nextRun } from './schedule';
@@ -73,7 +73,7 @@ function definition(ctx: AutomationsCtx, row: AutomationRow) {
   // The column is empty while another place fires it.
   const next =
     row.enabled === 1 && ctx.elsewhere?.fires(row.id)
-      ? nextRun(row, Math.max(ctx.clock.now(), row.last_scheduled_at ?? 0))
+      ? ifReadable(() => nextRun(row, Math.max(ctx.clock.now(), row.last_scheduled_at ?? 0)), null)
       : row.next_run_at;
   const precheck = parsed<string[]>(row.precheck_argv);
   return known<Omit<Automation, 'id' | 'agentId' | 'prompt' | 'runs'>>({
@@ -159,6 +159,7 @@ export function automationView(ctx: AutomationsCtx, row: AutomationRow, runs = 1
 
 export function detailView(ctx: AutomationsCtx, row: AutomationRow): AutomationDetail {
   const { base, reachability } = ctx.listener.address();
+  const { cron, tz } = row;
   return {
     ...automationView(ctx, row),
     ...(row.webhook_token === null
@@ -171,9 +172,9 @@ export function detailView(ctx: AutomationsCtx, row: AutomationRow): AutomationD
             ...ctx.elsewhere?.webhook(row.id),
           },
         }),
-    ...(row.cron === null || row.tz === null
+    ...(cron === null || tz === null
       ? {}
-      : { schedule: { next: preview(row.cron, row.tz, ctx.clock.now(), 5) } }),
+      : { schedule: { next: ifReadable(() => preview(cron, tz, ctx.clock.now(), 5), []) } }),
   };
 }
 

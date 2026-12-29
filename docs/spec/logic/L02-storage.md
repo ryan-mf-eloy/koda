@@ -506,7 +506,9 @@ or boot recovery would treat it as its own and repeat side effects the source ne
    `watermark`, `cursor`, `etag` and `last_modified` cleared; `event_subscriptions.state` =
    `pending`; `event_keys` kept (L18 §5.2 "Restore and import"); the `triggers` row of
    `event_cursors` moved to the newest event and `kernel_meta` `intake.waiting` removed, so a stored
-   event that no automation had seen starts none (R4326); every open `automation_runs` row =
+   event that no automation had seen starts none (R4326); its `task-runs` row removed, so the first boot
+   reads how the run of each task ended and returns the tasks that waited for one (L17 §4.3, R4709);
+   every open `automation_runs` row =
    `cancelled`; every `pending`
    `task_sync_outbox` row = `sending` with at least one attempt (not the newer of two values of one
    field), so each open push counts as a lost answer and the marker or
