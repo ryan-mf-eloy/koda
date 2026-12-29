@@ -1,7 +1,7 @@
 import type { Socket } from 'node:net';
 
 /**
- * Reads the start of a client connection (its first byte, a SOCKS5 frame) without consuming what
+ * Reads the start of a connection (its first byte, a SOCKS5 frame, the head of an answer) without consuming what
  * follows: whatever arrives after the part a caller asked for is handed back with `rest()`. Bounded:
  * a client that sends more than `limit` bytes before its frame is complete is refused.
  */
@@ -10,6 +10,8 @@ export interface ConnectionReader {
   peek(): Promise<number | null>;
   /** Resolves with exactly `n` bytes, or `null` when the client went away. */
   bytes(n: number): Promise<Buffer | null>;
+  /** Resolves with the bytes up to and including `\r\n\r\n`, `null` when absent or too long. */
+  head(): Promise<Buffer | null>;
   /** What arrived past what was read; stops listening. */
   rest(): Buffer;
 }
@@ -52,6 +54,11 @@ export function createReader(socket: Socket, limit = 16 * 1024): ConnectionReade
       return got === null ? null : (buffer[0] ?? null);
     },
     bytes: (n) => until(() => (buffer.length >= n ? n : null)),
+    head: () =>
+      until(() => {
+        const at = buffer.indexOf('\r\n\r\n');
+        return at >= 0 && at + 4 <= limit ? at + 4 : null;
+      }),
     rest() {
       socket.off('data', onData);
       socket.pause();
