@@ -58,7 +58,11 @@ export function createPanelView(deps: PanelViewDeps) {
     return element;
   }
 
-  const measure = () => deps.height(root.childElementCount === 0 ? 0 : root.scrollHeight);
+  /** With the border, or the page would scroll by its width. */
+  const measure = () => {
+    const border = root.offsetHeight - root.clientHeight;
+    deps.height(root.childElementCount === 0 ? 0 : root.scrollHeight + border);
+  };
 
   function button(approval: Approval, option: ApprovalAnswer, label: string, bar: HTMLElement) {
     const element = node('button', label);

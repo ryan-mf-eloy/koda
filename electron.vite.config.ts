@@ -48,8 +48,9 @@ export default defineConfig(({ command, mode }) => ({
     plugins: [testBuildMarker(mode)],
     // Sandboxed preloads must be CommonJS (spike S2 §E).
     build: {
-      // A sandboxed preload cannot load a second file, so each one holds all it needs.
+      // A sandboxed preload cannot load a second file or a package, so each one holds all it needs.
       isolatedEntries: true,
+      externalizeDeps: false,
       rollupOptions: {
         input: {
           index: resolve(import.meta.dirname, 'src/preload/index.ts'),
