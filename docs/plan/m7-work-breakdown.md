@@ -187,7 +187,7 @@ Channel and worker commits invalidate `conversations` and `conversation:<id>`. `
   `hostInstall?` (L18 §3.1). `WorkerBlock.event` gains `stopped` and `cancelled` (L19 §9).
 - New id prefixes `tsl`, `tso` and `evs` (L00 §4.1).
 
-**Events, L18 §2.6.** Add 36 names for 242 in total. 35 are stored and one is bus only.
+**Events, L18 §2.6.** Add 36 names for 238 in total. 35 are stored and one is bus only.
 
 | Producer                    | Names                                                                                                                                                                                                                                                                                                                                                                                                                                    | Count |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----: |
@@ -199,7 +199,7 @@ Channel and worker commits invalidate `conversations` and `conversation:<id>`. `
 `host.autonomy_changed`, `host.status_changed` and `host.archived` stay with M10 (R4100). M7
 consumers register no handler for a name outside the catalogue.
 
-**Errors, 73 new codes for 501 in total.**
+**Errors, 73 new codes for 502 in total.**
 
 | Family                                 | Codes                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Count |
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----: |
