@@ -551,5 +551,92 @@
     "name_taken": "Escolha outro nome para a árvore de trabalho.",
     "primary": "Mantenha a árvore de trabalho principal junto ao projeto.",
     "sessions_running": "Interrompa as sessões ativas antes de remover a árvore de trabalho."
+  },
+  "automation": {
+    "agent_missing": "Escolha um agente para esta automação. O anterior não existe mais.",
+    "already_running": "Esta automação já está em execução.",
+    "disabled_agent": "Este agente está desativado. Ative o agente para executar a automação.",
+    "host_not_autonomous": "Este host ainda não pode trabalhar sozinho. Permita isso nas configurações do host.",
+    "invalid_cron": "Confira o agendamento. O Koda não consegue ler esse padrão.",
+    "invalid_filter": "Confira o filtro. Parte dele não se aplica a este evento.",
+    "invalid_tz": "Escolha um fuso horário da lista.",
+    "limit_reached": "Você atingiu o limite de automações. Exclua uma para adicionar outra.",
+    "max_time_range": "Escolha um tempo máximo de execução dentro do intervalo permitido.",
+    "needs_confirmation": "Um agente escreveu este texto. Leia e confirme antes de ativar a automação.",
+    "no_reachable_address": "Webhooks precisam de um endereço acessível pela internet. Defina um nas configurações de automações.",
+    "not_installable": "Do jeito que está, esta automação não pode ser executada em um host.",
+    "not_installed": "Esta automação não está instalada em um host.",
+    "precheck_failed": "A verificação antes da execução falhou, e o agente não foi iniciado.",
+    "precheck_invalid": "Confira o programa e a pasta da verificação que roda antes.",
+    "rate_limited": "Esta automação atingiu o limite de execuções por hora. Tente de novo mais tarde.",
+    "run_not_active": "Esta execução já terminou.",
+    "stalled": "A execução esperou uma resposta por tempo demais e foi interrompida.",
+    "subscription_not_found": "Esta conexão de webhook não existe mais.",
+    "subscription_unverified": "Nenhum teste assinado chegou. Confira o endereço e o segredo no serviço.",
+    "timeout": "A execução atingiu o tempo máximo e foi interrompida.",
+    "unknown_event": "Escolha um evento que este serviço oferece."
+  },
+  "bridge": {
+    "not_a_bridge": "Esta conta não pode ser usada para conversar com agentes.",
+    "not_paired": "Esta pessoa não está vinculada à conta.",
+    "transcription_unavailable": "Configure a transcrição de voz antes de aceitar mensagens de voz."
+  },
+  "channel": {
+    "assign_limit": "O líder já distribuiu o máximo de trabalhos permitido por pedido.",
+    "cannot_remove_lead": "Escolha outro líder antes de remover este agente do canal.",
+    "lead_not_member": "O líder precisa ser um dos agentes do canal.",
+    "not_member": "Este agente não está no canal. Adicione o agente primeiro.",
+    "too_many_members": "O canal está cheio. Remova um agente para adicionar outro."
+  },
+  "events": {
+    "unknown_name": "O Koda registrou algo que não reconhece. Atualize o aplicativo e tente de novo."
+  },
+  "tasks": {
+    "agent_not_found": "O agente escolhido não existe mais. Escolha outro.",
+    "already_imported": "Este item já é uma tarefa no Koda.",
+    "already_running": "Um agente já está trabalhando nesta tarefa.",
+    "bad_link": "Digite um endereço da web ou um link para algo no Koda.",
+    "chain_limit": "Os agentes iniciaram uns aos outros vezes demais seguidas. Inicie esta tarefa você mesmo para continuar.",
+    "comment_too_long": "Este comentário é longo demais. Use no máximo 10.000 caracteres.",
+    "external_not_found": "Este item não foi encontrado ou a conta não tem acesso a ele.",
+    "external_unparseable": "O serviço enviou uma resposta que o Koda não conseguiu ler. Nada foi importado.",
+    "invalid_filter": "O serviço não aceitou este filtro. Confira e tente de novo.",
+    "invalid_state": "Este estado não existe mais. Escolha outro.",
+    "limit_reached": "Você atingiu o limite de tarefas. Exclua as antigas para adicionar mais.",
+    "link_limit": "Esta tarefa já tem o máximo de links.",
+    "no_assignee": "Escolha um agente para esta tarefa primeiro.",
+    "no_conflict": "Esta diferença já foi resolvida.",
+    "not_external": "Esta tarefa não está vinculada a outro serviço.",
+    "not_found": "Esta tarefa não existe mais.",
+    "not_running": "Nenhum agente está trabalhando nesta tarefa.",
+    "outbox_full": "Há alterações demais aguardando envio. As novas ficam no Koda até que algumas sejam enviadas.",
+    "push_not_found": "Esta alteração não está mais aguardando envio.",
+    "repo_required": "Escolha um projeto para esta tarefa primeiro.",
+    "source_exists": "Este projeto já está conectado às suas tarefas.",
+    "source_limit": "Você atingiu o limite de fontes de tarefas conectadas.",
+    "subtask_limit": "Esta tarefa já tem o máximo de subtarefas.",
+    "suggestion_not_found": "Esta sugestão não está mais disponível.",
+    "transport_read_only": "Esta conexão só permite leitura. Conecte a conta de outra forma para enviar alterações.",
+    "undo_expired": "O prazo para desfazer esta mudança acabou. Mova a tarefa manualmente.",
+    "undo_stale": "A tarefa mudou de novo depois disso, e não dá mais para desfazer."
+  },
+  "worker": {
+    "delegate_limit": "O agente já iniciou o máximo de subagentes permitido por execução.",
+    "depth_limit": "Subagentes não podem iniciar outros subagentes neste nível.",
+    "final": "Este trabalho já terminou.",
+    "model_not_allowed": "O agente não pode usar este modelo em um subagente.",
+    "not_active": "Este subagente não está trabalhando agora.",
+    "not_stopped": "Só um subagente parado pode continuar.",
+    "target_not_allowed": "Este agente não tem permissão para passar trabalho ao agente escolhido."
+  },
+  "workflow": {
+    "cross_category": "Um estado só pode ser movido dentro do próprio grupo.",
+    "duplicate_name": "Outro estado já tem este nome.",
+    "label_duplicate": "Outra etiqueta já tem este nome.",
+    "label_limit": "Você atingiu o limite de etiquetas.",
+    "last_state_of_kind": "Mantenha pelo menos um estado neste grupo.",
+    "state_limit": "Você atingiu o limite de estados.",
+    "state_reserved": "Este estado é obrigatório e não pode ser alterado assim.",
+    "unknown_trigger": "Esta regra não está disponível nesta versão do Koda."
   }
 }
