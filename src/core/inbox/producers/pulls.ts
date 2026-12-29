@@ -42,10 +42,11 @@ export function applyPull(
     case 'pr.review_submitted': {
       const { reviewer, state } = event.payload;
       const me = sources.forgeLogin?.(repoId);
-      // The user did what the item asked for.
-      if (same(reviewer, me)) return void settle();
       const pull = sources.openPull(repoId, number);
-      if (state !== 'changes_requested' || !pull || !same(pull.author, me)) return;
+      const own = pull !== undefined && same(pull.author, me);
+      // The user did what the item asked for. An author can only comment, which changes nothing.
+      if (same(reviewer, me)) return own ? undefined : void settle();
+      if (state !== 'changes_requested' || !own) return;
       add({
         kind: 'review',
         titleKey: 'inbox.changes_requested',

@@ -470,6 +470,8 @@ Details of the notices (R4664):
 
 Details of what Koda keeps in order (R4721–R4724):
 
+- `storage.disk_low` says what was true at its time. No event tells that there is space again, so the
+  notice stays until it is read (R4748).
 - A budget of one agent, or of one run, has its own item, so two agents near the same limit do not
   share one. `budget.exceeded` of a run creates no item: that run is on hold and has its own.
 - `agent.storage_status_changed` warns on the way up only. A lower state marks the item read, and
@@ -481,7 +483,8 @@ Details of what Koda keeps in order (R4721–R4724):
 - An agent works on the forge with the account of the user, so no forge can say that a reviewer is an
   agent. Changes requested by any other login on a pull request of that account create the item. A
   review by the account itself, a merge and a close mark the unread item of that pull request read;
-  a merged pull request of an agent then has its `finished` item.
+  a merged pull request of an agent then has its `finished` item. On its own pull request the account
+  can only comment, and a comment leaves the item (R4748).
 - The items of hosts (`host.*`, `worker.deferred_waiting`, `automation.host_runs_synced`,
   `integration.host_grant_changed`, `usage.mirror_flagged`) come with L24b at M10, and
   `computer.permission_missing` with L23 at M9.
@@ -504,8 +507,8 @@ Details at M7 (R4266–R4269):
 An action is offered only while it can still do what it says (R4715, R4716). The variants that wait
 for the user (`approval-expired`, `interrupted`, `held`, `task-push` and the deferred ones) offer
 their own actions while the needs-you row has the reason of that variant (§5.13), and only Open after
-that. `run-failed` offers Retry while the failed run gave the last answer of its conversation: a retry
-of an earlier run takes the later turns away (L06 §5.7). The per-scope `budget` summary is about no
+that. `run-failed` offers Retry while the failed run gave the last answer of its conversation, in the
+session that is still active: any other retry takes the later turns away (L06 §5.7, R4748). The per-scope `budget` summary is about no
 run, so it offers only Open budgets.
 
 | Variant            | Actions (command, owner)                                                                                                                                                                                       |
