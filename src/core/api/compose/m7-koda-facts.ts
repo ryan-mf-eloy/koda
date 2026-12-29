@@ -22,6 +22,7 @@ export function kodaFacts(
   const lastRun = db.conn
     .prepare('select id from runs where task_id = ? order by queued_at desc limit 1')
     .pluck();
+  const caller = db.conn.prepare('select run_id from events where id = ?').pluck();
   const state = db.conn.prepare('select name from workflow_states where id = ?').pluck();
   const automation = db.conn.prepare<[string], { name: string; chain_depth: number }>(
     `select a.name, r.chain_depth from automation_runs r
@@ -40,6 +41,9 @@ export function kodaFacts(
   function taskCause(event: Extract<KodaEvent, { name: `task.${string}` }>, row: TaskRow) {
     const { actor } = event.payload;
     if (actor.kind === 'user' || actor.kind === 'external') return null;
+    // The run that made the call may work on another task, or on none, as an automation does.
+    const by = caller.get(event.id) as string | null | undefined;
+    if (by) return causeOf(by);
     const latest = lastRun.get(row.id) as string | undefined;
     return causeOf(
       event.name === 'task.created' ? row.origin_run_id : (latest ?? row.origin_run_id),
