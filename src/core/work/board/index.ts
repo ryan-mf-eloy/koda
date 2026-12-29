@@ -25,7 +25,8 @@ import { workflowServices } from './workflow';
 
 /** Tasks, their history and the workflow that moves them (L17). It starts no run. */
 export type { TaskBoardDeps } from './context';
-export { systemWriter, writerOf } from './context';
+export { agentWriter, systemWriter, writerOf } from './context';
+export { OWNER, provenanceAfter } from './provenance';
 export type { Move, TaskChange } from './change';
 export type { NewTask } from './create';
 export type { EventRow, NewEvent } from './history';

@@ -4,3 +4,4 @@ export type { ImportedRoutines } from './adopt';
 export type { EventStart, EventTrigger, ExternalStarts } from './external';
 export { matches, parseFilter, type Filter } from './filter';
 export type * from './ports';
+export type { AgentRoutines } from './agent-routines';

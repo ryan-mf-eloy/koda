@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createEventCursors, createWorkEvents } from '../../db';
 import type { ConversationsModule, EngineRuns } from '../../engine';
+import { sweepAutomationRules } from '../../guardrails';
 import type { InboxService } from '../../inbox';
 import { listenLoopback } from '../../provider-net';
 import type { Providers } from '../../providers';
@@ -130,7 +131,21 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
   });
   const notices = automationInbox(k, parts.inbox, workEvents);
 
+  /** One at a time: two of them would sign the same rows. */
+  let sweeping = Promise.resolve();
+  const sweepRules = () => {
+    sweeping = sweeping.then(() =>
+      sweepAutomationRules({ db, logger }, parts.m3.guardrails.policy.rules),
+    );
+  };
+  workEvents.consume({
+    name: 'automation-rules',
+    events: ['automation.deleted'],
+    handle: (_event, tx) => tx.afterCommit(sweepRules),
+    rebuild: (tx) => tx.afterCommit(sweepRules),
+  });
   const off = [
+    parts.secrets.vault.onUnlocked(sweepRules),
     bus.on('power.suspended', automations.suspended),
     bus.on('power.resumed', automations.resumed),
     parts.secrets.vault.onUnlocked(automations.modelsChanged),
@@ -142,6 +157,8 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
     service: automations.service,
     accessRow: automations.accessRow,
     adopt: automations.adopt,
+    copyRoutines: automations.copyRoutines,
+    agentRoutines: automations.agentRoutines,
     /** What the event intake starts runs with, listens on and consumes from. */
     external: automations.external,
     listener,
@@ -157,6 +174,7 @@ export function buildAutomations(k: Kernel, parts: AutomationParts) {
       for (const stop of off.splice(0)) stop();
       workEvents.stop();
       await automations.stop();
+      await sweeping;
     },
   };
 }

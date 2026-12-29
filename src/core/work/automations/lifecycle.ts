@@ -2,7 +2,7 @@ import type { StoredEvent, WorkEvents, WriteTx } from '../../db';
 import type { AutomationsCtx } from './context';
 import type { Definitions } from './definitions';
 import { enable } from './enable';
-import { announce } from './definitions';
+import { announce } from './write';
 import { readAutomation, type AutomationRow } from './rows';
 import type { Watcher } from './watch';
 
@@ -47,7 +47,7 @@ export function createLifecycle(
     for (const row of select(tx, "agent_id = ? and paused_reason = 'agent-archived'", agentId)) {
       if (enable(ctx, tx, row, 'system')) continue;
       const on = readAutomation(tx.conn, row.id);
-      if (on) announce(ctx, tx, on, 'automation.updated', 'system');
+      if (on) announce(ctx, tx, on, 'automation.updated', { principal: 'system' });
     }
   }
 
