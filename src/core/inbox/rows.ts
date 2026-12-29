@@ -1,4 +1,10 @@
-import { InboxItemSchema, type InboxFilter, type InboxItem } from '@koda/contracts/entities/inbox';
+import { ApprovalAnswerSchema, type Approval } from '@koda/contracts/entities/approval';
+import {
+  InboxItemSchema,
+  type InboxDecision,
+  type InboxFilter,
+  type InboxItem,
+} from '@koda/contracts/entities/inbox';
 import { MessageParamsSchema } from '@koda/contracts/schemas/error';
 import { keyText, rawText, type Text } from '@koda/contracts/text';
 import { KodaError, toIso } from '../kernel';
@@ -28,10 +34,18 @@ export interface InboxRow {
   /** `runs.runtime` of the item's run. */
   runtime: string | null;
   message_id: string | null;
+  run_id: string | null;
+  approval_id: InboxDecision['approvalId'] | null;
+  task_id: string | null;
+  resolved_option_id: string | null;
 }
+
+/** The approval of an item, when it is still kept. */
+export type ApprovalLookup = (id: string) => Pick<Approval, 'state' | 'options'> | undefined;
 
 export const INBOX_COLUMNS = `id, kind, variant, title_key, title_params, body_key, body_params,
   body_text, detail, agent_id, href, source, count, at, read_at, snoozed_until, message_id,
+  run_id, approval_id, task_id, resolved_option_id,
   exists (select 1 from needs_you n where n.key = inbox_items.needs_you_key) as waiting,
   (select runtime from runs where runs.id = inbox_items.run_id) as runtime`;
 
@@ -86,7 +100,20 @@ function bodyOf(row: InboxRow): Text | null {
   return null;
 }
 
-export function toInboxItem(row: InboxRow, now: number): InboxItem {
+function decisionOf(row: InboxRow, approvals: ApprovalLookup): InboxDecision | undefined {
+  if (row.kind !== 'decision' || row.approval_id === null) return undefined;
+  const approval = approvals(row.approval_id);
+  const answer = ApprovalAnswerSchema.safeParse(row.resolved_option_id);
+  if (!approval || (approval.state !== 'pending' && !answer.success)) return undefined;
+  return {
+    approvalId: row.approval_id,
+    options: approval.options,
+    ...(answer.success ? { resolvedOptionId: answer.data } : {}),
+  };
+}
+
+export function toInboxItem(row: InboxRow, now: number, approvals: ApprovalLookup): InboxItem {
+  const decision = decisionOf(row, approvals);
   const parsed = InboxItemSchema.safeParse({
     id: row.id,
     kind: row.kind,
@@ -103,6 +130,11 @@ export function toInboxItem(row: InboxRow, now: number): InboxItem {
     ...(row.snoozed_until !== null && row.snoozed_until > now
       ? { snoozedUntil: toIso(row.snoozed_until) }
       : {}),
+    ...(decision ? { decision } : {}),
+    ...(row.run_id === null ? {} : { runId: row.run_id }),
+    ...(row.message_id === null ? {} : { messageId: row.message_id }),
+    ...(row.approval_id === null ? {} : { approvalId: row.approval_id }),
+    ...(row.task_id === null ? {} : { taskId: row.task_id }),
     actions: actionsOf(row),
   });
   if (!parsed.success) {

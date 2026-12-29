@@ -613,7 +613,11 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   // M3 step 10 (A, wave 2): the inbox producers and the needs-you projection (R106).
   // M7 (L25 §5.8): the producers ask what is on screen, and the badge counts what they keep.
   const notifications = buildNotifications(k, { inbox, needsYou: () => needsYou.count().count });
-  const needsYou = buildNeedsYou(k, { inbox, viewing: notifications.viewing });
+  const needsYou = buildNeedsYou(k, {
+    inbox,
+    approvals: m3.safety.approvals,
+    viewing: notifications.viewing,
+  });
   // M7 (L17): the board and its rules. They only move rows, so safe mode keeps them too.
   const tasks = buildTasks(k, {
     policy: m3.guardrails.policy,
