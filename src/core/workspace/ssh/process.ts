@@ -63,6 +63,9 @@ export function spawnOnHost(
   if (opts.pty) return spawnTerminal(env, argv, { ...opts, pty: opts.pty });
   if (opts.streaming || opts.stdin === 'pipe') return spawnPipes(env, argv, opts);
   const { owner = 'tool', runId } = opts;
-  // The end of a tool's command has to be found out after a cut: it may have changed something.
-  return owner === 'tool' || runId ? spawnDurable(env, argv, opts) : spawnPlain(env, argv, opts);
+  // The end of a tool's command has to be found out after a cut: it may have changed something. A
+  // confined one leaves files that somebody has to take away.
+  return owner === 'tool' || runId || opts.sandboxed
+    ? spawnDurable(env, argv, opts)
+    : spawnPlain(env, argv, opts);
 }

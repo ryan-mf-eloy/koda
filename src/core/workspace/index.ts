@@ -25,6 +25,6 @@ export { parseGitignore, type IgnoreMatcher } from './local/gitignore';
 export { realpathOf as realpathOnHost } from './ssh/paths';
 export { createSshWorkspace, type SshWorkspaceDeps } from './ssh/ssh-workspace';
 export { hostFileDigests } from './ssh/taint-files';
-export type { HostProcessEnv } from './ssh/process-env';
+export type { HostAround, HostProcessEnv } from './ssh/process-env';
 export { POSIX_STREAM_SUPERVISOR } from './streaming/posix';
 export { superviseRuntime } from './streaming/pipe';

@@ -4,7 +4,7 @@ import { KodaError } from '../../kernel';
 import type { HostDriver, HostEnd, HostFollow } from '../../hosts';
 import { processGraceMs } from '../local/process';
 import type { ProcessHandle, SpawnOpts } from '../ports';
-import { commandOf, record, type Exit, type HostProcessEnv } from './process-env';
+import { around, begun, record, type Exit, type HostProcessEnv } from './process-env';
 
 /**
  * A command that outlives its connection (L24b §4.2, §5.6). Its handle outlives it too: after a cut
@@ -59,10 +59,11 @@ export async function spawnDurable(
 ): Promise<ProcessHandle> {
   const { signal } = opts;
   const id = env.rows.newId();
-  const command = await commandOf(env, argv, opts);
-  let driver = await env.driver(signal);
+  const box = await around(env, id, argv, opts);
+  let { driver } = box;
   const input = opts.stdin instanceof Uint8Array ? { input: opts.stdin } : {};
-  const first = await startFor(driver, id, signal, driver.start(id, command, input));
+  const starting = startFor(driver, id, signal, driver.start(id, box.command, input));
+  const first = await begun(box, id, starting);
   const { identity } = first;
   const row = record(env, id, argv, opts, identity);
 
@@ -96,7 +97,7 @@ export async function spawnDurable(
         if (job?.state === 'alive' && (stopping || !opts.background)) {
           stopping ??= { grace: processGraceMs(opts.owner), asked: false };
           await driver.stop(identity, stopping.grace);
-        }
+        } else if (job?.state === 'alive') await box.again(driver);
         return await driver.follow(id, read);
       } catch (error) {
         if (!linkLost(error)) throw error;
@@ -119,13 +120,29 @@ export async function spawnDurable(
     return undefined;
   }
 
+  /** What the command did is asked of the host, so a cut at this moment is waited for as well. */
+  async function looked(code: number | null): Promise<void> {
+    for (;;) {
+      try {
+        return await box.after(driver, code);
+      } catch (error) {
+        if (!linkLost(error)) throw error;
+        driver = await env.next(driver, over.signal);
+      }
+    }
+  }
+
   async function collect(): Promise<Exit> {
     const end = await settle();
     ended = true;
     const code = end?.code ?? null;
-    row.ended(code);
-    // The files were only there for the case that this answer never came.
-    await driver.discard([id]).catch(() => undefined);
+    try {
+      await looked(code);
+    } finally {
+      row.ended(code);
+      // The files were only there for the case that this answer never came.
+      await driver.discard([id]).catch(() => undefined);
+    }
     if (end?.full) throw new KodaError('host.disk_full');
     if (stopping?.asked) return stopped(code);
     // Nobody here asked for this end.
@@ -157,7 +174,9 @@ export async function spawnDurable(
     if (!ended && !over.signal.aborted) row.left();
     throw error;
   });
-  const exited = Promise.race([collected, answered]).finally(() => {
+  const exited = Promise.race([collected, answered]).finally(async () => {
+    // Without an answer of the host, this computer puts away what it has of the command.
+    await box.after(null, null).catch(() => undefined);
     cancel?.();
     signal.removeEventListener('abort', terminate);
     output.end();
@@ -172,6 +191,6 @@ export async function spawnDurable(
     endInput: () => undefined,
     kill: (name) => kill(name === 'SIGTERM' ? processGraceMs(opts.owner) : 0),
     exited,
-    egress: null,
+    egress: box.egress,
   };
 }

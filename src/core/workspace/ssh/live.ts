@@ -4,7 +4,7 @@ import { KodaError, terminalScreen } from '../../kernel';
 import { processGraceMs } from '../local/process';
 import type { ProcessHandle, SpawnOpts } from '../ports';
 import { superviseRuntime } from '../streaming/pipe';
-import { commandOf, record, type Exit, type HostProcessEnv } from './process-env';
+import { around, begun, record, type Exit, type HostProcessEnv } from './process-env';
 
 /**
  * Programs that live as long as their connection (L24b §5.6): the pipes of a server or an agent
@@ -61,15 +61,28 @@ export function ending(
   };
 }
 
+/** The end of a command whose files on the host nobody reads again. */
+async function over(
+  { after, driver }: Awaited<ReturnType<typeof around>>,
+  id: string,
+  exitCode: number | null,
+): Promise<void> {
+  try {
+    await after(driver, exitCode);
+  } finally {
+    await driver.discard([id]).catch(() => undefined);
+  }
+}
+
 export async function spawnPipes(
   env: HostProcessEnv,
   argv: readonly string[],
   opts: SpawnOpts,
 ): Promise<ProcessHandle> {
   const id = env.rows.newId();
-  const command = await commandOf(env, argv, opts);
-  const driver = await env.driver(opts.signal);
-  const channel = await driver.pipes(id, command, opts.signal);
+  const box = await around(env, id, argv, opts);
+  const { driver } = box;
+  const channel = await begun(box, id, driver.pipes(id, box.command, opts.signal));
   const rest = new PassThrough();
   if (!opts.stdoutOnly) {
     diagnostics(channel.stderr, (chunk) => rest.write(chunk));
@@ -98,19 +111,21 @@ export async function spawnPipes(
   const release = ending(env, opts, (name) => proc.kill(name));
   const exited = proc.exited
     .then(
-      (exit) => {
+      async (exit) => {
         row.ended(exit.exitCode);
+        await over(box, id, exit.exitCode);
         return exit;
       },
-      (error: unknown) => {
+      async (error: unknown) => {
         // The supervisor ends the program by itself. Only the next connection can tell that it did.
         row.left();
+        await box.after(null, null).catch(() => undefined);
         throw lost ? new KodaError('host.offline') : error;
       },
     )
     .finally(release);
   exited.catch(() => undefined);
-  return { ...proc, output, exited, egress: null };
+  return { ...proc, output, exited, egress: box.egress };
 }
 
 export async function spawnTerminal(
@@ -119,16 +134,17 @@ export async function spawnTerminal(
   opts: SpawnOpts & { pty: NonNullable<SpawnOpts['pty']> },
 ): Promise<ProcessHandle> {
   const id = env.rows.newId();
-  const command = await commandOf(env, argv, opts);
-  const driver = await env.driver(opts.signal);
+  const box = await around(env, id, argv, opts);
+  const { driver } = box;
   const { cols, rows, term, scrollback = 10_000 } = opts.pty;
-  const terminal = await driver.terminal(id, command, { cols, rows, term }, opts.signal);
+  const starting = driver.terminal(id, box.command, { cols, rows, term }, opts.signal);
+  const terminal = await begun(box, id, starting);
   const { identity, stdout } = terminal;
   const row = record(env, id, argv, opts, identity);
 
   const chunks: Buffer[] = [];
   let wake: () => void = () => undefined;
-  let over = false;
+  let done = false;
   let disposed = false;
   let killed = false;
   const screen = terminalScreen(env.clock, {
@@ -137,7 +153,7 @@ export async function spawnTerminal(
     scrollback,
     pause: () => stdout.pause(),
     resume: () => stdout.resume(),
-    running: () => !over,
+    running: () => !done,
     emit(data) {
       chunks.push(Buffer.from(data));
       wake();
@@ -153,13 +169,13 @@ export async function spawnTerminal(
       if (chunk) {
         yield chunk;
         screen.ack(chunk.length);
-      } else if (over) return;
+      } else if (done) return;
       else await new Promise<void>((resolve) => (wake = resolve));
     }
   }
 
   const kill = () => {
-    if (over || killed) return;
+    if (done || killed) return;
     killed = true;
     // Its end takes the whole session along. The group is asked too: a hangup can be ignored.
     screen.hold(false);
@@ -178,7 +194,7 @@ export async function spawnTerminal(
   const drained = () =>
     new Promise<void>((resolve) => {
       const finish = () => {
-        over = true;
+        done = true;
         wake();
         resolve();
       };
@@ -186,21 +202,25 @@ export async function spawnTerminal(
       screen.push(decoder.end());
       screen.settled(finish);
     });
-  async function settle(): Promise<Exit> {
-    try {
-      const { code, signal } = await terminal.exited;
-      row.ended(signal ? null : code);
-      return { exitCode: signal ? null : code, signal };
-    } catch (error) {
+  async function ended(): Promise<Exit> {
+    const end = await terminal.exited.catch(async (error: unknown) => {
       row.left();
-      if (!killed) throw error;
-      return { exitCode: null, signal: null };
-    } finally {
+      await box.after(null, null).catch(() => undefined);
+      if (killed) return undefined;
+      throw error;
+    });
+    if (!end) return { exitCode: null, signal: null };
+    const exitCode = end.signal ? null : end.code;
+    row.ended(exitCode);
+    await over(box, id, exitCode);
+    return { exitCode, signal: end.signal };
+  }
+  const settle = () =>
+    ended().finally(async () => {
       release();
       cancelTouch();
       await drained();
-    }
-  }
+    });
   const exited = settle().then((exit) => (killed ? { exitCode: null, signal: 'SIGKILL' } : exit));
   exited.catch(() => undefined);
   return {
@@ -208,20 +228,20 @@ export async function spawnTerminal(
     pgid: identity.pgid,
     output: output(),
     write(data) {
-      if (over) throw new KodaError('terminal.exited');
+      if (done) throw new KodaError('terminal.exited');
       terminal.stdin.write(data);
     },
     endInput() {
-      if (!over) terminal.stdin.write('\x04');
+      if (!done) terminal.stdin.write('\x04');
     },
     kill,
     exited,
-    egress: null,
+    egress: box.egress,
     pty: {
       pause: () => screen.hold(true),
       resume: () => screen.hold(false),
       resize(size) {
-        if (over) return;
+        if (done) return;
         screen.flush();
         terminal.resize(size.cols, size.rows);
         screen.resize(size.cols, size.rows);
@@ -236,7 +256,7 @@ export async function spawnTerminal(
         disposed = true;
         kill();
         screen.dispose();
-        over = true;
+        done = true;
         wake();
       },
     },
