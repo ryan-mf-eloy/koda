@@ -396,7 +396,8 @@ Components are never added.
   and `local_weekday` are computed at insert with it. Agent-day and workspace-month budgets
   use the same zone resolver and injected clock as the ledger and the Today view.
 - The Core compares the resolved zone with the stored one at start and when the setting or the zone
-  of the machine changes (R4402). On a difference, a background job moves the raw rows in batches. In
+  of the machine changes (R4402). The runtime keeps the zone it read first, so the Core makes it read
+  the zone again once a minute and when the computer wakes, and not on every read (R4673). On a difference, a background job moves the raw rows in batches. In
   one transaction for each batch it writes the two derived columns, takes the contribution of each
   row out of its old bucket and adds it to the new one. The projection equals the raw rows after
   every batch, so no row is lost or counted twice. The newest rows move last. Until the move ends,
