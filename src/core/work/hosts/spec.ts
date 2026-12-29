@@ -38,9 +38,9 @@ export function createSpecs(deps: Pick<HostWorkDeps, 'automations' | 'agents'> &
       authorKind: row.author_kind,
       ...(row.origin_mode_cap === null ? {} : { originModeCap: row.origin_mode_cap }),
       chainDepth: row.chain_depth,
-      // An agent writes the prompt of a routine, and only a person's words name a target.
+      // An agent can write the prompt of a routine, and only a person's words name a target.
       delegateAgentIds:
-        row.author_kind === 'user' && row.owner_kind === 'workspace'
+        row.author_kind === 'user'
           ? (agents.mentioned(row.prompt).slice(0, 64) as Definition['delegateAgentIds'])
           : [],
       memorySnapshot:
