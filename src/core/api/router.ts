@@ -3,11 +3,13 @@ import type { RuntimesService, SubscriptionService } from '../runtimes';
 import { codeRoutes, runtimesRoutes, subscriptionRoutes } from './routes/code';
 import type {
   AutomationServices,
+  ComputerServices,
   ReportServices,
   TeamServices,
   WorkServices,
 } from '@koda/contracts/rpc/connection-service';
 import { automationsRoutes } from './routes/automations';
+import { computerRoutes } from './routes/computer';
 import { reportsRoutes } from './routes/reports';
 import { teamRoutes } from './routes/team';
 import { workRoutes } from './routes/work';
@@ -96,6 +98,8 @@ export interface ModuleFacades {
   team?: TeamServices | undefined;
   /** M8 (L21, L22): the same rule. */
   reports?: ReportServices | undefined;
+  /** M9 (L23): the same rule. */
+  computer?: ComputerServices | undefined;
 }
 
 /** What the router needs from the composed Core: one facade per routes file. */
@@ -164,6 +168,7 @@ export function createRouter(deps: RouterDeps) {
     usage: { ...live.usage, ...reports.usage },
     status: { ...live.status, ...reports.status },
     reports: reports.reports,
+    ...computerRoutes(os, deps.computer),
     needsYou: needsYouRoutes(os, deps.needsYou),
     ...linksRoutes(os, deps.links),
     ...mediaRoutes(os, deps.media),
