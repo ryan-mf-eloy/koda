@@ -115,7 +115,12 @@ for (const leg of LEGS) {
         expect(cut.estimatedRequests - resumed.estimatedRequests).toBe(1);
         expect(cut.tokens).toBeGreaterThan(resumed.tokens);
         for (const today of [ok, rejected, resumed, cut]) {
-          expect(today).toMatchObject({ billedMicro: 0, equivalentMicro: 0, unpricedRequests: 0 });
+          // The browser demo starts with the calls of its own day.
+          expect(today).toMatchObject({
+            billedMicro: before.billedMicro,
+            equivalentMicro: before.equivalentMicro,
+            unpricedRequests: before.unpricedRequests,
+          });
         }
       },
     );
