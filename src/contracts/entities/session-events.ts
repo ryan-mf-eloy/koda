@@ -4,6 +4,7 @@ import { SkillIdSchema } from './skills';
 import { BlobIdSchema } from './storage';
 import { MessageBlockSchema } from './message-blocks';
 import { ConversationNoticeSchema, MessageAuthorSchema, SessionCursorSchema } from './message';
+import { COMPUTER_EVENT_PAYLOADS } from './computer-events';
 import {
   ApprovalIdSchema,
   CheckpointIdSchema,
@@ -24,7 +25,7 @@ import {
 
 /**
  * `session_events` (L06 §3.4) and the `sessions.events` stream items (L06 §3.3, §5.2). Every
- * persisted type is at `v = 1`. `computer.*` (L23, M9), `home.deferred_result` (L24b, M10) and
+ * persisted type is at `v = 1`. `home.deferred_result` (L24b, M10) and
  * `runtime.full_access_capped` (L05, M6) are declared so the upcaster table knows them; nothing
  * emits them at M3. Payloads owned by L08 (`tool.*`, `input.*`) and L07 (`context.*`,
  * `turn.context`) carry ids and enums; the full rows are read through their queries.
@@ -179,7 +180,7 @@ export const SESSION_EVENT_PAYLOADS = {
   'input.requested': z.object({ requestId: RequestId, kind: InputKind }),
   'input.answered': z.object({ requestId: RequestId, kind: InputKind }),
   'input.expired': z.object({ requestId: RequestId, kind: InputKind }),
-  'computer.event': z.object({ kind: z.string().min(1).max(64) }),
+  ...COMPUTER_EVENT_PAYLOADS,
   'context.compacted': z.object({
     compactionId: z.string().min(1).max(64),
     trigger: z.string().max(32),
@@ -233,7 +234,6 @@ export const SESSION_EVENT_TYPES = Object.keys(SESSION_EVENT_PAYLOADS) as Sessio
 
 /** Types declared for the upcaster but never emitted at M3 (m3-work-breakdown §2.3). */
 export const SESSION_EVENT_TYPES_NOT_EMITTED_AT_M3: readonly SessionEventType[] = [
-  'computer.event',
   'home.deferred_result',
   'runtime.full_access_capped',
   'context.compacted',

@@ -1,10 +1,17 @@
 import * as z from 'zod';
 import { idSchema } from '../schemas/ids';
+import {
+  COMPUTER_END_REASONS,
+  COMPUTER_KINDS,
+  COMPUTER_PAUSES,
+  COMPUTER_STATES,
+} from '../views/computer';
+import { ComputerSessionIdSchema, ComputerTakeoverSchema } from './computer';
 import { BlobIdSchema } from './storage';
 import { BlobUrlSchema } from './uploads';
 
 /**
- * The 27 `MessageBlock` types (L06 §5.11, `views/chat.ts`) as Zod schemas, so `messages.*` and
+ * The 28 `MessageBlock` types (L06 §5.11, `views/chat.ts`) as Zod schemas, so `messages.*` and
  * `sessions.events` outputs are validated at the boundary. The view types in `views/chat.ts` stay
  * the UI's; `m3-entities.test.ts` checks the block set and the image-source rule. Image sources
  * are `data:` or `koda-blob://` URLs (L08 §9.3, L03 media rules), never a remote URL.
@@ -382,6 +389,18 @@ export const MessageBlockSchema = z.discriminatedUnion('type', [
     steps: z
       .array(z.object({ label: Short, status: z.enum(['pending', 'active', 'done']) }))
       .max(50),
+  }),
+  /** The browser or the screen while an agent uses it (L23 §9). One block for each session. */
+  z.object({
+    type: t('computer'),
+    computerSessionId: ComputerSessionIdSchema,
+    kind: z.enum(COMPUTER_KINDS),
+    state: z.enum(COMPUTER_STATES),
+    agentId: Id,
+    pausedBy: z.enum(COMPUTER_PAUSES).optional(),
+    takeover: ComputerTakeoverSchema.optional(),
+    endReason: z.enum(COMPUTER_END_REASONS).optional(),
+    lastFrame: BlobIdSchema.optional(),
   }),
 ]);
 

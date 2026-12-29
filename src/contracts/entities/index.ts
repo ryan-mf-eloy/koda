@@ -49,3 +49,5 @@ export * from './event-sources';
 export * from './chat-bridge';
 export * from './workers';
 export * from './reports';
+export * from './computer';
+export * from './computer-events';

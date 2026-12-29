@@ -119,11 +119,15 @@ describe('contract', () => {
       notifications: 2,
       // M8 (contract 0.9): 12 new, with three of `usage` and three of `status`
       reports: 6,
+      // M9 (contract 0.10)
+      computer: 12,
+      browser: 5,
     });
-    expect(paths).toHaveLength(555);
+    expect(paths).toHaveLength(572);
     // The three test hooks are not in the production contract.
-    expect(paths.filter((path) => !path.startsWith('test.'))).toHaveLength(552);
+    expect(paths.filter((path) => !path.startsWith('test.'))).toHaveLength(569);
     expect(Object.values(all).filter((entry) => entry.since === '0.9')).toHaveLength(12);
+    expect(Object.values(all).filter((entry) => entry.since === '0.10')).toHaveLength(17);
     expect(Object.values(all).filter((entry) => entry.since === '0.8')).toHaveLength(94);
     expect(Object.values(all).filter((entry) => entry.since === '0.7')).toHaveLength(88);
     expect(Object.values(all).filter((entry) => entry.since === '0.6')).toHaveLength(55);

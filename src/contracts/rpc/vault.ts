@@ -7,10 +7,11 @@ import {
   PassphraseSchema,
   SECURE_FORM_MAX_FIELDS,
   SecretIdSchema,
-  SecretKindSchema,
+  ClientSecretKindSchema,
   SecretLabelSchema,
   SecretMetaSchema,
   SecretOwnerIdSchema,
+  ClientSecretOwnerKindSchema,
   SecretOwnerKindSchema,
   SecretRefSchema,
   SecretValueSchema,
@@ -27,7 +28,7 @@ import { CursorSchema, OkResultSchema, commandInput, commandResult, page } from 
 /**
  * L03 M1 procedures (breakdown §2.2): `vault.*`, `secrets.*`, `folders.*`, `audit.list`. Access,
  * `sensitive` and `idempotent` follow L03 §3, which wins over the breakdown table. Deferred:
- * `secrets.setAllowOnHosts` (M9), `media.*` (M4, with the media proxy), `links.preview` and
+ * `secrets.setAllowOnHosts` (M10), `media.*` (M4, with the media proxy), `links.preview` and
  * `frames.register` (M4).
  *
  * Sensitive procedures (L03 §3: input or output carries a secret value or a passphrase) never write
@@ -131,10 +132,10 @@ const set = oc
   .input(
     commandInput({
       id: SecretIdSchema.optional(),
-      kind: SecretKindSchema,
+      kind: ClientSecretKindSchema,
       label: SecretLabelSchema,
       value: SecretValueSchema,
-      ownerKind: SecretOwnerKindSchema.optional(),
+      ownerKind: ClientSecretOwnerKindSchema.optional(),
       ownerId: SecretOwnerIdSchema.optional(),
       allowedOrigins: AllowedOriginsSchema.optional(),
       expectedRev: z.number().int().min(1).optional(),

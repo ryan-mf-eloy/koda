@@ -2,6 +2,7 @@ import { automationMeta } from '@koda/contracts/automation-meta';
 import { SEARCH_TOPICS } from '@koda/contracts/topics';
 import { codeMeta } from '@koda/contracts/code-meta';
 import { connectionMeta } from '@koda/contracts/connection-meta';
+import { computerMeta } from '@koda/contracts/computer-meta';
 import { contextDataMeta } from '@koda/contracts/context-data-meta';
 import { KodaError } from '@koda/contracts/errors';
 import { reportMeta } from '@koda/contracts/report-meta';
@@ -125,6 +126,7 @@ export const PROCEDURES: RuntimeTable = {
   ...automationMeta,
   ...teamMeta,
   ...reportMeta,
+  ...computerMeta,
   'system.ping': q,
   'system.info': q,
   'system.hello': q,

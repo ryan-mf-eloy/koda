@@ -39,6 +39,7 @@ const typeIndex = {
   worker: true,
   plan: true,
   'mcp-app': true,
+  computer: true,
 } satisfies Record<MessageBlockType, true>;
 const allTypes = Object.keys(typeIndex) as MessageBlockType[];
 

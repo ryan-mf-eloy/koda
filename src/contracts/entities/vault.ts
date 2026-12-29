@@ -5,8 +5,7 @@ import { PrincipalSchema } from '../schemas/principal';
 /**
  * Entities of L03 (secrets and application security) at M1: vault status, secret metadata (never a
  * value), the Secure Form, trusted folders and audit rows. Zod-backed: the renderer imports types
- * only. Later-milestone fields are left out on purpose and arrive with their milestone (L03 §11):
- * `allowOnHosts` and the `token` kind / `computer` owner kind (M9).
+ * only. `allowOnHosts` arrives with the hosts (M10, L03 §11).
  */
 
 const IsoTime = z.iso.datetime();
@@ -126,11 +125,15 @@ export const SecretKindSchema = z.enum([
   'env',
   'webhook-secret',
   'link-token',
+  /** A token of this computer, such as the one of the Wayland portal (L23 §5.4). */
+  'token',
   'generic',
 ]);
 export type SecretKind = z.infer<typeof SecretKindSchema>;
+/** What a client may store. Only the Core writes a `token`. */
+export const ClientSecretKindSchema = SecretKindSchema.exclude(['token']);
 
-/** M1 owner kinds (L02 §2.2 `secrets.owner_kind`); `computer` joins at M9. */
+/** L02 §2.2 `secrets.owner_kind`. */
 export const SecretOwnerKindSchema = z.enum([
   'provider',
   'account',
@@ -140,8 +143,11 @@ export const SecretOwnerKindSchema = z.enum([
   'agent',
   'remote',
   'workspace',
+  'computer',
 ]);
 export type SecretOwnerKind = z.infer<typeof SecretOwnerKindSchema>;
+/** What a client may name as the owner. */
+export const ClientSecretOwnerKindSchema = SecretOwnerKindSchema.exclude(['computer']);
 
 /** Owner ids are other modules' ids (`prv_…`, `hst_…`) or well-known names; never parsed here. */
 export const SecretOwnerIdSchema = z.string().min(1).max(128);
@@ -229,7 +235,7 @@ export const SecureFormFieldSchema = z.strictObject({
   /** `secret` is L08's `FormField.kind`; `text` and `otp` are stored as secrets too. */
   kind: z.enum(['secret', 'text', 'otp']),
   required: z.boolean(),
-  secretKind: SecretKindSchema,
+  secretKind: ClientSecretKindSchema,
 });
 export type SecureFormField = z.infer<typeof SecureFormFieldSchema>;
 

@@ -156,6 +156,9 @@ export function BlockRenderer({ block, context, onChange }: BlockRendererProps) 
       return <McpAppBlock block={block} />;
     case 'plan':
       return <PlanBlock block={block} mascot={context.mascot} />;
+    // L23 §9. The Core sends none before the card exists.
+    case 'computer':
+      return null;
     default:
       return assertNever(block);
   }

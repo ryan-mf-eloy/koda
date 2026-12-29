@@ -178,6 +178,9 @@ calls are `code.getRepo`, `code.addProject`, `code.createGitProfile`,
 `code.dispatchWorkflow`, `code.createTerminal`, `code.writeTerminal`,
 `code.attachTerminal`, `code.jobLog`, `code.explanation`, `runtimes.setPath`,
 `runtimes.addAcpAgent`, `runtimes.trustAcpAgent` and `runtimes.signIn`.
+M9 protects the pictures of a page or of the screen and what the person types during a take-over
+(L23 §5.8). The sensitive calls are `computer.live`, `computer.sessions.frames`,
+`computer.takeover.view` and `computer.takeover.input`.
 A UI form stores its originating client, target kind and optional target id alongside its
 purpose. Check these before submit, cancel, probe or claim. A different client or an
 unrelated owner sees `secure_form.not_found`. Legacy UI requests without provenance

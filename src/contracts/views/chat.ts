@@ -2,6 +2,13 @@ import type { Id } from '../ids';
 import type { UploadFlags } from '../entities/uploads';
 import type { ID, ISODate, Tone } from './common';
 import type { PermissionMode, ReasoningEffort } from './agent';
+import type {
+  ComputerEndReason,
+  ComputerKind,
+  ComputerPause,
+  ComputerState,
+  ComputerTakeover,
+} from './computer';
 
 export type ConversationKind =
   | 'dm' // one agent
@@ -380,6 +387,19 @@ export type MessageBlock =
       type: 'plan';
       title: string;
       steps: { label: string; status: 'pending' | 'active' | 'done' }[];
+    }
+  | {
+      /** The browser or the screen while an agent uses it. */
+      type: 'computer';
+      computerSessionId: ID;
+      kind: ComputerKind;
+      state: ComputerState;
+      agentId: ID;
+      pausedBy?: ComputerPause;
+      takeover?: ComputerTakeover;
+      endReason?: ComputerEndReason;
+      /** Blob of the last picture. */
+      lastFrame?: ID;
     };
 
 export type MessageBlockType = MessageBlock['type'];

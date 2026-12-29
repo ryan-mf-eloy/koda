@@ -227,7 +227,7 @@ describe('quit gate (L01 §5.5)', () => {
   });
 });
 
-describe('messages declared before their package (M7 freeze)', () => {
+describe('messages declared before their package (M7 and M9 freezes)', () => {
   it('refuses each one instead of inventing an answer', async () => {
     const { call } = fakeHost();
     const calls: Parameters<typeof call>[] = [
@@ -237,6 +237,9 @@ describe('messages declared before their package (M7 freeze)', () => {
       ['notify.withdraw', { id: 'inb_1' }],
       ['power.scheduleWake', { at: '2026-12-29T09:00:00.000Z' }],
       ['power.cancelWake', {}],
+      ['computer.displays', {}],
+      ['computer.startDriver', {}],
+      ['computer.wasInjected', { at: 0 }],
     ];
     for (const [method, params] of calls)
       await expect(call(method, params), method).rejects.toMatchObject({ code: 'core.internal' });

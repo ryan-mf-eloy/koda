@@ -1,4 +1,9 @@
 import * as z from 'zod';
+import {
+  COMPUTER_MESSAGES,
+  COMPUTER_TO_CORE_CALLS,
+  COMPUTER_TO_MAIN_CALLS,
+} from './computer-bridge';
 import { PathGrantSchema } from './schemas/path-grant';
 import { AbsolutePathSchema } from './entities/vault';
 import { READ_BYTES } from './entities/uploads';
@@ -196,6 +201,8 @@ export const MAIN_TO_CORE_CALLS = {
     timeoutMs: BRIDGE_TIMEOUT_MS,
   },
   'activity.read': { params: NoParams, result: ActivitySchema, timeoutMs: 2_000 },
+  /** M9 (L23 §5.7). */
+  ...COMPUTER_TO_CORE_CALLS,
   /** Liveness, every `PING_INTERVAL_MS`; the reply is the `pong`. */
   ping: {
     params: NoParams,
@@ -510,6 +517,8 @@ export const CORE_TO_MAIN_CALLS = {
     result: z.object({ ok: z.boolean() }),
     timeoutMs: BRIDGE_TIMEOUT_MS,
   },
+  /** M9 (L23 §5.3, §5.4, §5.7). */
+  ...COMPUTER_TO_MAIN_CALLS,
 } as const satisfies Record<string, CallSpec>;
 
 export type MainToCoreMethod = keyof typeof MAIN_TO_CORE_CALLS;
@@ -539,6 +548,7 @@ const MainToCoreCallSchema = z.discriminatedUnion('method', [
   callSchema('artifacts.resolveFrame', MAIN_TO_CORE_CALLS['artifacts.resolveFrame'].params),
   callSchema('ping', MAIN_TO_CORE_CALLS.ping.params),
   callSchema('activity.read', MAIN_TO_CORE_CALLS['activity.read'].params),
+  callSchema('computer.stopped', MAIN_TO_CORE_CALLS['computer.stopped'].params),
   callSchema('media.fetchImage', MAIN_TO_CORE_CALLS['media.fetchImage'].params),
 ]);
 
@@ -576,6 +586,20 @@ const CoreToMainCallSchema = z.discriminatedUnion('method', [
   callSchema('notify.withdraw', C['notify.withdraw'].params),
   callSchema('power.scheduleWake', C['power.scheduleWake'].params),
   callSchema('power.cancelWake', C['power.cancelWake'].params),
+  callSchema('computer.displays', C['computer.displays'].params),
+  callSchema('computer.capture', C['computer.capture'].params),
+  callSchema('computer.startDriver', C['computer.startDriver'].params),
+  callSchema('computer.indicator.show', C['computer.indicator.show'].params),
+  callSchema('computer.indicator.update', C['computer.indicator.update'].params),
+  callSchema('computer.indicator.hide', C['computer.indicator.hide'].params),
+  callSchema('computer.browserProcess', C['computer.browserProcess'].params),
+  callSchema('computer.approvalPanel.show', C['computer.approvalPanel.show'].params),
+  callSchema('computer.approvalPanel.update', C['computer.approvalPanel.update'].params),
+  callSchema('computer.approvalPanel.hide', C['computer.approvalPanel.hide'].params),
+  callSchema('computer.selfTest', C['computer.selfTest'].params),
+  callSchema('computer.wasInjected', C['computer.wasInjected'].params),
+  callSchema('computer.permissions', C['computer.permissions'].params),
+  callSchema('computer.requestPermission', C['computer.requestPermission'].params),
 ]);
 
 /** The answer to a call of the other direction; `result` is checked with `parseBridgeResult`. */
@@ -605,6 +629,8 @@ export const MainToCoreMessageSchema = z.discriminatedUnion('type', [
     }),
   z.object({ type: z.literal('detachClient'), clientId: ClientId }),
   z.strictObject({ type: z.literal('ptyHost.port'), ptyEpoch: z.int().positive() }),
+  /** M9 (L23 §5.3, §5.4). */
+  ...COMPUTER_MESSAGES,
   z.object({
     type: z.literal('prepareShutdown'),
     reason: ShutdownReasonSchema,
@@ -717,22 +743,10 @@ export function parseBridgeResult(
  */
 export const DEFERRED_BRIDGE_MESSAGES = {
   // main → Core
-  'computer.stopped': 'M9',
   'update.state': 'M11',
   // Core → main
   'update.check': 'M11',
   'update.download': 'M11',
   'update.install': 'M11',
   'update.openDownloadPage': 'M11',
-  'computer.capture': 'M9',
-  'computer.startDriver': 'M9',
-  'computer.indicator.show': 'M9',
-  'computer.indicator.update': 'M9',
-  'computer.indicator.hide': 'M9',
-  'computer.browserProcess': 'M9',
-  'computer.approvalPanel.show': 'M9',
-  'computer.approvalPanel.update': 'M9',
-  'computer.approvalPanel.hide': 'M9',
-  'computer.selfTest': 'M9',
-  'computer.wasInjected': 'M9',
 } as const;

@@ -165,6 +165,21 @@ export function createBridgeHandlers(deps: {
     'notify.withdraw': () => notYet('notify.withdraw'),
     'power.scheduleWake': () => notYet('power.scheduleWake'),
     'power.cancelWake': () => notYet('power.cancelWake'),
+    // M9 freeze: built by the desktop package.
+    'computer.displays': () => notYet('computer.displays'),
+    'computer.capture': () => notYet('computer.capture'),
+    'computer.startDriver': () => notYet('computer.startDriver'),
+    'computer.indicator.show': () => notYet('computer.indicator.show'),
+    'computer.indicator.update': () => notYet('computer.indicator.update'),
+    'computer.indicator.hide': () => notYet('computer.indicator.hide'),
+    'computer.browserProcess': () => notYet('computer.browserProcess'),
+    'computer.approvalPanel.show': () => notYet('computer.approvalPanel.show'),
+    'computer.approvalPanel.update': () => notYet('computer.approvalPanel.update'),
+    'computer.approvalPanel.hide': () => notYet('computer.approvalPanel.hide'),
+    'computer.selfTest': () => notYet('computer.selfTest'),
+    'computer.wasInjected': () => notYet('computer.wasInjected'),
+    'computer.permissions': () => notYet('computer.permissions'),
+    'computer.requestPermission': () => notYet('computer.requestPermission'),
   };
 
   return (method, params) => {

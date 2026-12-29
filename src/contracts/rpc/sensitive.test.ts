@@ -80,6 +80,11 @@ const L03_SENSITIVE = [
   'bridge.startPairing',
   'workers.continue',
   'search.inConversation',
+  // M9: pictures of a page or of the screen, and what the person types in a take-over
+  'computer.live',
+  'computer.sessions.frames',
+  'computer.takeover.input',
+  'computer.takeover.view',
 ];
 
 function procedures(router: object, prefix = ''): [string, AnyContractProcedure][] {

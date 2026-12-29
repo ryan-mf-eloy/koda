@@ -209,8 +209,9 @@ describe('secrets.* (L03 §3, §5.3–5.4)', () => {
     expect(s.safeParse(ok).success).toBe(true);
     expect(s.safeParse({ ...ok, id: SEC, expectedRev: 2 }).success).toBe(true);
     expect(s.safeParse({ ...ok, id: 'prv_123' }).success).toBe(false);
-    expect(s.safeParse({ ...ok, kind: 'token' }).success).toBe(false); // M9
-    expect(s.safeParse({ ...ok, ownerKind: 'computer', ownerId: 'x' }).success).toBe(false); // M9
+    // Only the Core writes these (L23 §5.4).
+    expect(s.safeParse({ ...ok, kind: 'token' }).success).toBe(false);
+    expect(s.safeParse({ ...ok, ownerKind: 'computer', ownerId: 'x' }).success).toBe(false);
     expect(s.safeParse({ ...ok, label: '' }).success).toBe(false);
     expect(s.safeParse({ ...ok, label: 'x'.repeat(201) }).success).toBe(false);
     expect(s.safeParse({ ...ok, expectedRev: 0 }).success).toBe(false);

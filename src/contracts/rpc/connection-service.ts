@@ -24,12 +24,10 @@ type Namespace =
   | 'reports'
   | 'usage'
   | 'status';
-type Service<N extends Namespace> = {
-  [K in keyof KodaInputs[N] & keyof KodaOutputs[N]]: (
-    input: KodaInputs[N][K],
-    caller: ConnectionCaller,
-  ) => KodaOutputs[N][K] | Promise<KodaOutputs[N][K]>;
+type Methods<I, O> = {
+  [K in keyof I & keyof O]: (input: I[K], caller: ConnectionCaller) => O[K] | Promise<O[K]>;
 };
+type Service<N extends Namespace> = Methods<KodaInputs[N], KodaOutputs[N]>;
 export type CodeService = Service<'code'>;
 export type RuntimesService = Service<'runtimes'>;
 export type SubscriptionService = Pick<Service<'providers'>, 'subscriptionOptions'>;
@@ -61,4 +59,26 @@ export interface ReportServices {
   reports?: Partial<Service<'reports'>>;
   usage?: Partial<Pick<Service<'usage'>, 'agentStats' | 'costOf' | 'setAlertRule'>>;
   status?: Partial<Pick<Service<'status'>, 'syncNow' | 'openPort' | 'processes'>>;
+}
+type ComputerIn = KodaInputs['computer'];
+type ComputerOut = KodaOutputs['computer'];
+/** One group of `computer.*`, such as `computer.takeover.*`. */
+type ComputerGroup<G extends keyof ComputerIn & keyof ComputerOut> = Partial<
+  Methods<ComputerIn[G], ComputerOut[G]>
+>;
+/** L23. */
+export interface ComputerServices {
+  computer?: Partial<
+    Pick<Methods<ComputerIn, ComputerOut>, 'status' | 'live' | 'stop' | 'resume'>
+  > & {
+    sessions?: ComputerGroup<'sessions'>;
+    takeover?: ComputerGroup<'takeover'>;
+    permissions?: ComputerGroup<'permissions'>;
+    browser?: ComputerGroup<'browser'>;
+  };
+  browser?: {
+    profiles?: Partial<
+      Methods<KodaInputs['browser']['profiles'], KodaOutputs['browser']['profiles']>
+    >;
+  };
 }
