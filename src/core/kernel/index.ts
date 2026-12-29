@@ -39,9 +39,11 @@ export {
 export {
   EXIT_CODES,
   KodaError,
+  answered,
   asKodaError,
   exitCodeFor,
   isKodaError,
+  isOffline,
   kodaError,
   type KodaErrorCode,
   type KodaErrorOptions,

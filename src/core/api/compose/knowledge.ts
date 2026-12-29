@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { createKnowledgeGit, httpsRepository } from '../../code';
 import { o200kCount } from '../../context';
-import { KodaError } from '../../kernel';
+import { answered, KodaError } from '../../kernel';
 import { createKnowledge, type KnowledgeSources } from '../../knowledge';
 import type { Embeddings } from '../../memory';
 import { pinRepository, type GuardedFetch } from '../../provider-net';
@@ -27,11 +27,19 @@ interface Deps {
   secrets: Secrets;
 }
 
+/** 401, 403 and 404 fail at once (L13 §4.3); every other answer is tried again. */
+function refused(status: number): KodaError {
+  if (status === 404 || status === 410) return new KodaError('knowledge.location_missing');
+  if (status === 401 || status === 403)
+    return new KodaError('knowledge.source_unavailable', { retryable: false });
+  return new KodaError('net.unreachable', { detail: answered(status) });
+}
+
 export function linkReader(guarded: Deps['guarded']): KnowledgeSources['link'] {
   return async ({ url, signal, etag, lastModified }) => {
     const result = await guarded().fetch('knowledge-link', url, { etag, lastModified, signal });
     if (result.notModified) return { status: 304 };
-    if (result.status !== 200) throw new KodaError('net.unreachable');
+    if (result.status !== 200) throw refused(result.status);
     const tag = result.headers.get('etag');
     const modified = result.headers.get('last-modified');
     return {
