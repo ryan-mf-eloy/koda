@@ -1,5 +1,6 @@
 import type { Duplex, Readable, Writable } from 'node:stream';
 import type * as z from 'zod';
+import type { HostCapabilities } from '@koda/contracts/entities/host-capabilities';
 import type { ForwardViewSchema } from '@koda/contracts/entities/hosts';
 import type { Principal } from '@koda/contracts/principal';
 import type { KodaErrorCode } from '../kernel';
@@ -231,8 +232,11 @@ export interface HostFollow {
 }
 
 export interface HostPipes extends HostChannel {
-  readonly supervisor: 'hook' | 'sh';
+  readonly supervisor: 'hook' | 'sh' | 'winsup' | 'powershell';
 }
+
+/** What the driver has on this connection, for the card of the host (L24b §5.6, §5.30). */
+export type HostTraits = Partial<Pick<HostCapabilities, 'posix' | 'windows' | 'watch'>>;
 
 export interface HostTerminal extends HostChannel {
   readonly identity: HostIdentity;
@@ -258,6 +262,8 @@ export interface HostDriver extends Omit<InstallHost, 'target'> {
   readonly scratch: string;
   readonly files: HostFiles;
   readonly boxes: HostBoxes;
+  /** It puts the helper of the host there first, or finds out that it cannot run. */
+  traits(): Promise<HostTraits>;
   /**
    * A command of Koda itself, such as a search. It ends with its channel, and no file is written
    * for it. The streams have nothing of the login in them. `input` is what the command reads.

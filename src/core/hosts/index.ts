@@ -19,6 +19,7 @@ export type {
   HostJob,
   HostLink,
   HostStat,
+  HostTraits,
   HostWay,
   LinkStatus,
   OpenForward,

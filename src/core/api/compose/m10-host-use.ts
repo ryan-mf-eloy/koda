@@ -13,6 +13,8 @@ import {
   openHostBuilds,
   openPosixDriver,
   type ConnectionManager,
+  type HostLink,
+  type HostTraits,
 } from '../../hosts';
 import { KodaError } from '../../kernel';
 import type { TerminalSessions } from '../../terminals';
@@ -113,6 +115,9 @@ export function buildHostUse(
   return {
     /** Whether this version has the program for the way out of a sandbox there (L24b §5.7). */
     bridged: (target: HostTarget) => !!builds.manifest.hostHelpers[target]?.kodaNetbridge,
+    /** What the driver of a link that works found out. The test of a host leaves nothing there. */
+    traits: async (link: HostLink): Promise<HostTraits> =>
+      (await drivers.opened(link)?.catch(() => undefined))?.traits() ?? {},
     drivers,
     forwards,
     metrics,

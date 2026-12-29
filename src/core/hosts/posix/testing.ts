@@ -25,10 +25,10 @@ export async function fakeDriver(
   options: Parameters<typeof fakeLink>[0] & {
     clock?: Clock;
     helper?: PosixDriverDeps['helper'];
-    streamSupervisor?: string;
+    streamSupervisor?: string | undefined;
   } = {},
 ) {
-  const { clock = realClock, helper, streamSupervisor = '', ...ssh } = options;
+  const { clock = realClock, helper, streamSupervisor, ...ssh } = options;
   const fake = await fakeLink(ssh);
   const ids = createIdGenerator(clock);
   const deps = { clock, ids, streamSupervisor, ...(helper ? { helper } : {}) };

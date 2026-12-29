@@ -26,7 +26,7 @@ export interface PosixDriverDeps {
   /** Puts a helper on the host. Undefined where it cannot run. */
   helper(host: InstallHost, name: HelperName, signal: AbortSignal): Promise<string | undefined>;
   /** The program that keeps pipes where the helper cannot run (L24b §5.6, tier 2). */
-  streamSupervisor: string;
+  streamSupervisor: string | undefined;
 }
 
 export interface OpenOptions {
@@ -170,6 +170,7 @@ export async function openPosixDriver(
     files,
     boxes: createHostBoxes({ link, files, script, newMark, os, run, bridge }),
     found,
+    traits: async () => ({ posix: { supervisor: (await supervisor()) ? 'hook' : 'sh' } }),
     script,
     upload,
     async run(command, { input, ...use }) {
@@ -227,9 +228,12 @@ export async function openPosixDriver(
       const mark = newMark();
       const folder = `${run}/${ProcessIdSchema.parse(id)}.d`;
       const helper = await supervisor();
+      // Without one of the two nothing would end the program with its link.
+      if (!helper && !deps.streamSupervisor)
+        throw new KodaError('tool.unavailable', { detail: 'no supervisor for the pipes' });
       const under = helper
         ? [helper, 'supervise', '--']
-        : ['/bin/sh', '-c', deps.streamSupervisor, 'koda', folder];
+        : ['/bin/sh', '-c', deps.streamSupervisor ?? '', 'koda', folder];
       const text = startPipes(command, place, { mark, folder, under });
       const use = { class: 'long', ...withSignal(signal) } as const;
       const { channel } = await start({ ...use, script: text, mark, on: 'stderr' });
