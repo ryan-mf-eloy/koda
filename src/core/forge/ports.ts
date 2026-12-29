@@ -2,6 +2,7 @@ import type { ForgeStatus } from '@koda/contracts/entities/code';
 import type { IssueView } from '@koda/contracts/entities/forge';
 import type { CodeService } from '@koda/contracts/rpc/connection-service';
 import type { forgeContract } from '@koda/contracts/rpc/forge';
+import type { Principal } from '@koda/contracts/principal';
 
 export type ForgeService = Pick<CodeService, keyof typeof forgeContract>;
 
@@ -30,6 +31,8 @@ export interface IssueAssignment {
   agentId: string;
   title: string;
   url: string;
+  /** Who assigned it: the run it starts answers to this person (L09 §5.6.3). */
+  principal: Principal;
 }
 export interface IssueImport {
   assign(
