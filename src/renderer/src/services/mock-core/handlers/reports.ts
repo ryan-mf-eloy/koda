@@ -4,7 +4,7 @@ import { sha256 } from '../../binary';
 import { fail, optionalKey, result } from '../kernel';
 import { periodsOf, within } from '../usage/periods';
 import { COLUMN, matching, pointsOf, reportOf, type ReportIds } from '../usage/report';
-import { tokensOf, usageOf } from '../usage/rows';
+import { usageOf } from '../usage/rows';
 import { sessionPage, sessionSteps } from '../usage/sessions';
 import { csvOf } from '../usage/export';
 import type { MockContext, MockHandlers } from './types';

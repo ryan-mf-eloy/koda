@@ -1,5 +1,5 @@
 import type { SessionStep, SessionUsageRow } from '@koda/contracts/entities/reports';
-import type { StepView } from '@koda/contracts/entities/session';
+import type { RunView, StepView } from '@koda/contracts/entities/session';
 import { fail } from '../kernel';
 import type { ConversationLog, MockSessions } from '../simulator/sessions';
 import type { MockState } from '../state';
@@ -25,8 +25,8 @@ function kindOf(tools: readonly StepView[]): SessionStep['kind'] {
   return named(EDITS) ? 'edit' : 'tool';
 }
 
-function stepsOf(log: ConversationLog, now: number): SessionFact['steps'] {
-  return log.runs.flatMap((run) => {
+function stepsOf(runs: readonly RunView[], now: number): SessionFact['steps'] {
+  return runs.flatMap((run) => {
     const { steps } = run;
     return steps.flatMap((step, index) => {
       if (step.kind !== 'model') return [];
@@ -44,22 +44,29 @@ function stepsOf(log: ConversationLog, now: number): SessionFact['steps'] {
   });
 }
 
-function factOf(log: ConversationLog, state: MockState, now: number): SessionFact | undefined {
-  const [first] = log.runs;
-  const last = log.runs.at(-1);
+/** A log keeps the runs of every session of its conversation, also after `/clear`. */
+function factOf(
+  log: ConversationLog,
+  id: string,
+  state: MockState,
+  now: number,
+): SessionFact | undefined {
+  const runs = log.runs.filter((run) => run.sessionId === id);
+  const [first] = runs;
+  const last = runs.at(-1);
   if (!first || !last) return undefined;
-  const active = log.runs.some((run) => !TERMINAL.has(run.state));
-  const seconds = log.runs.reduce((sum, run) => {
+  const active = runs.some((run) => !TERMINAL.has(run.state));
+  const seconds = runs.reduce((sum, run) => {
     if (!run.startedAt) return sum;
     return sum + (run.endedAt ? Date.parse(run.endedAt) : now) - Date.parse(run.startedAt);
   }, 0);
   return {
     title: state.conversations.get(log.conversationId)?.title ?? '',
     agentId: first.agentId,
-    startedAt:
-      Date.parse(log.createdAt) > Date.parse(first.queuedAt)
-        ? Date.parse(log.createdAt)
-        : Date.parse(first.queuedAt),
+    startedAt: Math.max(
+      Date.parse(log.closed.find((row) => row.id === id)?.createdAt ?? log.createdAt),
+      Date.parse(first.queuedAt),
+    ),
     activeSeconds: Math.round(seconds / 1_000),
     status: active
       ? 'running'
@@ -68,7 +75,7 @@ function factOf(log: ConversationLog, state: MockState, now: number): SessionFac
         : last.state === 'completed'
           ? 'completed'
           : 'stopped',
-    steps: stepsOf(log, now),
+    steps: stepsOf(runs, now),
   };
 }
 
@@ -87,8 +94,8 @@ export function createFacts(
           ((row.status === 'running' ? now : row.endedAt) - row.startedAt) / 1_000,
         ),
       };
-    const log = sessions.all().find((candidate) => candidate.sessionId === id);
-    return log && factOf(log, state, now);
+    const log = sessions.all().find((one) => one.runs.some((run) => run.sessionId === id));
+    return log && factOf(log, id, state, now);
   };
 }
 export type Facts = ReturnType<typeof createFacts>;
