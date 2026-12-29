@@ -326,6 +326,7 @@
       "tool": "Usou {{tool}}",
       "task_moved": "Moveu {{key}} para {{status}}",
       "routine_ran": "Executou a rotina {{routine}}: {{outcome}}",
+      "routine_written": "Escreveu a rotina {{routine}}",
       "remembered": "Memorizou “{{title}}”"
     },
     "import": {
@@ -420,6 +421,7 @@
     "detached_worker_finished": "Um worker em segundo plano de {{agent}} terminou",
     "events_failing": "O Koda não consegue receber eventos de {{resource}} de {{integration}}",
     "subscription_failing": "A assinatura de eventos de {{resource}} em {{integration}} está falhando",
+    "routine_written": "{{agent}} escreveu a rotina {{routine}}",
     "action": {
       "open": "Abrir",
       "open_budgets": "Abrir orçamentos",

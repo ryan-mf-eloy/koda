@@ -17,7 +17,7 @@ export const MINUTE = 60_000;
 export async function vendorDesktop(
   desktop: () => Promise<Desktop>,
   vendors: Record<string, Vendor>,
-  network: { resolver?: (name: string) => Promise<string[]> } = {},
+  network: object = {},
 ) {
   const requests: string[] = [];
   const transport: OAuthTransport = {
