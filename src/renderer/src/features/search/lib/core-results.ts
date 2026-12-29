@@ -1,23 +1,23 @@
 import { pullSearchTarget } from '@/services';
-import { FolderGit2, GitPullRequest, FileText } from 'lucide-react';
+import { FileText, FolderGit2, GitPullRequest, ListChecks, Workflow } from 'lucide-react';
 import type { SearchGroup, SearchHit } from '@/domain';
 import type { AvatarAgent } from '@/design-system/mascots';
 import type { ResultGroup, SearchItem } from './results';
 import type { GroupId, Scope } from './scope';
 
 /** The indexed groups of L25 §3.1. Commands and settings are always local. */
-export const CORE_GROUPS: readonly GroupId[] = ['agents', 'conversations', 'artifacts', 'projects'];
+export const CORE_GROUPS: readonly GroupId[] = [
+  'agents',
+  'conversations',
+  'tasks',
+  'automations',
+  'artifacts',
+  'projects',
+];
 
 /** Whether a palette scope draws on `search.query` at all. */
 export function scopeUsesCore(scope: Scope | null): boolean {
-  return (
-    scope === null ||
-    scope === 'agents' ||
-    scope === 'conversations' ||
-    scope === 'channels' ||
-    scope === 'projects' ||
-    scope === 'artifacts'
-  );
+  return scope !== 'commands' && scope !== 'settings';
 }
 
 export interface CoreHitContext {
@@ -62,8 +62,22 @@ function hitItem(hit: SearchHit, context: CoreHitContext): SearchItem | undefine
       href: context.route(hit.href),
     };
   }
-  // Tasks and automations still come from the local index; the Core answers none before M7's sources.
-  if (hit.kind === 'task' || hit.kind === 'automation') return;
+  if (hit.kind === 'task' || hit.kind === 'automation') {
+    // Both screens route by the id of the Core.
+    const task = hit.kind === 'task';
+    const key = `${hit.kind}:${hit.entityId}`;
+    const known = context.local.get(key);
+    return {
+      id: key,
+      group: task ? 'tasks' : 'automations',
+      leading: { kind: 'icon', icon: task ? ListChecks : Workflow },
+      ...(hit.at ? { meta: { kind: 'time', at: hit.at } } : {}),
+      ...known,
+      ...snippet,
+      title: hit.title,
+      href: hit.href,
+    };
+  }
   if (hit.kind === 'artifact') {
     const route = context.route(hit.href).split('?')[0];
     return {
@@ -89,6 +103,32 @@ function hitItem(hit: SearchHit, context: CoreHitContext): SearchItem | undefine
     ...(channel ? { channel } : {}),
   };
   return { ...base, ...snippet, title: hit.title, href: context.route(hit.href) };
+}
+
+export type HitText = NonNullable<SearchHit['subtitle']>;
+
+/** `search.home` as rows: the row says what waits, so it never shows an older state. */
+export function homeItems(
+  hits: readonly SearchHit[],
+  context: CoreHitContext,
+  text: (ref: HitText) => string,
+): SearchItem[] {
+  return hits.flatMap((hit) => {
+    const item = hitItem(hit, context);
+    if (!item) return [];
+    return [
+      {
+        ...item,
+        ...(hit.kind === 'task'
+          ? { leading: { kind: 'status', status: 'needs-you' } as const }
+          : {}),
+        ...(hit.subtitle ? { subtitle: text(hit.subtitle), subtitleRanges: [] } : {}),
+        ...(hit.at ? { meta: { kind: 'time', at: hit.at } as const } : {}),
+        // The place where it can be answered, not only the subject.
+        href: context.route(hit.href),
+      },
+    ];
+  });
 }
 
 /** `search.query` groups as palette result groups, in the Core's order and with its ranges. */

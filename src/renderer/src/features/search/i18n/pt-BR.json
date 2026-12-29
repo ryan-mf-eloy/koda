@@ -9,7 +9,6 @@
   "tabToFilter": "para filtrar",
   "showAll": "Ver todos os {{count}}",
   "settingsSubtitle": "Configurações",
-  "needsYouFrom": "{{name}} está esperando por você",
   "scopes": {
     "agents": "Agentes",
     "channels": "Canais",
@@ -46,7 +45,9 @@
   "noResults": {
     "title": "Nada encontrado para “{{query}}”",
     "hint": "Tente menos letras ou pergunte ao líder da equipe.",
-    "askNova": "Perguntar à Nova"
+    "askLead": "Perguntar para {{name}}",
+    "newChat": "Perguntar a um agente",
+    "hintNoLead": "Tente menos letras ou pergunte a um agente."
   },
   "commandGroups": {
     "navigation": "Ir para",
@@ -88,5 +89,6 @@
     "disconnected": "Provedor de modelos · Não conectado",
     "error": "Provedor de modelos · Requer atenção"
   },
-  "unavailable": "Não foi possível pesquisar no espaço de trabalho."
+  "unavailable": "Não foi possível pesquisar no espaço de trabalho.",
+  "typeToSearch": "Digite para pesquisar em {{scope}}."
 }

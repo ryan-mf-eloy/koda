@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixtureId } from '../mock-core';
 import { createHarness } from '../data/test-harness';
-import { isLegacyUnavailable } from './unavailable';
-import { legacyServices } from './work';
 import { LEGACY_KEYS, importLegacySettings } from './local-storage';
 import { migrateSidebarV1, sidebarV1Commands, type SidebarCommand } from './sidebar-v1';
 
@@ -117,21 +115,5 @@ describe('koda.sidebar v1 → v2 (L30 §5.10)', () => {
 
   it('ignores conversations the Core does not know', () => {
     expect(sidebarV1Commands({ pinned: { 'conversation:gone': true } }, resolve)).toEqual([]);
-  });
-});
-
-describe('reads that wait for M7 (L30 §5.3)', () => {
-  it('serve fixtures on the web target', async () => {
-    const tasks = await legacyServices('web').tasks.list();
-    expect(tasks.length).toBeGreaterThan(0);
-  });
-
-  it('serve no fixture on the desktop or PWA: every method is unavailable', async () => {
-    for (const target of ['desktop', 'pwa'] as const) {
-      const error = await legacyServices(target)
-        .tasks.list()
-        .catch((caught: unknown) => caught);
-      expect(isLegacyUnavailable(error)).toBe(true);
-    }
   });
 });

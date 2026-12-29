@@ -128,6 +128,7 @@ const run = (
   cause: 'schedule',
   status,
   startedAt: new Date(NOW - hoursAgo * 3_600_000).toISOString(),
+  endedAt: null,
   durationSeconds: 30,
   summary: 'ok',
   tokens: 1000,

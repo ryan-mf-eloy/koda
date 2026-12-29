@@ -4,8 +4,6 @@ import type { Resource } from '../use-resource';
 /** `common.coming_soon` marker: the detail of a read that no procedure serves yet (L30 §5.3). */
 export const LEGACY_UNAVAILABLE = 'legacy-unavailable';
 
-export const unavailable = () => new KodaError('rpc.not_found', { detail: LEGACY_UNAVAILABLE });
-
 /** True for the rejection of a read that has no Core procedure yet. */
 export function isLegacyUnavailable(error: unknown): boolean {
   return error instanceof KodaError && error.detail === LEGACY_UNAVAILABLE;

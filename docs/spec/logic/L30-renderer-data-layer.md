@@ -94,7 +94,7 @@ typed client, and it defines the renderer-side API that features use:
 | `seedCache`     | `seedCache(path, input, value)`                                                                    | used by boot (§5.8)                                  |
 | `connection`    | `useConnection()` → `{ state, coreEpoch, dataEpoch, safeMode, capabilities, lastSeenAt }`          | §4.1; `lastSeenAt` = time of the last frame received |
 | `useBlobUrl`    | `useBlobUrl(ref: 'koda-blob://…')` → `{ status, url }`                                             | desktop: the ref itself; PWA: object URL (§5.13)     |
-| `services`      | the typed contract client, plus the reads that wait for M7 (`services/legacy/work.ts`)             | §5.3                                                 |
+| `services`      | the typed contract client                                                                          | §5.3                                                 |
 
 `path` is typed as the union of contract paths; `input`, output and errors are inferred from the
 contract types (`import type`), so the renderer bundle carries no Zod (§5.11).
@@ -472,10 +472,8 @@ and missing state returned by the Core (R346). Optional upload and grant handles
 only in an unsubmitted editor draft in memory. Omit them from preferences, telemetry,
 exports and loaded agent projections.
 
-- `KodaServices` is gone (M8, R4505). A screen reads a procedure through a query hook or `readQuery`.
-  `services` keeps only the reads of the screens that M7 moves: `tasks`, `automations`, `inbox` and
-  `skills`, in `services/legacy/work.ts`. The web build answers them with fixtures. The desktop and
-  the PWA reject them as "Coming soon". The file goes with the last of these screens.
+- `KodaServices` is gone (M8, R4505), and with M7 the last fixture reads too (R4370). A screen reads
+  a procedure through a query hook or `readQuery`.
 - Capability gate: on every transport (the mock included, §5.2), an adapter or `useQuery` whose
   procedure is missing from `hello.capabilities` resolves to status `unavailable`; screens render
   the shared empty state "Coming soon" (key `common.coming_soon`). No fixture is ever served on

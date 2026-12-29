@@ -174,6 +174,7 @@ describe('one automation', () => {
       cause: 'catch-up',
       status: 'success',
       startedAt: '2026-12-10T12:00:00.000Z',
+      endedAt: '2026-12-10T12:00:12.000Z',
       durationSeconds: 12,
       summary: '<b>done</b>',
       tokens: 100,

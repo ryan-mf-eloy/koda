@@ -5,8 +5,7 @@
   "openLink": "Abrir link",
   "commands": {
     "goToChat": "Ir para o chat",
-    "newChat": "Nova conversa",
-    "openLaunch": "Abrir #launch"
+    "newChat": "Nova conversa"
   },
   "notFound": {
     "title": "Conversa não encontrada",

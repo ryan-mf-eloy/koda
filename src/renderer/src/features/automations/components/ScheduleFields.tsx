@@ -30,7 +30,7 @@ const pad = (n: number) => String(n).padStart(2, '0');
 export function ScheduleFields({ value, onChange }: ScheduleFieldsProps) {
   const { t, i18n } = useTranslation('automations');
   const id = useId();
-  const set = (patch: Partial<ScheduleSpec>) => onChange({ ...value, ...patch });
+  const set = (patch: Partial<AutomationDraft['schedule']>) => onChange({ ...value, ...patch });
 
   const setPreset = (preset: SchedulePreset) => {
     if (preset === 'weekly') set({ preset, days: [value.days[0] ?? 1] });

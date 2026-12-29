@@ -1,6 +1,3 @@
-import { legacyServices } from './legacy/work';
-import { KODA_TARGET } from './target';
-
 export { useResource, type Resource } from './use-resource';
 export { coreClient } from './transport';
 export { useCoreInfo, type CoreInfoState } from './use-core-info';
@@ -129,7 +126,7 @@ export {
   type TaskPatchInput,
   type TaskView,
 } from './views/tasks';
-export { refetchMounted, type PagedPart } from './data/paged-queries';
+export { refetchMounted, usePagedQueries, type PagedPart } from './data/paged-queries';
 export { loadProfile, useProfile } from './profile';
 // M3 view mappers (L30 §5.3): chat transcript, tool rows, approvals, status and live facts.
 export {
@@ -199,8 +196,6 @@ export type {
 } from '@koda/contracts/entities/event-sources';
 export type { GuardrailRule } from '@koda/contracts/entities/guardrails';
 
-/** The reads that wait for M7 (L30 §5.3): fixtures on the web, "Coming soon" elsewhere. */
-export const services = legacyServices(KODA_TARGET);
 // Providers and models (L30 §5.3 row "providers", §5.9 row 18; L04).
 export {
   allModels,

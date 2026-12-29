@@ -89,7 +89,7 @@ export class DataLayer {
     this.cache = new QueryCache({
       timers: this.timers,
       isAvailable: (path) => this.connection.serves(path),
-      call: (path, input, onDispatch) => this.query(path, input, onDispatch),
+      call: (path, input, onDispatch, signal) => this.query(path, input, onDispatch, signal),
     });
     this.streams = new StreamRegistry({
       timers: this.timers,
@@ -323,17 +323,20 @@ export class DataLayer {
     path: ProcedurePath,
     input: unknown,
     onDispatch?: () => void,
+    signal?: AbortSignal,
   ): Promise<unknown> {
-    await this.connection.whenReady();
+    await this.connection.whenReady(signal);
+    signal?.throwIfAborted();
     if (!this.connection.serves(path)) {
       throw new KodaError('rpc.not_found', { detail: `${path} is not in capabilities` });
     }
     onDispatch?.();
-    return this.raw(path, input);
+    return this.raw(path, input, signal);
   }
 
-  private async raw(path: ProcedurePath, input: unknown): Promise<unknown> {
-    const result = await procedureCall(this.transport.client, path)(input);
+  private async raw(path: ProcedurePath, input: unknown, signal?: AbortSignal): Promise<unknown> {
+    const call = procedureCall(this.transport.client, path);
+    const result = await (signal ? call(input, { signal }) : call(input));
     this.connection.seen();
     return result;
   }
