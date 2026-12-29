@@ -24,7 +24,7 @@ export function channelDeps(
   const prompt = k.db.conn
     .prepare(
       `select a.prompt from automation_runs r join automations a on a.id = r.automation_id
-        where r.id = ? and a.owner_kind = 'workspace'`,
+        where r.id = ? and a.owner_kind = 'workspace' and a.author_kind = 'user'`,
     )
     .pluck();
   return {

@@ -5,6 +5,7 @@ import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
 import type { WorkRuns } from '../queue/ports';
 import type { EngineCtx } from '../runs/context';
+import { readRun, type RunRow } from '../runs/rows';
 import type { Controls } from './controls';
 import { isMember } from './member-rows';
 import type { ChannelsDeps, RequestRow, WorkerRow } from './ports';
@@ -44,6 +45,9 @@ export function createChannelTools(d: ChannelToolDeps): ChannelTools {
   const commit = <T>(run: (tx: WriteTx) => T) =>
     new Promise<{ output: T }>((resolve) => resolve({ output: ctx.db.write(run) }));
   const isLead = (c: AvailabilityCtx) => !!c.runId && leadCall(ctx.db, c.runId) !== undefined;
+  /** Words from outside give nobody work: the worker would take them for an agent's (L09 §5.6.1). */
+  const mayGive = (c: AvailabilityCtx) =>
+    isLead(c) && !!c.runId && readRun(ctx.db, c.runId)?.instruction_source !== 'external';
   const isWorker = (c: AvailabilityCtx) =>
     !!c.runId && assignedWorker(ctx.db, c.runId) !== undefined;
 
@@ -52,6 +56,10 @@ export function createChannelTools(d: ChannelToolDeps): ChannelTools {
     if (!call) throw new KodaError('tool.unavailable');
     if (call.request.state !== 'open') throw new KodaError('worker.not_active');
     return call;
+  };
+  const requireGiver = (tx: WriteTx, run: RunRow) => {
+    if (run.instruction_source === 'external') throw new KodaError('tool.unavailable');
+    return requireLead(tx, run.id);
   };
   const requireMember = (tx: WriteTx, conversationId: string, agentId: string) => {
     const agent = ctx.agents.get(agentId);
@@ -76,11 +84,11 @@ export function createChannelTools(d: ChannelToolDeps): ChannelTools {
 
   return {
     channel_assign: {
-      available: isLead,
+      available: mayGive,
       execute: (input, call) =>
         commit((tx) => {
           const run = callerOf(tx, call);
-          const { request } = requireLead(tx, run.id);
+          const { request } = requireGiver(tx, run);
           const limits = deps.limits();
           requireMember(tx, run.conversation_id, input.agentId);
           if (run.depth + 1 > limits.maxDepth)
@@ -112,11 +120,11 @@ export function createChannelTools(d: ChannelToolDeps): ChannelTools {
     },
 
     channel_transfer: {
-      available: isLead,
+      available: mayGive,
       execute: (input, call) =>
         commit((tx) => {
           const run = callerOf(tx, call);
-          const { request } = requireLead(tx, run.id);
+          const { request } = requireGiver(tx, run);
           const agent = requireMember(tx, run.conversation_id, input.agentId);
           if (agent.id === run.agent_id)
             throw new KodaError('channel.not_member', { params: { agentId: agent.id } });
