@@ -14,7 +14,10 @@ test.describe('home on the Core', () => {
     await status.click();
     await page.getByRole('option', { name: /^Done/ }).click();
     await expect(status).toContainText('Done');
+    // Escape belongs to the list while it closes.
+    await expect(page.getByRole('option')).toHaveCount(0);
     await page.keyboard.press('Escape');
+    await expect(drawer).toHaveCount(0);
     await workspace(page).getByRole('button', { name: 'Home' }).click();
     await expect(page.getByRole('main').getByRole('link', { name: /KODA-/ }).first()).toBeVisible();
     await expect(
