@@ -77,6 +77,7 @@ import { buildRowMac } from './compose/row-mac';
 import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
 import { bootStorage, buildStorage } from './compose/storage';
+import { buildUsageUpkeep } from './compose/m8-usage';
 import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
 import { buildAgentTransfer } from './compose/agent-transfer';
 import { buildLibraries } from './compose/libraries';
@@ -566,6 +567,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     taint: m3.guardrails.policy.taint,
     directory: providers.directory,
   });
+  const usageUpkeep = buildUsageUpkeep(k, { settings, providers });
   function start() {
     if (!overrides.recovery) {
       cli.recover();
@@ -580,6 +582,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       engineRuns.runs.scheduler.start();
       m3.safety.approvals.start();
       catalogue.start();
+      usageUpkeep.start();
     }
     storage.start({ safeMode: k.config.safeMode });
     providers.start({ safeMode: k.config.safeMode });

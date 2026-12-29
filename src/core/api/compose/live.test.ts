@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { StatusWatchItem } from '@koda/contracts/entities/status';
+import { CONTRACT_VERSION } from '@koda/contracts/version';
 import {
   createInProcessClient,
   fakeHostBridge,
@@ -77,7 +78,7 @@ describe('package L on a composed Core', () => {
   it('serves every L procedure and answers from real state', async () => {
     const client = await open();
     const hello = await client.system.hello({
-      contractVersion: '0.8.0',
+      contractVersion: CONTRACT_VERSION,
       client: { kind: 'dev', version: '1' },
     });
     for (const path of [
