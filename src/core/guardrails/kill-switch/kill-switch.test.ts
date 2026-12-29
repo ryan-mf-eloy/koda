@@ -204,6 +204,31 @@ describe('locked vault', () => {
   });
 });
 
+describe('the Core of a host, whose vault nobody unlocks (L24b §5.26)', () => {
+  it('stops, and goes on when the desktop says so, without a signature', async () => {
+    vault.state.unlocked = false;
+    kill = createKillSwitch({ ...killDeps(), unsigned: true });
+    await kill.engage('host:01J0000000000000000000HOST');
+    expect(kill.isEngaged()).toBe(true);
+    await kill.release('host:01J0000000000000000000HOST');
+    expect(kill.isEngaged()).toBe(false);
+    expect(overlayRows()).toBe(0);
+    expect(events('guardrails.kill_released')).toBe(1);
+    expect(covered.signed).toEqual([]);
+    expect(createKillSwitch({ ...killDeps(), unsigned: true }).isEngaged()).toBe(false);
+  });
+
+  it('takes back nothing that was signed', async () => {
+    await kill.engage('local-desktop');
+    vault.state.unlocked = false;
+    kill = createKillSwitch({ ...killDeps(), unsigned: true });
+    await expect(code(kill.release('host:01J0000000000000000000HOST'))).resolves.toBe(
+      'vault.locked',
+    );
+    expect(kill.isEngaged()).toBe(true);
+  });
+});
+
 describe('state', () => {
   it('L09 AC 69 (shape): the integrity block has exactly reviewPending, resets and anchorUnconfirmed', () => {
     const state = kill.state();
