@@ -24,7 +24,7 @@ function windowKey(connection: string, clientId: string) {
 export interface LiveFacade {
   agentsLive(signal: AbortSignal, principal: Principal): AsyncGenerator<AgentLiveItem>;
   usageToday(): TodayUsage;
-  statusSnapshot(principal: Principal): StatusSnapshotEntity;
+  statusSnapshot(principal: Principal, focus?: Focus): StatusSnapshotEntity;
   statusWatch(options: {
     clientId: string;
     principal: Principal;
@@ -67,7 +67,9 @@ export function liveRoutes(os: Implementer, live?: LiveFacade) {
     },
     usage: { today: os.usage.today.handler(() => live.usageToday()) },
     status: {
-      snapshot: os.status.snapshot.handler(({ context }) => live.statusSnapshot(context.principal)),
+      snapshot: os.status.snapshot.handler(({ input, context }) =>
+        live.statusSnapshot(context.principal, input.focus),
+      ),
       watch: os.status.watch.handler(({ input, signal, context }) =>
         live.statusWatch({
           clientId: windowKey(context.clientId, input.clientId),

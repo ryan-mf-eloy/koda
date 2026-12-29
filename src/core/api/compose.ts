@@ -78,6 +78,8 @@ import { buildSecrets } from './compose/secrets';
 import { buildSettings } from './compose/settings';
 import { bootStorage, buildStorage } from './compose/storage';
 import { buildReports } from './compose/m8-reports';
+import { createFocusedCode } from './compose/m8-focus';
+import { buildStatusParts } from './compose/m8-status';
 import { buildUsageUpkeep } from './compose/m8-usage';
 import { buildUsage, callCostOf, priceRulesOf } from './compose/usage';
 import { buildAgentTransfer } from './compose/agent-transfer';
@@ -534,10 +536,20 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   cliLate.set(cli);
   connections.bind({ runner, inbox, engineRuns: engineRuns.runs });
+  // M8 (L22): what the bar shows of the machine, the sources and the worktree on screen.
+  const statusParts = buildStatusParts(k, {
+    processes: m3.procs.processes,
+    terminals: code.terminals,
+    ports: code.status,
+    code: createFocusedCode(k, code),
+    providers,
+    sync: [catalogue.sync, code.forge.sync, libraries.resources.knowledge.sync],
+  });
   // M3 step 10 (L): live facts, the status stream, `usage.today`; the activity consumer catches up.
   const live = buildLive(k, {
     terminals: code.status,
     visibleProject: code.visibleProject,
+    parts: statusParts,
     agents,
     engineRuns: engineRunsLate,
     context,
@@ -603,7 +615,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   const fakeHost = __KODA_TEST_HOOKS__ ? (ports.fakeModel ?? providerNet.scripted) : undefined;
   const api = buildApi(k, {
     facades: {
-      reports: f.reports ?? reports.services,
+      reports: f.reports ?? { ...reports.services, status: statusParts.services },
       code: f.code ?? code.service,
       runtimes: f.runtimes ?? cli.service,
       subscription: f.subscription ?? cli.subscription,
