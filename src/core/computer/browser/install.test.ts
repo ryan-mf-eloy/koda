@@ -4,11 +4,13 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createServer, type Server } from 'node:https';
 import { connect, type AddressInfo, type Socket } from 'node:net';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserBuild } from '@koda/contracts/browser-builds';
 import { TEST_TLS } from '../../../../test/fake-provider-http/tunnel';
 import { createEgressProxy, createPinnedDownload, randomToken } from '../../egress-proxy';
-import { tempDir, testKernel } from '../../kernel/testing';
+import { FakeClock } from '../../kernel';
+import { settleOnClock, tempDir, testKernel } from '../../kernel/testing';
 import { openZipEntry, readZipDirectory, writeZip } from '../../storage';
 import { createInstaller, type InstallerDeps } from './install';
 
@@ -24,6 +26,7 @@ let answer: (message: IncomingMessage, reply: ServerResponse) => void;
 let proxy: ReturnType<typeof createEgressProxy>;
 let build: BrowserBuild | undefined;
 let changes: number;
+let clock: FakeClock;
 
 const root = () => join(t.path, 'ms-playwright');
 const nothingLeft = () => {
@@ -47,6 +50,7 @@ function installer(over: Partial<InstallerDeps> = {}) {
     zip: { list: readZipDirectory, open: openZipEntry },
     launches: () => Promise.resolve(true),
     onChange: () => (changes += 1),
+    clock,
     ids: k.ids,
     logger: k.logger,
     ...over,
@@ -76,6 +80,7 @@ beforeEach(async () => {
   };
   requests = [];
   changes = 0;
+  clock = new FakeClock();
   answer = (_message, reply) => reply.end(bytes);
   server = createServer({ key: TEST_TLS.key, cert: TEST_TLS.cert }, (message, reply) => {
     requests.push(message.url ?? '');
@@ -179,20 +184,90 @@ describe('the installation of Chromium (L23 §4.2, §5.1)', () => {
     expect(requests).toEqual(['/chrome.zip', '/mirror.zip', '/stored']);
   });
 
-  it('fails when both servers cut the connection', async () => {
-    answer = (_message, reply) => {
-      reply.writeHead(200, { 'content-length': bytes.length });
-      reply.write(bytes.subarray(0, 100), () => reply.destroy());
+  /** Both servers were asked `rounds` times, and the wait after it began. */
+  async function asked(rounds: number) {
+    await vi.waitFor(() => expect(requests).toHaveLength(rounds * 2));
+    await vi.waitFor(() => expect(clock.pendingTimers()).toBe(1));
+  }
+  const cut = (_message: IncomingMessage, reply: ServerResponse) => {
+    reply.writeHead(200, { 'content-length': bytes.length });
+    reply.write(bytes.subarray(0, 100), () => reply.destroy());
+  };
+
+  it('tries again after 2, 8 and 30 seconds when both servers cut the connection, then fails', async () => {
+    answer = cut;
+    const i = installer();
+    const outcome = expect(i.ready()).rejects.toMatchObject(reason('download'));
+    for (const [n, ms] of [2_000, 8_000, 30_000].entries()) {
+      await asked(n + 1);
+      clock.advance(ms - 1);
+      expect(clock.pendingTimers()).toBe(1);
+      expect(i.status()).toMatchObject({ installing: { pct: 0 }, installFailed: false });
+      clock.advance(1);
+    }
+    await outcome;
+    expect(requests).toEqual(Array(4).fill(['/chrome.zip', '/mirror.zip']).flat());
+    expect(clock.pendingTimers()).toBe(0);
+    nothingLeft();
+  });
+
+  it('installs when a server answers again', async () => {
+    answer = cut;
+    const i = installer();
+    const work = i.ready();
+    await asked(1);
+    answer = (_message, reply) => reply.end(bytes);
+    clock.advance(2_000);
+    await work;
+    expect(requests).toEqual(['/chrome.zip', '/mirror.zip', '/chrome.zip']);
+    expect(i.status().engineInstalled).toBe(true);
+  });
+
+  it('a wrong file ends it at once, also after a network failure', async () => {
+    answer = cut;
+    const outcome = expect(installer().ready()).rejects.toMatchObject(reason('checksum'));
+    await asked(1);
+    answer = (_message, reply) => reply.end(bytes.subarray(1));
+    clock.advance(2_000);
+    await outcome;
+    expect(requests).toHaveLength(3);
+    expect(clock.pendingTimers()).toBe(0);
+  });
+
+  it('a cancel ends the wait between two tries', async () => {
+    answer = cut;
+    const control = new AbortController();
+    const outcome = expect(installer().install(control.signal)).rejects.toMatchObject({
+      code: 'rpc.cancelled',
+    });
+    await asked(1);
+    control.abort();
+    await outcome;
+    expect(clock.pendingTimers()).toBe(0);
+    expect(requests).toHaveLength(2);
+    nothingLeft();
+  });
+
+  it('a file that cannot be written is not tried again', async () => {
+    // A folder in the place of the archive stands for a disk that takes no more.
+    const download: InstallerDeps['download'] = async (url) => {
+      requests.push(url);
+      const [work = ''] = readdirSync(join(t.path, 'browser-install'));
+      mkdirSync(join(t.path, 'browser-install', work, 'archive.zip'), { recursive: true });
+      return { body: Readable.from([bytes]), close: () => Promise.resolve() };
     };
-    await expect(installer().ready()).rejects.toMatchObject(reason('download'));
-    expect(requests).toEqual(['/chrome.zip', '/mirror.zip']);
+    await expect(installer({ download }).ready()).rejects.toMatchObject(reason('download'));
+    expect(requests).toEqual([URL_]);
+    expect(clock.pendingTimers()).toBe(0);
     nothingLeft();
   });
 
   it('refuses a move to plain http', async () => {
     answer = (_message, reply) =>
       reply.writeHead(302, { location: `http://${TEST_TLS.host}/x` }).end();
-    await expect(installer().ready()).rejects.toMatchObject(reason('download'));
+    await expect(
+      settleOnClock(clock, installer().ready(), { stepMs: 1_000, maxMs: 60_000 }),
+    ).rejects.toMatchObject(reason('download'));
   });
 
   it('fails when the browser does not start, and leaves nothing', async () => {

@@ -20,6 +20,14 @@ export function hasMarker(folder: string, revision: string): boolean {
   }
 }
 
+/** The disk refused the file. No server can help with that. */
+export class NotWritten extends Error {}
+
+const onDisk = <T>(work: Promise<T>) =>
+  work.catch((error: unknown) => {
+    throw new NotWritten('not written', { cause: error });
+  });
+
 /** Writes the stream and says whether it is the pinned file. It stops at the first byte too many. */
 export async function saveChecked(input: {
   body: Readable;
@@ -30,7 +38,7 @@ export async function saveChecked(input: {
 }): Promise<boolean> {
   const { build } = input;
   const hash = createHash('sha256');
-  const file = await open(input.path, 'wx', 0o600);
+  const file = await onDisk(open(input.path, 'wx', 0o600));
   let size = 0;
   try {
     for await (const chunk of input.body) {
@@ -39,10 +47,10 @@ export async function saveChecked(input: {
       size += bytes.byteLength;
       if (size > build.size) return false;
       hash.update(bytes);
-      await file.write(bytes);
+      await onDisk(file.write(bytes));
       input.onBytes(size);
     }
-    await file.sync();
+    await onDisk(file.sync());
   } finally {
     await file.close();
   }

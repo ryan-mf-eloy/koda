@@ -110,6 +110,7 @@ export function buildBrowser(
     zip: { list: readZipDirectory, open: openZipEntry },
     launches: (path) => startsOnce(path, { ...register, chromium: loadChromium, env, ...sandbox }),
     onChange: invalidate,
+    clock: k.clock,
     ids: k.ids,
     logger,
   });

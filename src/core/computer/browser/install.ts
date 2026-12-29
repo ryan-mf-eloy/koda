@@ -3,13 +3,13 @@ import { statSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BrowserBuild } from '@koda/contracts/browser-builds';
 import type { PinnedDownload } from '../../egress-proxy';
-import { KodaError, type IdGenerator, type Logger } from '../../kernel';
+import { KodaError, type Clock, type IdGenerator, type Logger } from '../../kernel';
 import type { BrowserEngine } from '../ports';
 import { unpackArchive, type ZipReader } from './archive';
 import { chromiumExecutable, type Channel } from './channels';
-import { hasMarker, installFolder, markerPath, saveChecked } from './install-files';
+import { fetchArchive, StepFailed, type InstallFailure } from './fetch-archive';
+import { hasMarker, installFolder, markerPath } from './install-files';
 
-export type InstallFailure = 'download' | 'checksum' | 'unpack' | 'launch' | 'unavailable';
 export type EngineChoice = 'playwright-chromium' | Channel;
 
 /** The browser that this computer has or can get (L23 §4.2, §5.1). */
@@ -47,6 +47,7 @@ export interface InstallerDeps {
   launches(executablePath: string): Promise<boolean>;
   /** `computer` topic of the change feed. */
   onChange(): void;
+  clock: Clock;
   ids: IdGenerator;
   logger: Logger;
 }
@@ -54,13 +55,6 @@ export interface InstallerDeps {
 const REMOVE = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 } as const;
 const failed = (reason: InstallFailure) =>
   new KodaError('computer.install_failed', { params: { reason } });
-
-/** The reason of a step that failed, until it leaves this file as a catalogued error. */
-class StepFailed extends Error {
-  constructor(readonly reason: InstallFailure) {
-    super(reason);
-  }
-}
 
 export function createInstaller(deps: InstallerDeps): BrowserInstaller {
   let running: { work: Promise<void>; control: AbortController; waiting: number } | null = null;
@@ -91,33 +85,6 @@ export function createInstaller(deps: InstallerDeps): BrowserInstaller {
     deps.onChange();
   };
 
-  async function fetchArchive(build: BrowserBuild, path: string, signal: AbortSignal) {
-    for (const url of [build.url, build.mirrorUrl]) {
-      let source: Awaited<ReturnType<PinnedDownload>> | undefined;
-      try {
-        source = await deps.download(url, signal);
-        const right = await saveChecked({
-          body: source.body,
-          path,
-          build,
-          signal,
-          // The last hundredth is for the files and the first start.
-          onBytes: (done) => show(Math.floor((done / build.size) * 99)),
-        });
-        if (right) return;
-        throw new StepFailed('checksum');
-      } catch (error) {
-        // Only a server that does not answer makes the mirror useful. A wrong file ends it.
-        if (error instanceof StepFailed) throw error;
-        if (signal.aborted) throw error;
-        await rm(path, { force: true });
-      } finally {
-        await source?.close();
-      }
-    }
-    throw new StepFailed('download');
-  }
-
   async function run(signal: AbortSignal) {
     const build = available();
     const inside = chromiumExecutable(deps.platform, deps.arch);
@@ -129,7 +96,15 @@ export function createInstaller(deps: InstallerDeps): BrowserInstaller {
       });
       const archive = join(work, 'archive.zip');
       const folder = join(work, 'engine');
-      await fetchArchive(build, archive, signal);
+      await fetchArchive({
+        download: deps.download,
+        clock: deps.clock,
+        build,
+        path: archive,
+        signal,
+        // The last hundredth is for the files and the first start.
+        onBytes: (done) => show(Math.floor((done / build.size) * 99)),
+      });
       const { zip, platform } = deps;
       await unpackArchive({ zip, archive, folder, platform, signal })
         .then(() => writeFile(markerPath(folder), deps.revision(), { flag: 'wx' }))

@@ -248,9 +248,10 @@ url, mirrorUrl, size, sha256 }` per platform in the build manifest (`browserBuil
   `browserBuilds`, then unpacks it into `PLAYWRIGHT_BROWSERS_PATH` in Playwright's layout
   (`chromium-<revision>/` plus its marker file), with progress on the `computer` topic. Any
   mismatch deletes the temporary file and the folder and fails with `computer.install_failed`;
-  the same pin is never retried automatically (a new pin arrives only with an app update; the user
-  may retry, which downloads again from scratch). After unpacking, the revision marker must equal
-  the pinned revision and the executable must launch and report a version, else the same failure.
+  only a server that does not give the whole file is asked again, with its mirror, after 2, 8 and
+  30 seconds (§7). After any other failure the same pin is never retried automatically (a new pin
+  arrives only with an app update; the user may retry, which downloads again from scratch). After
+  unpacking, the revision marker must equal the pinned revision and the executable must launch and report a version, else the same failure.
   A build without a `browserBuilds` entry for the platform offers only `chrome`/`msedge`.
 - What the archive may hold (R4524). Size and SHA-256 of the whole file are right before the first
   entry is read. An absolute name, `..`, a backslash, a name that is there twice, and more bytes or
@@ -669,7 +670,7 @@ permissions }`).
 
 | Failure                                                        | User sees                                                                                                                                                                   | Recovery                                                                                                                                                                    |
 | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Browser engine missing / download fails                        | card "Installing browser… 42 %" / error with Retry                                                                                                                          | `computer.browser.install`; 3 automatic retries with backoff 2/8/30 s                                                                                                       |
+| Browser engine missing / download fails                        | card "Installing browser… 42 %" / error with Retry                                                                                                                          | `computer.browser.install`; 3 automatic retries with backoff 2/8/30 s, for a failure of the network only                                                                    |
 | Engine revision mismatch or launch failure                     | Settings row "Browser needs reinstalling"                                                                                                                                   | folder deleted; install again                                                                                                                                               |
 | Browser crashes                                                | tool error `browser.crashed` to the model; chat notice                                                                                                                      | next browser tool relaunches the context once per run; second crash fails the session                                                                                       |
 | Profile locked by a stray Chromium                             | `browser.profile_locked`, only while a browser runs here with the number of the lock (R4526)                                                                                | boot reaper kills pid-table orphans; a lock without such a browser is removed before the start, whatever host name it holds; otherwise ask the user to close it             |

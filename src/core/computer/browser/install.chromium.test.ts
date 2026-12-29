@@ -75,6 +75,7 @@ describe.skipIf(executable === null || process.platform !== 'linux')(
             // Tests run as root in a container, where Chromium has no sandbox.
             chromiumSandbox: false,
           }),
+        clock: realClock,
         onChange: () => undefined,
         ids: t.ids,
         logger: t.logger,
