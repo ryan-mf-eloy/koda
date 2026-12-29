@@ -1,5 +1,6 @@
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { ExternalMarkdownLink } from '@/features/chat';
 import { cn } from '@/shared/lib/cn';
 
 const components: Components = {
@@ -9,19 +10,7 @@ const components: Components = {
   strong: ({ children }) => <strong className="font-medium text-fg">{children}</strong>,
   // Never load tracking images embedded in a remote issue or review.
   img: ({ alt }) => <>{alt}</>,
-  a: ({ children, href }) =>
-    !href || !/^https?:\/\//i.test(href) ? (
-      <>{children}</>
-    ) : (
-      <a
-        href={href}
-        className="text-info underline-offset-2 hover:underline"
-        target="_blank"
-        rel="noreferrer"
-      >
-        {children}
-      </a>
-    ),
+  a: ({ children, href }) => <ExternalMarkdownLink href={href}>{children}</ExternalMarkdownLink>,
   code: ({ children }) => (
     <code className="rounded-xs bg-inset px-1 py-px font-mono text-[0.92em] text-fg">
       {children}

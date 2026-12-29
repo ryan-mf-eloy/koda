@@ -29,6 +29,15 @@ describe('L03 §5.8 and §5.10: links in agent markdown', () => {
     expect(screen.queryByRole('link')).toBeNull();
   });
 
+  it.each(['#install', '#/settings', '/tasks', 'docs/a.md'])(
+    'never changes the screen of the app for a link to %s',
+    (href) => {
+      const { container } = render(<Markdown>{`[Install](${href})`}</Markdown>);
+      expect(container).toHaveTextContent('Install');
+      expect(container.querySelector('a, button')).toBeNull();
+    },
+  );
+
   it.each(['**https://shown.test**', 'www.shown.test'])(
     'reveals the actual address before opening %s',
     async (label) => {

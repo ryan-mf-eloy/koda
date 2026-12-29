@@ -6,13 +6,7 @@ import { RemoteImage } from '../media/RemoteImage';
 import { remoteOf } from '../media/remote-images';
 import { MarkdownLink } from './MarkdownLink';
 import { TaskCheck } from './TaskCheck';
-
-function textOf(node: ReactNode): string {
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
-  if (Array.isArray(node)) return node.map(textOf).join('');
-  if (isValidElement<{ children?: ReactNode }>(node)) return textOf(node.props.children);
-  return '';
-}
+import { textOf } from './text-of';
 
 /** Fenced code becomes a full code block; the language comes from `language-x`. */
 function Pre({ children }: { children?: ReactNode }) {
