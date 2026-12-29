@@ -197,6 +197,8 @@ export interface SecretStore extends FormAccess {
     ownerKind: SecretOwnerKind,
     ownerId: string,
     principal: Principal,
+    /** References that the owner still uses. */
+    keep?: readonly string[],
   ): number;
   /**
    * Binds the refs of a submitted `ui` form to their owner (L03 §5.4) and, with
@@ -340,4 +342,26 @@ export interface AgentForms {
   wait(id: Id<'sfm'>, signal: AbortSignal): Promise<AgentFormOutcome>;
   /** L06 rows 16, 17 and 35, in the same transaction as other pending requests. */
   cancelForRun(runId: string, tx: WriteTx): number;
+}
+
+/**
+ * A question that a program outside asks the person at one window: a code of a second factor, a
+ * passphrase that is not stored (L24b §5.2). The answer goes to the asker and is never written.
+ */
+export interface QuestionForms {
+  ask(question: {
+    /** Only this window may answer. */
+    clientId: string;
+    target: SecureFormTarget;
+    purposeKey: string;
+    /** `required` is left to the asker: an empty answer is an answer. */
+    fields: { name: string; label: string; echo: boolean }[];
+  }): {
+    id: Id<'sfm'>;
+    expiresAt: number;
+    /** By the names of the fields. Undefined when the form was closed or its time passed. */
+    answer: Promise<Record<string, string> | undefined>;
+    /** The asker waits no more. */
+    withdraw(): void;
+  };
 }

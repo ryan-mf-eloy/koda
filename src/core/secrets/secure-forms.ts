@@ -103,8 +103,9 @@ export function createSecureForms(deps: StoreDeps) {
     if (form.state !== 'pending') throw new KodaError('secure_form.answered');
     const values = valuesFor(fieldsOf(form), input);
     const binding = agentBinding(form);
-    deps.vault.requireUnlocked();
     const deliver = once.submission(form, values);
+    // The answer to a question is written nowhere, so it needs no vault.
+    if (!deliver || form.origin === 'agent') deps.vault.requireUnlocked();
     const now = clock.now();
     const refs: Record<string, SecretRef> = {};
     const created: { id: string; field: SecureFormField; value: string }[] = [];

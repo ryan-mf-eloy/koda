@@ -14,6 +14,7 @@ import type { ProjectTrust } from './project-trust';
 import { createPathGrants } from './path-grants';
 import type {
   AgentForms,
+  QuestionForms,
   AuditLog,
   FolderTrust,
   PathGrants,
@@ -24,6 +25,7 @@ import type {
   SecretsHostBridge,
   VaultKeyWrapper,
 } from './ports';
+import { createQuestionForms } from './question-forms';
 import { createRedactor } from './redactor';
 import { createSecretCipher } from './secret-cipher';
 import { createSecretInfo } from './secret-info';
@@ -88,6 +90,7 @@ export interface Secrets {
   rowMac: RowMac;
   /** Agent-origin Secure Forms (L03 §5.4), consumed by L08 `request_secret`. */
   agentForms: AgentForms;
+  questions: QuestionForms;
   /** Values kept exactly but never in the clear (L03 §5.1 "Bound values"; tool call args). */
   bound: BoundSealer;
   close(): void;
@@ -146,6 +149,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
   const storeDeps = { db, feed, clock, ids, emit, vault, cipher, redactor };
   const store = createSecretStore(storeDeps);
   const forms = createSecureForms(storeDeps);
+  const questions = createQuestionForms({ db, feed, clock, ids, emit, once: forms.once });
   const agentForms = createAgentForms({
     db,
     feed,
@@ -236,6 +240,7 @@ export function createSecrets(deps: SecretsDeps): Secrets {
     coveredRows,
     rowMac,
     agentForms,
+    questions,
     bound: createBoundSealer(vault, random),
     close() {
       cancelSweep?.();

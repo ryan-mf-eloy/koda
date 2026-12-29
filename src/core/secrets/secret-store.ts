@@ -207,10 +207,12 @@ export function createSecretStore(deps: StoreDeps) {
     ownerKind: SecretOwnerKind,
     ownerId: string,
     principal: Principal,
+    keep: readonly string[] = [],
   ): number {
-    const owned = tx.conn
+    const all = tx.conn
       .prepare('select * from secrets where owner_kind = ? and owner_id = ?')
       .all(ownerKind, ownerId) as SecretRow[];
+    const owned = all.filter(({ id }) => !keep.includes(refOf(id)));
     const entries = owned.flatMap((row) => remove(tx, row, principal));
     if (entries.length > 0) feed.append(tx, distinctEntries(entries));
     return owned.length;
