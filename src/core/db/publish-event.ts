@@ -9,7 +9,7 @@ import {
 } from '@koda/contracts/events';
 import type { Principal } from '@koda/contracts/principal';
 import { isBusEventName, KodaError, type DomainBus, type DomainEvents } from '../kernel';
-import type { EventStore, WriteTx, JsonValue } from './ports';
+import type { DomainEventInput, EventStore, WriteTx, JsonValue } from './ports';
 
 export interface EventPublisher {
   events: EventStore;
@@ -22,7 +22,7 @@ export function publishEvent<N extends EventName>(
   name: N,
   principal: Principal,
   payload: EventPayload<N>,
-  entity?: { entityKind: string; entityId: string; runId?: string },
+  entity?: { entityKind: string; entityId: string } & Pick<DomainEventInput, 'runId' | 'origin'>,
 ): void {
   // A name from outside the types is refused, and not repeated in the error (L18 §5.11).
   if (!Object.hasOwn(EVENT_CATALOGUE, name)) throw new KodaError('events.unknown_name');
