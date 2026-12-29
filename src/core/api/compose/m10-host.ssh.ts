@@ -7,12 +7,14 @@ import {
   startSshContainer,
   type SshContainer,
 } from '../../../../test/ssh-container';
-import { desktopFixture, POLL } from './m4-fixture';
+import { desktopFixture, POLL, turn } from './m4-fixture';
+import { call, done, withHostAgent } from './m10-host-agent-fixture';
 import { hostsOf } from './m10-hosts-fixture';
 
 /** The composed Core with a host behind OpenSSH, with the tools of Debian 11. */
 
-const desktop = desktopFixture(() => startFakeProviderServer([...defaultRoutes]));
+const provider = () => startFakeProviderServer([...defaultRoutes]);
+const desktop = desktopFixture(provider);
 const size = { cols: 80, rows: 24 };
 const repoId = 'rep_01JF0000000000000000000000';
 const worktreeId = 'wtr_01JF0000000000000000000000';
@@ -33,6 +35,41 @@ describeSsh('a host behind OpenSSH in the composed Core', () => {
   }, 600_000);
   afterAll(() => container?.close());
   const as = (script: string) => container.run(['sh', '-c', script], { user: 'dev' });
+
+  const agentWithHost = withHostAgent(provider, () => ({
+    key: container.key,
+    server: {
+      ...container.link,
+      username: 'dev',
+      hostKey: { fingerprint: container.hostFingerprint },
+      link: container.link,
+      home: '/home/dev',
+    },
+  }));
+
+  it('S11: a run without anything of Koda on the host waits for a lost link and completes', async () => {
+    const { t, folder, session, send, becomes, calls, reconnects } = await agentWithHost();
+    const later = { ...call('shell', { command: 'cat one > two' }), delayMs: 5_000 };
+    await t.load([
+      turn([call('write_file', { path: 'one', content: 'from Koda' })]),
+      turn([later]),
+      done,
+    ]);
+    const { runId } = await send(await session(), 'Write, then copy');
+    await expect
+      .poll(() => {
+        t.clock.advance(0);
+        return calls(runId);
+      }, POLL)
+      .toMatchObject([{ status: 'done' }]);
+    container.link.cut({ refuse: true });
+    t.clock.advance(5_000);
+    await becomes(runId, { status: 'held', hold_reason: 'offline' });
+    container.link.restore();
+    await reconnects(runId);
+    expect(calls(runId)).toMatchObject([{ status: 'done' }, { status: 'done' }]);
+    expect(await as(`cat ${folder}/two`)).toBe('from Koda');
+  });
 
   async function open() {
     const t = await desktop();

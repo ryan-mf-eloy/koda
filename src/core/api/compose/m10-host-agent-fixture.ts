@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, onTestFinished } from 'vitest';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
+import type { Link } from '../../../../test/fake-ssh/link';
+import type { TestKey } from '../../../../test/fake-ssh';
 import { desktopFixture, POLL, turn } from './m4-fixture';
 import { hostsOf } from './m10-hosts-fixture';
 
@@ -12,21 +14,41 @@ export const call = (name: string, args: object) => ({ toolCall: { name, args } 
 export const shell = (command: string) => turn([call('shell', { command })]);
 export const done = turn([{ text: 'Done.' }]);
 
-export const withHostAgent = (start: Parameters<typeof desktopFixture>[0]) => {
+/** The server of the host. Without one it is a fake whose commands run on this computer. */
+interface Server {
+  host: string;
+  port: number;
+  username?: string;
+  hostKey: { fingerprint: string };
+  link: Link;
+  home: string;
+}
+
+export const withHostAgent = (
+  start: Parameters<typeof desktopFixture>[0],
+  there?: () => { server: Server; key: TestKey },
+) => {
   const desktop = desktopFixture(start);
-  return () => agentWithHost(desktop);
+  return () => agentWithHost(desktop, there?.());
 };
 
-async function agentWithHost(desktop: ReturnType<typeof desktopFixture>) {
+async function agentWithHost(
+  desktop: ReturnType<typeof desktopFixture>,
+  there?: { server: Server; key: TestKey },
+) {
   const t = await desktop();
-  const hosts = hostsOf(t);
-  const home = realpathSync(mkdtempSync(join(tmpdir(), 'koda-host-')));
-  const fake = await hosts.server({ home });
+  const hosts = hostsOf(t, there?.key);
+  const temp = realpathSync(mkdtempSync(join(tmpdir(), 'koda-host-')));
+  const fake: Server = there?.server ?? {
+    ...(await hosts.server({ home: temp })),
+    home: temp,
+  };
+  const { home } = fake;
   const id = await hosts.add('studio', fake);
   onTestFinished(() => {
     for (const run of t.db.prepare('select id from runs').pluck().all() as string[])
       rmSync(join(tmpdir(), `koda-${run}`), { recursive: true, force: true });
-    rmSync(home, { recursive: true, force: true });
+    rmSync(temp, { recursive: true, force: true });
   });
   await hosts.trust(id, fake);
   await t.client.guardrails.setAllowUnsandboxed({ hostId: id, value: true, acknowledge: true });
