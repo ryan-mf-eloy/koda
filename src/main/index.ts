@@ -1,6 +1,6 @@
 import { MAIN_TO_CORE_CALLS } from '@koda/contracts/host-bridge';
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, powerMonitor } from 'electron';
+import { app, BrowserWindow, ipcMain, net, powerMonitor } from 'electron';
 import { handleDrop } from './drop-grants';
 import {
   CORE_PORT_REQUEST_CHANNEL,
@@ -9,6 +9,7 @@ import {
 } from '@koda/contracts/desktop-ipc';
 import { AnswerBarrier } from './answer-flush';
 import { CoreSupervisor } from './core-supervisor';
+import { realMainClock } from './crash-history';
 import { askLeaveWithoutAnswers, askQuit, supervisorUi } from './dialogs';
 import { electronHost } from './electron-host';
 import { serveLocalFrames } from './local-frames';
@@ -19,6 +20,7 @@ import { holdOsShutdown, requestQuitDecision, type QuitTrigger } from './quit-ga
 import { claimSingleInstance, registerChatProtocol } from './single-instance';
 import { mainStrings, type MainStrings } from './strings';
 import { exposeTestRpc } from './test-rpc';
+import { createOnlineWatch } from './online-watch';
 import { createMainWindow, navigateChat } from './window';
 
 const devServerUrl = app.isPackaged ? undefined : process.env['ELECTRON_RENDERER_URL'];
@@ -151,6 +153,13 @@ if (!startDesktop) {
     if (trusted(event)) void gate('quit');
   });
 
+  const network = createOnlineWatch({
+    clock: realMainClock,
+    online: () => net.isOnline(),
+    visible: () => BrowserWindow.getAllWindows().some((w) => w.isVisible() && !w.isMinimized()),
+    post: (online) => supervisor.networkChanged(online),
+  });
+
   void app.whenReady().then(async () => {
     strings = mainStrings(app.getLocale());
     frames = await serveLocalFrames(dataDir, supervisor, devServerUrl);
@@ -168,8 +177,12 @@ if (!startDesktop) {
     if (!__KODA_TEST_HOOKS__) registerChatProtocol();
     supervisor.start();
     startDesktop();
+    network.check();
     powerMonitor.on('suspend', () => supervisor.notify('suspend'));
-    powerMonitor.on('resume', () => supervisor.notify('resume'));
+    powerMonitor.on('resume', () => {
+      supervisor.notify('resume');
+      network.check();
+    });
     powerMonitor.on('lock-screen', () => supervisor.notify('screen.locked'));
     powerMonitor.on('unlock-screen', () => supervisor.notify('screen.unlocked'));
     // OS shutdown: no dialog, a 5 s drain (L01 §5.5).
@@ -179,6 +192,8 @@ if (!startDesktop) {
   // Windows logoff/shutdown arrives per window.
   app.on('browser-window-created', (_event, window) => {
     window.on('session-end', () => void gate('os-shutdown'));
+    window.on('show', network.check);
+    window.on('restore', network.check);
   });
   app.on('window-all-closed', () => void gate('last-window-closed'));
 

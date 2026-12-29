@@ -112,6 +112,10 @@ export class CoreSupervisor {
     this.machine.notify({ type });
   }
 
+  networkChanged(online: boolean): void {
+    this.machine.notify({ type: 'network.changed', online });
+  }
+
   clientForWindow(id: number): string | undefined {
     return this.machine.clientForWindow(id);
   }
