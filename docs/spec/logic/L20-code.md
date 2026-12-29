@@ -1152,7 +1152,10 @@ Keep the latest 50 entries and distinguish review IDs from comment IDs (R4029).
 ### 5.9 Checks and pipelines
 
 The Code API uses `check:<id>` and `status:<id>` for GitHub checks and statuses,
-`run:<id>` for a workflow retry and bare numeric IDs for jobs. An Actions log linked
+`run:<id>` for a workflow retry and bare numeric IDs for jobs. With `failedOnly`, a GitHub
+workflow uses its `rerun-failed-jobs` operation. Read a job or check run first and skip it when
+it no longer fails. Never send a bare job ID to a workflow endpoint. GitLab accepts job IDs only
+and refuses the GitHub prefixes with `forge.action_unsupported` (R4049). An Actions log linked
 from a check requires the same repository, check URL, run and head. A running GitHub
 job has no downloadable log. A [log redirect](https://docs.github.com/en/rest/actions/workflow-jobs#download-job-logs-for-a-workflow-run)
 is downloaded without account headers or cookies. The log cursor counts source bytes.

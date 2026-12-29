@@ -247,3 +247,54 @@ it('L20 AC 14: running GitHub logs and unrelated check mappings fail before a do
   }
   expect(f.send).toHaveBeenCalledTimes(2);
 });
+
+it('L20 §5.9 / R4049: failed-only retries on GitHub target the selected job or check, never a run with that number', async () => {
+  const writes: string[] = [];
+  const state: Record<string, object> = {
+    '/actions/jobs/7': { status: 'completed', conclusion: 'failure' },
+    '/actions/jobs/8': { status: 'completed', conclusion: 'success' },
+    '/check-runs/9': { status: 'completed', conclusion: 'failure' },
+    '/check-runs/10': { status: 'in_progress', conclusion: null },
+  };
+  const f = fixture((r, path) => {
+    const at = path.replace('/repos/org/project', '');
+    if (r.method === 'POST') {
+      writes.push(at);
+      return new Response(null, { status: 201 });
+    }
+    const found = state[at];
+    return found
+      ? Response.json({ id: Number(at.split('/').at(-1)), ...found })
+      : new Response(null, { status: 404 });
+  });
+  const retry = (ids: string[], failedOnly: boolean) =>
+    f.service.rerunChecks({ repoId: f.repoId, ids, failedOnly }, caller);
+
+  await retry(['7', '8', 'check:9', 'check:10'], true);
+  expect(writes.splice(0)).toEqual(['/actions/jobs/7/rerun', '/check-runs/9/rerequest']);
+  await retry(['8', 'check:10'], false);
+  expect(writes.splice(0)).toEqual(['/actions/jobs/8/rerun', '/check-runs/10/rerequest']);
+  await retry(['run:7'], true);
+  await retry(['run:7'], false);
+  expect(writes).toEqual(['/actions/runs/7/rerun-failed-jobs', '/actions/runs/7/rerun']);
+});
+it('L20 §5.9 / R4049: a failed-only retry checks that the answer describes the requested job', async () => {
+  const writes: string[] = [];
+  const f = fixture((r, path) => {
+    if (r.method === 'POST') writes.push(path);
+    return Response.json({ id: 8, status: 'completed', conclusion: 'failure' });
+  });
+  await expect(
+    f.service.rerunChecks({ repoId: f.repoId, ids: ['7'], failedOnly: true }, caller),
+  ).rejects.toMatchObject({ code: 'forge.unavailable' });
+  expect(writes).toEqual([]);
+});
+
+it('L20 §5.9 / R4049: GitLab refuses GitHub run and check ids instead of retrying a job with that number', async () => {
+  const f = fixture(() => Response.json({ id: 7, status: 'failed' }), 'gitlab');
+  for (const id of ['run:7', 'check:7'])
+    await expect(
+      f.service.rerunChecks({ repoId: f.repoId, ids: [id], failedOnly: false }, caller),
+    ).rejects.toMatchObject({ code: 'forge.action_unsupported' });
+  expect(f.send).not.toHaveBeenCalled();
+});

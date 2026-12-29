@@ -133,28 +133,36 @@ export async function cancel(c: Client, n: string) {
   return c.write(runs(c) + '/' + segment(n) + (c.bb ? '/stopPipeline' : '/cancel'));
 }
 type RetryTarget = Pick<PipelineView, 'id' | 'commitSha'>;
-async function stillFailed(c: Client, n: string, expected?: RetryTarget) {
-  const job = row(await c.get('/jobs/' + n));
+async function stillFailed(c: Client, path: string, n: string, expected?: RetryTarget) {
+  const job = row(await c.get(path));
   const failed = status(job) === 'failure';
-  if (!expected) return failed;
+  if (!expected) {
+    if (id(job.id) !== n) fail();
+    return failed;
+  }
   // The panel may skip resolved jobs. An agent must account for each approved effect.
   if (!failed || id(job.id) !== n || !matchesGitLabPipeline(job, expected.id, expected.commitSha))
     fail('forge.head_changed');
   return true;
+}
+/** Where one retry goes. Only `run:<id>` names a workflow run; a bare number is a job (R4049). */
+function retryTarget(c: Client, raw: string, n: string) {
+  if (c.gl) return { path: '/jobs/' + n, action: '/retry' };
+  if (raw.startsWith('check:')) return { path: '/check-runs/' + n, action: '/rerequest' };
+  return { path: '/actions/jobs/' + n, action: '/rerun' };
 }
 export async function retry(c: Client, ids: string[], failedOnly = false, expected?: RetryTarget) {
   if (c.bb) fail('forge.action_unsupported');
   for (const raw of new Set(ids)) {
     const n = segment(raw.replace(/^(check|run):/, ''));
     if (!/^\d+$/.test(n)) fail('forge.action_unsupported');
-    if (c.gh) {
-      if (raw.startsWith('check:')) await c.write('/check-runs/' + n + '/rerequest');
-      else if (raw.startsWith('run:') || failedOnly)
-        await c.write('/actions/runs/' + n + (failedOnly ? '/rerun-failed-jobs' : '/rerun'));
-      else await c.write('/actions/jobs/' + n + '/rerun');
-    } else {
-      if (failedOnly && !(await stillFailed(c, n, expected))) continue;
-      await c.write('/jobs/' + n + '/retry');
+    if (c.gl && n !== raw) fail('forge.action_unsupported');
+    if (raw.startsWith('run:')) {
+      await c.write('/actions/runs/' + n + (failedOnly ? '/rerun-failed-jobs' : '/rerun'));
+      continue;
     }
+    const { path, action } = retryTarget(c, raw, n);
+    if (failedOnly && !(await stillFailed(c, path, n, expected))) continue;
+    await c.write(path + action);
   }
 }
