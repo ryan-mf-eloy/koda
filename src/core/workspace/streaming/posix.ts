@@ -1,30 +1,31 @@
 /**
  * L24b §5.6, tier 2. The launcher owns group creation, the private run directory
  * ($1) and the reviewed argv ($2 onwards). Nothing received on stdin is shell text.
+ * Its own variables are `k_…`: the command gets every variable that came from outside.
  */
 export const POSIX_STREAM_SUPERVISOR = `
 set -uf
 set +m
 umask 077
 [ "$#" -ge 2 ] || exit 125
-run=$1
+k_run=$1
 shift
-case "$run" in /*) ;; *) exit 125 ;; esac
-[ -d "$run" ] && [ ! -L "$run" ] || exit 125
+case "$k_run" in /*) ;; *) exit 125 ;; esac
+[ -d "$k_run" ] && [ ! -L "$k_run" ] || exit 125
 case "$1" in /*) ;; *) exit 125 ;; esac
-child_path=$PATH
+k_path=$PATH
 PATH=/usr/bin:/bin
 [ "$$" -gt 1 ] && [ "$(ps -o pgid= -p "$$" | tr -d ' ')" = "$$" ] || exit 125
 
 if [ -r "/proc/$$/stat" ]; then
-  start=$(awk '{ sub(/^.*[)] /, ""); print $20 }' "/proc/$$/stat") || exit 125
-  decode=-d
+  k_start=$(awk '{ sub(/^.*[)] /, ""); print $20 }' "/proc/$$/stat") || exit 125
+  k_decode=-d
 else
-  stamp=$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$$" | sed 's/ *$//') || exit 125
-  start=$(LC_ALL=C date -ju -f '%a %b %e %T %Y' "$stamp" '+%s') || exit 125
-  decode=-D
+  k_stamp=$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$$" | sed 's/ *$//') || exit 125
+  k_start=$(LC_ALL=C date -ju -f '%a %b %e %T %Y' "$k_stamp" '+%s') || exit 125
+  k_decode=-D
 fi
-case "$start" in ''|*[!0-9]*) exit 125 ;; esac
+case "$k_start" in ''|*[!0-9]*) exit 125 ;; esac
 
 # Subshells inherit $$ and stay in this group. Its id cannot be recycled while
 # a sender still belongs to it, even if the leader and CLI have already exited.
@@ -46,7 +47,7 @@ watchdog() {
   missed=0
   while sleep 1; do
     kill -0 "$$" 2>/dev/null || hard
-    if [ -d "$run/pulse" ] && rmdir "$run/pulse" 2>/dev/null; then
+    if [ -d "$k_run/pulse" ] && rmdir "$k_run/pulse" 2>/dev/null; then
       missed=0
     else
       missed=$((missed + 1))
@@ -74,7 +75,7 @@ payload() {
   read_bytes "$((count + 1))"
   case "$block" in *"$lf") body=\${block%"$lf"} ;; *) hard ;; esac
   case "$body" in *[!A-Za-z0-9+/=]*|*=[!=]*|*===*) hard ;; esac
-  printf '%s' "$body" | base64 "$decode" >&4 || hard
+  printf '%s' "$body" | base64 "$k_decode" >&4 || hard
 }
 
 frames() {
@@ -85,7 +86,7 @@ frames() {
   while :; do
     read_bytes 6
     case "$block" in
-      "H0000$lf") mkdir "$run/pulse" 2>/dev/null || [ -d "$run/pulse" ] || lost ;;
+      "H0000$lf") mkdir "$k_run/pulse" 2>/dev/null || [ -d "$k_run/pulse" ] || lost ;;
       "C0000$lf") [ "$closed" = 0 ] || hard; closed=1; exec 4>&- ;;
       "T0000$lf") kill -TERM "-$$" ;;
       "K0000$lf") hard ;;
@@ -95,15 +96,15 @@ frames() {
   done
 }
 
-mkfifo "$run/input" || exit 125
-exec 4<>"$run/input"
-exec 5<"$run/input"
-rm "$run/input" || exit 125
+mkfifo "$k_run/input" || exit 125
+exec 4<>"$k_run/input"
+exec 5<"$k_run/input"
+rm "$k_run/input" || exit 125
 trap lost HUP PIPE TERM
 watchdog &
-printf '%s %s\\n' "$$" "$start" >&2 || exit 125
-PATH="$child_path" "$@" <&5 5<&- 4>&- &
-child=$!
+printf '%s %s\\n' "$$" "$k_start" >&2 || exit 125
+PATH="$k_path" "$@" <&5 5<&- 4>&- &
+k_child=$!
 exec 5<&-
 
 # TERM belongs to the CLI. The independent observers must still be able to
@@ -112,6 +113,6 @@ trap '' TERM
 exec 3<&0
 frames <&3 3<&- &
 exec 4>&- 3<&- 0<&-
-wait "$child"
+wait "$k_child"
 exit "$?"
 `;

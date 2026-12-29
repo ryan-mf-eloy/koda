@@ -13,7 +13,7 @@ export const TOOLS = ['tmux', 'rg', 'docker', 'inotifywait', 'fswatch'] as const
  * `$1` seconds for a program that may never answer. It writes to a file: a child that it leaves
  * behind would hold a pipe open for as long as it lives.
  */
-const LIMIT = `lim() {
+export const LIMIT = `lim() {
   s=$1; shift
   "$@" </dev/null >"$o" 2>/dev/null &
   p=$!

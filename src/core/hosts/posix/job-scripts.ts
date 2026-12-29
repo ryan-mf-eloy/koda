@@ -1,0 +1,208 @@
+import { q, STARTED } from '../install/shell';
+import type { HostCommand, HostIdentity } from '../ports';
+import { preamble, speak, words } from './preamble';
+
+/**
+ * A command that outlives its connection (L24b §5.6). It leads a process group of its own, its
+ * outputs go to two files, and a second shell gives the files to the channel for as long as there
+ * is one.
+ */
+
+/** What is kept of each output. */
+export const OUTPUT_BYTES = 8 * 1024 * 1024;
+
+export interface PosixPlace {
+  /** `linux`, `darwin` or another system. */
+  os: string;
+  /** What the login shell of the user searches. */
+  path: string | null;
+  /** The folder of the running commands, as its full path. */
+  run: string;
+}
+export const NAP = `nap() { sleep "$1" 2> /dev/null || sleep 1; }
+`;
+
+/**
+ * Starts a program in a process group of its own, in the background. Its input is the descriptor 3:
+ * without job control `sh` gives a background command an empty one.
+ */
+export const GROUPED = `grouped() {
+  if command -v setsid > /dev/null 2>&1; then setsid "$@" <&3 3<&- & else set -m; "$@" <&3 3<&- & fi
+}
+`;
+
+/** Whether this shell leads its group: a stop goes to a whole group, so it must be the right one. */
+const LEADS = `leads() {
+  if [ -r "/proc/$$/stat" ]; then
+    [ "$(awk '{ sub(/^.*[)] /, ""); print $3 }' "/proc/$$/stat")" = "$$" ]
+  else
+    [ "$(ps -o pgid= -p "$$" | tr -d ' ')" = "$$" ]
+  fi
+}
+`;
+
+/**
+ * Its arguments are the name of its files, the mask for new files, the search path and the command.
+ * What it reads and writes itself is private. The command sees none of it, only its own streams.
+ *
+ * `keep` takes what a pipe has, one block at a time, so nothing waits in a buffer. At the limit it
+ * goes on reading: a command is not stopped because it says too much.
+ */
+export const WRAPPER = `k_base=$1
+k_mask=$2
+k_want=$3
+shift 3
+umask 077
+${NAP}${STARTED}${LEADS}
+leads || exit 125
+keep() {
+  k_size=0
+  while [ "$k_size" -lt ${OUTPUT_BYTES} ]; do
+    dd bs=65536 count=1 >> "$1" 2> /dev/null || { : > "$k_base.full"; break; }
+    k_now=$(($(wc -c < "$1")))
+    [ "$k_now" -gt "$k_size" ] || return
+    [ "$((k_now - k_size))" -ge 65536 ] || nap 0.02
+    k_size=$k_now
+  done
+  cat > /dev/null
+}
+: > "$k_base.out" && : > "$k_base.err" && mkfifo "$k_base.o" "$k_base.e" || exit 125
+printf '%s %s\\n' "$$" "$(started "$$")" > "$k_base.pid.tmp" && mv "$k_base.pid.tmp" "$k_base.pid" || exit 125
+k_in=/dev/null
+[ ! -f "$k_base.in" ] || k_in=$k_base.in
+( trap '' HUP INT TERM; keep "$k_base.out" < "$k_base.o" ) &
+( trap '' HUP INT TERM; keep "$k_base.err" < "$k_base.e" ) &
+( umask "$k_mask"; PATH=$k_want; exec "$@" ) < "$k_in" > "$k_base.o" 2> "$k_base.e" &
+k_child=$!
+trap '' HUP INT TERM
+wait "$k_child"
+k_code=$?
+wait
+rm -f "$k_base.o" "$k_base.e" "$k_base.in"
+printf '%s\\n' "$k_code" > "$k_base.status.tmp" && mv "$k_base.status.tmp" "$k_base.status"
+exit "$k_code"
+`;
+
+/**
+ * Ends this shell, or the child that is named, once the channel is gone. Without a terminal nobody
+ * is told that: only its input ends.
+ */
+const watchChannel = (victim: string) => `( cat <&5 > /dev/null; kill ${victim} ) > /dev/null 2>&1 &
+k_watch=$!
+exec 5<&-
+`;
+
+/**
+ * Gives the two files to the channel, each from its offset, until the command has ended and both
+ * were read to their end. The last line says how it ended.
+ */
+const follow = (from: { out: number; err: number }) => `
+printf '%s %s %s\\n' "$k_mark" "$k_pid" "$k_began" >&2
+printf '%s\\n' "$k_mark"
+exec 5<&0 < /dev/null
+${watchChannel('"$$"')}trap 'kill "$k_watch" 2> /dev/null' EXIT
+exec 3< "$k_base.out" 4< "$k_base.err" || exit 0
+[ ${from.out} -eq 0 ] || dd bs=1 count=0 skip=${from.out} <&3 2> /dev/null
+[ ${from.err} -eq 0 ] || dd bs=1 count=0 skip=${from.err} <&4 2> /dev/null
+k_n=0
+while :; do
+  k_over=
+  [ ! -f "$k_base.status" ] && kill -0 "$k_pid" 2> /dev/null || k_over=1
+  cat <&3 && cat <&4 >&2 || exit 0
+  [ -z "$k_over" ] || break
+  k_n=$((k_n + 1))
+  if [ "$k_n" -lt 20 ]; then nap 0.02; elif [ "$k_n" -lt 100 ]; then nap 0.1; else nap 0.25; fi
+done
+k_code=lost
+[ ! -f "$k_base.status" ] || read -r k_code < "$k_base.status"
+k_full=
+[ ! -f "$k_base.full" ] || k_full=full
+printf '%s end %s %s\\n' "$k_mark" "$k_code" "$k_full" >&2
+exit 0
+`;
+
+export const folder = (run: string) => `k_run=${q(run)}
+[ -d "$k_run" ] && [ ! -h "$k_run" ] && [ -O "$k_run" ] || fail run
+`;
+
+/** The braces make `sh` read all of it before any of it runs. */
+export const whole = (text: string) => `{\n${text}\n}\n`;
+
+/** A command of Koda itself. It ends with its channel, and no file is written for it. */
+export const runPlain = (command: HostCommand, place: PosixPlace, mark: string) =>
+  whole(`${preamble(command, place, mark)}printf '%s\\n' "$k_mark"
+printf '%s\\n' "$k_mark" >&2
+exec 5<&0 < /dev/null
+( umask "$k_mask"; PATH=$k_want; exec ${words(command.argv)} ) 5<&- &
+k_child=$!
+${watchChannel('"$k_child"')}wait "$k_child"
+k_code=$?
+kill "$k_watch" 2> /dev/null
+exit "$k_code"`);
+
+export const startJob = (command: HostCommand, place: PosixPlace, id: string, mark: string) =>
+  whole(`${preamble(command, place, mark)}${folder(place.run)}k_base="$k_run/"${q(id)}
+${NAP}${GROUPED}exec 3< /dev/null
+grouped /bin/sh -c ${q(WRAPPER)} koda "$k_base" "$k_mask" "$k_want" ${words(command.argv)} > /dev/null 2>&1
+k_own=$!
+exec 3<&-
+while [ ! -f "$k_base.pid" ]; do
+  kill -0 "$k_own" 2> /dev/null || [ -f "$k_base.pid" ] || fail start
+  nap 0.01
+done
+read -r k_pid k_began < "$k_base.pid"
+${follow({ out: 0, err: 0 })}`);
+
+export const followJob = (
+  place: PosixPlace,
+  id: string,
+  from: { out: number; err: number },
+  mark: string,
+) =>
+  whole(`${speak(mark)}${folder(place.run)}k_base="$k_run/"${q(id)}
+${NAP}read -r k_pid k_began 2> /dev/null < "$k_base.pid" || fail lost
+${follow(from)}`);
+
+/**
+ * What became of commands: `exited`, `alive` or `lost`, one line for each with its process. The
+ * start time decides whether a process with the id is still the one that was started.
+ */
+export const LOOK = `look() {
+  k_pid= k_began= k_state=lost
+  if [ -f "$k_run/$1.pid" ]; then read -r k_pid k_began < "$k_run/$1.pid"; fi
+  if [ -f "$k_run/$1.status" ]; then k_state=exited
+  elif [ -n "$k_began" ] && [ "$(started "$k_pid")" = "$k_began" ]; then k_state=alive; fi
+  printf '%s job %s %s %s %s\\n' "$k_mark" "$1" "$k_state" "\${k_pid:-0}" "\${k_began:-0}"
+}
+`;
+
+export const inspectJobs = (place: PosixPlace, ids: readonly string[], mark: string) =>
+  whole(
+    `${speak(mark)}${STARTED}${LOOK}${folder(place.run)}for k_id in ${words(ids)}; do look "$k_id"; done`,
+  );
+
+/**
+ * Ends the group of one process: a request first, and no question once the time is over. It looks
+ * at the start time before it sends anything. A group keeps its id while it has a member, so what
+ * the first one leaves behind is found too.
+ */
+export const stopGroup = (at: HostIdentity, graceMs: number, mark: string) =>
+  whole(`${speak(mark)}${NAP}${STARTED}k_pid=${at.pgid}
+[ "$(started "$k_pid")" = ${q(String(at.startTime))} ] || fail gone
+kill -TERM "-$k_pid" 2> /dev/null
+k_n=0
+while [ "$k_n" -lt ${Math.ceil(graceMs / 100)} ] && kill -0 "-$k_pid" 2> /dev/null; do
+  nap 0.1
+  k_n=$((k_n + 1))
+done
+kill -KILL "-$k_pid" 2> /dev/null
+printf '%s ended\\n' "$k_mark"`);
+
+/** The names of the files of one command. */
+const FILES = 'pid pid.tmp status status.tmp out err in o e full hb hb.seen';
+
+export const discardJobs = (place: PosixPlace, ids: readonly string[]) =>
+  whole(`fail() { exit 0; }
+${folder(place.run)}for k_id in ${words(ids)}; do
+  for k_end in ${FILES}; do rm -f "$k_run/$k_id.$k_end"; done
+done`);

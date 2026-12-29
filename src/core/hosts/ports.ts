@@ -1,6 +1,7 @@
 import type { Duplex, Readable, Writable } from 'node:stream';
 import type { KodaErrorCode } from '../kernel';
 import type { HostLinkState } from '@koda/contracts/views/hosts';
+import type { InstallHost } from './install';
 import type { SftpSession } from './ssh';
 
 /**
@@ -94,4 +95,140 @@ export interface HostConnections {
   hold(hostId: string): HostHold;
   /** After each change of a state, in order. */
   onStatus(listener: (hostId: string, now: LinkStatus, before: LinkStatus) => void): () => void;
+}
+
+/** One path of a host. The host names no device and no inode, so two names of one file look alike. */
+export interface HostStat {
+  kind: 'file' | 'dir' | 'symlink' | 'other';
+  size: number;
+  mtimeMs: number;
+  mode: number;
+  uid: number;
+}
+export interface HostEntry extends HostStat {
+  name: string;
+}
+
+/**
+ * One file call each. A failure is an `Error` with the `code` that Node gives it: `ENOENT`,
+ * `EACCES`, or `EIO` for what the protocol does not tell apart. `host.offline` when the link ends.
+ */
+export interface HostFiles {
+  realpath(path: string): Promise<string>;
+  /** Null when nothing is there. `stat` follows a last link, `lstat` does not. */
+  lstat(path: string): Promise<HostStat | null>;
+  stat(path: string): Promise<HostStat | null>;
+  readLink(path: string): Promise<string>;
+  /** Everything in one folder, links not followed. */
+  list(path: string): Promise<HostEntry[]>;
+  read(path: string, range: { offset: number; length: number }): Promise<Buffer>;
+  /** A new file. It fails when the name is taken, also by a link. `host.disk_full` without room. */
+  create(path: string, data: Uint8Array, mode: number): Promise<void>;
+  mkdir(path: string, mode: number): Promise<void>;
+  /** Fails when the new name is taken. */
+  rename(from: string, to: string): Promise<void>;
+  /** Takes the place of a file in one step. */
+  replace(from: string, to: string): Promise<void>;
+  remove(path: string): Promise<void>;
+  chmod(path: string, mode: number): Promise<void>;
+  /** Sets both times, in whole seconds. */
+  touch(path: string, seconds: number): Promise<void>;
+}
+
+/** What starts on a host. No shell reads `argv`, and nobody but the program sees `env`. */
+export interface HostCommand {
+  argv: readonly string[];
+  cwd: string;
+  /** Added to what the host itself gives, and stronger than it. Values may be secret. */
+  env: Readonly<Record<string, string>>;
+  /** Lets it see the socket of a forwarded agent: only for Koda's own Git (L24b §5.2). */
+  agent?: boolean;
+}
+
+/** A process by its group and the moment it began. The host gives an id to others later on. */
+export interface HostIdentity {
+  pgid: number;
+  startTime: number;
+}
+
+/** What a host still knows of a job. `alive` is the process that was started, and no later one. */
+export interface HostJob {
+  id: string;
+  state: 'exited' | 'alive' | 'lost';
+  identity: HostIdentity | null;
+}
+
+/** How a command ended. `null`: it is gone and left no word. */
+export interface HostEnd {
+  code: number | null;
+  /** The disk of the host had no room for all it said. */
+  full: boolean;
+}
+
+/** The outputs of a command from where the caller was, for as long as the connection holds. */
+export interface HostFollow {
+  readonly identity: HostIdentity;
+  readonly stdout: Readable;
+  readonly stderr: Readable;
+  /** Rejects with `host.offline` when the connection ends first. The command goes on then. */
+  readonly ended: Promise<HostEnd>;
+  /** Stops listening. The command goes on. */
+  leave(): void;
+}
+
+export interface HostPipes extends HostChannel {
+  readonly supervisor: 'hook' | 'sh';
+}
+
+export interface HostTerminal extends HostChannel {
+  readonly identity: HostIdentity;
+  /** Says that this computer is still there. A terminal ends after ten seconds without it. */
+  touch(): Promise<void>;
+}
+
+/**
+ * What a host can be asked to do: one file call, one command and one durable job (L24b §5.5, §5.6).
+ * It belongs to one connection and ends with it. Both kinds of host have one.
+ */
+export interface HostDriver extends Omit<InstallHost, 'target'> {
+  readonly hostId: string;
+  /** Null for a system that no file of Koda is made for. */
+  readonly target: InstallHost['target'] | null;
+  /** `linux`, `darwin` or the name of another system. */
+  readonly os: string;
+  /** The home folder of the user, as its full path. */
+  readonly home: string;
+  /** Where deleted files of this desktop go. */
+  readonly trash: string;
+  readonly files: HostFiles;
+  /**
+   * A command of Koda itself, such as a search. It ends with its channel, and no file is written
+   * for it. The streams have nothing of the login in them.
+   */
+  run(command: HostCommand, options: Omit<ExecOptions, 'pty'>): Promise<HostChannel>;
+  /** Starts a job that goes on without a connection. `input` is what it reads. */
+  start(
+    id: string,
+    command: HostCommand,
+    options: { input?: Uint8Array; signal?: AbortSignal },
+  ): Promise<HostFollow>;
+  /** Listens to a job again. Undefined when it is not known on the host. */
+  follow(id: string, from: { out: number; err: number }): Promise<HostFollow | undefined>;
+  /** Every job that the host had when the connection was made. */
+  readonly found: readonly HostJob[];
+  /** What became of jobs. One that the host does not know is `lost`. */
+  inspect(ids: readonly string[]): Promise<HostJob[]>;
+  /** Asks a group to end, and ends it after the time. False when it is not that process any more. */
+  stop(at: HostIdentity, graceMs: number): Promise<boolean>;
+  /** Removes the files of jobs whose end is known. */
+  discard(ids: readonly string[]): Promise<void>;
+  /** A program that ends with the link, with frames on its input (L24b §5.6). */
+  pipes(id: string, command: HostCommand, signal?: AbortSignal): Promise<HostPipes>;
+  /** A program that owns a terminal and ends with the link. `touch` keeps it alive. */
+  terminal(
+    id: string,
+    command: HostCommand,
+    pty: { cols: number; rows: number; term: string },
+    signal?: AbortSignal,
+  ): Promise<HostTerminal>;
 }

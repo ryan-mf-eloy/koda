@@ -1,0 +1,111 @@
+import { q, STARTED } from '../install/shell';
+import type { HostCommand } from '../ports';
+import { folder, GROUPED, NAP, whole, type PosixPlace } from './job-scripts';
+import { preamble, words } from './preamble';
+
+/**
+ * Programs that live as long as their connection (L24b §5.6, the streaming mode). They run under a
+ * supervisor: a connection that ends tells a process without a terminal nothing.
+ */
+
+/** Runs a supervisor with the streams of the channel as its own. */
+export const startPipes = (
+  command: HostCommand,
+  place: PosixPlace,
+  options: {
+    mark: string;
+    /** A private folder of this one call, made before and removed after it. */
+    folder: string;
+    /** The supervisor and its own arguments. The command follows them. */
+    under: readonly string[];
+  },
+) =>
+  whole(`${preamble(command, place, options.mark)}${folder(place.run)}k_own=${q(options.folder)}
+mkdir -- "$k_own" 2> /dev/null || fail run
+${GROUPED}exec 3<&0 < /dev/null
+umask "$k_mask"
+PATH=$k_want
+printf '%s\\n' "$k_mark"
+printf '%s\\n' "$k_mark" >&2
+grouped ${words([...options.under, ...command.argv])}
+exec 3<&-
+wait "$!"
+k_code=$?
+/bin/rm -rf -- "$k_own"
+exit "$k_code"`);
+
+/**
+ * The supervisor of a terminal where the helper cannot run. The program owns the terminal, so the
+ * desktop touches a file instead of sending frames. A clock of another computer has set its time:
+ * only a change counts.
+ *
+ * An interactive shell gives each of its jobs a group, so the end goes to the whole session and not
+ * to one group. A terminal that is gone belongs to nobody any more, so Linux asks for the session
+ * itself. Elsewhere `ps` only knows the terminal.
+ */
+export const TERMINAL_SUPERVISOR = `k_stamp=$1
+k_identity=$2
+shift 2
+${NAP}${STARTED}
+k_terminal=$(tty) || exit 125
+( umask 077; printf '%s %s\\n' "$$" "$(started "$$")" > "$k_identity" ) || exit 125
+session() { awk '{ p = $1; sub(/^.*[)] /, ""); if (all || $4 == sid) print (all ? $4 : p) }' "$@" 2> /dev/null; }
+k_sid=
+[ ! -r "/proc/$$/stat" ] || k_sid=$(session all=1 "/proc/$$/stat")
+members() {
+  if [ -n "$k_sid" ]; then cat /proc/[0-9]*/stat 2> /dev/null | session "sid=$k_sid"
+  else ps -t "\${k_terminal#/dev/}" -o pid= 2> /dev/null; fi
+}
+# Everything of this session but this shell, the login that started it, and $2.
+all() {
+  k_found=
+  for k_p in $(members); do
+    [ "$k_p" = "$$" ] || [ "$k_p" = "$PPID" ] || [ "$k_p" = "$2" ] || {
+      kill "-$1" "$k_p" 2> /dev/null && k_found=1
+    }
+  done
+}
+finish() {
+  all HUP "$1"
+  all CONT "$1"
+  k_n=0
+  # What reads the list is on it too. It is gone when it is asked to end.
+  while all TERM "$1"; [ -n "$k_found" ] && [ "$k_n" -lt 20 ]; do nap 0.1; k_n=$((k_n + 1)); done
+  all KILL "$1"
+}
+(
+  trap ':' HUP INT QUIT TERM TSTP
+  k_me=$(sh -c 'echo "$PPID"')
+  touch -r "$k_stamp" "$k_stamp.seen"
+  k_silent=0
+  while sleep 1; kill -0 "$$" 2> /dev/null; do
+    if [ "$k_stamp" -nt "$k_stamp.seen" ] || [ "$k_stamp" -ot "$k_stamp.seen" ]; then
+      touch -r "$k_stamp" "$k_stamp.seen"
+      k_silent=0
+    else k_silent=$((k_silent + 1)); fi
+    [ "$k_silent" -lt 10 ] || { finish "$k_me"; kill -KILL "$$"; }
+  done
+) < /dev/null > /dev/null 2>&1 &
+k_watch=$!
+trap ':' HUP TERM
+"$@"
+k_code=$?
+{ kill -KILL "$k_watch"; finish ''; rm -f "$k_stamp.seen"; } > /dev/null 2>&1
+exit "$k_code"
+`;
+
+/**
+ * Starts a supervisor on the terminal of the channel. The terminal came without echo and lines, so
+ * the script is neither shown nor cut. The program finds both as usual.
+ */
+export const startTerminal = (
+  command: HostCommand,
+  place: PosixPlace,
+  options: { mark: string; stamp: string; under: readonly string[] },
+) => `stty -echo -icanon 2> /dev/null
+${whole(`${preamble(command, place, options.mark)}${folder(place.run)}( set -C; : > ${q(options.stamp)} ) 2> /dev/null || fail run
+stty echo icanon 2> /dev/null
+umask "$k_mask"
+PATH=$k_want
+printf '%s\\n' "$k_mark"
+exec ${words([...options.under, ...command.argv])}`)}`;

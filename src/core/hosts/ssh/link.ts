@@ -37,6 +37,7 @@ function channelOf(channel: ClientChannel, connection: SshConnection): HostChann
   };
 }
 
+const RAW = { ECHO: 0, ICANON: 0 } as const;
 const LOOPBACK = '127.0.0.1';
 
 /**
@@ -165,7 +166,8 @@ export function startCommand(
     if (!isOpen()) return reject(offline());
     const { pty, forwardAgent } = options;
     const settings = {
-      ...(pty ? { pty: { cols: pty.cols, rows: pty.rows, term: pty.term } } : {}),
+      // The script of a terminal is its first input. It is neither shown nor cut into lines (§5.6).
+      ...(pty ? { pty: { cols: pty.cols, rows: pty.rows, term: pty.term, modes: RAW } } : {}),
       ...(forwardAgent ? { agentForward: true } : {}),
     };
     client.exec(command, settings, (error, channel) => {

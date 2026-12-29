@@ -92,6 +92,20 @@ complete() {
 }
 `;
 
+/**
+ * When a process began, as a number of the platform: clock ticks since the start of the host on
+ * Linux, seconds of the clock elsewhere. A process id with another number is another process.
+ */
+export const STARTED = `started() {
+  if [ -r "/proc/$1/stat" ]; then
+    awk '{ sub(/^.*[)] /, ""); print $20 }' "/proc/$1/stat" 2> /dev/null
+  else
+    stamp=$(LC_ALL=C TZ=UTC0 ps -o lstart= -p "$1" 2> /dev/null | sed 's/ *$//')
+    [ -n "$stamp" ] && LC_ALL=C date -ju -f '%a %b %e %T %Y' "$stamp" '+%s' 2> /dev/null
+  fi
+}
+`;
+
 export type Answer = { ok: true; words: string } | { ok: false; reason: Reason };
 
 /** The last line with the mark. Undefined when the script ended before it could answer. */

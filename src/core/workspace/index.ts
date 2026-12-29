@@ -22,3 +22,5 @@ export {
 } from './local/verified';
 export { checkVersion } from './local/review';
 export { parseGitignore, type IgnoreMatcher } from './local/gitignore';
+export { POSIX_STREAM_SUPERVISOR } from './streaming/posix';
+export { superviseRuntime } from './streaming/pipe';

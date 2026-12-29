@@ -1,4 +1,4 @@
-import { q } from './shell';
+import { q, STARTED } from './shell';
 
 /** Start, stop and bookkeeping of one namespace on a POSIX host (L24b §2.6, §5.13). */
 
@@ -11,15 +11,7 @@ running() {
   [ "$pid" -gt 1 ] && [ -n "$began" ] || return 1
   [ "$(started "$pid")" = "$began" ]
 }
-started() {
-  if [ -r "/proc/$1/stat" ]; then
-    awk '{ sub(/^.*[)] /, ""); print $20 }' "/proc/$1/stat" 2> /dev/null
-  else
-    stamp=$(TZ=UTC0 ps -o lstart= -p "$1" 2> /dev/null | sed 's/ *$//')
-    [ -n "$stamp" ] && date -ju -f '%a %b %e %T %Y' "$stamp" '+%s' 2> /dev/null
-  fi
-}
-`;
+${STARTED}`;
 
 const space = (namespace: string) => `
 root
