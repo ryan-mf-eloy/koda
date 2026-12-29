@@ -150,7 +150,7 @@ export const tasks: Task[] = [
     events: [
       event('task-2-e1', 2 * DAY, user, '::created'),
       event('task-2-e2', 2 * DAY - 30, agent('nova'), '::assigned:pixel'),
-      event('task-2-e3', 26 * HOUR, agent('pixel'), 'attached two banner drafts'),
+      event('task-2-e3', 26 * HOUR, agent('pixel'), 'Two banner drafts are in our chat.'),
       event('task-2-e4', 20 * HOUR, agent('pixel'), 'Legal approved both variants.'),
       event('task-2-e5', 3 * HOUR, agent('pixel'), '::status:needs-you', 'agent-question'),
     ],
@@ -191,7 +191,7 @@ export const tasks: Task[] = [
     ],
     links: [pr('acme-web', 412), chat('launch', '#launch')],
     events: [
-      event('task-3-e1', 3 * DAY, agent('nova'), 'created the task from #launch'),
+      event('task-3-e1', 3 * DAY, agent('nova'), '::created'),
       event('task-3-e2', 3 * DAY - 10, agent('nova'), '::assigned:rune'),
       event('task-3-e3', 30 * HOUR, agent('rune'), 'Wrote up two options with trade-offs.'),
       event(
@@ -260,8 +260,8 @@ export const tasks: Task[] = [
     subtasks: [],
     links: [issue(1290)],
     events: [
-      event('task-6-e1', 5 * DAY, agent('nova'), 'imported it from acme/web #1290'),
-      event('task-6-e2', 4 * DAY, user, 'set the due date'),
+      event('task-6-e1', 5 * DAY, agent('nova'), '::created:github'),
+      event('task-6-e2', 4 * DAY, user, `::due:${ago(DAY)}`),
       event(
         'task-6-e3',
         2 * DAY,
@@ -321,7 +321,7 @@ export const tasks: Task[] = [
     ],
     links: [pr('acme-web', 412), chat('dm-rune', 'Rune'), issue(1287)],
     events: [
-      event('task-1-e1', 2 * DAY, agent('nova'), 'imported it from acme/web #1287'),
+      event('task-1-e1', 2 * DAY, agent('nova'), '::created:github'),
       event('task-1-e2', 2 * DAY - 15, agent('nova'), '::assigned:rune'),
       event('task-1-e3', 30 * HOUR, agent('rune'), 'Reproduced on iPhone 15 / Safari 18.2.'),
       event('task-1-e4', 26 * HOUR, agent('rune'), '::status:in-progress'),
@@ -383,7 +383,7 @@ export const tasks: Task[] = [
       chat('dm-bolt', 'Bolt'),
     ],
     events: [
-      event('task-7-e1', 9 * HOUR, agent('bolt'), 'created the task after e2e failed on main'),
+      event('task-7-e1', 9 * HOUR, agent('bolt'), '::created'),
       event(
         'task-7-e2',
         8 * HOUR,
@@ -474,7 +474,7 @@ export const tasks: Task[] = [
     ],
     links: [pr('acme-web', 415), chat('dm-juno', 'Juno')],
     events: [
-      event('task-9-e1', DAY, agent('rune'), 'requested a review from Juno'),
+      event('task-9-e1', DAY, agent('rune'), '::created'),
       event('task-9-e2', 20 * HOUR, agent('rune'), '::status:in-review', 'review-requested'),
       event(
         'task-9-e3',
@@ -527,7 +527,7 @@ export const tasks: Task[] = [
     events: [
       event('task-10-e1', 4 * DAY, agent('nova'), '::created'),
       event('task-10-e2', 4 * DAY - 3, agent('nova'), '::assigned:rune'),
-      event('task-10-e3', 2 * DAY, agent('rune'), 'opened acme/internal #88'),
+      event('task-10-e3', 2 * DAY, agent('rune'), 'Opened acme/internal #88.'),
       event('task-10-e4', 2 * DAY - 1, agent('rune'), '::status:in-review', 'pr-opened'),
       event('task-10-e5', 9 * HOUR, agent('bolt'), 'The lint check on #88 is failing.'),
       event('task-10-e6', 8 * HOUR, agent('rune'), 'On it after the Safari fix.'),
@@ -758,7 +758,7 @@ export const tasks: Task[] = [
     subtasks: [],
     links: [issue(1286)],
     events: [
-      event('task-16-e1', 3 * DAY, agent('nova'), 'imported it from acme/web #1286'),
+      event('task-16-e1', 3 * DAY, agent('nova'), '::created:github'),
       event('task-16-e2', 2 * DAY, agent('nova'), 'Same bug as KODA-41. Closing as a duplicate.'),
       event('task-16-e3', 2 * DAY - 1, agent('nova'), '::status:duplicate'),
     ],

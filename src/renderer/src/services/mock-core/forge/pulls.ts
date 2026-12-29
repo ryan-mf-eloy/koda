@@ -1,53 +1,12 @@
-import { eventCode } from '../../views/tasks';
-import type { Task } from '@/domain';
-import { fixtureSlug } from '../fixture-aliases';
-import type { IssueView, PullRequestView } from '@koda/contracts/entities/forge';
+import type { PullRequestView } from '@koda/contracts/entities/forge';
 import type { InputOf } from '../../procedures';
 import type { MockContext } from '../handlers/types';
 import { fail, result } from '../kernel';
 import { ok, change, issueKey, prKey, type Handlers } from '../code/shared';
 import { createTree } from '../code/worktrees';
+import { applyChange } from '../work/change';
+import { importedIssue, importIssue } from '../work/issues';
 import { access, issue, pull } from './lists';
-
-function issueTask(
-  ctx: MockContext,
-  item: IssueView,
-  id: string,
-  agentId: string,
-  prior?: Task,
-): Task {
-  const { repoId, number, title, body, source } = item;
-  const repo = ctx.state.code.repo(repoId);
-  const label = repo.owner + '/' + repo.name + '#' + number;
-  const at = ctx.kernel.iso();
-  const assigneeAgentId = fixtureSlug(agentId);
-  return {
-    id,
-    key: label,
-    title,
-    description: body,
-    source,
-    priority: 'none',
-    status: 'planned',
-    assigneeAgentId,
-    labels: item.labels.map((l) => l.name),
-    subtasks: [],
-    links: [
-      { kind: 'issue', label, href: '/code/' + fixtureSlug(repoId) + '/issues?issue=' + number },
-    ],
-    events: [
-      ...(prior?.events ?? []),
-      {
-        id: ctx.kernel.newId('evt'),
-        at,
-        actor: { kind: 'user' },
-        text: eventCode.assigned(assigneeAgentId),
-      },
-    ],
-    createdAt: prior?.createdAt ?? at,
-    updatedAt: at,
-  };
-}
 
 export function changed(ctx: MockContext, p: PullRequestView) {
   const code = ctx.state.code;
@@ -167,18 +126,18 @@ export const pullHandlers = {
     const active = code
       .repo(i.repoId)
       .worktrees.find((t) => t.id === prior?.worktreeId && t.state === 'ready');
-    const taskId = prior?.taskId ?? ctx.kernel.newId('tsk');
+    const { work } = ctx.state;
+    const known = importedIssue(work, i.repoId, i.number);
+    const row = known ?? importIssue(ctx, item, agent.id);
+    if (known) applyChange(work, known, { assignee: agent.id });
+    const taskId = row.task.id;
     const tree =
       active ??
       createTree(ctx, { repoId: i.repoId, from: { issue: i.number }, agentId: agent.id, taskId })
         .value;
     const assignment = { taskId, worktreeId: tree.id };
-    code.assignments.set(key, {
-      ...assignment,
-      task: issueTask(ctx, item, taskId, agent.id, prior?.task),
-    });
+    code.assignments.set(key, assignment);
     item.assigneeAgentId = agent.id;
-    ctx.kernel.change('tasks', taskId);
     return result(assignment, change(ctx, i.repoId, tree.id));
   },
 } satisfies Handlers;

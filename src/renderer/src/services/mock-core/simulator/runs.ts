@@ -41,6 +41,7 @@ export class MockRuns {
   private readonly players = new Map<string, RunPlayer>();
   private readonly replies = new Map<string, SimReply>();
   private readonly unenforced = new Map<string, string[]>();
+  private readonly watchers: ((run: RunView) => void)[] = [];
   killSwitch = false;
   killSwitchAt: string | null = null;
 
@@ -51,6 +52,11 @@ export class MockRuns {
     this.credentials = new CredentialHolds(this, deps);
     this.documents = new DocumentQuestions(deps, this);
     this.apps = new DocumentApps(deps, this);
+  }
+
+  /** Tells the tasks how their runs go (L17 §4.2). */
+  onTransition(watch: (run: RunView) => void): void {
+    this.watchers.push(watch);
   }
 
   /** The head: the oldest non-terminal run that is not `queued`, else the oldest queued one. */
@@ -208,6 +214,7 @@ export class MockRuns {
       this.replies.delete(run.id);
       this.unenforced.delete(run.id);
     }
+    for (const watch of this.watchers) watch(next);
     return next;
   }
 
