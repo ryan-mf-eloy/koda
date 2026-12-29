@@ -82,6 +82,10 @@ export interface SyncOwner {
 
 /** What the bar shows of the worktree on screen (L22 §5.2). Null: there is no such worktree. */
 export interface FocusedCode {
+  /** The worktree of a code conversation. Null: it has none. */
+  ofConversation(conversationId: string): string | null;
+  /** Follows its head while a window shows it. Returns the way to stop. */
+  follow(worktreeId: string): () => void;
   worktree(id: string): {
     worktreeId: string;
     /** The branch, or the short commit when no branch is checked out. */
@@ -90,10 +94,13 @@ export interface FocusedCode {
     ci?: 'passing' | 'failing' | 'pending' | 'unknown';
   } | null;
   /** Called after a change of head or checks of any worktree. Returns the way to stop. */
-  onChanged(listener: (worktreeId: string) => void): () => void;
+  onChanged(listener: () => void): () => void;
 }
 
-/** The `os.appMetrics` bridge. Null: main did not answer, and the Core still knows its own tree. */
+/**
+ * The `os.appMetrics` bridge. Null: no main process runs this Core, so its own tree is all there is.
+ * A main process that does not answer is an error, because the sum would be too small.
+ */
 export interface AppMetrics {
   read(signal: AbortSignal): Promise<BridgeResult<'os.appMetrics'> | null>;
 }
