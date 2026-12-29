@@ -173,15 +173,15 @@ L24 `remote.status`. L22 copies them and defines no values of its own.
 
 ### 3.2 Procedures
 
-| Name                   | Kind    | Input                                                       | Output                                                                     | Principal      | Errors                                                   |
-| ---------------------- | ------- | ----------------------------------------------------------- | -------------------------------------------------------------------------- | -------------- | -------------------------------------------------------- |
-| `status.snapshot`      | query   | `{ focus? }`                                                | `StatusSnapshot`                                                           | remote-allowed | —                                                        |
-| `status.watch`         | stream  | `{ clientId, focus?, visible, focused, after?: seq }`       | `{ seq, full: StatusSnapshot } \| { seq, patch: Partial<StatusSnapshot> }` | remote-allowed | `status.too_many_subscribers`                            |
-| `status.setFocus`      | command | `{ clientId, conversationId?, worktreeId?, project? }`      | `{ ok }`                                                                   | remote-allowed | —                                                        |
-| `status.setVisibility` | command | `{ clientId, visible, focused, detail?: 'memory' \| null }` | `{ ok }`                                                                   | remote-allowed | —                                                        |
-| `status.syncNow`       | command | `{ kinds? }`                                                | `{ started: number }`                                                      | remote-allowed | —                                                        |
-| `status.openPort`      | command | `{ port, hostId? }`                                         | `{ ok }`                                                                   | local-only     | `status.port_not_listed`, those of `hosts.forwards.open` |
-| `status.processes`     | query   | —                                                           | per-process list `{ pid, name, category, bytes }[]` (top 50 by memory)     | local-only     | —                                                        |
+| Name                   | Kind    | Input                                                       | Output                                                                     | Principal      | Errors                                              |
+| ---------------------- | ------- | ----------------------------------------------------------- | -------------------------------------------------------------------------- | -------------- | --------------------------------------------------- |
+| `status.snapshot`      | query   | `{ focus? }`                                                | `StatusSnapshot`                                                           | remote-allowed | —                                                   |
+| `status.watch`         | stream  | `{ clientId, focus?, visible, focused, after?: seq }`       | `{ seq, full: StatusSnapshot } \| { seq, patch: Partial<StatusSnapshot> }` | remote-allowed | `status.too_many_subscribers`                       |
+| `status.setFocus`      | command | `{ clientId, conversationId?, worktreeId?, project? }`      | `{ ok }`                                                                   | remote-allowed | —                                                   |
+| `status.setVisibility` | command | `{ clientId, visible, focused, detail?: 'memory' \| null }` | `{ ok }`                                                                   | remote-allowed | —                                                   |
+| `status.syncNow`       | command | `{ kinds? }`                                                | `{ started: number }`                                                      | remote-allowed | —                                                   |
+| `status.openPort`      | command | `{ port, hostId? }`                                         | `{ ok }`                                                                   | local-only     | `status.port_not_listed`, those of a forward (L24b) |
+| `status.processes`     | query   | —                                                           | per-process list `{ pid, name, category, bytes }[]` (top 50 by memory)     | local-only     | —                                                   |
 
 `status.watch` sends `full` first (also after any `after` value: status keeps no history, a full
 snapshot is small), then `patch` messages that replace whole top-level fields. Remote principals
