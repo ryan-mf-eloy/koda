@@ -60,6 +60,19 @@ describe('the task, routine, channel and delegation tools (L08 §5.10)', () => {
     expect(h.registry.exposed(ctx).names).toEqual(['task_get']);
   });
 
+  it('L17 §5.12: hands the card of a new task to the session log', async () => {
+    const card = { type: 'task' as const, taskId: ids.task };
+    const [spec] = workTools({
+      task_create: { execute: () => Promise.resolve({ output: { ok: true }, blocks: [card] }) },
+    });
+    const h = toolHarness(t, { specs: spec ? [spec] : [] });
+    const result = await h.pipeline.run(
+      h.call('task_create', { title: 'Check the backup' }),
+      new AbortController().signal,
+    );
+    expect(result).toMatchObject({ status: 'done', blocks: [card] });
+  });
+
   it('gives the owner the parsed input', async () => {
     const seen: unknown[] = [];
     const [spec] = workTools({

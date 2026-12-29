@@ -2,8 +2,9 @@ import { isId } from '@koda/contracts/ids';
 import type { ToolCallState } from '@koda/contracts/entities/tool';
 import type { SessionEventType } from '@koda/contracts/entities/session-events';
 import type { WriteTx } from '../../db';
-import { forgeBlock, type ToolSessionLog } from '../../tools';
+import type { ToolSessionLog } from '../../tools';
 import type { EngineCtx } from '../runs/context';
+import { toolCards } from './tool-cards';
 
 /**
  * `steps` rows (L06 §2.3): one per model call or tool call, `ord` in run order, the message whose
@@ -144,23 +145,6 @@ export function toolSessionLog(
   ctx: EngineCtx,
   messageOf: (runId: string) => string | null,
 ): ToolSessionLog {
-  const producing = ctx.db.conn.prepare(`select 1 from steps s
-    join messages m on m.id=s.message_id and m.run_id=s.run_id and m.session_id=s.session_id
-    join runs r on r.id=s.run_id and r.session_id=s.session_id and r.agent_id=m.author_agent_id
-    join sessions c on c.id=r.session_id and c.status='active'
-    where s.id=? and s.run_id=? and s.session_id=? and m.id=? and m.author_agent_id=?
-      and s.kind='tool' and s.status='done' and r.status='running'
-      and m.status='streaming' and m.branch='current'`);
-  const forge = ctx.db.conn.prepare<
-    [string, string, string, string],
-    { tool_name: string; repo_id: string }
-  >(`select t.tool_name,w.repo_id from tool_calls t
-  join tool_definitions d on d.name=t.tool_name and d.origin='native' and d.group_key='forge'
-  join sessions s on s.id=t.session_id
-  join conversations c on c.id=s.conversation_id and (c.active_session_id=s.id or c.active_session_id is null) and c.kind='session' and c.deleted_at is null
-  join worktrees w on w.id=c.worktree_id and w.state='ready'
-  where t.step_id=? and t.run_id=? and t.session_id=? and t.agent_id=?
-   and t.integration_account_id is not null and t.status='done' and t.executor='koda' and t.decision in ('allow','ask')`);
   const session = ctx.db.conn.prepare('select conversation_id from sessions where id = ?');
   const runOf = ctx.db.conn.prepare('select run_id from steps where id = ?').pluck();
   /** Characters of live output sent per call (bounded: oldest calls dropped). */
@@ -173,25 +157,7 @@ export function toolSessionLog(
     }
   };
   return {
-    recordBlocks(tx, call, blocks) {
-      const { stepId, runId, sessionId, agentId } = call;
-      const id = messageOf(runId);
-      if (!id || !producing.get(stepId, runId, sessionId, id, agentId)) return;
-      const origin = forge.get(stepId, runId, sessionId, agentId);
-      for (const block of blocks) {
-        if (origin) {
-          const card = forgeBlock(origin.tool_name, origin.repo_id, block);
-          if (card) ctx.appendIn(tx, id, card, stepId);
-          continue;
-        }
-        if (
-          (block.type === 'mcp-app' && block.toolCallId === stepId) ||
-          (block.type === 'text' && block.markdown === 'mcp.app_available_off')
-        ) {
-          ctx.appendIn(tx, id, block, stepId);
-        }
-      }
-    },
+    recordBlocks: toolCards(ctx, messageOf),
     openToolStep(tx, step) {
       insertStep(ctx, tx, {
         ...step,
