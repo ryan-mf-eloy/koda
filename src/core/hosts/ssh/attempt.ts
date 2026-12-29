@@ -50,12 +50,13 @@ export interface AttemptRequest {
 export function createAttempts(deps: AttemptDeps) {
   const { clock, home } = deps;
 
+  const context = () => ({ home, localUser: deps.localUser, env: deps.env() });
+
   /** Reads the user's file. It may change between two attempts. */
   async function target(host: HostRecord): Promise<Target> {
-    const env = deps.env();
     try {
       const items = host.alias === null ? [] : await readConfig(home);
-      return resolveTarget(host, items, { home, localUser: deps.localUser, env });
+      return resolveTarget(host, items, context());
     } catch (error) {
       if (!(error instanceof KodaError) || error instanceof LinkFailure) throw error;
       // Another attempt reads the same file, so this waits for a person.
@@ -161,6 +162,8 @@ export function createAttempts(deps: AttemptDeps) {
   }
 
   return {
+    /** What the words of the user's file are expanded with. */
+    context,
     target,
     plan,
     open: (plan: Plan, request: AttemptRequest) =>

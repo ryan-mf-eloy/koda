@@ -1,0 +1,178 @@
+import { publishEvent, type WriteTx } from '../../db';
+import { isKodaError, KodaError } from '../../kernel';
+import type { HostRecord } from '../record';
+import { routeOf } from '../ssh';
+import type { Caller, RegistryDeps } from './deps';
+import {
+  COLUMN_OF,
+  envOf,
+  idOfRef,
+  invalid,
+  settingsOf,
+  type FormRefs,
+  type HostInput,
+  type HostPatch,
+  type HostUpdate,
+} from './input';
+import { DEFAULTS, hostChanged } from './records';
+import { draftRecord, newNamespace, recordOf, type HostRow, type HostSettings } from './rows';
+
+/** `hosts.create` and `hosts.update` (L24b §3.1). */
+
+/** What decides how the host is reached. While runs work there, none of it changes. */
+const REACH: ReadonlySet<string> = new Set<keyof HostInput>([
+  'address',
+  'port',
+  'username',
+  'auth',
+  'keyPath',
+  'jumpHostId',
+  'transport',
+  'sshConfigAlias',
+  'mode',
+]);
+
+type Login = Pick<HostRow, 'auth' | 'key_path' | 'key_passphrase_secret' | 'password_secret'>;
+
+/** A secret stays while its login is in use, and goes with the key that it opened. */
+function loginOf(
+  now: Pick<HostSettings, 'auth' | 'key_path'>,
+  before: Login | undefined,
+  refs: FormRefs,
+) {
+  const given = (name: string) => (refs[name] === undefined ? undefined : idOfRef(refs[name]));
+  const passphrase = before?.key_path === now.key_path ? before.key_passphrase_secret : null;
+  const password = before?.password_secret ?? null;
+  return {
+    key_passphrase_secret: now.auth === 'key' ? (given('passphrase') ?? passphrase) : null,
+    password_secret: now.auth === 'password' ? (given('password') ?? password) : null,
+  };
+}
+
+export const entity = (id: string) => ({ entityKind: 'host', entityId: id });
+
+export function createEdits(deps: RegistryDeps) {
+  const { db, rows, records, links, secrets, home } = deps;
+
+  function check(settings: Omit<HostSettings, 'env'>, id?: string): void {
+    // The OpenSSH client of the system is a package of its own (R4635).
+    if (!deps.modes.includes(settings.mode) || settings.transport !== 'ssh2')
+      throw new KodaError('host.mode_unavailable');
+    if (!settings.address && !settings.ssh_config_alias) throw invalid('address');
+    if (rows.nameTaken(settings.name, id)) throw new KodaError('host.name_taken');
+    const jump = settings.jump_host_id;
+    if (jump === null) return;
+    if (jump === id) throw new KodaError('host.jump_cycle');
+    const row = rows.find(jump);
+    if (row?.kind !== 'ssh' || row.archived_at !== null) throw invalid('jumpHostId');
+  }
+
+  /** Only a circle is refused here. What else is wrong with the way shows in the test. */
+  async function checkRoute(host: HostRecord): Promise<void> {
+    const { target } = deps.attempts;
+    try {
+      const { hops } = await target(host);
+      await routeOf(host, hops, { get: records.get, hop: records.findHop, target });
+    } catch (error) {
+      if (isKodaError(error) && error.code === 'host.jump_cycle') throw error;
+    }
+  }
+
+  /** The secrets of the form become those of the host, and what nothing uses any more goes. */
+  function store(
+    tx: WriteTx,
+    id: string,
+    input: HostInput | HostPatch,
+    before: HostRow | undefined,
+    by: Caller,
+  ): void {
+    let refs: FormRefs = {};
+    if (input.secretFormId) {
+      const target = before ? ({ kind: 'host', id } as const) : ({ kind: 'host' } as const);
+      secrets.authorizeForm(input.secretFormId, by.clientId, target);
+      refs = secrets.claimForm(tx, input.secretFormId, { ownerKind: 'host', ownerId: id });
+    }
+    const now = rows.get(id);
+    rows.update(tx, id, {
+      ...loginOf(now, before, refs),
+      ...(input.env ? { env: envOf(input.env, now.env, refs) } : {}),
+    });
+    const row = rows.get(id);
+    const ids = [row.key_passphrase_secret, row.password_secret, row.core_link_token_secret];
+    const keep = ids.flatMap((one) => (one === null ? [] : [`secret://${one}`]));
+    for (const entry of row.env) if ('secretRef' in entry) keep.push(entry.secretRef);
+    secrets.deleteOwned(tx, 'host', id, by.principal, keep);
+  }
+
+  return {
+    async create(input: HostInput, by: Caller) {
+      const settings = { ...DEFAULTS, ...settingsOf(input, home), name: input.name };
+      check(settings);
+      const id = deps.ids.next('hst');
+      await checkRoute(draftRecord(id, settings));
+      db.write((tx) => {
+        check(settings);
+        rows.insert(tx, id, settings);
+        store(tx, id, input, undefined, by);
+        publishEvent(deps, tx, 'host.created', by.principal, { hostId: id }, entity(id));
+        hostChanged(deps, tx, id);
+      });
+      return id;
+    },
+
+    async update({ id, patch, resetNamespace }: HostUpdate, by: Caller) {
+      const values = settingsOf(patch, home);
+      const changes = (row: HostRow) =>
+        Object.entries(COLUMN_OF).flatMap(([field, column]) =>
+          values[column] === undefined || values[column] === row[column] ? [] : [field],
+        );
+      const verify = (row: HostRow) => {
+        check({ ...row, ...values }, id);
+        const reach =
+          changes(row).some((field) => REACH.has(field)) ||
+          patch.secretFormId !== undefined ||
+          resetNamespace === true;
+        if (reach && deps.work.of(id).runs > 0) throw new KodaError('host.busy');
+        return reach;
+      };
+      const before = rows.get(id);
+      verify(before);
+      await checkRoute(recordOf({ ...before, ...values } as HostRow));
+      const reach = db.write((tx) => {
+        const row = rows.get(id);
+        const reach = verify(row);
+        const changed = changes(row);
+        rows.update(tx, id, {
+          ...(values as Partial<HostRow>),
+          ...(resetNamespace
+            ? {
+                namespace: newNamespace(deps.random),
+                core_state: 'none' as const,
+                core_version: null,
+                core_link_token_secret: null,
+                cleanup_pending: false,
+              }
+            : {}),
+        });
+        store(tx, id, patch, row, by);
+        if (patch.env) changed.push('env');
+        if (patch.secretFormId) changed.push('secret');
+        if (resetNamespace) changed.push('namespace');
+        publishEvent(
+          deps,
+          tx,
+          'host.updated',
+          by.principal,
+          { hostId: before.id, changed },
+          entity(id),
+        );
+        hostChanged(deps, tx, id);
+        return reach;
+      });
+      if (reach) links.edited(id);
+      // Whether anybody wants the link may be another answer now.
+      links.hold(id).release();
+      if (rows.get(id).keep_connected) void links.need(id).catch(() => undefined);
+    },
+  };
+}

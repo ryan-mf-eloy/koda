@@ -1,12 +1,23 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { createEventStore, type ChangeFeed, type Db } from '../../db';
-import { createDomainBus, type FakeClock, type IdGenerator } from '../../kernel';
+import { createEventStore, createKernelMeta, type ChangeFeed, type Db } from '../../db';
+import {
+  createDomainBus,
+  KodaError,
+  type FakeClock,
+  type IdGenerator,
+  type Logger,
+} from '../../kernel';
 import type { ProcessSpawner, SpawnedProcess } from '../../processes';
+import { createSecrets } from '../../secrets';
 import { makeSshKey, type FakeSsh } from '../../../../test/fake-ssh';
 import { createAttempts, createConnections, systemDialer, type Dialer } from '../ssh';
+import type { HostLink } from '../ports';
+import { probeHost } from '../probe';
+import type { RegistryDeps } from './deps';
 import { createLinkRecords, DEFAULTS } from './records';
 import { createHostRows, type HostSettings } from './rows';
+import { createHostRegistry, type HostRegistry } from './service';
 
 /** Hosts of a real database, reached over real sockets, with a home folder of their own. */
 
@@ -15,6 +26,7 @@ export interface HostRigDeps {
   feed: ChangeFeed;
   clock: FakeClock;
   ids: IdGenerator;
+  logger: Logger;
   /** A temporary folder. */
   dir: string;
 }
@@ -32,10 +44,11 @@ export function hostRig(t: HostRigDeps) {
   const keyPath = file('test_key', pair.privateKey);
 
   const events = createEventStore(t);
+  const domainBus = createDomainBus();
   let count = 0;
   const random = (size: number) => Uint8Array.from({ length: size }, () => (count += 7) % 256);
   const rows = createHostRows({ ...t, random });
-  const records = createLinkRecords({ ...t, events, domainBus: createDomainBus(), rows });
+  const records = createLinkRecords({ ...t, events, domainBus, rows });
 
   const dials: { host: string; port: number; at: number }[] = [];
   const dialer: Dialer = {
@@ -53,6 +66,8 @@ export function hostRig(t: HostRigDeps) {
     /** What a started command is connected to. */
     child: undefined as (() => SpawnedProcess) | undefined,
     random: () => 0.5,
+    registry: undefined as HostRegistry | undefined,
+    vault: undefined as ((ref: string) => string) | undefined,
   };
   const attempts = createAttempts({
     clock: t.clock,
@@ -74,13 +89,19 @@ export function hostRig(t: HostRigDeps) {
       platform: 'linux',
     },
     secret(ref) {
-      const value = state.secrets.get(ref);
+      const value = state.secrets.get(ref) ?? state.vault?.(ref);
       if (value === undefined) throw new Error(`no secret ${ref}`);
       return value;
     },
   });
   const make = () =>
-    createConnections({ clock: t.clock, random: () => state.random(), attempts, records });
+    createConnections({
+      clock: t.clock,
+      random: () => state.random(),
+      attempts,
+      records,
+      prepare: async (link, signal) => state.registry?.prepare(link, signal),
+    });
   let links = make();
 
   return {
@@ -96,8 +117,47 @@ export function hostRig(t: HostRigDeps) {
     state,
     random,
     events,
+    domainBus,
     get links() {
       return links;
+    },
+    /** The service over the same rows, with a real vault. */
+    async registry(more: Partial<RegistryDeps> = {}) {
+      const secrets = createSecrets({
+        ...t,
+        events,
+        meta: createKernelMeta(t),
+        platform: 'linux',
+        dataDir: t.dir,
+        homeDir: () => Promise.resolve(home),
+        keyWrapper: undefined,
+        bridge: { call: () => Promise.reject(new KodaError('core.no_host')) },
+        scryptCost: { N: 1024, r: 8, p: 1 },
+      });
+      const passphrase = 'correct horse battery';
+      await secrets.api.vaultSetup({ method: 'passphrase', passphrase }, 'local-desktop');
+      state.vault = (ref) => secrets.store.resolve(ref);
+      const registry = createHostRegistry({
+        ...t,
+        events,
+        domainBus,
+        rows,
+        records,
+        attempts,
+        links,
+        random,
+        secrets: secrets.store,
+        questions: secrets.questions,
+        work: { of: () => ({ runs: 0, worktrees: 0 }) },
+        probe: (link: HostLink, signal) => probeHost(link, t.clock, signal),
+        remove: () => Promise.resolve(),
+        modes: ['agentless'],
+        home,
+        localName: 'desk',
+        ...more,
+      });
+      state.registry = registry;
+      return { ...registry, secrets };
     },
     /** What the next start of the Core sees: the rows and nothing else. */
     restart() {

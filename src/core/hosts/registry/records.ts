@@ -76,15 +76,6 @@ export function createLinkRecords(deps: RecordDeps): LinkRecords & { findHop: Fi
     return row && recordOf(row);
   };
 
-  /** Two hosts may name one bastion with different users, and a name is unique. */
-  function freeName(host: string): string {
-    for (let count = 1; ; count += 1) {
-      const tail = count === 1 ? '' : ` ${count.toString()}`;
-      const name = host.slice(0, 40 - tail.length) + tail;
-      if (!rows.nameTaken(name)) return name;
-    }
-  }
-
   return {
     get(id) {
       const row = rows.find(id);
@@ -119,7 +110,7 @@ export function createLinkRecords(deps: RecordDeps): LinkRecords & { findHop: Fi
       db.write((tx) => {
         rows.insert(tx, id, {
           ...DEFAULTS,
-          name: freeName(hop.host),
+          name: rows.freeName(hop.host),
           ssh_config_alias: hop.host,
           port: hop.port ?? 22,
           username: hop.user ?? null,

@@ -14,7 +14,7 @@ export interface InstallerDeps {
 
 /** Runs one step on the host. The words are what the script answered after `ok`. */
 export type RunStep = (
-  host: InstallHost,
+  host: Pick<InstallHost, 'script'>,
   step: InstallStep,
   script: string,
   signal: AbortSignal,
@@ -26,11 +26,11 @@ export const failed = (step: InstallStep, reason: Reason | 'signature' | 'no_ans
     ? new KodaError('host.disk_full')
     : new KodaError('host.install_failed', { params: { step, reason } });
 
-/** The installer of L24b §5.13 for POSIX hosts. */
-export function createHostInstaller(deps: InstallerDeps): HostInstaller {
-  const run: RunStep = async (host, step, script, signal, { minutes = 1, except = [] } = {}) => {
+const createRunStep =
+  (ids: InstallerDeps['ids']): RunStep =>
+  async (host, step, script, signal, { minutes = 1, except = [] } = {}) => {
     signal.throwIfAborted();
-    const mark = 'koda-' + deps.ids.ulid();
+    const mark = 'koda-' + ids.ulid();
     const result = await host.script(prelude(mark) + script, {
       timeoutMs: minutes * MINUTE,
       signal,
@@ -41,12 +41,35 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
     if (except.includes(answer.reason)) return { reason: answer.reason };
     throw failed(step, answer.reason);
   };
-  const core = createCoreInstall(deps, run);
-  const helpers = createHelperInstall(deps, run);
-  const pruneCores: HostInstaller['pruneCores'] = async (host, signal) => {
-    const answer = await run(checked(host), 'inspect', scripts.prune, signal, { minutes: 5 });
+
+/** Takes Koda off a host. It needs no file of this version, so any POSIX host will do (§5.23). */
+export function createHostRemoval({ ids }: Pick<InstallerDeps, 'ids'>) {
+  const run = createRunStep(ids);
+  const pruneCores = async (host: Pick<InstallHost, 'script'>, signal: AbortSignal) => {
+    const answer = await run(host, 'inspect', scripts.prune, signal, { minutes: 5 });
     return { removed: 'words' in answer ? answer.words.split(' ').filter(Boolean) : [] };
   };
+  return {
+    pruneCores,
+    async removeNamespace(
+      host: Pick<InstallHost, 'script' | 'namespace'>,
+      signal: AbortSignal,
+    ): Promise<{ last: boolean }> {
+      const script = scripts.remove(NamespaceSchema.parse(host.namespace));
+      const answer = await run(host, 'remove', script, signal, { minutes: 5 });
+      if ('words' in answer && answer.words === 'last') return { last: true };
+      await pruneCores(host, signal);
+      return { last: false };
+    },
+  };
+}
+
+/** The installer of L24b §5.13 for POSIX hosts. */
+export function createHostInstaller(deps: InstallerDeps): HostInstaller {
+  const run = createRunStep(deps.ids);
+  const removal = createHostRemoval(deps);
+  const core = createCoreInstall(deps, run);
+  const helpers = createHelperInstall(deps, run);
   return {
     async ensureCore(host, version, options) {
       return core(checked(host), VersionSchema.parse(version), options);
@@ -69,14 +92,8 @@ export function createHostInstaller(deps: InstallerDeps): HostInstaller {
       const known = VersionSchema.parse(version);
       await run(host, 'place', scripts.record(checked(host).namespace, known, temporary), signal);
     },
-    pruneCores,
-    async removeNamespace(host, signal) {
-      const script = scripts.remove(checked(host).namespace);
-      const answer = await run(host, 'remove', script, signal, { minutes: 5 });
-      if ('words' in answer && answer.words === 'last') return { last: true };
-      await pruneCores(host, signal);
-      return { last: false };
-    },
+    pruneCores: (host, signal) => removal.pruneCores(checked(host), signal),
+    removeNamespace: (host, signal) => removal.removeNamespace(checked(host), signal),
   };
 }
 

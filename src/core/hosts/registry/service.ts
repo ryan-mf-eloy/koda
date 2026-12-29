@@ -1,0 +1,155 @@
+import type { HostServices } from '@koda/contracts/rpc/connection-service';
+import { isKodaError } from '../../kernel';
+import { configAliases } from './aliases';
+import { command, type Caller, type RegistryDeps } from './deps';
+import { createEdits } from './edit';
+import { createLeaving } from './leave';
+import { createProbes } from './probes';
+import { createPrompts } from './prompts';
+import { DEFAULTS, hostChanged } from './records';
+import { LOCAL_HOST, recordOf, type HostRow } from './rows';
+import { createHostTest } from './test-run';
+import { createTrust } from './trust';
+import { detailView, hostView, localView, type LiveHost } from './views';
+
+type Hosts = NonNullable<HostServices['hosts']>;
+type Served =
+  | 'list'
+  | 'get'
+  | 'sshConfigAliases'
+  | 'create'
+  | 'update'
+  | 'archive'
+  | 'forget'
+  | 'test'
+  | 'trustKey'
+  | 'confirmProxyCommand'
+  | 'connect'
+  | 'disconnect'
+  | 'probe';
+
+/** `hosts.*` of the registry and the links (L24b §3.1). */
+export function createHostRegistry(deps: RegistryDeps) {
+  const { rows, links, attempts } = deps;
+  const edits = createEdits(deps);
+  const trust = createTrust(deps);
+  const prompts = createPrompts(deps);
+  const probes = createProbes(deps);
+  const leaving = createLeaving(deps);
+  const test = createHostTest(deps);
+
+  const live = (row: HostRow): LiveHost => ({
+    status:
+      row.archived_at !== null && !row.cleanup_pending
+        ? { state: 'idle', error: null, via: null }
+        : links.status(row.id),
+    attempts: row.archived_at !== null ? 0 : links.attempts(row.id),
+    activeRuns: deps.work.of(row.id).runs,
+  });
+
+  async function detail(id: string, clientId: string) {
+    const row = rows.get(id);
+    // A file that cannot be read shows in the test. The host is still there.
+    const target = await attempts.target(recordOf(row)).catch((error: unknown) => {
+      if (isKodaError(error)) return undefined;
+      throw error;
+    });
+    return detailView(rows.get(id), live(rows.get(id)), {
+      proxy: target?.proxy,
+      shown: links.shown(id),
+      prompt: prompts.of(id, clientId),
+    });
+  }
+  /** Commands answer with the host as it is after them. */
+  const answer = async (id: string, { clientId }: Caller) => {
+    const value = await detail(id, clientId);
+    return { value, changeSeq: deps.feed.head() };
+  };
+
+  const service: Required<Pick<Hosts, Served>> = {
+    list: ({ includeArchived = false, includeHidden = false }) =>
+      rows
+        .all()
+        .filter(
+          (row) => (includeArchived || row.archived_at === null) && (includeHidden || !row.hidden),
+        )
+        .map((row) =>
+          row.kind === 'local'
+            ? localView(row, deps.work.of(row.id).runs)
+            : hostView(row, live(row)),
+        ),
+    get: ({ id }, { clientId }) => detail(id, clientId),
+    sshConfigAliases: () => configAliases(deps.home, attempts.context()),
+    async create({ host }, caller) {
+      return answer(await edits.create(host, caller), caller);
+    },
+    async update(input, caller) {
+      await edits.update(input, caller);
+      return answer(input.id, caller);
+    },
+    async archive({ id }, caller) {
+      return { value: await leaving.archive(id, caller), changeSeq: deps.feed.head() };
+    },
+    async forget({ id }, caller) {
+      return { value: await leaving.forget(id, caller), changeSeq: deps.feed.head() };
+    },
+    async test({ target }, caller) {
+      return { value: await test(target, caller), changeSeq: deps.feed.head() };
+    },
+    trustKey(input, caller) {
+      trust.key(input, caller);
+      return answer(input.id, caller);
+    },
+    async confirmProxyCommand(input, caller) {
+      await trust.command(input, caller);
+      return answer(input.id, caller);
+    },
+    async connect({ id }, caller) {
+      rows.get(id);
+      const { clientId, signal } = caller;
+      await prompts.during(id, clientId, (ask) => links.connect(id, ask, signal));
+      return answer(id, caller);
+    },
+    disconnect({ id }, caller) {
+      rows.get(id);
+      links.disconnect(id);
+      return answer(id, caller);
+    },
+    async probe({ id }, { signal }) {
+      return { value: await probes.now(id, signal), changeSeq: deps.feed.head() };
+    },
+  };
+
+  return {
+    service,
+    /** Awaited before anybody else uses a new link. */
+    prepare: leaving.settle,
+    /** The row of this computer, and what is owed or kept connected since the last start. */
+    start(): void {
+      if (!rows.find(LOCAL_HOST))
+        command(deps, (tx) => {
+          const name = deps.localName.trim().slice(0, 40) || 'localhost';
+          rows.insert(tx, LOCAL_HOST, { ...DEFAULTS, name: rows.freeName(name) });
+          hostChanged(deps, tx, LOCAL_HOST);
+        });
+      leaving.resume();
+      for (const row of rows.all())
+        if (row.keep_connected && row.archived_at === null)
+          void links.need(row.id).catch(() => undefined);
+    },
+    /** Hosts that are online, and all that the user has (L22 §5.7). */
+    counts(): { online: number; total: number } {
+      const all = rows.all().filter((row) => row.archived_at === null && !row.hidden);
+      const up = all.filter(
+        (row) => row.kind === 'local' || links.status(row.id).state === 'online',
+      );
+      return { online: up.length, total: all.length };
+    },
+    stop(): void {
+      probes.stop();
+      leaving.stop();
+      links.stop();
+    },
+  };
+}
+export type HostRegistry = ReturnType<typeof createHostRegistry>;

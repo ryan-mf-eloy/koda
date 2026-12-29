@@ -1,0 +1,105 @@
+import type * as z from 'zod';
+import { HostIdSchema } from '@koda/contracts/entities/automation-runs';
+import type { HostDetailViewSchema, HostViewSchema } from '@koda/contracts/entities/hosts';
+import type { LinkStatus } from '../ports';
+import { hostStatusOf, type ShownKey, type Target } from '../ssh';
+import type { HostRow } from './rows';
+
+/** What the interface sees of a host (L24b §3.2). No secret and no reference to one is in it. */
+
+type HostView = z.infer<typeof HostViewSchema>;
+export type HostDetailView = z.infer<typeof HostDetailViewSchema>;
+
+const time = (ms: number) => new Date(ms).toISOString();
+/** Absent, because a view has no null for what is not there. */
+const at = <K extends string>(name: K, ms: number | null) =>
+  (ms === null ? {} : { [name]: time(ms) }) as Partial<Record<K, string>>;
+
+export interface LiveHost {
+  status: LinkStatus;
+  attempts: number;
+  activeRuns: number;
+}
+
+export function hostView(row: HostRow, live: LiveHost): HostView {
+  const { status } = live;
+  const sandbox = row.capabilities?.sandbox;
+  return {
+    id: row.id,
+    name: row.name,
+    kind: 'ssh',
+    address: row.address ?? row.ssh_config_alias ?? '',
+    status: hostStatusOf(status.state, live.attempts),
+    mode: row.mode,
+    linkState: status.state,
+    ...at('lastSeenAt', row.last_seen_at),
+    ...(status.error ? { error: { key: status.error } } : {}),
+    ...(status.via ? { via: HostIdSchema.parse(status.via) } : {}),
+    ...(row.core_version === null ? {} : { coreVersion: row.core_version }),
+    coreState: row.core_state,
+    activeRuns: live.activeRuns,
+    ...(sandbox ? { sandbox } : {}),
+    ...(row.cleanup_pending ? { cleanupPending: true } : {}),
+    ...(row.platform ? { platform: row.platform } : {}),
+    ...(row.hidden ? { hidden: true } : {}),
+    ...at('archivedAt', row.archived_at),
+  };
+}
+
+/** This computer. It is always here, so nothing about it is measured. */
+export const localView = (row: HostRow, activeRuns: number): HostView => ({
+  id: row.id,
+  name: row.name,
+  kind: 'local',
+  status: 'online',
+  activeRuns,
+});
+
+const envView = (row: HostRow): HostDetailView['env'] =>
+  row.env.map((entry) =>
+    'value' in entry ? { key: entry.key, value: entry.value } : { key: entry.key, secret: true },
+  );
+
+export function detailView(
+  row: HostRow,
+  live: LiveHost,
+  more: {
+    /** Undefined when the user's file cannot be read or leaves no way. */
+    proxy?: Target['proxy'] | undefined;
+    shown?: ShownKey | undefined;
+    prompt?: HostDetailView['prompt'];
+  },
+): HostDetailView {
+  const { proxy, shown, prompt } = more;
+  const { host_key_alg: alg, host_key_sha256: sha256 } = row;
+  return {
+    ...hostView(row, live),
+    port: row.port,
+    ...(row.username === null ? {} : { username: row.username }),
+    auth: row.auth,
+    ...(row.key_path === null ? {} : { keyPath: row.key_path }),
+    secretStored: (row.auth === 'key' ? row.key_passphrase_secret : row.password_secret) !== null,
+    ...(row.jump_host_id === null ? {} : { jumpHostId: row.jump_host_id }),
+    transport: row.transport,
+    ...(row.ssh_config_alias === null ? {} : { sshConfigAlias: row.ssh_config_alias }),
+    ...(proxy ? { proxyCommand: proxy } : {}),
+    ...(alg && sha256
+      ? { hostKey: { alg, sha256, ...at('confirmedAt', row.host_key_confirmed_at) } }
+      : {}),
+    ...(shown ? { shownKey: { alg: shown.alg, sha256: shown.sha256 } } : {}),
+    ...(prompt ? { prompt } : {}),
+    ...(row.default_dir === null ? {} : { defaultDir: row.default_dir }),
+    concurrency: row.concurrency,
+    env: envView(row),
+    agentForwarding: row.agent_forwarding,
+    keepConnected: row.keep_connected,
+    ...(row.capabilities ? { capabilities: row.capabilities } : {}),
+    managedRuntimes: [],
+    ...(row.autonomy_webhook_base === null ? {} : { webhookBase: row.autonomy_webhook_base }),
+    maxOfflineDays: row.autonomy_max_offline_days,
+    orphanDays: row.autonomy_orphan_days,
+    devicePath: row.autonomy_device_path,
+    createdAt: time(row.created_at),
+    updatedAt: time(row.updated_at),
+  };
+}

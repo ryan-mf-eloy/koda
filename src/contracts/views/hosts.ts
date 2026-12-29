@@ -65,6 +65,8 @@ export interface HostView extends Host {
   kind: 'local' | 'ssh';
   mode?: HostMode;
   linkState?: HostLinkState;
+  /** The jump host that stands in the way. Its own row says why. */
+  via?: ID;
   lastSeenAt?: ISODate;
   error?: { key: string };
   metrics?: HostMetrics;
@@ -127,6 +129,16 @@ export interface HostEnvEntry {
   secret?: boolean;
 }
 
+/** Answered once with `secrets.submitRequested`. The words are those of the server. */
+export interface HostPrompt {
+  formId: ID;
+  /** The host that asks: this one, or a jump host in front of it. */
+  hostId: ID;
+  instructions: string;
+  fields: { name: string; label: string; echo: boolean }[];
+  expiresAt: ISODate;
+}
+
 export interface HostDetailView extends HostView {
   port: number;
   username?: string;
@@ -140,6 +152,10 @@ export interface HostDetailView extends HostView {
   /** The command that needs a yes before Koda runs it, expanded for this host. */
   proxyCommand?: { command: string; sha256: string; confirmed: boolean };
   hostKey?: { alg: string; sha256: string; confirmedAt?: ISODate };
+  /** The key that the server showed last. Only this one can be trusted (L24b §5.3 rule 6). */
+  shownKey?: { alg: string; sha256: string };
+  /** What the server asks the person who connects. Only the window that connects sees it. */
+  prompt?: HostPrompt;
   defaultDir?: string;
   concurrency: number;
   env: HostEnvEntry[];

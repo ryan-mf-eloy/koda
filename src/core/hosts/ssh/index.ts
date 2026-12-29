@@ -7,6 +7,7 @@ export type { SftpSession } from './link';
 export { hostStatusOf } from './link-state';
 export type { AskPerson, LoginQuestion } from './login';
 export { createConnections, UNUSED_MS, type AskAbout, type ConnectionManager } from './manager';
+export { withOneLink } from './one-off';
 export { MAX_JUMPS, routeOf } from './route';
 export { commandHash, type Hop, type Target } from './target';
 export { systemDialer, type Dialer, type ProxyRunner } from './transport';

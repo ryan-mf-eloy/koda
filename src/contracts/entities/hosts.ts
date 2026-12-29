@@ -43,7 +43,10 @@ const HostEnvSchema = z
   .array(
     z.union([
       z.strictObject({ key: EnvKey, value: z.string().max(32_768) }),
+      /** From the form of the same call, or one that this host already has. */
       z.strictObject({ key: EnvKey, secretRef: SecretRefSchema }),
+      /** Keeps the secret that is stored under this name. The interface never has its reference. */
+      z.strictObject({ key: EnvKey, secret: z.literal(true) }),
     ]),
   )
   .max(HOST_LIMITS.envEntries);
@@ -59,7 +62,10 @@ const input = {
     .optional(),
   auth: z.enum(views.HOST_AUTH_KINDS).optional(),
   keyPath: RemotePath.nullable().optional(),
-  /** The passphrase or the password, typed in a secure form. It never travels here (R14). */
+  /**
+   * Fields `passphrase` or `password`, and one for each new secret of `env`, typed in a secure form
+   * with the target `host`. No value travels here (R14).
+   */
   secretFormId: SecureFormIdSchema.optional(),
   jumpHostId: HostIdSchema.nullable().optional(),
   transport: z.enum(views.HOST_TRANSPORTS).optional(),
@@ -84,6 +90,7 @@ export const HostViewSchema = z.strictObject({
   status: z.enum(['online', 'offline', 'connecting']),
   mode: z.enum(views.HOST_MODES).optional(),
   linkState: z.enum(views.HOST_LINK_STATES).optional(),
+  via: HostIdSchema.optional(),
   lastSeenAt: IsoTime.optional(),
   error: z.strictObject({ key: z.string().min(1).max(200) }).optional(),
   metrics: HostMetricsSchema.optional(),
@@ -125,6 +132,27 @@ export const HostDetailViewSchema = HostViewSchema.extend({
       alg: z.string().max(128),
       sha256: HostKeyFingerprintSchema,
       confirmedAt: IsoTime.optional(),
+    })
+    .optional(),
+  shownKey: z
+    .strictObject({ alg: z.string().max(128), sha256: HostKeyFingerprintSchema })
+    .optional(),
+  prompt: z
+    .strictObject({
+      formId: SecureFormIdSchema,
+      hostId: HostIdSchema,
+      instructions: z.string().max(2_048),
+      fields: z
+        .array(
+          z.strictObject({
+            name: z.string().min(1).max(64),
+            label: z.string().max(512),
+            echo: z.boolean(),
+          }),
+        )
+        .min(1)
+        .max(8),
+      expiresAt: IsoTime,
     })
     .optional(),
   defaultDir: z.string().max(4_096).optional(),
@@ -187,6 +215,8 @@ export const HostTestResultSchema = z.strictObject({
       alg: z.string().max(128),
       sha256: HostKeyFingerprintSchema,
       known: z.enum(['match', 'unknown', 'mismatch']),
+      /** The jump host that showed it. Absent for the host that was tested. */
+      via: HostIdSchema.optional(),
     })
     .optional(),
 });

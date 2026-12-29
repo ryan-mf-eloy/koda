@@ -77,6 +77,7 @@ const RowSchema = z.object({
   link_block: z.enum(['auth_failed', 'key_mismatch', 'needs_user']).nullable(),
   core_state: z.enum(views.HOST_CORE_STATES),
   core_version: z.string().nullable(),
+  core_link_token_secret: z.string().nullable(),
   agent_forwarding: flag,
   keep_connected: flag,
   /** From another version of Koda, or damaged: the next probe writes it again. */
@@ -141,6 +142,32 @@ export function recordOf(row: HostRow): HostRecord {
   };
 }
 
+/** A host that has no row: the draft of a test, and the one that is about to be made. */
+export const draftRecord = (id: string, settings: HostSettings): HostRecord => ({
+  id,
+  name: settings.name,
+  hidden: false,
+  address: settings.address,
+  port: settings.port,
+  username: settings.username,
+  auth: settings.auth,
+  keyPath: settings.key_path,
+  passphraseSecret: null,
+  passwordSecret: null,
+  jumpHostId: settings.jump_host_id,
+  transport: settings.transport,
+  alias: settings.ssh_config_alias,
+  proxyCommandSha256: null,
+  hostKey: null,
+  linkBlock: null,
+  lastError: null,
+  keepConnected: false,
+  namespace: '',
+  platform: null,
+  archivedAt: null,
+  cleanupPending: false,
+});
+
 type Cell = string | number | null;
 const cellOf = (value: unknown): Cell =>
   typeof value === 'boolean'
@@ -168,6 +195,11 @@ export function createHostRows(deps: { db: Db; clock: Clock; random(size: number
     const row = byId.get(id);
     return row === undefined ? undefined : parse(row);
   }
+
+  const nameTaken = (name: string, except?: string): boolean =>
+    conn
+      .prepare('select 1 from hosts where name = ? collate nocase and id is not ?')
+      .get(name, except ?? null) !== undefined;
 
   return {
     find,
@@ -206,10 +238,15 @@ export function createHostRows(deps: { db: Db; clock: Clock; random(size: number
         .prepare(`update hosts set ${names.map((name) => `${name} = ?`).join(', ')} where id = ?`)
         .run(...Object.values(values).map(cellOf), id);
     },
-    nameTaken: (name: string, except?: string): boolean =>
-      conn
-        .prepare('select 1 from hosts where name = ? collate nocase and id is not ?')
-        .get(name, except ?? null) !== undefined,
+    nameTaken,
+    /** Two hosts may name one bastion with different users, and a name is unique. */
+    freeName(wanted: string): string {
+      for (let count = 1; ; count += 1) {
+        const tail = count === 1 ? '' : ` ${count.toString()}`;
+        const name = wanted.slice(0, 40 - tail.length) + tail;
+        if (!nameTaken(name)) return name;
+      }
+    },
     /** Hosts that are reached through this one. */
     behind: (id: string): string[] =>
       conn

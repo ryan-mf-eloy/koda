@@ -17,7 +17,10 @@ const device = z.strictObject({ deviceId: DeviceIdSchema });
 const label = z.string().min(1).max(128);
 const Count = z.int().min(0);
 /** Kept for a year and shown in the activity log (L02 §5.6). */
-const audit = <T extends object>(event: T) => ({ ...event, audit: true }) as const;
+const audit = <T extends object>(event: T): Omit<T, 'audit'> & { audit: true } => ({
+  ...event,
+  audit: true,
+});
 /** No address of a person: a peer address or the number of a relay stream. */
 const source = z.string().max(256).nullable();
 

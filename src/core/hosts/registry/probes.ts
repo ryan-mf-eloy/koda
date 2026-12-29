@@ -1,0 +1,101 @@
+import { publishEvent } from '../../db';
+import { KodaError } from '../../kernel';
+import type { HostLink } from '../ports';
+import type { RegistryDeps } from './deps';
+import { entity } from './edit';
+import { hostChanged } from './records';
+
+type HostCapabilities = Awaited<ReturnType<RegistryDeps['probe']>>;
+const DAY = 24 * 3_600_000;
+
+/** What a host can do: at the first connect, when asked, and each day while connected (§5.8). */
+export function createProbes(deps: RegistryDeps) {
+  const { db, rows, links, clock, logger } = deps;
+  const running = new Map<string, Promise<HostCapabilities>>();
+  const timers = new Map<string, () => void>();
+
+  async function measure(link: HostLink): Promise<HostCapabilities> {
+    const { hostId } = link;
+    const facts = await deps.probe(link);
+    const row = rows.get(hostId);
+    const driver = facts.windows?.driver ?? 'posix';
+    const before = row.capabilities && (row.capabilities.windows?.driver ?? 'posix');
+    db.write((tx) => {
+      rows.update(tx, hostId, {
+        capabilities: facts,
+        platform: facts.platform,
+        probed_at: clock.now(),
+      });
+      if (before !== driver) {
+        const { platform } = facts;
+        const tier = facts.windows && { windowsTier: driver === 'winsup' ? 1 : 2 };
+        const found = { hostId: row.id, platform, driver, ...tier };
+        publishEvent(deps, tx, 'host.platform_detected', 'system', found, entity(hostId));
+      }
+      hostChanged(deps, tx, hostId);
+    });
+    return facts;
+  }
+
+  /** Callers at the same time share one. */
+  function run(link: HostLink): Promise<HostCapabilities> {
+    const { hostId } = link;
+    const known = running.get(hostId);
+    if (known) return known;
+    const work = measure(link).finally(() => {
+      running.delete(hostId);
+      plan(hostId);
+    });
+    running.set(hostId, work);
+    return work;
+  }
+
+  function stop(id: string): void {
+    timers.get(id)?.();
+    timers.delete(id);
+  }
+
+  function plan(id: string): void {
+    stop(id);
+    if (!links.current(id)) return;
+    const { probed_at: last } = rows.get(id);
+    const wait = last === null ? 0 : Math.max(0, last + DAY - clock.now());
+    timers.set(
+      id,
+      clock.setTimer(wait, () => quietly(id)),
+    );
+  }
+
+  function quietly(id: string): void {
+    const link = links.current(id);
+    if (!link) return;
+    run(link).catch((error: unknown) => {
+      // It is tried again tomorrow, or when a person asks.
+      logger.warn('host probe failed', { hostId: id, error });
+      if (links.current(id))
+        timers.set(
+          id,
+          clock.setTimer(DAY, () => quietly(id)),
+        );
+    });
+  }
+
+  const unlisten = links.onStatus((id, now, before) => {
+    if (now.state === before.state) return;
+    if (now.state === 'online') plan(id);
+    else stop(id);
+  });
+
+  return {
+    async now(id: string, signal?: AbortSignal): Promise<HostCapabilities> {
+      rows.get(id);
+      const link = links.current(id) ?? (await links.need(id, signal));
+      if (signal?.aborted) throw new KodaError('rpc.cancelled');
+      return run(link);
+    },
+    stop() {
+      unlisten();
+      for (const id of [...timers.keys()]) stop(id);
+    },
+  };
+}

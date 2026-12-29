@@ -1,0 +1,48 @@
+import type { Principal } from '@koda/contracts/principal';
+import type { probeHost } from '../probe';
+import type { CommandResult, WriteTx } from '../../db';
+import type { Logger } from '../../kernel';
+import type { FormAccess, QuestionForms, SecretStore } from '../../secrets';
+import type { HostLink } from '../ports';
+import type { Attempts, ConnectionManager } from '../ssh';
+import type { createLinkRecords, RecordDeps } from './records';
+
+/** What the registry of hosts needs. The composition fills it (L24b §4, `core/api/compose`). */
+
+export interface HostWork {
+  /** Runs that work on the host now, and worktrees whose folder is on it. */
+  of(hostId: string): { runs: number; worktrees: number };
+}
+
+/** Removes what this desktop has on a host. Throws while it is not all gone. */
+export type RemoveFromHost = (link: HostLink, signal: AbortSignal) => Promise<void>;
+
+export interface RegistryDeps extends RecordDeps {
+  records: ReturnType<typeof createLinkRecords>;
+  links: ConnectionManager;
+  attempts: Attempts;
+  secrets: Pick<SecretStore, 'claimForm' | 'peekForm' | 'deleteOwned'> & FormAccess;
+  questions: QuestionForms;
+  work: HostWork;
+  probe(link: HostLink, signal?: AbortSignal): ReturnType<typeof probeHost>;
+  remove: RemoveFromHost;
+  /** What other modules keep about a host and lose with it (R72). */
+  forgotten?(tx: WriteTx, hostId: string): void;
+  /** Modes that this version can serve. */
+  modes: readonly ('agentless' | 'remote-core')[];
+  home: string;
+  random(size: number): Uint8Array;
+  /** The name of this computer, for its own row. */
+  localName: string;
+  logger: Logger;
+}
+
+export interface Caller {
+  principal: Principal;
+  clientId: string;
+  signal?: AbortSignal | undefined;
+}
+
+/** One transaction for a command, so the idempotency row of the API commits with it. */
+export const command = <T>(deps: RegistryDeps, fn: (tx: WriteTx) => T): CommandResult<T> =>
+  deps.db.write((tx) => ({ value: fn(tx), changeSeq: deps.feed.head() }));

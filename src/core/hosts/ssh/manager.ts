@@ -34,6 +34,8 @@ export interface ConnectionManager extends HostConnections {
   edited(hostId: string): void;
   /** The key on the screen was confirmed and stored. */
   trusted(hostId: string): void;
+  /** Attempts that failed one after another. */
+  attempts(hostId: string): number;
   shown(hostId: string): ShownKey | undefined;
   showed(hostId: string, key: ShownKey): void;
   /** Another network, or awake again: what waits for its turn is tried at once. */
@@ -48,6 +50,11 @@ export function createConnections(deps: {
   random(): number;
   attempts: Attempts;
   records: LinkRecords;
+  /**
+   * What a host is owed before anybody else uses the link (L24b §5.23). The attempt waits for it.
+   * It throws only when the link was lost.
+   */
+  prepare?(link: HostLink, signal: AbortSignal): Promise<void>;
 }): ConnectionManager {
   const { clock, attempts, records } = deps;
   const book = createBook(records, (entry) => {
@@ -108,6 +115,13 @@ export function createConnections(deps: {
           onUse: () => watchUse(entry),
         },
       );
+      try {
+        await deps.prepare?.(up.link, signal);
+        if (signal.aborted) throw new KodaError('host.offline');
+      } catch (error) {
+        up.end();
+        throw asFailure(error);
+      }
       entry.up = up;
       const known = records.get(entry.id)?.platform;
       const patch = { lastSeenAt: clock.now(), ...(platform === known ? {} : { platform }) };
@@ -244,11 +258,17 @@ export function createConnections(deps: {
     status: (id) => statusOf(book.entry(id)),
     onStatus: book.listen,
     disconnect: (id) => close(book.entry(id), 'disconnect', 'disconnect'),
-    edited: (id) => close(book.entry(id), 'edited', 'edited'),
+    edited(id) {
+      const entry = book.entry(id);
+      close(entry, 'edited', 'edited');
+      // It was the key of another place.
+      entry.shown = undefined;
+    },
     trusted(id) {
       const entry = book.entry(id);
       if (entry.via === null && nextState(entry.state, 'trust')) void start(entry, 'trust');
     },
+    attempts: (id) => book.find(id)?.attempts ?? 0,
     shown: (id) => book.find(id)?.shown,
     showed(id, key) {
       book.entry(id).shown = key;
