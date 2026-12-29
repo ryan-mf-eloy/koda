@@ -80,6 +80,9 @@ export const FoundSchema = z.object({
 export const LINEAR_QUERIES = {
   self: 'query KodaSelf { viewer { id name } organization { id } }',
   issue: `query KodaTask($id: String!) { issue(id: $id) { ${ISSUE} } }`,
+  teams: `query KodaTeams($first: Int, $after: String) {
+    teams(first: $first, after: $after) {
+      nodes { id key name } pageInfo { hasNextPage endCursor } } }`,
   team: `query KodaTeam($id: String!) { team(id: $id) { id name
     states(first: 250) { nodes { id name type position } }
     members(first: 250) { nodes { id name } } } }`,

@@ -8,7 +8,7 @@ Review the connection methods in order. `oauth-mcp`, `token` (Authorization).
 
 ## Permissions to review
 
-- Read issues (read). `list_issues`, `get_issue`, `list_projects`, `list_cycles`, `list_comments`, `search_issues`
+- Read issues (read). `list_issues`, `get_issue`, `list_projects`, `list_cycles`, `list_comments`, `search_issues`, `list_teams`
 - Create and update issues (write). `create_issue`, `update_issue`, `save_issue`
 - Comment (write). `create_comment`
 - Manage workflows (write). `update_team`, `update_template`

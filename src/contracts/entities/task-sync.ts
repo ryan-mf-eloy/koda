@@ -22,6 +22,7 @@ export const TASK_SOURCE_LIMITS = {
   upstreamStates: 500,
   upstreamUsers: 1_000,
   scopeNameMax: 300,
+  scopes: 500,
 } as const;
 
 export const TaskSourceIdSchema = idSchema('tsl');
@@ -99,6 +100,13 @@ export const TaskSourcePreviewSchema = z.strictObject({
   needs: z.literal('api-credential').optional(),
 });
 
+/** `taskSources.scopes`: a team or project that can be linked. The key is the prefix of its issues. */
+export const TaskScopeSchema = z.strictObject({
+  id: UpstreamIdSchema,
+  key: z.string().min(1).max(64).nullable(),
+  name: z.string().max(TASK_SOURCE_LIMITS.scopeNameMax),
+});
+
 /** One result of `tasks.searchExternal`. `imported` names the task that already holds the issue. */
 export const ExternalTaskSchema = z.strictObject({
   ref: UpstreamIdSchema,
@@ -157,6 +165,7 @@ export type TaskSource = z.infer<typeof TaskSourceSchema>;
 export type TaskStateMap = z.infer<typeof TaskStateMapSchema>;
 export type TaskSourceLink = z.infer<typeof TaskSourceLinkSchema>;
 export type TaskSourcePreview = z.infer<typeof TaskSourcePreviewSchema>;
+export type TaskScope = z.infer<typeof TaskScopeSchema>;
 export type ExternalTask = z.infer<typeof ExternalTaskSchema>;
 export type TaskSyncField = z.infer<typeof TaskSyncFieldSchema>;
 export type TaskHoldReason = z.infer<typeof TaskHoldReasonSchema>;

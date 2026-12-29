@@ -98,6 +98,8 @@ export function linearApi(token: string, now: () => number) {
         return { viewer: { id: 'koda-user', name: 'Koda' }, organization: { id: 'org' } };
       case 'KodaChanges':
         return { issues: page(all, variables['issues']), comments: page([], undefined) };
+      case 'KodaTeams':
+        return { teams: { nodes: [TEAM], pageInfo: { hasNextPage: false, endCursor: null } } };
       case 'KodaTeam':
         return {
           team:

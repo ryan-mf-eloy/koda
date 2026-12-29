@@ -71,6 +71,9 @@ it('L17 AC 47: without an API credential the issues come over MCP, and nothing c
   await expect(x.link()).rejects.toMatchObject({
     code: 'integrations.api_credential_required',
   });
+  // This server has no tool for it.
+  const account = { source: 'linear', accountId: x.accountId } as const;
+  expect(await client.taskSources.scopes(account)).toEqual([]);
   const link = await x.link({ importMode: 'manual' });
   expect(link).toMatchObject({ transport: 'mcp', scopeName: 'Engineering' });
   await expect(x.twoWay(link.id)).rejects.toMatchObject({ code: 'tasks.transport_read_only' });

@@ -36,16 +36,16 @@ const auto = { id: ids.automation };
 const change = { changeSeq: 4 };
 
 describe('the M7 contract (contract 0.8)', () => {
-  it('has 23 queries and 71 commands: 71 open to a device, 9 after a yes, 14 only here', () => {
+  it('has 24 queries and 71 commands: 72 open to a device, 9 after a yes, 14 only here', () => {
     const count = (test: (m: ProcedureMeta) => boolean) => m7.filter(([, m]) => test(m)).length;
-    expect(m7).toHaveLength(94);
+    expect(m7).toHaveLength(95);
     expect({
       query: count((m) => m.kind === 'query'),
       command: count((m) => m.kind === 'command'),
       local: count((m) => m.access === 'local-only'),
       remote: count((m) => m.access === 'remote-allowed'),
       approval: count((m) => m.access === 'remote-with-approval'),
-    }).toEqual({ query: 23, command: 71, local: 14, remote: 71, approval: 9 });
+    }).toEqual({ query: 24, command: 71, local: 14, remote: 72, approval: 9 });
   });
 
   it('keeps every stop working while the Core leaves and the disk is full', () => {

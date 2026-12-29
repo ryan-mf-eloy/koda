@@ -179,3 +179,15 @@ it('L17 §2.2.1: a filter is one clause inside the project', async () => {
       code: 'tasks.invalid_filter',
     });
 });
+
+it('L17 §5.10.2: the projects of an account are listed page by page', async () => {
+  const project = (n: number) => ({ id: n.toString(), key: `P${n.toString()}`, name: 'Project' });
+  const { directory, calls } = api({
+    'GET /project/search': ({ query }: JiraRequest) => ({
+      values: query?.['startAt'] === '0' ? [project(1), project(2)] : [project(3)],
+      isLast: query?.['startAt'] !== '0',
+    }),
+  });
+  expect(await directory.scopes('acc', 500, signal)).toEqual([project(1), project(2), project(3)]);
+  expect(calls.map(({ query }) => query?.['startAt'])).toEqual(['0', '2']);
+});

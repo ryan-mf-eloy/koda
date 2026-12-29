@@ -8,6 +8,9 @@ const desktop = sourcesDesktop(() => startFakeProviderServer([...defaultRoutes])
 
 it('L17 AC 35: an issue of Linear becomes a task from outside, once', async () => {
   const x = await desktop();
+  expect(await x.t.client.taskSources.scopes({ source: 'linear', accountId: x.accountId })).toEqual(
+    [{ id: 'T1', key: 'ENG', name: 'Engineering' }],
+  );
   const comments = Array.from({ length: 25 }, (_, n) => ({
     id: `c${String(n)}`,
     body: `Note ${String(n)}`,

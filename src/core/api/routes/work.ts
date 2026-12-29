@@ -70,6 +70,9 @@ export function workRoutes(os: Implementer, services: WorkServices = {}) {
     },
     taskSources: {
       list: os.taskSources.list.handler(call('taskSources.list', services.taskSources?.list)),
+      scopes: os.taskSources.scopes.handler(
+        call('taskSources.scopes', services.taskSources?.scopes),
+      ),
       preview: os.taskSources.preview.handler(
         call('taskSources.preview', services.taskSources?.preview),
       ),
