@@ -619,8 +619,12 @@ and disappears on `ready`. Budget: Core crash â†’ window ready with fresh data â
 - A matching change supersedes pending `runtimes.list`, `runtimes.capabilities`,
   `providers.subscriptionOptions`, `guardrails.enforcement`, `sessions.list` and
   `conversations.list` or `conversations.get` reads. Keep the same 50 ms window for
-  subscribers. A loader whose first request was superseded before mounting can make one
-  fresh attempt while that cache entry still exists (R4044).
+  subscribers (R4044).
+- A loader outside React (`readQuery`) subscribes until its entry holds a current value or a
+  final error. It therefore shares the debounce and the retries of the cache. After five
+  superseded or retried reads it makes one direct call and uses that answer, so frequent
+  changes cannot delay it forever. Report `legacy-unavailable` only for a procedure the Core
+  does not serve. Dropping the cache rejects the loader with `rpc.cancelled` (R4095).
 - Context usage, knowledge indexing and embedding progress coalesce feed-triggered reads
   for 500 ms per key. An invalidation during a request supersedes the older response.
   Summary rows returned by a save cannot replace the richer detail responses of memory,

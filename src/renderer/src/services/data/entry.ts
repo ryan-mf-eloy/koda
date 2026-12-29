@@ -68,6 +68,8 @@ export interface CacheEntry {
   retryTimer: unknown;
   refetchTimer: unknown;
   listeners: Set<() => void>;
+  /** Internal: loaders to reject when the entry leaves the cache. */
+  onDrop: Set<() => void>;
   snapshot: QuerySnapshot;
 }
 
