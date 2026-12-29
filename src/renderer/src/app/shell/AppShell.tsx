@@ -2,6 +2,7 @@ import { Outlet } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { AgentImportReviewProvider } from '@/features/settings';
 import { AgentImportReview, ArtifactViewerHost } from '@/features/agents';
+import { InboxToasts } from '@/features/inbox';
 import { QuickSearch } from '@/features/search';
 import { StatusBar } from '@/features/statusbar';
 import { RightPanelProvider } from '@/shared/layout';
@@ -22,6 +23,7 @@ export function AppShell() {
     <RightPanelProvider>
       <ShellFrame />
       <QuickSearch />
+      <InboxToasts />
     </RightPanelProvider>
   );
 }

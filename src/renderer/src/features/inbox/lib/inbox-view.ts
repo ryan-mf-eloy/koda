@@ -1,0 +1,55 @@
+import type { CoreInboxItem, InputOf } from '@/services';
+import { legacyEntityId, legacyRoute } from '@/services';
+import { translateMessage } from '@/shared/i18n/translate-message';
+
+export const FILTERS = ['all', 'needs-you', 'mentions', 'finished', 'failed'] as const;
+export type InboxFilter = InputOf<'inbox.list'>['filter'];
+export type InboxKind = CoreInboxItem['kind'];
+export type InboxAction = NonNullable<CoreInboxItem['actions']>[number];
+export type DecisionOption = NonNullable<CoreInboxItem['decision']>['options'][number];
+
+/** An item with its texts in the person's language and the ids the routes use (L25 §9). */
+export interface InboxEntry extends Omit<CoreInboxItem, 'title' | 'body' | 'agentId'> {
+  title: string;
+  body: string;
+  agentId?: string;
+  /** A decision nobody answered yet: the Core does not let it be marked read (L25 §4.1). */
+  waiting: boolean;
+}
+
+const text = (value: CoreInboxItem['title']) =>
+  'raw' in value ? value.raw : translateMessage(value);
+
+const FORM = 'inbox.form';
+const WAITS = new Set<InboxAction['id']>(['send-all', 'apply', 'run-now']);
+
+function isWaiting(item: CoreInboxItem): boolean {
+  if (item.kind !== 'decision' || item.read) return false;
+  if (item.decision) return item.decision.resolvedOptionId === undefined;
+  if ('key' in item.title && item.title.key === FORM) return true;
+  return (item.actions ?? []).some((action) => WAITS.has(action.id));
+}
+
+export function toEntry(item: CoreInboxItem): InboxEntry {
+  const { title, body, agentId, ...rest } = item;
+  return {
+    ...rest,
+    title: text(title),
+    body: body ? text(body) : '',
+    href: legacyRoute(item.href),
+    ...(agentId ? { agentId: legacyEntityId(agentId) } : {}),
+    waiting: isWaiting(item),
+  };
+}
+
+/** The id `step` rows away from `currentId`, clamped to the list. */
+export function stepSelection(
+  ids: readonly string[],
+  currentId: string | undefined,
+  step: number,
+): string | undefined {
+  if (!ids.length) return undefined;
+  const index = currentId ? ids.indexOf(currentId) : -1;
+  if (index < 0) return ids[0];
+  return ids[Math.min(ids.length - 1, Math.max(0, index + step))];
+}

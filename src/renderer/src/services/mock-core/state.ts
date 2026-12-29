@@ -29,6 +29,7 @@ import { MockPolicy } from './policy';
 import { MockProviders } from './providers-state';
 import type { MockSeed } from './seed';
 import { MOCK_SETTING_DEFAULTS } from './settings-defaults';
+import { MockInbox } from './inbox/store';
 import { MockWork } from './work/rows';
 import { seedWork } from './work/seed';
 
@@ -66,7 +67,8 @@ export class MockState {
   readonly storageJobs = new Map<string, JobSnapshot>();
   readonly exports = new Map<string, string>();
   readonly backups: Backup[] = [];
-  readonly snoozes = new Map<string, number>();
+  /** What the person did with inbox items, and the items of the demo (L25). */
+  readonly inbox: MockInbox;
   profile: User;
   readonly settings = new Map<string, unknown>();
   onboarding: { completedAt: string | null; skipped: boolean };
@@ -115,6 +117,7 @@ export class MockState {
     this.code = new MockCode(kernel, seed.agents.length > 0);
     this.work = new MockWork(kernel);
     seedWork(this.work, seed.agents.length > 0);
+    this.inbox = new MockInbox(seed.agents.length > 0);
     this.connections = new Connections(seed.agents.length > 0);
     this.tools = new MockTools(kernel);
     this.files = new MockFiles(kernel);

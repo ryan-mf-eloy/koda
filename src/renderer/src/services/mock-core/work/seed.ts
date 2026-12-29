@@ -19,7 +19,7 @@ const stateId = (slug: string): Task['stateId'] =>
 const ID = /\/(chat|code)\/([a-z0-9-]+)/;
 
 /** `/chat/dm-rune` → `/chat/cnv_…`, `/code/acme-web/…` → `/code/rep_…/…`. */
-const coreHref = (href: string) =>
+export const coreHref = (href: string) =>
   href.replace(ID, (_, area: string, slug: string) =>
     area === 'chat' ? `/chat/${fixtureId('cnv', slug)}` : `/code/${fixtureId('rep', slug)}`,
   );

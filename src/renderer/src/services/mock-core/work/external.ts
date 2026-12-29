@@ -4,6 +4,7 @@ import { issue } from '../forge/lists';
 import type { MockContext } from '../handlers/types';
 import { fail } from '../kernel';
 import { KodaError } from '@koda/contracts/errors';
+import { heldPushes } from '../inbox/pushes';
 import { applyChange, SYSTEM, type TaskChange } from './change';
 import { importedIssue, importIssue } from './issues';
 import { checkAgent, newRow } from './new-row';
@@ -147,12 +148,14 @@ export const externalHandlers: WorkHandlers = {
   'tasks.resolvePush': command('tasks.resolvePush', ({ id, outboxIds, action, edited }, ctx) => {
     const { work } = ctx.state;
     const row = work.row(id);
-    const held = row.pushes.filter((push) => push.state === 'awaiting-user');
+    const held = heldPushes(row);
     const chosen = outboxIds ? held.filter((push) => outboxIds.includes(push.id)) : held;
     if (chosen.length === 0 || chosen.length < (outboxIds?.length ?? 0))
       fail('tasks.push_not_found');
     // The demo tracker takes a value the moment it is sent.
     settle(row, chosen);
+    if (heldPushes(row).length === 0) ctx.state.inbox.settle(row, held);
+    ctx.kernel.change('inbox', null);
     const change = action === 'push' && edited ? fieldChange(work, edited.field, edited.value) : {};
     followChange(ctx, row, applyChange(work, row, { ...change, touched: true }));
     return work.detail(row);
