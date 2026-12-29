@@ -110,6 +110,7 @@ picker in new conversation / task / worktree dialogs, the mirror banner on host 
 | `autonomy`                  | TEXT    | no   | `'off'`       | `off` \| `on` — "Run on its own" (§5.33, R62); `on` only in `remote-core` mode                                                                                                                                |
 | `autonomy_ack_version`      | INTEGER | yes  | NULL          | version of the risk statement the user acknowledged (§5.33); a newer statement asks again                                                                                                                     |
 | `autonomy_acked_at`         | INTEGER | yes  | NULL          |                                                                                                                                                                                                               |
+| `autonomy_device_path`      | INTEGER | no   | 0             | 1 = paired devices may answer this host through a room of its own (R4482); only while `autonomy = 'on'`                                                                                                       |
 | `boot_service`              | TEXT    | no   | `'none'`      | `none` \| `requested` \| `installed` \| `failed` (§5.33.5)                                                                                                                                                    |
 | `autonomy_webhook_base`     | TEXT    | yes  | NULL          | public `https://` base URL the user points at the host's webhook listener (§5.33.6)                                                                                                                           |
 | `autonomy_max_offline_days` | INTEGER | yes  | 30            | the install lease (R78): 1–365, NULL = "until I change it"; an install whose lease ran out stops firing on the host (§5.33.8)                                                                                 |
@@ -195,6 +196,22 @@ Index `(host_id, state)`, `(session_id)`. A row is kept 30 days after the later 
 `created_at` (a run that ended long before a late reconnect still gets its full 30 days, edge5#13),
 and never while a `deferred_home_calls` row the host still lists or a `host_home_calls` row with
 outcome `needs_user` or `pending_approval` names the run.
+
+#### `host_approvals` (phase 2, R4478)
+
+How far the desktop's copy of a host approval came (§4.7, §5.18). `approvals` knows no forwarding,
+so its own row ends as `answered`, `expired` or `cancelled`.
+
+| Column                                      | Type                | Null | Default     | Constraints / notes                                                                      |
+| ------------------------------------------- | ------------------- | ---- | ----------- | ---------------------------------------------------------------------------------------- |
+| `approval_id`                               | TEXT                | no   | —           | PK, FK `approvals.id` ON DELETE CASCADE                                                  |
+| `host_id`                                   | TEXT                | no   | —           | FK `hosts.id` ON DELETE CASCADE; index `(host_id, state)` for `pending` and `forwarding` |
+| `run_id`                                    | TEXT                | no   | —           | the run on the host; index                                                               |
+| `state`                                     | TEXT                | no   | `'pending'` | `pending` \| `forwarding` \| `answered` \| `expired` \| `resolved`                       |
+| `answer_json`, `answered_by`, `answered_at` | TEXT, TEXT, INTEGER | yes  | NULL        | the queued answer; all or none                                                           |
+| `outcome`                                   | TEXT                | yes  | NULL        | `applied` \| `expired` \| `already_resolved`, as the host reported it                    |
+| `reason`                                    | TEXT                | yes  | NULL        | why it closed without an answer, for example `mirror_detached`                           |
+| `created_at`, `updated_at`                  | INTEGER             | no   | —           |                                                                                          |
 
 ### 2.5 Columns owned by other documents
 
@@ -289,7 +306,7 @@ its namespace only, by turning its opt-in off, `hosts.forget` and `hosts.archive
 | `host_oauth_grants`   | `ref` TEXT PK (vault ref), `token_url`, `client_json`, `access_expires_at` INTEGER                                                                                                                                                                            | only with "Run on its own": OAuth grants made for this host (L16 §5.11 `authorizeHost`); the refresh token is a `host_vault` entry, refreshed by the host itself                                                                                                                                 |
 | `worker_results`      | `call_id` TEXT PK, `worker_run_id` TEXT, `result_json` TEXT, `at`                                                                                                                                                                                             | results of desktop-side workers delivered by `hostlink.workers.result` (§5.32); kept until the caller's root run has been terminal 30 days (no shorter time limit, so a result re-sent days later applies once)                                                                                  |
 | `link_installs`       | `install_id` TEXT PK, `automation_id`, `generation` INTEGER, `desired` (`installed` \| `paused` \| `removed`), `desired_reason`, `rev`, `template_sha256`, `lease_until` NULL, `resume_after`, `applied_at`                                                   | the desired state as last reconciled (§5.33.4); L18's host tables hold the definition; a lower `generation` than the stored one is ignored                                                                                                                                                       |
-| `install_tombstones`  | `install_id` TEXT PK, `automation_id`, `generation`, `intake_json`, `last_scheduled_at`, `at`                                                                                                                                                                 | installs the desktop removed (R78); a later desired `installed` for the id is answered `tombstoned`; the intake state is returned in every reconcile until the desktop drops the id from its list; kept 90 days after that                                                                       |
+| `install_tombstones`  | `install_id` TEXT PK, `automation_id`, `generation`, `intake_json`, `last_scheduled_at`, `dropped_at` (when the desktop left the id out of its list), `at`                                                                                                    | installs the desktop removed (R78); a later desired `installed` for the id is answered `tombstoned`; the intake state is returned in every reconcile until the desktop drops the id from its list; kept 90 days after that                                                                       |
 
 The host Core's other tables are the normal L02 schema; installed automations use L18's own tables
 (`automations`, `automation_runs`, `event_polls`, webhooks) in the host database (§5.33.4). Without

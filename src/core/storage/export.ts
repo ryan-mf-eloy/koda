@@ -29,12 +29,24 @@ export const EXPORT_EMPTIED_TABLES = [
   'remote_devices',
   'remote_pairings',
   'remote_push_subscriptions',
+  'remote_blocks',
   'bridge_pairings',
   'bridge_codes',
   'secure_forms',
   'device_settings',
   'event_cursors',
   'notification_log',
+  // What a Core keeps as the host of a desktop (L24b §2.7). It has no meaning on another machine.
+  'link_state',
+  'link_tombstones',
+  'link_dedupe',
+  'deferred_home_calls',
+  'worker_results',
+  'host_oauth_grants',
+  'host_vault',
+  'autonomy_state',
+  'link_installs',
+  'install_tombstones',
 ] as const;
 
 /** L02 §5.10: `kernel_meta` keys removed from the exported copy (storage-secrets #14). */

@@ -72,6 +72,11 @@ import { notificationLog } from './20261225001000_notification_log';
 import { runStart } from './20261225001100_run_start';
 import { usageReports } from './20261229000000_usage_reports';
 import { computerInit } from './20261230000000_computer_init';
+import { remoteInit } from './20261231000000_remote_init';
+import { hostsInit } from './20261231000100_hosts_init';
+import { hostLink } from './20261231000200_host_link';
+import { hostAutonomy } from './20261231000300_host_autonomy';
+import { hostSide } from './20261231000400_host_side';
 import type { Migration } from './types';
 
 export type { Migration } from './types';
@@ -152,6 +157,11 @@ export const MIGRATIONS: readonly Migration[] = [
   runStart,
   usageReports,
   computerInit,
+  remoteInit,
+  hostsInit,
+  hostLink,
+  hostAutonomy,
+  hostSide,
 ];
 
 /** The newest migration id: the `schema.head` of a database this binary has migrated. */

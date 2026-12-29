@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { migratedTestDb, type MigratedTestDb } from '../testing';
+import { M10_ROWS } from './m10-rows-fixture';
 import { M7_ROWS } from './m7-rows-fixture';
 
 /**
@@ -165,12 +166,13 @@ const ROWS: Record<string, string> = {
   // M9 (L23 §2.1, §2.2).
   browser_profiles: `insert into browser_profiles (id, kind, agent_id, created_at) values ('bpr_1', 'agent', 'agt_1', 0)`,
   computer_sessions: `insert into computer_sessions (id, kind, run_id, session_id, agent_id, profile_id, driver, started_at) values ('cus_1', 'browser', 'run_1', 'ses_1', 'agt_1', 'bpr_1', 'playwright', 0)`,
+  ...M10_ROWS,
 };
 
 let t: MigratedTestDb | undefined;
 afterEach(() => t?.close());
 
-describe('M1 through M9 schema with foreign_keys = ON (R98)', () => {
+describe('M1 through M10 schema with foreign_keys = ON (R98)', () => {
   it('takes a minimal row in every table', () => {
     t = migratedTestDb();
     const conn = t.db.conn;

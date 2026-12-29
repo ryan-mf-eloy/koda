@@ -2604,6 +2604,15 @@ separately in the M3 exit gate.
 | R4497 | Local addresses in a shared context | The proxy cannot tell which run opened a connection. An address of this computer or of the local network is open only while every run with a page in the context may reach it.                                                                                                                                 |
 | R4498 | Code of a busy screen or profile    | `computer.busy` joins the M9 catalogue, retryable, 34 codes. `ComputerSessions.open` rejects with it and the engine holds the run `computer-busy`, so it never reaches a tool result.                                                                                                                          |
 
+## M10 freeze
+
+| Id    | Subject             | Decision                                                                                                                                                                                      |
+| ----- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| R4575 | Blocks in an export | `remote_blocks` is emptied like the devices: it names addresses of the network of this machine, and an archive could lock its reader out.                                                     |
+| R4477 | Host ids            | `host_id` stays plain text without a foreign key in the 20 tables that had it before M10. The new tables use real keys. Each owner checks the id when it writes. Replaces R2366.              |
+| R4478 | Copied approvals    | `host_approvals` holds how far the copy of a host approval came (L24b §4.7), its queued answer and the outcome on the host. The approval itself ends as `answered`, `expired` or `cancelled`. |
+| R4479 | One schema          | The desktop and the host Core run the same migrations. The tables of L24b §2.7 stay empty on a desktop and an export empties them.                                                            |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

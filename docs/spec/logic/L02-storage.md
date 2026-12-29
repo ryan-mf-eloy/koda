@@ -291,7 +291,7 @@ renames or drops a table updates this index in the same change (static test, §1
 | sync_jobs                                                                                                                                                                                                                                                          | L22                                                       | what `StatusSnapshot.sync` summarises                                                                    | `id`, `kind`, `target_id`                                                                                              |
 | browser_profiles, computer_sessions                                                                                                                                                                                                                                | L23                                                       | browser profiles; computer-use sessions                                                                  | `id` `bpr_` / `id` `cus_`                                                                                              |
 | remote_devices, remote_pairings, remote_push_subscriptions, remote_blocks                                                                                                                                                                                          | L24                                                       | paired devices, pairing, push, lockouts                                                                  | `id` `dev_`, `public_key`, `scopes`, `state`, `expires_at` / `id` `pai_` / …                                           |
-| hosts, host_forwards, host_sync, host_runs, host_installs, host_vault_index, host_delegations, host_home_calls                                                                                                                                                     | L24b                                                      | SSH hosts, forwards, remote-core sync, dispatch outbox, autonomy installs, host vault index, delegations | `id` `hst_` / `id` `pfw_` / `host_id` / `run_id` / `automation_id` / `host_id`+`ref` / `call_id` / `host_id`+`call_id` |
+| hosts, host_forwards, host_sync, host_runs, host_approvals, host_installs, host_vault_index, host_delegations, host_home_calls                                                                                                                                     | L24b                                                      | SSH hosts, forwards, remote-core sync, dispatch outbox, autonomy installs, host vault index, delegations | `id` `hst_` / `id` `pfw_` / `host_id` / `run_id` / `automation_id` / `host_id`+`ref` / `call_id` / `host_id`+`call_id` |
 | link_state, link_tombstones, link_dedupe, link_installs, install_tombstones, host_vault, autonomy_state, deferred_home_calls, host_oauth_grants, worker_results                                                                                                    | L24b (host Core database only, §2.7)                      | host side of the link, installs, host vault, autonomy, deferred home calls                               | see L24b §2.7                                                                                                          |
 | search_docs, search_fts, inbox_items, notification_log, search_titles_tri, needs_you                                                                                                                                                                               | L25                                                       | unified search; inbox; notifications sent                                                                | `rowid` INTEGER PK / `id` `inb_`, `kind` / `inbox_item_id`+`target`                                                    |
 | profile                                                                                                                                                                                                                                                            | L26                                                       | the local user                                                                                           | `id` = `usr_local`                                                                                                     |
@@ -750,23 +750,24 @@ file in `src/core/db/migrations/2026121400*`) leave out these columns and tables
 migration at the named milestone adds them (a column with `ALTER TABLE … ADD COLUMN`, plus its
 index).
 
-| Table                  | Deferred column or table                                                                                     | Owner          | Added at |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------ | -------------- | -------- |
-| `settings`             | `mac` (row MAC; arrives with the row MAC)                                                                    | L26 §2.1, L03  | M3       |
-| `secure_forms`         | `run_id` (FK `runs(id)` ON DELETE CASCADE; until then "required when `origin = 'agent'`" is checked in code) | L03 §2         | M3       |
-| `guardrail_narrowings` | whole table (with the row MAC)                                                                               | L03 §2         | M3       |
-| `conversations`        | `active_session_id` (FK `sessions.id`)                                                                       | L06 §2.1       | M3       |
-| `conversations`        | `external_thread_key` (unique: M3 adds the column and a unique index, since `ADD COLUMN` cannot be `UNIQUE`) | L06 §2.1       | M3       |
-| `conversations`        | `worktree_id` (FK `worktrees.id`)                                                                            | L06 §2.1, L20  | M6       |
-| `conversations`        | `task_id` (FK `tasks.id`)                                                                                    | L06 §2.1, L17  | M7       |
-| `conversations`        | `automation_id` (FK `automations.id`)                                                                        | L06 §2.1, L18  | M7       |
-| `conversations`        | `host_id` (FK `hosts.id`)                                                                                    | L06 §2.1, L24b | M10      |
-| `agent_storage_usage`  | whole table                                                                                                  | L10, §5.12     | M4       |
-| `agent_imports`        | whole table (agent export/import)                                                                            | L10 §2         | M4       |
+| Table                  | Deferred column or table                                                                                     | Owner         | Added at |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------ | ------------- | -------- |
+| `settings`             | `mac` (row MAC; arrives with the row MAC)                                                                    | L26 §2.1, L03 | M3       |
+| `secure_forms`         | `run_id` (FK `runs(id)` ON DELETE CASCADE; until then "required when `origin = 'agent'`" is checked in code) | L03 §2        | M3       |
+| `guardrail_narrowings` | whole table (with the row MAC)                                                                               | L03 §2        | M3       |
+| `conversations`        | `active_session_id` (FK `sessions.id`)                                                                       | L06 §2.1      | M3       |
+| `conversations`        | `external_thread_key` (unique: M3 adds the column and a unique index, since `ADD COLUMN` cannot be `UNIQUE`) | L06 §2.1      | M3       |
+| `conversations`        | `worktree_id` (FK `worktrees.id`)                                                                            | L06 §2.1, L20 | M6       |
+| `conversations`        | `task_id` (FK `tasks.id`)                                                                                    | L06 §2.1, L17 | M7       |
+| `conversations`        | `automation_id` (FK `automations.id`)                                                                        | L06 §2.1, L18 | M7       |
+| `agent_storage_usage`  | whole table                                                                                                  | L10, §5.12    | M4       |
+| `agent_imports`        | whole table (agent export/import)                                                                            | L10 §2        | M4       |
 
 The row-MAC columns that M1 does create (`trusted_folders.mac`, `agents.perm_mac`) default to
 `'unsigned'` until M3. `notification_log` and `needs_you` (L25 §2.3, §2.4) and the session, run and
-message tables of L06 arrive with their milestones' features (M7, M3), not under this rule.
+message tables of L06 arrive with their milestones' features (M7, M3), not under this rule. Every
+`host_id` that predates M10 stays plain text without a foreign key: SQLite cannot add one without a
+rebuild of 20 tables, and their history must outlive a host (R4477).
 
 Columns that exist before their target table stay plain references: `runs.task_id`,
 `runs.automation_run_id`, `worktrees.task_id`, `needs_you.task_id` and
@@ -1024,7 +1025,11 @@ sha256, bytes }[] }`), `db/koda.db`, `blobs/…`, and `workspace/agents/<agent-s
 - The exported database is built in `tmp/` in three steps (core#36): `VACUUM INTO` a copy; open the
   copy with `PRAGMA secure_delete=ON` and empty these tables: `secrets`, `vault_keys`,
   `idempotency_keys`, `change_feed`, `processes`, `remote_devices`, `remote_pairings`,
-  `remote_push_subscriptions`, `bridge_pairings`, `bridge_codes` (storage-secrets #6),
+  `remote_push_subscriptions`, `remote_blocks` (it names addresses of this network, R4575),
+  `bridge_pairings`, `bridge_codes` (storage-secrets #6), every table that a Core fills only as the
+  host of a desktop (L24b §2.7: `link_state`, `link_tombstones`, `link_dedupe`, `link_installs`,
+  `install_tombstones`, `deferred_home_calls`, `worker_results`, `host_vault`, `autonomy_state`,
+  `host_oauth_grants`, R4479),
   `secure_forms`, `device_settings`, `event_cursors` (every consumer position from M7 on, and L18
   §2.5 says where each one starts again, R4104), `notification_log` (what this machine and its
   paired devices showed, L25 §2.3, R4135), and `jobs` except `queued` rows with

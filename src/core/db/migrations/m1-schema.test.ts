@@ -225,6 +225,33 @@ const M1_TABLES: Record<string, readonly string[]> = {
     'usage_projection_state',
   ],
   '20261230000000_computer_init': ['browser_profiles', 'computer_sessions'],
+  '20261231000000_remote_init': [
+    'remote_devices',
+    'remote_pairings',
+    'remote_push_subscriptions',
+    'remote_blocks',
+  ],
+  '20261231000100_hosts_init': ['hosts', 'host_forwards'],
+  '20261231000200_host_link': [
+    'host_sync',
+    'host_runs',
+    'host_approvals',
+    'host_delegations',
+    'host_home_calls',
+  ],
+  '20261231000300_host_autonomy': ['host_installs', 'host_vault_index'],
+  '20261231000400_host_side': [
+    'link_state',
+    'link_tombstones',
+    'link_dedupe',
+    'deferred_home_calls',
+    'worker_results',
+    'host_vault',
+    'autonomy_state',
+    'host_oauth_grants',
+    'link_installs',
+    'install_tombstones',
+  ],
 };
 
 const M3_FIRST = '20261221000000_engine_sessions';
@@ -257,11 +284,11 @@ function indexes(table: string): string[] {
 }
 
 describe('M1 schema', () => {
-  it('registers the migrations through M9 and applies them in id order', () => {
+  it('registers the migrations through M10 and applies them in id order', () => {
     const ids = MIGRATIONS.map((m) => m.id).sort();
     expect(ids).toEqual(Object.keys(M1_TABLES).sort());
-    expect(ids).toHaveLength(74);
-    expect(SCHEMA_HEAD).toBe('20261230000000_computer_init');
+    expect(ids).toHaveLength(79);
+    expect(SCHEMA_HEAD).toBe('20261231000400_host_side');
     expect(t.db.conn.prepare('select id from schema_migrations order by id').pluck().all()).toEqual(
       ids,
     );

@@ -46,17 +46,17 @@ entries, CLI install/sign-in state), Settings → Labs (runtime flags and disclo
 
 Primary key `(host_id, kind)`.
 
-| Column          | Type    | Null | Default  | Notes                                                                                        |
-| --------------- | ------- | ---- | -------- | -------------------------------------------------------------------------------------------- |
-| `host_id`       | TEXT    | no   | —        | FK `hosts.id` ON DELETE CASCADE; `hst_local` for this machine (L24b §2.1)                    |
-| `kind`          | TEXT    | no   |          | `claude-cli` \| `codex` \| `copilot` \| `grok` \| `acp:<agent id>`                           |
-| `path`          | TEXT    | yes  | null     | absolute realpath of the binary on that host; null = not found                               |
-| `path_source`   | TEXT    | no   | `'auto'` | `auto` \| `user`                                                                             |
-| `version`       | TEXT    | yes  | null     | parsed semver                                                                                |
-| `supported`     | INTEGER | no   | 0        | 1 if `version ≥ min_version` (§5.3)                                                          |
-| `features_json` | TEXT    | no   | `'{}'`   | detected flags (`effortFlag`, `authStatusCmd`, `permissionPromptTool`, `httpHooks`, `steer`) |
-| `platform`      | TEXT    | no   | —        | `darwin` \| `linux` \| `win32` and arch of that host (from L24b §5.8 for hosts)              |
-| `detected_at`   | INTEGER | no   |          | ms                                                                                           |
+| Column          | Type    | Null | Default  | Notes                                                                                                      |
+| --------------- | ------- | ---- | -------- | ---------------------------------------------------------------------------------------------------------- |
+| `host_id`       | TEXT    | no   | —        | Host, no foreign key (R4477: forgetting a host deletes its rows); `hst_local` for this machine (L24b §2.1) |
+| `kind`          | TEXT    | no   |          | `claude-cli` \| `codex` \| `copilot` \| `grok` \| `acp:<agent id>`                                         |
+| `path`          | TEXT    | yes  | null     | absolute realpath of the binary on that host; null = not found                                             |
+| `path_source`   | TEXT    | no   | `'auto'` | `auto` \| `user`                                                                                           |
+| `version`       | TEXT    | yes  | null     | parsed semver                                                                                              |
+| `supported`     | INTEGER | no   | 0        | 1 if `version ≥ min_version` (§5.3)                                                                        |
+| `features_json` | TEXT    | no   | `'{}'`   | detected flags (`effortFlag`, `authStatusCmd`, `permissionPromptTool`, `httpHooks`, `steer`)               |
+| `platform`      | TEXT    | no   | —        | `darwin` \| `linux` \| `win32` and arch of that host (from L24b §5.8 for hosts)                            |
+| `detected_at`   | INTEGER | no   |          | ms                                                                                                         |
 
 On a remote-core host the host Core keeps its own `runtime_installs` (one row per kind, `host_id =
 hst_local` in its own database) and uses only those; the desktop's rows for that host come from the
@@ -100,7 +100,7 @@ own runtime, so the key is `(session_id, agent_id)` (core#22). L06 no longer has
 | `native_mode`               | TEXT    | yes  | null      | the runtime's own mode/policy value actually used                                                                                                                   |
 | `mediation`                 | TEXT    | no   | `'none'`  | `native` \| `http-hook` \| `helper` \| `handler` \| `acp` \| `none` (§5.6)                                                                                          |
 | `guarantee_level`           | TEXT    | no   |           | `full` \| `partial` \| `minimal` (§5.9)                                                                                                                             |
-| `host_id`                   | TEXT    | yes  | null      | FK `hosts.id`; null = this machine (the session's execution target, L00 §4.8)                                                                                       |
+| `host_id`                   | TEXT    | yes  | null      | No foreign key (R4477); null = this machine (the session's execution target, L00 §4.8)                                                                              |
 | `drive`                     | TEXT    | no   | `'local'` | `local` \| `ssh-channel` (agentless host, §5.14.2); a host Core's own rows are `local`                                                                              |
 | `unenforced_json`           | TEXT    | no   | `'[]'`    | the §5.9 row keys, with their letters from §5.9's letters table, that need acknowledgement for `full-access` on this session's runtime, drive and OS (§5.15 item 1) |
 | `full_access_ack_id`        | TEXT    | yes  | null      | FK `runtime_full_access_acks.id` that covered `full-access` here (§5.15); null = none                                                                               |

@@ -44,6 +44,7 @@ the `ws` transport, L30), approval `decision` blocks and inbox items answered fr
 | `webauthn_sign_count`   | INTEGER | no   | 0          | last seen signature counter                                                               |
 | `webauthn_window_until` | INTEGER | yes  | NULL       | end of a one-use registration window opened at the desktop (§5.9); NULL = closed          |
 | `paired_at`             | INTEGER | no   | —          |                                                                                           |
+| `host_id`               | TEXT    | yes  | NULL       | the autonomous host whose own room the device joined (R4482); NULL for this computer      |
 | `expires_at`            | INTEGER | no   | —          | `paired_at + 30 days` by default; renew sets `now + days` (1–365)                         |
 | `last_seen_at`          | INTEGER | yes  | NULL       |                                                                                           |
 | `last_source`           | TEXT    | yes  | NULL       | last client address, or `relay`, or `tunnel`; only the last value kept                    |
@@ -67,6 +68,7 @@ connection, is the credential. Revocation and expiry act on the key.
 | `sas`                | TEXT    | yes  | NULL     | 6-digit short authentication string, §5.4                                            |
 | `webauthn_json`      | TEXT    | yes  | NULL     | credential registered during pairing (§5.4 step 3); copied to the device on approval |
 | `device_id`          | TEXT    | yes  | NULL     | FK `remote_devices.id`, set on approval                                              |
+| `host_id`            | TEXT    | yes  | NULL     | the host the device pairs with (R4482); NULL for this computer                       |
 | `created_at`         | INTEGER | no   | —        |                                                                                      |
 | `expires_at`         | INTEGER | no   | —        | `created_at + 5 min`                                                                 |
 

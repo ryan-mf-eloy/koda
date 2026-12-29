@@ -94,7 +94,7 @@ Index `(enabled, status, agent_id)`. Max 500 rows (`rule.limit_reached`). Only r
 | `resolution_reason`    | TEXT    | yes  | NULL      | `answered` `expired` `superseded` `run_stopped` `kill_switch` `agent_deleted` `core_restart` |
 | `rule_id`              | TEXT    | yes  | NULL      | Rule created by `always-allow`                                                               |
 | `inbox_item_id`        | TEXT    | yes  | NULL      | L25                                                                                          |
-| `host_id`              | TEXT    | yes  | NULL      | FK `hosts.id` (L24b). Set on the desktop's copy of an approval a host Core created (§5.20)   |
+| `host_id`              | TEXT    | yes  | NULL      | No foreign key (R4477). Set on the desktop's copy of an approval a host Core created (§5.20) |
 
 Indexes: `(state, expires_at)`, `(session_id, state)`, `(run_id)`, `(kind, state)`. The next-turn
 retry grant of §5.8.2 item 7 is never a column: it is held in memory with the run (core4#11).
