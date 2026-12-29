@@ -4,7 +4,7 @@ import type { AddressInfo, Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import type { Logger } from '../kernel';
 import { judgeAddress } from './browser-address';
-import { httpResponse, parseAuthority } from './http-head';
+import { httpResponse, keptHeaders, parseAuthority } from './http-head';
 import type {
   BrowserDialer,
   BrowserEgress,
@@ -37,32 +37,8 @@ export interface BrowserEgressDeps {
 const USER = 'koda';
 /** A page can invent names without end. After this many, a refusal is no longer stored. */
 const MAX_RECORDED = 200;
-const HOP_HEADERS = new Set([
-  'connection',
-  'keep-alive',
-  'proxy-authenticate',
-  'proxy-authorization',
-  'proxy-connection',
-  'te',
-  'trailer',
-  'transfer-encoding',
-  'upgrade',
-]);
-
 type Refusal = 'blocked' | 'unreachable';
 type Route = { to: Duplex } | { refused: Refusal };
-
-function kept(message: IncomingMessage, drop: readonly string[] = []): string[] {
-  const named = (message.headers.connection ?? '').split(',').map((x) => x.trim().toLowerCase());
-  const out: string[] = [];
-  for (let i = 0; i + 1 < message.rawHeaders.length; i += 2) {
-    const name = message.rawHeaders[i] ?? '';
-    const key = name.toLowerCase();
-    if (HOP_HEADERS.has(key) || named.includes(key) || drop.includes(key)) continue;
-    out.push(name, message.rawHeaders[i + 1] ?? '');
-  }
-  return out;
-}
 
 export function createBrowserEgress(deps: BrowserEgressDeps): BrowserEgress {
   return { openBrowser: (input) => openBrowser(deps, input) };
@@ -140,11 +116,11 @@ async function openBrowser(
       createConnection: () => out.to,
       method: message.method,
       path: `${url.pathname}${url.search}`,
-      headers: ['Host', url.host, ...kept(message, ['host']), 'Connection', 'close'],
+      headers: ['Host', url.host, ...keptHeaders(message, ['host']), 'Connection', 'close'],
       maxHeaderSize: 256 * 1024,
     });
     upstream.once('response', (reply) => {
-      answer.writeHead(reply.statusCode ?? 502, reply.statusMessage, kept(reply));
+      answer.writeHead(reply.statusCode ?? 502, reply.statusMessage, keptHeaders(reply));
       reply.once('error', () => answer.destroy());
       reply.pipe(answer);
     });

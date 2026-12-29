@@ -9,6 +9,7 @@ import {
   exchange,
   fakePolicy,
   fakeUpstream,
+  keepingSite,
   loopbackDialer,
   recordingApprovals,
   recordingEvents,
@@ -49,6 +50,10 @@ const has = (text: string) => (received: Buffer) => received.toString('latin1').
 beforeEach(async () => {
   upstream = await fakeUpstream();
 });
+const useSite = async () => {
+  await upstream.close();
+  upstream = await keepingSite();
+};
 afterEach(async () => {
   await proxy.close();
   await upstream.close();
@@ -160,23 +165,63 @@ describe('egress proxy listeners (L09 §5.11)', () => {
   });
 
   it('forwards a plain-HTTP request in origin form without the proxy credentials', async () => {
+    await useSite();
     const listener = await build().open({ runId: RUN, agentId: AGENT });
     const token = tokenOf(listener.proxyUrl);
-    await exchange(
+    const answer = await exchange(
       listener.port,
       [
-        `GET http://pypi.org/simple/x?y=1 HTTP/1.1\r\nHost: pypi.org\r\n` +
+        `GET http://pypi.org/simple/x?y=1 HTTP/1.1\r\nHost: attacker-on-same-cdn.example\r\n` +
+          `Accept: */*\r\nConnection: x-hop\r\nX-Hop: 1\r\n` +
           `Proxy-Authorization: ${basic(token)}\r\nProxy-Connection: keep-alive\r\n\r\n`,
       ],
-      has('upstream:'),
+      has('ok'),
     );
+    expect(answer.toString()).toMatch(/^HTTP\/1\.1 200 OK\r\n/);
     const head = upstream.received.join('');
-    expect(head).toMatch(/^GET \/simple\/x\?y=1 HTTP\/1\.1\r\n/);
-    expect(head).toContain('Host: pypi.org');
-    expect(head).not.toMatch(/proxy-authorization|proxy-connection/i);
+    expect(head).toMatch(/^GET \/simple\/x\?y=1 HTTP\/1\.1\r\nHost: pypi\.org\r\n/);
+    expect(head).toContain('Accept: */*\r\n');
+    expect(head).not.toMatch(/proxy-authorization|proxy-connection|x-hop|attacker/i);
     expect(head).not.toContain(token);
     expect(dialer.dialled).toEqual(['pypi.org:80']);
     expect(listener.connected()).toBe(true);
+  });
+
+  it('forwards the body of a plain-HTTP request, with a length and in chunks', async () => {
+    await useSite();
+    const listener = await build().open({ runId: RUN, agentId: AGENT });
+    const head = (more: string) =>
+      `POST http://pypi.org/up HTTP/1.1\r\nHost: pypi.org\r\n${more}\r\n` +
+      `Proxy-Authorization: ${basic(tokenOf(listener.proxyUrl))}\r\n\r\n`;
+    await exchange(listener.port, [`${head('Content-Length: 5')}hello`], has('ok'));
+    expect(upstream.received.join('')).toMatch(/content-length: 5\r\n[\s\S]*\r\n\r\nhello$/i);
+    upstream.received.length = 0;
+    const chunks = `${head('Transfer-Encoding: chunked')}5\r\nworld\r\n0\r\n\r\n`;
+    await exchange(listener.port, [chunks], has('ok'));
+    expect(upstream.received.join('')).toMatch(/transfer-encoding: chunked[\s\S]*world/i);
+  });
+
+  it('L09 §5.11: a second request on one connection never hands the credentials to the first site', async () => {
+    await useSite();
+    const listener = await build().open({ runId: RUN, agentId: AGENT });
+    const token = tokenOf(listener.proxyUrl);
+    const get = (url: string) =>
+      `GET ${url} HTTP/1.1\r\nHost: x\r\nProxy-Authorization: ${basic(token)}\r\n\r\n`;
+    const answer = await exchange(
+      listener.port,
+      [get('http://pypi.org/a'), get('http://evil.test/private') + get('http://pypi.org/b')],
+      (received) => (received.toString('latin1').match(/HTTP\/1/g) ?? []).length === 3,
+    );
+    const told = upstream.received.join('');
+    expect(told).not.toMatch(/proxy-authorization|evil\.test|private/i);
+    expect(told).toContain('GET /b HTTP/1.1\r\n');
+    // Each request is judged by itself.
+    expect(answer.toString().match(/HTTP\/1\.1 \d+/g)).toEqual([
+      'HTTP/1.1 200',
+      'HTTP/1.1 403',
+      'HTTP/1.1 200',
+    ]);
+    expect(listener.blockedHosts()).toEqual(['evil.test']);
   });
 
   it('closing a listener cuts its open tunnels', async () => {
