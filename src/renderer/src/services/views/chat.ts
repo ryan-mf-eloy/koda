@@ -1,5 +1,6 @@
 import type { MessageEntity, SessionCursor } from '@koda/contracts/entities/message';
-import type { MessageBlockEntity } from '@koda/contracts/entities/message-blocks';
+import type { MessageBlockEntity, WorkChange } from '@koda/contracts/entities/message-blocks';
+import { foldWork } from '@koda/contracts/work-meta';
 import type { HoldReason, RunState } from '@koda/contracts/entities/session';
 import type { SessionStreamItem } from '@koda/contracts/entities/session-events';
 import type { Message, MessageBlock, SlashCommand } from '@/domain';
@@ -202,6 +203,14 @@ function applyEvent(state: Transcript, item: Extract<SessionStreamItem, { kind: 
       const streaming = next.streaming.filter((row) => row !== key);
       return { ...next, streaming: open ? [...streaming, key] : streaming };
     }
+    case 'message.work_updated': {
+      const index = Number(p.index);
+      const change = p as unknown as WorkChange;
+      return patchMessage(state, messageId, (m) => ({
+        ...m,
+        blocks: m.blocks.map((block, at) => (at === index ? foldWork(block, change) : block)),
+      }));
+    }
     case 'message.completed': {
       const status = p.status as 'complete' | 'stopped' | 'failed' | 'steered';
       const next = patchMessage(state, messageId, ({ streaming: _s, ...m }) => ({
@@ -274,6 +283,8 @@ export function applySessionItem(state: Transcript, item: SessionStreamItem): Tr
       return { ...next, cursor: { sessionId: item.sessionId, seq: item.seq } };
     }
     case 'delta': {
+      // Reasoning and arguments are no text of the reply: a row of the `work` block shows them.
+      if (item.channel !== 'text') return state;
       const key = `${item.messageId}:${item.blockIndex}`;
       const next = patchMessage(state, item.messageId, (m) => {
         const block = appendDelta(m.blocks[item.blockIndex], item.offset, item.text);
