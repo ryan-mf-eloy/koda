@@ -116,6 +116,7 @@ beforeAll(async () => {
     denylist: () => denylist,
     egressPolicy: egressPolicyOf(k, policyLate, () => false),
     egressApprovals: { raise: ({ host }) => raised.push(host) },
+    hosts: { status: () => null, reasonKey: () => null, ids: () => [] },
     shellTaint: shellTaintOf(k, policyLate),
     // Every allowed name dials the loopback registry: no test reaches a real host.
     dialer: {

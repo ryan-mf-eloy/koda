@@ -24,7 +24,11 @@ function targets(
       status: () => options.local ?? 'unavailable',
       reasonKey: () => 'guardrails.sandbox.reason.bwrap_missing',
     },
-    hosts: { status: (id) => options.hosts?.[id] ?? null },
+    hosts: {
+      status: (id) => options.hosts?.[id] ?? null,
+      reasonKey: (id) => (options.hosts?.[id] === 'active' ? null : `reason.of.${id}`),
+      ids: () => Object.keys(options.hosts ?? {}),
+    },
     covered,
     feed: t.feed,
   });
@@ -117,6 +121,24 @@ describe('unsandboxed targets (L09 §2.4, §5.10)', () => {
     expect(service.modeCap(HOST)).toBe('auto-edit');
     await service.set({ value: true, acknowledge: true, hostId: HOST }, 'local-desktop');
     expect(service.modeCap(HOST)).toBeNull();
+  });
+
+  it('L09 AC 48: a host without any mechanism needs no switch, and one that fails does', async () => {
+    const { service } = targets({ local: 'active', hosts: { [HOST]: 'unsandboxed' } });
+    expect(service.admitExecute(HOST)).toEqual({ kind: 'unsandboxed' });
+    expect(service.modeCap(HOST)).toBe('auto-edit');
+    const failing = targets({ local: 'active', hosts: { [HOST]: 'unavailable' } }).service;
+    expect(failing.admitExecute(HOST)).toEqual({
+      kind: 'denied',
+      reason: 'sandbox_unavailable',
+      reasonKey: `reason.of.${HOST}`,
+    });
+    await failing.set({ value: true, acknowledge: true, hostId: HOST }, 'local-desktop');
+    expect(failing.admitExecute(HOST)).toEqual({ kind: 'unsandboxed' });
+    expect(failing.rows()).toMatchObject([
+      { target: 'local' },
+      { target: HOST, status: 'unavailable', reasonKey: `reason.of.${HOST}`, acknowledged: true },
+    ]);
   });
 
   it('L09 AC 65: turning allowUnsandboxed off from a device succeeds, turning it on fails rpc.forbidden', async () => {

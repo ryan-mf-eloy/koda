@@ -549,6 +549,7 @@
         "rg_missing": "The sandbox needs ripgrep (rg) and could not find it. Reinstall Koda, or continue without a sandbox.",
         "userns_restricted": "This system does not allow the user namespaces the sandbox needs. Allow them, or continue without a sandbox.",
         "seatbelt_failed": "The macOS sandbox could not start. Restart Koda, or continue without a sandbox.",
+        "start_failed": "The sandbox of this host did not start for the last command. Test the host again, or continue without a sandbox.",
         "host_unsupported": "This host has no sandbox that Koda can use. Install bubblewrap (bwrap) there, or continue without a sandbox."
       }
     },
@@ -583,6 +584,7 @@
       "dangerous_command": "The command matches a dangerous pattern.",
       "unattended_sensitive": "Nobody is watching this run.",
       "tainted_new_url": "A web address the conversation has not seen from you or a search.",
+      "host_network": "This host has no way through Koda's filter. This one command would use the whole network of the host.",
       "grant_borrowed": "It uses a connection the calling agent does not hold.",
       "external_read": "It reads the account that wrote to the agent.",
       "rule_allow": "One of your rules allows it.",
@@ -616,6 +618,7 @@
       "target": "Target",
       "command": "Command",
       "url": "Address",
+      "host": "Host",
       "nonAtomicHead": "Bitbucket may merge a newer commit if the branch changes.",
       "recipient": "Recipient"
     }

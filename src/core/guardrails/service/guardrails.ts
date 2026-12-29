@@ -11,6 +11,7 @@ import type { WriteTx } from '../../db';
 import { KodaError, type Clock } from '../../kernel';
 import type { ShellTarget } from '../argv/types';
 import type { AuditStore } from '../audit/store';
+import { sandboxApplies } from '../decide/analyse';
 import { baseOutcome } from '../decide/base-table';
 import { minMode } from '../modes/effective';
 import { evaluate } from '../decide/steps';
@@ -173,7 +174,15 @@ export function createGuardrailsService(deps: GuardrailsServiceDeps): Guardrails
         ruleId: e.ruleId,
         details:
           e.decision === 'ask'
-            ? approvalDetails(call, e, facts.instructionSource === 'external', deps.redactor)
+            ? approvalDetails(
+                call,
+                e,
+                {
+                  external: facts.instructionSource === 'external',
+                  confined: sandboxApplies(call, ctx),
+                },
+                deps.redactor,
+              )
             : null,
         alwaysOffered: e.alwaysOffered,
         proposedRule: e.proposedRule,

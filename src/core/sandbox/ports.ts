@@ -120,9 +120,17 @@ export interface CoveredWriter {
   narrow(change: CoveredRowChange, apply: (tx: WriteTx) => void): Promise<void>;
 }
 
-/** The status of a target other than `local` (L24b hosts, M10); `null` = unknown host. */
+/**
+ * The targets other than `local` (L24b §5.7). A host without a mechanism is `unsandboxed`: it needs
+ * no switch, and every command there says so. `unavailable` is one whose mechanism does not start.
+ */
 export interface HostSandboxStatus {
+  /** `null` = unknown host. */
   status(hostId: string): SandboxStatus | null;
+  /** Why there is no sandbox, `null` where there is one. */
+  reasonKey(hostId: string): string | null;
+  /** The hosts of the user, in the order of their names. */
+  ids(): readonly string[];
 }
 
 /** The sandbox-runtime library behind an adapter (only `srt-adapter.ts` imports it). */

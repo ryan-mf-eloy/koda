@@ -92,6 +92,9 @@ export function createUnsandboxedTargets(deps: {
   const statusOf = (target: TargetKey): SandboxStatus =>
     target === 'local' ? deps.sandbox.status() : (deps.hosts.status(target) ?? 'unavailable');
 
+  const reasonOf = (target: TargetKey) =>
+    target === 'local' ? deps.sandbox.reasonKey() : deps.hosts.reasonKey(target);
+
   const write = (
     target: TargetKey,
     values: { allow_unsandboxed: number; ack_at: number | null; ack_source: string | null },
@@ -153,26 +156,21 @@ export function createUnsandboxedTargets(deps: {
       return statusOf(target) !== 'active' && !get(target).acknowledged ? 'auto-edit' : null;
     },
     admitExecute(target): ExecuteAdmission {
-      if (statusOf(target) === 'active') return { kind: 'sandboxed' };
-      if (get(target).allowUnsandboxed) return { kind: 'unsandboxed' };
+      const status = statusOf(target);
+      if (status === 'active') return { kind: 'sandboxed' };
+      const free = target !== 'local' && status === 'unsandboxed';
+      if (free || get(target).allowUnsandboxed) return { kind: 'unsandboxed' };
       return {
         kind: 'denied',
         reason: 'sandbox_unavailable',
-        reasonKey: target === 'local' ? deps.sandbox.reasonKey() : null,
+        reasonKey: reasonOf(target),
       };
     },
     rows() {
-      const hosts = (
-        deps.db.conn
-          .prepare(
-            "SELECT target_key FROM unsandboxed_targets WHERE target_key <> 'local' ORDER BY target_key",
-          )
-          .all() as { target_key: string }[]
-      ).filter((r) => deps.hosts.status(r.target_key) !== null);
-      return ['local', ...hosts.map((r) => r.target_key)].map((target) => ({
+      return ['local', ...deps.hosts.ids()].map((target) => ({
         ...get(target),
         status: statusOf(target),
-        reasonKey: target === 'local' ? deps.sandbox.reasonKey() : null,
+        reasonKey: reasonOf(target),
       }));
     },
   };

@@ -17,7 +17,7 @@ import {
   testKeyWrapper,
 } from '../testing';
 import { terminalRun } from './testing-run';
-import { BOOT_STABLE_AFTER_MS, type CorePorts } from './types';
+import { BOOT_STABLE_AFTER_MS, type CoreOverrides, type CorePorts } from './types';
 
 export const POLL = { timeout: 15_000 };
 
@@ -50,14 +50,20 @@ interface LoopbackServer {
 }
 
 type Device = `device:${string}`;
+/** What only a few tests change about the desktop. */
+export interface DesktopOptions {
+  resourcesDir?: string;
+  egressDialer?: NonNullable<CoreOverrides['egressDialer']>;
+}
 export function desktopFixture(
   start: () => Promise<LoopbackServer>,
   paired?: Device,
   scopes: DeviceScope[] = ['read', 'chat'],
   runtimeHost?: (home: string) => NonNullable<CorePorts['runtimeHost']>,
+  options?: () => DesktopOptions,
 ) {
   return async (seed?: number, platform?: NodeJS.Platform) =>
-    desktop(await start(), seed, paired, scopes, platform, runtimeHost);
+    desktop(await start(), seed, paired, scopes, platform, runtimeHost, options?.());
 }
 
 /** Only OS dialogs, credential storage, time and the loopback model cross the test boundary. */
@@ -68,6 +74,7 @@ async function desktop(
   scopes: DeviceScope[],
   platform?: NodeJS.Platform,
   runtimeHost?: (home: string) => NonNullable<CorePorts['runtimeHost']>,
+  { resourcesDir, egressDialer }: DesktopOptions = {},
 ) {
   onTestFinished(() => server.close());
   const home = tempDir('koda-m4-home-');
@@ -93,6 +100,7 @@ async function desktop(
     const open = restore ? openTestCoreWithRestore : openTestCore;
     const test = await open({ flavour: 'desktop' }, data.path, {
       ...(clockStart === undefined ? {} : { clockStart }),
+      ...(egressDialer ? { egressDialer } : {}),
       ...(paired
         ? {
             guards: {
@@ -103,6 +111,7 @@ async function desktop(
       ports: {
         ...(platform ? { runtime: { platform, node: process.versions.node } } : {}),
         ...(runtimeHost ? { runtimeHost: runtimeHost(home.path) } : {}),
+        ...(resourcesDir ? { resourcesDir } : {}),
         hostBridge,
         gitConfig: fakeGitConfig(),
         keyWrapper: testKeyWrapper(),

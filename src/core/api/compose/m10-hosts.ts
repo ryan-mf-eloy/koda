@@ -95,7 +95,7 @@ export function buildHostLinks(
     questions: secrets.questions,
     work: hostWorkOf(k.db.conn),
     metrics: use.metrics.of,
-    probe: (link, signal) => probeHost(link, k.clock, signal),
+    probe: (link, signal) => probeHost(link, k.clock, { bridged: use.bridged, signal }),
     remove: removeOverLink(k),
     forgetting: (hostId, commit) =>
       signing.remove(
@@ -165,6 +165,7 @@ export function buildHostLinks(
         ...(address === undefined ? {} : { address }),
       })),
     counts: registry.counts,
+    sandboxFound: registry.sandboxFound,
     onStatus: links.onStatus,
     start: () => {
       registry.start({ dial: !k.config.safeMode });

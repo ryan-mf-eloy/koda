@@ -1,11 +1,11 @@
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, onTestFinished } from 'vitest';
 import { tableForm } from '../../../../test/fixtures/agent-validation-table';
 import type { Link } from '../../../../test/fake-ssh/link';
 import type { TestKey } from '../../../../test/fake-ssh';
-import { desktopFixture, POLL, turn } from './m4-fixture';
+import { desktopFixture, POLL, turn, type DesktopOptions } from './m4-fixture';
 import { hostsOf } from './m10-hosts-fixture';
 
 /** An agent with full access and an SSH host that it may work on, in the composed Core. */
@@ -24,25 +24,51 @@ interface Server {
   home: string;
 }
 
+interface Options extends DesktopOptions {
+  /**
+   * What the fake host has of a sandbox. `none` keeps the tests of other things away from what this
+   * computer can do. `real` is the one of this computer.
+   */
+  sandbox?: 'none' | 'real';
+  /** Whether a person already said yes to commands without a sandbox. They did by default. */
+  accepted?: boolean;
+}
+
 export const withHostAgent = (
   start: Parameters<typeof desktopFixture>[0],
   there?: () => { server: Server; key: TestKey },
 ) => {
-  const desktop = desktopFixture(start);
-  return () => agentWithHost(desktop, there?.());
+  return ({ sandbox = 'none', accepted = true, ...options }: Options = {}) =>
+    agentWithHost(
+      desktopFixture(start, undefined, undefined, undefined, () => options),
+      { sandbox, accepted },
+      there?.(),
+    );
 };
+
+/** A program of this name in front of the one of this computer. */
+export function programOf(home: string, name: string, script: string): void {
+  mkdirSync(join(home, 'bin'), { recursive: true });
+  writeFileSync(join(home, 'bin', name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+}
 
 async function agentWithHost(
   desktop: ReturnType<typeof desktopFixture>,
+  { sandbox, accepted }: Required<Pick<Options, 'sandbox' | 'accepted'>>,
   there?: { server: Server; key: TestKey },
 ) {
   const t = await desktop();
   const hosts = hostsOf(t, there?.key);
   const temp = realpathSync(mkdtempSync(join(tmpdir(), 'koda-host-')));
   const fake: Server = there?.server ?? {
-    ...(await hosts.server({ home: temp })),
+    ...(await hosts.server({
+      home: temp,
+      env: { PATH: `${temp}/bin:${process.env['PATH'] ?? '/usr/bin:/bin'}` },
+    })),
     home: temp,
   };
+  if (sandbox === 'none')
+    for (const name of ['bwrap', 'sandbox-exec']) programOf(temp, name, 'exit 1');
   const { home } = fake;
   const id = await hosts.add('studio', fake);
   onTestFinished(() => {
@@ -51,7 +77,15 @@ async function agentWithHost(
     rmSync(temp, { recursive: true, force: true });
   });
   await hosts.trust(id, fake);
-  await t.client.guardrails.setAllowUnsandboxed({ hostId: id, value: true, acknowledge: true });
+  // The first look at the host begins when it is online.
+  await expect
+    .poll(async () => {
+      t.clock.advance(0);
+      return (await t.client.hosts.get({ id })).capabilities?.folders?.home;
+    }, POLL)
+    .toBe(home);
+  if (accepted)
+    await t.client.guardrails.setAllowUnsandboxed({ hostId: id, value: true, acknowledge: true });
   const form = tableForm(t.model.providerId, {
     name: 'Rune',
     modelId: t.model.modelId,

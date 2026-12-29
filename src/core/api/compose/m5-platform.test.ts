@@ -37,6 +37,7 @@ async function fixture() {
     denylist: () => [],
     egressPolicy: { decide: vi.fn(), killEngaged: killed },
     egressApprovals: { raise: vi.fn() },
+    hosts: { status: () => null, reasonKey: () => null, ids: () => [] },
     shellTaint: { connected: vi.fn() },
     dialer: { connect: vi.fn() },
   });

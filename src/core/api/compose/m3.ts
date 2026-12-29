@@ -29,6 +29,7 @@ import { egressPolicyOf, messageLookupOf } from './m3-wiring';
 import { buildProcesses, sandboxFacade, type ProcessesArea } from './processes';
 import { trackFileChanges } from './taint-writes';
 import { shellTaintOf } from './sandboxed-spawner';
+import type { HostSandboxStatus } from '../../sandbox';
 import { streamingSpawnerOf } from './streaming-spawner';
 import { createTools } from './tools';
 import { buildToolInputs, type ToolInputsModule } from './tools-ui';
@@ -68,12 +69,15 @@ export interface M3Area {
   close(): void;
 }
 
+const NO_HOSTS: HostSandboxStatus = { status: () => null, reasonKey: () => null, ids: () => [] };
+
 export function buildM3(
   k: Kernel,
   deps: {
     dynamic?: Parameters<typeof createTools>[1]['dynamic'];
     sessionTarget?: ProjectAccess['sessionTarget'];
     hosts?: GuardrailsDeps['hosts'];
+    hostSandboxes?: HostSandboxStatus;
     runtimeEnforcement?: NonNullable<PolicyEnvironment['runtimeEnforcement']>;
     secrets: Secrets;
     signing: CoveredSigning;
@@ -89,6 +93,7 @@ export function buildM3(
   },
 ): M3Area {
   const { secrets, signing } = deps;
+  const hostSandboxes = deps.hostSandboxes ?? NO_HOSTS;
   const policyLate = late<GuardrailsPolicy>('guardrails');
   const killLate = late<KillSwitchService>('kill-switch');
   const killEngaged = () => killLate.isSet() && killLate.get().isEngaged();
@@ -145,6 +150,8 @@ export function buildM3(
       },
     },
     shellTaint: shellTaintOf(k, policyLate),
+    hosts: hostSandboxes,
+    ...(k.overrides.egressDialer ? { dialer: k.overrides.egressDialer } : {}),
     changedFiles: (runId, paths) => trackFileChanges(k, guardrails, runId, paths),
   });
   // 5. tools (T) and U's agent inputs; S's session log is set on `toolInputs` at step 8.
@@ -211,10 +218,11 @@ export function buildM3(
       killEngaged,
       sandbox(hostId) {
         const target = hostId ?? 'local';
-        const status = target === 'local' ? procs.sandbox.status() : 'unavailable';
+        const status = target === 'local' ? procs.sandbox.status() : hostSandboxes.status(target);
         const row = procs.targets.get(target);
         return {
-          required: !(target === 'local' && process.platform === 'win32'),
+          // A host without any mechanism is told apart from one whose mechanism fails (§5.10).
+          required: target === 'local' ? process.platform !== 'win32' : status !== 'unsandboxed',
           active: status === 'active',
           allowUnsandboxed: row.allowUnsandboxed,
           // §5.10: the cap keys on the acknowledgement, not on the switch (adv-m3 #5).

@@ -10,11 +10,14 @@ import { addedDenyEntries } from './guardrails';
 import type { M3Area } from './m3';
 import { createHostGround } from './m10-host-ground';
 import { keepHosts } from './m10-host-keep';
+import { hostNetwork } from './m10-host-network';
+import { START_FAILED } from './m10-host-sandbox';
 import { servesWork } from './m10-host-use';
 import type { HostLinks } from './m10-hosts';
 import type { HostRuns } from './m10-tool-scope';
 import { buildHostWorkspaces } from './m10-workspaces';
 import type { RunnerArea } from './runner';
+import { trackHostChanges } from './taint-writes';
 import type { Kernel } from './types';
 
 /** Runs that work on an SSH host: their folders, their files and their wait for it (L24b §5.7). */
@@ -23,11 +26,11 @@ const AT_WORK = `('queued', 'running', 'waiting_approval', 'waiting_input', 'hel
 
 export interface HostRunsDeps {
   hosts: HostLinks;
-  m3: Pick<M3Area, 'procs'>;
+  m3: Pick<M3Area, 'procs' | 'guardrails'>;
   secrets: Secrets;
   storage: Pick<Storage, 'blobs'>;
   engine: Pick<EngineRuns, 'transitions' | 'scheduler'>;
-  runner: Pick<RunnerArea, 'driver' | 'heldByHost'>;
+  runner: Pick<RunnerArea, 'driver' | 'heldByHost' | 'askEgress'>;
 }
 
 export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
@@ -51,6 +54,21 @@ export function buildHostRuns(k: Kernel, deps: HostRunsDeps) {
     hosts,
     targets: deps.m3.procs.targets,
     secrets: deps.secrets.store,
+    around: {
+      egress: deps.m3.procs.egress,
+      taint: deps.m3.procs.shellTaint,
+      network: hostNetwork(k, {
+        killEngaged: deps.m3.procs.killEngaged,
+        nameOf: (hostId) => rows.find(hostId)?.name ?? hostId,
+        ask: runner.askEgress,
+      }),
+      found: (hostId, what) =>
+        hosts.sandboxFound(
+          hostId,
+          what === 'no_relay' ? { relay: false } : { mechanism: null, reasonKey: START_FAILED },
+        ),
+      changed: (place, files) => trackHostChanges(k, deps.m3.guardrails, place, files),
+    },
   });
 
   /** The run gives its place to another one until its host is back (L06 row 31). */

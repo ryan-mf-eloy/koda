@@ -18,14 +18,17 @@ export function checkRooms(hosts: () => HostRunsService): CheckRooms {
     await ground.ready(hostId, { outputDir, tempDir: null }, driver, signal);
     const { realpath, denylist, caseInsensitive } = ground.machine(hostId);
     const roots = [realpath?.(outputDir) ?? outputDir];
+    const closed = denylist();
     const workspace = workspaceOf(hostId, {
       guard: rootsGuard({
         readRoots: roots,
         writeRoots: roots,
-        denylist: denylist(),
+        denylist: closed,
         caseInsensitive,
       }),
       principal: 'system',
+      // The check of an automation has no network (R4161).
+      room: { read: [], write: roots, denylist: closed },
     });
     const { sandbox } = workspace.capabilities;
     if (sandbox === 'unavailable') return null;

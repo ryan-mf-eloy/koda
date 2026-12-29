@@ -27,6 +27,7 @@ import {
   type CoveredRowChange,
   type CoveredWriter,
   type LocalSandbox,
+  type HostSandboxStatus,
   type UnsandboxedTargets,
 } from '../../sandbox';
 import { CONSUMER_ENV, isListedEnvName, isNeverPassed } from '../../secrets';
@@ -62,6 +63,7 @@ export interface ProcessesArea {
   egress: EgressProxy;
   killEngaged(): boolean;
   targets: UnsandboxedTargets;
+  shellTaint: ShellNetworkTaint;
   /**
    * P2: the spawner of one run's scope (for the runner's workspaces, N): sandboxed requests are
    * confined to the scope's roots with their own egress listener; see `sandboxedSpawnerOf`.
@@ -89,6 +91,8 @@ export interface ProcessesDeps extends Pick<CommandFileDeps, 'review' | 'changed
   egressPolicy: EgressPolicy;
   /** A's `egress` approval (L09 §5.8), late. */
   egressApprovals: EgressApprovals;
+  /** The sandboxes of the SSH hosts (L24b §5.7). */
+  hosts: HostSandboxStatus;
   /** G's session taint (L08 §5.5, AC 24): a sandboxed command reached the network. */
   shellTaint: ShellNetworkTaint;
   /** Tests only: the upstream dialer (the real one refuses loopback) and the home directory. */
@@ -160,7 +164,7 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     clock: k.clock,
     platform,
     sandbox,
-    hosts: { status: () => null },
+    hosts: deps.hosts,
     covered: coveredWriter(k, deps.signing),
     feed: k.feed,
     absent: (row) => (deps.absent ? asTarget(deps.absent({ ...row })) : null),
@@ -192,6 +196,7 @@ export function buildProcesses(k: Kernel, deps: ProcessesDeps): ProcessesArea {
     sandbox,
     egress,
     killEngaged: () => deps.egressPolicy.killEngaged?.() ?? false,
+    shellTaint: deps.shellTaint,
     targets,
     spawnerFor: (scope) => sandboxedSpawnerOf(base, spawnDeps, scope),
     // The library is a process singleton: release it so the next Core in this process starts
