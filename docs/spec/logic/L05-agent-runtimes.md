@@ -758,7 +758,8 @@ credentials):
   file; confirmed by `system/init.model`. Effort: if `--effort` is detected, the profile's levels
   map to it 1:1 (`cli` native effort); otherwise `efforts = []` for the session.
 - Steering: a steer is written as a new user message on stdin (`steer = 'native'` if the CLI
-  accepts input mid-turn per detected features, else `'queue'`).
+  accepts input mid-turn per detected features, else `'queue'`). A CLI that has closed its stdin
+  is stopped, and the turn ends with `runtime.process_exited` (L08 §5.7, R4048).
 - Usage: `result.usage`, `result.modelUsage` and `result.total_cost_usd` (API-equivalent) → one
   `usage.reported` per model in `modelUsage` (`reportKind = 'per-turn'`, `reportSeq` 0, 1, …),
   `source = subscription`, `cost_source = runtime`.

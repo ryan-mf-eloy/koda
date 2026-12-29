@@ -1,4 +1,4 @@
-import { Readable } from 'node:stream';
+import { PassThrough, Readable } from 'node:stream';
 import { expect, it } from 'vitest';
 import { FakeClock } from '../../kernel';
 import type { StreamingSpawner } from '../ports';
@@ -62,4 +62,26 @@ it('keeps merged output by default but refuses binary reads on a merged-only bac
     spawnLocal(spawner, new FakeClock(), ['git'], { ...options, stdoutOnly: true }),
   ).rejects.toMatchObject({ code: 'tool.unavailable' });
   expect(children.at(-1)?.signals).toContain('SIGKILL');
+});
+
+it('L05 AC 11 / R4048: a live CLI that closed its input is stopped, so the turn cannot wait forever', async () => {
+  const stdin = new PassThrough();
+  const clock = new FakeClock();
+  const { spawner, children } = fakeSpawner(() => {});
+  const pipes: StreamingSpawner = {
+    async spawn(request) {
+      return { ...(await spawner.spawn(request)), stdin };
+    },
+  };
+  const proc = await spawnLocal(pipes, clock, ['cli'], {
+    ...options,
+    stdin: 'pipe',
+    owner: 'runtime',
+  });
+  stdin.destroy(Object.assign(new Error('write EPIPE'), { code: 'EPIPE' }));
+  await new Promise((next) => setImmediate(next));
+  expect(children[0]?.signals).toEqual(['SIGTERM']);
+  clock.advance(5000);
+  await proc.exited;
+  expect(children[0]?.signals).toEqual(['SIGTERM', 'SIGKILL']);
 });

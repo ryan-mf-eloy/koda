@@ -763,6 +763,12 @@ By default process output combines both pipes. For a binary reader, `stdoutOnly`
 raw bytes of stdout. The workspace drains stderr without logging or forwarding it. A backend
 with no separate stdout must terminate the process and fail with `tool.unavailable`.
 
+A child decides when its pipes close. A write that loses the race with that close fails later,
+after the caller has returned. The spawner absorbs the error on all three pipes so it cannot stop
+the Core. The process exit remains the outcome callers observe. When a process spawned with
+`stdin: 'pipe'` closes its input and stays alive, `LocalWorkspace` stops it with the usual grace
+period, because it can no longer receive the next request (R4048).
+
 | Implementation   | Used when                       | Notes                                                                                                                                                                     |
 | ---------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `LocalWorkspace` | `hostId` null                   | `node:fs`, bundled ripgrep (`@vscode/ripgrep`), `node-pty`, process groups / Job Objects                                                                                  |

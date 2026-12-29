@@ -2414,6 +2414,12 @@ separately in the M3 exit gate.
 | R4005 | Pipeline explanation identity | Return the existing account-scoped attempt digest in pipeline lists and details. Reset explanation state on a key change even when the run ID, commit, timestamp and jobs repeat. Keep the previous fallbacks for old records. | L20 §5.9, §9.5, ADR 0185 |
 | R4006 | Simulated workflow retries    | Accept GitHub run targets from the panel, preserve successful jobs on failed-only retries and advance each affected pipeline once per request.                                                                                 | L20 §5.9, §9.5           |
 
+### M6 process input and retry targets
+
+| #     | Topic         | Decision                                                                                                                                                                                                             | Documents          |
+| ----- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| R4048 | Closed input  | Absorb asynchronous pipe errors in the spawner, since a child can close its input during a write. Stop a piped local process that closed its input and stays alive, so its turn ends instead of waiting for a reply. | L05 §5.6, L08 §5.7 |
+
 ## How to apply
 
 For each document you own: apply every row that lists it, resolve every "Open contract additions"

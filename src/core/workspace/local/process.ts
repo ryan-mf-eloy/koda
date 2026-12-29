@@ -63,6 +63,8 @@ export async function spawnLocal(
     proc.kill('SIGTERM');
     cancels.push(clock.setTimer(processGraceMs(opts.owner), () => exited || proc.kill('SIGKILL')));
   };
+  // A CLI that closed its input cannot answer the next request (R4048). Its exit settles the turn.
+  if (opts.stdin === 'pipe') proc.stdin?.once('error', terminate);
   if (opts.signal.aborted) terminate();
   else opts.signal.addEventListener('abort', terminate, { once: true });
   if (opts.timeoutMs > 0) cancels.push(clock.setTimer(opts.timeoutMs, terminate));

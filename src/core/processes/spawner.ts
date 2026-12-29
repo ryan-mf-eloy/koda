@@ -150,11 +150,14 @@ function start(
       stdio: [request.stdin ?? 'pipe', 'pipe', 'pipe'],
     });
     let started = false;
+    // The child decides when its pipes close (R4048). An asynchronous write that loses that race
+    // reports here, after the caller returned. Exit is the outcome callers already observe.
+    for (const pipe of [child.stdin, child.stdout, child.stderr]) pipe?.on('error', () => {});
     child.once('spawn', () => {
       started = true;
       resolve(child);
     });
-    // Stays registered: a later error (a failed signal, a pipe) must not crash the Core.
+    // Stays registered: a later error (a failed signal) must not crash the Core.
     child.on('error', (error) => {
       if (started) return;
       reject(

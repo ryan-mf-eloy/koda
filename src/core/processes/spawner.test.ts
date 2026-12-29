@@ -243,6 +243,37 @@ describe.skipIf(!posix)('ProcessSpawner (L06 §2.6, L08 §5.10)', () => {
   });
 });
 
+// Runs on every platform: Windows CI reported this as an uncaught `write EPIPE` (R4048).
+it.each(['still running', 'gone'])(
+  'L05 AC 16, L06 §2.6: input written to a child that is %s but reads nothing never crashes the Core',
+  async (state) => {
+    const uncaught: unknown[] = [];
+    const listen = (error: unknown) => uncaught.push(error);
+    const existing = process.listeners('uncaughtException');
+    process.removeAllListeners('uncaughtException');
+    process.on('uncaughtException', listen);
+    try {
+      const script =
+        state === 'gone'
+          ? "process.stdout.write('ready\\n',()=>process.exit(4))"
+          : "require('node:fs').closeSync(0);process.stdout.write('ready\\n');setTimeout(()=>process.exit(4),500)";
+      const child = await mod.spawner.spawn({ ...base(process.execPath, ['-e', script]) });
+      const closed = new Promise((done) => child.stdin?.once('close', done));
+      await firstLine(child.stdout);
+      for (let i = 0; i < 64 && child.stdin?.writable; i++) {
+        child.stdin.write(Buffer.alloc(64 * 1024));
+        await new Promise((next) => setImmediate(next));
+      }
+      await closed;
+      expect((await child.exited).exitCode).toBe(4);
+      expect(uncaught).toEqual([]);
+    } finally {
+      process.removeListener('uncaughtException', listen);
+      for (const handler of existing) process.on('uncaughtException', handler);
+    }
+  },
+);
+
 describe('proc-info parsing (m3-verify, docs/testing/verify-log.md)', () => {
   it('reads starttime (field 22) after the last parenthesis of /proc/<pid>/stat', () => {
     const fields = Array.from({ length: 50 }, (_, i) => String(i + 3));
