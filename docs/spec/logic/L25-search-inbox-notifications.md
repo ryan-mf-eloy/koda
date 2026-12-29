@@ -77,8 +77,9 @@ is that entity, in the consumer's transaction, so a deleted transcript stops mat
 sorted list of registered kinds (`search.kinds`). Each feed row whose topic belongs to a source
 calls `document()` and upserts or removes the row. A missing cursor, a changed kind or projection
 version, or a feed position older than the pruned feed triggers a rebuild from `entityIds()`.
-In M7 the `search` consumer reads stored events instead. A feed position is not an event position, so
-it is deleted, not moved, and the index is rebuilt once (R4104).
+Tasks and automations use the same way: their sources follow the topics `tasks` and `automations`,
+so a comment, a label and a rename reach the index with the row they changed. There is no `search`
+event consumer (R4264). Two new kinds change `search.kinds`, so the index is rebuilt once.
 Queries run on the writer connection until read workers exist. Sources register before startup.
 
 A source that changes how it produces indexed text without a change to its entities marks the
@@ -220,8 +221,9 @@ subscribes to the internal `notifications` channel (§5.9).
 
 ### 3.4 Events
 
-Consumes the L18 catalogue through durable consumers `inbox`, `needs-you`, `notifications`,
-`search`. Emits bus-only (L18 §2.6): `inbox.item_created { itemId, kind }`, `inbox.changed
+Consumes the L18 catalogue through durable consumers `inbox` and `needs-you`. Notifications follow the
+inbox's own rows, because items come from several writers and not all of them have an event (R4260).
+Search follows the change feed (§2.1). Emits bus-only (L18 §2.6): `inbox.item_created { itemId, kind }`, `inbox.changed
 { unread }` on any inbox mutation, `needs_you.changed { count }` on any projection change. Also
 consumes, in process, `app.started` (L29 §3): with `previousVersion` set, the renderer shows the
 "What's new" toast of L29 (§5.10 suppression does not apply; no inbox item, no OS notification).
@@ -279,6 +281,10 @@ The needs-you consumer marks the item of a removed row read in the transaction t
 | shown·suppressed | escalation conditions of §5.11 met                    | escalated (from M10, R4133; L24 pushes; logged with `device:<id>`) |
 | any              | item read or resolved                                 | closed: OS notification withdrawn where the OS allows              |
 
+The Core decides in the transaction that writes the item and calls main after the commit. `shown` is
+logged only after main answered. An item that happens again within 10 minutes of a notification that
+was shown raises no second one; its row in the inbox still counts it (R4261).
+
 ## 5. Rules and limits
 
 ### 5.1 Search ranking
@@ -304,6 +310,7 @@ polls the forge.
 1. Normalise the query (NFD, strip marks, lowercase) and read a scope prefix (`@ # > /`) as the UI
    does; `>` and `/` are answered by the renderer only.
 2. Exact key hits first: `KODA-\d+` and `#\d+` resolve to the task or PR directly (score 1,000).
+   Without a scope, a query that is only such a key returns only what has that key (R4265).
 3. Title tier: FTS5 prefix match on all tokens (`tok*` AND); for queries of 3+ characters, union
    the trigram infix matches. Each candidate is re-scored with the shared fuzzy scorer (moved from
    `features/search/lib/fuzzy.ts` to `contracts/lib/fuzzy.ts`), which also returns highlight
@@ -319,6 +326,9 @@ polls the forge.
 
 Hidden rows (archived agents, hidden run and worker conversations) are excluded unless scoped by
 id.
+
+`search.home` lists at most four things that wait for the user, one per subject. The one that expires
+first comes first, then the one that waits longest.
 
 M3 details (S2): message hits are a `conversation` hit (the contract's `SearchHit` has no
 `message` kind) with `href` `/chat/<cnv>?message=<msg>` and the snippet as a raw `subtitle`; a
@@ -433,6 +443,19 @@ The per-scope `budget.exceeded` item is a summary of the scope and carries no `n
 not counted in the needs-you filter. A worker failure is reported once, in the parent's
 conversation, where the user acts on it.
 
+Details at M7 (R4266–R4269):
+
+- A run counts as started by the user or a task when it has no parent run, no `automationRunId` and
+  the trigger `user`, `retry` or `task`.
+- `task_source.changed` creates an item only when the source stops for a reason other than the
+  user's own.
+- An assignment by `system` on a task without a source uses `inbox.task_handoff`. No import
+  assigned it.
+- `message.mentioned_user` and `task.commented` have no writer that names the user yet, so no
+  `mention` item is created.
+- The title of `inbox.task_push_pending` has no count. The projection reads `HeldPushSource`, and a
+  number in a stored title would be wrong after the first change that is sent.
+
 #### 5.2.1 Item actions
 
 | Variant            | Actions (command, owner)                                                                                                                                                                                       |
@@ -521,6 +544,7 @@ The Core decides; main shows. The Core sends main `{ itemId, titleKey, titlePara
 bodyParams?, bodyText?, href, silent }`; main translates with its i18n bundles in the user's
 locale and shows an Electron `Notification` (title ≤ 64 chars, body ≤ 140 chars). `silent = !sounds`.
 At most 5 notifications per minute; beyond that one summary notification `notify.many { count }`.
+Main shows an unknown key as "Koda" without a body, never as the key itself.
 Notifications for one coalesced item replace the previous one (same tag).
 
 ### 5.10 Presence and suppression
@@ -531,6 +555,9 @@ every 15 s while focused. The user is **active** when a Koda window is focused a
 (§5.11). While active, OS notifications are suppressed and the renderer shows the same item as a
 toast (L00 key, tone by kind). An item whose `href` route is visible in a focused window is
 suppressed and, for non-decision kinds, created read.
+
+Main also reports at every focus, blur, show, hide and change of route, and when a window closes. A
+minimized or hidden window has no visible route.
 
 ### 5.11 Escalation to paired devices
 
@@ -611,15 +638,15 @@ between rows of the table and reset when it leaves the table. Holds that clear b
 
 ## 6. Failure and recovery
 
-| Failure                                            | Behaviour                                                                                                | User sees                       |
-| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------- |
-| FTS index corrupt (`quick_check`, malformed error) | drop and rebuild in a worker; queries answer from titles only until done                                 | search shows the loader row     |
-| Index lag after bulk import                        | indexing batches of 500 rows per transaction, yielding between batches                                   | new items appear within 5 s     |
-| Inbox or needs-you consumer behind                 | catches up from its cursor at boot; items keep event time `at`                                           | items appear in the right order |
-| Needs-you cursor lost or projection corrupt        | rebuilt from `runs`, pending `approvals`, `HeldPushSource` (L17) and `DeferredWriteSource` (L24b) (§2.4) | nothing                         |
-| OS denies notifications (macOS permission)         | `notification_log.state = failed`, reason `os-denied`; Settings shows a hint                             | inbox still works               |
-| Main unavailable (Core restart)                    | pending notifications re-sent once after the bridge reconnects, if still unread and < 10 min old         |                                 |
-| Approval answered on device while desktop shows it | item resolved via `approval.resolved`; desktop notification withdrawn                                    |                                 |
+| Failure                                            | Behaviour                                                                                                                                                   | User sees                       |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| FTS index corrupt (`quick_check`, malformed error) | drop and rebuild in a worker; queries answer from titles only until done                                                                                    | search shows the loader row     |
+| Index lag after bulk import                        | indexing batches of 500 rows per transaction, yielding between batches                                                                                      | new items appear within 5 s     |
+| Inbox or needs-you consumer behind                 | catches up from its cursor at boot; items keep event time `at`                                                                                              | items appear in the right order |
+| Needs-you cursor lost or projection corrupt        | rebuilt from `runs`, pending `approvals`, `HeldPushSource` (L17) and `DeferredWriteSource` (L24b) (§2.4)                                                    | nothing                         |
+| OS denies notifications (macOS permission)         | `notification_log.state = failed`, reason `os-denied`; Settings shows a hint. Main answers `notify.show` with `core.no_host` and detail `os-denied` (R4263) | inbox still works               |
+| Main unavailable (Core restart)                    | pending notifications re-sent once after the bridge reconnects, if still unread and < 10 min old                                                            |                                 |
+| Approval answered on device while desktop shows it | item resolved via `approval.resolved`; desktop notification withdrawn                                                                                       |                                 |
 
 ## 7. Security
 

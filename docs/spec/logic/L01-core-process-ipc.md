@@ -596,7 +596,9 @@ wait 100 ms so what the drain queued on the ports (stream `end` frames, the
   (L29 §5.11).
 - Wake timers: main arms, replaces and cancels the OS wake entry of L18 §5.4 ("Wake to run")
   through `power.scheduleWake` / `power.cancelWake`; the mechanism per OS (Task Scheduler task
-  under `\Koda\`, `pmset schedule wake`, transient `systemd-run --user` timer) is L18's. Main keeps
+  under `\Koda\`, `pmset schedule wake`, none on Linux) is L18's. A system that has none answers
+  `{ ok: false, method: 'none', reason: 'unsupported' }`, a refusal answers `permission`, and main
+  never asks for a password (R4270). Main keeps
   at most one entry; a new `scheduleWake` replaces the previous one. `power.cancelAllWakes` removes
   every entry under Koda's name, including ones left by an earlier install (L29 §5.11). In headless
   mode these calls fail with `core.no_host` and L18 records that wake to run is unavailable there.
