@@ -27,10 +27,11 @@ const fieldNames: ReadonlySet<string> = new Set([
 ]);
 
 /** Where a person finds a value that nobody knows by heart. */
-const hints = new Map([
+type Hint = 'credentials.phoneNumberIdHint' | 'credentials.appSecretHint';
+const hints: ReadonlyMap<string, Hint> = new Map([
   ['phoneNumberId', 'credentials.phoneNumberIdHint'],
   ['appSecret', 'credentials.appSecretHint'],
-] as const);
+]);
 
 function fieldLabel(field: Credential, id: string) {
   if (field.label.key !== 'integrations.field') return field.label;

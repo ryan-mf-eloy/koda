@@ -11,7 +11,7 @@ it('L18 AC 60: every part is within the limit, and nothing but white space is lo
     for (const part of parts) {
       expect(part.length).toBeLessThanOrEqual(1_000);
       // A cut inside a character would leave half of it.
-      expect(part.isWellFormed()).toBe(true);
+      expect(part).not.toMatch(/\p{Cs}/u);
     }
     expect(parts.join('').replace(/\s/g, '')).toBe(text.replace(/\s/g, ''));
   }

@@ -15,8 +15,8 @@ const TEAM = 'The workspace ferry boards at pier eight.';
 /** An agent that everybody may write to, with an owner and a guest in its chat. */
 async function guests(mode: 'auto-edit' | 'full-access' = 'auto-edit') {
   const d = await chatDesk('telegram', desktop);
-  const { agent } = await d.t.chat('Rune', mode);
-  await d.change(agent.id, { permissions: { audience: 'anyone', canSendMessages: true } });
+  const { agent } = await d.t.chat('Rune');
+  await d.change(agent.id, { permissions: { mode, audience: 'anyone', canSendMessages: true } });
   await d.bind(agent.id);
   await pair(d, '7');
   await pair(d, '8', false);
