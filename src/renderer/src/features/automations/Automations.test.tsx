@@ -253,3 +253,9 @@ describe('one automation', () => {
     });
   });
 });
+
+it('opens the automation of a demo link, which names it by its slug', async () => {
+  await detail('auto-1');
+  expect(screen.queryByText('Automation not found')).toBeNull();
+  expect(screen.getByRole('heading', { level: 1 })).not.toHaveTextContent('Automations');
+});

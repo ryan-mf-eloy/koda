@@ -14,7 +14,7 @@ import {
 } from '@/design-system/primitives';
 import { AgentAvatar } from '@/design-system/mascots';
 import { RightPanelContent, usePageTab } from '@/shared/layout';
-import { legacyEntityId, usePagedQuery, type AgentView } from '@/services';
+import { coreEntityId, legacyEntityId, usePagedQuery, type AgentView } from '@/services';
 import { translateMessage } from '@/shared/i18n/translate-message';
 import { useAutomationCommands } from '../data/use-automation-commands';
 import {
@@ -38,7 +38,9 @@ const RUNS_PAGE = 50;
 export function AutomationDetailPage() {
   const { t } = useTranslation('automations');
   const navigate = useNavigate();
-  const { automationId = '' } = useParams<{ automationId: string }>();
+  const { automationId: given = '' } = useParams<{ automationId: string }>();
+  // Links of the demo data name an automation by its slug.
+  const automationId = given.startsWith('rtn_') ? given : coreEntityId('aut', given);
   const { agents, byId, ready } = useAgentDirectory();
   const { status, data: automation, error, refetch } = useAutomation(automationId);
   const running = automation?.runs.some(isActive) ?? false;

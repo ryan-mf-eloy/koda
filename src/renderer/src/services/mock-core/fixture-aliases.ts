@@ -1,5 +1,6 @@
 import { integrations } from '../../mocks/integrations';
 import { agents as legacyAgents } from '../../mocks/agents';
+import { automations as legacyAutomations } from '../../mocks/automations';
 import { providers as legacyProviders } from '../../mocks/providers';
 import { tasks as legacyTasks } from '../../mocks/tasks';
 import { conversations as legacyConversations, repos as legacyRepos } from '../../mocks/workspace';
@@ -22,6 +23,7 @@ function aliases(): Map<string, string> {
     table.set(fixtureId('rep', repo.id), repo.id);
     for (const tree of repo.worktrees) table.set(fixtureId('wtr', tree.id), tree.id);
   }
+  for (const row of legacyAutomations) table.set(fixtureId('aut', row.id), row.id);
   for (const row of legacyTasks) table.set(fixtureId('tsk', row.id), row.id);
   for (const row of legacyProviders) table.set(fixtureId('prv', row.id), row.id);
   models = new Map();
@@ -39,7 +41,7 @@ export function fixtureSlug(id: string): string {
   return aliases().get(id) ?? id;
 }
 
-export type FixturePrefix = 'agt' | 'cnv' | 'prv' | 'rep' | 'tsk' | 'wtr';
+export type FixturePrefix = 'agt' | 'aut' | 'cnv' | 'prv' | 'rep' | 'tsk' | 'wtr';
 
 export function fixtureEntityId(prefix: FixturePrefix, id: string): string {
   const core = fixtureId(prefix, id);

@@ -18,6 +18,7 @@ async function connectTelegram(page: Page) {
 test.describe('chat with an agent outside Koda', () => {
   test('L18 §9: pairs a person with a code', async ({ page }) => {
     await connectTelegram(page);
+    await page.getByRole('searchbox', { name: 'Search apps and MCP servers' }).fill('telegram');
     await page.getByRole('button', { name: 'Telegram', exact: true }).click();
     const drawer = page.getByRole('dialog', { name: 'Telegram', exact: true });
     await expect(drawer).toContainText('Nobody is paired');

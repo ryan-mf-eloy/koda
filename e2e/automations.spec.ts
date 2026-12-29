@@ -36,8 +36,10 @@ test.describe('automations on the Core', () => {
 
   test('R4103: running on a host is not offered yet and says so', async ({ page }) => {
     await page.goto('/#/automations/auto-1');
-    await expect(page.getByRole('main')).toBeVisible();
-    await expect(page.getByRole('link', { name: /host settings/i })).toHaveCount(0);
+    const main = page.getByRole('main');
+    await main.getByRole('button', { name: 'Advanced' }).click();
+    await expect(main).toContainText('Runs on this computer, while Koda is open.');
+    await expect(main.locator('a[href*="settings/hosts"]')).toHaveCount(0);
   });
 
   test('L16 §5.11: Webhooks in Integrations opens a new automation with that trigger', async ({
@@ -67,7 +69,7 @@ test.describe('automations on the Core', () => {
       await expect(page.getByRole('heading', { name: title }).first()).toBeVisible();
       expect(await blockingViolations(page)).toEqual([]);
       await page.goto(`/?theme=${theme}&lang=${lang}#/automations/auto-1`);
-      await expect(page.getByRole('main')).toBeVisible();
+      await expect(page.getByRole('main').getByRole('switch').first()).toBeVisible();
       expect(await blockingViolations(page)).toEqual([]);
     });
   }
