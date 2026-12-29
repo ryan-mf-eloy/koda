@@ -7,6 +7,7 @@ import {
 } from './event-consumers';
 import { createEventCursors } from './event-cursors';
 import { createEventStore } from './events';
+import type { JsonValue } from './ports';
 import { migratedTestDb, type MigratedTestDb } from './testing';
 
 const AGENT = 'agt_01J00000000000000000000001';
@@ -35,7 +36,7 @@ const hub = () =>
     },
   });
 
-function store(name: string, payload: Record<string, unknown> = { agentId: AGENT }, wake = true) {
+function store(name: string, payload: Record<string, JsonValue> = { agentId: AGENT }, wake = true) {
   const { seq } = t.db.write((tx) =>
     createEventStore(t).append(tx, { name, principal: 'local-desktop', payload }),
   );
