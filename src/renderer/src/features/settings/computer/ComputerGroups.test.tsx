@@ -103,7 +103,7 @@ it('L23 §5.1: a browser that is not there is installed from here', async () => 
 it('L23 AC 40: the row says who uses a profile, and it cannot be cleared or deleted then', async () => {
   const h = await setupSection();
   const { value: profile } = await h.core.client.browser.profiles.create({ name: 'Work' });
-  const agent = [...h.core.state.agents.values()].find(({ status }) => status !== 'archived');
+  const agent = [...h.core.state.agents.values()].find(({ state }) => state !== 'archived');
   if (!agent) throw new Error('the seed has an agent');
   agent.permissions = { ...agent.permissions, browserProfile: profile.id };
   const run = { agentId: agent.id };

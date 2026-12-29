@@ -27,7 +27,9 @@
     "stopped": "{{name}} stopped",
     "elapsed": "for {{time}}",
     "running": "running",
-    "unnamed": "An agent"
+    "unnamed": "An agent",
+    "screen": "controlling the screen",
+    "browser": "using the browser"
   },
   "needsYou": {
     "title": "Waiting on you",
