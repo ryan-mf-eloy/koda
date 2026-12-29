@@ -54,9 +54,7 @@ onPosix.each(shells)('what a command sees, with %s as the login shell', (shell) 
       expect.arrayContaining(['HOME', 'LC_ALL', 'LOGNAME', 'SHELL', 'USER']),
     );
     expect(
-      others.filter(
-        (name) => !/^(HOME|LC_ALL|LOGNAME|SHELL|USER|PWD|OLDPWD|SHLVL|_|k_.*)$/.test(name),
-      ),
+      others.filter((name) => !/^(HOME|LC_ALL|LOGNAME|SHELL|USER|PWD|SHLVL|_|k_.*)$/.test(name)),
     ).toEqual([]);
     expect(others.filter((name) => name.startsWith('k_'))).toEqual([]);
   });

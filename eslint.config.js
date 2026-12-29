@@ -529,7 +529,7 @@ export default tseslint.config(
   ...coreConfig(),
   {
     // Mocks are legitimately imported by the service layer and by tests.
-    files: [`${renderer}/services/**`, `${renderer}/mocks/**`, '**/*.test.{ts,tsx}'],
+    files: [`${renderer}/services/**`, `${renderer}/mocks/**`, '**/*.{test,ssh,ssh-win}.{ts,tsx}'],
     rules: { 'no-restricted-imports': 'off' },
   },
   {

@@ -70,6 +70,7 @@ ulimit -c 0 2> /dev/null
 ${Object.entries(all)
   .map(([name, value]) => `${name}=${q(value)}; export ${name}\n`)
   .join('')}cd -- ${q(cwd)} 2> /dev/null || fail cwd
+unset OLDPWD
 k_program=$(command -v ${q(argv[0] ?? '')} 2> /dev/null) || fail program
 k_want=$PATH
 PATH=/usr/bin:/bin:$PATH

@@ -1,40 +1,50 @@
 import { connect } from 'node:net';
 import { once } from 'node:events';
 import ssh2 from 'ssh2';
-import { realClock } from '../../kernel';
+import { KodaError, realClock, type Clock } from '../../kernel';
 import { makeSshKey, startFakeSsh, type FakeSshOptions } from '../../../../test/fake-ssh';
 import type { HostLink } from '../ports';
+import { UserAgent } from './agents';
 import { openConnection } from './connection';
 import { createHostLink } from './link';
 import { createChannelPool } from './pool';
 
-/** A link to a fake host whose commands run in a real shell of this computer. */
-export async function fakeLink(
-  options: Partial<FakeSshOptions> & { platform?: HostLink['platform'] } = {},
+/** A link with the pool of its connections, straight to a server and without the manager. */
+export async function linkTo(
+  to: { host: string; port: number; username: string; privateKey: string },
+  options: {
+    platform?: HostLink['platform'] | undefined;
+    clock?: Clock;
+    /** The host turns a second connection down. */
+    alone?: boolean;
+    /** The socket of an SSH agent, for the calls that forward it. */
+    agent?: string;
+  } = {},
 ) {
-  const { platform = 'posix', ...rest } = options;
-  const pair = makeSshKey();
-  const key = ssh2.utils.parseKey(pair.privateKey);
+  const { platform = 'posix', clock = realClock, alone = false, agent } = options;
+  const key = ssh2.utils.parseKey(to.privateKey);
   if (key instanceof Error) throw key;
-  const host = await startFakeSsh({ users: { ada: { keys: [pair.publicKey] } }, ...rest });
   const abort = new AbortController();
+  const { username } = to;
   const open = async () => {
-    const socket = connect(host.port, host.host);
+    const socket = connect(to.port, to.host);
     await once(socket, 'connect');
     return openConnection(
       {
         transport: socket,
-        username: 'ada',
+        username,
         knownKinds: [],
         check: () => undefined,
-        credentials: () => Promise.resolve({ username: 'ada', keys: [key] }),
+        credentials: () => Promise.resolve({ username, keys: [key] }),
         signal: abort.signal,
+        ...(agent ? { agent: new UserAgent([agent]) } : {}),
       },
-      realClock,
+      clock,
     );
   };
   const first = await open();
-  const pool = createChannelPool({ first, clock: realClock, more: open, onUse: () => undefined });
+  const more = alone ? () => Promise.reject(new KodaError('host.unreachable')) : open;
+  const pool = createChannelPool({ first, clock, more, onUse: () => undefined });
   const link = createHostLink({
     hostId: 'hst_fake',
     namespace: '01J0000000000000000000HOST',
@@ -42,11 +52,25 @@ export async function fakeLink(
     first,
     pool,
   });
+  return { link, end: () => pool.end() };
+}
+
+/** A link to a fake host whose commands run in a real shell of this computer. */
+export async function fakeLink(
+  options: Partial<FakeSshOptions> & { platform?: HostLink['platform'] } = {},
+) {
+  const { platform, ...rest } = options;
+  const { publicKey, privateKey } = makeSshKey();
+  const host = await startFakeSsh({ users: { ada: { keys: [publicKey] } }, ...rest });
+  const { link, end } = await linkTo(
+    { host: host.host, port: host.port, username: 'ada', privateKey },
+    { platform },
+  );
   return {
     host,
     link,
     async close() {
-      pool.end();
+      end();
       await host.close();
     },
   };
