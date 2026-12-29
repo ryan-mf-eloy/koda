@@ -27,6 +27,8 @@ import {
   type Core,
   type CoreHost,
   type CoreStopReason,
+  type DesktopInbox,
+  type DriverPort,
   type EventLoopMonitor,
   type SupportedMessagePort,
 } from '../api';
@@ -55,6 +57,8 @@ export interface PortServer {
 
 export interface HostChannelDeps {
   ptyPort?(generation: number, port: SupportedMessagePort): void;
+  /** L23 §5.4: the port of a started driver, and a changed screen. */
+  desktop?: DesktopInbox;
   clock: Clock;
   /** `parentPort.postMessage`. */
   post(message: CoreToMainMessage): void;
@@ -174,6 +178,13 @@ export function createHostChannel(deps: HostChannelDeps): HostChannel {
     switch (message.type) {
       case 'ptyHost.port':
         if (ports.length === 1 && ports[0]) deps.ptyPort?.(message.ptyEpoch, ports[0]);
+        return;
+      case 'computerDriver.port':
+        if (ports.length === 1 && ports[0])
+          deps.desktop?.driverPort(message.driverEpoch, ports[0] as DriverPort);
+        return;
+      case 'computer.displaysChanged':
+        deps.desktop?.displaysChanged();
         return;
       case 'reply':
         bridge.handleReply(message);

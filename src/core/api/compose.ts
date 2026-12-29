@@ -94,6 +94,7 @@ import { bootStorage, buildStorage } from './compose/storage';
 import { buildReports } from './compose/m8-reports';
 import { createFocusedCode } from './compose/m8-focus';
 import { buildStatusParts } from './compose/m8-status';
+import { buildDesktop } from './compose/m9-desktop';
 import { buildBrowser } from './compose/m9-browser';
 import { buildSessions, type SessionsArea } from './compose/m9-sessions';
 import { buildUsageUpkeep } from './compose/m8-usage';
@@ -581,6 +582,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
   });
   browserLate.set(browser);
   // M9 (L23 §4.1): the sessions, which are the only way to a page or to the screen.
+  const desktop = buildDesktop(k, settings.settings);
   const computer = buildSessions(k, {
     m3,
     engine: engineRuns.runs,
@@ -588,7 +590,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     storage,
     directory: providers.directory,
     browser,
-    desktop: overrides.desktop,
+    desktop: overrides.desktop ?? desktop.platform,
   });
   computerLate.set(computer);
   // --- end step 9 ---
@@ -757,6 +759,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
     channels.start();
     if (!k.config.safeMode) {
       computer.start();
+      desktop.start();
       cli.start();
       code.start();
       connections.start();
@@ -897,6 +900,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
       await Promise.all([recovery.drain(budgetMs), storage.stop()]);
       await computer.close();
+      desktop.close();
       await browser.close();
       await cli.close();
       await code.close();
@@ -920,6 +924,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       live.stop();
       recovery.close();
       void computer.close(mode);
+      desktop.close();
       void browser.close();
       void cli.close();
       void code.close();
@@ -950,6 +955,7 @@ function compose(config: CoreConfig, ports: CorePorts, overrides: CoreOverrides,
       hosts?.stop();
       await Promise.all([intake.stop(), taskSync.stop(), automations.close(), bridges.close()]);
       await computer.close();
+      desktop.close();
       await browser.close();
       await cli.close();
       await code.close();
