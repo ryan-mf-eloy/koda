@@ -69,7 +69,7 @@ it('L18 AC 2: killed after the queued row, and again after the run was made, one
   expect(count(t, "select count(*) from runs where trigger = 'automation'")).toBe(2);
 });
 
-it('L18 AC 19: the result reaches the chosen conversation once, and a failed run reaches the inbox', async () => {
+it('L18 AC 19, 75: the result reaches the chosen conversation once, and a failed run reaches the inbox', async () => {
   const t = await desktop();
   const { agent, conversationId } = await t.chat();
   await t.load([done]);
@@ -81,9 +81,11 @@ it('L18 AC 19: the result reaches the chosen conversation once, and a failed run
       .prepare("select count(*) from messages where conversation_id = ? and author_kind = 'agent'")
       .pluck()
       .get(conversationId);
+  const failed = () => count(t, "select count(*) from inbox_items where kind = 'failed'");
   await t.client.automations.runNow({ id: value.id });
   await reaches(t, 'success');
   expect(said()).toBe(1);
+  expect(failed()).toBe(0);
   await t.restart(true);
   expect(said()).toBe(1);
 
@@ -91,7 +93,6 @@ it('L18 AC 19: the result reaches the chosen conversation once, and a failed run
     id: value.id,
     patch: { destination: { kind: 'none', label: '' } },
   });
-  const failed = () => count(t, "select count(*) from inbox_items where kind = 'failed'");
   // The first call is tried again inside the run, which is no failure yet.
   await t.load([
     { error: { kind: 'overloaded' } },
