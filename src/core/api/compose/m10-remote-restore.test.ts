@@ -67,6 +67,21 @@ it('L24 AC 40 / L02 AC 38: a device that was removed after the backup stays out 
   expect(await client.system.health({})).toMatchObject({ state: 'ready' });
 });
 
+it('L24 §5.13: a scope that was taken after the backup stays taken after a restore', async () => {
+  const t = await desktop();
+  const remote = await remoteOf(t);
+  const { id, key } = await remote.pair(['read', 'chat', 'manage']);
+  const backupId = await backup(t);
+  await t.client.remote.devices.update({ id, scopes: ['read'] });
+  t.dialogs.confirmed = true;
+  await t.client.storage.restore({ backupId, confirm: 'restore' });
+  await t.restart('restore');
+  await listening(t);
+  expect(await t.client.remote.devices.list({})).toMatchObject([{ id, scopes: ['read'] }]);
+  const { client } = await remote.open(key);
+  await expect(client.agents.create({} as never)).rejects.toMatchObject({ code: 'rpc.forbidden' });
+});
+
 it('L24 AC 40: when nobody can read the present data, no device of the backup comes back', async () => {
   const t = await desktop();
   const remote = await remoteOf(t);
