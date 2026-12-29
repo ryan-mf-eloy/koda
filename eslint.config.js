@@ -33,10 +33,10 @@ function coreConfig() {
   const core = 'src/core';
   return [
     {
-      files: ['src/{contracts,core,main,preload}/**/*.ts'],
+      files: ['src/{contracts,core,main,preload,driver}/**/*.ts'],
       plugins: { boundaries },
       settings: {
-        'boundaries/include': ['src/{contracts,core,main,preload}/**/*'],
+        'boundaries/include': ['src/{contracts,core,main,preload,driver}/**/*'],
         'boundaries/elements': [
           { type: 'contracts', pattern: 'src/contracts/**' },
           { type: 'core-kernel', pattern: `${core}/kernel/**` },
@@ -47,6 +47,8 @@ function coreConfig() {
           { type: 'core-module', pattern: `${core}/*`, capture: ['module'] },
           { type: 'main', pattern: 'src/main/**' },
           { type: 'preload', pattern: 'src/preload/**' },
+          // The process that moves the pointer (L23 §5.4). Main starts it by its path.
+          { type: 'driver', pattern: 'src/driver/**' },
         ],
         'import/resolver': { typescript: { project: './tsconfig.core.json' } },
       },
@@ -114,6 +116,7 @@ function coreConfig() {
               },
               allow('main', ['main', 'contracts']),
               allow('preload', ['preload', 'contracts']),
+              allow('driver', ['driver', 'contracts']),
             ],
           },
         ],
@@ -156,6 +159,22 @@ function coreConfig() {
       files: [`${core}/provider-net/**/*.test.ts`],
       rules: {
         'no-restricted-imports': ['error', coreImportRules({ network: true, testHelpers: true })],
+      },
+    },
+    {
+      // L23 §5.1: only computer use drives a browser. Its tests serve the pages it opens.
+      files: [`${core}/computer/**/*.ts`],
+      rules: {
+        'no-restricted-imports': ['error', coreImportRules({ network: false, browser: true })],
+      },
+    },
+    {
+      files: [`${core}/computer/**/*.test.ts`],
+      rules: {
+        'no-restricted-imports': [
+          'error',
+          coreImportRules({ network: true, testHelpers: true, browser: true }),
+        ],
       },
     },
     {
@@ -219,9 +238,9 @@ const PROCESS_FILES = [
 /**
  * The Core's import rule. `network: false` also forbids the network modules and model SDKs;
  * `testHelpers: false` forbids the shared fakes under `test/` (tests only); `processes: false`
- * forbids `child_process`.
+ * forbids `child_process`; `browser: false` forbids `playwright-core`.
  */
-function coreImportRules({ network, testHelpers = false, processes = false }) {
+function coreImportRules({ network, testHelpers = false, processes = false, browser = false }) {
   const patterns = [
     { group: ['electron/*', 'react', 'react-dom', 'react/*'], message: 'Not in the Core.' },
     { group: ['@/*', '**/renderer/**'], message: 'The Core never imports the renderer.' },
@@ -229,6 +248,10 @@ function coreImportRules({ network, testHelpers = false, processes = false }) {
   const paths = [
     { name: 'electron', message: 'The Core runs in plain Node; never import electron.' },
   ];
+  for (const name of ['robotjs', '@homebridge/dbus-native'])
+    paths.push({ name, message: 'Only the driver process (src/driver) moves the pointer.' });
+  if (!browser)
+    paths.push({ name: 'playwright-core', message: 'Only core/computer drives a browser.' });
   if (!testHelpers) {
     patterns.push({
       group: [

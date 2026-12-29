@@ -225,6 +225,23 @@ describe('process-side import rules (L30 §5.12)', () => {
     }
   });
 
+  it('M9: a browser belongs to core/computer and the pointer to the driver process', async () => {
+    const browser = "import { chromium } from 'playwright-core';\nvoid chromium;";
+    expect(await rulesFired('src/core/tools/lint-fixture.ts', browser)).toContain(
+      'no-restricted-imports',
+    );
+    expect(await rulesFired('src/core/computer/browser/lint-fixture.ts', browser)).toEqual([]);
+    const robot = "import robot from 'robotjs';\nvoid robot;";
+    for (const path of ['src/core/computer/session/lint-fixture.ts', 'src/core/host/fixture.ts'])
+      expect(await rulesFired(path, robot), path).toContain('no-restricted-imports');
+    expect(await rulesFired('src/driver/lint-fixture.ts', robot)).toEqual([]);
+    const core =
+      "import type { InputDriver } from '../core/computer';\nexport type D = InputDriver;";
+    expect(await rulesFired('src/driver/lint-fixture.ts', core)).toContain(
+      'boundaries/dependencies',
+    );
+  });
+
   it('M3 §4.1 rule 1: only core/processes imports child_process', async () => {
     const code = "import { spawn } from 'node:child_process';\nvoid spawn;";
     expect(await rulesFired('src/core/tools/lint-fixture.ts', code)).toContain(

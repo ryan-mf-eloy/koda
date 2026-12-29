@@ -29,6 +29,32 @@ export interface EgressProxy {
   close(): Promise<void>;
 }
 
+/**
+ * L23 §5.1: the listener of one browser context. A browser takes no credentials in an address, so
+ * it has a port of its own and gives the name and the password when it is asked for them.
+ */
+export interface BrowserListener {
+  port: number;
+  username: string;
+  password: string;
+  /** The last refused host, for `browser.url_blocked`. */
+  onBlocked(listener: (blocked: { host: string; port: number }) => void): () => void;
+  close(): Promise<void>;
+}
+
+/** M9: another way in for the same server. Names are resolved here and checked by address. */
+export interface BrowserEgress {
+  openBrowser(input: {
+    contextId: string;
+    /**
+     * Whether an address of this computer or of the local network may be reached. The owner says yes
+     * only when each run with a page in the context may reach it (R4497). A port of Koda itself
+     * is refused before this question.
+     */
+    allowPrivate(target: { host: string; address: string; port: number }): boolean;
+  }): Promise<BrowserListener>;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Consumed
 
