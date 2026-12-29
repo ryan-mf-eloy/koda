@@ -2431,6 +2431,7 @@ separately in the M3 exit gate.
 | R4053 | Account-dependent project list                  | Refresh `code.listRepos` when integrations change, since each worktree's pull and checks depend on the selected account.                                                                                                                                       | L20 §3.6                  |
 | R4054 | Uncapturable untracked entries                  | A nested repository, a denied file or a name Windows cannot address is left out of a checkpoint and recorded like an oversized file. It never stops a run. Names with `:` or `\` are ordinary on macOS and Linux, for checkpoints and for the panel.           | L06 §5.13; L20 §5.6       |
 | R4055 | Rewind across links, directories and submodules | Compare by kind and never through a link. What a restore would remove from outside the range is a conflict that `force` leaves in place. Submodule checkouts are never moved.                                                                                  | L06 §5.13; L20 §5.6       |
+| R4056 | Git LFS format key                              | Leave `lfs.repositoryformatversion = 0` out of the reviewed configuration. Git LFS adds it on first use, so staging or pushing the first LFS file made the next command ask for trust again.                                                                   | L20 §5.22                 |
 
 ## How to apply
 

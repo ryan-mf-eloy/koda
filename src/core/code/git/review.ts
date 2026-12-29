@@ -86,8 +86,11 @@ async function hookFiles(folder: string, roots: string[]) {
   }
   return hooks;
 }
+/** Git LFS writes this key the first time it runs in a repository, which Koda's own calls can be. */
+const addedByLfs = ({ key, value }: Setting) =>
+  key === 'lfs.repositoryformatversion' && value === '0';
 export async function review(cwd: string, settings: Setting[]) {
-  const local = settings.filter((s) => s.local);
+  const local = settings.filter((s) => s.local && !addedByLfs(s));
   const entries: Entries = [];
   const hash = createHash('sha256');
   const observations: [string, string][] = [];

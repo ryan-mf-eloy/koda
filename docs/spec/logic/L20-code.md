@@ -1612,6 +1612,9 @@ already stored in the repository. An absent object keeps its pointer. Give
 the filter an endpoint that cannot answer, so none of these commands
 downloads anything. A repository that sets its own LFS transfer program,
 option or HTTP setting receives pointers alone (R4051).
+The first Git LFS call in a repository writes `lfs.repositoryformatversion = 0`
+to its configuration. That entry is outside the reviewed configuration, so
+it does not ask for a new confirmation. Any other value is inside (R4056).
 
 ## 6. Failure and recovery
 

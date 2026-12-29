@@ -98,4 +98,20 @@ describe.skipIf(!installed())('L20 §5.22 / R4051: Git LFS content', () => {
     await expect(access(marker)).rejects.toThrow();
     expect(requests).toEqual([]);
   });
+
+  it('R4056: the format key Git LFS adds on first use does not ask for a new confirmation', async () => {
+    const { cwd, run, inspect, config } = await repository();
+    const used = await readFile(config, 'utf8');
+    const added = /(\[lfs\]\n.*\n)\s*repositoryformatversion = 0\n/;
+    expect(used).toMatch(added);
+    const before = used.replace(added, '$1');
+    await writeFile(config, before);
+    const { gitConfigHash } = await inspect();
+    await writeFile(join(cwd, 'new.bin'), content('n'));
+    await run(['add', '--', 'new.bin'], { trustedHash: gitConfigHash });
+    expect(await readFile(config, 'utf8')).not.toBe(before);
+    expect((await inspect()).gitConfigHash).toBe(gitConfigHash);
+    await appendFile(config, '\n[lfs]\nrepositoryformatversion = 1\n');
+    expect((await inspect()).gitConfigHash).not.toBe(gitConfigHash);
+  });
 });
