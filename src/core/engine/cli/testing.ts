@@ -115,7 +115,6 @@ export function fixture(
     approvals: { endTurn, cancel: vi.fn(() => []), reraiseBeforeTurn: vi.fn(() => undefined) },
     toolApprovals: { raise: vi.fn(() => ({ approvalId: t.ids.next('apr') })) },
     cancelInputs: vi.fn(),
-    dropped: vi.fn(),
     runtimes: {
       select: (install) => (install === 'grok' ? { ...peer, kind: 'acp' } : peer),
       hasMediated: () => false,

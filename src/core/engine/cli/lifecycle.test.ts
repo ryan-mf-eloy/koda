@@ -68,7 +68,6 @@ it('L05 AC 39, L07 AC 33: unconsented events create no run or receipt and accept
         .pluck()
         .get(),
     ).toBe(0);
-  expect(h.deps.dropped).toHaveBeenCalledOnce();
   h.state.external = true;
   const pin = { kind: 'fact', title: 'name', content: 'authorized pin' };
   const context = vi.fn(async () => ({

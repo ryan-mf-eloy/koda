@@ -78,8 +78,6 @@ export interface CliDeps {
   lease(
     input: CliRequest & { runId: string; target: CliTarget; signal: AbortSignal },
   ): Promise<CliLease>;
-  /** Record a denied external event without creating a run. */
-  dropped?(input: CliRequest, tx: WriteTx): void;
   context: Pick<
     AssemblerPorts,
     'agents' | 'runs' | 'resources' | 'profiles' | 'messages' | 'redactor' | 'envelope'

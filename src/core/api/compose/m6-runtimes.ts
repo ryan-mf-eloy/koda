@@ -8,7 +8,7 @@ import { createRuntimeScratch } from '../../runtimes';
 import { SETTINGS_REGISTRY } from '@koda/contracts/settings';
 import { createCliEngine, type CliEngine, type EngineRuns } from '../../engine';
 import type { InboxService } from '../../inbox';
-import { isKodaError, KodaError } from '../../kernel';
+import { KodaError } from '../../kernel';
 import type { ModelPolicyModule } from '../../model-policy';
 import type { Providers } from '../../providers';
 import { createRuntimeInstalls, createRuntimePolicy } from '../../runtimes';
@@ -23,7 +23,7 @@ import { loginShell } from './login-shell';
 import { createM6Bridge, type M6BridgeDeps } from './m6-bridge';
 import type { buildCode } from './m6-code';
 import { runtimeAccess } from './m6-runtime-access';
-import { externalRuntimeNotice, runtimeNotices } from './m6-runtime-notices';
+import { runtimeNotices } from './m6-runtime-notices';
 import { runtimeLeases } from './m6-runtime-lease';
 import type { RunnerArea } from './runner';
 import type { Kernel } from './types';
@@ -186,21 +186,6 @@ export function buildRuntimes(k: Kernel, d: Deps) {
     kind: access.kind,
     authorize: access.authorize,
     lease: leases.lease,
-    dropped(input, tx) {
-      if (!input.external) return;
-      // The refused thread may already have rolled back. Resolve the current agent independently.
-      try {
-        const view = policy.enforcement(input.agentId);
-        if (view.external.ackRequired && view.runtime === access.kind(input))
-          externalRuntimeNotice(tx, d.inbox, view);
-      } catch (error) {
-        if (
-          !isKodaError(error) ||
-          (!error.code.startsWith('runtime.') && !error.code.startsWith('provider.'))
-        )
-          throw error;
-      }
-    },
     context: runner.assembly,
     blobs: storage.blobs,
     role: modelPolicy.policy,

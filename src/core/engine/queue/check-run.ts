@@ -1,4 +1,3 @@
-import type { CliRequest } from '../cli/ports';
 import type { PermissionMode } from '@koda/contracts/entities/common';
 import type { Principal } from '@koda/contracts/principal';
 import { KodaError } from '../../kernel';
@@ -41,7 +40,7 @@ export interface EnqueueInput {
   inputOrigin?: 'send' | 'rewind';
   delivery?: {
     key: string;
-    deny?(request: CliRequest): never;
+    deny?(): never;
     /** The model that the automation asks for: its thread has no row before the first delivery. */
     model?: { modelId: string; connectionId: string };
   };

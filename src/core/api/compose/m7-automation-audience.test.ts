@@ -107,7 +107,7 @@ it.skipIf(process.platform === 'win32')(
     expect(x.skips()).toMatchObject([{ reason: 'audience', runtime: 'codex', target: 'local' }]);
     await d.until(async () => (await x.items()).length === 1);
     expect(await x.items()).toMatchObject([
-      { agentId: agent?.id, href: `/agents/${agent?.id ?? ''}?dialog=audience` },
+      { agentId: agent?.id, count: 1, href: `/agents/${agent?.id ?? ''}?dialog=audience` },
     ]);
   },
 );

@@ -1,4 +1,3 @@
-import type { CliRequest } from '../cli/ports';
 import type { Id } from '@koda/contracts/ids';
 import type { WriteTx } from '../../db';
 import { KodaError } from '../../kernel';
@@ -96,9 +95,9 @@ export function createExternalDelivery(ctx: EngineCtx) {
     const conversationId = found ?? ctx.ids.next('cnv');
     const model = chosenModel(tx, input);
     if (found) keepModel(tx, found, input, model);
-    let rejected: CliRequest | undefined;
-    const deny = (request: CliRequest): never => {
-      rejected = request;
+    let rejected = false;
+    const deny = (): never => {
+      rejected = true;
       throw new KodaError('runtime.blocked_by_policy');
     };
     const create = () => {
@@ -129,7 +128,6 @@ export function createExternalDelivery(ctx: EngineCtx) {
       return { status: 'accepted', source, key, conversationId, create, write } as const;
     } catch (error) {
       if (!rejected) throw error;
-      ctx.cli?.dropped(rejected, tx);
       return dropped('audience');
     }
   }
