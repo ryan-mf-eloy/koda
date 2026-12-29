@@ -311,8 +311,10 @@ WebSocket code 4401 (auth) or 4403 (policy) and no detail; too many connections 
   overrides this; `remote.configure` returns `remote.tls_required` for any input that would.
 - `tailscale`: Koda adds a `tailscale serve` mapping from the machine's tailnet HTTPS name to the
   loopback listener when the server starts and removes only that mapping when it stops. A missing,
-  signed-out or HTTPS-disabled Tailscale client gives `remote.tailscale_unavailable` with the
-  CLI's reason.
+  signed-out or HTTPS-disabled Tailscale client gives `remote.tailscale_unavailable` with one of the
+  reasons `missing`, `signed_out`, `https_disabled`, `in_use`, `funnel` and `failed`, never with the
+  text of the CLI (R4623). `in_use`: the user already serves something at that name. `funnel`: the
+  name is open to the internet, which nobody asked for.
 - `lan`: the origin and the only certificate SAN are `<hostname>.local`, never an IP address, so
   a DHCP change or a network move does not change the origin, the certificate or the device's
   stored keys. `network.changed` rebinds the listener. Renaming the computer changes the origin:
@@ -348,6 +350,9 @@ that origin's IndexedDB); Settings lists the devices the change strands.
    `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`,
    `Referrer-Policy: no-referrer`, `Cache-Control: no-store` on `/` and `/pair`.
 5. The shell is public code; every API call happens over `/rpc` after the handshake.
+6. The order is fixed (R4615): address of the peer, `Host`, method and path, `Origin`, the block of
+   the source (`429`), handshake, device, scope. Nothing of a later step is read before the earlier
+   one passed. In every mode except `lan` a peer that is not loopback is cut without an answer.
 
 The relay applies the same headers and the same `Origin` check to the files and sockets it serves
 for a room (§5.8).
@@ -387,6 +392,10 @@ for a room (§5.8).
   device's static key from message 1 and looks it up in `remote_devices.public_key` (`active` →
   device principal; matching an open or claimed pairing's key → `pairing` principal; unknown key →
   `pairing` principal limited to `remote.pairing.claim`; `expired`/`revoked` → close 4401).
+- The key in message 1 proves nothing yet: a recorded message 1 can be sent again. The Core treats
+  the peer as the device or as the claimed phone only after its first transport message arrived
+  (R4614). Until then the connection has no device slot, no access to the API and a limit of 5 s, so
+  a device sends something at once, for example the first call of the shell.
 - The handshake's message 2 payload carries `{ coreBuildId, contractVersion }` so a PWA with an
   older shell updates itself before calling anything (§6).
 - Transport: Noise transport messages (≤ 65 535 bytes each, nonces implicit and strictly
@@ -435,6 +444,20 @@ has its own limit.
 | RPC message size                                              | 4 MiB (L01); blob chunks 256 KiB (§5.12) | connection closed                                                                                 |
 | Unauthenticated connection lifetime                           | 5 s                                      | closed                                                                                            |
 | Relay device sockets per room (enforced by the relay, §5.8)   | 4 verified + 4 unverified                | unverified: closed after 5 s, the oldest evicted by a new one; a 5th verified stream is closed    |
+
+Before the handshake at most 64 connections wait, each for 5 s from the TCP connection on. A new one
+takes the place of the oldest one of the busiest source, so silent sockets never cost a paired device
+its place (R4616). An IPv6 source is its `/64`, and the counters hold at most 1,024 sources (R4617).
+
+| WebSocket code | Meaning                                                                                   |
+| -------------- | ----------------------------------------------------------------------------------------- |
+| 4401           | key refused. Reason `expired` or `revoked` only for the key of that device, else none     |
+| 4403           | policy                                                                                    |
+| 4429           | too many connections, or more messages than the limit                                     |
+| 1012           | the server stops or moves, or a scope was removed. The device connects again              |
+| 1013           | the device does not read: more than 16 MiB wait for it                                    |
+| 1009           | a message above the limit that could not be answered with `rpc.payload_too_large` (R4618) |
+| 1000           | the pairing ended                                                                         |
 
 Lockout never applies per IP to a known device key: a paired device on a blocked network address
 is refused only while that address is blocked, and a device key is never suspended by failures of
@@ -626,7 +649,8 @@ userVerification)`, which checks the signature against `webauthn_public_key`, th
 - Remote access works only while the computer is awake and Koda is running; Settings → Remote
   access says so.
 - `remote.keepAwake` (default off) asks main to hold an app-suspension blocker while the server is
-  `listening` (L01 §5.6); it never prevents display sleep.
+  `listening` (L01 §5.6); it never prevents display sleep. The Core sends `Activity.keepAwake` for
+  the blocker and `Activity.remoteListening` for the question whether the app may quit.
 
 ### 5.12 Blobs, images and artifacts on devices
 
@@ -662,13 +686,16 @@ absent from the current database, or `revoked` there, is set `revoked` in `koda.
 (`revoked_at = now`, event `remote.device_revoked` with reason `restore` after the swap) and its
 push subscription is deleted; when the current database cannot be read, every device of the backup
 is revoked. `remote_pairings` is emptied. The restore confirmation states the count ("N devices will
-have to be paired again", key `remote.restore_revokes`, param `count`), and `sealRestore` returns
-that count for L02's `storage.lastImportReport.devicesRevoked` and `storage.restored`.
+have to be paired again", keys `remote.restore_revokes_one` and `remote.restore_revokes_other`,
+param `count`), and `sealRestore` returns
+that count for L02's `storage.lastImportReport.devicesRevoked` and `storage.restored`. A current
+database that opens but fails `quick_check` counts as one that cannot be read (R4627).
 
 ## 6. Failure and recovery
 
 | Failure                                         | User sees                                                                                                                                                                                         | Recovery                                                        |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Vault locked at the start of the Core           | Settings error `vault.locked`                                                                                                                                                                     | the server starts by itself when the vault is unlocked (R4625)  |
 | Port in use                                     | Settings error `remote.port_in_use`                                                                                                                                                               | pick another port                                               |
 | Tailscale missing, signed out or HTTPS disabled | `remote.tailscale_unavailable` with the CLI's reason                                                                                                                                              | retry on change                                                 |
 | `lan` certificate expired                       | server `error`; devices show "certificate expired"                                                                                                                                                | renewal is automatic 30 days before; manual "Renew" in Settings |
