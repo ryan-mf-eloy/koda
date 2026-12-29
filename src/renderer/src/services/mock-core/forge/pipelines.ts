@@ -87,10 +87,16 @@ function dispatch(i: InputOf<'code.dispatchWorkflow'>, ctx: MockContext) {
 export function tails(rows: Job[], ids?: string[]) {
   const failed = rows.filter((v) => v.status === 'failure' && (!ids || ids.includes(v.id)));
   if (!failed.length || (ids && new Set(ids).size !== failed.length)) fail('forge.not_found');
+  const readable = (job: Job) => !/^(check|status):/.test(job.id);
+  if (!failed.some(readable)) fail('forge.log_unavailable');
   const output = [];
   let budget = 65536;
   for (const job of failed) {
     if (!budget) break;
+    if (!readable(job)) {
+      output.push({ job: job.name, log: null });
+      continue;
+    }
     const bytes = new TextEncoder().encode(job.log ?? fail('forge.log_unavailable'));
     let offset = Math.max(0, bytes.length - Math.min(budget, 16384));
     while (((bytes[offset] ?? 0) & 192) === 128) offset++;

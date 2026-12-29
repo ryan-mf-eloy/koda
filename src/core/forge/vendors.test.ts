@@ -55,7 +55,7 @@ it('L20 AC 21, 40, 42: Bitbucket Cloud resolves fork identity, rejects unsafe cl
   const signal = new AbortController().signal;
   expect((await f.service.listPulls(f.list, caller)).items).toHaveLength(1);
   expect((await f.service.getPull(f.subject, caller)).checks).toEqual([
-    { name: 'test', status: 'success', id: 'test' },
+    { name: 'test', status: 'success', id: 'status:test' },
   ]);
   expect(await f.projects.pullSource(f.repoId, 3, signal)).toEqual({
     source: 'fork',

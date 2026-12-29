@@ -2439,6 +2439,7 @@ separately in the M3 exit gate.
 | R4074 | Replaced GitHub jobs    | A new attempt creates new job and check IDs. A failed-only retry compares the run attempt, or the latest check of the same name and app, and skips a replaced one. Refines R4049.                                                                                            | L20 §5.9                 |
 | R4075 | Next page links         | Prefer GitLab's `x-next-page`. For a link, keep the strict host, path and credential check and compare only the parameters that Koda sent.                                                                                                                                   | L20 §5.12                |
 | R4076 | Localized commit errors | Decide a rejected COMMIT from the SQLSTATE and the severity field `V`, which the server never translates. Refines R4027.                                                                                                                                                     | L16 §5                   |
+| R4077 | Checks without a log    | Use a bare job ID for a GitHub Actions check and keep `check:` and `status:` for checks whose log is elsewhere. Offer "Fix" only for a check with a log. List the others without a log when some have one.                                                                   | L20 §5.9                 |
 
 ## How to apply
 

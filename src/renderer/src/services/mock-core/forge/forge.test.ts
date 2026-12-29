@@ -250,3 +250,12 @@ it('L20 §5.9 / R4073: the mock retries only the GitLab jobs that Core would ret
   await code.rerunChecks({ repoId, ids: [first.id, second.id], failedOnly: false });
   expect([first.status, second.status]).toEqual(['queued', 'skipped']);
 });
+it('L20 §5.9 / R4077: the mock starts no fix when no selected check has a log', async () => {
+  const core = setup();
+  const [check] = core.state.code.pulls.get(prKey(repoId, subject.number))?.checks ?? [];
+  if (!check) throw new Error('missing seed');
+  Object.assign(check, { id: 'check:9', status: 'failure' });
+  await expect(
+    core.client.code.fixChecks({ ...subject, checkIds: ['check:9'] }),
+  ).rejects.toMatchObject({ code: 'forge.log_unavailable' });
+});

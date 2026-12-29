@@ -1201,6 +1201,10 @@ same branch and account started since. Inputs are not reported, so two such runs
   before requesting its trace. If both a pull and a pipeline are selected,
   their commits must match. Use the selected pipeline's jobs and ID together.
   A mismatch stops delivery to the agent (R4023).
+- A check ID says whether the forge holds a log (R4077). A GitHub Actions job and a GitLab job have a
+  bare ID. `check:<id>` is a check of another app and `status:<id>` a commit status, on GitHub and on
+  Bitbucket. Accept the job of a check run only from the app `github-actions` with a link to a job of
+  this repository. The screen offers "Fix" only for a check with a log.
 - Pipelines: GitHub Actions workflow runs (`trigger` from `event`: `push`, `pull_request` →
   `pull-request`, `schedule`, `workflow_dispatch` → `manual`). GitLab: pipelines with native
   stages. Bitbucket: one stage per pipeline, steps as jobs (Bitbucket's own `stage` blocks map to
@@ -1237,7 +1241,9 @@ same branch and account started since. Inputs are not reported, so two such runs
 - **Fix failing checks** ("Fix with <agent>"): agent = the agent of the worktree's latest session,
   else the PR's author agent, else `ci_agent_id`; sends a message to that session (creating it in
   the PR's worktree, or a new worktree from the PR) containing failing check names, URLs and log
-  tails (≤ 16 KiB per check, ≤ 64 KiB total), marked untrusted.
+  tails (≤ 16 KiB per check, ≤ 64 KiB total), marked untrusted. A check without a log is
+  listed with `log: null`. Fail with `forge.log_unavailable` when no selected check has a log
+  (R4077).
 - `listPipelines` and `getPipeline` include the same opaque `attemptKey` for a given
   repository, forge account, pipeline and provider attempt (R4005). This is the SHA-256
   digest used to bind the explanation. Never return the raw attempt or the account binding.

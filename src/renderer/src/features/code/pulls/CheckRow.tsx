@@ -7,6 +7,7 @@ import { Button } from '@/design-system/primitives';
 import { Collapse } from '@/design-system/motion';
 import { cn } from '@/shared/lib/cn';
 import { formatDuration } from '@/shared/lib/format';
+import { hasLog } from '../lib/pipeline';
 import { FixChecks } from '../shared/FixChecks';
 import { CheckGlyph } from '../shared/CheckGlyph';
 import { LogView } from '../shared/LogView';
@@ -68,7 +69,7 @@ export function CheckRow({ check, onRerun, pr, disabled }: CheckRowProps) {
             >
               {t('checks.rerun')}
             </Button>
-            {failed && (
+            {failed && hasLog(check.id) && (
               <FixChecks
                 repoId={pr.repoId}
                 number={pr.number}
